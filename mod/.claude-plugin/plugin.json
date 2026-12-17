@@ -1,0 +1,6 @@
+{
+  "name": "docket",
+  "version": "0.1.0",
+  "description": "Put asks on the local docket and receive the answers as one prompt",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Format Go with gofmt.
+#
+#   go file-types              prints `go`
+#   go fmt [--check] files...  formats (or checks) the files
+case "${1:-}" in
+file-types)
+	echo 'go'
+	exit 0
+	;;
+fmt) shift ;;
+*)
+	echo "usage: go file-types | fmt [--check] files..." >&2
+	exit 2
+	;;
+esac
+
+check=
+if [ "${1:-}" = "--check" ]; then
+	check=1
+	shift
+fi
+[ "$#" -gt 0 ] || exit 0
+
+if [ -n "$check" ]; then
+	unformatted=$(gofmt -l "$@") || exit 1
+	[ -z "$unformatted" ] && exit 0
+	echo "$unformatted" | while IFS= read -r file; do
+		echo "Error: File \"$file\" is not formatted." >&2
+	done
+	exit 1
+fi
+gofmt -w "$@"

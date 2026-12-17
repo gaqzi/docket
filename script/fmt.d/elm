@@ -1,0 +1,29 @@
+#!/bin/sh
+# Format Elm with elm-format, from the repo's node_modules.
+#
+#   elm file-types              prints `elm`
+#   elm fmt [--check] files...  formats (or checks) the files
+case "${1:-}" in
+file-types)
+	echo 'elm'
+	exit 0
+	;;
+fmt) shift ;;
+*)
+	echo "usage: elm file-types | fmt [--check] files..." >&2
+	exit 2
+	;;
+esac
+
+check=--yes
+if [ "${1:-}" = "--check" ]; then
+	check=--validate
+	shift
+fi
+[ "$#" -gt 0 ] || exit 0
+
+if [ ! -x node_modules/.bin/elm-format ]; then
+	echo "elm: node_modules/.bin/elm-format is missing; run script/bootstrap" >&2
+	exit 1
+fi
+node_modules/.bin/elm-format "$check" "$@"

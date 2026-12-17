@@ -1,0 +1,29 @@
+#!/bin/sh
+# Install the toolchain and the repo's dependencies, from the repo root.
+#
+# Usage: script/bootstrap
+#
+# Installs the tools in .tool-versions with asdf (adding an asdf plugin
+# for each listed tool if missing), then the npm packages from
+# package-lock.json (npm ci), then Chromium for the browser test. Safe
+# to rerun: tools already installed are skipped.
+cd "$(dirname "$0")/.." || exit 2
+
+command -v asdf >/dev/null 2>&1 || {
+	echo "script/bootstrap: asdf is not installed; see https://asdf-vm.com" >&2
+	exit 1
+}
+
+for plugin in $(awk '$1 != "" && $1 !~ /^#/ { print $1 }' .tool-versions); do
+	if ! asdf plugin list | grep -qx "$plugin"; then
+		asdf plugin add "$plugin" || exit 1
+	fi
+done
+
+if ! asdf install; then
+	echo "script/bootstrap: asdf install failed" >&2
+	exit 1
+fi
+
+npm ci || exit 1
+npx playwright install chromium || exit 1

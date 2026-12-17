@@ -1,12 +1,45 @@
 #!/bin/sh
-# Run the repo's checks, from the repo root.
+# Run every check in the repo, from the repo root.
 #
 # Usage: script/test
 #
-# For now this only runs script/fmt (a check with CI set); there are no
-# tests yet. Exits non-zero when script/fmt fails, else 0.
+# Checks, in order: formatting (script/fmt with CI set, over tracked
+# files), the Elm compile (web/app.js, which the Go server embeds), go
+# vet, go test, elm-test, the mod's tests, and the browser test. Every
+# check runs even if an earlier one failed; each failure is reported
+# and the exit status is 1 if any failed, 2 if node_modules is missing.
 cd "$(dirname "$0")/.." || exit 2
 
-script/fmt || exit 1
+if [ ! -d node_modules ]; then
+	echo "script/test: node_modules is missing; run script/bootstrap" >&2
+	exit 2
+fi
 
-exit 0
+failed=
+check() {
+	name=$1
+	shift
+	echo "== $name"
+	"$@" || {
+		echo "script/test: FAILED: $name" >&2
+		failed="$failed $name;"
+	}
+}
+
+in_web() {
+	(cd web && "$@")
+}
+
+check "format" env CI=1 script/fmt
+check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
+check "go vet" go vet ./...
+check "go test" go test ./...
+check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
+check "mod tests" claude plugin test mod
+check "browser test" node_modules/.bin/playwright test
+
+if [ -n "$failed" ]; then
+	echo "script/test: failed:$failed" >&2
+	exit 1
+fi
+echo "script/test: all checks passed"

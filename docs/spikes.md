@@ -28,8 +28,8 @@ named `ask`; Claude sees it as `mcp__cards__ask` in spike 1 and
 
 One call carries every ask one source of work has right now:
 
-- `source` (required): where the asks come from, such as an epic, a story
-  or an agent.
+- `source` (required): where the asks come from, such as an epic, a
+  story or an agent.
 - `blocks` (required): what waits on the answers and what carries on
   meanwhile.
 - `asks` (required, at least one), each with:
@@ -37,17 +37,17 @@ One call carries every ask one source of work has right now:
   - `options` (required, two to nine short labels): the first is the one
     Claude suggests, and is shown marked "(suggested)".
   - `recommendation` (required): the suggested choice in one line.
-  - `why` (required by the schema): two or three lines on why it beats the
-    others.
-  - `details` (optional, up to eight): titled sections of further context,
-    each with `title` and `body`, shown collapsed.
+  - `why` (required by the schema): two or three lines on why it beats
+    the others.
+  - `details` (optional, up to eight): titled sections of further
+    context, each with `title` and `body`, shown collapsed.
 
 A call without a source, without asks, with an ask missing its question
 or recommendation, or with fewer than two options is refused with a
 message that says how to fix it. A call that is accepted returns at once
-with the new card ids (`c1`, `c2`, ...) and tells Claude the answers will
-arrive later as one user message naming each id, and not to ask again in
-chat.
+with the new card ids (`c1`, `c2`, ...) and tells Claude the answers
+will arrive later as one user message naming each id, and not to ask
+again in chat.
 
 ### The answer batch
 
@@ -65,8 +65,9 @@ From story bs-123:
 Not answered yet, so assume nothing for them: c2 (Which host?); c4 (Rename the package?)
 ```
 
-An answer is either the label of the option pressed or the text the owner
-typed. Cards set aside ("later") stay and are listed as not answered.
+An answer is either the label of the option pressed or the text the
+owner typed. Cards set aside ("later") stay and are listed as not
+answered.
 
 ## Spike 1: the cards mod
 
@@ -99,17 +100,17 @@ batch with `$.prompt.submit({ asUser: true })`. There is no server.
 **Verified, and how.** At the first commit the mod passed
 `claude plugin validate` (warnings only) and `claude plugin test` (5 of
 5); the second commit added the test for the suggested mark. The tests
-drive the terminal surface: an ask becomes a card, bad calls are refused, the first option
-is marked suggested, an option press and a typed answer are recorded,
-send submits one prompt and keeps the set-aside card, and the row above
-the prompt counts the cards. Facts about the mod API were read from its
-types:
+drive the terminal surface: an ask becomes a card, bad calls are
+refused, the first option is marked suggested, an option press and a
+typed answer are recorded, send submits one prompt and keeps the
+set-aside card, and the row above the prompt counts the cards. Facts
+about the mod API were read from its types:
 
-- A pane cannot float over the chat; the full-window seat is entered only
-  by the person's own command or press. Once they leave it, only they can
-  re-enter it.
-- Option hotkeys do not work while the "Other" field has focus; Esc gives
-  the keys back.
+- A pane cannot float over the chat; the full-window seat is entered
+  only by the person's own command or press. Once they leave it, only
+  they can re-enter it.
+- Option hotkeys do not work while the "Other" field has focus; Esc
+  gives the keys back.
 - Sent answers run as a plugin's turn with the "plugin sent a message"
   frame removed (`asUser`). That is not the person's own consent.
 
@@ -122,17 +123,17 @@ marker is needed next to the "Suggest:" line is still to be judged on a
 full screen.
 
 **Size.** 451 lines of production code (`hooks/register.tsx` 419,
-`types/index.d.ts` 32) and 204 lines of tests (`hooks/register.test.tsx`,
-7 tests). Counted with `wc -l`, blank lines and comments included; the
-generated type files under `.claude-plugin/types/` are not committed and
-not counted.
+`types/index.d.ts` 32) and 204 lines of tests
+(`hooks/register.test.tsx`, 7 tests). Counted with `wc -l`, blank lines
+and comments included; the generated type files under
+`.claude-plugin/types/` are not committed and not counted.
 
 ## Spike 2: the asks web server
 
 **From the owner's side.** One local server collects the asks of every
 session. Its page groups them by project, then session, then source, and
-shows each source's "Blocks" line. Each card shows its id and status, the
-question, the suggestion and why, the options with the suggested one
+shows each source's "Blocks" line. Each card shows its id and status,
+the question, the suggestion and why, the options with the suggested one
 marked, a free-text field, a "later" button and collapsed detail
 sections. Answers are held: each session has a "Send N answers" button,
 and nothing reaches the session until the owner presses it. Within a few
@@ -177,17 +178,17 @@ and `claude plugin test asks-web/mod`.
 The mod talks JSON over HTTP to `ASKS_WEB_URL` (default
 `http://127.0.0.1:4747/`):
 
-| Route | Who calls it | What it does |
-| --- | --- | --- |
-| `GET /` | browser | the page |
-| `GET /board` | page script | the board as an HTML fragment, to swap in |
-| `GET /api/board` | page script, mod | `{version, projects}`: every project's sessions with their counts (open, ready, later, sending, delivered) and their cards not yet sent |
-| `POST /api/asks` | mod, on an `ask` call | body: `session`, `project`, `source`, `blocks`, `asks`; returns `{ids, url}` |
-| `POST /api/cards/{id}/answer` | page | body `{answer}`; holds the answer until send |
-| `POST /api/cards/{id}/later` | page | sets the card aside and drops its answer |
-| `POST /api/sessions/{id}/send` | page | turns the session's answered cards into one batch |
-| `GET /api/sessions/{id}/batch` | mod | the session's oldest batch not yet delivered, `{id, session, text, cards, delivered}`, or 204 |
-| `POST /api/batches/{id}/delivered` | mod | records the batch as delivered, once |
+| Route                              | Who calls it          | What it does                                                                                                                            |
+| ---------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`                            | browser               | the page                                                                                                                                |
+| `GET /board`                       | page script           | the board as an HTML fragment, to swap in                                                                                               |
+| `GET /api/board`                   | page script, mod      | `{version, projects}`: every project's sessions with their counts (open, ready, later, sending, delivered) and their cards not yet sent |
+| `POST /api/asks`                   | mod, on an `ask` call | body: `session`, `project`, `source`, `blocks`, `asks`; returns `{ids, url}`                                                            |
+| `POST /api/cards/{id}/answer`      | page                  | body `{answer}`; holds the answer until send                                                                                            |
+| `POST /api/cards/{id}/later`       | page                  | sets the card aside and drops its answer                                                                                                |
+| `POST /api/sessions/{id}/send`     | page                  | turns the session's answered cards into one batch                                                                                       |
+| `GET /api/sessions/{id}/batch`     | mod                   | the session's oldest batch not yet delivered, `{id, session, text, cards, delivered}`, or 204                                           |
+| `POST /api/batches/{id}/delivered` | mod                   | records the batch as delivered, once                                                                                                    |
 
 Errors come back as `{error}` with 400 (invalid), 404 (unknown card or
 batch) or 409 (card already sent, nothing to send, batch already
@@ -205,12 +206,12 @@ and `$.session.root()`. It polls `GET /api/board` every 3 s with
 `$.clock.every`, updates the count above the prompt, and fetches the
 batch only when its session has one sending. It submits the batch text
 with `$.prompt.submit({ asUser: true })`, then posts `delivered`. It
-remembers the batch ids it has submitted, so a failed `delivered` post is
-retried without submitting the prompt twice. If the server cannot be
+remembers the batch ids it has submitted, so a failed `delivered` post
+is retried without submitting the prompt twice. If the server cannot be
 reached, the `ask` call is refused with how to start it.
 
-The whole state is one JSON file. The server writes a copy and renames it
-into place on every change, keeps the change only once it is saved,
+The whole state is one JSON file. The server writes a copy and renames
+it into place on every change, keeps the change only once it is saved,
 refuses to start against a file it cannot parse, and starts against any
 state file given with `-state`.
 
@@ -218,17 +219,18 @@ state file given with `-state`.
 bypass-permissions mode: `$.http.fetch` reaches the local server;
 `$.session.id()` and `$.session.root()` give session and project; the
 poll timer keeps running while the session is idle; `$.prompt.submit`
-from the timer starts a turn in an idle session. With two sessions in two
-project folders, a send for one was delivered only to that one, each
-once, and Claude replied to each answer. The page was checked in headless
-Chromium: grouping, the suggested mark, details opening and staying open
-across refresh, answering by option and by text, later, per-session send,
-a new ask showing without reload, and no horizontal overflow at 390 px or
-1280 px. Go tests cover the board (raise, answer, send, deliver, view) and
-the HTTP flow end to end, a restart from the state file, and that the
-served page contains a card's question, the suggested mark and a disabled
-send button. Mod tests cover the `ask` call, refusals, the server being
-down, and a batch submitted once when its first acknowledgement fails.
+from the timer starts a turn in an idle session. With two sessions in
+two project folders, a send for one was delivered only to that one, each
+once, and Claude replied to each answer. The page was checked in
+headless Chromium: grouping, the suggested mark, details opening and
+staying open across refresh, answering by option and by text, later,
+per-session send, a new ask showing without reload, and no horizontal
+overflow at 390 px or 1280 px. Go tests cover the board (raise, answer,
+send, deliver, view) and the HTTP flow end to end, a restart from the
+state file, and that the served page contains a card's question, the
+suggested mark and a disabled send button. Mod tests cover the `ask`
+call, refusals, the server being down, and a batch submitted once when
+its first acknowledgement fails.
 
 **Unchecked or known broken.**
 
@@ -239,12 +241,12 @@ down, and a batch submitted once when its first acknowledgement fails.
   running.
 - Answers arrive labelled "Prompt from the asks plugin", even with
   `asUser: true`.
-- Not tried: the page in a real phone browser, or by the owner; more than
-  two sessions; long-running use.
+- Not tried: the page in a real phone browser, or by the owner; more
+  than two sessions; long-running use.
 - No login. The committed code listens on `127.0.0.1` only; the owner's
   uncommitted edit listens on every address.
-- For reproducing what the owner sees: the page cannot be rendered from a
-  given state value in a test, and nothing checks how it renders; open
+- For reproducing what the owner sees: the page cannot be rendered from
+  a given state value in a test, and nothing checks how it renders; open
   detail sections, unsent typed answers and scroll position live only in
   the browser; nothing identifies the build.
 
@@ -252,7 +254,7 @@ down, and a batch submitted once when its first acknowledgement fails.
 182, `page.go` 177 of which most is the page's HTML, CSS and script,
 `view.go` 84, `main.go` 43) and 454 lines of Go tests (`board_test.go`
 306, `server_test.go` 148; 8 test functions). The mod is 228 lines of
-production code (`hooks/register.tsx` 214, `types/index.d.ts` 14) and 166
-lines of tests (`hooks/register.test.tsx`, 4 tests). Counted with
+production code (`hooks/register.tsx` 214, `types/index.d.ts` 14) and
+166 lines of tests (`hooks/register.test.tsx`, 4 tests). Counted with
 `wc -l`, blank lines and comments included; generated type files are not
 committed and not counted.

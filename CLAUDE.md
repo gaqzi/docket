@@ -1,9 +1,9 @@
 # docket
 
-Docket is a local server with a web page, plus a small Claude Code mod in
-each session. Sessions put their asks on the docket through a tool, the
-owner works through them on the page, and each session gets its answers
-back as one prompt.
+Docket is a local server with a web page, plus a small Claude Code mod
+in each session. Sessions put their asks on the docket through a tool,
+the owner works through them on the page, and each session gets its
+answers back as one prompt.
 
 All work is tracked in bd (beads), prefix `dk`.
 

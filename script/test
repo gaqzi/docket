@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run the repo's checks, from the repo root.
+#
+# Usage: script/test
+#
+# For now this only runs script/fmt (a check with CI set); there are no
+# tests yet. Exits non-zero when script/fmt fails, else 0.
+cd "$(dirname "$0")/.." || exit 2
+
+script/fmt || exit 1
+
+exit 0

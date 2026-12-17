@@ -397,6 +397,40 @@ func TestServer_a_session_only_ever_claims_its_own_batch(t *testing.T) {
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(answers1))+`}`, s1, 200)
 }
 
+func TestServer_claiming_one_session_leaves_another_sessions_answered_card_answered(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s3", "story-4", "Which host?")
+	e.answer("c1", "8080")
+	e.answer("c2", "9090")
+	e.send("s1")
+
+	claimed := e.claim("s3")
+	board := e.board()
+
+	requireEqual(t, 204, claimed.status, "claiming s3, which was never sent, to return nothing")
+	var got struct {
+		Sessions []struct {
+			Session string `json:"session"`
+			Cards   []struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+			} `json:"cards"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(board.body), &got); err != nil {
+		t.Fatal(err)
+	}
+	statuses := map[string]string{}
+	for _, s := range got.Sessions {
+		for _, c := range s.Cards {
+			statuses[s.Session+"/"+c.ID] = c.Status
+		}
+	}
+	requireEqual(t, map[string]string{"s1/c1": "sent", "s3/c2": "answered"}, statuses, "s1's card sent and s3's card still answered")
+}
+
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b

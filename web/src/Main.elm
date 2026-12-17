@@ -1,20 +1,23 @@
-module Main exposing (Model, Msg(..), init, main, requestsFor, update, view)
+module Main exposing (Model, Msg(..), init, main, pollInterval, requestsFor, subscriptions, update, view)
 
 import Api
 import Board exposing (Board, Card, Session, Status(..))
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, ul)
-import Html.Attributes exposing (class, disabled, id, value)
-import Html.Events exposing (onClick, onInput, preventDefaultOn)
+import Html.Attributes exposing (attribute, class, disabled, id, value)
+import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Http
 import Json.Decode as Decode
+import Set exposing (Set)
+import Time
 
 
 type alias Model =
     { page : String
     , board : Board
     , typed : Dict String String
+    , open : Set ( String, String )
     }
 
 
@@ -27,6 +30,8 @@ type Msg
     | TypedUsed String
     | SendPressed String
     | ActionDone (Result Http.Error ())
+    | Tick Time.Posix
+    | DetailToggled String String Bool
 
 
 main : Program { page : String } Model Msg
@@ -35,15 +40,27 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = always Sub.none
+        , subscriptions = subscriptions
         }
+
+
+{-| The board poll's interval in milliseconds. At most 1.5 s, so a new ask shows within 3 seconds (story 11).
+-}
+pollInterval : Float
+pollInterval =
+    1500
+
+
+subscriptions : Model -> Sub Msg
+subscriptions _ =
+    Time.every pollInterval Tick
 
 
 init : { page : String } -> ( Model, Cmd Msg )
 init flags =
     let
         model =
-            { page = flags.page, board = { seq = 0, sessions = [] }, typed = Dict.empty }
+            { page = flags.page, board = { seq = 0, sessions = [] }, typed = Dict.empty, open = Set.empty }
     in
     ( model, commandsFor model Started )
 
@@ -52,7 +69,21 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
         BoardLoaded (Ok board) ->
-            ( { model | board = board }, Cmd.none )
+            if board.seq == model.board.seq then
+                ( model, Cmd.none )
+
+            else
+                ( { model | board = board }, Cmd.none )
+
+        BoardLoaded (Err _) ->
+            ( model, Cmd.none )
+
+        DetailToggled card title isOpen ->
+            if isOpen then
+                ( { model | open = Set.insert ( card, title ) model.open }, Cmd.none )
+
+            else
+                ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )
 
         TypedChanged card text ->
             ( { model | typed = Dict.insert card text model.typed }, Cmd.none )
@@ -105,6 +136,12 @@ requestsFor model msg =
         BoardLoaded _ ->
             []
 
+        Tick _ ->
+            [ Api.boardRequest model.page ]
+
+        DetailToggled _ _ _ ->
+            []
+
 
 commandsFor : Model -> Msg -> Cmd Msg
 commandsFor model msg =
@@ -124,6 +161,9 @@ send msg request =
                 Started ->
                     Http.expectJson BoardLoaded Board.decoder
 
+                Tick _ ->
+                    Http.expectJson BoardLoaded Board.decoder
+
                 _ ->
                     Http.expectWhatever ActionDone
     in
@@ -140,11 +180,53 @@ send msg request =
 
 view : Model -> Html Msg
 view model =
-    div [] (List.map (viewSession model.typed) model.board.sessions)
+    div [] (List.map (viewProject model) (withUnsent (byProject model.board.sessions)))
 
 
-viewSession : Dict String String -> Session -> Html Msg
-viewSession typed session =
+withUnsent : List ( String, List Session ) -> List ( String, List Session )
+withUnsent groups =
+    groups
+        |> List.map (\( project, sessions ) -> ( project, List.filter hasUnsent sessions ))
+        |> List.filter (\( _, sessions ) -> not (List.isEmpty sessions))
+
+
+hasUnsent : Session -> Bool
+hasUnsent session =
+    List.any (\c -> c.status /= Sent) session.cards
+
+
+{-| Sessions grouped by project, projects in order of first appearance.
+-}
+byProject : List Session -> List ( String, List Session )
+byProject sessions =
+    List.foldl
+        (\s groups ->
+            if List.any (\( project, _ ) -> project == s.project) groups then
+                List.map
+                    (\( project, members ) ->
+                        if project == s.project then
+                            ( project, members ++ [ s ] )
+
+                        else
+                            ( project, members )
+                    )
+                    groups
+
+            else
+                groups ++ [ ( s.project, [ s ] ) ]
+        )
+        []
+        sessions
+
+
+viewProject : Model -> ( String, List Session ) -> Html Msg
+viewProject model ( project, sessions ) =
+    div [ class "project" ]
+        (h2 [] [ text project ] :: List.map (viewSession model) sessions)
+
+
+viewSession : Model -> Session -> Html Msg
+viewSession model session =
     let
         shown =
             List.filter (\c -> c.status /= Sent) session.cards
@@ -152,9 +234,9 @@ viewSession typed session =
         answered =
             List.length (List.filter (\c -> c.status == Answered) session.cards)
     in
-    div []
-        (h2 [] [ text session.project ]
-            :: List.map (viewSource typed) (bySource shown)
+    div [ class "session" ]
+        (h3 [] [ text session.session ]
+            :: List.map (viewSource model) (bySource shown)
             ++ [ button
                     [ id ("send-" ++ session.session)
                     , disabled (answered == 0)
@@ -198,17 +280,17 @@ bySource cards =
         cards
 
 
-viewSource : Dict String String -> ( Card, List Card ) -> Html Msg
-viewSource typed ( first, cards ) =
+viewSource : Model -> ( Card, List Card ) -> Html Msg
+viewSource model ( first, cards ) =
     section []
         [ h3 [] [ text first.source ]
         , div [] [ text ("Blocks: " ++ first.blocks) ]
-        , ul [] (List.map (viewCard typed) cards)
+        , ul [] (List.map (viewCard model) cards)
         ]
 
 
-viewCard : Dict String String -> Card -> Html Msg
-viewCard typed card =
+viewCard : Model -> Card -> Html Msg
+viewCard model card =
     li [ id ("card-" ++ card.id) ]
         ([ div [] [ text card.question ]
          , div [] [ text card.recommendation ]
@@ -218,14 +300,14 @@ viewCard typed card =
             ++ List.indexedMap (viewOption card) card.options
             ++ [ button [ onClick (LaterPressed card.id) ] [ text "later" ]
                , input
-                    [ value (Maybe.withDefault "" (Dict.get card.id typed))
+                    [ value (Maybe.withDefault "" (Dict.get card.id model.typed))
                     , onInput (TypedChanged card.id)
                     , onEnter (TypedUsed card.id)
                     ]
                     []
                , button [ onClick (TypedUsed card.id) ] [ text "Use" ]
                ]
-            ++ List.map viewDetail card.details
+            ++ List.map (viewDetail model card.id) card.details
         )
 
 
@@ -244,9 +326,21 @@ onEnter msg =
         )
 
 
-viewDetail : Board.Detail -> Html Msg
-viewDetail detail =
-    details []
+viewDetail : Model -> String -> Board.Detail -> Html Msg
+viewDetail model cardId detail =
+    let
+        isOpen =
+            Set.member ( cardId, detail.title ) model.open
+    in
+    details
+        ((if isOpen then
+            [ attribute "open" "" ]
+
+          else
+            []
+         )
+            ++ [ on "toggle" (Decode.map (DetailToggled cardId detail.title) (Decode.at [ "target", "open" ] Decode.bool)) ]
+        )
         [ summary [] [ text detail.title ]
         , div [] [ text detail.body ]
         ]

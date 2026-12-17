@@ -3,14 +3,18 @@ module Main exposing (Model, Msg(..), init, main, requestsFor, update, view)
 import Api
 import Board exposing (Board, Card, Session, Status(..))
 import Browser
-import Html exposing (Html, button, div, h2, li, text, ul)
-import Html.Events exposing (onClick)
+import Dict exposing (Dict)
+import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, ul)
+import Html.Attributes exposing (class, disabled, id, value)
+import Html.Events exposing (onClick, onInput, preventDefaultOn)
 import Http
+import Json.Decode as Decode
 
 
 type alias Model =
     { page : String
     , board : Board
+    , typed : Dict String String
     }
 
 
@@ -18,6 +22,9 @@ type Msg
     = Started
     | BoardLoaded (Result Http.Error Board)
     | AnswerPressed String String
+    | LaterPressed String
+    | TypedChanged String String
+    | TypedUsed String
     | SendPressed String
     | ActionDone (Result Http.Error ())
 
@@ -36,7 +43,7 @@ init : { page : String } -> ( Model, Cmd Msg )
 init flags =
     let
         model =
-            { page = flags.page, board = { seq = 0, sessions = [] } }
+            { page = flags.page, board = { seq = 0, sessions = [] }, typed = Dict.empty }
     in
     ( model, commandsFor model Started )
 
@@ -46,6 +53,12 @@ update msg model =
     case msg of
         BoardLoaded (Ok board) ->
             ( { model | board = board }, Cmd.none )
+
+        TypedChanged card text ->
+            ( { model | typed = Dict.insert card text model.typed }, Cmd.none )
+
+        TypedUsed card ->
+            ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
 
         _ ->
             ( model, commandsFor model msg )
@@ -61,6 +74,24 @@ requestsFor model msg =
 
         AnswerPressed card answer ->
             [ Api.answerRequest model.page card answer ]
+
+        LaterPressed card ->
+            [ Api.laterRequest model.page card ]
+
+        TypedChanged _ _ ->
+            []
+
+        TypedUsed card ->
+            case Maybe.map String.trim (Dict.get card model.typed) of
+                Just answer ->
+                    if answer == "" then
+                        []
+
+                    else
+                        [ Api.answerRequest model.page card (Maybe.withDefault answer (Dict.get card model.typed)) ]
+
+                Nothing ->
+                    []
 
         SendPressed session ->
             [ Api.sendRequest model.page session ]
@@ -109,40 +140,139 @@ send msg request =
 
 view : Model -> Html Msg
 view model =
-    div [] (List.map viewSession model.board.sessions)
+    div [] (List.map (viewSession model.typed) model.board.sessions)
 
 
-viewSession : Session -> Html Msg
-viewSession session =
+viewSession : Dict String String -> Session -> Html Msg
+viewSession typed session =
+    let
+        shown =
+            List.filter (\c -> c.status /= Sent) session.cards
+
+        answered =
+            List.length (List.filter (\c -> c.status == Answered) session.cards)
+    in
     div []
-        [ h2 [] [ text session.project ]
-        , ul [] (List.map viewCard session.cards)
-        , button [ onClick (SendPressed session.session) ] [ text "Send" ]
-        ]
-
-
-viewCard : Card -> Html Msg
-viewCard card =
-    li []
-        (div [] [ text card.question ]
-            :: viewStatus card
-            :: List.map (viewOption card) card.options
+        (h2 [] [ text session.project ]
+            :: List.map (viewSource typed) (bySource shown)
+            ++ [ button
+                    [ id ("send-" ++ session.session)
+                    , disabled (answered == 0)
+                    , onClick (SendPressed session.session)
+                    ]
+                    [ text (sendLabel answered) ]
+               ]
         )
 
 
-viewStatus : Card -> Html Msg
+sendLabel : Int -> String
+sendLabel n =
+    if n == 1 then
+        "Send 1 answer"
+
+    else
+        "Send " ++ String.fromInt n ++ " answers"
+
+
+{-| Cards grouped by source, sources in order of first appearance.
+-}
+bySource : List Card -> List ( Card, List Card )
+bySource cards =
+    List.foldl
+        (\c groups ->
+            if List.any (\( first, _ ) -> first.source == c.source) groups then
+                List.map
+                    (\( first, members ) ->
+                        if first.source == c.source then
+                            ( first, members ++ [ c ] )
+
+                        else
+                            ( first, members )
+                    )
+                    groups
+
+            else
+                groups ++ [ ( c, [ c ] ) ]
+        )
+        []
+        cards
+
+
+viewSource : Dict String String -> ( Card, List Card ) -> Html Msg
+viewSource typed ( first, cards ) =
+    section []
+        [ h3 [] [ text first.source ]
+        , div [] [ text ("Blocks: " ++ first.blocks) ]
+        , ul [] (List.map (viewCard typed) cards)
+        ]
+
+
+viewCard : Dict String String -> Card -> Html Msg
+viewCard typed card =
+    li [ id ("card-" ++ card.id) ]
+        ([ div [] [ text card.question ]
+         , div [] [ text card.recommendation ]
+         , div [] [ text card.why ]
+         ]
+            ++ viewStatus card
+            ++ List.indexedMap (viewOption card) card.options
+            ++ [ button [ onClick (LaterPressed card.id) ] [ text "later" ]
+               , input
+                    [ value (Maybe.withDefault "" (Dict.get card.id typed))
+                    , onInput (TypedChanged card.id)
+                    , onEnter (TypedUsed card.id)
+                    ]
+                    []
+               , button [ onClick (TypedUsed card.id) ] [ text "Use" ]
+               ]
+            ++ List.map viewDetail card.details
+        )
+
+
+onEnter : Msg -> Html.Attribute Msg
+onEnter msg =
+    preventDefaultOn "keydown"
+        (Decode.field "key" Decode.string
+            |> Decode.andThen
+                (\key ->
+                    if key == "Enter" then
+                        Decode.succeed ( msg, True )
+
+                    else
+                        Decode.fail "not Enter"
+                )
+        )
+
+
+viewDetail : Board.Detail -> Html Msg
+viewDetail detail =
+    details []
+        [ summary [] [ text detail.title ]
+        , div [] [ text detail.body ]
+        ]
+
+
+viewStatus : Card -> List (Html Msg)
 viewStatus card =
     case card.status of
-        Open ->
-            text ""
-
         Answered ->
-            div [] [ text ("answered: " ++ card.answer) ]
+            [ div [ class "status" ] [ text ("answered: " ++ card.answer) ] ]
 
-        Sent ->
-            div [] [ text ("sent: " ++ card.answer) ]
+        Later ->
+            [ div [ class "status" ] [ text "later" ] ]
+
+        _ ->
+            []
 
 
-viewOption : Card -> String -> Html Msg
-viewOption card option =
-    button [ onClick (AnswerPressed card.id option) ] [ text option ]
+viewOption : Card -> Int -> String -> Html Msg
+viewOption card index option =
+    let
+        label =
+            if index == 0 then
+                option ++ " (suggested)"
+
+            else
+                option
+    in
+    button [ onClick (AnswerPressed card.id option) ] [ text label ]

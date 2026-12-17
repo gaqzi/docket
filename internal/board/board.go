@@ -15,6 +15,7 @@ import (
 const (
 	ActionPosted   = "asks.posted"
 	ActionAnswered = "card.answered"
+	ActionLater    = "card.later"
 	ActionSent     = "session.sent"
 	ActionClaimed  = "batch.claimed"
 )
@@ -23,20 +24,36 @@ const (
 type Posted struct {
 	Project string `json:"project"`
 	Source  string `json:"source"`
+	Blocks  string `json:"blocks"`
 	Asks    []Ask  `json:"asks"`
 }
 
-// Ask is one question with its options, under the card id it was given.
+// Detail is a titled note under an ask.
+type Detail struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// Ask is one question with its options, recommendation and reasons, under the
+// card id it was given.
 type Ask struct {
-	ID       string   `json:"id"`
-	Question string   `json:"question"`
-	Options  []string `json:"options"`
+	ID             string   `json:"id"`
+	Question       string   `json:"question"`
+	Options        []string `json:"options"`
+	Recommendation string   `json:"recommendation"`
+	Why            string   `json:"why"`
+	Details        []Detail `json:"details"`
 }
 
 // Answered is the data of a card.answered line.
 type Answered struct {
 	Card   string `json:"card"`
 	Answer string `json:"answer"`
+}
+
+// Later is the data of a card.later line.
+type Later struct {
+	Card string `json:"card"`
 }
 
 // Sent is the data of a session.sent line.
@@ -73,15 +90,19 @@ func refuse(kind Kind, format string, args ...any) error {
 	return &Refusal{Kind: kind, Text: fmt.Sprintf(format, args...)}
 }
 
-// Card is one ask as the page shows it. Status is "open", "answered" or "sent";
-// Answer is empty until answered.
+// Card is one ask as the page shows it. Status is "open", "answered", "later"
+// or "sent"; Answer is empty unless the card is answered or sent.
 type Card struct {
-	ID       string   `json:"id"`
-	Source   string   `json:"source"`
-	Question string   `json:"question"`
-	Options  []string `json:"options"`
-	Status   string   `json:"status"`
-	Answer   string   `json:"answer"`
+	ID             string   `json:"id"`
+	Source         string   `json:"source"`
+	Blocks         string   `json:"blocks"`
+	Question       string   `json:"question"`
+	Options        []string `json:"options"`
+	Recommendation string   `json:"recommendation"`
+	Why            string   `json:"why"`
+	Details        []Detail `json:"details"`
+	Status         string   `json:"status"`
+	Answer         string   `json:"answer"`
 }
 
 // SessionView is one session's cards.
@@ -110,7 +131,7 @@ type entry struct {
 
 type batch struct {
 	id      string
-	cards   []*entry
+	text    string
 	claimed bool
 }
 
@@ -153,16 +174,6 @@ func (s *State) Knows(id string) bool {
 	return s.session(id) != nil
 }
 
-// CheckOption refuses an answer that is not one of the card's options. A card
-// that is unknown or already sent is left for Apply to refuse.
-func (s *State) CheckOption(card, answer string) error {
-	e, ok := s.cards[card]
-	if !ok || e.card.Status == "sent" || slices.Contains(e.card.Options, answer) {
-		return nil
-	}
-	return refuse(Invalid, "answer %q is not one of the options of card %s: %s", answer, card, strings.Join(e.card.Options, ", "))
-}
-
 // Check reports the Refusal Apply would give the line, changing nothing.
 func (s *State) Check(l log.Line) error {
 	_, err := s.plan(l)
@@ -189,6 +200,7 @@ func (s *State) View() View {
 		for _, e := range sess.cards {
 			c := e.card
 			c.Options = slices.Clone(c.Options)
+			c.Details = append([]Detail{}, c.Details...)
 			sv.Cards = append(sv.Cards, c)
 		}
 		v.Sessions = append(v.Sessions, sv)
@@ -204,7 +216,7 @@ func (s *State) NextBatch(id string) (Batch, bool) {
 	}
 	for _, b := range sess.batches {
 		if !b.claimed {
-			return Batch{ID: b.id, Text: batchText(b.cards)}, true
+			return Batch{ID: b.id, Text: b.text}, true
 		}
 	}
 	return Batch{}, false
@@ -233,14 +245,24 @@ func (s *State) plan(l log.Line) (func(), error) {
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
-		e, ok := s.cards[d.Card]
-		switch {
-		case !ok:
-			return nil, refuse(NotFound, "unknown card %s", d.Card)
-		case e.card.Status == "sent":
-			return nil, refuse(Conflict, "card %s already sent", d.Card)
+		if d.Answer == "" {
+			return nil, refuse(Invalid, "answer is empty")
+		}
+		e, err := s.unsentCard(d.Card)
+		if err != nil {
+			return nil, err
 		}
 		return func() { e.card.Status, e.card.Answer = "answered", d.Answer }, nil
+	case ActionLater:
+		var d Later
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		e, err := s.unsentCard(d.Card)
+		if err != nil {
+			return nil, err
+		}
+		return func() { e.card.Status, e.card.Answer = "later", "" }, nil
 	case ActionSent:
 		var d Sent
 		if err := decode(l, &d); err != nil {
@@ -274,6 +296,18 @@ func (s *State) plan(l log.Line) (func(), error) {
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }
 
+// unsentCard returns the card, or the refusal for one that is unknown or sent.
+func (s *State) unsentCard(id string) (*entry, error) {
+	e, ok := s.cards[id]
+	switch {
+	case !ok:
+		return nil, refuse(NotFound, "unknown card %s", id)
+	case e.card.Status == "sent":
+		return nil, refuse(Conflict, "card %s already sent", id)
+	}
+	return e, nil
+}
+
 func decode(l log.Line, into any) error {
 	if err := json.Unmarshal(l.Data, into); err != nil {
 		return refuse(Invalid, "data of %s is not valid: %v", l.Action, err)
@@ -288,14 +322,15 @@ func (s *State) post(sessionID string, d Posted) {
 		s.sessions = append(s.sessions, sess)
 	}
 	for _, a := range d.Asks {
-		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Question: a.Question, Options: a.Options, Status: "open"}}
+		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Blocks: d.Blocks, Question: a.Question, Options: a.Options,
+			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e
 	}
 }
 
 func (s *State) send(sess *session, id string, cards []*entry) {
-	b := &batch{id: id, cards: cards}
+	b := &batch{id: id, text: batchText(sess.cards, cards)}
 	sess.batches = append(sess.batches, b)
 	s.batches[id] = b
 	for _, e := range cards {
@@ -304,23 +339,39 @@ func (s *State) send(sess *session, id string, cards []*entry) {
 }
 
 // batchText is the prompt for a batch: one "From <source>:" group per source,
-// in order of first card, one line per card.
-func batchText(cards []*entry) string {
+// in order of first card, one line per answered card; then, when the session
+// has cards still open or later, one line naming them, source by source.
+func batchText(all, answered []*entry) string {
 	var sources []string
 	groups := map[string]*strings.Builder{}
-	for _, e := range cards {
+	for _, e := range answered {
 		g, ok := groups[e.card.Source]
 		if !ok {
 			g = &strings.Builder{}
 			groups[e.card.Source] = g
-			sources = append(sources, e.card.Source)
 		}
 		fmt.Fprintf(g, "- %s (%s): %s\n", e.card.ID, e.card.Question, e.card.Answer)
 	}
+	waiting := map[string][]string{}
+	for _, e := range all {
+		if !slices.Contains(sources, e.card.Source) {
+			sources = append(sources, e.card.Source)
+		}
+		if e.card.Status == "open" || e.card.Status == "later" {
+			waiting[e.card.Source] = append(waiting[e.card.Source], fmt.Sprintf("%s (%s)", e.card.ID, e.card.Question))
+		}
+	}
 	var text strings.Builder
 	text.WriteString("My answers to your asks, by card id:\n")
+	var notAnswered []string
 	for _, src := range sources {
-		fmt.Fprintf(&text, "\nFrom %s:\n%s", src, groups[src])
+		if g, ok := groups[src]; ok {
+			fmt.Fprintf(&text, "\nFrom %s:\n%s", src, g)
+		}
+		notAnswered = append(notAnswered, waiting[src]...)
+	}
+	if len(notAnswered) > 0 {
+		fmt.Fprintf(&text, "\nNot answered yet, so assume nothing for them: %s\n", strings.Join(notAnswered, "; "))
 	}
 	return text.String()
 }

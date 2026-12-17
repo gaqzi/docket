@@ -13,11 +13,12 @@ const text = { type: 'string' } as const
 const SPEC = {
   name: 'ask',
   description:
-    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). Each ask has a question (one line) and options (short labels).',
+    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now; several asks per call are fine. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). blocks: what waits on the answers and what carries on meanwhile. Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body.',
   inputSchema: {
     type: 'object',
     properties: {
       source: text,
+      blocks: text,
       asks: {
         type: 'array',
         minItems: 1,
@@ -25,13 +26,24 @@ const SPEC = {
           type: 'object',
           properties: {
             question: text,
-            options: { type: 'array', items: text },
+            options: { type: 'array', items: text, minItems: 2, maxItems: 9 },
+            recommendation: text,
+            why: text,
+            details: {
+              type: 'array',
+              maxItems: 8,
+              items: {
+                type: 'object',
+                properties: { title: text, body: text },
+                required: ['title', 'body'],
+              },
+            },
           },
-          required: ['question', 'options'],
+          required: ['question', 'options', 'recommendation', 'why'],
         },
       },
     },
-    required: ['source', 'asks'],
+    required: ['source', 'blocks', 'asks'],
   },
   isDeferred: false,
 } as const
@@ -89,16 +101,18 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const input = e as unknown as { source?: unknown; asks?: unknown }
+    const input = e as unknown as { source?: unknown; blocks?: unknown; asks?: unknown }
     try {
       const posted = await call($, 'api/asks', {
         session: await $.session.id(),
         project: await $.session.root(),
         source: input.source,
+        blocks: input.blocks,
         asks: input.asks,
       })
       if (posted.status !== 200) {
-        return { deny: `The docket refused the call: ${posted.body?.error ?? posted.status}.` }
+        const message = posted.body?.error
+        return { deny: typeof message === 'string' ? message : `The docket refused the call: ${posted.status}.` }
       }
       watch($)
       const { ids, url } = posted.body as { ids: string[]; url: string }
@@ -107,7 +121,7 @@ export const register: Register = on => {
         result: `Queued ${ids.join(', ')}. The owner answers on the docket at ${url}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
       }
     } catch {
-      return { deny: `The docket at ${await base($)} is not reachable.` }
+      return { deny: `docket is not running at ${await base($)}. Start it with \`docket\`, then call ask again.` }
     }
   })
 }

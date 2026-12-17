@@ -29,6 +29,16 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
+        , test "the later request posts to the card with the page id header and no body" <|
+            \_ ->
+                Api.laterRequest "page-1" "c2"
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "POST"
+                        , url = "/api/cards/c2/later"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
         , test "the board request gets /api/board with the page id header" <|
             \_ ->
                 Api.boardRequest "page-1"

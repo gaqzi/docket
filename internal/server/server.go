@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 
 	"docket/internal/board"
@@ -47,6 +46,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
+	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
 	return mux, nil
@@ -88,31 +88,44 @@ type askRequest struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Source  string `json:"source"`
+	Blocks  string `json:"blocks"`
 	Asks    []struct {
-		Question string   `json:"question"`
-		Options  []string `json:"options"`
+		Question       string         `json:"question"`
+		Options        []string       `json:"options"`
+		Recommendation string         `json:"recommendation"`
+		Why            string         `json:"why"`
+		Details        []board.Detail `json:"details"`
 	} `json:"asks"`
 }
 
-func (r askRequest) violations() []string {
-	var v []string
-	for field, value := range map[string]string{"session": r.Session, "project": r.Project, "source": r.Source} {
-		if value == "" {
-			v = append(v, field+" is empty")
-		}
+// firstViolation returns the text of the first rule the call breaks, or "".
+func (r askRequest) firstViolation() string {
+	if r.Source == "" || len(r.Asks) == 0 {
+		return "An ask call needs a source and at least one ask."
 	}
-	if len(r.Asks) == 0 {
-		v = append(v, "asks is empty")
+	if r.Blocks == "" {
+		return "An ask call needs blocks: what waits on the answers and what carries on meanwhile."
 	}
 	for i, a := range r.Asks {
-		if a.Question == "" {
-			v = append(v, fmt.Sprintf("asks[%d].question is empty", i))
-		}
-		if len(a.Options) == 0 {
-			v = append(v, fmt.Sprintf("asks[%d].options is empty", i))
+		n := i + 1
+		switch {
+		case a.Question == "" || a.Recommendation == "":
+			return fmt.Sprintf("Ask %d needs a question and a recommendation.", n)
+		case len(a.Options) < 2 || len(a.Options) > 9:
+			return fmt.Sprintf("Ask %d needs two to nine options: put the one you suggest first, the same choice as its recommendation.", n)
+		case a.Why == "":
+			return fmt.Sprintf("Ask %d needs a why: two or three lines on why the recommendation beats the others.", n)
+		case len(a.Details) > 8:
+			return fmt.Sprintf("Ask %d has more than eight details.", n)
 		}
 	}
-	return v
+	if r.Session == "" {
+		return "session is empty"
+	}
+	if r.Project == "" {
+		return "project is empty"
+	}
+	return ""
 }
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
@@ -121,16 +134,17 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
-	if v := req.violations(); len(v) > 0 {
-		writeError(w, http.StatusBadRequest, "invalid ask: "+strings.Join(v, "; "))
+	if v := req.firstViolation(); v != "" {
+		writeError(w, http.StatusBadRequest, v)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.board.NextCardIDs(len(req.Asks))
-	posted := board.Posted{Project: req.Project, Source: req.Source}
+	posted := board.Posted{Project: req.Project, Source: req.Source, Blocks: req.Blocks}
 	for i, a := range req.Asks {
-		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options})
+		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
+			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})
 	}
 	if _, err := s.record(req.Session, board.ActionPosted, posted); err != nil {
 		writeFailure(w, err)
@@ -154,11 +168,21 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	card := r.PathValue("id")
-	if err := s.board.CheckOption(card, req.Answer); err != nil {
+	if _, err := s.record(page, board.ActionAnswered, board.Answered{Card: card, Answer: req.Answer}); err != nil {
 		writeFailure(w, err)
 		return
 	}
-	if _, err := s.record(page, board.ActionAnswered, board.Answered{Card: card, Answer: req.Answer}); err != nil {
+	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
+	page, ok := pageID(w, r)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.record(page, board.ActionLater, board.Later{Card: r.PathValue("id")}); err != nil {
 		writeFailure(w, err)
 		return
 	}

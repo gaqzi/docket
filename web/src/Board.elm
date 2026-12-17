@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Session, Status(..), decoder)
+module Board exposing (Board, Card, Detail, Session, Status(..), decoder)
 
 import Json.Decode as Decode exposing (Decoder)
 
@@ -19,15 +19,26 @@ type alias Session =
 type alias Card =
     { id : String
     , source : String
+    , blocks : String
     , question : String
     , options : List String
+    , recommendation : String
+    , why : String
+    , details : List Detail
     , status : Status
     , answer : String
     }
 
 
+type alias Detail =
+    { title : String
+    , body : String
+    }
+
+
 type Status
     = Open
+    | Later
     | Answered
     | Sent
 
@@ -49,13 +60,29 @@ sessionDecoder =
 
 cardDecoder : Decoder Card
 cardDecoder =
-    Decode.map6 Card
-        (Decode.field "id" Decode.string)
-        (Decode.field "source" Decode.string)
-        (Decode.field "question" Decode.string)
-        (Decode.field "options" (Decode.list Decode.string))
-        (Decode.field "status" statusDecoder)
-        (Decode.field "answer" Decode.string)
+    Decode.succeed Card
+        |> andMap (Decode.field "id" Decode.string)
+        |> andMap (Decode.field "source" Decode.string)
+        |> andMap (Decode.field "blocks" Decode.string)
+        |> andMap (Decode.field "question" Decode.string)
+        |> andMap (Decode.field "options" (Decode.list Decode.string))
+        |> andMap (Decode.field "recommendation" Decode.string)
+        |> andMap (Decode.field "why" Decode.string)
+        |> andMap (Decode.field "details" (Decode.list detailDecoder))
+        |> andMap (Decode.field "status" statusDecoder)
+        |> andMap (Decode.field "answer" Decode.string)
+
+
+andMap : Decoder a -> Decoder (a -> b) -> Decoder b
+andMap =
+    Decode.map2 (|>)
+
+
+detailDecoder : Decoder Detail
+detailDecoder =
+    Decode.map2 Detail
+        (Decode.field "title" Decode.string)
+        (Decode.field "body" Decode.string)
 
 
 statusDecoder : Decoder Status
@@ -66,6 +93,9 @@ statusDecoder =
                 case s of
                     "open" ->
                         Decode.succeed Open
+
+                    "later" ->
+                        Decode.succeed Later
 
                     "answered" ->
                         Decode.succeed Answered

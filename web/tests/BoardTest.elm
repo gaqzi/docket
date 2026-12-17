@@ -15,7 +15,7 @@ suite =
                     json =
                         """
                         {"seq":3,"sessions":[{"session":"s1","project":"/work/p","cards":[
-                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"status":"open","answer":""}
+                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}
                         ]}]}
                         """
 
@@ -28,7 +28,11 @@ suite =
                                     [ { id = "c1"
                                       , source = "story-1"
                                       , question = "Which port?"
+                                      , blocks = "the server story"
                                       , options = [ "8080", "9090" ]
+                                      , recommendation = "Use 8080"
+                                      , why = "It is free."
+                                      , details = []
                                       , status = Open
                                       , answer = ""
                                       }
@@ -39,6 +43,24 @@ suite =
                 in
                 Decode.decodeString Board.decoder json
                     |> Expect.equal (Ok want)
+        , test "decodes a card's details as title and body" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c5","source":"a","blocks":"b","question":"Which log level?","options":["info","debug"],"recommendation":"info","why":"w","details":[{"title":"Today","body":"We log everything at info."},{"title":"Cost","body":"None."}],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
+                    |> Expect.equal
+                        (Ok
+                            [ { title = "Today", body = "We log everything at info." }
+                            , { title = "Cost", body = "None." }
+                            ]
+                        )
         , test "decodes an empty board" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":0,"sessions":[]}"""
@@ -49,21 +71,34 @@ suite =
                     json =
                         """
                         {"seq":5,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c1","source":"a","question":"Q1","options":["x"],"status":"answered","answer":"x"},
-                          {"id":"c2","source":"a","question":"Q2","options":["y"],"status":"sent","answer":"y"}
+                          {"id":"c1","source":"a","question":"Q1","options":["x"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"x"},
+                          {"id":"c2","source":"a","question":"Q2","options":["y"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"sent","answer":"y"}
                         ]}]}
                         """
                 in
                 Decode.decodeString Board.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
                     |> Expect.equal (Ok [ ( Answered, "x" ), ( Sent, "y" ) ])
+        , test "decodes the status later with no answer" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":6,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c2","source":"a","blocks":"b","question":"Q","options":["x","y"],"recommendation":"x","why":"w","details":[],"status":"later","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
+                    |> Expect.equal (Ok [ ( Later, "" ) ])
         , test "rejects a card whose status is unknown" <|
             \_ ->
                 let
                     json =
                         """
                         {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c1","source":"a","question":"Q","options":[],"status":"bogus","answer":""}
+                          {"id":"c1","source":"a","question":"Q","options":[],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"bogus","answer":""}
                         ]}]}
                         """
                 in

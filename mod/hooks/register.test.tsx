@@ -12,10 +12,19 @@ const BASE = 'http://127.0.0.1:4747/'
 const POLL_MS = 3000
 const ANSWERS = 'My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 8080\n'
 
+const ASK = {
+  question: 'Which port?',
+  options: ['8080', '9090'],
+  recommendation: 'Use 8080',
+  why: 'It is the port the other services already expect.',
+  details: [{ title: 'Ports in use', body: '8080 is free on the dev box.' }],
+}
+
 const call = (overrides: Record<string, unknown> = {}) => ({
   tool: TOOL,
   source: 'story-1',
-  asks: [{ question: 'Which port?', options: ['8080', '9090'] }],
+  blocks: 'The server config waits; the docs carry on.',
+  asks: [ASK],
   ...overrides,
 })
 
@@ -23,9 +32,9 @@ type Request = { method: string; url: string; body: unknown }
 
 // What the fake docket holds: a batch until s1 claims it, and the failing
 // replies to give the next claims first (a thrown error, or a status).
-type Docket = { batch?: { batch: string; text: string }; failures: Array<'throw' | number> }
+type Docket = { batch?: { batch: string; text: string }; failures: Array<'throw' | number>; ids: string[] }
 
-const docket = (overrides: Partial<Docket> = {}): Docket => ({ failures: [], ...overrides })
+const docket = (overrides: Partial<Docket> = {}): Docket => ({ failures: [], ids: ['c1'], ...overrides })
 
 const reply = (status: number, body?: unknown) => ({
   value: {
@@ -56,7 +65,7 @@ function serve(
     if (forced !== undefined) return forced
     switch (`${method} ${e.url.slice(base.length)}`) {
       case 'POST api/asks':
-        return reply(200, { ids: ['c1'], url: base })
+        return reply(200, { ids: state.ids, url: base })
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
         if (failure === 'throw') throw new Error('connection refused')
@@ -100,9 +109,72 @@ test('an ask call posts the asks with the session and project and returns the ca
       session: 's1',
       project: '/work/shop',
       source: 'story-1',
-      asks: [{ question: 'Which port?', options: ['8080', '9090'] }],
+      blocks: 'The server config waits; the docs carry on.',
+      asks: [ASK],
     },
   })
+})
+
+test('an ask call of two asks returns every card id', async ($, on) => {
+  serve(on, docket({ ids: ['c1', 'c2'] }), [])
+  mock.clock(on)
+
+  const result = answer(await $.tool.call(call({ asks: [ASK, ASK] })))
+
+  expect(result).toEqual(
+    `Queued c1, c2. The owner answers on the docket at ${BASE}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
+  )
+})
+
+test('the tool is registered with the ask fields of the spikes, required as the spikes say', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on, docket(), [])
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const text = { type: 'string' }
+  expect(registered).toMatchObject([
+    {
+      inputSchema: {
+        type: 'object',
+        properties: {
+          source: text,
+          blocks: text,
+          asks: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              properties: {
+                question: text,
+                options: { type: 'array', items: text, minItems: 2, maxItems: 9 },
+                recommendation: text,
+                why: text,
+                details: {
+                  type: 'array',
+                  maxItems: 8,
+                  items: {
+                    type: 'object',
+                    properties: { title: text, body: text },
+                    required: ['title', 'body'],
+                  },
+                },
+              },
+              required: ['question', 'options', 'recommendation', 'why'],
+            },
+          },
+        },
+        required: ['source', 'blocks', 'asks'],
+      },
+    },
+  ])
 })
 
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
@@ -172,16 +244,26 @@ test('the answers are submitted at the poll after the session starts, with no as
   expect(prompts).toEqual([{ text: ANSWERS, asUser: true }])
 })
 
-test('an ask call the docket refuses is denied with the docket error', async ($, on) => {
-  serve(on, docket(), [], {}, BASE, url => (url === `${BASE}api/asks` ? reply(500, { error: 'boom' }) : undefined))
+test('an ask call the docket refuses with a 400 is denied with the docket message exactly', async ($, on) => {
+  const message = 'Ask 1 needs a why: two or three lines on why the recommendation beats the others.'
+  serve(on, docket(), [], {}, BASE, url => (url === `${BASE}api/asks` ? reply(400, { error: message }) : undefined))
   mock.clock(on)
 
   const result = answer(await $.tool.call(call()))
 
-  expect(result).toEqual('The docket refused the call: boom.')
+  expect(result).toEqual(message)
 })
 
-test('an ask call is denied naming the docket when it is unreachable', async ($, on) => {
+test('an ask call the docket refuses without an error message is denied naming the status', async ($, on) => {
+  serve(on, docket(), [], {}, BASE, url => (url === `${BASE}api/asks` ? reply(500) : undefined))
+  mock.clock(on)
+
+  const result = answer(await $.tool.call(call()))
+
+  expect(result).toEqual('The docket refused the call: 500.')
+})
+
+test('an ask call is denied telling how to start the docket when it is unreachable', async ($, on) => {
   serve(on, docket(), [], {}, BASE, () => {
     throw new Error('connection refused')
   })
@@ -189,5 +271,20 @@ test('an ask call is denied naming the docket when it is unreachable', async ($,
 
   const result = answer(await $.tool.call(call()))
 
-  expect(result).toEqual(`The docket at ${BASE} is not reachable.`)
+  expect(result).toEqual(
+    'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call ask again.',
+  )
+})
+
+test('the unreachable denial names DOCKET_URL with a trailing slash', async ($, on) => {
+  serve(on, docket(), [], { DOCKET_URL: 'http://127.0.0.1:5959' }, 'http://127.0.0.1:5959/', () => {
+    throw new Error('connection refused')
+  })
+  mock.clock(on)
+
+  const result = answer(await $.tool.call(call()))
+
+  expect(result).toEqual(
+    'docket is not running at http://127.0.0.1:5959/. Start it with `docket`, then call ask again.',
+  )
 })

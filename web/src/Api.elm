@@ -1,4 +1,4 @@
-module Api exposing (Request, answerRequest, boardRequest, sendRequest)
+module Api exposing (Request, answerRequest, boardRequest, laterRequest, sendRequest)
 
 import Json.Encode as Encode
 
@@ -17,6 +17,15 @@ answerRequest page card answer =
     , url = "/api/cards/" ++ card ++ "/answer"
     , headers = pageHeaders page
     , body = Just (Encode.object [ ( "answer", Encode.string answer ) ])
+    }
+
+
+laterRequest : String -> String -> Request
+laterRequest page card =
+    { method = "POST"
+    , url = "/api/cards/" ++ card ++ "/later"
+    , headers = pageHeaders page
+    , body = Nothing
     }
 
 

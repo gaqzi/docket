@@ -55,7 +55,7 @@ func start(t *testing.T, path string) *env {
 		t.Fatal(err)
 	}
 	fl := &failingLog{Log: l}
-	h, err := server.New(server.Options{Log: fl})
+	h, err := server.New(server.Options{Log: fl, URL: docketURL})
 	if err != nil {
 		t.Fatalf("expected the server to start: %v", err)
 	}
@@ -116,7 +116,7 @@ func (e *env) requireJSON(want string, got reply, status int) {
 	requireEqual(e.t, w, g, "the JSON body")
 }
 
-func (e *env) host() string { return strings.TrimPrefix(e.srv.URL, "http://") }
+const docketURL = "http://100.89.80.60:4747/"
 
 type detail struct {
 	Title string `json:"title"`
@@ -240,7 +240,7 @@ func TestServer_an_ask_comes_back_to_its_session_once_and_every_action_is_a_log_
 	first := e.claim("s1")
 	second := e.claim("s1")
 
-	e.requireJSON(`{"ids":["c1"],"url":"http://`+e.host()+`/"}`, posted, 200)
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{}`, answered, 200)
 	e.requireJSON(`{"batch":"b1"}`, sent, 200)
 	text, _ := json.Marshal(answers1)
@@ -291,7 +291,7 @@ func TestServer_an_action_that_cannot_be_logged_fails_and_changes_nothing(t *tes
 			name:      "posting asks",
 			setup:     func(e *env) {},
 			act:       func(e *env) reply { return e.post("s1", "story-1", "Which port?") },
-			wantRetry: func(e *env) string { return `{"ids":["c1"],"url":"http://` + e.host() + `/"}` },
+			wantRetry: func(e *env) string { return `{"ids":["c1"],"url":"` + docketURL + `"}` },
 		},
 		{
 			name:      "answering a card",
@@ -373,7 +373,7 @@ func TestServer_ids_continue_after_a_restart(t *testing.T) {
 	e.answer("c2", "8080")
 	sent := e.send("s1")
 
-	e.requireJSON(`{"ids":["c2"],"url":"http://`+e.host()+`/"}`, posted, 200)
+	e.requireJSON(`{"ids":["c2"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{"batch":"b2"}`, sent, 200)
 }
 
@@ -523,7 +523,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = server.New(server.Options{Log: l})
+	_, err = server.New(server.Options{Log: l, URL: docketURL})
 
 	if err == nil || !strings.HasPrefix(err.Error(), "cannot read log line 1: ") {
 		t.Fatalf("expected error beginning %q, got %v", "cannot read log line 1: ", err)
@@ -572,7 +572,7 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	posted := e.postCall(okCall(okAsk("Which port?"), okAsk("Which host?")))
 	marked := e.later("c2")
 
-	e.requireJSON(`{"ids":["c1","c2"],"url":"http://`+e.host()+`/"}`, posted, 200)
+	e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{}`, marked, 200)
 	lines := e.logged()
 	requireEqual(t, 2, len(lines), "two log lines")
@@ -673,7 +673,7 @@ func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T
 
 	got := e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Options, a.Details = nine, eight })))
 
-	e.requireJSON(`{"ids":["c1"],"url":"http://`+e.host()+`/"}`, got, 200)
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, got, 200)
 }
 
 func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *testing.T) {
@@ -730,4 +730,30 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 			requireEqual(t, logBefore, e.logged(), "nothing logged")
 		})
 	}
+}
+
+func TestServer_the_url_in_the_answer_to_an_ask_is_the_configured_one_not_the_host_header(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	body, err := json.Marshal(okCall(okAsk("Which port?")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", e.srv.URL+"/api/asks", strings.NewReader(string(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "other.example:9999"
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, reply{status: res.StatusCode, body: string(got)}, 200)
 }

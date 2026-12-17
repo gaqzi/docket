@@ -23,10 +23,13 @@ type Log interface {
 // Options holds what New needs.
 type Options struct {
 	Log Log
+	// URL is the address of the page, given back to a session that posts asks.
+	URL string
 }
 
 type server struct {
 	mu    sync.Mutex
+	url   string
 	log   Log
 	board *board.State
 }
@@ -34,7 +37,7 @@ type server struct {
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
 func New(opts Options) (http.Handler, error) {
-	s := &server{log: opts.Log, board: board.New()}
+	s := &server{url: opts.URL, log: opts.Log, board: board.New()}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
@@ -150,7 +153,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ids": ids, "url": "http://" + r.Host + "/"})
+	writeJSON(w, http.StatusOK, map[string]any{"ids": ids, "url": s.url})
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {

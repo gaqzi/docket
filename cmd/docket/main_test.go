@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,13 +13,31 @@ import (
 	"time"
 )
 
+// docketBinary is the path of the docket binary, built once for the whole run.
+var docketBinary string
+
+func TestMain(m *testing.M) {
+	os.Exit(runWithBinary(m))
+}
+
+func runWithBinary(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "docket-bin-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "expected a directory for the binary:", err)
+		return 1
+	}
+	defer os.RemoveAll(dir)
+	docketBinary = filepath.Join(dir, "docket")
+	if out, err := exec.Command("go", "build", "-o", docketBinary, ".").CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "expected the binary to build: %v\n%s", err, out)
+		return 1
+	}
+	return m.Run()
+}
+
 func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "docket")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("expected the binary to build: %v\n%s", err, out)
-	}
+	bin := docketBinary
 	logFile := filepath.Join(dir, "log.jsonl")
 	good := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`
 	if err := os.WriteFile(logFile, []byte(good+"\nnot json\n"), 0o600); err != nil {
@@ -42,11 +61,7 @@ func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 }
 
 func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "docket")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("expected the binary to build: %v\n%s", err, out)
-	}
+	bin := docketBinary
 	stateHome := t.TempDir()
 	home := t.TempDir()
 	tests := []struct {
@@ -86,6 +101,112 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 
 			if !waitFor(created, 5*time.Second) {
 				t.Fatalf("expected the binary to create %s", tt.want)
+			}
+		})
+	}
+}
+
+func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_on(t *testing.T) {
+	bin := docketBinary
+	logFile := filepath.Join(t.TempDir(), "log.jsonl")
+	tests := []struct {
+		name     string
+		args     []string
+		wantExit int
+		wantErr  string
+		matches  func(got, want string) bool
+	}{
+		{
+			name:     "a listen flag with a port",
+			args:     []string{"-listen", "127.0.0.1:5000", "-log", logFile},
+			wantExit: 2,
+			wantErr:  "-listen takes a host without a port: 127.0.0.1:5000\n",
+			matches:  func(got, want string) bool { return got == want },
+		},
+		{
+			name:     "an address the machine does not have",
+			args:     []string{"-listen", "203.0.113.9", "-log", logFile},
+			wantExit: 1,
+			wantErr:  "cannot listen on 203.0.113.9:4747: ",
+			matches:  strings.Contains,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, bin, tt.args...)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+
+			err := cmd.Run()
+
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != tt.wantExit {
+				t.Fatalf("expected exit status %d, got %v", tt.wantExit, err)
+			}
+			if !tt.matches(stderr.String(), tt.wantErr) {
+				t.Fatalf("expected stderr to match %q, got %q", tt.wantErr, stderr.String())
+			}
+		})
+	}
+}
+
+func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *testing.T) {
+	tests := []struct {
+		name     string
+		args     []string
+		wantExit int
+		wantErr  string
+	}{
+		{
+			name:     "help prints the usage and succeeds",
+			args:     []string{"-h"},
+			wantExit: 0,
+			wantErr: "Usage of docket:\n" +
+				"  -listen value\n" +
+				"    \thost to listen on, without a port; may be repeated\n" +
+				"  -log string\n" +
+				"    \tsession log file (default \"/state/docket/log.jsonl\")\n" +
+				"  -port int\n" +
+				"    \tport to listen on (default 4747)\n",
+		},
+		{
+			name:     "an unknown flag",
+			args:     []string{"-nope"},
+			wantExit: 2,
+			wantErr:  "flag provided but not defined: -nope\n",
+		},
+		{
+			name:     "a port that is not a number",
+			args:     []string{"-port", "abc"},
+			wantExit: 2,
+			wantErr:  "invalid value \"abc\" for flag -port: parse error\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, docketBinary, tt.args...)
+			cmd.Env = []string{"XDG_STATE_HOME=/state", "HOME=/home/nobody"}
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+
+			err := cmd.Run()
+
+			var exit *exec.ExitError
+			gotExit := 0
+			if errors.As(err, &exit) {
+				gotExit = exit.ExitCode()
+			} else if err != nil {
+				t.Fatalf("expected the binary to run, got %v", err)
+			}
+			if gotExit != tt.wantExit {
+				t.Fatalf("expected exit status %d, got %d", tt.wantExit, gotExit)
+			}
+			if stderr.String() != tt.wantErr {
+				t.Fatalf("expected stderr %q, got %q", tt.wantErr, stderr.String())
 			}
 		})
 	}

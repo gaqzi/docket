@@ -1,0 +1,308 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/netip"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"docket/internal/listen"
+)
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func (b *syncBuffer) lines() []string {
+	s := strings.TrimSpace(b.String())
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func loopbackOnly() ([]listen.Interface, error) {
+	return []listen.Interface{{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}}, nil
+}
+
+func tailnetAndLoopback() ([]listen.Interface, error) {
+	return []listen.Interface{
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("100.89.80.60")}},
+	}, nil
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+type running struct {
+	stderr *syncBuffer
+	done   chan error
+	cancel context.CancelFunc
+}
+
+func start(t *testing.T, interfaces func() ([]listen.Interface, error), args ...string) *running {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	r := &running{stderr: &syncBuffer{}, done: make(chan error, 1), cancel: cancel}
+	args = append(args, "-log", filepath.Join(t.TempDir(), "log.jsonl"))
+	go func() { r.done <- run(ctx, args, interfaces, r.stderr) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-r.done:
+		case <-time.After(5 * time.Second):
+		}
+	})
+	return r
+}
+
+func (r *running) waitForLines(t *testing.T, n int) []string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if lines := r.stderr.lines(); len(lines) >= n {
+			return lines
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("expected %d start-up lines within 5s, got %q", n, r.stderr.String())
+	return nil
+}
+
+func (r *running) stop(t *testing.T) error {
+	t.Helper()
+	r.cancel()
+	select {
+	case err := <-r.done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("expected run to return after its context was cancelled")
+		return nil
+	}
+}
+
+func finish(t *testing.T, r *running) error {
+	t.Helper()
+	select {
+	case err := <-r.done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("expected run to return an error")
+		return nil
+	}
+}
+
+var startLine = regexp.MustCompile(`^docket on http://(127\.0\.0\.\d):(\d+)/$`)
+
+func TestRun_without_a_listen_flag_and_no_Tailscale_address_warns_first_then_serves_on_loopback(t *testing.T) {
+	port := freePort(t)
+	r := start(t, loopbackOnly, "-port", strconv.Itoa(port))
+
+	lines := r.waitForLines(t, 2)
+	err := r.stop(t)
+
+	want := []string{
+		"no Tailscale address found; listening on 127.0.0.1:" + strconv.Itoa(port) + " only",
+		"docket on http://127.0.0.1:" + strconv.Itoa(port) + "/",
+	}
+	if len(lines) != 2 || lines[0] != want[0] || lines[1] != want[1] {
+		t.Fatalf("expected start-up lines %q, got %q", want, lines)
+	}
+	if err != nil {
+		t.Fatalf("expected run to return nil after the context is cancelled, got %v", err)
+	}
+}
+
+func TestRun_prints_one_line_per_address_with_the_actual_port_and_serves_on_each(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "0")
+
+	lines := r.waitForLines(t, 2)
+
+	var got []string
+	for i, host := range []string{"127.0.0.1", "127.0.0.2"} {
+		m := startLine.FindStringSubmatch(lines[i])
+		if m == nil || m[1] != host {
+			t.Fatalf("expected line %d to be %q on an actual port, got %q", i+1, "docket on http://"+host+":<port>/", lines[i])
+		}
+		if m[2] == "0" {
+			t.Fatalf("expected the actual port, not 0, in %q", lines[i])
+		}
+		res, err := http.Get("http://" + net.JoinHostPort(host, m[2]) + "/api/board")
+		if err != nil {
+			t.Fatalf("expected docket to answer on %s:%s: %v", host, m[2], err)
+		}
+		res.Body.Close()
+		got = append(got, lines[i])
+	}
+	if len(lines) != 2 {
+		t.Fatalf("expected exactly two start-up lines and no warning, got %q", got)
+	}
+	if err := r.stop(t); err != nil {
+		t.Fatalf("expected nil on cancel, got %v", err)
+	}
+}
+
+func TestRun_with_one_listen_flag_prints_only_its_start_line_and_no_Tailscale_warning(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0")
+
+	lines := r.waitForLines(t, 1)
+	err := r.stop(t)
+
+	if len(lines) != 1 || !startLine.MatchString(lines[0]) || !strings.HasPrefix(lines[0], "docket on http://127.0.0.1:") {
+		t.Fatalf("expected exactly one line %q on an actual port, got %q", "docket on http://127.0.0.1:<port>/", lines)
+	}
+	if strings.Contains(r.stderr.String(), "no Tailscale address found") {
+		t.Fatalf("expected no warning when -listen names the address, got %q", r.stderr.String())
+	}
+	if err != nil {
+		t.Fatalf("expected nil on cancel, got %v", err)
+	}
+}
+
+func TestRun_with_a_Tailscale_address_does_not_warn(t *testing.T) {
+	port := strconv.Itoa(freePort(t))
+	r := start(t, tailnetAndLoopback, "-port", port)
+
+	err, lines := r.settle()
+
+	requireTailscaleFirst(t, err, lines, port)
+	if strings.Contains(r.stderr.String(), "no Tailscale address found") {
+		t.Fatalf("expected no warning when a Tailscale address exists, got %q", r.stderr.String())
+	}
+}
+
+func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "0")
+	lines := r.waitForLines(t, 2)
+	first := startLine.FindStringSubmatch(lines[0])
+	second := startLine.FindStringSubmatch(lines[1])
+	if first == nil || second == nil {
+		t.Fatalf("expected two start-up lines on actual ports, got %q", lines)
+	}
+	body := `{"session":"s1","project":"/work/shop","source":"story-1","blocks":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
+
+	res, err := http.Post("http://"+net.JoinHostPort("127.0.0.2", second[2])+"/api/asks", "application/json", strings.NewReader(body))
+
+	if err != nil {
+		t.Fatalf("expected docket to answer on 127.0.0.2:%s: %v", second[2], err)
+	}
+	defer res.Body.Close()
+	var answer struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&answer); err != nil {
+		t.Fatalf("expected a JSON answer, got %v (status %d)", err, res.StatusCode)
+	}
+	want := "http://127.0.0.1:" + first[2] + "/"
+	if answer.URL != want {
+		t.Fatalf("expected the answer's url %q, got %q", want, answer.URL)
+	}
+}
+
+// settle waits until run has returned or printed both start-up lines.
+func (r *running) settle() (error, []string) {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-r.done:
+			return err, r.stderr.lines()
+		default:
+		}
+		if lines := r.stderr.lines(); len(lines) >= 2 {
+			return nil, lines
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return nil, r.stderr.lines()
+}
+
+// requireTailscaleFirst accepts a host that cannot listen on the Tailscale
+// address; otherwise it requires the two start-up lines and the loopback page.
+func requireTailscaleFirst(t *testing.T, err error, lines []string, port string) {
+	t.Helper()
+	prefix := "cannot listen on 100.89.80.60:" + port + ": "
+	if err != nil {
+		if !strings.HasPrefix(err.Error(), prefix) {
+			t.Fatalf("expected %q or two start-up lines, got err %v", prefix, err)
+		}
+		return
+	}
+	want := []string{"docket on http://100.89.80.60:" + port + "/", "docket on http://127.0.0.1:" + port + "/"}
+	if !slices.Equal(want, lines) {
+		t.Fatalf("expected start-up lines %q, got %q", want, lines)
+	}
+	res, getErr := http.Get("http://127.0.0.1:" + port + "/api/board")
+	if getErr != nil {
+		t.Fatalf("expected docket to answer on 127.0.0.1:%s: %v", port, getErr)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected status 200 from /api/board, got %d", res.StatusCode)
+	}
+}
+
+func TestRun_an_address_that_cannot_be_listened_on_returns_the_system_reason(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "203.0.113.9", "-port", "5000")
+
+	err := finish(t, r)
+
+	if err == nil || !strings.HasPrefix(err.Error(), "cannot listen on 203.0.113.9:5000: ") || len(err.Error()) <= len("cannot listen on 203.0.113.9:5000: ") {
+		t.Fatalf("expected %q followed by the system's reason, got %v", "cannot listen on 203.0.113.9:5000: ", err)
+	}
+}
+
+func TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed(t *testing.T) {
+	port := freePort(t)
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "203.0.113.9", "-port", strconv.Itoa(port))
+
+	err := finish(t, r)
+
+	if err == nil || !strings.HasPrefix(err.Error(), "cannot listen on 203.0.113.9:"+strconv.Itoa(port)+": ") {
+		t.Fatalf("expected the second address to fail, got %v", err)
+	}
+	again, listenErr := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if listenErr != nil {
+		t.Fatalf("expected 127.0.0.1:%d to be closed again, got %v", port, listenErr)
+	}
+	again.Close()
+}
+
+func TestRun_a_listen_flag_with_a_port_is_a_usage_error(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1:5000")
+
+	err := finish(t, r)
+
+	if err == nil || err.Error() != "-listen takes a host without a port: 127.0.0.1:5000" {
+		t.Fatalf("expected the usage error %q, got %v", "-listen takes a host without a port: 127.0.0.1:5000", err)
+	}
+}

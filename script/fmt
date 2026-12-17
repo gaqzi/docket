@@ -1,0 +1,110 @@
+#!/bin/sh
+# Format the repo's files by handing them to the formatters in
+# script/fmt.d/, from the repo root.
+#
+# Usage: script/fmt [--all]
+#
+# Files: by default the changed files (staged and unstaged changes
+# against HEAD, plus untracked files git does not ignore). With --all,
+# or with CI set, every tracked file. Files that are not on disk and
+# files under workflow/skills/*/evals/files/ are dropped, and so are
+# symlinks.
+# Mode: `fmt` locally, `fmt --check` with CI set (changes nothing).
+#
+# Each executable in script/fmt.d/ is a formatter, run in name order.
+# `<formatter> file-types` prints space-separated file types without
+# the dot. A file matches a type when its name ends in `.<type>`, a
+# literal, case-sensitive compare. `*` means the formatter takes no
+# files and always runs as `<formatter> fmt [--check]`. Otherwise it
+# runs as `<formatter> fmt [--check] files...` with the matching files,
+# and only if any match.
+#
+# Every formatter runs even if an earlier one failed. Exits 1 if any
+# did, 2 for a bad argument or a git failure.
+cd "$(dirname "$0")/.." || exit 2
+
+all=
+case "${1:-}" in
+'') ;;
+--all) all=1 ;;
+*)
+	echo "usage: script/fmt [--all]" >&2
+	exit 2
+	;;
+esac
+[ "$#" -le 1 ] || {
+	echo "usage: script/fmt [--all]" >&2
+	exit 2
+}
+
+git_list() {
+	git -c core.quotepath=off "$@" || {
+		echo "script/fmt: git $* failed" >&2
+		return 1
+	}
+}
+
+if [ -n "$all" ] || [ -n "${CI:-}" ]; then
+	listed=$(git_list ls-files) || exit 2
+else
+	changed=$(git_list diff --name-only HEAD) || exit 2
+	untracked=$(git_list ls-files --others --exclude-standard) || exit 2
+	listed=$(printf '%s\n%s\n' "$changed" "$untracked" | sort -u)
+fi
+
+mode=fmt
+[ -n "${CI:-}" ] && mode="fmt --check"
+
+# one file per line; names with newlines are not supported. Globbing
+# is off here and again where the list is split, so a name like a*.md
+# is not expanded.
+set -f
+files=
+newline='
+'
+while IFS= read -r file; do
+	[ -n "$file" ] && [ -f "$file" ] && [ ! -L "$file" ] || continue
+	case "$file" in
+	workflow/skills/*/evals/files/*) continue ;;
+	esac
+	files="$files$file$newline"
+done <<EOF2
+$listed
+EOF2
+set +f
+
+failed=0
+for formatter in script/fmt.d/*; do
+	[ -x "$formatter" ] || continue
+	types=$("$formatter" file-types) || {
+		echo "script/fmt: $formatter file-types failed" >&2
+		failed=1
+		continue
+	}
+	if [ "$types" = "*" ]; then
+		# $mode is two words on purpose
+		"$formatter" $mode || failed=1
+		continue
+	fi
+	set --
+	oldifs=$IFS
+	IFS=$newline
+	set -f
+	for file in $files; do
+		IFS=$oldifs
+		for type in $types; do
+			case "$file" in
+			*."$type")
+				set -- "$@" "$file"
+				break
+				;;
+			esac
+		done
+		IFS=$newline
+	done
+	IFS=$oldifs
+	set +f
+	[ "$#" -gt 0 ] || continue
+	"$formatter" $mode "$@" || failed=1
+done
+exit "$failed"

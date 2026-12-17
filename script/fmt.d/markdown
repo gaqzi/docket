@@ -1,0 +1,129 @@
+#!/bin/sh
+# Format Markdown with mdformat, wrapped at 72 columns, numbered lists
+# numbered.
+#
+#   markdown file-types              prints `md markdown MD`
+#   markdown fmt [--check] files...  formats (or checks) the files
+#
+# docs/decisions.md (generated) is dropped from the files. If none are
+# left it does nothing.
+#
+# A block from a line `<!-- workflow:project-setup -->` through a line
+# `<!-- /workflow:project-setup -->` is left as it is, markers
+# included; the rest of the file is formatted. A file holding either
+# marker line goes through this path, so a stray marker is reported.
+# A block that is not closed (or closed without opening, or opened
+# inside another) is an error for that file: the file is not touched
+# and the exit status is 1.
+case "${1:-}" in
+file-types)
+	echo 'md markdown MD'
+	exit 0
+	;;
+fmt) shift ;;
+*)
+	echo "usage: markdown file-types | fmt [--check] files..." >&2
+	exit 2
+	;;
+esac
+
+check=
+if [ "${1:-}" = "--check" ]; then
+	check=--check
+	shift
+fi
+
+for file in "$@"; do
+	shift
+	case "$file" in
+	docs/decisions.md) ;;
+	# ./ keeps a name like -x.md or k=v.md from being read as an
+	# option or an awk assignment; reports show the name without it
+	/*) set -- "$@" "$file" ;;
+	*) set -- "$@" "./$file" ;;
+	esac
+done
+[ "$#" -gt 0 ] || exit 0
+
+# mdformat and its plugins are pinned and run through uvx; transitive
+# dependencies are frozen by the --exclude-newer date, which moves with the pin.
+mdformat() {
+	uvx --exclude-newer 2026-12-15T00:00:00Z --from mdformat==0.7.22 --with mdformat-gfm==0.4.1 \
+		--with mdformat-frontmatter==2.0.10 mdformat "$@"
+}
+
+open_marker='<!-- workflow:project-setup -->'
+close_marker='<!-- /workflow:project-setup -->'
+
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+
+# Format one file holding managed blocks: swap each block for a
+# placeholder comment, format that copy, put the blocks back.
+format_with_blocks() {
+	file=$1
+	shown=${file#./}
+	if grep -qF 'fmt-keep-' "$file"; then
+		echo "Error: File \"$shown\" contains the text fmt-keep-, which is reserved for managed blocks." >&2
+		return 1
+	fi
+	rm -rf "$work/blocks"
+	mkdir "$work/blocks"
+	awk -v start="$open_marker" -v stop="$close_marker" -v dir="$work/blocks" '
+		$0 == start {
+			if (inside) { bad = 1; exit }
+			inside = 1; n++; blockfile = dir "/" n
+			print "<!-- fmt-keep-" n " -->"
+		}
+		inside { print > blockfile }
+		!inside { print }
+		$0 == stop && inside { close(blockfile); inside = 0; next }
+		$0 == stop { bad = 1; exit }
+		END { if (bad || inside) exit 1 }
+	' "$file" >"$work/a.md" || {
+		echo "Error: File \"$shown\" has a $open_marker without a matching $close_marker." >&2
+		return 1
+	}
+	mdformat --wrap 72 --number "$work/a.md" || return 1
+	awk -v dir="$work/blocks" '
+		match($0, /^<!-- fmt-keep-[0-9]+ -->$/) {
+			n = substr($0, 15, length($0) - 18)
+			f = dir "/" n
+			while ((getline line < f) > 0) print line
+			close(f)
+			next
+		}
+		{ print }
+	' "$work/a.md" >"$work/result.md" || return 1
+	if cmp -s "$file" "$work/result.md"; then
+		return 0
+	fi
+	if [ -n "$check" ]; then
+		echo "Error: File \"$shown\" is not formatted." >&2
+		return 1
+	fi
+	cat "$work/result.md" >"$file"
+}
+
+status=0
+for file in "$@"; do
+	shift
+	if grep -qxF -e "$open_marker" -e "$close_marker" "$file" 2>/dev/null; then
+		format_with_blocks "$file" || status=1
+	else
+		set -- "$@" "$file"
+	fi
+done
+[ "$#" -gt 0 ] || exit "$status"
+
+if [ -z "$check" ]; then
+	mdformat --wrap 72 --number "$@" || status=$?
+	exit "$status"
+fi
+
+# mdformat names a file by its absolute path; show it relative to the
+# repo root, as the other formatters do.
+report="$work/report"
+mdformat --wrap 72 --number --check "$@" 2>"$report" || status=$?
+sed -e "s|\"$PWD/|\"|g" -e 's|"\./|"|g' "$report" >&2
+exit "$status"

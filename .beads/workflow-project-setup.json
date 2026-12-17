@@ -1,0 +1,11 @@
+{
+  "release": "c75d0cb2eb3461d56974180bfd5bbeafd44e7c5ab5a173988d84a339fd08902e",
+  "files": {
+    "script/context": "e1d28880498a2bc97b29160d3db51e3219e1e37ce2f817279782d41bde2b250c",
+    "script/decisions": "53b7aae53d711d96c751a9bd98304e5dd32a1732339854e872e230bea68f21a5",
+    ".beads/PRIME.md#block": "f12c9111ef9b22c266630534eaa5bf5fea09ed7e32c6f1c643db36c79407ef3e",
+    "CLAUDE.md#block": "9ff1246a55fcee529d3da230523a2042c8da7c48c6e30b989fb43d5b1f9f0784",
+    "script/fmt": "75d548d946b8f98b2395c1a952d8b3060265f3f2231b04a3d2bede4f89d2932d",
+    "script/fmt.d/markdown": "cc6a9f6d01979007a8a7e1bf612e222c693544ac7beeb04a7622fa07a8bec01d"
+  }
+}

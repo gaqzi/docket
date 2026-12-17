@@ -1,0 +1,14 @@
+{
+  "areas": {
+    "docket": {
+      "loads": [],
+      "rules": [],
+      "dirs": []
+    },
+    "session-mod": {
+      "loads": [],
+      "rules": [],
+      "dirs": []
+    }
+  }
+}

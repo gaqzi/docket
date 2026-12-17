@@ -164,6 +164,8 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 			args:     []string{"-h"},
 			wantExit: 0,
 			wantErr: "Usage of docket:\n" +
+				"  -host value\n" +
+				"    \textra host name to accept as Host, without a port; may be repeated\n" +
 				"  -listen value\n" +
 				"    \thost to listen on, without a port; may be repeated\n" +
 				"  -log string\n" +

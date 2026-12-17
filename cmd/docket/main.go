@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"docket/internal/listen"
 	"docket/internal/log"
@@ -28,7 +29,7 @@ func (e usageError) Error() string { return e.msg }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err := run(ctx, os.Args[1:], machineInterfaces, os.Stderr)
+	err := run(ctx, os.Args[1:], machineInterfaces, magicDNSNames, os.Stderr)
 	if err == nil {
 		return
 	}
@@ -38,6 +39,29 @@ func main() {
 		os.Exit(2)
 	}
 	os.Exit(1)
+}
+
+// magicDNSNames returns the names Tailscale's resolver gives addr, or none
+// when the lookup fails or takes over two seconds.
+func magicDNSNames(addr netip.Addr) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	names, err := tailscaleResolver((&net.Dialer{}).DialContext).LookupAddr(ctx, addr.String())
+	if err != nil {
+		return nil
+	}
+	return names
+}
+
+// tailscaleResolver returns a resolver that sends every query to Tailscale's
+// resolver at 100.100.100.100:53 through dial, whatever address it is given.
+func tailscaleResolver(dial func(ctx context.Context, network, address string) (net.Conn, error)) *net.Resolver {
+	return &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dial(ctx, network, "100.100.100.100:53")
+		},
+	}
 }
 
 func machineInterfaces() ([]listen.Interface, error) {
@@ -66,21 +90,25 @@ func machineInterfaces() ([]listen.Interface, error) {
 
 // run serves until ctx is cancelled, which returns nil. With -h it prints the
 // usage to stderr and returns nil without serving.
-func run(ctx context.Context, args []string, interfaces func() ([]listen.Interface, error), stderr io.Writer) error {
+func run(ctx context.Context, args []string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("docket", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	port := flags.Int("port", 4747, "port to listen on")
 	logPath := flags.String("log", defaultLogPath(), "session log file")
-	var hosts []string
+	var hosts, names []string
 	var bad *usageError
-	flags.Func("listen", "host to listen on, without a port; may be repeated", func(host string) error {
-		if _, _, err := net.SplitHostPort(host); err == nil {
-			bad = &usageError{"-listen takes a host without a port: " + host}
-			return bad
-		}
-		hosts = append(hosts, host)
-		return nil
-	})
+	hostFlag := func(name string, into *[]string, usage string) {
+		flags.Func(name, usage, func(host string) error {
+			if _, _, err := net.SplitHostPort(host); err == nil {
+				bad = &usageError{"-" + name + " takes a host without a port: " + host}
+				return bad
+			}
+			*into = append(*into, host)
+			return nil
+		})
+	}
+	hostFlag("listen", &hosts, "host to listen on, without a port; may be repeated")
+	hostFlag("host", &names, "extra host name to accept as Host, without a port; may be repeated")
 	if err := flags.Parse(args); err != nil {
 		if bad != nil {
 			return *bad
@@ -112,7 +140,18 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		closeAll(listeners)
 		return err
 	}
-	handler, err := server.New(server.Options{Log: l, URL: "http://" + listeners[0].Addr().String() + "/"})
+	bound := make([]string, len(listeners))
+	for i, ln := range listeners {
+		bound[i] = ln.Addr().String()
+	}
+	// The requested addresses too: a -listen name is what a browser sends as Host.
+	addresses := append(listen.Hosts(bound, ifaces, lookup, names), listen.Hosts(addrs, ifaces, lookup, names)...)
+	handler, err := server.New(server.Options{
+		Log:        l,
+		URL:        "http://" + listeners[0].Addr().String() + "/",
+		ReportsDir: filepath.Join(filepath.Dir(*logPath), "reports"),
+		Addresses:  addresses,
+	})
 	if err != nil {
 		closeAll(listeners)
 		return err
@@ -126,7 +165,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 func listenOn(addrs []string) ([]net.Listener, error) {
 	var listeners []net.Listener
 	for _, addr := range addrs {
-		ln, err := net.Listen("tcp", addr)
+		ln, err := net.Listen(networkOf(addr), addr)
 		if err != nil {
 			closeAll(listeners)
 			return nil, fmt.Errorf("cannot listen on %s: %w", addr, err)
@@ -134,6 +173,15 @@ func listenOn(addrs []string) ([]net.Listener, error) {
 		listeners = append(listeners, ln)
 	}
 	return listeners, nil
+}
+
+// networkOf is tcp4 for an IPv4 address, so that 0.0.0.0 stays IPv4 only,
+// else tcp.
+func networkOf(addr string) string {
+	if ap, err := netip.ParseAddrPort(addr); err == nil && ap.Addr().Is4() {
+		return "tcp4"
+	}
+	return "tcp"
 }
 
 func closeAll(listeners []net.Listener) {

@@ -1,0 +1,445 @@
+module ReporterTest exposing (suite)
+
+import Api
+import Dict
+import Expect
+import Fixtures exposing (cardWithDetail, fresh)
+import Html.Attributes
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (attribute, exactText, id, tag, text)
+import Time
+
+
+suite : Test
+suite =
+    describe "the reporter and the restore"
+        [ describe "the Report button"
+            [ test "an empty board shows it" <|
+                \_ -> viewing fresh |> Query.has [ id "report-button", text "Report" ]
+            , test "a restoring page shows it and no board" <|
+                \_ ->
+                    viewing restoring
+                        |> Expect.all
+                            [ Query.has [ id "report-button", text "Report" ]
+                            , Query.hasNot [ id "card-c1" ]
+                            ]
+            , test "a failed restore shows it" <|
+                \_ ->
+                    viewing (update (Main.ReportLoaded (Err "No report r9")) restoring)
+                        |> Query.has [ id "report-button" ]
+            , test "tapping it produces ReportOpened" <|
+                \_ ->
+                    viewing fresh
+                        |> Query.find [ id "report-button" ]
+                        |> Event.simulate Event.click
+                        |> Event.expect Main.ReportOpened
+            ]
+        , describe "the box"
+            [ test "it is closed at first" <|
+                \_ -> viewing fresh |> Query.hasNot [ id "report-box" ]
+            , test "ReportOpened shows a text field, a multiple file input, File and Cancel" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-box" ]
+                        |> Expect.all
+                            [ Query.has [ tag "textarea", id "report-text" ]
+                            , Query.has [ tag "input", id "report-files", attribute (Html.Attributes.type_ "file"), attribute (Html.Attributes.multiple True) ]
+                            , Query.has [ tag "button", id "report-send", text "File" ]
+                            , Query.has [ tag "button", id "report-cancel", text "Cancel" ]
+                            , Query.hasNot [ id "report-error" ]
+                            ]
+            , test "ReportOpened leaves typed answers and open details as they were" <|
+                \_ ->
+                    withTypedAndDetail
+                        |> update Main.ReportOpened
+                        |> viewing
+                        |> Expect.all
+                            [ Query.has [ id "report-box" ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            ]
+            , test "ReportClosed closes the box and leaves typed answers and open details as they were" <|
+                \_ ->
+                    withTypedAndDetail
+                        |> update Main.ReportOpened
+                        |> update Main.ReportClosed
+                        |> viewing
+                        |> Expect.all
+                            [ Query.hasNot [ id "report-box" ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            ]
+            , test "typing shows the text in the field" <|
+                \_ ->
+                    update Main.ReportOpened fresh
+                        |> update (Main.ReportTyped "too small")
+                        |> viewing
+                        |> Query.find [ id "report-text" ]
+                        |> Query.has [ attribute (Html.Attributes.value "too small") ]
+            , test "closing and opening again drops the typed text" <|
+                \_ ->
+                    update Main.ReportOpened fresh
+                        |> update (Main.ReportTyped "never mind")
+                        |> update Main.ReportClosed
+                        |> update Main.ReportOpened
+                        |> viewing
+                        |> Query.find [ id "report-text" ]
+                        |> Query.has [ attribute (Html.Attributes.value "") ]
+            , test "closing after typing closes the box, drops the text and issues no command" <|
+                \_ ->
+                    let
+                        ( closed, cmd ) =
+                            update Main.ReportOpened fresh
+                                |> update (Main.ReportTyped "never mind")
+                                |> Main.update Main.ReportClosed
+                    in
+                    Expect.all
+                        [ \_ -> Expect.equal Cmd.none cmd
+                        , \_ -> Main.encodeModel closed |> Expect.equal (Main.encodeModel fresh)
+                        , \_ -> viewing closed |> Query.hasNot [ id "report-box" ]
+                        , \_ -> update Main.ReportOpened closed |> viewing |> Query.find [ id "report-text" ] |> Query.has [ attribute (Html.Attributes.value "") ]
+                        ]
+                        ()
+            , test "typing in the field produces ReportTyped" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-text" ]
+                        |> Event.simulate (Event.input "too small")
+                        |> Event.expect (Main.ReportTyped "too small")
+            , test "pressing File produces ReportSubmitted" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-send" ]
+                        |> Event.simulate Event.click
+                        |> Event.expect Main.ReportSubmitted
+            , test "pressing Cancel produces ReportClosed" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-cancel" ]
+                        |> Event.simulate Event.click
+                        |> Event.expect Main.ReportClosed
+            , test "Enter in the text field produces ReportSubmitted" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-text" ]
+                        |> Event.simulate (keydown "Enter" False)
+                        |> Event.expect Main.ReportSubmitted
+            , test "Shift+Enter in the text field produces nothing" <|
+                \_ ->
+                    viewing (update Main.ReportOpened fresh)
+                        |> Query.find [ id "report-text" ]
+                        |> Event.simulate (keydown "Enter" True)
+                        |> Event.toResult
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            ]
+        , describe "filing"
+            [ test "blank text and no file does nothing: no request, no command, the box stays" <|
+                \_ ->
+                    let
+                        blank =
+                            update Main.ReportOpened fresh |> update (Main.ReportTyped "   ")
+                    in
+                    Expect.all
+                        [ \m -> Main.requestsFor m Main.ReportSubmitted |> Expect.equal []
+                        , \m -> Main.update Main.ReportSubmitted m |> Tuple.second |> Expect.equal Cmd.none
+                        , \m -> Main.update Main.ReportSubmitted m |> Tuple.first |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
+                        , \m ->
+                            Main.update Main.ReportSubmitted m
+                                |> Tuple.first
+                                |> viewing
+                                |> Query.find [ id "report-text" ]
+                                |> Query.has [ attribute (Html.Attributes.value "   ") ]
+                        , \m -> viewing m |> Query.has [ id "report-box" ]
+                        ]
+                        blank
+            , test "text starts the filing and keeps the box open" <|
+                \_ ->
+                    let
+                        ( after, cmd ) =
+                            update Main.ReportOpened fresh
+                                |> update (Main.ReportTyped "too small")
+                                |> Main.update Main.ReportSubmitted
+                    in
+                    Expect.all
+                        [ \_ -> Expect.notEqual Cmd.none cmd
+                        , \_ -> viewing after |> Query.has [ id "report-box" ]
+                        ]
+                        ()
+            , test "ReportSent Ok closes the box and shows exactly Filed r1" <|
+                \_ ->
+                    update Main.ReportOpened fresh
+                        |> update (Main.ReportSent (Ok "r1"))
+                        |> viewing
+                        |> Expect.all
+                            [ Query.hasNot [ id "report-box" ]
+                            , Query.find [ id "report-notice" ] >> Query.has [ exactText "Filed r1" ]
+                            ]
+            , test "ReportSent Err keeps the box open and shows the error text in it" <|
+                \_ ->
+                    update Main.ReportOpened fresh
+                        |> update (Main.ReportSent (Err "attachments over 32 MiB"))
+                        |> viewing
+                        |> Query.find [ id "report-box" ]
+                        |> Query.find [ id "report-error" ]
+                        |> Query.has [ text "attachments over 32 MiB" ]
+            , test "there is no notice until something sets one" <|
+                \_ -> viewing fresh |> Query.hasNot [ id "report-notice" ]
+            ]
+        , describe "keyDecoder"
+            [ test "~ outside a field opens the reporter" <|
+                \_ -> key "~" "BODY" False |> Expect.equal (Ok Main.ReportOpened)
+            , test "~ in an INPUT fails" <|
+                \_ -> key "~" "INPUT" False |> Result.toMaybe |> Expect.equal Nothing
+            , test "~ in a TEXTAREA fails" <|
+                \_ -> key "~" "TEXTAREA" False |> Result.toMaybe |> Expect.equal Nothing
+            , test "~ in a content-editable element fails" <|
+                \_ -> key "~" "DIV" True |> Result.toMaybe |> Expect.equal Nothing
+            , test "Escape closes the reporter" <|
+                \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Main.ReportClosed)
+            , test "Escape closes the reporter from inside its text field" <|
+                \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.ReportClosed)
+            , test "any other key fails" <|
+                \_ -> key "a" "BODY" False |> Result.toMaybe |> Expect.equal Nothing
+            ]
+        , describe "messages"
+            [ test "update records every message, the reporter's and failed polls included, oldest first" <|
+                \_ ->
+                    fresh
+                        |> update Main.Started
+                        |> update (Main.BoardLoaded (Ok Fixtures.board))
+                        |> update (Main.BoardLoaded (Ok Fixtures.board))
+                        |> update (Main.BoardLoaded (Err Http.NetworkError))
+                        |> update Main.ReportOpened
+                        |> update (Main.ReportTyped "x")
+                        |> update (Main.DetailToggled "c1" "Today" True)
+                        |> update (Main.ReportSent (Ok "r1"))
+                        |> update Main.NoOp
+                        |> Main.messages
+                        |> Expect.equal
+                            [ Main.Started
+                            , Main.BoardLoaded (Ok Fixtures.board)
+                            , Main.BoardLoaded (Ok Fixtures.board)
+                            , Main.BoardLoaded (Err Http.NetworkError)
+                            , Main.ReportOpened
+                            , Main.ReportTyped "x"
+                            , Main.DetailToggled "c1" "Today" True
+                            , Main.ReportSent (Ok "r1")
+                            , Main.NoOp
+                            ]
+            , test "a fresh page has recorded nothing" <|
+                \_ -> Main.messages fresh |> Expect.equal []
+            ]
+        , describe "restore"
+            [ test "folding the live messages into a fresh page gives the live model's encoding" <|
+                \_ ->
+                    Main.restore (Main.messages withTypedAndDetail) fresh
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
+            , test "a live page that opened, typed in and closed the reporter restores to the same encoding" <|
+                \_ ->
+                    let
+                        live =
+                            withTypedAndDetail
+                                |> update Main.ReportOpened
+                                |> update (Main.ReportTyped "too small")
+                                |> update Main.ReportClosed
+                    in
+                    Main.restore (Main.messages live) fresh
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel live)
+            , test "the restored page shows the detail open and the typed text" <|
+                \_ ->
+                    Main.restore (Main.messages withTypedAndDetail) fresh
+                        |> viewing
+                        |> Expect.all
+                            [ Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            ]
+            ]
+        , describe "encodeModel"
+            [ test "holds the page id, the board, the typed texts and the open details" <|
+                \_ ->
+                    Main.encodeModel withTypedAndDetail
+                        |> Encode.encode 0
+                        |> Expect.all
+                            [ String.contains "page-1" >> Expect.equal True
+                            , String.contains "Which port?" >> Expect.equal True
+                            , String.contains "maybe 80" >> Expect.equal True
+                            , String.contains "Today" >> Expect.equal True
+                            ]
+            , test "is exactly the page id, board, typed texts and open details" <|
+                \_ ->
+                    fresh
+                        |> update (Main.BoardLoaded (Ok { seq = 1, sessions = [] }))
+                        |> update (Main.DetailToggled "c1" "Today" True)
+                        |> update (Main.TypedChanged "c1" "maybe 80")
+                        |> Main.encodeModel
+                        |> Encode.encode 0
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}]}"""
+            , test "modelDecoder reads back what encodeModel wrote" <|
+                \_ ->
+                    Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)
+                        |> Result.map Main.encodeModel
+                        |> Expect.equal (Ok (Main.encodeModel withTypedAndDetail))
+            , test "leaves out the reporter's state" <|
+                \_ ->
+                    update Main.ReportOpened withTypedAndDetail
+                        |> update (Main.ReportTyped "too small")
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
+            , test "leaves out the message history" <|
+                \_ ->
+                    update (Main.Tick (Time.millisToPosix 5)) withTypedAndDetail
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel withTypedAndDetail)
+            ]
+        , describe "reportDecoder"
+            [ test "reads messages and scroll and ignores the other fields" <|
+                \_ ->
+                    Decode.decodeString Main.reportDecoder
+                        """{"id":"r1","text":"t","build":"b","attachments":[],"model":{},"messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}"""
+                        |> Result.map (\r -> ( r.messages, r.scroll ))
+                        |> Expect.equal (Ok ( [ Main.Started ], { x = 1.5, y = 20 } ))
+            ]
+        , describe "reportResult"
+            [ test "a 404 for r9 is No report r9" <|
+                \_ ->
+                    Main.reportResult "r9" (Http.BadStatus_ metadata404 """{"error":"No report r9"}""")
+                        |> Expect.equal (Err "No report r9")
+            , test "a good reply decodes the report's messages and scroll" <|
+                \_ ->
+                    Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
+                        |> Expect.equal (Ok { messages = [ Main.Started ], scroll = { x = 1.5, y = 20 } })
+            ]
+        , describe "restoring page"
+            [ test "starting requests only the report fetch" <|
+                \_ ->
+                    Main.requestsFor restoring Main.Started
+                        |> Expect.equal [ Api.reportFetchRequest "page-1" "r1" ]
+            , test "a tick requests nothing" <|
+                \_ ->
+                    Main.requestsFor restoring (Main.Tick (Time.millisToPosix 0))
+                        |> Expect.equal []
+            , test "a loaded report restores its messages into the page" <|
+                \_ ->
+                    update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 } })) restoring
+                        |> viewing
+                        |> Expect.all
+                            [ Query.has [ id "card-c1" ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            ]
+            , test "a report whose messages end with the reporter open and typed in restores with the box closed" <|
+                \_ ->
+                    let
+                        recorded =
+                            Main.messages withTypedAndDetail
+                                ++ [ Main.ReportOpened
+                                   , Main.ReportTyped "the suggested mark is easy to miss"
+                                   , Main.ReportSubmitted
+                                   ]
+                    in
+                    update (Main.ReportLoaded (Ok { messages = recorded, scroll = { x = 0, y = 0 } })) restoring
+                        |> viewing
+                        |> Expect.all
+                            [ Query.hasNot [ id "report-box" ]
+                            , Query.has [ id "card-c1" ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+                            ]
+            , test "once the messages are folded the page polls the board again" <|
+                \_ ->
+                    update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } })) restoring
+                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> Expect.equal [ Api.boardRequest "page-1" ]
+            , test "actions still work on a restored page" <|
+                \_ ->
+                    let
+                        restored =
+                            update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 } })) restoring
+                    in
+                    Expect.all
+                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "c1" "8080" ]
+                        ]
+                        restored
+            , test "a report that could not be loaded shows its text as the notice" <|
+                \_ ->
+                    update (Main.ReportLoaded (Err "No report r1")) restoring
+                        |> viewing
+                        |> Query.find [ id "report-notice" ]
+                        |> Query.has [ exactText "No report r1" ]
+            , test "a report that could not be loaded goes on to the board and polls" <|
+                \_ ->
+                    let
+                        failed =
+                            update (Main.ReportLoaded (Err "No report r1")) restoring
+                    in
+                    Expect.all
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" ]
+                        ]
+                        failed
+            ]
+        ]
+
+
+update : Main.Msg -> Main.Model -> Main.Model
+update msg m =
+    Main.update msg m |> Tuple.first
+
+
+viewing : Main.Model -> Query.Single Main.Msg
+viewing m =
+    Main.view m |> Query.fromHtml
+
+
+restoring : Main.Model
+restoring =
+    Main.init { page = "page-1", report = Just "r1" } |> Tuple.first
+
+
+withTypedAndDetail : Main.Model
+withTypedAndDetail =
+    fresh
+        |> update (Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.DetailToggled "c1" "Today" True)
+        |> update (Main.TypedChanged "c1" "maybe 80")
+
+
+keydown : String -> Bool -> ( String, Encode.Value )
+keydown k shift =
+    Event.custom "keydown"
+        (Encode.object [ ( "key", Encode.string k ), ( "shiftKey", Encode.bool shift ) ])
+
+
+key : String -> String -> Bool -> Result Decode.Error Main.Msg
+key k tagName editable =
+    Decode.decodeValue Main.keyDecoder
+        (Encode.object
+            [ ( "key", Encode.string k )
+            , ( "target"
+              , Encode.object
+                    [ ( "tagName", Encode.string tagName )
+                    , ( "isContentEditable", Encode.bool editable )
+                    ]
+              )
+            ]
+        )
+
+
+metadata404 : Http.Metadata
+metadata404 =
+    { url = "/api/reports/r9", statusCode = 404, statusText = "Not Found", headers = Dict.empty }
+
+
+metadata200 : Http.Metadata
+metadata200 =
+    { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty }

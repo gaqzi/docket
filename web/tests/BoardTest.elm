@@ -8,6 +8,14 @@ import Test exposing (Test, describe, test)
 
 suite : Test
 suite =
+    describe "Board"
+        [ decoderSuite
+        , encodeSuite
+        ]
+
+
+decoderSuite : Test
+decoderSuite =
     describe "Board.decoder"
         [ test "decodes the GET /api/board reply with its seq, sessions and cards" <|
             \_ ->
@@ -105,4 +113,50 @@ suite =
                 Decode.decodeString Board.decoder json
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        ]
+
+
+encodeSuite : Test
+encodeSuite =
+    describe "Board.encode"
+        [ test "is the inverse of Board.decoder for every status, details and options" <|
+            \_ ->
+                let
+                    c =
+                        { id = "c1"
+                        , source = "story-1"
+                        , blocks = "the server story"
+                        , question = "Which port?"
+                        , options = [ "8080", "9090" ]
+                        , recommendation = "Use 8080"
+                        , why = "It is free."
+                        , details = [ { title = "Today", body = "We use 4747." } ]
+                        , status = Open
+                        , answer = ""
+                        }
+
+                    board =
+                        { seq = 7
+                        , sessions =
+                            [ { session = "s1"
+                              , project = "/work/p"
+                              , cards =
+                                    [ c
+                                    , { c | id = "c2", status = Later }
+                                    , { c | id = "c3", status = Answered, answer = "9090" }
+                                    , { c | id = "c4", status = Sent, answer = "x", details = [] }
+                                    ]
+                              }
+                            , { session = "s2", project = "/work/q", cards = [] }
+                            ]
+                        }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
+        , test "round trips an empty board" <|
+            \_ ->
+                Board.encode { seq = 0, sessions = [] }
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok { seq = 0, sessions = [] })
         ]

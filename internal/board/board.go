@@ -13,11 +13,12 @@ import (
 
 // The actions a log line can carry.
 const (
-	ActionPosted   = "asks.posted"
-	ActionAnswered = "card.answered"
-	ActionLater    = "card.later"
-	ActionSent     = "session.sent"
-	ActionClaimed  = "batch.claimed"
+	ActionPosted      = "asks.posted"
+	ActionAnswered    = "card.answered"
+	ActionLater       = "card.later"
+	ActionSent        = "session.sent"
+	ActionClaimed     = "batch.claimed"
+	ActionReportFiled = "report.filed"
 )
 
 // Posted is the data of an asks.posted line.
@@ -65,6 +66,19 @@ type Sent struct {
 // Claimed is the data of a batch.claimed line.
 type Claimed struct {
 	Batch string `json:"batch"`
+}
+
+// Filed is the data of a report.filed line: what the owner wrote, the build
+// that served the page, the names of the attachments, and the page as it stood
+// (its model, the messages since it loaded, and its scroll).
+type Filed struct {
+	ID          string          `json:"id"`
+	Text        string          `json:"text"`
+	Build       string          `json:"build"`
+	Attachments []string        `json:"attachments"`
+	Model       json.RawMessage `json:"model"`
+	Messages    json.RawMessage `json:"messages"`
+	Scroll      json.RawMessage `json:"scroll"`
 }
 
 // Kind says why a line was refused.
@@ -148,11 +162,12 @@ type State struct {
 	sessions []*session
 	cards    map[string]*entry
 	batches  map[string]*batch
+	reports  map[string]json.RawMessage
 }
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -167,6 +182,17 @@ func (s *State) NextCardIDs(n int) []string {
 // NextBatchID returns the id the next batch gets.
 func (s *State) NextBatchID() string {
 	return fmt.Sprintf("b%d", len(s.batches)+1)
+}
+
+// NextReportID returns the id the next report gets.
+func (s *State) NextReportID() string {
+	return fmt.Sprintf("r%d", len(s.reports)+1)
+}
+
+// Report returns the data of the line that filed the report.
+func (s *State) Report(id string) (json.RawMessage, bool) {
+	data, ok := s.reports[id]
+	return data, ok
 }
 
 // Knows reports whether the session has posted any ask.
@@ -292,6 +318,19 @@ func (s *State) plan(l log.Line) (func(), error) {
 			return nil, refuse(NotFound, "unknown batch %s", d.Batch)
 		}
 		return func() { b.claimed = true }, nil
+	case ActionReportFiled:
+		var d Filed
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		if d.ID == "" {
+			return nil, refuse(Invalid, "report id is empty")
+		}
+		if _, held := s.reports[d.ID]; held {
+			return nil, refuse(Conflict, "report %s already filed", d.ID)
+		}
+		data := slices.Clone(l.Data)
+		return func() { s.reports[d.ID] = data }, nil
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

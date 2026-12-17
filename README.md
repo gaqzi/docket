@@ -15,9 +15,10 @@ Then:
    interface that is up) and on 127.0.0.1, and prints one
    `docket on http://<address>:<port>/` line for each. Use
    `-listen HOST` (repeatable, a host without a port) to listen on those
-   addresses only, `-port N` to change the port (default 4747) and
-   `-log FILE` to change the session log (default
-   `$XDG_STATE_HOME/docket/log.jsonl`, else
+   addresses only, `-host NAME` (repeatable, a name without a port) to
+   accept another name as the Host of a request, `-port N` to change the
+   port (default 4747) and `-log FILE` to change the session log
+   (default `$XDG_STATE_HOME/docket/log.jsonl`, else
    `~/.local/state/docket/log.jsonl`). The page is built into the
    server: run
    `cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js`
@@ -25,6 +26,30 @@ Then:
 2. Load the mod in a Claude Code session:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
+
+## Report what is wrong with what you see
+
+Press `~` outside a text field, or press the Report button, to open the
+reporter on the page. Type what is wrong (a bug, or just your opinion of
+the UX), attach screenshots or a recording with the file input, and
+press Enter (Shift+Enter starts a new line, Esc closes the box and files
+nothing). Attachments together may not pass 32 MiB, must have different
+names and may not be named `log.jsonl`.
+
+The report is filed as a `report.filed` line in the session log and as a
+folder `reports/<id>/` beside the log file, holding the log up to that
+line (`log.jsonl`) and the attachments.
+
+## Reproduce a report
+
+1. Copy the report's folder:
+   `cp -r ~/.local/state/docket/reports/r1 /tmp/r1`.
+2. Start docket on the copy's log:
+   `go run ./cmd/docket -log /tmp/r1/log.jsonl`.
+3. Open `/?report=r1`. The page folds the messages the report recorded
+   through its update, sends no request but the report fetch, and
+   scrolls to the recorded position. Work on the copy only: it is a
+   disposable folder, and the page then works as normal against it.
 
 ## Checks
 

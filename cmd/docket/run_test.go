@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -70,12 +71,19 @@ type running struct {
 	cancel context.CancelFunc
 }
 
+func noNames(netip.Addr) []string { return nil }
+
 func start(t *testing.T, interfaces func() ([]listen.Interface, error), args ...string) *running {
+	t.Helper()
+	return startNamed(t, interfaces, noNames, args...)
+}
+
+func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	r := &running{stderr: &syncBuffer{}, done: make(chan error, 1), cancel: cancel}
 	args = append(args, "-log", filepath.Join(t.TempDir(), "log.jsonl"))
-	go func() { r.done <- run(ctx, args, interfaces, r.stderr) }()
+	go func() { r.done <- run(ctx, args, interfaces, lookup, r.stderr) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -304,5 +312,116 @@ func TestRun_a_listen_flag_with_a_port_is_a_usage_error(t *testing.T) {
 
 	if err == nil || err.Error() != "-listen takes a host without a port: 127.0.0.1:5000" {
 		t.Fatalf("expected the usage error %q, got %v", "-listen takes a host without a port: 127.0.0.1:5000", err)
+	}
+}
+
+func TestRun_refuses_a_request_with_a_foreign_host_header_on_a_listening_address(t *testing.T) {
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0")
+	lines := r.waitForLines(t, 1)
+	m := startLine.FindStringSubmatch(lines[0])
+	if m == nil {
+		t.Fatalf("expected a start-up line on an actual port, got %q", lines)
+	}
+	address := net.JoinHostPort("127.0.0.1", m[2])
+	foreign, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign.Host = "attacker.example"
+	real, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	refused, err := http.DefaultClient.Do(foreign)
+	if err != nil {
+		t.Fatalf("expected docket to answer on %s: %v", address, err)
+	}
+	defer refused.Body.Close()
+	served, err := http.DefaultClient.Do(real)
+	if err != nil {
+		t.Fatalf("expected docket to answer on %s: %v", address, err)
+	}
+	defer served.Body.Close()
+
+	if refused.StatusCode != http.StatusForbidden || served.StatusCode != http.StatusOK {
+		t.Fatalf("expected 403 for Host attacker.example and 200 for Host %s, got %d and %d", address, refused.StatusCode, served.StatusCode)
+	}
+}
+
+var wildcardStartLine = regexp.MustCompile(`^docket on http://0\.0\.0\.0:(\d+)/$`)
+
+func tailnetLoopbackAndLan() ([]listen.Interface, error) {
+	return []listen.Interface{
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.5")}},
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("100.89.80.60")}},
+	}, nil
+}
+
+func magicDNS(addr netip.Addr) []string {
+	if addr == netip.MustParseAddr("100.89.80.60") {
+		return []string{"coder.feist-wage.ts.net."}
+	}
+	return nil
+}
+
+// statuses is the status each Host gets from GET /api/board on address.
+func statuses(t *testing.T, address string, hosts ...string) map[string]int {
+	t.Helper()
+	got := map[string]int{}
+	for _, host := range hosts {
+		req, err := http.NewRequest("GET", "http://"+address+"/api/board", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = host
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("expected docket to answer on %s: %v", address, err)
+		}
+		res.Body.Close()
+		got[host] = res.StatusCode
+	}
+	return got
+}
+
+func TestRun_a_wildcard_listen_allows_the_machines_own_addresses_as_host(t *testing.T) {
+	r := startNamed(t, tailnetLoopbackAndLan, noNames, "-listen", "0.0.0.0", "-port", "0")
+	lines := r.waitForLines(t, 1)
+	m := wildcardStartLine.FindStringSubmatch(lines[0])
+	if m == nil {
+		t.Fatalf("expected a start-up line for 0.0.0.0 on an actual port, got %q", lines)
+	}
+	p := m[1]
+
+	got := statuses(t, "127.0.0.1:"+p, "127.0.0.1:"+p, "192.168.1.5:"+p, "100.89.80.60:"+p, "attacker.example:"+p)
+
+	want := map[string]int{"127.0.0.1:" + p: 200, "192.168.1.5:" + p: 200, "100.89.80.60:" + p: 200, "attacker.example:" + p: 403}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the status of each Host %v, got %v", want, got)
+	}
+}
+
+func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_host(t *testing.T) {
+	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, "-listen", "0.0.0.0", "-port", "0", "-host", "mybox.example")
+	lines := r.waitForLines(t, 1)
+	m := wildcardStartLine.FindStringSubmatch(lines[0])
+	if m == nil {
+		t.Fatalf("expected a start-up line for 0.0.0.0 on an actual port, got %q", lines)
+	}
+	p := m[1]
+
+	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder:"+p, "mybox.example:"+p, "attacker.example:"+p, "coder.feist-wage.ts.net.:"+p)
+
+	want := map[string]int{
+		"coder.feist-wage.ts.net:" + p:  200,
+		"coder:" + p:                    200,
+		"mybox.example:" + p:            200,
+		"attacker.example:" + p:         403,
+		"coder.feist-wage.ts.net.:" + p: 403,
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the status of each Host %v, got %v", want, got)
 	}
 }

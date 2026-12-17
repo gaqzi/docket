@@ -1,6 +1,7 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), decoder)
+module Board exposing (Board, Card, Detail, Session, Status(..), decoder, encode)
 
 import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 
 
 type alias Board =
@@ -106,3 +107,62 @@ statusDecoder =
                     _ ->
                         Decode.fail ("unknown card status " ++ s)
             )
+
+
+{-| The JSON the server serves for the board; the inverse of decoder.
+-}
+encode : Board -> Encode.Value
+encode board =
+    Encode.object
+        [ ( "seq", Encode.int board.seq )
+        , ( "sessions", Encode.list encodeSession board.sessions )
+        ]
+
+
+encodeSession : Session -> Encode.Value
+encodeSession session =
+    Encode.object
+        [ ( "session", Encode.string session.session )
+        , ( "project", Encode.string session.project )
+        , ( "cards", Encode.list encodeCard session.cards )
+        ]
+
+
+encodeCard : Card -> Encode.Value
+encodeCard card =
+    Encode.object
+        [ ( "id", Encode.string card.id )
+        , ( "source", Encode.string card.source )
+        , ( "blocks", Encode.string card.blocks )
+        , ( "question", Encode.string card.question )
+        , ( "options", Encode.list Encode.string card.options )
+        , ( "recommendation", Encode.string card.recommendation )
+        , ( "why", Encode.string card.why )
+        , ( "details", Encode.list encodeDetail card.details )
+        , ( "status", Encode.string (statusName card.status) )
+        , ( "answer", Encode.string card.answer )
+        ]
+
+
+encodeDetail : Detail -> Encode.Value
+encodeDetail detail =
+    Encode.object
+        [ ( "title", Encode.string detail.title )
+        , ( "body", Encode.string detail.body )
+        ]
+
+
+statusName : Status -> String
+statusName status =
+    case status of
+        Open ->
+            "open"
+
+        Later ->
+            "later"
+
+        Answered ->
+            "answered"
+
+        Sent ->
+            "sent"

@@ -2,6 +2,7 @@ package board_test
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -301,6 +302,78 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 			if err == nil || strings.TrimSpace(err.Error()) == "" {
 				t.Fatalf("expected Apply to refuse %s", c.name)
 			}
+		})
+	}
+}
+
+func reportFiled(seq int, id string) log.Line {
+	return line(seq, "p1", "report.filed", `{"id":"`+id+`","text":"look","build":"abc123","attachments":["card.png"],`+
+		`"model":{"page":"p1"},"messages":[{"type":"Started"}],"scroll":{"x":0,"y":120}}`)
+}
+
+func TestState_NextReportID_counts_the_reports_held_plus_one(t *testing.T) {
+	empty := board.New()
+	one := apply(t, reportFiled(1, "r1"))
+	two := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"))
+
+	requireEqual(t, []string{"r1", "r2", "r3"}, []string{empty.NextReportID(), one.NextReportID(), two.NextReportID()}, "ids r1, r2 and r3")
+}
+
+func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
+	s := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"))
+
+	got, ok := s.Report("r2")
+
+	requireEqual(t, true, ok, "r2 to be held")
+	var want, have any
+	if err := json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(got, &have); err != nil {
+		t.Fatalf("expected report data to be JSON: %v", err)
+	}
+	requireEqual(t, want, have, "the data of r2's line")
+}
+
+func TestState_Report_of_an_id_not_filed_is_not_found(t *testing.T) {
+	s := apply(t, reportFiled(1, "r1"))
+
+	_, ok := s.Report("r9")
+
+	requireEqual(t, false, ok, "r9 not to be held")
+}
+
+func TestState_Apply_of_a_report_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
+	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), reportFiled(2, "r1"))
+
+	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the report line")
+}
+
+func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T) {
+	cases := []struct {
+		name string
+		line log.Line
+		kind board.Kind
+	}{
+		{"an id already held", reportFiled(2, "r1"), board.Conflict},
+		{"an empty id", line(2, "p1", "report.filed", `{"id":"","text":"look"}`), board.Invalid},
+		{"no id", line(2, "p1", "report.filed", `{"text":"look"}`), board.Invalid},
+		{"data of the wrong shape", line(2, "p1", "report.filed", `[1]`), board.Invalid},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, reportFiled(1, "r1"))
+
+			checked := s.Check(c.line)
+			applied := s.Apply(c.line)
+
+			var gotChecked, gotApplied *board.Refusal
+			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+			}
+			requireEqual(t, c.kind, gotChecked.Kind, "Check's refusal kind")
+			requireEqual(t, c.kind, gotApplied.Kind, "Apply's refusal kind")
+			requireEqual(t, "r2", s.NextReportID(), "the refused line not to be held")
 		})
 	}
 }

@@ -1,0 +1,251 @@
+// The one browser test of story 1: ~ opens the reporter, Enter files a report
+// that keeps what was on screen, and its folder restores the page on a second
+// docket without touching anything. Shortcut, Esc, the button, empty-Enter,
+// the size limit, message round trips and the fold are Go and Elm unit tests,
+// so this stays one path across two servers.
+
+import { test, expect, Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { Server, startServer } from "./server";
+
+const root = resolve(__dirname, "..");
+
+// A 1x1 transparent PNG.
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+let expectedBuild: string;
+const servers: Server[] = [];
+
+test.beforeAll(() => {
+  const revision = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  const modified =
+    execFileSync("git", ["status", "--porcelain"], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim() !== "";
+  expectedBuild = modified ? `${revision}-modified` : revision;
+});
+
+test.afterAll(() => {
+  for (const s of servers) s.stop();
+});
+
+const c1Answer = (page: Page) => page.locator("#card-c1 input");
+
+test.use({ viewport: { width: 800, height: 300 } });
+
+test("a report keeps what was on screen and its folder restores the page", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const first = await startServer();
+  servers.push(first);
+  const state = first.dir;
+
+  const posted = await request.post(`${first.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/shop",
+      source: "story-1",
+      blocks: "the next step",
+      asks: [
+        {
+          question: "Which port?",
+          options: ["8080", "9090"],
+          recommendation: "8080",
+          why: "It is the simplest.",
+          details: [{ title: "Today", body: "We use 4747." }],
+        },
+      ],
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+  for (const [session, source] of [
+    ["s2", "story-2"],
+    ["s3", "story-3"],
+    ["s4", "story-4"],
+  ]) {
+    const more = await request.post(`${first.url}/api/asks`, {
+      data: {
+        session,
+        project: "/work/shop",
+        source,
+        blocks: "the next step",
+        asks: [
+          {
+            question: `Question of ${source}?`,
+            options: ["yes", "no"],
+            recommendation: "yes",
+            why: "It is the simplest.",
+          },
+        ],
+      },
+    });
+    expect(more.status(), "POST /api/asks should succeed").toBe(200);
+  }
+
+  const pageIds = new Set<string>();
+  page.on("request", (r) => {
+    const id = r.headers()["docket-page"];
+    if (id) pageIds.add(id);
+  });
+
+  await page.goto(`${first.url}/`);
+  const card = page.locator("#card-c1");
+  await expect(card).toContainText("Which port?");
+  await card.getByText("Today", { exact: true }).click();
+  await expect(card.locator("details[open]")).toHaveCount(1);
+  await c1Answer(page).fill("maybe 80");
+  await page.evaluate(() => window.scrollTo(0, 150));
+  expect(
+    await page.evaluate(() => window.scrollY),
+    "the page should be tall enough to scroll",
+  ).toBeGreaterThan(0);
+
+  await page.mouse.click(1, 1);
+  await page.keyboard.press("~");
+
+  await expect(page.locator("#report-box")).toBeVisible();
+  await expect(page.locator("#report-text")).toBeFocused();
+  await expect(c1Answer(page)).toHaveValue("maybe 80");
+
+  await page.keyboard.type("the suggested mark is easy to miss");
+  const cardPng = join(state, "card.png");
+  writeFileSync(cardPng, png);
+  await page.locator("#report-files").setInputFiles(cardPng);
+  const scrolledTo = await page.evaluate(() => window.scrollY);
+  expect(scrolledTo, "the page is scrolled when Enter is pressed").toBeGreaterThan(0);
+  await page.locator("#report-text").press("Enter");
+
+  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+  await expect(page.locator("#report-box")).toHaveCount(0);
+  await expect(card.locator("details[open]")).toHaveCount(1);
+
+  const logLines = readFileSync(join(state, "log.jsonl"), "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
+  const last = JSON.parse(logLines[logLines.length - 1]);
+  expect(last.action, "the log should end with the report.filed line").toBe(
+    "report.filed",
+  );
+  expect(pageIds.size, "the page should use one page id").toBe(1);
+  expect(last.session, "the line's session is the page id").toBe(
+    [...pageIds][0],
+  );
+  expect(last.data.id).toBe("r1");
+  expect(last.data.text).toBe("the suggested mark is easy to miss");
+  expect(last.data.build, "the build is the repo's revision").toBe(
+    expectedBuild,
+  );
+  expect(last.data.attachments).toEqual(["card.png"]);
+  expect(last.data.model.page, "the model holds the page id").toBe(
+    [...pageIds][0],
+  );
+  expect(last.data.model.typed.c1).toBe("maybe 80");
+  expect(last.data.model.open).toEqual([{ card: "c1", title: "Today" }]);
+  const types = last.data.messages.map(
+    (m: { type: string; card?: string; text?: string }) =>
+      m.type === "TypedChanged" || m.type === "DetailToggled"
+        ? `${m.type}`
+        : "",
+  );
+  const toggled = last.data.messages.findIndex(
+    (m: { type: string }) => m.type === "DetailToggled",
+  );
+  const typed = last.data.messages.findIndex(
+    (m: { type: string }) => m.type === "TypedChanged",
+  );
+  expect(last.data.messages[toggled], "the detail toggle is kept").toEqual({
+    type: "DetailToggled",
+    card: "c1",
+    title: "Today",
+    open: true,
+  });
+  expect(last.data.messages[typed], "the typed text is kept").toEqual({
+    type: "TypedChanged",
+    card: "c1",
+    text: "maybe 80",
+  });
+  expect(
+    toggled >= 0 && toggled < typed,
+    `the detail comes before the typing in ${JSON.stringify(types)}`,
+  ).toBe(true);
+  expect(last.data.scroll.y, "the scroll at filing is kept").toBe(scrolledTo);
+  expect(typeof last.data.scroll.x).toBe("number");
+
+  const folder = join(state, "reports", "r1");
+  expect(readdirSync(folder).sort()).toEqual(["card.png", "log.jsonl"]);
+  expect(
+    readFileSync(join(folder, "log.jsonl"), "utf8"),
+    "the folder's log holds every line up to the report",
+  ).toBe(logLines.join("\n") + "\n");
+  expect(readFileSync(join(folder, "card.png"))).toEqual(png);
+
+  const copy = join(state, "copy");
+  cpSync(folder, copy, { recursive: true });
+  const copiedLog = join(copy, "log.jsonl");
+  const before = readFileSync(copiedLog);
+  const second = await startServer([], copiedLog);
+  servers.push(second);
+
+  const agent = await (
+    await browser.newContext({ viewport: { width: 800, height: 300 } })
+  ).newPage();
+  const requests: string[] = [];
+  agent.on("request", (r) => {
+    if (r.url().startsWith(second.url)) {
+      requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
+    }
+  });
+  await agent.goto(`${second.url}/?report=r1`);
+
+  const restored = agent.locator("#card-c1");
+  await expect(restored).toContainText("Which port?");
+  await expect(restored.locator("details[open]")).toHaveCount(1);
+  await expect(restored.locator("details[open]")).toContainText("We use 4747.");
+  await expect(c1Answer(agent)).toHaveValue("maybe 80");
+  await expect(
+    agent.locator("#report-box"),
+    "the restored page should have the reporter box closed",
+  ).toHaveCount(0);
+
+  const duringRestore = [...requests];
+  expect(
+    duringRestore.filter((r) => r.startsWith("POST")),
+    "restoring should send no write",
+  ).toEqual([]);
+  expect(
+    duringRestore.filter((r) => r === "GET /api/board"),
+    "restoring should not poll the board",
+  ).toEqual([]);
+  await expect
+    .poll(() => agent.evaluate(() => window.scrollY), {
+      message: "the recorded scroll should be applied after the restore",
+    })
+    .toBe(scrolledTo);
+
+  await expect
+    .poll(() => requests.filter((r) => r === "GET /api/board").length, {
+      message: "the restored page should poll the board again",
+      timeout: 5000,
+    })
+    .toBeGreaterThan(0);
+  expect(
+    readFileSync(copiedLog),
+    "opening the report should leave the copy's log unchanged",
+  ).toEqual(before);
+});

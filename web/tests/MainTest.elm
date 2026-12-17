@@ -277,11 +277,12 @@ suite =
                         , Query.hasNot [ id "send-s1" ]
                         , Query.hasNot [ id "send-s2" ]
                         ]
-        , test "a board with the same seq as the current one leaves the model unchanged" <|
+        , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
                 Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [] })) withBoard
                     |> Tuple.first
-                    |> Expect.equal withBoard
+                    |> Main.encodeModel
+                    |> Expect.equal (Main.encodeModel withBoard)
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
@@ -368,14 +369,14 @@ suite =
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                     |> Event.expect (Main.DetailToggled "c1" "Today" True)
-        , test "a failed poll leaves the model unchanged, makes no request and shows no error" <|
+        , test "a failed poll leaves the page's model unchanged, makes no request and shows no error" <|
             \_ ->
                 let
                     failed =
                         Main.BoardLoaded (Err Http.NetworkError)
                 in
                 Expect.all
-                    [ \m -> Main.update failed m |> Tuple.first |> Expect.equal m
+                    [ \m -> Main.update failed m |> Tuple.first |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
                     , \m -> Main.requestsFor m failed |> Expect.equal []
                     , \m -> Main.update failed m |> Tuple.first |> Main.view |> Query.fromHtml |> Query.hasNot [ text "rror" ]
                     ]
@@ -393,7 +394,7 @@ suite =
 
 model : Main.Model
 model =
-    Main.init { page = "page-1" } |> Tuple.first
+    Main.init { page = "page-1", report = Nothing } |> Tuple.first
 
 
 withBoard : Main.Model

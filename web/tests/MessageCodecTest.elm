@@ -1,0 +1,74 @@
+module MessageCodecTest exposing (suite)
+
+import Expect
+import Fixtures
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Test exposing (Test, describe, test)
+import Time
+
+
+suite : Test
+suite =
+    describe "encodeMsg and msgDecoder"
+        [ describe "round trip every recorded message"
+            (List.map roundTrip
+                [ ( "Started", Main.Started )
+                , ( "BoardLoaded Ok", Main.BoardLoaded (Ok Fixtures.board) )
+                , ( "BoardLoaded Err", Main.BoardLoaded (Err Http.NetworkError) )
+                , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
+                , ( "LaterPressed", Main.LaterPressed "c1" )
+                , ( "TypedChanged", Main.TypedChanged "c1" "maybe 80" )
+                , ( "TypedUsed", Main.TypedUsed "c1" )
+                , ( "SendPressed", Main.SendPressed "s1" )
+                , ( "ActionDone Ok", Main.ActionDone (Ok ()) )
+                , ( "ActionDone Err", Main.ActionDone (Err Http.NetworkError) )
+                , ( "Tick", Main.Tick (Time.millisToPosix 1234567) )
+                , ( "DetailToggled open", Main.DetailToggled "c1" "Today" True )
+                , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
+                , ( "ReportOpened", Main.ReportOpened )
+                , ( "ReportClosed", Main.ReportClosed )
+                , ( "ReportTyped", Main.ReportTyped "too small" )
+                , ( "ReportFilesPicked with no files", Main.ReportFilesPicked [] )
+                , ( "ReportSubmitted", Main.ReportSubmitted )
+                , ( "ReportScrolled", Main.ReportScrolled { x = 1.5, y = 20 } )
+                , ( "ReportSent Ok", Main.ReportSent (Ok "r1") )
+                , ( "ReportSent Err", Main.ReportSent (Err "attachments over 32 MiB") )
+                , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } }) )
+                , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
+                , ( "NoOp", Main.NoOp )
+                ]
+            )
+        , test "an Err HTTP result of BoardLoaded decodes to a network error whatever the error was" <|
+            \_ ->
+                roundTripped (Main.BoardLoaded (Err (Http.BadStatus 500)))
+                    |> Expect.equal (Ok (Main.BoardLoaded (Err Http.NetworkError)))
+        , test "an Err HTTP result of ActionDone decodes to a network error whatever the error was" <|
+            \_ ->
+                roundTripped (Main.ActionDone (Err Http.Timeout))
+                    |> Expect.equal (Ok (Main.ActionDone (Err Http.NetworkError)))
+        , test "Tick keeps its milliseconds" <|
+            \_ ->
+                roundTripped (Main.Tick (Time.millisToPosix 42))
+                    |> Expect.equal (Ok (Main.Tick (Time.millisToPosix 42)))
+        , test "a message of an unknown type fails to decode" <|
+            \_ ->
+                Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        ]
+
+
+roundTrip : ( String, Main.Msg ) -> Test
+roundTrip ( name, msg ) =
+    test name <|
+        \_ ->
+            roundTripped msg
+                |> Expect.equal (Ok msg)
+
+
+roundTripped : Main.Msg -> Result Decode.Error Main.Msg
+roundTripped msg =
+    Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg)

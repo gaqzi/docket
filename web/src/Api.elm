@@ -1,6 +1,10 @@
-module Api exposing (Request, answerRequest, boardRequest, laterRequest, sendRequest)
+module Api exposing (Request, answerRequest, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest)
 
+import File exposing (File)
+import Http
+import Json.Decode as Decode
 import Json.Encode as Encode
+import Url
 
 
 type alias Request =
@@ -14,7 +18,7 @@ type alias Request =
 answerRequest : String -> String -> String -> Request
 answerRequest page card answer =
     { method = "POST"
-    , url = "/api/cards/" ++ card ++ "/answer"
+    , url = "/api/cards/" ++ Url.percentEncode card ++ "/answer"
     , headers = pageHeaders page
     , body = Just (Encode.object [ ( "answer", Encode.string answer ) ])
     }
@@ -23,7 +27,7 @@ answerRequest page card answer =
 laterRequest : String -> String -> Request
 laterRequest page card =
     { method = "POST"
-    , url = "/api/cards/" ++ card ++ "/later"
+    , url = "/api/cards/" ++ Url.percentEncode card ++ "/later"
     , headers = pageHeaders page
     , body = Nothing
     }
@@ -32,7 +36,7 @@ laterRequest page card =
 sendRequest : String -> String -> Request
 sendRequest page session =
     { method = "POST"
-    , url = "/api/sessions/" ++ session ++ "/send"
+    , url = "/api/sessions/" ++ Url.percentEncode session ++ "/send"
     , headers = pageHeaders page
     , body = Nothing
     }
@@ -45,6 +49,63 @@ boardRequest page =
     , headers = pageHeaders page
     , body = Nothing
     }
+
+
+reportFetchRequest : String -> String -> Request
+reportFetchRequest page id =
+    { method = "GET"
+    , url = "/api/reports/" ++ Url.percentEncode id
+    , headers = pageHeaders page
+    , body = Nothing
+    }
+
+
+{-| Files a report as a multipart POST: Ok the new report's id, Err the
+server's error text.
+-}
+fileReport : { page : String, text : String, files : List File, pageJson : Encode.Value } -> (Result String String -> msg) -> Cmd msg
+fileReport report toMsg =
+    Http.request
+        { method = "POST"
+        , headers = List.map (\( k, v ) -> Http.header k v) (pageHeaders report.page)
+        , url = "/api/reports"
+        , body =
+            Http.multipartBody
+                (Http.stringPart "text" report.text
+                    :: Http.stringPart "page" (Encode.encode 0 report.pageJson)
+                    :: List.map (Http.filePart "files") report.files
+                )
+        , expect = Http.expectStringResponse toMsg filedResult
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+{-| Reads the server's answer to a filing: Ok the new id, Err the error text.
+-}
+filedResult : Http.Response String -> Result String String
+filedResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString (Decode.field "id" Decode.string) body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata body ->
+            case Decode.decodeString (Decode.field "error" Decode.string) body of
+                Ok text ->
+                    Err text
+
+                Err _ ->
+                    Err ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
 
 
 pageHeaders : String -> List ( String, String )

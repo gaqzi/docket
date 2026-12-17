@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"runtime/debug"
 	"sync"
 
 	"docket/internal/board"
@@ -25,19 +27,36 @@ type Options struct {
 	Log Log
 	// URL is the address of the page, given back to a session that posts asks.
 	URL string
+	// ReportsDir holds one folder per filed report; it must not be empty.
+	ReportsDir string
+	// Build labels the build in each report; blank means the label of the
+	// running binary.
+	Build string
+	// Addresses are the host:port pairs the docket listens on; a request is
+	// served only when its Host is one of them or localhost on one of their ports.
+	Addresses []string
 }
 
 type server struct {
-	mu    sync.Mutex
-	url   string
-	log   Log
-	board *board.State
+	mu         sync.Mutex
+	url        string
+	reportsDir string
+	build      string
+	log        Log
+	board      *board.State
 }
 
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
 func New(opts Options) (http.Handler, error) {
-	s := &server{url: opts.URL, log: opts.Log, board: board.New()}
+	if opts.ReportsDir == "" {
+		return nil, errors.New("reports folder is empty")
+	}
+	build := opts.Build
+	if build == "" {
+		build = BuildLabel(debug.ReadBuildInfo())
+	}
+	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
@@ -47,12 +66,14 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", serveShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /api/board", s.getBoard)
+	mux.HandleFunc("POST /api/reports", s.postReport)
+	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
-	return mux, nil
+	return guardHosts(opts.Addresses, mux), nil
 }
 
 const shell = `<!DOCTYPE html>
@@ -65,15 +86,20 @@ const shell = `<!DOCTYPE html>
 <div id="app"></div>
 <script src="/app.js"></script>
 <script>
-Elm.Main.init({node: document.getElementById("app"), flags: {page: crypto.randomUUID()}});
+Elm.Main.init({node: document.getElementById("app"), flags: {page: crypto.randomUUID(), report: %s}});
 </script>
 </body>
 </html>
 `
 
-func serveShell(w http.ResponseWriter, _ *http.Request) {
+func serveShell(w http.ResponseWriter, r *http.Request) {
+	report := []byte("null")
+	if id := r.URL.Query().Get("report"); id != "" {
+		// json.Marshal escapes <, > and &, so the value cannot close the script.
+		report, _ = json.Marshal(id)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(shell))
+	_, _ = fmt.Fprintf(w, shell, report)
 }
 
 func serveApp(w http.ResponseWriter, _ *http.Request) {
@@ -103,6 +129,39 @@ type askRequest struct {
 
 // firstViolation returns the text of the first rule the call breaks, or "".
 func (r askRequest) firstViolation() string {
+	if v := r.firstFieldViolation(); v != "" {
+		return v
+	}
+	return r.firstShapeViolation()
+}
+
+// firstFieldViolation returns the text of the first length or character rule
+// a field breaks, or "".
+func (r askRequest) firstFieldViolation() string {
+	if !sessionPattern.MatchString(r.Session) {
+		return "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
+	}
+	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200)}
+	for _, a := range r.Asks {
+		violations = append(violations, oneLineViolation("question", a.Question, 500),
+			oneLineViolation("recommendation", a.Recommendation, 500), lengthViolation("why", a.Why, 4000))
+		for _, o := range a.Options {
+			violations = append(violations, oneLineViolation("option", o, 200))
+		}
+		for _, d := range a.Details {
+			violations = append(violations, lengthViolation("detail title", d.Title, 200), lengthViolation("detail body", d.Body, 20000))
+		}
+	}
+	for _, v := range violations {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// firstShapeViolation returns the text of the first missing part of the call, or "".
+func (r askRequest) firstShapeViolation() string {
 	if r.Source == "" || len(r.Asks) == 0 {
 		return "An ask call needs a source and at least one ask."
 	}
@@ -122,9 +181,6 @@ func (r askRequest) firstViolation() string {
 			return fmt.Sprintf("Ask %d has more than eight details.", n)
 		}
 	}
-	if r.Session == "" {
-		return "session is empty"
-	}
 	if r.Project == "" {
 		return "project is empty"
 	}
@@ -132,9 +188,13 @@ func (r askRequest) firstViolation() string {
 }
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
 	var req askRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
+		writeBodyError(w, err)
 		return
 	}
 	if v := req.firstViolation(); v != "" {
@@ -164,8 +224,8 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Answer string `json:"answer"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
+		writeBodyError(w, err)
 		return
 	}
 	s.mu.Lock()
@@ -269,8 +329,24 @@ func writeFailure(w http.ResponseWriter, err error) {
 		writeError(w, status, refusal.Text)
 		return
 	}
+	var public *publicError
+	if errors.As(err, &public) {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", public.text, public.cause)
+		writeError(w, http.StatusInternalServerError, public.text)
+		return
+	}
 	writeError(w, http.StatusInternalServerError, err.Error())
 }
+
+// publicError is a failure whose text is safe to answer with; cause holds the
+// detail that is only written to stderr.
+type publicError struct {
+	text  string
+	cause error
+}
+
+func (e *publicError) Error() string { return e.text }
+func (e *publicError) Unwrap() error { return e.cause }
 
 func writeError(w http.ResponseWriter, status int, text string) {
 	writeJSON(w, status, map[string]string{"error": text})

@@ -1,15 +1,20 @@
-module Main exposing (Model, Msg(..), init, main, pollInterval, requestsFor, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
 
 import Api
 import Board exposing (Board, Card, Session, Status(..))
 import Browser
+import Browser.Dom as Dom
+import Browser.Events
 import Dict exposing (Dict)
-import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, ul)
-import Html.Attributes exposing (attribute, class, disabled, id, value)
+import File exposing (File)
+import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, textarea, ul)
+import Html.Attributes exposing (attribute, class, disabled, id, multiple, style, type_, value)
 import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Http
-import Json.Decode as Decode
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 import Set exposing (Set)
+import Task
 import Time
 
 
@@ -18,6 +23,31 @@ type alias Model =
     , board : Board
     , typed : Dict String String
     , open : Set ( String, String )
+    , history : List Msg
+    , restoring : Maybe String
+    , notice : Maybe String
+    , reporter : Maybe Reporter
+    }
+
+
+{-| The open report box and what is in it.
+-}
+type alias Reporter =
+    { text : String
+    , files : List File
+    , error : Maybe String
+    }
+
+
+type alias Scroll =
+    { x : Float
+    , y : Float
+    }
+
+
+type alias Report =
+    { messages : List Msg
+    , scroll : Scroll
     }
 
 
@@ -32,9 +62,18 @@ type Msg
     | ActionDone (Result Http.Error ())
     | Tick Time.Posix
     | DetailToggled String String Bool
+    | ReportOpened
+    | ReportClosed
+    | ReportTyped String
+    | ReportFilesPicked (List File)
+    | ReportSubmitted
+    | ReportScrolled Scroll
+    | ReportSent (Result String String)
+    | ReportLoaded (Result String Report)
+    | NoOp
 
 
-main : Program { page : String } Model Msg
+main : Program { page : String, report : Maybe String } Model Msg
 main =
     Browser.element
         { init = init
@@ -53,20 +92,85 @@ pollInterval =
 
 subscriptions : Model -> Sub Msg
 subscriptions _ =
-    Time.every pollInterval Tick
+    Sub.batch
+        [ Time.every pollInterval Tick
+        , Browser.Events.onKeyDown keyDecoder
+        ]
 
 
-init : { page : String } -> ( Model, Cmd Msg )
+{-| Opens the reporter on ~ outside a field, closes it on Escape.
+-}
+keyDecoder : Decoder Msg
+keyDecoder =
+    Decode.field "key" Decode.string
+        |> Decode.andThen
+            (\key ->
+                case key of
+                    "~" ->
+                        Decode.at [ "target", "tagName" ] Decode.string
+                            |> Decode.andThen
+                                (\tag ->
+                                    Decode.field "target" (Decode.field "isContentEditable" Decode.bool)
+                                        |> Decode.andThen
+                                            (\editable ->
+                                                if editable || List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] then
+                                                    Decode.fail "typing in a field"
+
+                                                else
+                                                    Decode.succeed ReportOpened
+                                            )
+                                )
+
+                    "Escape" ->
+                        Decode.succeed ReportClosed
+
+                    _ ->
+                        Decode.fail "not a reporter key"
+            )
+
+
+init : { page : String, report : Maybe String } -> ( Model, Cmd Msg )
 init flags =
     let
         model =
-            { page = flags.page, board = { seq = 0, sessions = [] }, typed = Dict.empty, open = Set.empty }
+            { page = flags.page
+            , board = { seq = 0, sessions = [] }
+            , typed = Dict.empty
+            , open = Set.empty
+            , history = []
+            , restoring = flags.report
+            , notice = Nothing
+            , reporter = Nothing
+            }
     in
     ( model, commandsFor model Started )
 
 
+{-| Every message since the page loaded, oldest first.
+-}
+messages : Model -> List Msg
+messages model =
+    List.reverse model.history
+
+
+{-| Folds the messages through update in order, dropping every command.
+-}
+restore : List Msg -> Model -> Model
+restore msgs model =
+    List.foldl (\msg m -> update msg m |> Tuple.first) model msgs
+
+
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
+    let
+        ( next, cmd ) =
+            step msg model
+    in
+    ( { next | history = msg :: next.history }, cmd )
+
+
+step : Msg -> Model -> ( Model, Cmd Msg )
+step msg model =
     case msg of
         BoardLoaded (Ok board) ->
             if board.seq == model.board.seq then
@@ -91,8 +195,354 @@ update msg model =
         TypedUsed card ->
             ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
 
+        ReportOpened ->
+            ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }
+            , Task.attempt (\_ -> NoOp) (Dom.focus "report-text")
+            )
+
+        ReportClosed ->
+            ( { model | reporter = Nothing }, Cmd.none )
+
+        ReportTyped typed ->
+            ( withReporter (\r -> { r | text = typed }) model, Cmd.none )
+
+        ReportFilesPicked files ->
+            ( withReporter (\r -> { r | files = files }) model, Cmd.none )
+
+        ReportSubmitted ->
+            if hasReport model then
+                ( model
+                , Dom.getViewport
+                    |> Task.perform (\v -> ReportScrolled { x = v.viewport.x, y = v.viewport.y })
+                )
+
+            else
+                ( model, Cmd.none )
+
+        ReportScrolled scroll ->
+            case model.reporter of
+                Just reporter ->
+                    ( model
+                    , Api.fileReport
+                        { page = model.page
+                        , text = reporter.text
+                        , files = reporter.files
+                        , pageJson = encodePage model scroll
+                        }
+                        ReportSent
+                    )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        ReportSent (Ok id) ->
+            ( { model | reporter = Nothing, notice = Just ("Filed " ++ id) }, Cmd.none )
+
+        ReportSent (Err error) ->
+            ( withReporter (\r -> { r | error = Just error }) model, Cmd.none )
+
+        ReportLoaded (Ok report) ->
+            ( closeReporter (restore report.messages { model | restoring = Nothing })
+            , Task.perform (\_ -> NoOp) (Dom.setViewport report.scroll.x report.scroll.y)
+            )
+
+        ReportLoaded (Err error) ->
+            let
+                loaded =
+                    { model | restoring = Nothing, notice = Just error }
+            in
+            ( loaded, commandsFor loaded Started )
+
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| Whether the open box holds text or a file worth filing.
+-}
+hasReport : Model -> Bool
+hasReport model =
+    case model.reporter of
+        Just reporter ->
+            String.trim reporter.text /= "" || not (List.isEmpty reporter.files)
+
+        Nothing ->
+            False
+
+
+closeReporter : Model -> Model
+closeReporter model =
+    { model | reporter = Nothing }
+
+
+emptyReporter : Reporter
+emptyReporter =
+    { text = "", files = [], error = Nothing }
+
+
+withReporter : (Reporter -> Reporter) -> Model -> Model
+withReporter change model =
+    { model | reporter = Maybe.map change model.reporter }
+
+
+{-| What the report carries: the model and every message as they stand, and the scroll.
+-}
+encodePage : Model -> Scroll -> Encode.Value
+encodePage model scroll =
+    Encode.object
+        [ ( "model", encodeModel model )
+        , ( "messages", Encode.list encodeMsg (messages model) )
+        , ( "scroll", encodeScroll scroll )
+        ]
+
+
+encodeScroll : Scroll -> Encode.Value
+encodeScroll scroll =
+    Encode.object [ ( "x", Encode.float scroll.x ), ( "y", Encode.float scroll.y ) ]
+
+
+{-| The page's model without the reporter's state or the message history.
+-}
+encodeModel : Model -> Encode.Value
+encodeModel model =
+    Encode.object
+        [ ( "page", Encode.string model.page )
+        , ( "board", Board.encode model.board )
+        , ( "typed", Encode.dict identity Encode.string model.typed )
+        , ( "open"
+          , Encode.list
+                (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
+                (Set.toList model.open)
+          )
+        ]
+
+
+{-| JSON for a recorded message. An HTTP error is kept as its text only.
+-}
+encodeMsg : Msg -> Encode.Value
+encodeMsg msg =
+    case msg of
+        Started ->
+            tagged "Started" []
+
+        BoardLoaded (Ok board) ->
+            tagged "BoardLoaded" [ ( "board", Board.encode board ) ]
+
+        BoardLoaded (Err error) ->
+            tagged "BoardLoaded" [ ( "error", Encode.string (httpErrorText error) ) ]
+
+        AnswerPressed card answer ->
+            tagged "AnswerPressed" [ ( "card", Encode.string card ), ( "answer", Encode.string answer ) ]
+
+        LaterPressed card ->
+            tagged "LaterPressed" [ ( "card", Encode.string card ) ]
+
+        TypedChanged card typed ->
+            tagged "TypedChanged" [ ( "card", Encode.string card ), ( "text", Encode.string typed ) ]
+
+        TypedUsed card ->
+            tagged "TypedUsed" [ ( "card", Encode.string card ) ]
+
+        SendPressed session ->
+            tagged "SendPressed" [ ( "session", Encode.string session ) ]
+
+        ActionDone (Ok ()) ->
+            tagged "ActionDone" []
+
+        ActionDone (Err error) ->
+            tagged "ActionDone" [ ( "error", Encode.string (httpErrorText error) ) ]
+
+        Tick time ->
+            tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+
+        DetailToggled card title isOpen ->
+            tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+
+        ReportOpened ->
+            tagged "ReportOpened" []
+
+        ReportClosed ->
+            tagged "ReportClosed" []
+
+        ReportTyped typed ->
+            tagged "ReportTyped" [ ( "text", Encode.string typed ) ]
+
+        ReportFilesPicked files ->
+            tagged "ReportFilesPicked" [ ( "names", Encode.list (Encode.string << File.name) files ) ]
+
+        ReportSubmitted ->
+            tagged "ReportSubmitted" []
+
+        ReportScrolled scroll ->
+            tagged "ReportScrolled" [ ( "scroll", encodeScroll scroll ) ]
+
+        ReportSent result ->
+            tagged "ReportSent" (encodeResult result)
+
+        ReportLoaded result ->
+            tagged "ReportLoaded" (encodeResult (Result.map (\_ -> "") result))
+
+        NoOp ->
+            tagged "NoOp" []
+
+
+encodeResult : Result String String -> List ( String, Encode.Value )
+encodeResult result =
+    case result of
+        Ok id ->
+            [ ( "ok", Encode.string id ) ]
+
+        Err error ->
+            [ ( "error", Encode.string error ) ]
+
+
+tagged : String -> List ( String, Encode.Value ) -> Encode.Value
+tagged name fields =
+    Encode.object (( "type", Encode.string name ) :: fields)
+
+
+httpErrorText : Http.Error -> String
+httpErrorText error =
+    case error of
+        Http.BadUrl url ->
+            "bad url " ++ url
+
+        Http.Timeout ->
+            "timeout"
+
+        Http.NetworkError ->
+            "network error"
+
+        Http.BadStatus status ->
+            "bad status " ++ String.fromInt status
+
+        Http.BadBody body ->
+            "bad body " ++ body
+
+
+{-| Decodes what encodeMsg wrote; an HTTP error comes back as a network error.
+-}
+msgDecoder : Decoder Msg
+msgDecoder =
+    Decode.field "type" Decode.string
+        |> Decode.andThen
+            (\name ->
+                case name of
+                    "Started" ->
+                        Decode.succeed Started
+
+                    "BoardLoaded" ->
+                        Decode.oneOf
+                            [ Decode.map (BoardLoaded << Ok) (Decode.field "board" Board.decoder)
+                            , Decode.map (\_ -> BoardLoaded (Err Http.NetworkError)) (Decode.field "error" Decode.string)
+                            ]
+
+                    "AnswerPressed" ->
+                        Decode.map2 AnswerPressed (Decode.field "card" Decode.string) (Decode.field "answer" Decode.string)
+
+                    "LaterPressed" ->
+                        Decode.map LaterPressed (Decode.field "card" Decode.string)
+
+                    "TypedChanged" ->
+                        Decode.map2 TypedChanged (Decode.field "card" Decode.string) (Decode.field "text" Decode.string)
+
+                    "TypedUsed" ->
+                        Decode.map TypedUsed (Decode.field "card" Decode.string)
+
+                    "SendPressed" ->
+                        Decode.map SendPressed (Decode.field "session" Decode.string)
+
+                    "ActionDone" ->
+                        Decode.oneOf
+                            [ Decode.map (\_ -> ActionDone (Err Http.NetworkError)) (Decode.field "error" Decode.string)
+                            , Decode.succeed (ActionDone (Ok ()))
+                            ]
+
+                    "Tick" ->
+                        Decode.map (Tick << Time.millisToPosix) (Decode.field "millis" Decode.int)
+
+                    "DetailToggled" ->
+                        Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
+
+                    "ReportOpened" ->
+                        Decode.succeed ReportOpened
+
+                    "ReportClosed" ->
+                        Decode.succeed ReportClosed
+
+                    "ReportTyped" ->
+                        Decode.map ReportTyped (Decode.field "text" Decode.string)
+
+                    "ReportFilesPicked" ->
+                        Decode.succeed (ReportFilesPicked [])
+
+                    "ReportSubmitted" ->
+                        Decode.succeed ReportSubmitted
+
+                    "ReportScrolled" ->
+                        Decode.map ReportScrolled (Decode.field "scroll" scrollDecoder)
+
+                    "ReportSent" ->
+                        Decode.map ReportSent resultDecoder
+
+                    "ReportLoaded" ->
+                        Decode.map
+                            (ReportLoaded << Result.map (\_ -> { messages = [], scroll = { x = 0, y = 0 } }))
+                            resultDecoder
+
+                    "NoOp" ->
+                        Decode.succeed NoOp
+
+                    _ ->
+                        Decode.fail ("unknown message type " ++ name)
+            )
+
+
+resultDecoder : Decoder (Result String String)
+resultDecoder =
+    Decode.oneOf
+        [ Decode.map Ok (Decode.field "ok" Decode.string)
+        , Decode.map Err (Decode.field "error" Decode.string)
+        ]
+
+
+{-| Reads back what encodeModel wrote, with an empty history and a closed reporter.
+-}
+modelDecoder : Decoder Model
+modelDecoder =
+    Decode.map4
+        (\page board typed open ->
+            { page = page
+            , board = board
+            , typed = typed
+            , open = open
+            , history = []
+            , restoring = Nothing
+            , notice = Nothing
+            , reporter = Nothing
+            }
+        )
+        (Decode.field "page" Decode.string)
+        (Decode.field "board" Board.decoder)
+        (Decode.field "typed" (Decode.dict Decode.string))
+        (Decode.field "open"
+            (Decode.map Set.fromList
+                (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
+            )
+        )
+
+
+{-| Reads a filed report's messages and scroll; its other fields are ignored.
+-}
+reportDecoder : Decoder Report
+reportDecoder =
+    Decode.map2 Report
+        (Decode.field "messages" (Decode.list msgDecoder))
+        (Decode.field "scroll" scrollDecoder)
+
+
+scrollDecoder : Decoder Scroll
+scrollDecoder =
+    Decode.map2 Scroll (Decode.field "x" Decode.float) (Decode.field "y" Decode.float)
 
 
 {-| The requests a message sets off; update turns exactly these into commands.
@@ -101,7 +551,12 @@ requestsFor : Model -> Msg -> List Api.Request
 requestsFor model msg =
     case msg of
         Started ->
-            [ Api.boardRequest model.page ]
+            case model.restoring of
+                Just id ->
+                    [ Api.reportFetchRequest model.page id ]
+
+                Nothing ->
+                    [ Api.boardRequest model.page ]
 
         AnswerPressed card answer ->
             [ Api.answerRequest model.page card answer ]
@@ -137,28 +592,40 @@ requestsFor model msg =
             []
 
         Tick _ ->
-            [ Api.boardRequest model.page ]
+            if model.restoring == Nothing then
+                [ Api.boardRequest model.page ]
+
+            else
+                []
 
         DetailToggled _ _ _ ->
+            []
+
+        _ ->
             []
 
 
 commandsFor : Model -> Msg -> Cmd Msg
 commandsFor model msg =
     requestsFor model msg
-        |> List.map (send msg)
+        |> List.map (send model msg)
         |> Cmd.batch
 
 
-send : Msg -> Api.Request -> Cmd Msg
-send msg request =
+send : Model -> Msg -> Api.Request -> Cmd Msg
+send model msg request =
     let
         expect =
             case msg of
-                ActionDone _ ->
-                    Http.expectJson BoardLoaded Board.decoder
-
                 Started ->
+                    case model.restoring of
+                        Just id ->
+                            Http.expectStringResponse ReportLoaded (reportResult id)
+
+                        Nothing ->
+                            Http.expectJson BoardLoaded Board.decoder
+
+                ActionDone _ ->
                     Http.expectJson BoardLoaded Board.decoder
 
                 Tick _ ->
@@ -178,9 +645,116 @@ send msg request =
         }
 
 
+reportResult : String -> Http.Response String -> Result String Report
+reportResult id response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString reportDecoder body
+                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata _ ->
+            if metadata.statusCode == 404 then
+                Err ("No report " ++ id)
+
+            else
+                Err ("Cannot load report " ++ id ++ " (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Cannot load report " ++ id ++ ": bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err ("Cannot load report " ++ id ++ ": the server did not answer in time")
+
+        Http.NetworkError_ ->
+            Err ("Cannot load report " ++ id ++ ": cannot reach the server")
+
+
 view : Model -> Html Msg
 view model =
-    div [] (List.map (viewProject model) (withUnsent (byProject model.board.sessions)))
+    div []
+        (viewReporter model
+            :: (if model.restoring == Nothing then
+                    List.map (viewProject model) (withUnsent (byProject model.board.sessions))
+
+                else
+                    []
+               )
+        )
+
+
+viewReporter : Model -> Html Msg
+viewReporter model =
+    div []
+        (button
+            [ id "report-button"
+            , onClick ReportOpened
+            , style "position" "fixed"
+            , style "top" "8px"
+            , style "right" "8px"
+            ]
+            [ text "Report" ]
+            :: List.filterMap identity
+                [ Maybe.map (\notice -> div [ id "report-notice", style "position" "fixed", style "top" "40px", style "right" "8px" ] [ text notice ]) model.notice
+                , Maybe.map viewReportBox model.reporter
+                ]
+        )
+
+
+viewReportBox : Reporter -> Html Msg
+viewReportBox reporter =
+    div
+        [ id "report-box"
+        , style "position" "fixed"
+        , style "top" "72px"
+        , style "right" "8px"
+        , style "width" "320px"
+        , style "padding" "8px"
+        , style "background" "white"
+        , style "border" "1px solid gray"
+        ]
+        ([ textarea
+            [ id "report-text"
+            , value reporter.text
+            , onInput ReportTyped
+            , onPlainEnter ReportSubmitted
+            , style "width" "100%"
+            , style "height" "6em"
+            ]
+            []
+         , input
+            [ id "report-files"
+            , type_ "file"
+            , multiple True
+            , on "change" (Decode.map ReportFilesPicked (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
+            ]
+            []
+         , div [] (List.map (\f -> div [] [ text (File.name f) ]) reporter.files)
+         , button [ id "report-send", onClick ReportSubmitted ] [ text "File" ]
+         , button [ id "report-cancel", onClick ReportClosed ] [ text "Cancel" ]
+         ]
+            ++ (case reporter.error of
+                    Just error ->
+                        [ div [ id "report-error" ] [ text error ] ]
+
+                    Nothing ->
+                        []
+               )
+        )
+
+
+onPlainEnter : Msg -> Html.Attribute Msg
+onPlainEnter msg =
+    preventDefaultOn "keydown"
+        (Decode.map2 Tuple.pair (Decode.field "key" Decode.string) (Decode.field "shiftKey" Decode.bool)
+            |> Decode.andThen
+                (\( key, shift ) ->
+                    if key == "Enter" && not shift then
+                        Decode.succeed ( msg, True )
+
+                    else
+                        Decode.fail "not a plain Enter"
+                )
+        )
 
 
 withUnsent : List ( String, List Session ) -> List ( String, List Session )

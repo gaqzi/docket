@@ -231,6 +231,54 @@ test('a failing claim is ignored and retried, and the later answers are submitte
   expect(prompts).toEqual([{ text: ANSWERS, asUser: true }])
 })
 
+// Records each toast the mod shows the person: how a poll failure past the
+// claim is reported, since a timer has no caller to throw to.
+function toasting(on: Parameters<Parameters<typeof test>[1]>[1]) {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
+
+  return toasts
+}
+
+test('a claim answered 200 with a body that is not JSON shows a toast, and the next tick claims again', async ($, on) => {
+  const prompts = prompting(on)
+  const toasts = toasting(on)
+  const seen: Request[] = []
+  const state = docket()
+  let claims = 0
+  serve(on, state, seen, {}, BASE, url => {
+    if (url !== `${BASE}api/sessions/s1/claim` || claims++ > 0) return undefined
+
+    return { value: { status: 200, ok: true, headers: {}, text: 'not json{' } }
+  })
+  const clock = mock.clock(on)
+  await $.tool.call(call())
+
+  await clock.advance(POLL_MS)
+  const afterBroken = toasts.length
+  state.batch = { batch: 'b1', text: ANSWERS }
+  await clock.advance(POLL_MS)
+
+  expect({ afterBroken, prompts }).toEqual({ afterBroken: 1, prompts: [{ text: ANSWERS, asUser: true }] })
+})
+
+test('a docket that is down, by a thrown fetch or a status, shows no toast', async ($, on) => {
+  const toasts = toasting(on)
+  serve(on, docket({ failures: ['throw', 500, 404] }), [])
+  const clock = mock.clock(on)
+  await $.tool.call(call())
+
+  await clock.advance(POLL_MS)
+  await clock.advance(POLL_MS)
+  await clock.advance(POLL_MS)
+
+  expect(toasts).toEqual([])
+})
+
 test('the answers are submitted at the poll after the session starts, with no ask call made', async ($, on) => {
   const prompts = prompting(on)
   serve(on, docket({ batch: { batch: 'b1', text: ANSWERS } }), [])
@@ -288,3 +336,129 @@ test('the unreachable denial names DOCKET_URL with a trailing slash', async ($, 
     'docket is not running at http://127.0.0.1:5959/. Start it with `docket`, then call ask again.',
   )
 })
+
+// The switch: off in a new session, turned by /docket, held for the session.
+
+const ON_PROMPT =
+  'From now on, put every ask for me on the docket with the ask tool instead of asking in chat. I am not reading this chat until the answers come back.'
+const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
+const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
+const USAGE = 'Usage: /docket [on|off]'
+
+type Hooked = Parameters<Parameters<typeof test>[1]>[1]
+type Mod = Parameters<Parameters<typeof test>[1]>[0]
+
+// A session with the mod loaded, started, and the docket answering claims.
+async function session($: Mod, on: Hooked, state: Docket = docket()) {
+  const prompts = prompting(on)
+  serve(on, state, [])
+  const clock = mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', () => ({ value: { tool: TOOL } }))
+  on('command.register', () => ({ value: { command: 'docket' } }))
+  const invalidated: unknown[] = []
+  on('ui.invalidate', (_, e) => {
+    invalidated.push(e)
+
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  return { prompts, clock, invalidated }
+}
+
+const offered = ($: Mod) =>
+  $.tool.offer({ tool: TOOL, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
+
+const OFFERED = { isOffered: true, breakPromptCache: true }
+const WITHDRAWN = { isOffered: false, breakPromptCache: true }
+const TOOL_OFFER = { event: 'tool.offer' }
+
+const run = async ($: Mod, args?: string) => (await $.command.run({ command: 'docket', args })).text
+
+test('a new session does not offer the ask tool', async ($, on) => {
+  await session($, on)
+
+  expect(await offered($)).toEqual(WITHDRAWN)
+})
+
+test('turning the docket on offers the tool and submits the prompt as the user', async ($, on) => {
+  const { prompts, clock, invalidated } = await session($, on)
+
+  const text = await run($, 'on')
+  await clock.settle()
+
+  expect({ text, offer: await offered($), prompts, invalidated }).toEqual({
+    text: IS_ON,
+    offer: OFFERED,
+    prompts: [{ text: ON_PROMPT, asUser: true }],
+    invalidated: [TOOL_OFFER],
+  })
+})
+
+test('turning the docket off withdraws the tool and submits no prompt', async ($, on) => {
+  const { prompts, clock, invalidated } = await session($, on)
+  await run($, 'on')
+  await clock.settle()
+  prompts.splice(0)
+  invalidated.splice(0)
+
+  const text = await run($, 'off')
+  await clock.settle()
+
+  expect({ text, offer: await offered($), prompts, invalidated }).toEqual({
+    text: IS_OFF,
+    offer: WITHDRAWN,
+    prompts: [],
+    invalidated: [TOOL_OFFER],
+  })
+})
+
+test('with the docket off, a claim still delivers the batch as one prompt', async ($, on) => {
+  const { prompts, clock } = await session($, on, docket({ batch: { batch: 'b1', text: ANSWERS } }))
+  await run($, 'on')
+  await clock.settle()
+  await $.tool.call(call())
+  await run($, 'off')
+  prompts.splice(0)
+
+  await clock.advance(POLL_MS)
+
+  expect({ offer: await offered($), prompts }).toEqual({
+    offer: WITHDRAWN,
+    prompts: [{ text: ANSWERS, asUser: true }],
+  })
+})
+
+test('/docket says where the session stands', async ($, on) => {
+  const { clock, invalidated } = await session($, on)
+  const off = await run($)
+  await run($, 'on')
+  await clock.settle()
+  invalidated.splice(0)
+
+  const onText = await run($)
+
+  expect({ off, on: onText, invalidated }).toEqual({ off: IS_OFF, on: IS_ON, invalidated: [] })
+})
+
+const noChange = [
+  { state: 'on', args: 'on', message: IS_ON },
+  { state: 'off', args: 'off', message: IS_OFF },
+  { state: 'off', args: 'foo', message: USAGE },
+]
+
+for (const { state, args, message } of noChange) {
+  test(`/docket ${args} with the docket ${state} shows the line and submits no prompt`, async ($, on) => {
+    const { prompts, clock, invalidated } = await session($, on)
+    if (state === 'on') await run($, 'on')
+    await clock.settle()
+    prompts.splice(0)
+    invalidated.splice(0)
+
+    const text = await run($, args)
+    await clock.settle()
+
+    expect({ text, prompts, invalidated }).toEqual({ text: message, prompts: [], invalidated: [] })
+  })
+}

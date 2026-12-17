@@ -4,4 +4,9 @@ declare module 'claude-code' {
   interface McpToolInputs {
     mcp__docket__ask: { source?: unknown; asks?: unknown }
   }
+
+  // Whether the docket is on in this session; unset is off.
+  interface PluginState {
+    docket: { on: boolean }
+  }
 }

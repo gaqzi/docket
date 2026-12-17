@@ -7,6 +7,13 @@ import type { EngineInterface, Register } from 'claude-code'
 const TOOL = 'mcp__docket__ask'
 const POLL_MS = 3000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
+const ON_PROMPT =
+  'From now on, put every ask for me on the docket with the ask tool instead of asking in chat. I am not reading this chat until the answers come back.'
+const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
+const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
+const USAGE = 'Usage: /docket [on|off]'
+
+const SWITCH = { plugin: 'docket', key: 'on' } as const
 
 const text = { type: 'string' } as const
 
@@ -55,17 +62,27 @@ async function base($: EngineInterface): Promise<string> {
   return set.endsWith('/') ? set : `${set}/`
 }
 
-async function call(
+async function post(
   $: EngineInterface,
   path: string,
   body?: unknown,
-): Promise<{ status: number; body: any }> {
+): Promise<{ status: number; text: string }> {
   const res = await $.http.fetch(`${await base($)}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     timeoutMs: 5000,
   })
+
+  return { status: res.status, text: res.text }
+}
+
+async function call(
+  $: EngineInterface,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: any }> {
+  const res = await post($, path, body)
 
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }
@@ -76,13 +93,22 @@ let busy = false
 async function poll($: EngineInterface) {
   if (busy) return
   busy = true
+  let claimed: { status: number; text: string }
   try {
     const id = await $.session.id()
-    const claimed = await call($, `api/sessions/${encodeURIComponent(id)}/claim`)
-    if (claimed.status !== 200) return
-    await $.prompt.submit({ text: claimed.body.text, asUser: true })
+    claimed = await post($, `api/sessions/${encodeURIComponent(id)}/claim`)
   } catch {
     // The docket is down or restarting; the next tick tries again.
+    busy = false
+    return
+  }
+  let answers = claimed.text
+  try {
+    if (claimed.status !== 200) return
+    answers = JSON.parse(claimed.text).text
+    await $.prompt.submit({ text: answers, asUser: true })
+  } catch (err) {
+    await $.ui.toast(`The docket's answers could not be submitted (${err}). They were: ${answers}`)
   } finally {
     busy = false
   }
@@ -92,12 +118,37 @@ function watch($: EngineInterface) {
   if (timer === undefined) timer = $.clock.every(POLL_MS, () => void poll($))
 }
 
+async function isOn($: EngineInterface): Promise<boolean> {
+  return (await $.state.get(SWITCH)).value === true
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register(SPEC)
     watch($)
+    await $.command.register({
+      name: 'docket',
+      description: 'Put the session\'s asks on the docket',
+      argumentHint: '[on|off]',
+    })
 
     return next(e)
+  })
+
+  on('tool.offer', { tool: TOOL }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
+
+  on('command.run', { command: 'docket' }, async ($, e) => {
+    const was = await isOn($)
+    const arg = (e.args ?? '').trim()
+    if (arg !== '' && arg !== 'on' && arg !== 'off') return { text: USAGE }
+    const now = arg === '' ? was : arg === 'on'
+    if (now !== was) {
+      await $.state.set(SWITCH, now)
+      await $.ui.invalidate('tool.offer')
+      if (now) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+    }
+
+    return { text: now ? IS_ON : IS_OFF }
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {

@@ -4,8 +4,8 @@
   "description": "Tooling for docket: the Elm page's compiler and tests, and the browser test",
   "devDependencies": {
     "@playwright/test": "^1.50.0",
-    "elm": "^0.19.1-6",
+    "elm": "^0.19.3-0",
     "elm-format": "^0.8.7",
-    "elm-test": "^0.19.1-revision15"
+    "elm-test": "^0.19.3-0"
   }
 }

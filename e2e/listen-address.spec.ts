@@ -1,6 +1,7 @@
-// The one browser test of story 6: docket started with -listen is reached on
-// that address. Which addresses are chosen by default, the flag's errors and
-// the start-up lines are Go unit tests, so this stays one path.
+// Browser tests of the -listen address: docket started with -listen is
+// reached on that address. One main path. Which addresses are chosen by
+// default, the flag's errors and the start-up lines are Go unit tests, so
+// this stays one path.
 
 import { test, expect } from "@playwright/test";
 import { Server, startServer } from "./server";

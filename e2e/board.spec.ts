@@ -1,5 +1,6 @@
-// The one browser test of story 11: the page groups asks by project and
-// session, and an ask posted while it is open appears without a reload.
+// Browser tests of the board: the page's grouping of asks by project and
+// session, and its live updates. One main path: the page groups asks and an
+// ask posted while it is open appears without a reload.
 // Ordering rules, update-keeps-state and the poll's seq check are Elm unit
 // tests, so this stays one path. The 3-second bound on a new ask appearing
 // is held by the Elm unit test of the poll interval (the page polls, so a

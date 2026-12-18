@@ -1,8 +1,8 @@
-// The one browser test of story 1: ~ opens the reporter, Enter files a report
-// that keeps what was on screen, and its folder restores the page on a second
-// docket without touching anything. Shortcut, Esc, the button, empty-Enter,
-// the size limit, message round trips and the fold are Go and Elm unit tests,
-// so this stays one path across two servers.
+// Browser tests of the reporter: ~ opens it, Enter files a report that keeps
+// what was on screen, and its folder restores the page on a second docket
+// without touching anything. One main path across two servers. Shortcut,
+// Esc, the button, empty-Enter, the size limit, message round trips and the
+// fold are Go and Elm unit tests, so this stays one path.
 
 import { test, expect, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";

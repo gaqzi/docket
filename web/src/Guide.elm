@@ -3,11 +3,10 @@ module Guide exposing (view)
 import Board
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
-import Piece exposing (Answer(..), Place(..))
+import Piece exposing (Activity(..), Answer(..), Place(..))
 
 
-{-| The style guide: the card in each answer state, then the colour list.
-Every message the cards could send is the given one, so the guide never changes the model.
+{-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
 -}
 view : msg -> Html msg
 view noop =
@@ -15,6 +14,25 @@ view noop =
         [ h1 [] [ text "Style guide" ]
         , h3 [] [ text "Card" ]
         , div [ class "samples" ] (List.map (viewSample noop) samples)
+        , h3 [] [ text "Stack" ]
+        , div [ class "samples" ]
+            [ captioned "inactive" (sampleStack noop Inactive)
+            , captioned "active" (sampleStack noop Active)
+            ]
+        , h3 [] [ text "Send" ]
+        , div [ class "samples" ]
+            [ captioned "with answers" (Piece.send { answered = 1, onSend = noop })
+            , captioned "nothing answered" (Piece.send { answered = 0, onSend = noop })
+            ]
+        , h3 [] [ text "Board" ]
+        , div [ class "samples-wide" ]
+            [ captioned "default"
+                (Piece.board
+                    { project = "docket"
+                    , stacks = [ sampleStack noop Inactive, sampleStack noop Active ]
+                    }
+                )
+            ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -57,23 +75,48 @@ sampleCard =
     }
 
 
+sampleStack : msg -> Activity -> Html msg
+sampleStack noop activity =
+    Piece.stack
+        { session = "session-a"
+        , activity = activity
+        , sources = [ { name = "story-1", briefing = "Waiting on the port choice" } ]
+        , answered = 1
+        , total = 3
+        , cards = List.indexedMap (viewStackCard noop) [ Picked "9090", Open, Open ]
+        , onSend = noop
+        }
+
+
+viewStackCard : msg -> Int -> Answer -> Html msg
+viewStackCard noop index answer =
+    viewSampleCard noop (index + 1) answer NoPlace False
+
+
+captioned : String -> Html msg -> Html msg
+captioned name piece =
+    figure [ attribute "data-sample" name ] [ piece, figcaption [] [ text name ] ]
+
+
 viewSample : msg -> Sample -> Html msg
 viewSample noop sample =
-    figure [ attribute "data-sample" sample.name ]
-        [ Piece.card
-            { position = 1
-            , card = sampleCard
-            , answer = sample.answer
-            , place = sample.place
-            , details = \_ -> sample.detailsOpen
-            , onPick = \_ -> noop
-            , onPark = noop
-            , onType = \_ -> noop
-            , onUse = noop
-            , onToggle = \_ _ -> noop
-            }
-        , figcaption [] [ text sample.name ]
-        ]
+    captioned sample.name (viewSampleCard noop 1 sample.answer sample.place sample.detailsOpen)
+
+
+viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> Html msg
+viewSampleCard noop position answer place detailsOpen =
+    Piece.card
+        { position = position
+        , card = sampleCard
+        , answer = answer
+        , place = place
+        , details = \_ -> detailsOpen
+        , onPick = \_ -> noop
+        , onPark = noop
+        , onType = \_ -> noop
+        , onUse = noop
+        , onToggle = \_ _ -> noop
+        }
 
 
 viewSwatch : String -> Html msg

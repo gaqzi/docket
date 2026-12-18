@@ -1,8 +1,8 @@
-module Piece exposing (Answer(..), Place(..), card)
+module Piece exposing (Activity(..), Answer(..), Place(..), board, card, send, stack)
 
 import Board
-import Html exposing (Attribute, Html, article, button, details, div, input, span, summary, text)
-import Html.Attributes exposing (attribute, class, placeholder, value)
+import Html exposing (Attribute, Html, article, button, details, div, h2, h3, input, section, span, summary, text)
+import Html.Attributes exposing (attribute, class, disabled, placeholder, value)
 import Html.Events exposing (on, onClick, onInput)
 import Json.Decode as Decode
 
@@ -205,4 +205,124 @@ viewDetail isOpen onToggle detail =
         )
         [ summary [] [ text detail.title ]
         , div [] [ text detail.body ]
+        ]
+
+
+{-| Whether a stack is the one the owner is working in.
+-}
+type Activity
+    = Inactive
+    | Active
+
+
+{-| The button that sends a stack's answers, disabled while none are answered.
+-}
+send : { answered : Int, onSend : msg } -> Html msg
+send config =
+    div
+        [ class "send"
+        , attribute "data-piece" "send"
+        , attribute "data-state"
+            (if config.answered > 0 then
+                "with answers"
+
+             else
+                "nothing answered"
+            )
+        ]
+        [ button [ disabled (config.answered == 0), onClick config.onSend ] [ text (sendLabel config.answered) ] ]
+
+
+sendLabel : Int -> String
+sendLabel answered =
+    if answered == 1 then
+        "Send 1 answer"
+
+    else
+        "Send " ++ String.fromInt answered ++ " answers"
+
+
+{-| One session's stack: its header, the cards it is given, and its send button.
+-}
+stack :
+    { session : String
+    , activity : Activity
+    , sources : List { name : String, briefing : String }
+    , answered : Int
+    , total : Int
+    , cards : List (Html msg)
+    , onSend : msg
+    }
+    -> Html msg
+stack config =
+    section
+        [ class "stack"
+        , attribute "data-piece" "stack"
+        , attribute "data-state" (activityName config.activity)
+        ]
+        ([ div [ class "shead" ]
+            ([ h3 []
+                (span [ attribute "data-part" "session" ] [ text config.session ]
+                    :: viewActiveLabel config.activity
+                )
+             ]
+                ++ List.map viewSource config.sources
+                ++ [ span [ attribute "data-part" "count", class "count" ]
+                        [ text (String.fromInt config.answered ++ "/" ++ String.fromInt config.total ++ " answered") ]
+                   ]
+            )
+         ]
+            ++ config.cards
+            ++ [ send { answered = config.answered, onSend = config.onSend } ]
+        )
+
+
+activityName : Activity -> String
+activityName activity =
+    case activity of
+        Inactive ->
+            "inactive"
+
+        Active ->
+            "active"
+
+
+viewActiveLabel : Activity -> List (Html msg)
+viewActiveLabel activity =
+    case activity of
+        Active ->
+            [ span [ attribute "data-part" "active-label", class "on" ] [ text "active" ] ]
+
+        Inactive ->
+            []
+
+
+viewSource : { name : String, briefing : String } -> Html msg
+viewSource source =
+    div [ attribute "data-part" "source", class "src" ]
+        (span [] [ text source.name ]
+            :: List.indexedMap viewBriefingLine (String.lines source.briefing)
+        )
+
+
+viewBriefingLine : Int -> String -> Html msg
+viewBriefingLine index line =
+    div []
+        [ text
+            (if index == 0 then
+                "Briefing: " ++ line
+
+             else
+                line
+            )
+        ]
+
+
+{-| One project's board: its name over the stacks it is given, side by side.
+-}
+board : { project : String, stacks : List (Html msg) } -> Html msg
+board config =
+    div [ attribute "data-piece" "board", attribute "data-state" "default" ]
+        [ h2 [ attribute "data-part" "project" ] [ text config.project ]
+        , div [ class "board-stacks" ] config.stacks
         ]

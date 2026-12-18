@@ -11,7 +11,7 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, containing, disabled, id, tag, text)
+import Test.Html.Selector exposing (attribute, class, containing, disabled, exactText, id, tag, text)
 import Time
 
 
@@ -22,16 +22,19 @@ suite =
             \_ ->
                 Main.pollInterval
                     |> Expect.atMost 1500
-        , test "the style-guide view draws the nine sample figures and no reporter button or project heading" <|
+        , test "the style-guide view draws the fourteen sample figures, no reporter button, and the board sample holds the only project heading" <|
             \_ ->
                 Main.init { page = "page-1", report = Nothing, view = "style-guide" }
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
                     |> Expect.all
-                        [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 9)
+                        [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 14)
                         , Query.hasNot [ id "report-button" ]
-                        , Query.hasNot [ tag "h2" ]
+                        , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ attribute (Html.Attributes.attribute "data-piece" "board") ]
+                            >> Query.find [ tag "h2" ]
+                            >> Query.has [ exactText "docket" ]
                         ]
         , test "the board view draws no style-guide figure" <|
             \_ ->

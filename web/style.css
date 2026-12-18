@@ -85,6 +85,11 @@ body {
   gap: 24px 32px;
 }
 
+.samples-wide {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
 .guide figure {
   margin: 0;
 }
@@ -261,4 +266,86 @@ body {
 
 .card[data-place="typing"] input {
   outline: 2px solid var(--typing-field-line);
+}
+
+.board-stacks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 0 32px;
+}
+
+.stack {
+  border-top: 8px solid var(--inactive-bar);
+  margin-top: 24px;
+}
+
+.stack[data-state="active"] {
+  border-top-color: var(--active-bar);
+}
+
+.shead {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.shead h3 {
+  margin: 0;
+  grid-column: 1;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.shead .src {
+  grid-column: 1;
+  font-size: 14px;
+}
+
+.count {
+  grid-row: 1 / 4;
+  grid-column: 2;
+  align-self: center;
+  text-align: right;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.shead .on {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--active-bar);
+  border: 1px solid var(--active-bar);
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+
+.send {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 14px;
+}
+
+.send button {
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  background: var(--send-ground);
+  color: var(--send-ink);
+  border: 0;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-radius: 2px;
+}
+
+.send button[disabled] {
+  background: transparent;
+  color: var(--disabled-ink);
+  border: 1px solid var(--rule);
 }

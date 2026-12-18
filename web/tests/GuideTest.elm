@@ -11,12 +11,12 @@ import Test.Html.Selector exposing (attribute, class, containing, exactText, sty
 suite : Test
 suite =
     describe "Guide.view"
-        [ test "the sample cards are drawn in order, each in a figure named for its caption" <|
+        [ test "the samples are drawn in order, each in a figure named for its caption" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 9)
+                        [ Query.count (Expect.equal 14)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -26,11 +26,15 @@ suite =
                         , sample 6 "focused"
                         , sample 7 "typing"
                         , sample 8 "start here"
+                        , sample 9 "inactive"
+                        , sample 10 "active"
+                        , sample 11 "with answers"
+                        , sample 12 "nothing answered"
+                        , sample 13 "default"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
+                figures
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ state "open" ]
                         , Query.index 1 >> Query.has [ state "answered, picked" ]
@@ -39,8 +43,7 @@ suite =
                         ]
         , test "the details closed and details open samples are open cards with no place" <|
             \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
+                figures
                     |> Expect.all
                         [ Query.index 4
                             >> Expect.all
@@ -55,8 +58,7 @@ suite =
                         ]
         , test "the focused, typing and start here samples are open cards in their place" <|
             \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
+                figures
                     |> Expect.all
                         [ Query.index 6 >> Query.has [ state "open", place "focused" ]
                         , Query.index 7 >> Query.has [ state "open", place "typing" ]
@@ -64,8 +66,7 @@ suite =
                         ]
         , test "only the typing sample is tagged Typing, and its field holds the typed text" <|
             \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
+                figures
                     |> Expect.all
                         [ Query.index 6 >> Query.hasNot [ part "tag" ]
                         , Query.index 7
@@ -76,11 +77,57 @@ suite =
                         ]
         , test "only the start here sample is tagged Start here" <|
             \_ ->
-                shown
-                    |> Query.findAll [ tag "figure" ]
+                figures
                     |> Query.index 8
                     |> Query.find [ part "tag" ]
                     |> Query.has [ exactText "Start here" ]
+        , test "the section headings are Stack, Send and Board" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "h3" ]
+                    |> Expect.all
+                        [ Query.keep (exactText "Stack") >> Query.count (Expect.equal 1)
+                        , Query.keep (exactText "Send") >> Query.count (Expect.equal 1)
+                        , Query.keep (exactText "Board") >> Query.count (Expect.equal 1)
+                        ]
+        , test "the stack samples are stacks in the state their caption names, one of three answered" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 9 >> Query.find [ piece "stack" ] >> Query.has [ state "inactive" ]
+                        , Query.index 10 >> Query.find [ piece "stack" ] >> Query.has [ state "active" ]
+                        , Query.index 9 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
+                        , Query.index 10 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
+                        , Query.index 9 >> Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
+                        , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Briefing: Waiting on the port choice" ]
+                        , Query.index 9 >> Query.hasNot [ part "active-label" ]
+                        , Query.index 10 >> Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
+                        , Query.index 9 >> Query.find [ piece "send" ] >> Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]
+                        , Query.index 9 >> Query.findAll [ piece "card" ] >> Query.count (Expect.equal 3)
+                        , Query.index 9 >> Query.find [ piece "stack" ] >> cardStates
+                        , Query.index 10 >> Query.find [ piece "stack" ] >> cardStates
+                        ]
+        , test "the send samples are the send piece with and without answers" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 11 >> Query.find [ piece "send" ] >> Query.has [ state "with answers" ]
+                        , Query.index 11 >> Query.find [ tag "button" ] >> Expect.all [ Query.has [ exactText "Send 1 answer" ], Query.hasNot [ disabledAttribute ] ]
+                        , Query.index 12 >> Query.find [ piece "send" ] >> Query.has [ state "nothing answered" ]
+                        , Query.index 12 >> Query.find [ tag "button" ] >> Expect.all [ Query.has [ exactText "Send 0 answers" ], Query.has [ disabledAttribute ] ]
+                        ]
+        , test "the board sample holds one project heading and two stacks, one inactive and one active" <|
+            \_ ->
+                figures
+                    |> Query.index 13
+                    |> Expect.all
+                        [ Query.find [ piece "board" ] >> Query.has [ state "default" ]
+                        , Query.findAll [ part "project" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ part "project" ] >> Query.has [ exactText "docket" ]
+                        , Query.findAll [ piece "stack" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ piece "stack" ] >> Query.index 0 >> Query.has [ state "inactive" ]
+                        , Query.findAll [ piece "stack" ] >> Query.index 1 >> Query.has [ state "active" ]
+                        ]
         , test "the colour list names exactly the epic's 22 variables in order" <|
             \_ ->
                 shown
@@ -111,6 +158,21 @@ suite =
 shown : Query.Single ()
 shown =
     Guide.view () |> Query.fromHtml
+
+
+figures : Query.Multiple ()
+figures =
+    shown |> Query.findAll [ tag "figure" ]
+
+
+piece : String -> Test.Html.Selector.Selector
+piece name =
+    attribute (Html.Attributes.attribute "data-piece" name)
+
+
+disabledAttribute : Test.Html.Selector.Selector
+disabledAttribute =
+    attribute (Html.Attributes.disabled True)
 
 
 sample : Int -> String -> Query.Multiple () -> Expect.Expectation
@@ -167,3 +229,13 @@ paletteNames =
     , "--disabled-ink"
     , "--error-ink"
     ]
+
+
+cardStates : Query.Single msg -> Expect.Expectation
+cardStates =
+    Query.findAll [ piece "card" ]
+        >> Expect.all
+            [ Query.index 0 >> Query.has [ state "answered, picked" ]
+            , Query.index 1 >> Query.has [ state "open" ]
+            , Query.index 2 >> Query.has [ state "open" ]
+            ]

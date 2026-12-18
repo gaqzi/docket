@@ -3,9 +3,10 @@ module PieceTest exposing (suite)
 import Board
 import Expect
 import Fixtures
+import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Piece exposing (Answer(..), Place(..))
+import Piece exposing (Activity(..), Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -18,10 +19,21 @@ type Msg
     | TypedMsg String
     | UsedMsg
     | ToggledMsg String Bool
+    | SentMsg
 
 
 suite : Test
 suite =
+    describe "Piece"
+        [ cardSuite
+        , sendSuite
+        , stackSuite
+        , boardSuite
+        ]
+
+
+cardSuite : Test
+cardSuite =
     describe "Piece.card"
         [ test "an open card is data-piece card, data-state open and data-place none" <|
             \_ ->
@@ -221,6 +233,195 @@ suite =
                         |> Event.expect (ToggledMsg "Today" True)
             ]
         ]
+
+
+sendSuite : Test
+sendSuite =
+    describe "Piece.send"
+        [ test "with answers it is data-piece send, data-state with answers" <|
+            \_ ->
+                sendWith 3
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "send")
+                        , attribute (Html.Attributes.attribute "data-state" "with answers")
+                        ]
+        , test "with nothing answered it is data-state nothing answered" <|
+            \_ ->
+                sendWith 0
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "send")
+                        , attribute (Html.Attributes.attribute "data-state" "nothing answered")
+                        ]
+        , test "one answer reads Send 1 answer and is enabled" <|
+            \_ ->
+                sendWith 1
+                    |> Query.find [ tag "button" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "Send 1 answer" ]
+                        , Query.hasNot [ attribute (Html.Attributes.disabled True) ]
+                        ]
+        , test "three answers read Send 3 answers" <|
+            \_ ->
+                sendWith 3
+                    |> Query.find [ tag "button" ]
+                    |> Query.has [ exactText "Send 3 answers" ]
+        , test "none answered reads Send 0 answers and is disabled" <|
+            \_ ->
+                sendWith 0
+                    |> Query.find [ tag "button" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "Send 0 answers" ]
+                        , Query.has [ attribute (Html.Attributes.disabled True) ]
+                        ]
+        , test "pressing the button sends onSend" <|
+            \_ ->
+                sendWith 2
+                    |> Query.find [ tag "button" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect SentMsg
+        ]
+
+
+stackSuite : Test
+stackSuite =
+    describe "Piece.stack"
+        [ test "an inactive stack is data-piece stack, data-state inactive" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting on the port choice" 1
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "stack")
+                        , attribute (Html.Attributes.attribute "data-state" "inactive")
+                        ]
+        , test "an active stack is data-state active" <|
+            \_ ->
+                stackIn Active "story-1" "Waiting on the port choice" 1
+                    |> Query.has [ attribute (Html.Attributes.attribute "data-state" "active") ]
+        , test "the header shows the session name" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Query.find [ part "session" ]
+                    |> Query.has [ exactText "session-a" ]
+        , test "an inactive stack has no active label" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Query.hasNot [ part "active-label" ]
+        , test "an active stack has the label active" <|
+            \_ ->
+                stackIn Active "story-1" "Waiting" 1
+                    |> Query.find [ tag "h3" ]
+                    |> Expect.all
+                        [ Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
+                        , Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
+                        ]
+        , test "a source shows its name and Briefing: before the first line" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting on the port choice" 1
+                    |> Query.find [ part "source" ]
+                    |> Expect.all
+                        [ Query.has [ text "story-1" ]
+                        , Query.has [ text "Briefing: Waiting on the port choice" ]
+                        ]
+        , test "only the first briefing line is prefixed, each line is its own element" <|
+            \_ ->
+                stackIn Inactive "story-1" "First line\nSecond line" 1
+                    |> Query.find [ part "source" ]
+                    |> Expect.all
+                        [ Query.has [ text "Briefing: First line" ]
+                        , Query.has [ text "Second line" ]
+                        , Query.hasNot [ text "Briefing: Second line" ]
+                        , Query.findAll [ tag "div" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ tag "div" ] >> Query.index 0 >> Query.has [ exactText "Briefing: First line" ]
+                        , Query.findAll [ tag "div" ] >> Query.index 1 >> Query.has [ exactText "Second line" ]
+                        ]
+        , test "nothing says blocks" <|
+            \_ ->
+                stackIn Active "story-1" "Waiting" 1
+                    |> Query.hasNot [ text "blocks" ]
+        , test "the count reads answered of total" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Query.find [ part "count" ]
+                    |> Query.has [ exactText "1/3 answered" ]
+        , test "the cards are drawn inside the stack" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Expect.all
+                        [ Query.has [ text "card one" ]
+                        , Query.has [ text "card two" ]
+                        ]
+        , test "the send piece inside reflects the answered count" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "send") ]
+                    |> Expect.all
+                        [ Query.has [ attribute (Html.Attributes.attribute "data-state" "with answers") ]
+                        , Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]
+                        ]
+        , test "with nothing answered the send inside is disabled" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 0
+                    |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "send") ]
+                    |> Query.find [ tag "button" ]
+                    |> Query.has [ attribute (Html.Attributes.disabled True) ]
+        ]
+
+
+boardSuite : Test
+boardSuite =
+    describe "Piece.board"
+        [ test "the board is data-piece board, data-state default" <|
+            \_ ->
+                boardIn
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "board")
+                        , attribute (Html.Attributes.attribute "data-state" "default")
+                        ]
+        , test "the project name is an h2" <|
+            \_ ->
+                boardIn
+                    |> Query.find [ tag "h2" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "docket" ]
+                        , Query.has [ part "project" ]
+                        ]
+        , test "the stacks sit inside the board-stacks container" <|
+            \_ ->
+                boardIn
+                    |> Query.find [ class "board-stacks" ]
+                    |> Expect.all
+                        [ Query.has [ text "stack one" ]
+                        , Query.has [ text "stack two" ]
+                        ]
+        ]
+
+
+sendWith : Int -> Query.Single Msg
+sendWith answered =
+    Piece.send { answered = answered, onSend = SentMsg }
+        |> Query.fromHtml
+
+
+stackIn : Activity -> String -> String -> Int -> Query.Single Msg
+stackIn activity name briefing answered =
+    Piece.stack
+        { session = "session-a"
+        , activity = activity
+        , sources = [ { name = name, briefing = briefing } ]
+        , answered = answered
+        , total = 3
+        , cards = [ Html.p [] [ Html.text "card one" ], Html.p [] [ Html.text "card two" ] ]
+        , onSend = SentMsg
+        }
+        |> Query.fromHtml
+
+
+boardIn : Query.Single Msg
+boardIn =
+    Piece.board
+        { project = "docket"
+        , stacks = [ Html.p [] [ Html.text "stack one" ], Html.p [] [ Html.text "stack two" ] ]
+        }
+        |> Query.fromHtml
 
 
 part : String -> Test.Html.Selector.Selector

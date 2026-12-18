@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger · state swatches</title>
+<meta name="claude:search" content="A colour key for the docket board's ledger style: every state an ask, stack or control can be in, shown as a swatch with its hex and a small real element in that state. Zenburn dark, the original ledger and the Zenburn day theme sit side by side in columns for comparison. A design token sheet or state palette.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#f4f4f1,#262624);--pink:light-dark(#111,#e6e6e0);--pmute:light-dark(#6b6b66,#a3a39c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--pg);color:var(--pink);font:15px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 12px;border-bottom:3px solid var(--pink)}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px;letter-spacing:-.02em}
+header p{margin:0;color:var(--pmute);max-width:70ch}
+.wrap{overflow-x:auto;padding:16px max(4vw,16px) 32px}
+.grid{display:grid;grid-template-columns:minmax(130px,.7fr) repeat(3,minmax(250px,1fr));min-width:900px}
+.h{font-weight:700;padding:10px 12px;border-bottom:1px solid var(--pink);position:sticky;top:0;background:var(--pg)}
+.h small{display:block;font-weight:400;color:var(--pmute)}
+.lab{padding:12px 12px 12px 0;border-bottom:1px solid light-dark(#d8d8d4,#3a3a37);font-weight:700}
+.lab small{display:block;font-weight:400;color:var(--pmute)}
+.c{background:var(--bg);color:var(--ink);padding:12px;display:grid;grid-template-columns:44px 1fr;gap:4px 10px;align-items:start;border-bottom:1px solid var(--rule)}
+.sw{width:44px;height:44px;border-radius:2px;border:1px solid var(--rule)}
+.hex{font-size:13px;color:var(--mute)}
+.hex b{color:var(--ink);font-weight:500}
+.prop{display:inline-block;font-size:12px;border:1px dashed var(--mute);color:var(--mute);padding:0 5px;margin-left:4px}
+.ex{grid-column:2;font-size:14px}
+.k{font:700 12px/1 "Hanken Grotesk",sans-serif;border:1px solid var(--key);color:var(--key);border-radius:3px;padding:3px 5px;min-width:20px;text-align:center;display:inline-block}
+.opt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--opt);font-size:14px;padding:4px 10px 4px 4px;min-height:32px;border-radius:2px}
+.opt.dim{opacity:.4;border-style:dashed}
+.opt.sel,.typed{background:var(--sel);color:var(--selInk);border:1px solid var(--sel);font-weight:700}
+.opt.sel .k{border-color:currentColor;color:inherit}
+.typed{display:inline-block;padding:4px 10px;border-radius:2px;font-weight:400}
+.typed small{opacity:.7;margin-right:6px}
+.card{background:var(--fbg);color:var(--fink);outline:2px solid var(--fline);outline-offset:-2px;padding:10px 10px 8px;position:relative;margin-top:8px}
+.card.typing{background:var(--card);color:var(--ink);outline:1px solid var(--dim)}.card.typing .st{background:var(--card);color:var(--mute);outline:1px solid var(--dim)}
+.fld2{margin-top:6px;border:1px solid var(--fline);padding:4px 6px;font-size:13px;color:var(--mute);background:var(--card)}.fld2.on{border:2px solid var(--typeLine);color:var(--ink)}
+.act{font-size:12px;border:1px solid var(--on);color:var(--on);padding:1px 6px;border-radius:2px;margin-left:6px;font-weight:700}
+.card .st{position:absolute;top:-10px;right:6px;background:var(--fline);color:var(--stInk);font-size:12px;font-weight:700;padding:1px 6px}
+.bar{border-top:8px solid var(--x);padding-top:6px;font-weight:700}
+.ans{font-size:12px;color:var(--done);margin-left:6px;font-weight:500}
+.lt{text-decoration:line-through;color:var(--mute)}
+.tag{font-size:12px;border:1px dashed var(--later);color:var(--later);padding:1px 6px;border-radius:2px;margin-left:6px}
+.btn{display:inline-flex;gap:8px;align-items:center;font-weight:700;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:2px}
+.btn .k{border-color:currentColor;color:inherit}
+.btn.off{background:transparent;color:var(--dis);border:1px solid var(--rule)}
+.note{border-left:4px solid var(--x);padding:6px 10px;color:var(--ink)}
+.note b{color:var(--x)}
+.fld{border:2px solid var(--err);background:var(--card);color:var(--mute);padding:6px 8px;border-radius:2px;width:100%}
+.msg{color:var(--err);font-size:13px;margin-top:4px}
+.kb{background:var(--barBg);color:var(--barInk);padding:8px 10px;display:flex;gap:8px;flex-wrap:wrap}
+.kb .k{border-color:var(--barKey);color:var(--barKey)}
+.rl{border-top:1px solid var(--rule);margin-top:10px}
+.foot{padding:0 max(4vw,16px) 24px;color:var(--pmute);font-size:13px;max-width:80ch}
+</style>
+</head>
+<body>
+<header><h1>Ledger · state swatches</h1><p>Every state on the board, as a swatch, its hex and a real element in that state. Compare across a row. Dashed "proposed" marks a colour no page has used yet. Zenburn day has a light grey board, with no pure white.</p></header>
+<div class="wrap"><div class="grid" id="g"></div></div>
+<p class="foot">Sample elements with sample text. The Zenburn columns match the Ledger · Zenburn page; the original column matches the first Ledger page in its light theme.</p>
+<script>
+{
+const T = [
+  { name: "Zenburn, night", sub: "Ledger · Zenburn dark", bg:"#3f3f3f", card:"#3f3f3f", dim:"#6f6f6f", typeLine:"#f0dfaf", mag:"#dc8cc3", ink:"#dcdccc", mute:"#9f9f8f", rule:"#5f5f5f", fbg:"#4f4f4f", fline:"#f0dfaf", fink:"#f0dfaf", stInk:"#3f3f3f", on:"#f0dfaf", off:"#5f5f5f", opt:"#dcdccc", sel:"#8cd0d3", selInk:"#2b2b2b", done:"#7f9f7f", later:"#9f9f8f", dis:"#656555", key:"#dcdccc", ok:"#7f9f7f", bad:"#cc9393", err:"#cc9393", barBg:"#2b2b2b", barInk:"#dcdccc", barKey:"#f0dfaf", prop:["ok","bad","err"] },
+  { name: "Original ledger, day", sub: "the first Ledger page", orig:true, bg:"#ffffff", card:"#ffffff", dim:"#b8b8b2", typeLine:"#111111", mag:"#6b6b66", ink:"#111111", mute:"#6b6b66", rule:"#d8d8d4", fbg:"#ffe600", fline:"#111111", fink:"#111111", stInk:"#ffe600", on:"#111111", off:"#111111", opt:"#111111", sel:"#111111", selInk:"#ffffff", done:"#6b6b66", later:"#6b6b66", dis:"#6b6b66", key:"#111111", ok:"#1e7b3a", bad:"#c0281c", err:"#c0281c", barBg:"#111111", barInk:"#ffffff", barKey:"#ffffff", prop:["ok","bad","err","dim","typeLine"] },
+  { name: "Zenburn, day", sub: "Ledger · Zenburn light", day:true, bg:"#eeeeee", card:"#f6f6f4", dim:"#b8b8b2", typeLine:"#111111", mag:"#6b6b66", ink:"#111111", mute:"#6b6b66", rule:"#d8d8d4", fbg:"#fff1a6", fline:"#111111", fink:"#111111", stInk:"#fff1a6", on:"#111111", off:"#d8d8d4", opt:"#111111", sel:"#111111", selInk:"#f6f6f4", done:"#6b6b66", later:"#6b6b66", dis:"#6b6b66", key:"#111111", ok:"#1e7b3a", bad:"#c0281c", err:"#c0281c", barBg:"#111111", barInk:"#f6f6f4", barKey:"#f6f6f4", prop:["ok","bad","err"] }
+];
+const k = x => `<span class="k">${x}</span>`;
+const S = [
+  ["Page ground", "behind everything", "bg", t => `Board background`],
+  ["Text", "questions, names", "ink", t => `<b>When the invoice email fails?</b>`],
+  ["Muted text", "why, paths, counts", "mute", t => `<span style="color:var(--mute)">~/workspace/shop &middot; blocks the invoice endpoint</span>`],
+  ["Rules", "between cards", "rule", t => `<div>Card 1</div><div class="rl"></div><div style="padding-top:4px">Card 2</div>`],
+  ["Card ground", "each card row", "card", t => `<div style="background:var(--card);padding:6px 8px;border-bottom:1px solid var(--rule)">Keep the old /pay endpoint?</div>`],
+  ["Focused, not typing", "letters pick an answer", "fbg", t => `<div class="card"><span class="st">Start here</span>Retry or flag the order?<div class="fld2">Or type an answer (t)</div></div>`],
+  ["Focused, typing", "the field holds the keys", "typeLine", t => `<div class="card typing"><span class="st">Typing</span>Retry or flag the order?<div class="fld2 on">Retry twice, then flag</div></div><div class="hex">card outline <b>${t.dim.toUpperCase()}</b>${t.prop.includes("dim") ? '<span class="prop">proposed</span>' : ""}</div>`],
+  ["Focus outline", "and Start here marker", "fline", t => `<div class="card" style="background:var(--bg);color:var(--ink)"><span class="st">Start here</span>Outline only</div>`],
+  ["Active stack bar", "the stack holding focus", "on", t => `<div class="bar" style="--x:var(--on)">invoice-flow <span class="act">active</span></div>`],
+  ["Inactive stack bar", "every other stack", "off", t => `<div class="bar" style="--x:var(--off)">orm-post</div>` + (t.off === t.on ? `<div class="hex">same as active in the original</div>` : "")],
+  ["Option, idle", "can be picked", "opt", t => `<span class="opt">${k("b")}Flag at once</span>`],
+  ["Option, picked", "the chosen answer", "sel", t => `<span class="opt sel">${k("a")}Round each line &#10003;</span>`],
+  ["Option, not picked", "on an answered card", "mute", t => `<span class="opt dim">${k("b")}Round the total once</span>`],
+  ["Typed answer", "an answer in words", "sel", t => `<span class="typed"><small>Typed</small>Five years of SQL &#10003;</span>`],
+  ["Answered card", "label beside the question", "done", t => `<b>Which title?</b><span class="ans">Answered</span>`],
+  ["Parked, muted", "set aside for later", "later", t => t.orig ? `<span class="lt">Include the chart?</span><span class="tag" style="border-style:solid">later</span><div class="hex">the original's label</div>` : `<span class="lt">Include the chart?</span><span class="tag">parked</span>`],
+  ["Parked, magenta", "the other night variant", "mag", t => t.name.startsWith("Zenburn, night") ? `<span class="lt">Include the chart?</span><span class="tag" style="--later:var(--mag)">parked</span>` : `<span class="hex">night only; day keeps the muted tag</span>`],
+  ["Disabled", "Send with nothing answered", "dis", t => `<span class="btn off">Send 0 answers ${k("s")}</span>`],
+  ["Primary action", "Send with answers", "ink", t => `<span class="btn">Send 1 answer ${k("s")}</span>`],
+  ["Keycap", "on options and actions", "key", t => `${k("a")} ${k("t")} ${k("l")} ${k("u")} go back`],
+  ["Key bar", "fixed at the foot", "barBg", t => `<div class="kb"><span>${k("j")}${k("k")} next</span><span>${k("s")} send</span></div>`],
+  ["Success", "answers sent", "ok", t => `<div class="note" style="--x:var(--ok)"><b>Sent</b> 1 answer to invoice-flow</div>`],
+  ["Failure", "send failed", "bad", t => `<div class="note" style="--x:var(--bad)"><b>Not sent</b>: the session is gone. Answers kept.</div>`],
+  ["Validation error", "empty typed answer", "err", t => `<div class="fld">Or type an answer (t)</div><div class="msg">Type an answer first, or pick a letter.</div>`]
+];
+const vars = t => Object.entries(t).filter(([n]) => !["name","sub","prop","orig","day"].includes(n)).map(([n, v]) => `--${n}:${v}`).join(";");
+let h = `<div class="h">State</div>` + T.map(t => `<div class="h">${t.name}<small>${t.sub}</small></div>`).join("");
+for (const [lab, sub, v, ex] of S) {
+  h += `<div class="lab">${lab}<small>${sub}</small></div>`;
+  h += T.map(t => `<div class="c" style="${vars(t)}"><div class="sw" style="background:var(--${v})"></div><div><div class="hex"><b>${t[v].toUpperCase()}</b>${t.prop.includes(v) ? '<span class="prop">proposed</span>' : ""}</div><div class="ex" style="margin-top:4px">${ex(t)}</div></div></div>`).join("");
+}
+document.getElementById("g").innerHTML = h;
+}
+</script>
+</body>
+</html>

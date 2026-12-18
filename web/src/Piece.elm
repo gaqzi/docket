@@ -1,8 +1,8 @@
-module Piece exposing (Answer(..), card)
+module Piece exposing (Answer(..), Place(..), card)
 
 import Board
 import Html exposing (Attribute, Html, article, button, details, div, input, span, summary, text)
-import Html.Attributes exposing (attribute, class, placeholder)
+import Html.Attributes exposing (attribute, class, placeholder, value)
 import Html.Events exposing (on, onClick, onInput)
 import Json.Decode as Decode
 
@@ -16,6 +16,16 @@ type Answer
     | Parked
 
 
+{-| Where the owner's attention is on a card: nowhere, on it, typing in it, or
+the card to start with.
+-}
+type Place
+    = NoPlace
+    | Focused
+    | Typing String
+    | StartHere
+
+
 {-| One card, drawn from the state and the messages it is given, never the model.
 `details` says whether a detail, by its title, is shown open.
 -}
@@ -23,6 +33,7 @@ card :
     { position : Int
     , card : Board.Card
     , answer : Answer
+    , place : Place
     , details : String -> Bool
     , onPick : String -> msg
     , onPark : msg
@@ -36,11 +47,11 @@ card config =
         [ class "card"
         , attribute "data-piece" "card"
         , attribute "data-state" (stateName config.answer)
-        , attribute "data-place" "none"
+        , attribute "data-place" (placeName config.place)
         ]
         [ span [ class "position" ] [ text (String.fromInt config.position) ]
         , div []
-            ([ viewHeading config.answer config.card.question
+            ([ viewHeading config.answer config.place config.card.question
              , div [ class "why" ] [ text config.card.recommendation ]
              , div [ class "why" ] [ text config.card.why ]
              , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick) config.card.options)
@@ -48,7 +59,7 @@ card config =
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         [ button [ onClick config.onPark ] [ text "park" ]
-                        , input [ placeholder "Or type an answer", onInput config.onType ] []
+                        , input (placeholder "Or type an answer" :: onInput config.onType :: typingValue config.place) []
                         , button [ onClick config.onUse ] [ text "Use" ]
                         ]
                    ]
@@ -73,11 +84,58 @@ stateName answer =
             "parked"
 
 
-viewHeading : Answer -> String -> Html msg
-viewHeading answer question =
+placeName : Place -> String
+placeName place =
+    case place of
+        NoPlace ->
+            "none"
+
+        Focused ->
+            "focused"
+
+        Typing _ ->
+            "typing"
+
+        StartHere ->
+            "start here"
+
+
+typingValue : Place -> List (Attribute msg)
+typingValue place =
+    case place of
+        Typing typed ->
+            [ value typed ]
+
+        _ ->
+            []
+
+
+viewPlaceTag : Place -> List (Html msg)
+viewPlaceTag place =
+    case place of
+        Typing _ ->
+            [ viewTag "Typing" ]
+
+        StartHere ->
+            [ viewTag "Start here" ]
+
+        _ ->
+            []
+
+
+viewTag : String -> Html msg
+viewTag label =
+    span [ attribute "data-part" "tag", class "tag" ] [ text label ]
+
+
+viewHeading : Answer -> Place -> String -> Html msg
+viewHeading answer place question =
     case answer of
         Open ->
-            div [ attribute "data-part" "question", class "question" ] [ text question ]
+            div []
+                (span [ attribute "data-part" "question", class "question" ] [ text question ]
+                    :: viewPlaceTag place
+                )
 
         Picked _ ->
             div [] [ viewQuestion "question" question, viewAnswered ]
@@ -88,7 +146,7 @@ viewHeading answer question =
         Parked ->
             div []
                 [ viewQuestion "question question-parked" question
-                , span [ attribute "data-part" "tag", class "tag" ] [ text "parked" ]
+                , viewTag "parked"
                 ]
 
 

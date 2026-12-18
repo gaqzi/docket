@@ -16,13 +16,16 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 6)
+                        [ Query.count (Expect.equal 9)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
                         , sample 3 "parked"
                         , sample 4 "details closed"
                         , sample 5 "details open"
+                        , sample 6 "focused"
+                        , sample 7 "typing"
+                        , sample 8 "start here"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -50,6 +53,34 @@ suite =
                                 , Query.find [ tag "details" ] >> Query.has [ openAttribute ]
                                 ]
                         ]
+        , test "the focused, typing and start here samples are open cards in their place" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "figure" ]
+                    |> Expect.all
+                        [ Query.index 6 >> Query.has [ state "open", place "focused" ]
+                        , Query.index 7 >> Query.has [ state "open", place "typing" ]
+                        , Query.index 8 >> Query.has [ state "open", place "start here" ]
+                        ]
+        , test "only the typing sample is tagged Typing, and its field holds the typed text" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "figure" ]
+                    |> Expect.all
+                        [ Query.index 6 >> Query.hasNot [ part "tag" ]
+                        , Query.index 7
+                            >> Expect.all
+                                [ Query.find [ part "tag" ] >> Query.has [ exactText "Typing" ]
+                                , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
+                                ]
+                        ]
+        , test "only the start here sample is tagged Start here" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "figure" ]
+                    |> Query.index 8
+                    |> Query.find [ part "tag" ]
+                    |> Query.has [ exactText "Start here" ]
         , test "the colour list names exactly the epic's 22 variables in order" <|
             \_ ->
                 shown
@@ -99,6 +130,11 @@ state name =
 openAttribute : Test.Html.Selector.Selector
 openAttribute =
     attribute (Html.Attributes.attribute "open" "")
+
+
+place : String -> Test.Html.Selector.Selector
+place name =
+    attribute (Html.Attributes.attribute "data-place" name)
 
 
 part : String -> Test.Html.Selector.Selector

@@ -5,7 +5,7 @@ import Expect
 import Fixtures
 import Html.Attributes
 import Json.Encode as Encode
-import Piece exposing (Answer(..))
+import Piece exposing (Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -155,6 +155,45 @@ suite =
                             , actionsRead
                             ]
             ]
+        , describe "place"
+            [ test "a focused card is open, data-place focused and has no tag" <|
+                \_ ->
+                    cardPlaced Focused
+                        |> Expect.all
+                            [ Query.has
+                                [ attribute (Html.Attributes.attribute "data-state" "open")
+                                , attribute (Html.Attributes.attribute "data-place" "focused")
+                                ]
+                            , Query.hasNot [ part "tag" ]
+                            ]
+            , test "a typing card is data-place typing, tagged Typing and not Start here" <|
+                \_ ->
+                    cardPlaced (Typing "Retry twice, then flag")
+                        |> Expect.all
+                            [ Query.has
+                                [ attribute (Html.Attributes.attribute "data-state" "open")
+                                , attribute (Html.Attributes.attribute "data-place" "typing")
+                                ]
+                            , Query.find [ part "tag" ] >> Query.has [ exactText "Typing" ]
+                            , Query.findAll [ part "tag" ] >> Query.count (Expect.equal 1)
+                            ]
+            , test "a typing card holds the typed text in its field" <|
+                \_ ->
+                    cardPlaced (Typing "Retry twice, then flag")
+                        |> Query.find [ tag "input" ]
+                        |> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
+            , test "a start here card is data-place start here and tagged Start here" <|
+                \_ ->
+                    cardPlaced StartHere
+                        |> Expect.all
+                            [ Query.has
+                                [ attribute (Html.Attributes.attribute "data-state" "open")
+                                , attribute (Html.Attributes.attribute "data-place" "start here")
+                                ]
+                            , Query.find [ part "tag" ] >> Query.has [ exactText "Start here" ]
+                            , Query.findAll [ part "tag" ] >> Query.count (Expect.equal 1)
+                            ]
+            ]
         , describe "details"
             [ test "a detail is a details element with its title as summary and its body" <|
                 \_ ->
@@ -196,10 +235,21 @@ cardIn =
 
 cardWith : (String -> Bool) -> Piece.Answer -> Query.Single Msg
 cardWith details answer =
+    cardAt NoPlace details answer
+
+
+cardPlaced : Place -> Query.Single Msg
+cardPlaced place =
+    cardAt place (\_ -> False) Open
+
+
+cardAt : Place -> (String -> Bool) -> Piece.Answer -> Query.Single Msg
+cardAt place details answer =
     Piece.card
         { position = 2
         , card = Fixtures.cardWithDetail
         , answer = answer
+        , place = place
         , details = details
         , onPick = PickedMsg
         , onPark = ParkedMsg

@@ -3,7 +3,7 @@ module Guide exposing (view)
 import Board
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
-import Piece exposing (Answer(..))
+import Piece exposing (Answer(..), Place(..))
 
 
 {-| The style guide: the card in each answer state, then the colour list.
@@ -23,18 +23,22 @@ view noop =
 type alias Sample =
     { name : String
     , answer : Answer
+    , place : Place
     , detailsOpen : Bool
     }
 
 
 samples : List Sample
 samples =
-    [ Sample "open" Open False
-    , Sample "answered, picked" (Picked "9090") False
-    , Sample "answered, typed" (Typed "7070") False
-    , Sample "parked" Parked False
-    , Sample "details closed" Open False
-    , Sample "details open" Open True
+    [ Sample "open" Open NoPlace False
+    , Sample "answered, picked" (Picked "9090") NoPlace False
+    , Sample "answered, typed" (Typed "7070") NoPlace False
+    , Sample "parked" Parked NoPlace False
+    , Sample "details closed" Open NoPlace False
+    , Sample "details open" Open NoPlace True
+    , Sample "focused" Open Focused False
+    , Sample "typing" Open (Typing "Retry twice, then flag") False
+    , Sample "start here" Open StartHere False
     ]
 
 
@@ -60,6 +64,7 @@ viewSample noop sample =
             { position = 1
             , card = sampleCard
             , answer = sample.answer
+            , place = sample.place
             , details = \_ -> sample.detailsOpen
             , onPick = \_ -> noop
             , onPark = noop

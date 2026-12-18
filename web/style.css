@@ -234,3 +234,31 @@ body {
 .card summary {
   cursor: pointer;
 }
+
+.card[data-place="focused"],
+.card[data-place="start here"] {
+  background: var(--focused-ground);
+  color: var(--focused-ink);
+  outline: 2px solid var(--focused-line);
+}
+
+.card[data-place="focused"] .why,
+.card[data-place="focused"] .position,
+.card[data-place="start here"] .why,
+.card[data-place="start here"] .position {
+  color: var(--focused-muted);
+}
+
+.card[data-place="start here"] .tag {
+  color: var(--focused-line);
+  border-color: var(--focused-line);
+}
+
+.card[data-place="typing"] {
+  background: var(--card-ground);
+  outline: 1px solid var(--typing-card-line);
+}
+
+.card[data-place="typing"] input {
+  outline: 2px solid var(--typing-field-line);
+}

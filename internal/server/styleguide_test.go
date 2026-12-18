@@ -200,3 +200,54 @@ func TestServer_the_stylesheet_paints_a_parked_cards_question_why_and_position_w
 
 	requireEqual(t, []bool{true, true, true}, got, "parked-ink on the struck question, on .why and on .position inside a parked card")
 }
+
+// declaredFor returns the value each rule sets for property on selector,
+// whichever rule in a selector list names it.
+func declaredFor(css, selector, property string) []string {
+	var out []string
+	decl := regexp.MustCompile(`(?:^|[;\s])` + regexp.QuoteMeta(property) + `\s*:\s*([^;]+);`)
+	for _, rule := range ruleBlock.FindAllStringSubmatch(css, -1) {
+		m := decl.FindStringSubmatch(rule[2])
+		if m == nil {
+			continue
+		}
+		for _, sel := range strings.Split(rule[1], ",") {
+			if strings.Join(strings.Fields(sel), " ") == selector {
+				out = append(out, strings.TrimSpace(m[1]))
+			}
+		}
+	}
+	return out
+}
+
+func TestServer_the_stylesheet_paints_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	tests := []struct {
+		selector, property, want string
+	}{
+		{`.card[data-place="focused"]`, "background", "var(--focused-ground)"},
+		{`.card[data-place="focused"]`, "color", "var(--focused-ink)"},
+		{`.card[data-place="focused"]`, "outline", "2px solid var(--focused-line)"},
+		{`.card[data-place="start here"]`, "background", "var(--focused-ground)"},
+		{`.card[data-place="start here"]`, "color", "var(--focused-ink)"},
+		{`.card[data-place="start here"]`, "outline", "2px solid var(--focused-line)"},
+		{`.card[data-place="focused"] .why`, "color", "var(--focused-muted)"},
+		{`.card[data-place="focused"] .position`, "color", "var(--focused-muted)"},
+		{`.card[data-place="start here"] .why`, "color", "var(--focused-muted)"},
+		{`.card[data-place="start here"] .position`, "color", "var(--focused-muted)"},
+		{`.card[data-place="start here"] .tag`, "color", "var(--focused-line)"},
+		{`.card[data-place="start here"] .tag`, "border-color", "var(--focused-line)"},
+		{`.card[data-place="typing"]`, "background", "var(--card-ground)"},
+		{`.card[data-place="typing"]`, "outline", "1px solid var(--typing-card-line)"},
+		{`.card[data-place="typing"] input`, "outline", "2px solid var(--typing-field-line)"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.selector+" "+tt.property, func(t *testing.T) {
+			got := declaredFor(css.body, tt.selector, tt.property)
+
+			requireEqual(t, []string{tt.want}, got, tt.selector+" sets "+tt.property)
+		})
+	}
+}

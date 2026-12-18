@@ -412,7 +412,7 @@ viewing m =
 
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-1", report = Just "r1" } |> Tuple.first
+    Main.init { page = "page-1", report = Just "r1", view = "board" } |> Tuple.first
 
 
 withTypedAndDetail : Main.Model

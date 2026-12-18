@@ -1,0 +1,202 @@
+package server_test
+
+import (
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+type declaration struct{ name, value string }
+
+// palette is the epic's one list of colour variables: night, then day.
+var palette = []struct{ name, night, day string }{
+	{"--board-ground", "#3f3f3f", "#eeeeee"},
+	{"--card-ground", "#3f3f3f", "#f6f6f4"},
+	{"--ink", "#dcdccc", "#111111"},
+	{"--ink-muted", "#9f9f8f", "#6b6b66"},
+	{"--rule", "#5f5f5f", "#d8d8d4"},
+	{"--focused-ground", "#4f4f4f", "#fff1a6"},
+	{"--focused-ink", "#f0dfaf", "#111111"},
+	{"--focused-muted", "#c3bf9f", "#4a4a3a"},
+	{"--focused-line", "#f0dfaf", "#111111"},
+	{"--typing-card-line", "#6f6f6f", "#b8b8b2"},
+	{"--typing-field-line", "#f0dfaf", "#111111"},
+	{"--field-ground", "#3f3f3f", "#f6f6f4"},
+	{"--picked-ground", "#8cd0d3", "#111111"},
+	{"--picked-ink", "#2b2b2b", "#f6f6f4"},
+	{"--answered-label", "#7f9f7f", "#6b6b66"},
+	{"--parked-ink", "#9f9f8f", "#6b6b66"},
+	{"--active-bar", "#f0dfaf", "#111111"},
+	{"--inactive-bar", "#5f5f5f", "#d8d8d4"},
+	{"--send-ground", "#dcdccc", "#111111"},
+	{"--send-ink", "#3f3f3f", "#eeeeee"},
+	{"--disabled-ink", "#9f9f8f", "#6b6b66"},
+	{"--error-ink", "#cc9393", "#c0281c"},
+}
+
+var (
+	dayBlock   = regexp.MustCompile(`(?s)@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}`)
+	nightBlock = regexp.MustCompile(`(?s):root\s*\{([^}]*)\}`)
+	varLine    = regexp.MustCompile(`(--[a-z-]+)\s*:\s*([^;]+);`)
+	colourLit  = regexp.MustCompile(`(?i)#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(`)
+	ruleBlock  = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+	colourDecl = regexp.MustCompile(`(?:^|[;\s])color\s*:\s*([^;]+);`)
+)
+
+func (e *env) get(path string) (reply, http.Header) {
+	e.t.Helper()
+	res, err := http.Get(e.srv.URL + path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return reply{status: res.StatusCode, body: string(b)}, res.Header
+}
+
+// declarationsIn lists the variables declared in the first block re matches, or none.
+func declarationsIn(re *regexp.Regexp, css string) []declaration {
+	var out []declaration
+	m := re.FindStringSubmatch(css)
+	if m == nil {
+		return out
+	}
+	for _, m := range varLine.FindAllStringSubmatch(m[1], -1) {
+		out = append(out, declaration{m[1], strings.ToLower(strings.TrimSpace(m[2]))})
+	}
+	return out
+}
+
+func TestServer_the_style_guide_shell_starts_elm_with_the_style_guide_view_and_links_the_stylesheet(t *testing.T) {
+	e := fresh(t)
+
+	got, header := e.get("/_internal/style-guide/")
+
+	requireEqual(t, []any{200, "text/html; charset=utf-8", true, true}, []any{
+		got.status,
+		header.Get("Content-Type"),
+		strings.Contains(got.body, `view: "style-guide"`),
+		strings.Contains(got.body, `<link rel="stylesheet" href="/style.css">`),
+	}, "status, content type, the style-guide view flag and the stylesheet link")
+}
+
+func TestServer_the_board_shell_passes_the_board_view_and_does_not_link_the_stylesheet(t *testing.T) {
+	e := fresh(t)
+
+	got := e.do("GET", "/", "", "")
+
+	requireEqual(t, []bool{true, false}, []bool{
+		strings.Contains(got.body, `view: "board"`),
+		strings.Contains(got.body, "/style.css"),
+	}, "the board view flag and no stylesheet link")
+}
+
+func TestServer_answers_a_path_below_the_style_guide_with_404(t *testing.T) {
+	e := fresh(t)
+
+	got := e.do("GET", "/_internal/style-guide/x", "", "")
+
+	requireEqual(t, 404, got.status, "the guide's route matches only its own path")
+}
+
+func TestServer_refuses_the_style_guide_with_a_foreign_host_with_403(t *testing.T) {
+	e := fresh(t)
+
+	got := e.exec(request{method: "GET", path: "/_internal/style-guide/", host: "attacker.example"})
+
+	requireEqual(t, 403, got.status, "the guide refused on a foreign host")
+}
+
+func TestServer_serves_the_stylesheet_as_text_css(t *testing.T) {
+	e := fresh(t)
+
+	got, header := e.get("/style.css")
+
+	requireEqual(t, []any{200, "text/css; charset=utf-8"}, []any{got.status, header.Get("Content-Type")}, "status and content type of the stylesheet")
+}
+
+func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_values_on_root(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	want := []declaration{}
+	for _, p := range palette {
+		want = append(want, declaration{p.name, p.night})
+	}
+
+	got := declarationsIn(nightBlock, dayBlock.ReplaceAllString(css.body, ""))
+
+	requireEqual(t, want, got, "the 22 variables in the epic's order with their night values")
+}
+
+func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_values_in_the_light_media_query(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	want := []declaration{}
+	for _, p := range palette {
+		want = append(want, declaration{p.name, p.day})
+	}
+
+	got := declarationsIn(dayBlock, css.body)
+
+	requireEqual(t, want, got, "the 22 variables in the epic's order with their day values")
+}
+
+func TestServer_the_stylesheet_holds_no_colour_literal_outside_the_palette_blocks(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	rest := nightBlock.ReplaceAllString(dayBlock.ReplaceAllString(css.body, ""), "")
+
+	got := colourLit.FindAllString(rest, -1)
+
+	requireEqual(t, []any{200, []string(nil)}, []any{css.status, got}, "a served stylesheet with no colour literal outside the two palette blocks")
+}
+
+func TestServer_the_stylesheet_is_offline_and_uses_the_system_font(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	var found []string
+	for _, banned := range []string{"url(", "@import", "@font-face", "http"} {
+		if strings.Contains(css.body, banned) {
+			found = append(found, banned)
+		}
+	}
+
+	requireEqual(t, []any{[]string(nil), true}, []any{found, strings.Contains(css.body, "font-family: system-ui, sans-serif")}, "no outside reference and the system font stack")
+}
+
+// parkedInkSelectors lists the selectors, across all rules, that set color to var(--parked-ink).
+func parkedInkSelectors(css string) []string {
+	var out []string
+	for _, rule := range ruleBlock.FindAllStringSubmatch(css, -1) {
+		m := colourDecl.FindStringSubmatch(rule[2])
+		if m == nil || strings.TrimSpace(m[1]) != "var(--parked-ink)" {
+			continue
+		}
+		for _, sel := range strings.Split(rule[1], ",") {
+			out = append(out, strings.Join(strings.Fields(sel), " "))
+		}
+	}
+	return out
+}
+
+func TestServer_the_stylesheet_paints_a_parked_cards_question_why_and_position_with_the_parked_ink(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	parked := regexp.MustCompile(`\[data-state="parked"\][^,]*`)
+	covered := map[string]bool{}
+	for _, sel := range parkedInkSelectors(css.body) {
+		covered[sel] = true
+		if loc := parked.FindString(sel); loc != "" {
+			covered["parked "+strings.TrimSpace(loc[len(`[data-state="parked"]`):])] = true
+		}
+	}
+
+	got := []bool{covered[".question-parked"], covered["parked .why"], covered["parked .position"]}
+
+	requireEqual(t, []bool{true, true, true}, got, "parked-ink on the struck question, on .why and on .position inside a parked card")
+}

@@ -1,0 +1,236 @@
+:root {
+  --board-ground: #3f3f3f;
+  --card-ground: #3f3f3f;
+  --ink: #dcdccc;
+  --ink-muted: #9f9f8f;
+  --rule: #5f5f5f;
+  --focused-ground: #4f4f4f;
+  --focused-ink: #f0dfaf;
+  --focused-muted: #c3bf9f;
+  --focused-line: #f0dfaf;
+  --typing-card-line: #6f6f6f;
+  --typing-field-line: #f0dfaf;
+  --field-ground: #3f3f3f;
+  --picked-ground: #8cd0d3;
+  --picked-ink: #2b2b2b;
+  --answered-label: #7f9f7f;
+  --parked-ink: #9f9f8f;
+  --active-bar: #f0dfaf;
+  --inactive-bar: #5f5f5f;
+  --send-ground: #dcdccc;
+  --send-ink: #3f3f3f;
+  --disabled-ink: #9f9f8f;
+  --error-ink: #cc9393;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --board-ground: #eeeeee;
+    --card-ground: #f6f6f4;
+    --ink: #111111;
+    --ink-muted: #6b6b66;
+    --rule: #d8d8d4;
+    --focused-ground: #fff1a6;
+    --focused-ink: #111111;
+    --focused-muted: #4a4a3a;
+    --focused-line: #111111;
+    --typing-card-line: #b8b8b2;
+    --typing-field-line: #111111;
+    --field-ground: #f6f6f4;
+    --picked-ground: #111111;
+    --picked-ink: #f6f6f4;
+    --answered-label: #6b6b66;
+    --parked-ink: #6b6b66;
+    --active-bar: #111111;
+    --inactive-bar: #d8d8d4;
+    --send-ground: #111111;
+    --send-ink: #eeeeee;
+    --disabled-ink: #6b6b66;
+    --error-ink: #c0281c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--board-ground);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.guide {
+  padding: 16px max(4vw, 16px);
+}
+
+.guide h1,
+.guide h3 {
+  color: var(--ink);
+}
+
+.guide h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 24px 0 10px;
+}
+
+.samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px 32px;
+}
+
+.guide figure {
+  margin: 0;
+}
+
+.guide figcaption {
+  color: var(--ink);
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.swatch {
+  width: 32px;
+  height: 20px;
+  border: 1px solid var(--rule);
+}
+
+.card {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 0 10px;
+  padding: 12px 10px 14px 6px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+
+.position {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  padding-top: 2px;
+}
+
+.question {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.why {
+  margin: 0 0 8px;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.options,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.card button,
+.card input {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 10px;
+  min-height: 32px;
+}
+
+.card input {
+  background: var(--field-ground);
+  border-color: var(--rule);
+}
+
+.card .option-picked,
+.chip-typed {
+  background: var(--picked-ground);
+  color: var(--picked-ink);
+  border-color: var(--picked-ground);
+  font-weight: 700;
+}
+
+.card .option-dimmed {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.chip-typed {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  font-size: 14px;
+}
+
+.chip-name {
+  margin-right: 6px;
+  opacity: 0.7;
+}
+
+.answered-label {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--answered-label);
+}
+
+.card[data-state="parked"],
+.card[data-state="parked"] .why,
+.card[data-state="parked"] .position {
+  color: var(--parked-ink);
+}
+
+.question-parked {
+  font-weight: 500;
+  color: var(--parked-ink);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--parked-ink);
+  border: 1px dashed var(--parked-ink);
+  border-radius: 2px;
+}
+
+.card details {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.card summary {
+  cursor: pointer;
+}

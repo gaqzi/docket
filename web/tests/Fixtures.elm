@@ -6,7 +6,7 @@ import Main
 
 fresh : Main.Model
 fresh =
-    Main.init { page = "page-1", report = Nothing } |> Tuple.first
+    Main.init { page = "page-1", report = Nothing, view = "board" } |> Tuple.first
 
 
 card : Board.Card

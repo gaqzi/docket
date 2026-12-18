@@ -7,6 +7,7 @@ import Browser.Dom as Dom
 import Browser.Events
 import Dict exposing (Dict)
 import File exposing (File)
+import Guide
 import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, textarea, ul)
 import Html.Attributes exposing (attribute, class, disabled, id, multiple, style, type_, value)
 import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
@@ -20,6 +21,7 @@ import Time
 
 type alias Model =
     { page : String
+    , screen : String
     , board : Board
     , typed : Dict String String
     , open : Set ( String, String )
@@ -73,7 +75,7 @@ type Msg
     | NoOp
 
 
-main : Program { page : String, report : Maybe String } Model Msg
+main : Program { page : String, report : Maybe String, view : String } Model Msg
 main =
     Browser.element
         { init = init
@@ -91,11 +93,15 @@ pollInterval =
 
 
 subscriptions : Model -> Sub Msg
-subscriptions _ =
-    Sub.batch
-        [ Time.every pollInterval Tick
-        , Browser.Events.onKeyDown keyDecoder
-        ]
+subscriptions model =
+    if model.screen == "style-guide" then
+        Sub.none
+
+    else
+        Sub.batch
+            [ Time.every pollInterval Tick
+            , Browser.Events.onKeyDown keyDecoder
+            ]
 
 
 {-| Opens the reporter on ~ outside a field, closes it on Escape.
@@ -129,11 +135,12 @@ keyDecoder =
             )
 
 
-init : { page : String, report : Maybe String } -> ( Model, Cmd Msg )
+init : { page : String, report : Maybe String, view : String } -> ( Model, Cmd Msg )
 init flags =
     let
         model =
             { page = flags.page
+            , screen = flags.view
             , board = { seq = 0, sessions = [] }
             , typed = Dict.empty
             , open = Set.empty
@@ -143,7 +150,11 @@ init flags =
             , reporter = Nothing
             }
     in
-    ( model, commandsFor model Started )
+    if model.screen == "style-guide" then
+        ( model, Cmd.none )
+
+    else
+        ( model, commandsFor model Started )
 
 
 {-| Every message since the page loaded, oldest first.
@@ -512,6 +523,7 @@ modelDecoder =
     Decode.map4
         (\page board typed open ->
             { page = page
+            , screen = "board"
             , board = board
             , typed = typed
             , open = open
@@ -671,7 +683,11 @@ reportResult id response =
 
 view : Model -> Html Msg
 view model =
-    viewBoard model
+    if model.screen == "style-guide" then
+        Guide.view NoOp
+
+    else
+        viewBoard model
 
 
 viewBoard : Model -> Html Msg

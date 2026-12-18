@@ -65,7 +65,9 @@ func New(opts Options) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", serveBoardShell)
+	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
+	mux.HandleFunc("GET /style.css", serveStyle)
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
@@ -82,12 +84,12 @@ const shell = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>docket</title>
-</head>
+%s</head>
 <body>
 <div id="app"></div>
 <script src="/app.js"></script>
 <script>
-Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s}});
+Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s"}});
 </script>
 </body>
 </html>
@@ -99,10 +101,16 @@ func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id)
 	}
-	writeShell(w, report)
+	writeShell(w, "", report, "board")
 }
 
-func writeShell(w http.ResponseWriter, report []byte) {
+// serveGuideShell answers with the shell that starts the page as the style
+// guide, which links the stylesheet the board does not use yet.
+func serveGuideShell(w http.ResponseWriter, _ *http.Request) {
+	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", []byte("null"), "style-guide")
+}
+
+func writeShell(w http.ResponseWriter, head string, report []byte, view string) {
 	page, err := json.Marshal(newPageID())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -111,7 +119,7 @@ func writeShell(w http.ResponseWriter, report []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprintf(w, shell, page, report)
+	_, _ = fmt.Fprintf(w, shell, head, page, report, view)
 }
 
 // newPageID returns a random UUIDv4. The page cannot mint its own: browsers
@@ -128,6 +136,11 @@ func newPageID() string {
 func serveApp(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	_, _ = w.Write(web.App)
+}
+
+func serveStyle(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(web.Style)
 }
 
 func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {

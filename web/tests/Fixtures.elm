@@ -13,7 +13,7 @@ card : Board.Card
 card =
     { id = "c1"
     , source = "story-1"
-    , blocks = "the server story; the docs carry on"
+    , briefing = "the server story; the docs carry on"
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"

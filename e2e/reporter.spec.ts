@@ -61,7 +61,7 @@ test("a report keeps what was on screen and its folder restores the page", async
       session: "s1",
       project: "/work/shop",
       source: "story-1",
-      blocks: "the next step",
+      briefing: "the next step",
       asks: [
         {
           question: "Which port?",
@@ -84,7 +84,7 @@ test("a report keeps what was on screen and its folder restores the page", async
         session,
         project: "/work/shop",
         source,
-        blocks: "the next step",
+        briefing: "the next step",
         asks: [
           {
             question: `Question of ${source}?`,

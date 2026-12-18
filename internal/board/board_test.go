@@ -34,10 +34,10 @@ func apply(t *testing.T, lines ...log.Line) *board.State {
 	return s
 }
 
-const blocks = "the server story; the docs carry on"
+const briefing = "the server story; the docs carry on"
 
 func posted(seq int, session, source, asks string) log.Line {
-	return line(seq, session, "asks.posted", `{"project":"/work/shop","source":"`+source+`","blocks":"`+blocks+`","asks":`+asks+`}`)
+	return line(seq, session, "asks.posted", `{"project":"/work/shop","source":"`+source+`","briefing":"`+briefing+`","asks":`+asks+`}`)
 }
 
 func answered(seq int, card, answer string) log.Line {
@@ -64,7 +64,7 @@ func ask(id, question string) string {
 
 // cardJSON is a card as GET /api/board shows it, with the default ask's fields.
 func cardJSON(id, source, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"` + source + `","blocks":"` + blocks + `","question":"` + question + `",` +
+	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","question":"` + question + `",` +
 		`"options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.",` +
 		`"details":[{"title":"Today","body":"We log everything at info."}],"status":"` + status + `","answer":"` + answer + `"}`
 }
@@ -119,6 +119,12 @@ func TestState_View_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
 			requireView(t, c.want, apply(t, c.lines...), c.name)
 		})
 	}
+}
+
+func TestState_View_reads_the_blocks_of_a_log_line_written_before_the_rename_as_briefing(t *testing.T) {
+	legacy := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","blocks":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`]}`)
+
+	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), apply(t, legacy), "a card posted with blocks shows it as briefing")
 }
 
 func TestState_View_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {

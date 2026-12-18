@@ -38,7 +38,7 @@ test("a new ask shows up under its session without a reload", async ({
         session,
         project,
         source,
-        blocks: "the next step",
+        briefing: "the next step",
         asks: [
           {
             question,

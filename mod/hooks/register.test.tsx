@@ -23,7 +23,7 @@ const ASK = {
 const call = (overrides: Record<string, unknown> = {}) => ({
   tool: TOOL,
   source: 'story-1',
-  blocks: 'The server config waits; the docs carry on.',
+  briefing: 'The server config waits; the docs carry on.',
   asks: [ASK],
   ...overrides,
 })
@@ -109,7 +109,7 @@ test('an ask call posts the asks with the session and project and returns the ca
       session: 's1',
       project: '/work/shop',
       source: 'story-1',
-      blocks: 'The server config waits; the docs carry on.',
+      briefing: 'The server config waits; the docs carry on.',
       asks: [ASK],
     },
   })
@@ -142,11 +142,14 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   const text = { type: 'string' }
   expect(registered).toMatchObject([
     {
+      description: expect.stringContaining(
+        'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to.',
+      ),
       inputSchema: {
         type: 'object',
         properties: {
           source: text,
-          blocks: text,
+          briefing: text,
           asks: {
             type: 'array',
             minItems: 1,
@@ -171,10 +174,15 @@ test('the tool is registered with the ask fields of the spikes, required as the 
             },
           },
         },
-        required: ['source', 'blocks', 'asks'],
+        required: ['source', 'briefing', 'asks'],
       },
     },
   ])
+  const schema = (registered[0] as { inputSchema: { properties: object; required: string[] } }).inputSchema
+  expect({ properties: Object.keys(schema.properties), required: schema.required }).toEqual({
+    properties: ['source', 'briefing', 'asks'],
+    required: ['source', 'briefing', 'asks'],
+  })
 })
 
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {

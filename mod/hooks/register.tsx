@@ -20,12 +20,12 @@ const text = { type: 'string' } as const
 const SPEC = {
   name: 'ask',
   description:
-    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now; several asks per call are fine. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). blocks: what waits on the answers and what carries on meanwhile. Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body.',
+    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now; several asks per call are fine. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body.',
   inputSchema: {
     type: 'object',
     properties: {
       source: text,
-      blocks: text,
+      briefing: text,
       asks: {
         type: 'array',
         minItems: 1,
@@ -50,7 +50,7 @@ const SPEC = {
         },
       },
     },
-    required: ['source', 'blocks', 'asks'],
+    required: ['source', 'briefing', 'asks'],
   },
   isDeferred: false,
 } as const
@@ -152,13 +152,13 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const input = e as unknown as { source?: unknown; blocks?: unknown; asks?: unknown }
+    const input = e as unknown as { source?: unknown; briefing?: unknown; asks?: unknown }
     try {
       const posted = await call($, 'api/asks', {
         session: await $.session.id(),
         project: await $.session.root(),
         source: input.source,
-        blocks: input.blocks,
+        briefing: input.briefing,
         asks: input.asks,
       })
       if (posted.status !== 200) {

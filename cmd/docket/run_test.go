@@ -217,7 +217,7 @@ func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *t
 	if first == nil || second == nil {
 		t.Fatalf("expected two start-up lines on actual ports, got %q", lines)
 	}
-	body := `{"session":"s1","project":"/work/shop","source":"story-1","blocks":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
+	body := `{"session":"s1","project":"/work/shop","source":"story-1","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
 
 	res, err := http.Post("http://"+net.JoinHostPort("127.0.0.2", second[2])+"/api/asks", "application/json", strings.NewReader(body))
 

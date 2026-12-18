@@ -31,7 +31,7 @@ test.describe("answer one ask", () => {
         session: "s1",
         project: "/work/shop",
         source: "story-1",
-        blocks: "the server story",
+        briefing: "the server story",
         asks: [
           {
             question: "Which port?",
@@ -85,7 +85,7 @@ test.describe("answer a batch", () => {
   }) => {
     const post = async (
       source: string,
-      blocks: string,
+      briefing: string,
       asks: {
         question: string;
         options: string[];
@@ -94,13 +94,13 @@ test.describe("answer a batch", () => {
       }[],
     ) => {
       const posted = await request.post(`${base}/api/asks`, {
-        data: { session: "s1", project: "/work/shop", source, blocks, asks },
+        data: { session: "s1", project: "/work/shop", source, briefing, asks },
       });
       expect(posted.status(), `POST /api/asks for ${source} should succeed`).toBe(
         200,
       );
     };
-    await post("story-1", "the server story; the docs carry on", [
+    await post("story-1", "The server story waits on c1; the docs carry on.\nCall: kept the default log path.", [
       {
         question: "Which port?",
         options: ["8080", "9090"],
@@ -139,9 +139,13 @@ test.describe("answer a batch", () => {
     await expect(c1.getByRole("button", { name: "9090", exact: true })).toBeVisible();
     const story1 = page.locator("section", { hasText: "story-1" });
     const story2 = page.locator("section", { hasText: "story-2" });
-    await expect(story1).toContainText("Blocks: the server story; the docs carry on");
-    await expect(story1).not.toContainText("Blocks: the README");
-    await expect(story2).toContainText("Blocks: the README");
+    await expect(
+      story1.getByText("Briefing: The server story waits on c1; the docs carry on.", { exact: true }),
+    ).toHaveCount(1);
+    await expect(story1.getByText("Call: kept the default log path.", { exact: true })).toHaveCount(1);
+    await expect(story1.getByText("Briefing: Call: kept the default log path.")).toHaveCount(0);
+    await expect(story1).not.toContainText("Briefing: the README");
+    await expect(story2).toContainText("Briefing: the README");
 
     await c1.getByRole("button", { name: "8080 (suggested)" }).click();
     await expect(c1).toContainText("answered: 8080");

@@ -133,11 +133,11 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 }
 
 type askRequest struct {
-	Session string `json:"session"`
-	Project string `json:"project"`
-	Source  string `json:"source"`
-	Blocks  string `json:"blocks"`
-	Asks    []struct {
+	Session  string `json:"session"`
+	Project  string `json:"project"`
+	Source   string `json:"source"`
+	Briefing string `json:"briefing"`
+	Asks     []struct {
 		Question       string         `json:"question"`
 		Options        []string       `json:"options"`
 		Recommendation string         `json:"recommendation"`
@@ -184,8 +184,8 @@ func (r askRequest) firstShapeViolation() string {
 	if r.Source == "" || len(r.Asks) == 0 {
 		return "An ask call needs a source and at least one ask."
 	}
-	if r.Blocks == "" {
-		return "An ask call needs blocks: what waits on the answers and what carries on meanwhile."
+	if r.Briefing == "" {
+		return "An ask call needs briefing: where the work stands and what waits on the answers."
 	}
 	for i, a := range r.Asks {
 		n := i + 1
@@ -223,7 +223,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.board.NextCardIDs(len(req.Asks))
-	posted := board.Posted{Project: req.Project, Source: req.Source, Blocks: req.Blocks}
+	posted := board.Posted{Project: req.Project, Source: req.Source, Briefing: req.Briefing}
 	for i, a := range req.Asks {
 		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})

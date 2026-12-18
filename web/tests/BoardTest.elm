@@ -3,6 +3,7 @@ module BoardTest exposing (suite)
 import Board exposing (Status(..))
 import Expect
 import Json.Decode as Decode
+import Json.Encode as Encode
 import Test exposing (Test, describe, test)
 
 
@@ -23,7 +24,7 @@ decoderSuite =
                     json =
                         """
                         {"seq":3,"sessions":[{"session":"s1","project":"/work/p","cards":[
-                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}
+                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}
                         ]}]}
                         """
 
@@ -36,7 +37,7 @@ decoderSuite =
                                     [ { id = "c1"
                                       , source = "story-1"
                                       , question = "Which port?"
-                                      , blocks = "the server story"
+                                      , briefing = "the server story"
                                       , options = [ "8080", "9090" ]
                                       , recommendation = "Use 8080"
                                       , why = "It is free."
@@ -51,13 +52,39 @@ decoderSuite =
                 in
                 Decode.decodeString Board.decoder json
                     |> Expect.equal (Ok want)
+        , test "decodes a card that holds blocks and no briefing as its briefing" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","question":"Q","options":["x"],"blocks":"the server story","recommendation":"x","why":"w","details":[],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefing)
+                    |> Expect.equal (Ok [ "the server story" ])
+        , test "decodes a card that holds both briefing and blocks as its briefing" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"new","blocks":"old","recommendation":"x","why":"w","details":[],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefing)
+                    |> Expect.equal (Ok [ "new" ])
         , test "decodes a card's details as title and body" <|
             \_ ->
                 let
                     json =
                         """
                         {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c5","source":"a","blocks":"b","question":"Which log level?","options":["info","debug"],"recommendation":"info","why":"w","details":[{"title":"Today","body":"We log everything at info."},{"title":"Cost","body":"None."}],"status":"open","answer":""}
+                          {"id":"c5","source":"a","briefing":"b","question":"Which log level?","options":["info","debug"],"recommendation":"info","why":"w","details":[{"title":"Today","body":"We log everything at info."},{"title":"Cost","body":"None."}],"status":"open","answer":""}
                         ]}]}
                         """
                 in
@@ -79,8 +106,8 @@ decoderSuite =
                     json =
                         """
                         {"seq":5,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c1","source":"a","question":"Q1","options":["x"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"x"},
-                          {"id":"c2","source":"a","question":"Q2","options":["y"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"sent","answer":"y"}
+                          {"id":"c1","source":"a","question":"Q1","options":["x"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"x"},
+                          {"id":"c2","source":"a","question":"Q2","options":["y"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"sent","answer":"y"}
                         ]}]}
                         """
                 in
@@ -93,7 +120,7 @@ decoderSuite =
                     json =
                         """
                         {"seq":6,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c2","source":"a","blocks":"b","question":"Q","options":["x","y"],"recommendation":"x","why":"w","details":[],"status":"later","answer":""}
+                          {"id":"c2","source":"a","briefing":"b","question":"Q","options":["x","y"],"recommendation":"x","why":"w","details":[],"status":"later","answer":""}
                         ]}]}
                         """
                 in
@@ -106,7 +133,7 @@ decoderSuite =
                     json =
                         """
                         {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
-                          {"id":"c1","source":"a","question":"Q","options":[],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"bogus","answer":""}
+                          {"id":"c1","source":"a","question":"Q","options":[],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"bogus","answer":""}
                         ]}]}
                         """
                 in
@@ -125,7 +152,7 @@ encodeSuite =
                     c =
                         { id = "c1"
                         , source = "story-1"
-                        , blocks = "the server story"
+                        , briefing = "the server story"
                         , question = "Which port?"
                         , options = [ "8080", "9090" ]
                         , recommendation = "Use 8080"
@@ -154,6 +181,14 @@ encodeSuite =
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok board)
+        , test "writes a card's briefing under briefing and not blocks" <|
+            \_ ->
+                Board.encode { seq = 1, sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", details = [], status = Open, answer = "" } ] } ] }
+                    |> Encode.encode 0
+                    |> Expect.all
+                        [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
+                        , String.contains "\"blocks\"" >> Expect.equal False
+                        ]
         , test "round trips an empty board" <|
             \_ ->
                 Board.encode { seq = 0, sessions = [] }

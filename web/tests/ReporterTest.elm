@@ -308,6 +308,15 @@ suite =
                         |> Result.map (\r -> ( r.messages, r.scroll ))
                         |> Expect.equal (Ok ( [ Main.Started ], { x = 1.5, y = 20 } ))
             ]
+        , describe "a report filed before the rename"
+            [ test "restores a board whose card carries blocks as the card's briefing" <|
+                \_ ->
+                    Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"BoardLoaded","board":{"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}]}]}}],"scroll":{"x":0,"y":0}}""")
+                        |> Result.map (\r -> update (Main.ReportLoaded (Ok r)) restoring)
+                        |> Result.map viewing
+                        |> Result.map (Query.has [ id "card-c1", text "Briefing: the server story" ])
+                        |> Result.withDefault (Expect.fail "expected the report to decode")
+            ]
         , describe "reportResult"
             [ test "a 404 for r9 is No report r9" <|
                 \_ ->

@@ -3,6 +3,7 @@ module MainTest exposing (suite)
 import Api
 import Board exposing (Status(..))
 import Expect
+import Html
 import Html.Attributes
 import Http
 import Json.Encode as Encode
@@ -36,10 +37,17 @@ suite =
                         [ Query.has [ tag "button", text "8080 (suggested)" ]
                         , Query.has [ tag "button", text "9090" ]
                         ]
-        , test "a source shows its blocks" <|
+        , test "a source shows its briefing" <|
             \_ ->
                 viewOf [ session [ card ] ]
-                    |> Query.has [ text "Blocks: the server story; the docs carry on" ]
+                    |> Query.has [ text "Briefing: the server story; the docs carry on" ]
+        , test "each line of a briefing is its own element, the first prefixed Briefing: " <|
+            \_ ->
+                viewOf [ session [ { card | briefing = "The server story waits on c1; the docs carry on.\nCall: kept the default log path." } ] ]
+                    |> Expect.all
+                        [ Query.contains [ Html.div [] [ Html.text "Briefing: The server story waits on c1; the docs carry on." ] ]
+                        , Query.contains [ Html.div [] [ Html.text "Call: kept the default log path." ] ]
+                        ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
                 viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info." } ] } ] ]
@@ -437,7 +445,7 @@ card : Board.Card
 card =
     { id = "c1"
     , source = "story-1"
-    , blocks = "the server story; the docs carry on"
+    , briefing = "the server story; the docs carry on"
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"

@@ -27,7 +27,7 @@ test("the page is reached on the address given with -listen", async ({
       session: "s1",
       project: "/work/shop",
       source: "story-1",
-      blocks: "the next step",
+      briefing: "the next step",
       asks: [
         {
           question: "Which port?",

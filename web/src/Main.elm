@@ -858,9 +858,26 @@ viewSource : Model -> ( Card, List Card ) -> Html Msg
 viewSource model ( first, cards ) =
     section []
         [ h3 [] [ text first.source ]
-        , div [] [ text ("Blocks: " ++ first.blocks) ]
+        , div [] (viewBriefing first.briefing)
         , ul [] (List.map (viewCard model) cards)
         ]
+
+
+viewBriefing : String -> List (Html Msg)
+viewBriefing briefing =
+    String.lines briefing
+        |> List.indexedMap
+            (\i line ->
+                div []
+                    [ text
+                        (if i == 0 then
+                            "Briefing: " ++ line
+
+                         else
+                            line
+                        )
+                    ]
+            )
 
 
 viewCard : Model -> Card -> Html Msg

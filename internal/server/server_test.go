@@ -198,14 +198,15 @@ type ask struct {
 }
 
 type call struct {
-	Session string `json:"session"`
-	Project string `json:"project"`
-	Source  string `json:"source"`
-	Blocks  string `json:"blocks"`
-	Asks    []ask  `json:"asks"`
+	Session  string `json:"session"`
+	Project  string `json:"project"`
+	Source   string `json:"source"`
+	Briefing string `json:"briefing"`
+	Blocks   string `json:"blocks,omitempty"`
+	Asks     []ask  `json:"asks"`
 }
 
-const blocks = "the server story; the docs carry on"
+const briefing = "the server story; the docs carry on"
 
 func okAsk(question string) ask {
 	return ask{
@@ -223,7 +224,7 @@ func (a ask) with(change func(*ask)) ask {
 }
 
 func okCall(asks ...ask) call {
-	return call{Session: "s1", Project: "/work/shop", Source: "story-1", Blocks: blocks, Asks: asks}
+	return call{Session: "s1", Project: "/work/shop", Source: "story-1", Briefing: briefing, Asks: asks}
 }
 
 func (c call) with(change func(*call)) call {
@@ -423,7 +424,7 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 	e = e.restart()
 
 	e.requireJSON(`{"seq":2,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		`{"id":"c1","source":"story-1","blocks":"the server story; the docs carry on","question":"Which port?","options":["8080","9090"],`+
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","question":"Which port?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}],`+
 		`"status":"answered","answer":"8080"}]}]}`,
 		e.board(), 200)
@@ -559,7 +560,7 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 	}{
 		{"an answer that is not JSON", "/api/cards/c1/answer", "p1", `{`},
 		{"an ask that is not JSON", "/api/asks", "", `{`},
-		{"an ask without a session", "/api/asks", "", `{"project":"/work/shop","source":"story-1","blocks":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`},
+		{"an ask without a session", "/api/asks", "", `{"project":"/work/shop","source":"story-1","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -649,7 +650,7 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	if err := json.Unmarshal(lines[0].Data, &gotPosted); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(`{"project":"/work/shop","source":"story-1","blocks":"the server story; the docs carry on","asks":[`+
+	if err := json.Unmarshal([]byte(`{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},`+
 		`{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`), &wantPosted); err != nil {
 		t.Fatal(err)
@@ -659,7 +660,7 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	}
 	requireEqual(t, "asks.posted", lines[0].Action, "the first line's action")
 	requireEqual(t, "s1", lines[0].Session, "the first line's session")
-	requireEqual(t, wantPosted, gotPosted, "the asks.posted data with blocks and every ask field")
+	requireEqual(t, wantPosted, gotPosted, "the asks.posted data with briefing and every ask field")
 	requireEqual(t, "card.later", lines[1].Action, "the second line's action")
 	requireEqual(t, "p1", lines[1].Session, "the second line's session, the page")
 	requireEqual(t, map[string]any{"card": "c2"}, gotLater, "the card.later data")
@@ -751,7 +752,7 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 	nine := []detail{{"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}}
 	const (
 		needSource    = "An ask call needs a source and at least one ask."
-		needBlocks    = "An ask call needs blocks: what waits on the answers and what carries on meanwhile."
+		needBriefing  = "An ask call needs briefing: where the work stands and what waits on the answers."
 		needQuestion1 = "Ask 1 needs a question and a recommendation."
 		needQuestion2 = "Ask 2 needs a question and a recommendation."
 		needOptions1  = "Ask 1 needs two to nine options: put the one you suggest first, the same choice as its recommendation."
@@ -767,7 +768,8 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		call call
 		want string
 	}{
-		{"no blocks", okCall(okAsk("Q1?")).with(func(c *call) { c.Blocks = "" }), needBlocks},
+		{"no briefing", okCall(okAsk("Q1?")).with(func(c *call) { c.Briefing = "" }), needBriefing},
+		{"only blocks", okCall(okAsk("Q1?")).with(func(c *call) { c.Briefing, c.Blocks = "", "the server story" }), needBriefing},
 		{"ask 1 with no why", okCall(okAsk("Q1?").with(noWhy)), needWhy1},
 		{"no source", okCall(okAsk("Q1?")).with(func(c *call) { c.Source = "" }), needSource},
 		{"source and no asks", okCall(), needSource},
@@ -776,9 +778,9 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		{"ask 1 with the one option 8080", okCall(okAsk("Q1?").with(oneOption)), needOptions1},
 		{"ask 1 with ten options", okCall(okAsk("Q1?").with(func(a *ask) { a.Options = ten })), needOptions1},
 		{"ask 1 with nine details", okCall(okAsk("Q1?").with(nineDetails)), tooMany1},
-		{"no source and no blocks", okCall(okAsk("Q1?")).with(func(c *call) { c.Source, c.Blocks = "", "" }), needSource},
-		{"no asks and no blocks", okCall().with(func(c *call) { c.Blocks = "" }), needSource},
-		{"no blocks and ask 1 with no why", okCall(okAsk("Q1?").with(noWhy)).with(func(c *call) { c.Blocks = "" }), needBlocks},
+		{"no source and no briefing", okCall(okAsk("Q1?")).with(func(c *call) { c.Source, c.Briefing = "", "" }), needSource},
+		{"no asks and no briefing", okCall().with(func(c *call) { c.Briefing = "" }), needSource},
+		{"no briefing and ask 1 with no why", okCall(okAsk("Q1?").with(noWhy)).with(func(c *call) { c.Briefing = "" }), needBriefing},
 		{"ask 1 with no why and ask 2 with no question", okCall(okAsk("Q1?").with(noWhy), okAsk("Q2?").with(noQuestion)), needWhy1},
 		{"ask 1 with no question and one option", okCall(okAsk("Q1?").with(noQuestion).with(oneOption)), needQuestion1},
 		{"ask 1 with one option and no why", okCall(okAsk("Q1?").with(oneOption).with(noWhy)), needOptions1},

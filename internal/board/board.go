@@ -23,10 +23,12 @@ const (
 
 // Posted is the data of an asks.posted line.
 type Posted struct {
-	Project string `json:"project"`
-	Source  string `json:"source"`
-	Blocks  string `json:"blocks"`
-	Asks    []Ask  `json:"asks"`
+	Project  string `json:"project"`
+	Source   string `json:"source"`
+	Briefing string `json:"briefing"`
+	// Blocks is the briefing as lines written before the rename carry it.
+	Blocks string `json:"blocks,omitempty"`
+	Asks   []Ask  `json:"asks"`
 }
 
 // Detail is a titled note under an ask.
@@ -109,7 +111,7 @@ func refuse(kind Kind, format string, args ...any) error {
 type Card struct {
 	ID             string   `json:"id"`
 	Source         string   `json:"source"`
-	Blocks         string   `json:"blocks"`
+	Briefing       string   `json:"briefing"`
 	Question       string   `json:"question"`
 	Options        []string `json:"options"`
 	Recommendation string   `json:"recommendation"`
@@ -360,8 +362,12 @@ func (s *State) post(sessionID string, d Posted) {
 		sess = &session{id: sessionID, project: d.Project}
 		s.sessions = append(s.sessions, sess)
 	}
+	briefing := d.Briefing
+	if briefing == "" {
+		briefing = d.Blocks
+	}
 	for _, a := range d.Asks {
-		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Blocks: d.Blocks, Question: a.Question, Options: a.Options,
+		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, Question: a.Question, Options: a.Options,
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e

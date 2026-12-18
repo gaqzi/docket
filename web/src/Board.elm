@@ -20,7 +20,7 @@ type alias Session =
 type alias Card =
     { id : String
     , source : String
-    , blocks : String
+    , briefing : String
     , question : String
     , options : List String
     , recommendation : String
@@ -64,7 +64,7 @@ cardDecoder =
     Decode.succeed Card
         |> andMap (Decode.field "id" Decode.string)
         |> andMap (Decode.field "source" Decode.string)
-        |> andMap (Decode.field "blocks" Decode.string)
+        |> andMap (Decode.oneOf [ Decode.field "briefing" Decode.string, Decode.field "blocks" Decode.string ])
         |> andMap (Decode.field "question" Decode.string)
         |> andMap (Decode.field "options" (Decode.list Decode.string))
         |> andMap (Decode.field "recommendation" Decode.string)
@@ -133,7 +133,7 @@ encodeCard card =
     Encode.object
         [ ( "id", Encode.string card.id )
         , ( "source", Encode.string card.source )
-        , ( "blocks", Encode.string card.blocks )
+        , ( "briefing", Encode.string card.briefing )
         , ( "question", Encode.string card.question )
         , ( "options", Encode.list Encode.string card.options )
         , ( "recommendation", Encode.string card.recommendation )

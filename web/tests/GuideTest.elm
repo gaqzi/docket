@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 14)
+                        [ Query.count (Expect.equal 19)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -31,6 +31,11 @@ suite =
                         , sample 11 "with answers"
                         , sample 12 "nothing answered"
                         , sample 13 "default"
+                        , sample 14 "Report button"
+                        , sample 15 "empty"
+                        , sample 16 "with text"
+                        , sample 17 "with error"
+                        , sample 18 "Filed r1"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -81,7 +86,7 @@ suite =
                     |> Query.index 8
                     |> Query.find [ part "tag" ]
                     |> Query.has [ exactText "Start here" ]
-        , test "the section headings are Stack, Send and Board" <|
+        , test "the section headings are Stack, Send, Board and Reporter" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
@@ -89,6 +94,7 @@ suite =
                         [ Query.keep (exactText "Stack") >> Query.count (Expect.equal 1)
                         , Query.keep (exactText "Send") >> Query.count (Expect.equal 1)
                         , Query.keep (exactText "Board") >> Query.count (Expect.equal 1)
+                        , Query.keep (exactText "Reporter") >> Query.count (Expect.equal 1)
                         ]
         , test "the stack samples are stacks in the state their caption names, one of three answered" <|
             \_ ->
@@ -128,6 +134,70 @@ suite =
                         , Query.findAll [ piece "stack" ] >> Query.index 0 >> Query.has [ state "inactive" ]
                         , Query.findAll [ piece "stack" ] >> Query.index 1 >> Query.has [ state "active" ]
                         ]
+        , test "the report button sample is the report-button piece in the default state" <|
+            \_ ->
+                figures
+                    |> Query.index 14
+                    |> Query.find [ piece "report-button" ]
+                    |> Expect.all
+                        [ Query.has [ state "default" ]
+                        , Query.has [ tag "button" ]
+                        , Query.has [ exactText "Report" ]
+                        ]
+        , test "the report box samples are report boxes in the state their caption names" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 15 >> Query.find [ piece "report-box" ] >> Query.has [ state "empty" ]
+                        , Query.index 16 >> Query.find [ piece "report-box" ] >> Query.has [ state "with text" ]
+                        , Query.index 17 >> Query.find [ piece "report-box" ] >> Query.has [ state "with error" ]
+                        ]
+        , test "the empty sample has no text, the other two hold the sample text" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 15 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "") ]
+                        , Query.index 16 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
+                        , Query.index 17 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
+                        ]
+        , test "only the with error sample holds the sample error" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 15 >> Query.hasNot [ part "error" ]
+                        , Query.index 16 >> Query.hasNot [ part "error" ]
+                        , Query.index 17 >> Query.find [ part "error" ] >> Query.has [ exactText "Cannot reach the server" ]
+                        ]
+        , test "each report box sample holds the file input, File and Cancel" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        (List.concatMap
+                            (\i ->
+                                [ Query.index i >> Query.find [ part "files" ] >> Query.has [ tag "input" ]
+                                , Query.index i >> Query.find [ part "file" ] >> Query.has [ exactText "File" ]
+                                , Query.index i >> Query.find [ part "cancel" ] >> Query.has [ exactText "Cancel" ]
+                                ]
+                            )
+                            [ 15, 16, 17 ]
+                        )
+        , test "the notice sample is the notice piece holding Filed r1" <|
+            \_ ->
+                figures
+                    |> Query.index 18
+                    |> Query.find [ piece "notice" ]
+                    |> Expect.all
+                        [ Query.has [ state "default" ]
+                        , Query.has [ exactText "Filed r1" ]
+                        ]
+        , test "the reporter samples are drawn in a guide-flow wrapper" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        (List.map
+                            (\( i, name ) -> Query.index i >> Query.find [ class "guide-flow" ] >> Query.has [ piece name ])
+                            [ ( 14, "report-button" ), ( 15, "report-box" ), ( 16, "report-box" ), ( 17, "report-box" ), ( 18, "notice" ) ]
+                        )
         , test "the colour list names exactly the epic's 22 variables in order" <|
             \_ ->
                 shown

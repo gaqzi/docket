@@ -332,7 +332,8 @@ body {
   font-size: 14px;
 }
 
-.send button {
+.send button,
+.report-box [data-part="file"] {
   font: inherit;
   font-weight: 700;
   font-size: 15px;
@@ -348,4 +349,56 @@ body {
   background: transparent;
   color: var(--disabled-ink);
   border: 1px solid var(--rule);
+}
+
+.report-button,
+.report-box [data-part="cancel"] {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.report-button {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+}
+
+.report-notice {
+  position: fixed;
+  top: 40px;
+  right: 8px;
+  color: var(--ink-muted);
+}
+
+.report-box {
+  position: fixed;
+  top: 72px;
+  right: 8px;
+  width: 320px;
+  padding: 8px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.report-box [data-part="text"] {
+  width: 100%;
+  height: 6em;
+  background: var(--field-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.report-box [data-part="error"] {
+  color: var(--error-ink);
+}
+
+.guide-flow .report-button,
+.guide-flow .report-notice,
+.guide-flow .report-box {
+  position: static;
 }

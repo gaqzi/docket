@@ -2,6 +2,7 @@ module PieceTest exposing (suite)
 
 import Board
 import Expect
+import File exposing (File)
 import Fixtures
 import Html
 import Html.Attributes
@@ -10,7 +11,7 @@ import Piece exposing (Activity(..), Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, containing, exactText, tag, text)
+import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
 
 
 type Msg
@@ -20,6 +21,9 @@ type Msg
     | UsedMsg
     | ToggledMsg String Bool
     | SentMsg
+    | OpenedMsg
+    | FilesMsg (List File)
+    | CancelledMsg
 
 
 suite : Test
@@ -29,6 +33,9 @@ suite =
         , sendSuite
         , stackSuite
         , boardSuite
+        , reportButtonSuite
+        , reportBoxSuite
+        , noticeSuite
         ]
 
 
@@ -480,3 +487,190 @@ actionsRead card =
             , Query.findAll [ tag "button" ] >> Query.index 1 >> Query.has [ exactText "Use" ]
             , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
             ]
+
+
+reportButtonSuite : Test
+reportButtonSuite =
+    describe "Piece.reportButton"
+        [ test "it is the report-button button, data-piece report-button, data-state default, reading Report" <|
+            \_ ->
+                reportButton
+                    |> Expect.all
+                        [ Query.has
+                            [ tag "button"
+                            , id "report-button"
+                            , attribute (Html.Attributes.attribute "data-piece" "report-button")
+                            , attribute (Html.Attributes.attribute "data-state" "default")
+                            , exactText "Report"
+                            ]
+                        ]
+        , test "clicking it produces onOpen" <|
+            \_ ->
+                reportButton
+                    |> Event.simulate Event.click
+                    |> Event.expect OpenedMsg
+        ]
+
+
+reportBoxSuite : Test
+reportBoxSuite =
+    describe "Piece.reportBox"
+        [ test "it is the report-box div, data-piece report-box" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.has
+                        [ tag "div"
+                        , id "report-box"
+                        , attribute (Html.Attributes.attribute "data-piece" "report-box")
+                        ]
+        , test "with no text and no error the state is empty" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.has [ boxState "empty" ]
+        , test "with text the state is with text" <|
+            \_ ->
+                boxWith "The Send button is hidden" Nothing
+                    |> Query.has [ boxState "with text" ]
+        , test "with an error the state is with error" <|
+            \_ ->
+                boxWith "" (Just "Cannot reach the server")
+                    |> Query.has [ boxState "with error" ]
+        , test "an error wins over text" <|
+            \_ ->
+                boxWith "The Send button is hidden" (Just "Cannot reach the server")
+                    |> Query.has [ boxState "with error" ]
+        , test "the text area holds the text" <|
+            \_ ->
+                boxWith "The Send button is hidden" Nothing
+                    |> Query.find [ id "report-text" ]
+                    |> Expect.all
+                        [ Query.has [ tag "textarea", part "text" ]
+                        , Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
+                        ]
+        , test "typing in the text area produces onType with the text" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-text" ]
+                    |> Event.simulate (Event.input "too small")
+                    |> Event.expect (TypedMsg "too small")
+        , test "Enter in the text area produces onSubmit" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-text" ]
+                    |> Event.simulate (keydown "Enter" False)
+                    |> Event.expect SentMsg
+        , test "Shift+Enter in the text area produces nothing" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-text" ]
+                    |> Event.simulate (keydown "Enter" True)
+                    |> Event.toResult
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , test "another key in the text area produces nothing" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-text" ]
+                    |> Event.simulate (keydown "a" False)
+                    |> Event.toResult
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , test "the file input is a multiple file input" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-files" ]
+                    |> Query.has
+                        [ tag "input"
+                        , part "files"
+                        , attribute (Html.Attributes.type_ "file")
+                        , attribute (Html.Attributes.multiple True)
+                        ]
+        , test "the chosen file names are listed" <|
+            \_ ->
+                Piece.reportBox
+                    { text = ""
+                    , files = [ "shot.png", "log.txt" ]
+                    , error = Nothing
+                    , onType = TypedMsg
+                    , onFiles = FilesMsg
+                    , onSubmit = SentMsg
+                    , onCancel = CancelledMsg
+                    }
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ text "shot.png" ]
+                        , Query.has [ text "log.txt" ]
+                        ]
+        , test "the File button reads File and produces onSubmit" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-send" ]
+                    |> Expect.all
+                        [ Query.has [ tag "button", part "file", exactText "File" ]
+                        , Event.simulate Event.click >> Event.expect SentMsg
+                        ]
+        , test "the Cancel button reads Cancel and produces onCancel" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ id "report-cancel" ]
+                    |> Expect.all
+                        [ Query.has [ tag "button", part "cancel", exactText "Cancel" ]
+                        , Event.simulate Event.click >> Event.expect CancelledMsg
+                        ]
+        , test "without an error there is no error element" <|
+            \_ ->
+                boxWith "The Send button is hidden" Nothing
+                    |> Query.hasNot [ id "report-error" ]
+        , test "with an error the error element holds the error text" <|
+            \_ ->
+                boxWith "" (Just "Cannot reach the server")
+                    |> Query.find [ id "report-error" ]
+                    |> Query.has [ tag "div", part "error", exactText "Cannot reach the server" ]
+        ]
+
+
+noticeSuite : Test
+noticeSuite =
+    describe "Piece.notice"
+        [ test "it is report-notice, data-piece notice, data-state default, holding the text" <|
+            \_ ->
+                Piece.notice "Filed r1"
+                    |> Query.fromHtml
+                    |> Query.has
+                        [ id "report-notice"
+                        , attribute (Html.Attributes.attribute "data-piece" "notice")
+                        , attribute (Html.Attributes.attribute "data-state" "default")
+                        , exactText "Filed r1"
+                        ]
+        ]
+
+
+reportButton : Query.Single Msg
+reportButton =
+    Piece.reportButton { onOpen = OpenedMsg }
+        |> Query.fromHtml
+
+
+boxWith : String -> Maybe String -> Query.Single Msg
+boxWith text_ error =
+    Piece.reportBox
+        { text = text_
+        , files = []
+        , error = error
+        , onType = TypedMsg
+        , onFiles = FilesMsg
+        , onSubmit = SentMsg
+        , onCancel = CancelledMsg
+        }
+        |> Query.fromHtml
+
+
+boxState : String -> Test.Html.Selector.Selector
+boxState name =
+    attribute (Html.Attributes.attribute "data-state" name)
+
+
+keydown : String -> Bool -> ( String, Encode.Value )
+keydown k shift =
+    Event.custom "keydown"
+        (Encode.object [ ( "key", Encode.string k ), ( "shiftKey", Encode.bool shift ) ])

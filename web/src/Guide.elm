@@ -33,6 +33,14 @@ view noop =
                     }
                 )
             ]
+        , h3 [] [ text "Reporter" ]
+        , div [ class "samples" ]
+            [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))
+            , captioned "empty" (flowing (sampleReportBox noop "" Nothing))
+            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" Nothing))
+            , captioned "with error" (flowing (sampleReportBox noop "The Send button is hidden" (Just "Cannot reach the server")))
+            , captioned "Filed r1" (flowing (Piece.notice "Filed r1"))
+            ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -91,6 +99,24 @@ sampleStack noop activity =
 viewStackCard : msg -> Int -> Answer -> Html msg
 viewStackCard noop index answer =
     viewSampleCard noop (index + 1) answer NoPlace False
+
+
+flowing : Html msg -> Html msg
+flowing piece =
+    div [ class "guide-flow" ] [ piece ]
+
+
+sampleReportBox : msg -> String -> Maybe String -> Html msg
+sampleReportBox noop text_ error =
+    Piece.reportBox
+        { text = text_
+        , files = []
+        , error = error
+        , onType = \_ -> noop
+        , onFiles = \_ -> noop
+        , onSubmit = noop
+        , onCancel = noop
+        }
 
 
 captioned : String -> Html msg -> Html msg

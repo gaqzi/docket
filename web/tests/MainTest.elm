@@ -22,15 +22,15 @@ suite =
             \_ ->
                 Main.pollInterval
                     |> Expect.atMost 1500
-        , test "the style-guide view draws the fourteen sample figures, no reporter button, and the board sample holds the only project heading" <|
+        , test "the style-guide view draws the guide, only the guide's report button, and the board sample holds the only project heading" <|
             \_ ->
                 Main.init { page = "page-1", report = Nothing, view = "style-guide" }
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
                     |> Expect.all
-                        [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 14)
-                        , Query.hasNot [ id "report-button" ]
+                        [ Query.has [ class "guide" ]
+                        , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
                         , Query.find [ attribute (Html.Attributes.attribute "data-piece" "board") ]
                             >> Query.find [ tag "h2" ]

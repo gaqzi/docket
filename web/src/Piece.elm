@@ -1,9 +1,10 @@
-module Piece exposing (Activity(..), Answer(..), Place(..), board, card, send, stack)
+module Piece exposing (Activity(..), Answer(..), Place(..), board, card, notice, reportBox, reportButton, send, stack)
 
 import Board
-import Html exposing (Attribute, Html, article, button, details, div, h2, h3, input, section, span, summary, text)
-import Html.Attributes exposing (attribute, class, disabled, placeholder, value)
-import Html.Events exposing (on, onClick, onInput)
+import File exposing (File)
+import Html exposing (Attribute, Html, article, button, details, div, h2, h3, input, section, span, summary, text, textarea)
+import Html.Attributes exposing (attribute, class, disabled, id, multiple, placeholder, type_, value)
+import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode
 
 
@@ -326,3 +327,107 @@ board config =
         [ h2 [ attribute "data-part" "project" ] [ text config.project ]
         , div [ class "board-stacks" ] config.stacks
         ]
+
+
+{-| The button that opens the report box.
+-}
+reportButton : { onOpen : msg } -> Html msg
+reportButton config =
+    button
+        [ id "report-button"
+        , class "report-button"
+        , attribute "data-piece" "report-button"
+        , attribute "data-state" "default"
+        , onClick config.onOpen
+        ]
+        [ text "Report" ]
+
+
+{-| The report box: a text area, a file input with the chosen file names, File and
+Cancel, and the error when there is one. Enter without Shift submits.
+-}
+reportBox :
+    { text : String
+    , files : List String
+    , error : Maybe String
+    , onType : String -> msg
+    , onFiles : List File -> msg
+    , onSubmit : msg
+    , onCancel : msg
+    }
+    -> Html msg
+reportBox config =
+    div
+        [ id "report-box"
+        , class "report-box"
+        , attribute "data-piece" "report-box"
+        , attribute "data-state" (reportBoxState config.text config.error)
+        ]
+        ([ textarea
+            [ id "report-text"
+            , attribute "data-part" "text"
+            , value config.text
+            , onInput config.onType
+            , onPlainEnter config.onSubmit
+            ]
+            []
+         , input
+            [ id "report-files"
+            , attribute "data-part" "files"
+            , type_ "file"
+            , multiple True
+            , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
+            ]
+            []
+         , div [] (List.map (\name -> div [] [ text name ]) config.files)
+         , button [ id "report-send", attribute "data-part" "file", onClick config.onSubmit ] [ text "File" ]
+         , button [ id "report-cancel", attribute "data-part" "cancel", onClick config.onCancel ] [ text "Cancel" ]
+         ]
+            ++ (case config.error of
+                    Just error ->
+                        [ div [ id "report-error", attribute "data-part" "error" ] [ text error ] ]
+
+                    Nothing ->
+                        []
+               )
+        )
+
+
+reportBoxState : String -> Maybe String -> String
+reportBoxState text_ error =
+    if error /= Nothing then
+        "with error"
+
+    else if text_ /= "" then
+        "with text"
+
+    else
+        "empty"
+
+
+onPlainEnter : msg -> Attribute msg
+onPlainEnter msg =
+    preventDefaultOn "keydown"
+        (Decode.map2 Tuple.pair (Decode.field "key" Decode.string) (Decode.field "shiftKey" Decode.bool)
+            |> Decode.andThen
+                (\( key, shift ) ->
+                    if key == "Enter" && not shift then
+                        Decode.succeed ( msg, True )
+
+                    else
+                        Decode.fail "not a plain Enter"
+                )
+        )
+
+
+{-| The line that says a report was filed.
+-}
+notice : String -> Html msg
+notice message =
+    div
+        [ id "report-notice"
+        , class "report-notice"
+        , attribute "data-piece" "notice"
+        , attribute "data-state" "default"
+        ]
+        [ text message ]

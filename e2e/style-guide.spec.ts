@@ -3,6 +3,7 @@
 // palette. Two main paths, both in the dark scheme: the parked card under
 // its caption with its question in the parked colour, and the stack, send
 // and board pieces with their palette colours and the board's wrapping.
+// A third covers the reporter's pieces, drawn in the page's flow.
 // The other states, the day scheme and the colour list are unit tests.
 
 import { test, expect } from "@playwright/test";
@@ -95,4 +96,101 @@ test("the guide shows the stack, the send button and the board in the palette", 
   const wrapped = [await stacks.nth(0).boundingBox(), await stacks.nth(1).boundingBox()];
   expect(wrapped[1]!.x).toBe(wrapped[0]!.x);
   expect(wrapped[1]!.y).toBeGreaterThan(wrapped[0]!.y);
+});
+
+test("the guide shows the reporter's pieces in the palette and in the page's flow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const figure = (name: string) =>
+    page
+      .locator("figure")
+      .filter({ has: page.locator("figcaption", { hasText: new RegExp(`^${name}$`) }) });
+  const none = "rgba(0, 0, 0, 0)";
+  const rule = "rgb(95, 95, 95)";
+  const ink = "rgb(220, 220, 204)";
+  const ground = "rgb(63, 63, 63)";
+
+  const button = figure("Report button").locator(
+    '[data-piece="report-button"][data-state="default"]',
+  );
+  await expect(button).toHaveCSS("background-color", none);
+  await expect(button).toHaveCSS("border-top-width", "1px");
+  await expect(button).toHaveCSS("border-top-style", "solid");
+  await expect(button).toHaveCSS("border-top-color", rule);
+  await expect(button).toHaveCSS("color", ink);
+  await expect(button).toHaveCSS("position", "static");
+
+  for (const name of ["empty", "with text", "with error"]) {
+    const box = figure(name).locator(`[data-piece="report-box"][data-state="${name}"]`);
+    await expect(box).toHaveCSS("background-color", ground);
+    await expect(box).toHaveCSS("border-top-width", "1px");
+    await expect(box).toHaveCSS("border-top-style", "solid");
+    await expect(box).toHaveCSS("border-top-color", rule);
+    await expect(box).toHaveCSS("color", ink);
+    await expect(box).toHaveCSS("position", "static");
+    await expect(box.locator('[data-part="text"]')).toHaveCSS("background-color", ground);
+
+    const file = box.locator('[data-part="file"]');
+    await expect(file).toHaveText("File");
+    await expect(file).toHaveCSS("background-color", ink);
+    await expect(file).toHaveCSS("color", ground);
+
+    const cancel = box.locator('[data-part="cancel"]');
+    await expect(cancel).toHaveText("Cancel");
+    await expect(cancel).toHaveCSS("background-color", none);
+    await expect(cancel).toHaveCSS("border-top-width", "1px");
+    await expect(cancel).toHaveCSS("border-top-style", "solid");
+    await expect(cancel).toHaveCSS("border-top-color", rule);
+    await expect(cancel).toHaveCSS("color", ink);
+  }
+
+  await expect(figure("empty").locator("#report-error")).toHaveCount(0);
+  await expect(figure("with text").locator("#report-error")).toHaveCount(0);
+  const error = figure("with error").locator('[data-part="error"]');
+  await expect(error).toHaveText("Cannot reach the server");
+  await expect(error).toHaveCSS("color", "rgb(204, 147, 147)");
+
+  const notice = figure("Filed r1").locator('[data-piece="notice"][data-state="default"]');
+  await expect(notice).toHaveText("Filed r1");
+  await expect(notice).toHaveCSS("color", "rgb(159, 159, 143)");
+  await expect(notice).toHaveCSS("position", "static");
+});
+
+test("the reporter's pieces sit where the board puts them once the guide's flow wrapper is gone", async ({
+  page,
+}) => {
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const piece = (selector: string) => page.locator(selector).first();
+  const button = piece('[data-piece="report-button"][data-state="default"]');
+  const box = piece('[data-piece="report-box"][data-state="empty"]');
+  const notice = piece('[data-piece="notice"][data-state="default"]');
+  for (const sample of [button, box, notice]) {
+    await expect(sample).toHaveCSS("position", "static");
+  }
+
+  for (const selector of [
+    '[data-piece="report-button"][data-state="default"]',
+    '[data-piece="report-box"][data-state="empty"]',
+    '[data-piece="notice"][data-state="default"]',
+  ]) {
+    await page.evaluate((s) => {
+      document.querySelector(s)!.parentElement!.classList.remove("guide-flow");
+    }, selector);
+  }
+
+  await expect(button).toHaveCSS("position", "fixed");
+  await expect(button).toHaveCSS("top", "8px");
+  await expect(button).toHaveCSS("right", "8px");
+  await expect(notice).toHaveCSS("position", "fixed");
+  await expect(notice).toHaveCSS("top", "40px");
+  await expect(notice).toHaveCSS("right", "8px");
+  await expect(box).toHaveCSS("position", "fixed");
+  await expect(box).toHaveCSS("top", "72px");
+  await expect(box).toHaveCSS("right", "8px");
+  await expect(box).toHaveCSS("width", "320px");
 });

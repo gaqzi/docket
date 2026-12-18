@@ -671,6 +671,11 @@ reportResult id response =
 
 view : Model -> Html Msg
 view model =
+    viewBoard model
+
+
+viewBoard : Model -> Html Msg
+viewBoard model =
     div []
         (viewReporter model
             :: (if model.restoring == Nothing then

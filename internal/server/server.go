@@ -64,7 +64,7 @@ func New(opts Options) (http.Handler, error) {
 		}
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", serveShell)
+	mux.HandleFunc("GET /{$}", serveBoardShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("POST /api/reports", s.postReport)
@@ -93,12 +93,16 @@ Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %
 </html>
 `
 
-func serveShell(w http.ResponseWriter, r *http.Request) {
+func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id)
 	}
+	writeShell(w, report)
+}
+
+func writeShell(w http.ResponseWriter, report []byte) {
 	page, err := json.Marshal(newPageID())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

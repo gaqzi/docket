@@ -3,6 +3,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -86,7 +87,7 @@ const shell = `<!DOCTYPE html>
 <div id="app"></div>
 <script src="/app.js"></script>
 <script>
-Elm.Main.init({node: document.getElementById("app"), flags: {page: crypto.randomUUID(), report: %s}});
+Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s}});
 </script>
 </body>
 </html>
@@ -98,8 +99,26 @@ func serveShell(w http.ResponseWriter, r *http.Request) {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id)
 	}
+	page, err := json.Marshal(newPageID())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, shell, report)
+	// The ID is minted per response, so a cached shell would share one.
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = fmt.Fprintf(w, shell, page, report)
+}
+
+// newPageID returns a random UUIDv4. The page cannot mint its own: browsers
+// leave crypto.randomUUID undefined outside a secure context, and docket is
+// opened over plain HTTP on non-localhost names.
+func newPageID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // never fails since Go 1.24
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 func serveApp(w http.ResponseWriter, _ *http.Request) {

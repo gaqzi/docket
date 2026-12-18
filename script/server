@@ -1,0 +1,25 @@
+#!/bin/sh
+# Build and start the docket server, from the repo root.
+#
+# Usage: script/server [docket flags]
+#
+# Builds the page (web/app.js) when it is missing or older than web/src,
+# builds the server to tmp/docket, then runs it in the foreground. With
+# no flags it listens on this machine's Tailscale address and on
+# 127.0.0.1, port 4747, and prints one `docket on http://...` line for
+# each; flags such as -port, -listen, -host and -log are passed through
+# (see `script/server -h`). Stop it with Ctrl-C.
+cd "$(dirname "$0")/.." || exit 2
+
+if [ ! -x node_modules/.bin/elm ]; then
+	echo "script/server: node_modules is missing; run script/bootstrap" >&2
+	exit 2
+fi
+
+if [ ! -f web/app.js ] || [ -n "$(find web/src web/elm.json -newer web/app.js -print -quit)" ]; then
+	(cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js) || exit 1
+fi
+
+mkdir -p tmp
+go build -o tmp/docket ./cmd/docket || exit 1
+exec tmp/docket "$@"

@@ -8,7 +8,7 @@
 
 # Local scratch space, not tracked
 tmp/
-node_modules/
+node_modules
 web/app.js
 web/elm-stuff/
 e2e/test-results/

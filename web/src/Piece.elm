@@ -41,11 +41,13 @@ card :
     , onType : String -> msg
     , onUse : msg
     , onToggle : String -> Bool -> msg
+    , typed : String
     }
     -> Html msg
 card config =
     article
-        [ class "card"
+        [ id ("card-" ++ config.card.id)
+        , class "card"
         , attribute "data-piece" "card"
         , attribute "data-state" (stateName config.answer)
         , attribute "data-place" (placeName config.place)
@@ -60,7 +62,7 @@ card config =
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         [ button [ onClick config.onPark ] [ text "park" ]
-                        , input (placeholder "Or type an answer" :: onInput config.onType :: typingValue config.place) []
+                        , input (placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onUse :: [ value (fieldText config) ]) []
                         , button [ onClick config.onUse ] [ text "Use" ]
                         ]
                    ]
@@ -101,14 +103,29 @@ placeName place =
             "start here"
 
 
-typingValue : Place -> List (Attribute msg)
-typingValue place =
-    case place of
-        Typing typed ->
-            [ value typed ]
+fieldText : { a | place : Place, typed : String } -> String
+fieldText config =
+    case config.place of
+        Typing text_ ->
+            text_
 
         _ ->
-            []
+            config.typed
+
+
+onEnter : msg -> Attribute msg
+onEnter msg =
+    preventDefaultOn "keydown"
+        (Decode.field "key" Decode.string
+            |> Decode.andThen
+                (\key ->
+                    if key == "Enter" then
+                        Decode.succeed ( msg, True )
+
+                    else
+                        Decode.fail "not Enter"
+                )
+        )
 
 
 viewPlaceTag : Place -> List (Html msg)
@@ -187,7 +204,7 @@ viewTyped : Answer -> List (Html msg)
 viewTyped answer =
     case answer of
         Typed typed ->
-            [ div [ class "chip-typed" ] [ span [ class "chip-name" ] [ text "Typed" ], text (typed ++ " ✓") ] ]
+            [ div [ class "chip-typed" ] [ span [ class "chip-name" ] [ text "Typed" ], text (" " ++ typed ++ " ✓") ] ]
 
         _ ->
             []

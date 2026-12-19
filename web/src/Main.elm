@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
 
 import Api
 import Board exposing (Board, Card, Session, Status(..))
@@ -8,12 +8,13 @@ import Browser.Events
 import Dict exposing (Dict)
 import File exposing (File)
 import Guide
-import Html exposing (Html, button, details, div, h2, h3, input, li, section, summary, text, textarea, ul)
+import Html exposing (Html, button, div, h2, h3, input, section, text, textarea)
 import Html.Attributes exposing (attribute, class, disabled, id, multiple, style, type_, value)
 import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Piece
 import Set exposing (Set)
 import Task
 import Time
@@ -826,12 +827,20 @@ viewSession model session =
         shown =
             List.filter (\c -> c.status /= Sent) session.cards
 
+        sources =
+            bySource shown
+
+        positions =
+            List.concatMap Tuple.second sources
+                |> List.indexedMap (\index c -> ( c.id, index + 1 ))
+                |> Dict.fromList
+
         answered =
             List.length (List.filter (\c -> c.status == Answered) session.cards)
     in
     div [ class "session" ]
         (h3 [] [ text session.session ]
-            :: List.map (viewSource model) (bySource shown)
+            :: List.map (viewSource model positions) sources
             ++ [ button
                     [ id ("send-" ++ session.session)
                     , disabled (answered == 0)
@@ -875,12 +884,12 @@ bySource cards =
         cards
 
 
-viewSource : Model -> ( Card, List Card ) -> Html Msg
-viewSource model ( first, cards ) =
+viewSource : Model -> Dict String Int -> ( Card, List Card ) -> Html Msg
+viewSource model positions ( first, cards ) =
     section []
         [ h3 [] [ text first.source ]
         , div [] (viewBriefing first.briefing)
-        , ul [] (List.map (viewCard model) cards)
+        , div [] (List.map (\c -> viewCard model (Maybe.withDefault 0 (Dict.get c.id positions)) c) cards)
         ]
 
 
@@ -901,84 +910,38 @@ viewBriefing briefing =
             )
 
 
-viewCard : Model -> Card -> Html Msg
-viewCard model card =
-    li [ id ("card-" ++ card.id) ]
-        ([ div [] [ text card.question ]
-         , div [] [ text card.recommendation ]
-         , div [] [ text card.why ]
-         ]
-            ++ viewStatus card
-            ++ List.indexedMap (viewOption card) card.options
-            ++ [ button [ onClick (LaterPressed card.id) ] [ text "later" ]
-               , input
-                    [ value (Maybe.withDefault "" (Dict.get card.id model.typed))
-                    , onInput (TypedChanged card.id)
-                    , onEnter (TypedUsed card.id)
-                    ]
-                    []
-               , button [ onClick (TypedUsed card.id) ] [ text "Use" ]
-               ]
-            ++ List.map (viewDetail model card.id) card.details
-        )
+viewCard : Model -> Int -> Card -> Html Msg
+viewCard model position card =
+    Piece.card
+        { position = position
+        , card = card
+        , answer = answerOf card
+        , place = Piece.NoPlace
+        , details = \title -> Set.member ( card.id, title ) model.open
+        , onPick = AnswerPressed card.id
+        , onPark = LaterPressed card.id
+        , onType = TypedChanged card.id
+        , onUse = TypedUsed card.id
+        , onToggle = DetailToggled card.id
+        , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
+        }
 
 
-onEnter : Msg -> Html.Attribute Msg
-onEnter msg =
-    preventDefaultOn "keydown"
-        (Decode.field "key" Decode.string
-            |> Decode.andThen
-                (\key ->
-                    if key == "Enter" then
-                        Decode.succeed ( msg, True )
-
-                    else
-                        Decode.fail "not Enter"
-                )
-        )
-
-
-viewDetail : Model -> String -> Board.Detail -> Html Msg
-viewDetail model cardId detail =
-    let
-        isOpen =
-            Set.member ( cardId, detail.title ) model.open
-    in
-    details
-        ((if isOpen then
-            [ attribute "open" "" ]
-
-          else
-            []
-         )
-            ++ [ on "toggle" (Decode.map (DetailToggled cardId detail.title) (Decode.at [ "target", "open" ] Decode.bool)) ]
-        )
-        [ summary [] [ text detail.title ]
-        , div [] [ text detail.body ]
-        ]
-
-
-viewStatus : Card -> List (Html Msg)
-viewStatus card =
+{-| How a card is answered: an answer equal to one of its options is picked,
+any other answer is typed.
+-}
+answerOf : Card -> Piece.Answer
+answerOf card =
     case card.status of
-        Answered ->
-            [ div [ class "status" ] [ text ("answered: " ++ card.answer) ] ]
-
         Later ->
-            [ div [ class "status" ] [ text "later" ] ]
+            Piece.Parked
 
-        _ ->
-            []
-
-
-viewOption : Card -> Int -> String -> Html Msg
-viewOption card index option =
-    let
-        label =
-            if index == 0 then
-                option ++ " (suggested)"
+        Answered ->
+            if List.member card.answer card.options then
+                Piece.Picked card.answer
 
             else
-                option
-    in
-    button [ onClick (AnswerPressed card.id option) ] [ text label ]
+                Piece.Typed card.answer
+
+        _ ->
+            Piece.Open

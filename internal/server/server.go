@@ -155,11 +155,11 @@ func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id)
 	}
-	writeShell(w, "", report, "board")
+	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", report, "board")
 }
 
 // serveGuideShell answers with the shell that starts the page as the style
-// guide, which links the stylesheet the board does not use yet.
+// guide, which links the stylesheet as the board shell does.
 func serveGuideShell(w http.ResponseWriter, _ *http.Request) {
 	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", []byte("null"), "style-guide")
 }

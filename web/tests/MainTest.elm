@@ -8,6 +8,7 @@ import Html.Attributes
 import Http
 import Json.Encode as Encode
 import Main
+import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -111,20 +112,77 @@ suite =
                         [ Query.hasNot [ id "card-c1" ]
                         , Query.has [ id "card-c2" ]
                         ]
-        , test "an answered card is marked answered: and the answer" <|
+        , test "an answered card shows the Answered label and not the text answered: " <|
             \_ ->
                 viewOf [ session [ { card | status = Answered, answer = "9090" } ] ]
-                    |> Query.find [ class "status" ]
-                    |> Query.has [ text "answered: 9090" ]
-        , test "a later card is marked later" <|
+                    |> Query.find [ id "card-c1" ]
+                    |> Expect.all
+                        [ Query.has [ class "answered-label", text "Answered" ]
+                        , Query.hasNot [ text "answered: " ]
+                        ]
+        , test "a later card shows the parked tag and not the text later" <|
             \_ ->
                 viewOf [ session [ { card | status = Later } ] ]
-                    |> Query.find [ class "status" ]
-                    |> Query.has [ text "later" ]
-        , test "an open card has no mark" <|
+                    |> Query.find [ id "card-c1" ]
+                    |> Expect.all
+                        [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ]
+                        , Query.has [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "parked" ]
+                        , Query.hasNot [ class "status" ]
+                        ]
+        , test "an open card shows neither the Answered label nor the parked tag" <|
             \_ ->
                 viewOf [ session [ card ] ]
-                    |> Query.hasNot [ class "status" ]
+                    |> Query.find [ id "card-c1" ]
+                    |> Expect.all
+                        [ Query.hasNot [ class "answered-label" ]
+                        , Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "tag") ]
+                        ]
+        , test "a typed answer shows as the chip Typed with the text and a tick" <|
+            \_ ->
+                viewOf [ session [ { card | status = Answered, answer = "no, drop it" } ] ]
+                    |> Query.find [ class "chip-typed" ]
+                    |> Query.has [ text "Typed", text "no, drop it ✓" ]
+        , test "an answer equal to an option shows that option picked" <|
+            \_ ->
+                viewOf [ session [ { card | status = Answered, answer = "9090" } ] ]
+                    |> Query.find [ class "option-picked" ]
+                    |> Query.has [ exactText "9090 ✓" ]
+        , test "each card shows its position among its session's shown cards, in screen order, counted from 1" <|
+            \_ ->
+                viewOf
+                    [ session
+                        [ { card | id = "c1", source = "story-2" }
+                        , { card | id = "c2", source = "story-1", status = Sent, answer = "8080" }
+                        , { card | id = "c3", source = "story-1" }
+                        , { card | id = "c4", source = "story-2" }
+                        ]
+                    , sessionIn "s2" "/work/p" [ { card | id = "c5", source = "story-1" } ]
+                    ]
+                    |> Expect.all
+                        [ positionOf "c1" "1"
+                        , positionOf "c4" "2"
+                        , positionOf "c3" "3"
+                        , positionOf "c5" "1"
+                        ]
+        , test "the park button on a card sends LaterPressed" <|
+            \_ ->
+                viewOf [ session [ card ] ]
+                    |> Query.find [ tag "button", containing [ text "park" ] ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.LaterPressed "c1")
+        , describe "answerOf"
+            (List.map
+                (\( name, c, want ) ->
+                    test name <|
+                        \_ -> Main.answerOf c |> Expect.equal want
+                )
+                [ ( "an open card is open", card, Piece.Open )
+                , ( "a later card is parked", { card | status = Later }, Piece.Parked )
+                , ( "an answer equal to an option is picked", { card | status = Answered, answer = "9090" }, Piece.Picked "9090" )
+                , ( "an answer that is no option is typed", { card | status = Answered, answer = "no, drop it" }, Piece.Typed "no, drop it" )
+                , ( "an answer typed as the text of an option is picked", { card | status = Answered, answer = "8080" }, Piece.Picked "8080" )
+                ]
+            )
         , test "the send button reads Send 0 answers and is disabled when nothing is answered" <|
             \_ ->
                 viewOf [ session [ card, { card | id = "c2", status = Later } ] ]
@@ -158,12 +216,6 @@ suite =
                     |> Query.find [ tag "button", containing [ text "8080" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.AnswerPressed "c1" "8080")
-        , test "pressing later produces the message that puts the card off" <|
-            \_ ->
-                viewOf [ session [ card ] ]
-                    |> Query.find [ tag "button", containing [ text "later" ] ]
-                    |> Event.simulate Event.click
-                    |> Event.expect (Main.LaterPressed "c1")
         , test "pressing Send produces the message that sends the session" <|
             \_ ->
                 viewOf [ session [ { card | status = Answered, answer = "8080" } ] ]
@@ -247,9 +299,9 @@ suite =
                         , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ tag "h2" ] >> Query.index 0 >> Query.has [ text "/work/shop" ]
                         , Query.findAll [ tag "h2" ] >> Query.index 1 >> Query.has [ text "/work/blog" ]
-                        , Query.findAll [ tag "li" ] >> Query.index 0 >> Query.has [ id "card-c1" ]
-                        , Query.findAll [ tag "li" ] >> Query.index 1 >> Query.has [ id "card-c3" ]
-                        , Query.findAll [ tag "li" ] >> Query.index 2 >> Query.has [ id "card-c2" ]
+                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 0 >> Query.has [ id "card-c1" ]
+                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 1 >> Query.has [ id "card-c3" ]
+                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 2 >> Query.has [ id "card-c2" ]
                         , Query.findAll [ class "session" ] >> Query.index 0 >> Query.has [ tag "h3", text "s1", text "story-1", id "card-c1" ]
                         , Query.findAll [ class "session" ] >> Query.index 1 >> Query.has [ tag "h3", text "s3", text "story-4", id "card-c3" ]
                         , Query.findAll [ class "session" ] >> Query.index 2 >> Query.has [ tag "h3", text "s2", text "post-7", id "card-c2" ]
@@ -485,3 +537,11 @@ session cards =
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
     { session = id, project = project, cards = cards }
+
+
+positionOf : String -> String -> Query.Single Main.Msg -> Expect.Expectation
+positionOf cardId position view =
+    view
+        |> Query.find [ id ("card-" ++ cardId) ]
+        |> Query.find [ class "position" ]
+        |> Query.has [ exactText position ]

@@ -2,7 +2,7 @@
 // answered on the page and sent, and the session claims its answers as
 // text. Two main paths, each on its own server because both check the
 // literal card ids c1 to c4: one ask answered, and a batch worked through
-// and sent once. Validation, the "later" drop, replacing an answer, double
+// and sent once. Validation, the "park" drop, replacing an answer, double
 // send, restarts and other edge cases are Go and Elm unit tests, so each
 // stays one path.
 
@@ -50,7 +50,7 @@ test.describe("answer one ask", () => {
     await expect(page.getByRole("button", { name: "9090", exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "8080 (suggested)" }).click();
-    await expect(page.getByText("answered: 8080")).toBeVisible();
+    await expect(page.locator("#card-c1").locator(".answered-label")).toHaveText("Answered");
 
     await page.getByRole("button", { name: "Send 1 answer" }).click();
     await expect(page.locator("#card-c1")).toHaveCount(0);
@@ -148,16 +148,18 @@ test.describe("answer a batch", () => {
     await expect(story2).toContainText("Briefing: the README");
 
     await c1.getByRole("button", { name: "8080 (suggested)" }).click();
-    await expect(c1).toContainText("answered: 8080");
+    await expect(c1.locator(".answered-label")).toHaveText("Answered");
+    await expect(c1.getByRole("button", { name: "8080 (suggested) ✓" })).toBeVisible();
 
     const c3 = page.locator("#card-c3");
     await c3.getByRole("textbox").fill("no, drop it");
     await c3.getByRole("textbox").press("Enter");
-    await expect(c3).toContainText("answered: no, drop it");
+    await expect(c3.locator(".answered-label")).toHaveText("Answered");
+    await expect(c3.locator(".chip-typed")).toHaveText("Typed no, drop it ✓");
 
     const c4 = page.locator("#card-c4");
-    await c4.getByRole("button", { name: "later", exact: true }).click();
-    await expect(c4.locator(".status")).toHaveText("later");
+    await c4.getByRole("button", { name: "park", exact: true }).click();
+    await expect(c4.locator('[data-part="tag"]')).toHaveText("parked");
 
     await page.getByRole("button", { name: "Send 2 answers" }).click();
 

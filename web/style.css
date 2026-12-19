@@ -1,52 +1,52 @@
 :root {
-  --board-ground: #3f3f3f;
-  --card-ground: #3f3f3f;
-  --ink: #dcdccc;
-  --ink-muted: #9f9f8f;
-  --rule: #5f5f5f;
-  --focused-ground: #4f4f4f;
-  --focused-ink: #f0dfaf;
-  --focused-muted: #c3bf9f;
-  --focused-line: #f0dfaf;
-  --typing-card-line: #6f6f6f;
-  --typing-field-line: #f0dfaf;
-  --field-ground: #3f3f3f;
-  --picked-ground: #8cd0d3;
-  --picked-ink: #2b2b2b;
-  --answered-label: #7f9f7f;
-  --parked-ink: #9f9f8f;
-  --active-bar: #f0dfaf;
-  --inactive-bar: #5f5f5f;
-  --send-ground: #dcdccc;
-  --send-ink: #3f3f3f;
-  --disabled-ink: #9f9f8f;
-  --error-ink: #cc9393;
+  --board-ground: #eeeeee;
+  --card-ground: #f6f6f4;
+  --ink: #111111;
+  --ink-muted: #6b6b66;
+  --rule: #d8d8d4;
+  --focused-ground: #fff1a6;
+  --focused-ink: #111111;
+  --focused-muted: #4a4a3a;
+  --focused-line: #111111;
+  --typing-card-line: #b8b8b2;
+  --typing-field-line: #111111;
+  --field-ground: #f6f6f4;
+  --picked-ground: #111111;
+  --picked-ink: #f6f6f4;
+  --answered-label: #6b6b66;
+  --parked-ink: #6b6b66;
+  --active-bar: #111111;
+  --inactive-bar: #d8d8d4;
+  --send-ground: #111111;
+  --send-ink: #eeeeee;
+  --disabled-ink: #6b6b66;
+  --error-ink: #c0281c;
 }
 
-@media (prefers-color-scheme: light) {
+@media (prefers-color-scheme: dark) {
   :root {
-    --board-ground: #eeeeee;
-    --card-ground: #f6f6f4;
-    --ink: #111111;
-    --ink-muted: #6b6b66;
-    --rule: #d8d8d4;
-    --focused-ground: #fff1a6;
-    --focused-ink: #111111;
-    --focused-muted: #4a4a3a;
-    --focused-line: #111111;
-    --typing-card-line: #b8b8b2;
-    --typing-field-line: #111111;
-    --field-ground: #f6f6f4;
-    --picked-ground: #111111;
-    --picked-ink: #f6f6f4;
-    --answered-label: #6b6b66;
-    --parked-ink: #6b6b66;
-    --active-bar: #111111;
-    --inactive-bar: #d8d8d4;
-    --send-ground: #111111;
-    --send-ink: #eeeeee;
-    --disabled-ink: #6b6b66;
-    --error-ink: #c0281c;
+    --board-ground: #3f3f3f;
+    --card-ground: #3f3f3f;
+    --ink: #dcdccc;
+    --ink-muted: #9f9f8f;
+    --rule: #5f5f5f;
+    --focused-ground: #4f4f4f;
+    --focused-ink: #f0dfaf;
+    --focused-muted: #c3bf9f;
+    --focused-line: #f0dfaf;
+    --typing-card-line: #6f6f6f;
+    --typing-field-line: #f0dfaf;
+    --field-ground: #3f3f3f;
+    --picked-ground: #8cd0d3;
+    --picked-ink: #2b2b2b;
+    --answered-label: #7f9f7f;
+    --parked-ink: #9f9f8f;
+    --active-bar: #f0dfaf;
+    --inactive-bar: #5f5f5f;
+    --send-ground: #dcdccc;
+    --send-ink: #3f3f3f;
+    --disabled-ink: #9f9f8f;
+    --error-ink: #cc9393;
   }
 }
 

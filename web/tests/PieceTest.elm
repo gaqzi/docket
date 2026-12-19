@@ -103,6 +103,26 @@ cardSuite =
                     |> Query.find [ tag "input" ]
                     |> Event.simulate (Event.input "7070")
                     |> Event.expect (TypedMsg "7070")
+        , test "the card's article carries the id card- and the card's id" <|
+            \_ ->
+                cardIn Open
+                    |> Query.has [ tag "article", id "card-c1" ]
+        , test "pressing Enter in the field sends onUse" <|
+            \_ ->
+                cardIn Open
+                    |> Query.find [ tag "input" ]
+                    |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ) ]))
+                    |> Event.expect UsedMsg
+        , test "the field shows the typed text when the place is not typing" <|
+            \_ ->
+                cardTyped "retry twice" NoPlace
+                    |> Query.find [ tag "input" ]
+                    |> Query.has [ attribute (Html.Attributes.value "retry twice") ]
+        , test "the text of the place typing wins over the typed text" <|
+            \_ ->
+                cardTyped "retry twice" (Typing "retry")
+                    |> Query.find [ tag "input" ]
+                    |> Query.has [ attribute (Html.Attributes.value "retry") ]
         , describe "answered, picked"
             [ test "the card is in state answered, picked" <|
                 \_ ->
@@ -464,6 +484,25 @@ cardAt place details answer =
         , onType = TypedMsg
         , onUse = UsedMsg
         , onToggle = ToggledMsg
+        , typed = ""
+        }
+        |> Query.fromHtml
+
+
+cardTyped : String -> Place -> Query.Single Msg
+cardTyped typed place =
+    Piece.card
+        { position = 2
+        , card = Fixtures.cardWithDetail
+        , answer = Open
+        , place = place
+        , details = \_ -> False
+        , onPick = PickedMsg
+        , onPark = ParkedMsg
+        , onType = TypedMsg
+        , onUse = UsedMsg
+        , onToggle = ToggledMsg
+        , typed = typed
         }
         |> Query.fromHtml
 

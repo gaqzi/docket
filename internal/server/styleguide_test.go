@@ -10,7 +10,7 @@ import (
 
 type declaration struct{ name, value string }
 
-// palette is the epic's one list of colour variables: night, then day.
+// palette is the epic's one list of colour variables: night, then day; the stylesheet holds day on :root and night in the dark media query.
 var palette = []struct{ name, night, day string }{
 	{"--board-ground", "#3f3f3f", "#eeeeee"},
 	{"--card-ground", "#3f3f3f", "#f6f6f4"},
@@ -37,8 +37,10 @@ var palette = []struct{ name, night, day string }{
 }
 
 var (
-	dayBlock   = regexp.MustCompile(`(?s)@media\s*\(prefers-color-scheme:\s*light\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}`)
-	nightBlock = regexp.MustCompile(`(?s):root\s*\{([^}]*)\}`)
+	nightBlock = regexp.MustCompile(`(?s)@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}`)
+	dayBlock   = regexp.MustCompile(`(?s):root\s*\{([^}]*)\}`)
+	mediaBlock = regexp.MustCompile(`(?s)@media[^{]*\{(?:[^{}]*\{[^{}]*\}\s*)*\}`)
+	lightQuery = regexp.MustCompile(`prefers-color-scheme:\s*light`)
 	varLine    = regexp.MustCompile(`(--[a-z-]+)\s*:\s*([^;]+);`)
 	colourLit  = regexp.MustCompile(`(?i)#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(`)
 	ruleBlock  = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
@@ -85,15 +87,15 @@ func TestServer_the_style_guide_shell_starts_elm_with_the_style_guide_view_and_l
 	}, "status, content type, the style-guide view flag and the stylesheet link")
 }
 
-func TestServer_the_board_shell_passes_the_board_view_and_does_not_link_the_stylesheet(t *testing.T) {
+func TestServer_the_board_shell_passes_the_board_view_and_links_the_stylesheet(t *testing.T) {
 	e := fresh(t)
 
 	got := e.do("GET", "/", "", "")
 
-	requireEqual(t, []bool{true, false}, []bool{
+	requireEqual(t, []bool{true, true}, []bool{
 		strings.Contains(got.body, `view: "board"`),
-		strings.Contains(got.body, "/style.css"),
-	}, "the board view flag and no stylesheet link")
+		strings.Contains(got.body, `<link rel="stylesheet" href="/style.css">`),
+	}, "the board view flag and the stylesheet link")
 }
 
 func TestServer_answers_a_path_below_the_style_guide_with_404(t *testing.T) {
@@ -120,7 +122,7 @@ func TestServer_serves_the_stylesheet_as_text_css(t *testing.T) {
 	requireEqual(t, []any{200, "text/css; charset=utf-8"}, []any{got.status, header.Get("Content-Type")}, "status and content type of the stylesheet")
 }
 
-func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_values_on_root(t *testing.T) {
+func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_values_in_the_dark_media_query(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	want := []declaration{}
@@ -128,12 +130,12 @@ func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_va
 		want = append(want, declaration{p.name, p.night})
 	}
 
-	got := declarationsIn(nightBlock, dayBlock.ReplaceAllString(css.body, ""))
+	got := declarationsIn(nightBlock, css.body)
 
 	requireEqual(t, want, got, "the 22 variables in the epic's order with their night values")
 }
 
-func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_values_in_the_light_media_query(t *testing.T) {
+func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_values_on_root(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	want := []declaration{}
@@ -141,15 +143,24 @@ func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_valu
 		want = append(want, declaration{p.name, p.day})
 	}
 
-	got := declarationsIn(dayBlock, css.body)
+	got := declarationsIn(dayBlock, mediaBlock.ReplaceAllString(css.body, ""))
 
-	requireEqual(t, want, got, "the 22 variables in the epic's order with their day values")
+	requireEqual(t, want, got, "the 22 variables in the epic's order with their day values on a :root outside every @media block")
+}
+
+func TestServer_the_stylesheet_has_no_light_colour_scheme_query(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+
+	got := lightQuery.FindAllString(css.body, -1)
+
+	requireEqual(t, []string(nil), got, "day values live on :root, not in a prefers-color-scheme: light query")
 }
 
 func TestServer_the_stylesheet_holds_no_colour_literal_outside_the_palette_blocks(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
-	rest := nightBlock.ReplaceAllString(dayBlock.ReplaceAllString(css.body, ""), "")
+	rest := dayBlock.ReplaceAllString(nightBlock.ReplaceAllString(css.body, ""), "")
 
 	got := colourLit.FindAllString(rest, -1)
 

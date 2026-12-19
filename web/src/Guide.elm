@@ -142,6 +142,7 @@ viewSampleCard noop position answer place detailsOpen =
         , onType = \_ -> noop
         , onUse = noop
         , onToggle = \_ _ -> noop
+        , typed = ""
         }
 
 

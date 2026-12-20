@@ -5,17 +5,22 @@
 // ignore cases for node_modules; and three of dk-5lb.41: a rebase's GIT_*
 // variables cannot reach another repo, no check sees a GIT_* variable, and
 // the script runs under git rebase --exec. Its fourth scenario, a plain run
-// unchanged, is the happy path above.
+// unchanged, is the happy path above. The file also proves that its own write
+// helper waits for writers (dk-5lb.42), which is not about script/test.
 
 package script_test
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // stub is a script that appends its name and arguments to $LOG.
@@ -71,8 +76,61 @@ func equal(t *testing.T, want, got any, msg string, args ...any) {
 
 func write(t *testing.T, path, content string) {
 	t.Helper()
-	must(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	must(t, os.WriteFile(path, []byte(content), 0o755))
+	must(t, writeFile(path, content))
+}
+
+// writeFile writes an executable file and returns once it can be executed.
+func writeFile(path, content string) error {
+	return writeFileHolding(path, content, nil)
+}
+
+// writeFileHolding is writeFile that calls holding with the file still open
+// for writing, so a test can leave a writer behind that write must wait for.
+func writeFileHolding(path, content string, holding func(*os.File)) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(content)
+	if holding != nil {
+		holding(f)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return waitForNoWriters(path)
+}
+
+// waitForNoWriters returns once no process holds path open for writing. A
+// parallel test's fork inherits the write descriptor until its own exec, and
+// exec of path fails with ETXTBSY while any holder is left. After the writer
+// has closed its descriptor no new holder can appear, so the wait only
+// shrinks. The probe is a read lease, which the kernel refuses with EAGAIN
+// exactly while a writer exists; closing the file releases it, so it blocks
+// no one.
+func waitForNoWriters(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_SETLEASE, syscall.F_RDLCK)
+		if errno == 0 {
+			return nil
+		}
+		if errno != syscall.EAGAIN || time.Now().After(deadline) {
+			return fmt.Errorf("waiting for writers of %s to close: %v", path, errno)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func realFile(t *testing.T, rel string) string {
@@ -329,4 +387,47 @@ func TestScriptTest_RunsUnderGitRebaseExec(t *testing.T) {
 	equal(t, "false", coreBare(t, root), "expected the main repo's core.bare unchanged after a rebase in a linked worktree")
 	_, err = os.Stat(filepath.Join(other, ".git"))
 	must(t, err)
+}
+
+func TestWrite_WaitsForAWriterOpenedWhileItWrites(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tool")
+	held := make(chan *os.File, 1)
+	result := make(chan error, 1)
+	go func() {
+		result <- writeFileHolding(path, stub, func(f *os.File) {
+			// A dup shares the open file, as a forked child's copy does,
+			// so it outlives the writer's own Close.
+			fd, err := syscall.Dup(int(f.Fd()))
+			if err != nil {
+				held <- nil
+				return
+			}
+			held <- os.NewFile(uintptr(fd), path)
+		})
+	}()
+	holder := <-held
+	if holder == nil {
+		t.Fatal("expected to hold the file open while write has it")
+	}
+	if err := exec.Command(path).Run(); !errors.Is(err, syscall.ETXTBSY) {
+		t.Fatalf("expected the exec to fail with ETXTBSY while a writer is open, got %v", err)
+	}
+
+	select {
+	case err := <-result:
+		t.Fatalf("expected write to wait while a writer holds the file, returned %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	must(t, holder.Close())
+	select {
+	case err := <-result:
+		must(t, err)
+	case <-time.After(15 * time.Second):
+		t.Fatal("expected write to return once the writer closed")
+	}
+
+	cmd := exec.Command(path)
+	cmd.Env = append(cleanEnv(), "LOG="+filepath.Join(t.TempDir(), "log"))
+	must(t, cmd.Run())
 }

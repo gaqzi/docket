@@ -29,6 +29,11 @@ type Unit struct {
 	// question to put to the owner.
 	Branch string `json:"branch,omitempty"`
 	Land   string `json:"land,omitempty"`
+	// Session, ProjectPath and State come from the record and stay off the
+	// page: the docket uses them to log a status line for the unit.
+	Session     string `json:"-"`
+	ProjectPath string `json:"-"`
+	State       string `json:"-"`
 }
 
 // Scan lists the units found under the working directories of the sessions
@@ -87,7 +92,8 @@ func recordPaths(cwd string) []string {
 }
 
 func toUnit(file string, r Record, stopped bool) Unit {
-	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why, Branch: r.Branch, Land: r.Land}
+	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why, Branch: r.Branch, Land: r.Land,
+		Session: r.Session, ProjectPath: r.Project, State: r.State}
 	if r.Standing == "blocked" {
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
 			if t, err := time.Parse(layout, r.WaitingOn); err == nil {

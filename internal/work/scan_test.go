@@ -47,7 +47,7 @@ func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and
 	writeFile(t, filepath.Join(cwd, ".dispatch/majordomo-abc/work-status/worker-scan"),
 		record("working", "/p/other", "Scan sessions", "reading"))
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{
 		{Unit: "dk-9", Project: "docket", Title: "Style guide", Standing: "working", Step: "review round 2"},
@@ -55,6 +55,20 @@ func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected both records as units\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_a_record_with_a_line_without_a_colon_as_a_unit(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
+		"version: 1\ngarbage\nstanding: working\nproject: /p/docket\ntitle: Fourth\nstep: go\n"+liveSessionFields())
+
+	got := scanned(sessions)
+
+	want := []work.Unit{{Unit: "dk-4", Project: "docket", Title: "Fourth", Standing: "working", Step: "go"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the record as a unit despite the stray line\nwant %#v\ngot  %#v", want, got)
 	}
 }
 
@@ -66,7 +80,7 @@ func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"), record("working", "/p/docket", "Third", "go"))
 	writeFile(t, filepath.Join(sessions, "junk.json"), "{")
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-3", Project: "docket", Title: "Third", Standing: "working", Step: "go"}}
 	if !reflect.DeepEqual(want, got) {
@@ -88,7 +102,7 @@ func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+r.unit), record(r.standing, r.project, "t", "s"))
 	}
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	var units []string
 	for _, u := range got {
@@ -101,7 +115,7 @@ func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 }
 
 func TestScan_of_a_missing_sessions_dir_finds_nothing(t *testing.T) {
-	got := work.Scan(filepath.Join(t.TempDir(), "absent"))
+	got := scanned(filepath.Join(t.TempDir(), "absent"))
 
 	if len(got) != 0 {
 		t.Fatalf("expected no units, got %#v", got)
@@ -124,7 +138,7 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"),
 		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: stale\n"+liveSessionFields())
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{
 		{Unit: "dk-6", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "2026-12-18T14:30+01:00", Until: "14:30", Why: "dispatch pause"},
@@ -164,7 +178,7 @@ func TestScan_marks_a_working_unit_stopped_when_its_session_pid_no_longer_runs(t
 	sessionFile(t, sessions, dead, `{"pid":`+strconv.Itoa(dead)+`,"sessionId":"s-dead","cwd":"`+cwd+`"}`)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
 	if !reflect.DeepEqual(want, got) {
@@ -178,7 +192,7 @@ func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t
 	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-1","cwd":"`+cwd+`"}`)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
 	if !reflect.DeepEqual(want, got) {
@@ -192,7 +206,7 @@ func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
 	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-3","formerNames":[{"sessionId":"s-2"}],"cwd":"`+cwd+`"}`)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s"}}
 	if !reflect.DeepEqual(want, got) {
@@ -208,7 +222,7 @@ func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_
 		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+unit), recordOf(standing, "s-dead", dead))
 	}
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{
 		{Unit: "u3", Project: "docket", Title: "T", Standing: "done", Step: "s"},
@@ -227,7 +241,7 @@ func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
 		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n")
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
 	if !reflect.DeepEqual(want, got) {
@@ -243,7 +257,7 @@ func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_be
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"),
 		"version: 1\nstanding: done\nproject: /p/docket\ntitle: Three\nstep: reviewed\nbranch: dk-3-thing\nland: Land dk-3 on main?\n"+liveSessionFields())
 
-	got := work.Scan(sessions)
+	got := scanned(sessions)
 
 	want := []work.Unit{
 		{Unit: "dk-3", Project: "docket", Title: "Three", Standing: "done", Step: "reviewed", Branch: "dk-3-thing", Land: "Land dk-3 on main?"},
@@ -253,4 +267,14 @@ func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_be
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected the done unit first, with its branch and land question\nwant %#v\ngot  %#v", want, got)
 	}
+}
+
+// scanned scans and blanks the fields the board does not show, which
+// changed_test.go covers, so a unit compares on what it shows.
+func scanned(sessionsDir string) []work.Unit {
+	units := work.Scan(sessionsDir)
+	for i := range units {
+		units[i].Session, units[i].ProjectPath, units[i].State = "", "", ""
+	}
+	return units
 }

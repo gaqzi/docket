@@ -19,6 +19,7 @@ const (
 	ActionSent        = "session.sent"
 	ActionClaimed     = "batch.claimed"
 	ActionReportFiled = "report.filed"
+	ActionStatus      = "status"
 )
 
 // Posted is the data of an asks.posted line.
@@ -333,6 +334,12 @@ func (s *State) plan(l log.Line) (func(), error) {
 		}
 		data := slices.Clone(l.Data)
 		return func() { s.reports[d.ID] = data }, nil
+	case ActionStatus:
+		var d map[string]any
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {}, nil
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

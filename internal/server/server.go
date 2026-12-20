@@ -59,6 +59,8 @@ type server struct {
 	sessionsDir string
 	units       []work.Unit
 	scannedAt   time.Time
+	// logged is the last standing logged for each [project path, unit].
+	logged map[[2]string]work.Standing
 }
 
 // New replays the log into a board and returns the handler. It fails with
@@ -71,10 +73,18 @@ func New(opts Options) (http.Handler, error) {
 	if build == "" {
 		build = BuildLabel(debug.ReadBuildInfo())
 	}
-	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir}
+	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
+		logged: map[[2]string]work.Standing{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
+		}
+		if line.Action == board.ActionStatus {
+			var st work.Standing
+			if err := json.Unmarshal(line.Data, &st); err != nil {
+				return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
+			}
+			s.logged[[2]string{st.Project, st.Unit}] = st
 		}
 	}
 	mux := http.NewServeMux()
@@ -223,10 +233,28 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 		if time.Since(s.scannedAt) > unitsMaxAge {
 			s.units = work.Scan(s.sessionsDir)
 			s.scannedAt = time.Now()
+			s.logStatuses()
 		}
 		body.Units = s.units
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// logStatuses appends a status line for each scanned unit whose standing
+// differs from the last one logged. A line that cannot be written is reported
+// on stderr and tried again at the next scan. The caller holds s.mu.
+func (s *server) logStatuses() {
+	for _, u := range s.units {
+		standing, changed := work.Changed(s.logged, u)
+		if !changed {
+			continue
+		}
+		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
+			fmt.Fprintf(os.Stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
+			continue
+		}
+		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing
+	}
 }
 
 type askRequest struct {

@@ -405,3 +405,10 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 		})
 	}
 }
+
+func TestState_Apply_of_a_status_line_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
+	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
+		line(2, "s-live", "status", `{"unit":"dk-9","project":"/p/docket","standing":"working","state":"running"}`))
+
+	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the status line")
+}

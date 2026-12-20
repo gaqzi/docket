@@ -229,6 +229,15 @@ test("a report keeps what was on screen and its folder restores the page", async
       requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
     }
   });
+  // The page polls the board again once the report is restored, a poll after
+  // however long a loaded machine takes to get here, so what counts as
+  // "during the restore" is what came before the report's response.
+  const reportLoaded = "RESPONSE /api/reports/r1";
+  agent.on("response", (r) => {
+    if (r.url() === `${second.url}/api/reports/r1`) {
+      requests.push(reportLoaded);
+    }
+  });
   await agent.goto(`${second.url}/?report=r1`);
 
   const restored = agent.locator("#card-c1");
@@ -241,9 +250,12 @@ test("a report keeps what was on screen and its folder restores the page", async
     "the restored page should have the reporter box closed",
   ).toHaveCount(0);
 
-  const duringRestore = [...requests];
+  expect(requests, "the report should have been fetched").toContain(
+    reportLoaded,
+  );
+  const duringRestore = requests.slice(0, requests.indexOf(reportLoaded));
   expect(
-    duringRestore.filter((r) => r.startsWith("POST")),
+    requests.filter((r) => r.startsWith("POST")),
     "restoring should send no write",
   ).toEqual([]);
   expect(

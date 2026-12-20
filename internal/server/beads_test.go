@@ -154,6 +154,26 @@ func (b *beadEnv) awaitPrefixes(want ...string) {
 	}
 }
 
+// awaitTitle polls the bead id of the project until its title is want: the
+// prefix book learns each project in the background, and the board's list of
+// prefixes does not tell two projects of one prefix apart.
+func (b *beadEnv) awaitTitle(id, project, want string) {
+	b.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	var got reply
+	for {
+		got = b.show(id, project)
+		var have beadReply
+		if got.status == 200 && json.Unmarshal([]byte(got.body), &have) == nil && have.Title == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			b.t.Fatalf("expected %s to show %q, last got %d %s", id, want, got.status, got.body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // calls lists the stand-in's calls, each "<dir>|<arguments>".
 func (b *beadEnv) calls() []string {
 	b.t.Helper()
@@ -483,6 +503,8 @@ func TestBeads_the_asks_own_project_wins_on_a_shared_prefix_and_otherwise_the_fi
 	b.ask("s1", first)
 	b.ask("s2", second)
 	b.awaitPrefixes("sh")
+	b.awaitTitle("sh-1", second, "Second's bead")
+	b.awaitTitle("sh-1", "", "First's bead")
 
 	own := b.show("sh-1", second)
 	unknown := b.show("sh-1", filepath.Join(b.root, "projects", "elsewhere"))

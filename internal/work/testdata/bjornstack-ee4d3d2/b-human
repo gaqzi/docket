@@ -1,0 +1,13 @@
+version: 1
+unit: b-human
+title: Pick a name: v2
+mode: dispatcher
+project: /tmp/tmp.xWptIIc9u2/proj
+session: 1a2b3c4d
+session pid: 4242
+standing: blocked
+state: asking
+asked: 1
+waiting on: human
+why: pick a name
+answer in: 1a2b3c4d

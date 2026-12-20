@@ -107,11 +107,17 @@ func sessionCwd(file string) (string, error) {
 	return s.Cwd, nil
 }
 
+// recordPaths lists the unit records under cwd, skipping the writer's dotfile temp records.
 func recordPaths(cwd string) []string {
 	var paths []string
 	for _, pattern := range []string{".dispatch/*/work-status/*", ".claude/worktrees/*/.dispatch/*/work-status/*"} {
 		found, _ := filepath.Glob(filepath.Join(cwd, pattern))
-		paths = append(paths, found...)
+		for _, path := range found {
+			if strings.HasPrefix(filepath.Base(path), ".") {
+				continue
+			}
+			paths = append(paths, path)
+		}
 	}
 	return paths
 }

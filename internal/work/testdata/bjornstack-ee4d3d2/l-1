@@ -1,0 +1,13 @@
+version: 1
+unit: l-1
+title: Landed
+mode: dispatcher
+project: /tmp/tmp.xWptIIc9u2/proj
+session: 1a2b3c4d
+session pid: 4242
+standing: landed
+state: landed
+asked: 0
+main at: 567d0366935bc2b8e4a330cc6ee3ae2e136cfad8
+leftover: gone-feature on main
+leftover: kept-feature not on main

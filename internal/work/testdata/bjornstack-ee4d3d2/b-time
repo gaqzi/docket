@@ -1,0 +1,12 @@
+version: 1
+unit: b-time
+title: Wait for CI
+mode: in-session
+project: /tmp/tmp.xWptIIc9u2/proj
+session: 1a2b3c4d
+session pid: 4242
+standing: blocked
+state: waiting
+asked: 0
+waiting on: 2026-12-18T14:45:00+01:00
+why: rate limit resets

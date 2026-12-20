@@ -1,0 +1,13 @@
+version: 1
+unit: d-1
+title: Ready
+mode: dispatcher
+project: /tmp/tmp.xWptIIc9u2/proj
+session: 1a2b3c4d
+session pid: 4242
+standing: done
+state: done
+asked: 0
+land: feature bs-x
+branch: kept-feature
+at: d89944140be096ea97b2218cac73d0ea96b9a6da

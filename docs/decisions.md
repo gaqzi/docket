@@ -9,6 +9,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-qf3 | The front end is written in Elm | docket |
 | dk-1t5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 | dk-ep5 | Every action is logged as an append-only JSON line tagged with its session | docket |
+| dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | docket |
 
 ## Accepted
 
@@ -59,6 +60,32 @@ A line is flushed before its request is answered and is never rewritten. The log
 #### How it was decided
 
 Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
+
+### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
+
+Areas: docket
+
+\## Context
+
+The log is docket's only state and is replayed on start (decision dk-ep5). dk-5lb.33 is the first change to the line format, moving the page snapshot out of report.filed. The owner said "a format change should be possible to distinguish and keep working".
+
+\## Decision
+
+A change to the data an action's log line carries adds a format field to the new lines, and the server goes on reading every line written before the change, without rewriting them. A line whose format the server does not know makes the server refuse to start, naming the line, rather than skip it. Each story that changes the line format has a scenario where the server starts on a log holding both the old and the new lines.
+
+\## Rationale
+
+A restart after an update must not lose history or fail to start. Refusing an unknown format follows dk-ep5 and ruling dk-5rx (report loudly).
+
+\## Alternatives Considered
+
+\- Infer the format from which fields are present: breaks silently when a later change adds or drops a field.
+\- Rewrite old lines on upgrade: risks the only state docket has, and a failed upgrade leaves a mixed log.
+\- Keep the rule to dk-5lb.33 only: the next format change would meet the same question again.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-20 in a majordomo session: 'Record as worded' (docket card c63).
 
 ## To decide
 

@@ -252,3 +252,62 @@ func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_
 		t.Fatalf("expected dk-9 still listed, now stopped, after its last session ended\nwant %+v\ngot  %+v", want, got)
 	}
 }
+
+func boardUnitNames(t *testing.T, srv *httptest.Server) []string {
+	t.Helper()
+	var units []struct {
+		Unit string `json:"unit"`
+	}
+	raw := boardUnits(t, srv)
+	if err := json.Unmarshal(raw, &units); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	names := []string{}
+	for _, u := range units {
+		names = append(names, u.Unit)
+	}
+	return names
+}
+
+func TestBoard_does_not_remember_a_project_that_is_not_an_ancestor_of_its_record(t *testing.T) {
+	t.Parallel()
+	sessions, cwd, elsewhere := t.TempDir(), t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), unitRecord("dk-9", elsewhere, "standing: working\n"))
+	writeRecord(t, filepath.Join(elsewhere, ".dispatch/a/work-status/dk-decoy"),
+		"version: 1\nunit: dk-decoy\nproject: "+elsewhere+"\nstanding: working\nsession: s-gone\nsession pid: "+strconv.Itoa(deadPID(t))+"\n")
+	logPath := filepath.Join(t.TempDir(), "log.jsonl")
+	first, _ := startOnLog(t, logPath, sessions)
+	boardUnits(t, first)
+	first.Close()
+
+	second, l := startOnLog(t, logPath, sessions)
+	got := boardUnitNames(t, second)
+
+	if want := []string{"dk-9"}; !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only the record under the session's directory, not the decoy of the foreign project\nwant %v\ngot  %v", want, got)
+	}
+	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": elsewhere, "standing": "working"}}}
+	requireStatusLines(t, want, statusLines(t, l), "the status line to carry the project exactly as the record gave it")
+}
+
+func TestBoard_remembers_nothing_for_a_record_with_no_project_line(t *testing.T) {
+	sessions, cwd, here := t.TempDir(), t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), "version: 1\nunit: dk-9\nstanding: working\n"+liveRecord)
+	writeRecord(t, filepath.Join(here, ".dispatch/a/work-status/dk-decoy"), "version: 1\nunit: dk-decoy\nstanding: working\n"+liveRecord)
+	t.Chdir(here)
+	logPath := filepath.Join(t.TempDir(), "log.jsonl")
+	first, _ := startOnLog(t, logPath, sessions)
+	boardUnits(t, first)
+	first.Close()
+
+	second, l := startOnLog(t, logPath, sessions)
+	got := boardUnitNames(t, second)
+
+	if want := []string{"dk-9"}; !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only the record under the session's directory, not the decoy in the process's directory\nwant %v\ngot  %v", want, got)
+	}
+	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "standing": "working"}}}
+	requireStatusLines(t, want, statusLines(t, l), "the status line to leave out the project the record lacks")
+}

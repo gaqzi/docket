@@ -473,3 +473,88 @@ func TestScan_marks_a_unit_stopped_without_reading_its_session_file_when_that_is
 		t.Fatalf("expected the unit stopped, its session file being a FIFO\nwant %#v\ngot  %#v", want, got)
 	}
 }
+
+func unitNames(units []work.Unit) []string {
+	names := []string{}
+	for _, u := range units {
+		names = append(names, u.Unit)
+	}
+	return names
+}
+
+func requireUnitNames(t *testing.T, want, got []work.Unit, msg string) {
+	t.Helper()
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected %s\nwant %v\ngot  %v", msg, unitNames(want), unitNames(got))
+	}
+}
+
+func TestScan_lists_nothing_from_the_working_directory_for_a_blank_remembered_path(t *testing.T) {
+	sessions, here := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	t.Chdir(here)
+
+	got := work.Scan(sessions, "")
+
+	requireUnitNames(t, []work.Unit{}, got, "a blank remembered path to scan nothing")
+}
+
+func TestScan_lists_nothing_for_a_relative_remembered_path(t *testing.T) {
+	sessions, here := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(here, "rel/dir/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
+	t.Chdir(filepath.Join(here, "rel/dir"))
+
+	got := work.Scan(sessions, "rel/dir", "../..", ".", "")
+
+	requireUnitNames(t, []work.Unit{}, got, "relative remembered paths to scan nothing")
+}
+
+func TestScan_lists_nothing_for_a_remembered_path_that_is_not_clean(t *testing.T) {
+	sessions, root := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "y/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+
+	got := work.Scan(sessions, root+"/x/../y", root+"/y/", root+"//y", root+"/./y")
+
+	requireUnitNames(t, []work.Unit{}, got, "paths that are not clean to scan nothing")
+}
+
+func TestScan_does_not_read_a_remembered_path_as_a_glob(t *testing.T) {
+	sessions, root := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(root, "one/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
+	writeFile(t, filepath.Join(root, "two/.dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
+
+	got := work.Scan(sessions, root+"/*", root+"/[ot]*", root+"/on?")
+
+	requireUnitNames(t, []work.Unit{}, got, "a remembered path with glob characters to match no directory")
+}
+
+func TestScan_lists_the_records_of_a_session_cwd_whose_name_has_glob_characters(t *testing.T) {
+	sessions, root := t.TempDir(), t.TempDir()
+	cwd := filepath.Join(root, "proj[1]*?")
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
+	writeFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
+
+	got := scanned(sessions)
+
+	want := []work.Unit{
+		{Unit: "dk-1", Project: "docket", Title: "First", Standing: "working", Step: "x"},
+		{Unit: "dk-2", Project: "docket", Title: "Second", Standing: "working", Step: "x"},
+	}
+	requireUnitNames(t, want, got, "both records of the directory with glob characters in its name")
+}
+
+func TestScan_lists_the_records_of_a_remembered_path_whose_name_has_glob_characters(t *testing.T) {
+	sessions, root := t.TempDir(), t.TempDir()
+	project := filepath.Join(root, "proj[1]*?")
+	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
+	writeFile(t, filepath.Join(project, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
+
+	got := work.Scan(sessions, project)
+
+	want := []string{"dk-1", "dk-2"}
+	if names := unitNames(got); !reflect.DeepEqual(want, names) {
+		t.Fatalf("expected both records of the remembered directory with glob characters in its name\nwant %v\ngot  %v", want, names)
+	}
+}

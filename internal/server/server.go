@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,9 +61,14 @@ type server struct {
 
 	sessionsDir string
 	units       []work.Unit
+	located     []work.Located
 	scannedAt   time.Time
 	// logged is the last standing logged for each [project path, unit].
 	logged map[[2]string]work.Standing
+	// trusted holds the logged project paths worth scanning: one that is an
+	// ancestor of a record found there, or, after a replay, one that still
+	// holds a record of the unit logged for it.
+	trusted map[string]bool
 }
 
 // New replays the log into a board and returns the handler. It fails with
@@ -75,7 +82,7 @@ func New(opts Options) (http.Handler, error) {
 		build = BuildLabel(debug.ReadBuildInfo())
 	}
 	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
-		logged: map[[2]string]work.Standing{}}
+		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
@@ -86,6 +93,9 @@ func New(opts Options) (http.Handler, error) {
 				return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
 			}
 			s.logged[[2]string{st.Project, st.Unit}] = st
+			if work.HasRecord(st.Project, st.Unit) {
+				s.trusted[st.Project] = true
+			}
 		}
 	}
 	mux := http.NewServeMux()
@@ -232,8 +242,10 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 	}
 	if s.sessionsDir != "" {
 		if time.Since(s.scannedAt) > unitsMaxAge {
-			s.units = work.Scan(s.sessionsDir, s.rememberedProjects()...)
+			s.located = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+			s.units = work.Order(unitsOf(s.located))
 			s.scannedAt = time.Now()
+			s.trustProjects()
 			s.logStatuses()
 		}
 		body.Units = work.Shown(s.units)
@@ -245,8 +257,8 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 // and without repeats. The caller holds s.mu.
 func (s *server) rememberedProjects() []string {
 	paths := []string{}
-	for key := range s.logged {
-		paths = append(paths, key[0])
+	for project := range s.trusted {
+		paths = append(paths, project)
 	}
 	slices.Sort(paths)
 	return slices.Compact(paths)
@@ -267,6 +279,26 @@ func (s *server) logStatuses() {
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing
 	}
+}
+
+// trustProjects remembers the project of each scanned unit whose record lies
+// under it. The caller holds s.mu.
+func (s *server) trustProjects() {
+	for _, l := range s.located {
+		project := l.Unit.ProjectPath
+		if rel, err := filepath.Rel(project, l.Path); err == nil && filepath.IsAbs(project) &&
+			rel != ".." && !strings.HasPrefix(rel, "../") {
+			s.trusted[project] = true
+		}
+	}
+}
+
+func unitsOf(located []work.Located) []work.Unit {
+	units := make([]work.Unit, 0, len(located))
+	for _, l := range located {
+		units = append(units, l.Unit)
+	}
+	return units
 }
 
 type askRequest struct {

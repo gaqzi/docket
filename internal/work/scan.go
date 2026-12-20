@@ -49,10 +49,29 @@ type Unit struct {
 // even when a session works there, so a unit survives its session's end.
 func Scan(sessionsDir string, remembered ...string) []Unit {
 	units := []Unit{}
+	for _, l := range ScanLocated(sessionsDir, remembered...) {
+		units = append(units, l.Unit)
+	}
+	return Order(units)
+}
+
+// Located is a unit with the path of the record it came from.
+type Located struct {
+	Unit Unit
+	Path string
+}
+
+// ScanLocated is Scan with each unit's record path, in discovery order.
+func ScanLocated(sessionsDir string, remembered ...string) []Located {
+	located := []Located{}
 	seen := map[string]bool{}
 	cwds := []string{}
-	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
-	for _, file := range files {
+	entries, _ := os.ReadDir(sessionsDir)
+	for _, e := range entries {
+		file := filepath.Join(sessionsDir, e.Name())
+		if filepath.Ext(file) != ".json" {
+			continue
+		}
 		if cwd, err := sessionCwd(file); err == nil {
 			cwds = append(cwds, cwd)
 		}
@@ -73,10 +92,10 @@ func Scan(sessionsDir string, remembered ...string) []Unit {
 				continue
 			}
 			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
-			units = append(units, unit)
+			located = append(located, Located{Unit: unit, Path: path})
 		}
 	}
-	return Order(units)
+	return located
 }
 
 // Shown keeps the units the board lists: all but a landed unit with no
@@ -148,19 +167,50 @@ func sessionCwd(file string) (string, error) {
 	return s.Cwd, nil
 }
 
-// recordPaths lists the unit records under cwd, skipping the writer's dotfile temp records.
+// recordPaths lists the unit records under cwd, skipping the writer's dotfile
+// temp records. A cwd that is not absolute and clean has none. Directories are
+// listed by name, so glob characters in cwd match only themselves.
 func recordPaths(cwd string) []string {
+	if !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd {
+		return nil
+	}
 	var paths []string
-	for _, pattern := range []string{".dispatch/*/work-status/*", ".claude/worktrees/*/.dispatch/*/work-status/*"} {
-		found, _ := filepath.Glob(filepath.Join(cwd, pattern))
-		for _, path := range found {
-			if strings.HasPrefix(filepath.Base(path), ".") {
-				continue
+	roots := []string{cwd}
+	for _, name := range dirNames(filepath.Join(cwd, ".claude", "worktrees")) {
+		roots = append(roots, filepath.Join(cwd, ".claude", "worktrees", name))
+	}
+	for _, root := range roots {
+		dispatch := filepath.Join(root, ".dispatch")
+		for _, run := range dirNames(dispatch) {
+			dir := filepath.Join(dispatch, run, "work-status")
+			entries, _ := os.ReadDir(dir)
+			for _, e := range entries {
+				if strings.HasPrefix(e.Name(), ".") {
+					continue
+				}
+				paths = append(paths, filepath.Join(dir, e.Name()))
 			}
-			paths = append(paths, path)
 		}
 	}
 	return paths
+}
+
+// dirNames lists the names of the entries of dir, which may be unreadable.
+func dirNames(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// HasRecord reports whether a record file for unit exists under project, by
+// the same rules as Scan; a project that is not absolute and clean has none.
+func HasRecord(project, unit string) bool {
+	return slices.ContainsFunc(recordPaths(project), func(path string) bool {
+		return filepath.Base(path) == unit
+	})
 }
 
 func toUnit(file string, r Record, stopped bool) Unit {

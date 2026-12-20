@@ -756,7 +756,7 @@ viewBoard model =
     div []
         (viewReporter model
             :: (if model.restoring == Nothing then
-                    List.map (viewProject model) (withUnsent (byProject model.board.sessions))
+                    List.map (viewProject model) (shownProjects model.board.sessions)
 
                 else
                     []
@@ -851,6 +851,20 @@ hasUnsent session =
     List.any (\c -> c.status /= Sent) session.cards
 
 
+{-| The projects the page draws: sessions with an unsent card, grouped by project.
+-}
+shownProjects : List Session -> List ( String, List Session )
+shownProjects sessions =
+    withUnsent (byProject sessions)
+
+
+{-| The sources the page draws for a session: its unsent cards, grouped by source.
+-}
+shownSources : Session -> List ( Card, List Card )
+shownSources session =
+    bySource (List.filter (\c -> c.status /= Sent) session.cards)
+
+
 {-| Sessions grouped by project, projects in order of first appearance.
 -}
 byProject : List Session -> List ( String, List Session )
@@ -886,14 +900,14 @@ viewProject model ( project, sessions ) =
 viewSession : Model -> Session -> Html Msg
 viewSession model session =
     let
-        shown =
-            List.filter (\c -> c.status /= Sent) session.cards
-
         sources =
-            bySource shown
+            shownSources session
+
+        shown =
+            List.concatMap Tuple.second sources
 
         positions =
-            List.concatMap Tuple.second sources
+            shown
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
     in
@@ -974,8 +988,23 @@ placeOf model card =
     else if model.focused == Just card.id then
         Piece.Focused
 
+    else if model.focused == Nothing && startHere model == Just card.id then
+        Piece.StartHere
+
     else
         Piece.NoPlace
+
+
+{-| The card to start with: the first open card in the order the page draws them.
+-}
+startHere : Model -> Maybe String
+startHere model =
+    shownProjects model.board.sessions
+        |> List.concatMap Tuple.second
+        |> List.concatMap (shownSources >> List.concatMap Tuple.second)
+        |> List.filter (\c -> c.status == Open)
+        |> List.head
+        |> Maybe.map .id
 
 
 {-| How a card is answered: an answer equal to one of its options is picked,

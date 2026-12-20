@@ -156,7 +156,7 @@ suite =
                     |> Query.find [ id "card-c1" ]
                     |> Expect.all
                         [ Query.hasNot [ class "answered-label" ]
-                        , Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "tag") ]
+                        , Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "parked" ]
                         ]
         , test "a typed answer shows as the chip Typed with the text and a tick" <|
             \_ ->
@@ -247,7 +247,7 @@ suite =
                                 Main.placeOf (appliedTo (Main.TypedChanged "c1" "retry" :: msgs)) (cardNamed cardId)
                                     |> Expect.equal want
                     )
-                    [ { name = "a card nobody is on has no place", msgs = [], cardId = "c1", want = Piece.NoPlace }
+                    [ { name = "a card nobody is on, with a card open before it elsewhere, has no place", msgs = [ Main.FieldFocused "c2", Main.FieldBlurred "c2" ], cardId = "c1", want = Piece.NoPlace }
                     , { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
                     , { name = "another card stays without a place", msgs = [ Main.CardFocused "c1" ], cardId = "c2", want = Piece.NoPlace }
                     , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.FieldFocused "c1" ], cardId = "c1", want = Piece.Typing "retry" }
@@ -255,6 +255,81 @@ suite =
                     , { name = "a card left after typing is focused", msgs = [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ], cardId = "c1", want = Piece.Focused }
                     ]
                 )
+            , describe "start here"
+                [ test "the first open card is where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere, Piece.NoPlace ]
+                , test "no card is where to start once a card is focused" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2" }, { card | id = "c3" } ]
+                            |> Main.update (Main.CardFocused "c3")
+                            |> Tuple.first
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.Focused ]
+                , test "no card is where to start once a field is focused" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1" }, { card | id = "c2" } ]
+                            |> Main.update (Main.FieldFocused "c2")
+                            |> Tuple.first
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.Typing "" ]
+                , test "with nothing open no card is where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2", status = Later } ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace ]
+                , test "a sent card is not where to start" <|
+                    \_ ->
+                        startBoard [ { card | id = "c1", status = Sent, answer = "8080" }, { card | id = "c2" } ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
+                , test "a sent card does not set the source order the page draws" <|
+                    \_ ->
+                        startBoard
+                            [ { card | id = "c1", source = "b", status = Sent, answer = "8080" }
+                            , { card | id = "c2", source = "a" }
+                            , { card | id = "c3", source = "b" }
+                            ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere, Piece.NoPlace ]
+                , test "a first stack with nothing open leaves the start to the next stack's first open card" <|
+                    \_ ->
+                        startBoardOf
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Answered, answer = "8080" }, { card | id = "c2", status = Later } ]
+                            , sessionIn "s2" "/work/shop" [ { card | id = "c5", source = "story-2", question = "Keep the logs?" } ]
+                            ]
+                            |> placesOf [ "c1", "c2", "c5" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.StartHere ]
+                , test "projects are taken by first appearance, not by name" <|
+                    \_ ->
+                        startBoardOf
+                            [ sessionIn "s1" "/work/zed" [ { card | id = "c1" } ]
+                            , sessionIn "s2" "/work/alpha" [ { card | id = "c2" } ]
+                            ]
+                            |> placesOf [ "c1", "c2" ]
+                            |> Expect.equal [ Piece.StartHere, Piece.NoPlace ]
+                , test "a session's later source group follows the earlier one" <|
+                    \_ ->
+                        startBoard
+                            [ { card | id = "c1", source = "a", status = Answered, answer = "8080" }
+                            , { card | id = "c2", source = "b" }
+                            , { card | id = "c3", source = "a" }
+                            ]
+                            |> placesOf [ "c1", "c2", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.StartHere ]
+                , test "exactly one card on the page shows the Start here tag" <|
+                    \_ ->
+                        focusView [] threeCards
+                            |> Query.findAll [ dataPart "tag", exactText "Start here" ]
+                            |> Query.count (Expect.equal 1)
+                , test "no card shows the Start here tag once a card is focused" <|
+                    \_ ->
+                        focusView [ Main.CardFocused "c2" ] threeCards
+                            |> Query.findAll [ dataPart "tag", exactText "Start here" ]
+                            |> Query.count (Expect.equal 0)
+                ]
             , test "an answered card keeps its answer state and gets the place" <|
                 \_ ->
                     focusView [ Main.CardFocused "c1" ] [ { card | status = Answered, answer = "9090" } ]
@@ -850,3 +925,22 @@ stackOfSession name view =
     view
         |> Query.findAll [ dataPiece "stack", containing [ dataPart "session", exactText name ] ]
         |> Query.first
+
+
+startBoard : List Board.Card -> Main.Model
+startBoard cards =
+    startBoardOf [ sessionIn "s1" "/work/shop" cards ]
+
+
+startBoardOf : List Board.Session -> Main.Model
+startBoardOf sessions =
+    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = sessions })) model
+        |> Tuple.first
+
+
+placesOf : List String -> Main.Model -> List Piece.Place
+placesOf ids m =
+    m.board.sessions
+        |> List.concatMap .cards
+        |> List.filter (\c -> List.member c.id ids)
+        |> List.map (Main.placeOf m)

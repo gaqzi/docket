@@ -40,6 +40,7 @@ suite =
                 , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
                 , ( "CardFocused", Main.CardFocused "c2" )
                 , ( "CardMoved", Main.CardMoved "c2" )
+                , ( "OptionKeyed", Main.OptionKeyed "c1" "9090" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
                 , ( "NoOp", Main.NoOp )

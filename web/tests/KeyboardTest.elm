@@ -110,6 +110,88 @@ suite =
                 decode Fixtures.fresh (keyEvent "j" "BODY" False noMods)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        , describe "a letter picks the option at its index, letters a b c e f g i m n"
+            (List.map
+                (\{ name, key, want } ->
+                    test name <|
+                        \_ ->
+                            press (focusedIn (withCards [ withOptions nineOptions "c1" ]) "c1") key
+                                |> Expect.equal (Ok (Main.OptionKeyed "c1" want))
+                )
+                [ { name = "a is the first option", key = "a", want = "o1" }
+                , { name = "b is the second option", key = "b", want = "o2" }
+                , { name = "c is the third option", key = "c", want = "o3" }
+                , { name = "e is the fourth option, d being a key", key = "e", want = "o4" }
+                , { name = "f is the fifth option", key = "f", want = "o5" }
+                , { name = "g is the sixth option", key = "g", want = "o6" }
+                , { name = "i is the seventh option", key = "i", want = "o7" }
+                , { name = "m is the eighth option", key = "m", want = "o8" }
+                , { name = "n is the ninth option", key = "n", want = "o9" }
+                ]
+            )
+        , describe "a letter picks nothing"
+            (List.map
+                (\{ name, model, key } ->
+                    test name <|
+                        \_ ->
+                            press model key
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                )
+                [ { name = "past the card's last option", model = focusedOn "c1", key = "c" }
+                , { name = "when the key is not an option letter", model = focusedOn "c1", key = "d" }
+                , { name = "when the key is not a letter", model = focusedOn "c1", key = "1" }
+                , { name = "when the focused card is not shown", model = focusedOn "c3", key = "a" }
+                , { name = "when nothing is focused", model = boarded, key = "a" }
+                ]
+            )
+        , describe "a letter is ignored"
+            (List.map
+                (\{ name, event } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedOn "c1") event
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                )
+                [ { name = "in an input", event = keyEvent "a" "INPUT" False noMods }
+                , { name = "in a textarea", event = keyEvent "a" "TEXTAREA" False noMods }
+                , { name = "in a select", event = keyEvent "a" "SELECT" False noMods }
+                , { name = "in a content-editable element", event = keyEvent "a" "DIV" True noMods }
+                , { name = "with Ctrl held", event = keyEvent "a" "BODY" False { noMods | ctrl = True } }
+                , { name = "with Alt held", event = keyEvent "a" "BODY" False { noMods | alt = True } }
+                , { name = "with Meta held", event = keyEvent "a" "BODY" False { noMods | meta = True } }
+                ]
+            )
+        , describe "OptionKeyed"
+            [ test "focuses the next card in the stack" <|
+                \_ ->
+                    Main.update (Main.OptionKeyed "c1" "8080") (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c2"))
+            , test "keeps focus on the stack's last card" <|
+                \_ ->
+                    Main.update (Main.OptionKeyed "c4" "8080") (focusedOn "c4")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c4"))
+            , test "moves focus past a card that is not shown" <|
+                \_ ->
+                    Main.update (Main.OptionKeyed "c2" "8080") (focusedOn "c2")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c4"))
+            , test "makes the request AnswerPressed makes" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.OptionKeyed "c1" "9090")
+                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Main.AnswerPressed "c1" "9090"))
+            , test "makes a request" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.OptionKeyed "c1" "9090")
+                        |> List.length
+                        |> Expect.equal 1
+            ]
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
@@ -227,3 +309,19 @@ answered cardId =
 card : Board.Card
 card =
     Fixtures.card
+
+
+nineOptions : List String
+nineOptions =
+    [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9" ]
+
+
+withOptions : List String -> String -> Board.Card
+withOptions options cardId =
+    { card | id = cardId, options = options }
+
+
+focusedCard : Main.Model -> Result Decode.Error (Maybe String)
+focusedCard model =
+    Main.encodeModel model
+        |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))

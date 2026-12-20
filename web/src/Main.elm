@@ -68,6 +68,7 @@ type Msg
     | DetailToggled String String Bool
     | CardFocused String
     | CardMoved String
+    | OptionKeyed String String
     | FieldFocused String
     | FieldBlurred String
     | ReportOpened
@@ -147,12 +148,79 @@ cardKeyDecoder model =
                         cardMove model -1
 
                     _ ->
-                        Decode.fail "not a card key"
+                        optionKeyed model key
             )
+
+
+{-| Picks the focused card's option at the index of the letter in "abcefgimn".
+-}
+optionKeyed : Model -> String -> Decoder Msg
+optionKeyed model key =
+    case ( model.focused, optionIndex key ) of
+        ( Just focused, Just index ) ->
+            case List.head (List.drop index (optionsOf model focused)) of
+                Just option ->
+                    keyedOutsideFields |> Decode.map (\() -> OptionKeyed focused option)
+
+                Nothing ->
+                    Decode.fail "no such option"
+
+        _ ->
+            Decode.fail "not a card key"
+
+
+optionIndex : String -> Maybe Int
+optionIndex key =
+    String.indexes key "abcefgimn"
+        |> List.head
+        |> Maybe.andThen
+            (\i ->
+                if String.length key == 1 then
+                    Just i
+
+                else
+                    Nothing
+            )
+
+
+{-| The options of a shown card; none when the card is not shown.
+-}
+optionsOf : Model -> String -> List String
+optionsOf model id =
+    shownProjects model.board.sessions
+        |> List.concatMap Tuple.second
+        |> List.concatMap (shownSources >> List.concatMap Tuple.second)
+        |> List.filter (\c -> c.id == id)
+        |> List.head
+        |> Maybe.map .options
+        |> Maybe.withDefault []
 
 
 cardMove : Model -> Int -> Decoder Msg
 cardMove model offset =
+    keyedOutsideFields
+        |> Decode.andThen
+            (\() ->
+                case cardAfter model offset of
+                    Just card ->
+                        Decode.succeed (CardMoved card)
+
+                    Nothing ->
+                        Decode.fail "no card to move to"
+            )
+
+
+{-| Succeeds only when no Ctrl, Alt or Meta is held and the key is not typed in a field.
+-}
+keyedOutsideFields : Decoder ()
+keyedOutsideFields =
+    noModifiers |> Decode.andThen (\() -> outsideFields)
+
+
+{-| Succeeds only when no Ctrl, Alt or Meta is held.
+-}
+noModifiers : Decoder ()
+noModifiers =
     Decode.map3 (\ctrl alt meta -> ctrl || alt || meta)
         (heldKey "ctrlKey")
         (heldKey "altKey")
@@ -163,16 +231,7 @@ cardMove model offset =
                     Decode.fail "a modifier is held"
 
                 else
-                    outsideFields
-            )
-        |> Decode.andThen
-            (\() ->
-                case cardAfter model offset of
-                    Just card ->
-                        Decode.succeed (CardMoved card)
-
-                    Nothing ->
-                        Decode.fail "no card to move to"
+                    Decode.succeed ()
             )
 
 
@@ -288,6 +347,13 @@ typingAfterFocus card typing =
         Nothing
 
 
+{-| After an answer, focus moves to the next card, or stays when there is none.
+-}
+moveOn : String -> Model -> ( Model, Cmd Msg )
+moveOn card model =
+    step (CardMoved (Maybe.withDefault card (cardAfter model 1))) model
+
+
 {-| Scrolls the page so the element is in view, and not at all if it already is.
 -}
 scrollIntoView : String -> Cmd Msg
@@ -346,6 +412,13 @@ step msg model =
                     step (CardFocused card) model
             in
             ( moved, scrollIntoView ("card-" ++ card) )
+
+        OptionKeyed card _ ->
+            let
+                ( moved, scroll ) =
+                    moveOn card model
+            in
+            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
 
         FieldFocused card ->
             ( { model | focused = Just card, typing = Just card }, Cmd.none )
@@ -542,6 +615,9 @@ encodeMsg msg =
         CardMoved card ->
             tagged "CardMoved" [ ( "card", Encode.string card ) ]
 
+        OptionKeyed card option ->
+            tagged "OptionKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
+
         CardFocused card ->
             tagged "CardFocused" [ ( "card", Encode.string card ) ]
 
@@ -663,6 +739,9 @@ msgDecoder =
                     "CardMoved" ->
                         Decode.map CardMoved (Decode.field "card" Decode.string)
 
+                    "OptionKeyed" ->
+                        Decode.map2 OptionKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
+
                     "FieldFocused" ->
                         Decode.map FieldFocused (Decode.field "card" Decode.string)
 
@@ -771,6 +850,9 @@ requestsFor model msg =
 
         AnswerPressed card answer ->
             [ Api.answerRequest model.page card answer ]
+
+        OptionKeyed card option ->
+            [ Api.answerRequest model.page card option ]
 
         LaterPressed card ->
             [ Api.laterRequest model.page card ]

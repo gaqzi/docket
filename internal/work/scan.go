@@ -3,6 +3,8 @@ package work
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -62,7 +64,7 @@ func Scan(sessionsDir string, remembered ...string) []Unit {
 		}
 		seen[cwd] = true
 		for _, path := range recordPaths(cwd) {
-			text, err := os.ReadFile(path)
+			text, err := readSmallFile(path)
 			if err != nil {
 				continue
 			}
@@ -90,8 +92,47 @@ func Shown(units []Unit) []Unit {
 	return shown
 }
 
+// maxFileBytes caps what Scan reads from one record or session file.
+const maxFileBytes = 64 * 1024
+
+// readSmallFile reads path only if it is a regular file, not a symlink, FIFO
+// or device, of at most maxFileBytes; otherwise it returns an error. An Lstat
+// first skips anything not regular, so a device is never opened. The open then
+// refuses a symlink, does not block and takes no controlling terminal, and the
+// open handle is checked again, so a file swapped for a FIFO after the Lstat
+// cannot stall the read.
+func readSmallFile(path string) ([]byte, error) {
+	linfo, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !linfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("read %s: not a regular file (mode %v)", path, linfo.Mode())
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("read %s: not a regular file (mode %v)", path, info.Mode())
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if len(data) > maxFileBytes {
+		return nil, fmt.Errorf("read %s: over %d bytes", path, maxFileBytes)
+	}
+	return data, nil
+}
+
 func sessionCwd(file string) (string, error) {
-	data, err := os.ReadFile(file)
+	data, err := readSmallFile(file)
 	if err != nil {
 		return "", err
 	}
@@ -175,7 +216,7 @@ func stopped(sessionsDir string, r Record) bool {
 	if err != nil || pid <= 0 || !pidRuns(pid) {
 		return true
 	}
-	data, err := os.ReadFile(filepath.Join(sessionsDir, r.SessionPID+".json"))
+	data, err := readSmallFile(filepath.Join(sessionsDir, r.SessionPID+".json"))
 	if err != nil {
 		return true
 	}

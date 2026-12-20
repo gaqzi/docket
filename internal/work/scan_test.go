@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -348,5 +350,126 @@ func TestScan_lists_a_project_both_live_and_remembered_once(t *testing.T) {
 
 	if len(got) != 1 {
 		t.Fatalf("expected one unit for a project both live and remembered, got %#v", got)
+	}
+}
+
+const readCap = 64 * 1024
+
+// scannedWithin scans in the background so a scan that never returns fails
+// the test instead of hanging it.
+func scannedWithin(t *testing.T, sessionsDir string) []work.Unit {
+	t.Helper()
+	done := make(chan []work.Unit, 1)
+	go func() { done <- scanned(sessionsDir) }()
+	select {
+	case got := <-done:
+		return got
+	case <-time.After(5 * time.Second):
+		t.Fatal("expected Scan to return promptly, but it was still reading")
+		return nil
+	}
+}
+
+func paddedRecord(size int) string {
+	base := record("working", "/p/docket", "Padded", "")
+	return base + "note: " + strings.Repeat("x", size-len(base)-len("note: ")-1) + "\n"
+}
+
+func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *testing.T) {
+	elsewhere := t.TempDir()
+	writeFile(t, filepath.Join(elsewhere, "real"), record("working", "/p/docket", "Linked", "go"))
+	fifo := filepath.Join(elsewhere, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"to-zero":   "/dev/zero",
+		"to-fifo":   fifo,
+		"to-record": filepath.Join(elsewhere, "real"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions, cwd := t.TempDir(), t.TempDir()
+			session(t, sessions, os.Getpid(), cwd)
+			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Real", "go"))
+			if err := os.Symlink(target, filepath.Join(cwd, ".dispatch/a/work-status/dk-2")); err != nil {
+				t.Fatal(err)
+			}
+
+			got := scannedWithin(t, sessions)
+
+			want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Real", Standing: "working", Step: "go"}}
+			if !reflect.DeepEqual(want, got) {
+				t.Fatalf("expected the symlinked record skipped and the real one listed\nwant %#v\ngot  %#v", want, got)
+			}
+		})
+	}
+}
+
+func TestScan_skips_a_record_over_64_KiB_and_reads_one_just_under(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), paddedRecord(readCap-1))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), paddedRecord(readCap+1))
+
+	got := scannedWithin(t, sessions)
+
+	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Padded", Standing: "working"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only the record under the cap\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_skips_a_session_file_that_is_not_a_regular_file_or_is_over_64_KiB(t *testing.T) {
+	fifo := filepath.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, setup := range map[string]func(t *testing.T, sessions, cwd string){
+		"symlink to zero": func(t *testing.T, sessions, cwd string) {
+			if err := os.Symlink("/dev/zero", filepath.Join(sessions, "1.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"symlink to fifo": func(t *testing.T, sessions, cwd string) {
+			if err := os.Symlink(fifo, filepath.Join(sessions, "1.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"over the cap": func(t *testing.T, sessions, cwd string) {
+			writeFile(t, filepath.Join(sessions, "1.json"),
+				`{"pid":1,"cwd":"`+cwd+`","pad":"`+strings.Repeat("x", readCap)+`"}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions, cwd := t.TempDir(), t.TempDir()
+			setup(t, sessions, cwd)
+			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "T", "s"))
+
+			got := scannedWithin(t, sessions)
+
+			if len(got) != 0 {
+				t.Fatalf("expected the session's cwd not scanned, got %#v", got)
+			}
+		})
+	}
+}
+
+func TestScan_marks_a_unit_stopped_without_reading_its_session_file_when_that_is_a_fifo(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(sessions, "locator.json"), `{"pid":1,"sessionId":"s-locator","cwd":"`+cwd+`"}`)
+	fifo := filepath.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(fifo, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-1", os.Getpid()))
+
+	got := scannedWithin(t, sessions)
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the unit stopped, its session file being a FIFO\nwant %#v\ngot  %#v", want, got)
 	}
 }

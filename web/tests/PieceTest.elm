@@ -19,6 +19,7 @@ type Msg
     | ParkedMsg
     | TypedMsg String
     | UsedMsg
+    | EnteredMsg
     | ToggledMsg String Bool
     | SentMsg
     | OpenedMsg
@@ -127,12 +128,12 @@ cardSuite =
             \_ ->
                 cardIn Open
                     |> Query.has [ tag "article", id "card-c1" ]
-        , test "pressing Enter in the field sends onUse" <|
+        , test "pressing Enter in the field sends onEnter" <|
             \_ ->
                 cardIn Open
                     |> Query.find [ tag "input" ]
                     |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ) ]))
-                    |> Event.expect UsedMsg
+                    |> Event.expect EnteredMsg
         , test "the field shows the typed text when the place is not typing" <|
             \_ ->
                 cardTyped "retry twice" NoPlace
@@ -542,6 +543,7 @@ cardAt place details answer =
         , onPark = ParkedMsg
         , onType = TypedMsg
         , onUse = UsedMsg
+        , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
@@ -563,6 +565,7 @@ cardTyped typed place =
         , onPark = ParkedMsg
         , onType = TypedMsg
         , onUse = UsedMsg
+        , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg

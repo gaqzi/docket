@@ -2,6 +2,7 @@ module KeyboardTest exposing (suite)
 
 import Api
 import Board exposing (Status(..))
+import Dict
 import Expect
 import Fixtures
 import Json.Decode as Decode
@@ -247,6 +248,185 @@ suite =
                         |> List.length
                         |> Expect.equal 1
             ]
+        , describe "t types in the focused card's field"
+            [ test "gives TypeKeyed for the focused card" <|
+                \_ ->
+                    press (focusedOn "c1") "t"
+                        |> Expect.equal (Ok (Main.TypeKeyed "c1"))
+            , test "gives TypeKeyed for an answered focused card" <|
+                \_ ->
+                    press (focusedOn "c4") "t"
+                        |> Expect.equal (Ok (Main.TypeKeyed "c4"))
+            , test "gives TypeKeyed for a parked focused card" <|
+                \_ ->
+                    press (focusedOn "c2") "t"
+                        |> Expect.equal (Ok (Main.TypeKeyed "c2"))
+            , test "gives TypeKeyed for a card in a session's second source" <|
+                \_ ->
+                    press (focusedIn twoSources "c3") "t"
+                        |> Expect.equal (Ok (Main.TypeKeyed "c3"))
+            , test "does nothing when nothing is focused" <|
+                \_ ->
+                    press boarded "t"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedOn "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "t" "INPUT" False noMods }
+                    , { name = "in a textarea", event = keyEvent "t" "TEXTAREA" False noMods }
+                    , { name = "in a select", event = keyEvent "t" "SELECT" False noMods }
+                    , { name = "in a content-editable element", event = keyEvent "t" "DIV" True noMods }
+                    , { name = "with Ctrl held", event = keyEvent "t" "BODY" False { noMods | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "t" "BODY" False { noMods | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "t" "BODY" False { noMods | meta = True } }
+                    ]
+                )
+            ]
+        , describe "Escape leaves the field"
+            [ test "gives TypingLeft for the card being typed in" <|
+                \_ ->
+                    press (typingIn "c1") "Escape"
+                        |> Expect.equal (Ok (Main.TypingLeft "c1"))
+            , test "gives nothing when no field is being typed in" <|
+                \_ ->
+                    press (focusedOn "c1") "Escape"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "gives TypingLeft although the event comes from the field" <|
+                \_ ->
+                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False noMods)
+                        |> Expect.equal (Ok (Main.TypingLeft "c1"))
+            , test "gives nothing with Ctrl held" <|
+                \_ ->
+                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | ctrl = True })
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "gives nothing with Alt held" <|
+                \_ ->
+                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | alt = True })
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "gives nothing with Meta held" <|
+                \_ ->
+                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | meta = True })
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            ]
+        , describe "TypeKeyed"
+            [ test "focuses the card and starts typing in it" <|
+                \_ ->
+                    Main.update (Main.TypeKeyed "c1") (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c1", Just "c1" ))
+            , test "starts typing in an answered card" <|
+                \_ ->
+                    Main.update (Main.TypeKeyed "c4") (focusedOn "c4")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c4", Just "c4" ))
+            , test "starts typing in a card of a second source" <|
+                \_ ->
+                    Main.update (Main.TypeKeyed "c3") (focusedIn twoSources "c3")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c3", Just "c3" ))
+            , test "makes no request" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.TypeKeyed "c1")
+                        |> Expect.equal []
+            ]
+        , describe "TypingLeft"
+            [ test "ends typing and keeps focus" <|
+                \_ ->
+                    Main.update (Main.TypingLeft "c1") (typingIn "c1")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c1", Nothing ))
+            , test "keeps the typed text" <|
+                \_ ->
+                    Main.update (Main.TypingLeft "c1") (typedIn "c1" "Ledg")
+                        |> Tuple.first
+                        |> typedOf "c1"
+                        |> Expect.equal "Ledg"
+            , test "makes no request" <|
+                \_ ->
+                    Main.requestsFor (typedIn "c1" "Ledg") (Main.TypingLeft "c1")
+                        |> Expect.equal []
+            ]
+        , describe "TypedKeyed"
+            [ test "focuses the next card in the stack" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c2", Nothing ))
+            , test "keeps focus on the stack's last card" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c4") (typedIn "c4" "Ledger")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c4", Nothing ))
+            , test "moves focus past a card that is not shown" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c4", Nothing ))
+            , test "moves focus to the next source's card" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c2") (typedIn "c2" "Ledger" |> withBoardOf twoSources)
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c3", Nothing ))
+            , test "moves nothing when the text is blank" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "   ")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c1", Just "c1" ))
+            , test "moves nothing when nothing was typed" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c1") (typingIn "c1")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c1", Just "c1" ))
+            , test "clears the typed text" <|
+                \_ ->
+                    Main.update (Main.TypedKeyed "c1") (typedIn "c1" "Ledger")
+                        |> Tuple.first
+                        |> typedOf "c1"
+                        |> Expect.equal ""
+            , test "makes the answer request for the typed text" <|
+                \_ ->
+                    Main.requestsFor (typedIn "c1" "Ledger") (Main.TypedKeyed "c1")
+                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
+            ]
+        , describe "TypedUsed"
+            [ test "keeps focus and typing where they were" <|
+                \_ ->
+                    Main.update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c1", Just "c1" ))
+            , test "clears the typed text" <|
+                \_ ->
+                    Main.update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
+                        |> Tuple.first
+                        |> typedOf "c1"
+                        |> Expect.equal ""
+            , test "makes the answer request for the typed text" <|
+                \_ ->
+                    Main.requestsFor (typedIn "c1" "Ledger") (Main.TypedUsed "c1")
+                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
+            ]
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
@@ -380,3 +560,28 @@ focusedCard : Main.Model -> Result Decode.Error (Maybe String)
 focusedCard model =
     Main.encodeModel model
         |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
+
+
+focusAndTyping : Main.Model -> Result Decode.Error ( Maybe String, Maybe String )
+focusAndTyping model =
+    Main.encodeModel model
+        |> Decode.decodeValue
+            (Decode.map2 Tuple.pair
+                (Decode.field "focused" (Decode.nullable Decode.string))
+                (Decode.field "typing" (Decode.nullable Decode.string))
+            )
+
+
+typedIn : String -> String -> Main.Model
+typedIn cardId text =
+    Main.update (Main.TypedChanged cardId text) (typingIn cardId) |> Tuple.first
+
+
+typedOf : String -> Main.Model -> String
+typedOf cardId model =
+    Dict.get cardId model.typed |> Maybe.withDefault ""
+
+
+withBoardOf : Main.Model -> Main.Model -> Main.Model
+withBoardOf source model =
+    { model | board = source.board }

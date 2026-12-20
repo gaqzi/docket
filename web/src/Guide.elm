@@ -145,6 +145,7 @@ viewSampleCard noop position answer place detailsOpen =
         , onPark = noop
         , onType = \_ -> noop
         , onUse = noop
+        , onEnter = noop
         , onToggle = \_ _ -> noop
         , onFocus = noop
         , onFieldFocus = noop

@@ -62,6 +62,7 @@ type Msg
     | LaterPressed String
     | TypedChanged String String
     | TypedUsed String
+    | TypedKeyed String
     | SendPressed String
     | ActionDone (Result Http.Error ())
     | Tick Time.Posix
@@ -70,6 +71,8 @@ type Msg
     | CardMoved String
     | OptionKeyed String String
     | ParkKeyed String
+    | TypeKeyed String
+    | TypingLeft String
     | FieldFocused String
     | FieldBlurred String
     | ReportOpened
@@ -134,7 +137,8 @@ keyDecoder =
 
 {-| Moves to the next card on j and the previous on k, within the focused
 card's stack; with nothing focused, to the Start here card. Puts the focused
-card off on p. Ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
+card off on p. Starts typing in the focused card's field on t, and leaves the
+field on Escape while typing in it. Other keys are ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
@@ -151,9 +155,40 @@ cardKeyDecoder model =
                     "p" ->
                         parkKeyed model
 
+                    "t" ->
+                        typeKeyed model
+
+                    "Escape" ->
+                        typingLeft model
+
                     _ ->
                         optionKeyed model key
             )
+
+
+{-| Starts typing in the focused card's field; fails when nothing is focused.
+-}
+typeKeyed : Model -> Decoder Msg
+typeKeyed model =
+    case model.focused of
+        Just focused ->
+            keyedOutsideFields |> Decode.map (\() -> TypeKeyed focused)
+
+        Nothing ->
+            Decode.fail "no card is focused"
+
+
+{-| Leaves the field being typed in, unless Ctrl, Alt or Meta is held; fails
+when no field is being typed in.
+-}
+typingLeft : Model -> Decoder Msg
+typingLeft model =
+    case model.typing of
+        Just card ->
+            noModifiers |> Decode.map (\() -> TypingLeft card)
+
+        Nothing ->
+            Decode.fail "no field is being typed in"
 
 
 {-| Puts the focused card off; fails when nothing is focused.
@@ -352,6 +387,11 @@ update msg model =
     ( { next | history = msg :: next.history }, cmd )
 
 
+answerFieldId : String -> String
+answerFieldId card =
+    "answer-" ++ card
+
+
 {-| Typing carries on only when focus lands on the card being typed in.
 -}
 typingAfterFocus : String -> Maybe String -> Maybe String
@@ -443,6 +483,16 @@ step msg model =
             in
             ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
 
+        TypeKeyed card ->
+            ( { model | focused = Just card, typing = Just card }
+            , Task.attempt (\_ -> NoOp) (Dom.focus (answerFieldId card))
+            )
+
+        TypingLeft card ->
+            ( { model | typing = Nothing }
+            , Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card))
+            )
+
         FieldFocused card ->
             ( { model | focused = Just card, typing = Just card }, Cmd.none )
 
@@ -465,6 +515,19 @@ step msg model =
 
         TypedUsed card ->
             ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
+
+        TypedKeyed card ->
+            if String.trim (Maybe.withDefault "" (Dict.get card model.typed)) == "" then
+                ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
+
+            else
+                let
+                    ( moved, scroll ) =
+                        moveOn card model
+                in
+                ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
+                , Cmd.batch [ commandsFor model msg, scroll, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
+                )
 
         ReportOpened ->
             ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }
@@ -620,6 +683,9 @@ encodeMsg msg =
         TypedUsed card ->
             tagged "TypedUsed" [ ( "card", Encode.string card ) ]
 
+        TypedKeyed card ->
+            tagged "TypedKeyed" [ ( "card", Encode.string card ) ]
+
         SendPressed session ->
             tagged "SendPressed" [ ( "session", Encode.string session ) ]
 
@@ -643,6 +709,12 @@ encodeMsg msg =
 
         ParkKeyed card ->
             tagged "ParkKeyed" [ ( "card", Encode.string card ) ]
+
+        TypeKeyed card ->
+            tagged "TypeKeyed" [ ( "card", Encode.string card ) ]
+
+        TypingLeft card ->
+            tagged "TypingLeft" [ ( "card", Encode.string card ) ]
 
         CardFocused card ->
             tagged "CardFocused" [ ( "card", Encode.string card ) ]
@@ -744,6 +816,9 @@ msgDecoder =
                     "TypedUsed" ->
                         Decode.map TypedUsed (Decode.field "card" Decode.string)
 
+                    "TypedKeyed" ->
+                        Decode.map TypedKeyed (Decode.field "card" Decode.string)
+
                     "SendPressed" ->
                         Decode.map SendPressed (Decode.field "session" Decode.string)
 
@@ -767,6 +842,12 @@ msgDecoder =
 
                     "ParkKeyed" ->
                         Decode.map ParkKeyed (Decode.field "card" Decode.string)
+
+                    "TypeKeyed" ->
+                        Decode.map TypeKeyed (Decode.field "card" Decode.string)
+
+                    "TypingLeft" ->
+                        Decode.map TypingLeft (Decode.field "card" Decode.string)
 
                     "OptionKeyed" ->
                         Decode.map2 OptionKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
@@ -889,20 +970,20 @@ requestsFor model msg =
         ParkKeyed card ->
             [ Api.laterRequest model.page card ]
 
+        TypeKeyed _ ->
+            []
+
+        TypingLeft _ ->
+            []
+
         TypedChanged _ _ ->
             []
 
         TypedUsed card ->
-            case Maybe.map String.trim (Dict.get card model.typed) of
-                Just answer ->
-                    if answer == "" then
-                        []
+            typedRequests model card
 
-                    else
-                        [ Api.answerRequest model.page card (Maybe.withDefault answer (Dict.get card model.typed)) ]
-
-                Nothing ->
-                    []
+        TypedKeyed card ->
+            typedRequests model card
 
         SendPressed session ->
             [ Api.sendRequest model.page session ]
@@ -927,6 +1008,20 @@ requestsFor model msg =
             []
 
         _ ->
+            []
+
+
+typedRequests : Model -> String -> List Api.Request
+typedRequests model card =
+    case Maybe.map String.trim (Dict.get card model.typed) of
+        Just answer ->
+            if answer == "" then
+                []
+
+            else
+                [ Api.answerRequest model.page card (Maybe.withDefault answer (Dict.get card model.typed)) ]
+
+        Nothing ->
             []
 
 
@@ -1229,6 +1324,7 @@ viewCard model position card =
         , onPark = LaterPressed card.id
         , onType = TypedChanged card.id
         , onUse = TypedUsed card.id
+        , onEnter = TypedKeyed card.id
         , onToggle = DetailToggled card.id
         , onFocus = CardFocused card.id
         , onFieldFocus = FieldFocused card.id

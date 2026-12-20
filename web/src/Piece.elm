@@ -40,6 +40,7 @@ card :
     , onPark : msg
     , onType : String -> msg
     , onUse : msg
+    , onEnter : msg
     , onToggle : String -> Bool -> msg
     , onFocus : msg
     , onFieldFocus : msg
@@ -66,7 +67,7 @@ card config =
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         [ button [ onClick config.onPark ] [ text "park" ]
-                        , input (placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onUse :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
+                        , input (id ("answer-" ++ config.card.id) :: placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
                         , button [ onClick config.onUse ] [ text "Use" ]
                         ]
                    ]

@@ -516,12 +516,12 @@ suite =
                     |> Query.find [ tag "input" ]
                     |> Event.simulate (Event.input "no, drop it")
                     |> Event.expect (Main.TypedChanged "c1" "no, drop it")
-        , test "pressing Enter in a card's field produces the message that uses the typed answer" <|
+        , test "pressing Enter in a card's field produces the message that keys in the typed answer" <|
             \_ ->
                 viewOf [ session [ card ] ]
                     |> Query.find [ tag "input" ]
                     |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ) ]))
-                    |> Event.expect (Main.TypedUsed "c1")
+                    |> Event.expect (Main.TypedKeyed "c1")
         , test "pressing Use produces the message that uses the typed answer" <|
             \_ ->
                 viewOf [ session [ card ] ]

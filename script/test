@@ -7,12 +7,17 @@
 # files), the Elm compile (web/app.js, which the Go server embeds), go
 # vet, go test, elm-test, the mod's tests, and the browser test. Every
 # check runs even if an earlier one failed; each failure is reported
-# and the exit status is 1 if any failed, 2 if node_modules is missing.
+# and the exit status is 1 if any failed. A fresh worktree has no
+# node_modules: script/test runs script/bootstrap first, and exits 2
+# without running the checks if that fails.
 cd "$(dirname "$0")/.." || exit 2
 
 if [ ! -d node_modules ]; then
-	echo "script/test: node_modules is missing; run script/bootstrap" >&2
-	exit 2
+	echo "script/test: node_modules is missing; running script/bootstrap"
+	script/bootstrap || {
+		echo "script/test: script/bootstrap failed; no checks run" >&2
+		exit 2
+	}
 fi
 
 failed=

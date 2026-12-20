@@ -28,6 +28,13 @@ Then:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
 
+While developing, `script/dev [docket flags]` starts docket (built as
+`script/server` builds it, with `-tailnet`) and rebuilds and restarts it
+when a source file is saved: a Go file that is not a test, `go.mod`,
+`go.sum`, `web/src`, `web/elm.json` or `web/style.css`. A build that
+fails leaves the previous docket serving. Reload the page after a
+restart.
+
 ## Report what is wrong with what you see
 
 Press `~` outside a text field, or press the Report button, to open the

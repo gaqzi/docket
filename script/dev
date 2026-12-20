@@ -1,0 +1,88 @@
+#!/bin/sh
+# Rebuild and restart the docket server whenever a source is saved, from the
+# repo root.
+#
+# Usage: script/dev [docket flags]
+#
+# Builds and starts the server as script/server does, with -tailnet and the
+# flags given, then checks once a second for a saved Go source (not a test),
+# go.mod, go.sum, web/src, web/elm.json or web/style.css. For each one it
+# prints `script/dev: <path> changed; rebuilding`, rebuilds web/app.js when it
+# is missing or older than web/src or web/elm.json (so a failed Elm build is
+# retried on the next save of any path), builds the server to tmp/docket.new
+# and, only if that builds, stops the running docket and starts the new one. A
+# build that fails prints the compiler's output and leaves the previous docket
+# serving. A save made during a build is built right after it. Stop it with
+# Ctrl-C.
+cd "$(dirname "$0")/.." || exit 2
+
+if [ ! -x node_modules/.bin/elm ]; then
+	echo "script/dev: node_modules is missing; run script/bootstrap" >&2
+	exit 2
+fi
+
+mkdir -p tmp
+pid=
+
+stop_docket() {
+	if [ -n "$pid" ]; then
+		kill -TERM "$pid" 2>/dev/null
+		wait "$pid" 2>/dev/null
+		pid=
+	fi
+}
+
+trap 'stop_docket; exit 0' INT TERM
+trap stop_docket EXIT
+
+# build_and_swap builds the page when web/app.js is missing or older than its
+# sources, then the server, then swaps the running docket for the new one,
+# started with the arguments given.
+build_and_swap() {
+	if [ ! -f web/app.js ] || [ -n "$(find web/src web/elm.json -newer web/app.js -print -quit)" ]; then
+		(cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js) || return 1
+	fi
+	go build -o tmp/docket.new ./cmd/docket || return 1
+	stop_docket
+	mv tmp/docket.new tmp/docket
+	tmp/docket -tailnet "$@" &
+	pid=$!
+}
+
+# rebuild runs build_and_swap and says what happened when it fails.
+rebuild() {
+	if build_and_swap "$@"; then
+		return
+	fi
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		echo "script/dev: build failed; still serving the previous build"
+	else
+		echo "script/dev: build failed; waiting for a change"
+	fi
+}
+
+# changed_paths prints the watched paths saved since tmp/stamp, one per line.
+changed_paths() {
+	find . \( -name node_modules -o -name .claude -o -name tmp -o -name .git \) -prune -o \
+		-type f -newer tmp/stamp \( \
+		\( -name '*.go' ! -name '*_test.go' \) -o \
+		-path ./go.mod -o -path ./go.sum -o \
+		-path './web/src/*' -o -path ./web/elm.json -o -path ./web/style.css \
+		\) -print
+}
+
+touch tmp/stamp
+rebuild "$@"
+
+while :; do
+	sleep 1
+	touch tmp/stamp.new
+	paths=$(changed_paths)
+	mv tmp/stamp.new tmp/stamp
+	[ -n "$paths" ] || continue
+	for p in $paths; do
+		p=${p#./}
+		echo "script/dev: $p changed; rebuilding"
+	done
+	rebuild "$@"
+done

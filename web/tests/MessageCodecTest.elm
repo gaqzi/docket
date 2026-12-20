@@ -41,6 +41,7 @@ suite =
                 , ( "CardFocused", Main.CardFocused "c2" )
                 , ( "CardMoved", Main.CardMoved "c2" )
                 , ( "OptionKeyed", Main.OptionKeyed "c1" "9090" )
+                , ( "ParkKeyed", Main.ParkKeyed "c1" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
                 , ( "NoOp", Main.NoOp )

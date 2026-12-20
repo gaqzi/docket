@@ -69,6 +69,7 @@ type Msg
     | CardFocused String
     | CardMoved String
     | OptionKeyed String String
+    | ParkKeyed String
     | FieldFocused String
     | FieldBlurred String
     | ReportOpened
@@ -132,8 +133,8 @@ keyDecoder =
 
 
 {-| Moves to the next card on j and the previous on k, within the focused
-card's stack; with nothing focused, to the Start here card. Ignored in fields,
-with Ctrl, Alt or Meta held, and for other keys.
+card's stack; with nothing focused, to the Start here card. Puts the focused
+card off on p. Ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
@@ -147,9 +148,24 @@ cardKeyDecoder model =
                     "k" ->
                         cardMove model -1
 
+                    "p" ->
+                        parkKeyed model
+
                     _ ->
                         optionKeyed model key
             )
+
+
+{-| Puts the focused card off; fails when nothing is focused.
+-}
+parkKeyed : Model -> Decoder Msg
+parkKeyed model =
+    case model.focused of
+        Just focused ->
+            keyedOutsideFields |> Decode.map (\() -> ParkKeyed focused)
+
+        Nothing ->
+            Decode.fail "no card is focused"
 
 
 {-| Picks the focused card's option at the index of the letter in "abcefgimn".
@@ -420,6 +436,13 @@ step msg model =
             in
             ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
 
+        ParkKeyed card ->
+            let
+                ( moved, scroll ) =
+                    moveOn card model
+            in
+            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+
         FieldFocused card ->
             ( { model | focused = Just card, typing = Just card }, Cmd.none )
 
@@ -618,6 +641,9 @@ encodeMsg msg =
         OptionKeyed card option ->
             tagged "OptionKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
 
+        ParkKeyed card ->
+            tagged "ParkKeyed" [ ( "card", Encode.string card ) ]
+
         CardFocused card ->
             tagged "CardFocused" [ ( "card", Encode.string card ) ]
 
@@ -739,6 +765,9 @@ msgDecoder =
                     "CardMoved" ->
                         Decode.map CardMoved (Decode.field "card" Decode.string)
 
+                    "ParkKeyed" ->
+                        Decode.map ParkKeyed (Decode.field "card" Decode.string)
+
                     "OptionKeyed" ->
                         Decode.map2 OptionKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
 
@@ -855,6 +884,9 @@ requestsFor model msg =
             [ Api.answerRequest model.page card option ]
 
         LaterPressed card ->
+            [ Api.laterRequest model.page card ]
+
+        ParkKeyed card ->
             [ Api.laterRequest model.page card ]
 
         TypedChanged _ _ ->

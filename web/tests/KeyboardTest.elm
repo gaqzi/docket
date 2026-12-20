@@ -1,5 +1,6 @@
 module KeyboardTest exposing (suite)
 
+import Api
 import Board exposing (Status(..))
 import Expect
 import Fixtures
@@ -163,6 +164,60 @@ suite =
                 , { name = "with Meta held", event = keyEvent "a" "BODY" False { noMods | meta = True } }
                 ]
             )
+        , describe "p parks the focused card"
+            [ test "gives ParkKeyed for the focused card" <|
+                \_ ->
+                    press (focusedOn "c1") "p"
+                        |> Expect.equal (Ok (Main.ParkKeyed "c1"))
+            , test "gives ParkKeyed for an answered focused card" <|
+                \_ ->
+                    press (focusedOn "c4") "p"
+                        |> Expect.equal (Ok (Main.ParkKeyed "c4"))
+            , test "does nothing when nothing is focused" <|
+                \_ ->
+                    press boarded "p"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedOn "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "p" "INPUT" False noMods }
+                    , { name = "in a textarea", event = keyEvent "p" "TEXTAREA" False noMods }
+                    , { name = "in a content-editable element", event = keyEvent "p" "DIV" True noMods }
+                    , { name = "with Ctrl held", event = keyEvent "p" "BODY" False { noMods | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "p" "BODY" False { noMods | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "p" "BODY" False { noMods | meta = True } }
+                    ]
+                )
+            ]
+        , describe "ParkKeyed"
+            [ test "focuses the next card in the stack" <|
+                \_ ->
+                    Main.update (Main.ParkKeyed "c1") (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c2"))
+            , test "keeps focus on the stack's last card" <|
+                \_ ->
+                    Main.update (Main.ParkKeyed "c4") (focusedOn "c4")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c4"))
+            , test "makes the request for putting the card off" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.ParkKeyed "c1")
+                        |> Expect.equal [ Api.laterRequest (focusedOn "c1").page "c1" ]
+            , test "makes the request for putting an answered card off" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c4") (Main.ParkKeyed "c4")
+                        |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "c4" ]
+            ]
         , describe "OptionKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->

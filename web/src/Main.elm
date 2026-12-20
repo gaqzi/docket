@@ -71,6 +71,7 @@ type Msg
     | CardMoved String
     | OptionKeyed String String
     | ParkKeyed String
+    | DetailsKeyed String
     | TypeKeyed String
     | TypingLeft String
     | FieldFocused String
@@ -137,7 +138,8 @@ keyDecoder =
 
 {-| Moves to the next card on j and the previous on k, within the focused
 card's stack; with nothing focused, to the Start here card. Puts the focused
-card off on p. Starts typing in the focused card's field on t, and leaves the
+card off on p. Opens all the focused card's details on d, or closes them
+when all are open. Starts typing in the focused card's field on t, and leaves the
 field on Escape while typing in it. Other keys are ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
 -}
 cardKeyDecoder : Model -> Decoder Msg
@@ -157,6 +159,9 @@ cardKeyDecoder model =
 
                     "t" ->
                         typeKeyed model
+
+                    "d" ->
+                        detailsKeyed model
 
                     "Escape" ->
                         typingLeft model
@@ -203,6 +208,23 @@ parkKeyed model =
             Decode.fail "no card is focused"
 
 
+{-| Opens or closes the focused card's details; fails when nothing is focused
+or the card has no details.
+-}
+detailsKeyed : Model -> Decoder Msg
+detailsKeyed model =
+    case model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)) of
+        Just ( focused, card ) ->
+            if List.isEmpty card.details then
+                Decode.fail "the card has no details"
+
+            else
+                keyedOutsideFields |> Decode.map (\() -> DetailsKeyed focused)
+
+        Nothing ->
+            Decode.fail "no card with details is focused"
+
+
 {-| Picks the focused card's option at the index of the letter in "abcefgimn".
 -}
 optionKeyed : Model -> String -> Decoder Msg
@@ -238,13 +260,20 @@ optionIndex key =
 -}
 optionsOf : Model -> String -> List String
 optionsOf model id =
+    shownCard model id
+        |> Maybe.map .options
+        |> Maybe.withDefault []
+
+
+{-| The card with the id, when it is shown.
+-}
+shownCard : Model -> String -> Maybe Board.Card
+shownCard model id =
     shownProjects model.board.sessions
         |> List.concatMap Tuple.second
         |> List.concatMap (shownSources >> List.concatMap Tuple.second)
         |> List.filter (\c -> c.id == id)
         |> List.head
-        |> Maybe.map .options
-        |> Maybe.withDefault []
 
 
 cardMove : Model -> Int -> Decoder Msg
@@ -483,6 +512,19 @@ step msg model =
             in
             ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
 
+        DetailsKeyed card ->
+            let
+                keys =
+                    shownCard model card
+                        |> Maybe.map (.details >> List.map (\d -> ( card, d.title )))
+                        |> Maybe.withDefault []
+            in
+            if List.all (\key -> Set.member key model.open) keys then
+                ( { model | open = List.foldl Set.remove model.open keys }, Cmd.none )
+
+            else
+                ( { model | open = List.foldl Set.insert model.open keys }, Cmd.none )
+
         TypeKeyed card ->
             ( { model | focused = Just card, typing = Just card }
             , Task.attempt (\_ -> NoOp) (Dom.focus (answerFieldId card))
@@ -710,6 +752,9 @@ encodeMsg msg =
         ParkKeyed card ->
             tagged "ParkKeyed" [ ( "card", Encode.string card ) ]
 
+        DetailsKeyed card ->
+            tagged "DetailsKeyed" [ ( "card", Encode.string card ) ]
+
         TypeKeyed card ->
             tagged "TypeKeyed" [ ( "card", Encode.string card ) ]
 
@@ -843,6 +888,9 @@ msgDecoder =
                     "ParkKeyed" ->
                         Decode.map ParkKeyed (Decode.field "card" Decode.string)
 
+                    "DetailsKeyed" ->
+                        Decode.map DetailsKeyed (Decode.field "card" Decode.string)
+
                     "TypeKeyed" ->
                         Decode.map TypeKeyed (Decode.field "card" Decode.string)
 
@@ -969,6 +1017,9 @@ requestsFor model msg =
 
         ParkKeyed card ->
             [ Api.laterRequest model.page card ]
+
+        DetailsKeyed _ ->
+            []
 
         TypeKeyed _ ->
             []

@@ -8,6 +8,7 @@ import Fixtures
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Set
 import Test exposing (Test, describe, test)
 
 
@@ -218,6 +219,118 @@ suite =
                 \_ ->
                     Main.requestsFor (focusedOn "c4") (Main.ParkKeyed "c4")
                         |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "c4" ]
+            ]
+        , describe "d opens the focused card's details"
+            [ test "gives DetailsKeyed for a focused card with details" <|
+                \_ ->
+                    press (focusedIn detailed "c1") "d"
+                        |> Expect.equal (Ok (Main.DetailsKeyed "c1"))
+            , test "gives DetailsKeyed for a parked focused card with details" <|
+                \_ ->
+                    press (focusedIn detailed "c2") "d"
+                        |> Expect.equal (Ok (Main.DetailsKeyed "c2"))
+            , test "gives DetailsKeyed for an answered focused card with details" <|
+                \_ ->
+                    press (focusedIn detailed "c4") "d"
+                        |> Expect.equal (Ok (Main.DetailsKeyed "c4"))
+            , test "gives DetailsKeyed for a focused card in a session of two sources" <|
+                \_ ->
+                    press (focusedIn detailedTwoSources "c3") "d"
+                        |> Expect.equal (Ok (Main.DetailsKeyed "c3"))
+            , test "does nothing when nothing is focused" <|
+                \_ ->
+                    press detailed "d"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing on a focused card without details" <|
+                \_ ->
+                    press (focusedIn detailed "c5") "d"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing on a focused card that is not shown" <|
+                \_ ->
+                    press (focusedIn detailed "c3") "d"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedIn detailed "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "d" "INPUT" False noMods }
+                    , { name = "in a textarea", event = keyEvent "d" "TEXTAREA" False noMods }
+                    , { name = "in a select", event = keyEvent "d" "SELECT" False noMods }
+                    , { name = "in a content-editable element", event = keyEvent "d" "DIV" True noMods }
+                    , { name = "with Ctrl held", event = keyEvent "d" "BODY" False { noMods | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "d" "BODY" False { noMods | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "d" "BODY" False { noMods | meta = True } }
+                    ]
+                )
+            ]
+        , describe "DetailsKeyed"
+            [ test "opens all of the card's details when none is open" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ])
+            , test "opens the rest when some are open" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1"))
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ])
+            , test "closes all of the card's details when all are open" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1"))
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal Set.empty
+            , test "leaves another card's open details alone when opening" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c2", "Today" ) ] (focusedIn detailed "c1"))
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ])
+            , test "leaves another card's open details alone when closing" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1")
+                        (opened [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ] (focusedIn detailed "c1"))
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c2", "Today" ) ])
+            , test "opens the details of a parked card" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c2") (focusedIn detailed "c2")
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c2", "Today" ) ])
+            , test "opens the details of an answered card" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c4") (focusedIn detailed "c4")
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c4", "Today" ) ])
+            , test "opens the details of a card in a session of two sources" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c3") (focusedIn detailedTwoSources "c3")
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c3", "Today" ) ])
+            , test "keeps the focus where it was" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c1"))
+            , test "makes no request" <|
+                \_ ->
+                    Main.requestsFor (focusedIn detailed "c1") (Main.DetailsKeyed "c1")
+                        |> Expect.equal []
             ]
         , describe "OptionKeyed"
             [ test "focuses the next card in the stack" <|
@@ -585,3 +698,33 @@ typedOf cardId model =
 withBoardOf : Main.Model -> Main.Model -> Main.Model
 withBoardOf source model =
     { model | board = source.board }
+
+
+twoDetails : String -> Board.Card
+twoDetails cardId =
+    { card | id = cardId, details = [ { title = "Today", body = "We use 4747." }, { title = "Later", body = "We will use 8080." } ] }
+
+
+oneDetail : Board.Card -> Board.Card
+oneDetail c =
+    { c | details = [ { title = "Today", body = "We use 4747." } ] }
+
+
+detailed : Main.Model
+detailed =
+    withSessions
+        [ { session = "s1"
+          , project = "/work/p"
+          , cards = [ twoDetails "c1", oneDetail (later "c2"), oneDetail (sent "c3"), oneDetail (answered "c4"), open "c5" ]
+          }
+        ]
+
+
+detailedTwoSources : Main.Model
+detailedTwoSources =
+    withCards [ open "c1", open "c2", oneDetail { card | id = "c3", source = "story-2" } ]
+
+
+opened : List ( String, String ) -> Main.Model -> Main.Model
+opened pairs model =
+    { model | open = Set.union (Set.fromList pairs) model.open }

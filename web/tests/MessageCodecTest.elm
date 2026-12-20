@@ -43,6 +43,7 @@ suite =
                 , ( "CardMoved", Main.CardMoved "c2" )
                 , ( "OptionKeyed", Main.OptionKeyed "c1" "9090" )
                 , ( "ParkKeyed", Main.ParkKeyed "c1" )
+                , ( "DetailsKeyed", Main.DetailsKeyed "c1" )
                 , ( "TypeKeyed", Main.TypeKeyed "c1" )
                 , ( "TypingLeft", Main.TypingLeft "c1" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )

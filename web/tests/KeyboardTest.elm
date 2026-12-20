@@ -1,0 +1,229 @@
+module KeyboardTest exposing (suite)
+
+import Board exposing (Status(..))
+import Expect
+import Fixtures
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Test exposing (Test, describe, test)
+
+
+suite : Test
+suite =
+    describe "card keys"
+        [ describe "j and k step the focused card's stack in page order"
+            (List.map
+                (\{ name, focus, key, want } ->
+                    test name <|
+                        \_ ->
+                            press (focusedOn focus) key
+                                |> Expect.equal (Ok (Main.CardMoved want))
+                )
+                [ { name = "j moves to the next card, a parked one too", focus = "c1", key = "j", want = "c2" }
+                , { name = "k moves to the previous card", focus = "c2", key = "k", want = "c1" }
+                , { name = "j passes over a sent card to the next shown one", focus = "c2", key = "j", want = "c4" }
+                , { name = "k passes over a sent card to the previous shown one", focus = "c4", key = "k", want = "c2" }
+                , { name = "j reaches an answered card", focus = "c2", key = "j", want = "c4" }
+                , { name = "k on the first card of the stack stays on it", focus = "c1", key = "k", want = "c1" }
+                , { name = "j on the last card of the stack stays on it", focus = "c4", key = "j", want = "c4" }
+                , { name = "k on a second stack's first card does not enter the stack before", focus = "c5", key = "k", want = "c5" }
+                ]
+            )
+        , describe "a stack is the session, whatever the cards' sources"
+            [ test "j on the last card of the first source moves to the next source's card" <|
+                \_ ->
+                    press (focusedIn twoSources "c2") "j"
+                        |> Expect.equal (Ok (Main.CardMoved "c3"))
+            , test "k on the first card of the second source moves back to the first source's card" <|
+                \_ ->
+                    press (focusedIn twoSources "c3") "k"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            ]
+        , describe "with a focused card that is not shown either key gives the Start here card"
+            [ test "j from a sent card" <|
+                \_ ->
+                    press (focusedOn "c3") "j"
+                        |> Expect.equal (Ok (Main.CardMoved "c1"))
+            , test "k from a sent card" <|
+                \_ ->
+                    press (focusedOn "c3") "k"
+                        |> Expect.equal (Ok (Main.CardMoved "c1"))
+            , test "j from a card whose session is gone" <|
+                \_ ->
+                    press (focusedOn "gone") "j"
+                        |> Expect.equal (Ok (Main.CardMoved "c1"))
+            , test "k from a card whose session is gone" <|
+                \_ ->
+                    press (focusedOn "gone") "k"
+                        |> Expect.equal (Ok (Main.CardMoved "c1"))
+            ]
+        , describe "scrollTarget"
+            [ test "an element below the viewport aligns its bottom edge" <|
+                \_ ->
+                    Main.scrollTarget { y = 0, height = 100 } { y = 150, height = 50 }
+                        |> Expect.equal (Just 100)
+            , test "an element above the viewport aligns its top edge" <|
+                \_ ->
+                    Main.scrollTarget { y = 200, height = 100 } { y = 50, height = 50 }
+                        |> Expect.equal (Just 50)
+            , test "an element above the viewport never scrolls past the top" <|
+                \_ ->
+                    Main.scrollTarget { y = 200, height = 100 } { y = -20, height = 50 }
+                        |> Expect.equal (Just 0)
+            , test "an element inside the viewport does not scroll" <|
+                \_ ->
+                    Main.scrollTarget { y = 100, height = 100 } { y = 120, height = 50 }
+                        |> Expect.equal Nothing
+            ]
+        , describe "with nothing focused either key gives the Start here card"
+            [ test "j" <|
+                \_ ->
+                    press (withCards [ answered "c1", open "c2" ]) "j"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            , test "k" <|
+                \_ ->
+                    press (withCards [ answered "c1", open "c2" ]) "k"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            ]
+        , describe "the key is ignored"
+            (List.map
+                (\{ name, event } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedOn "c1") event
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                )
+                [ { name = "in an input", event = keyEvent "j" "INPUT" False noMods }
+                , { name = "in a textarea", event = keyEvent "j" "TEXTAREA" False noMods }
+                , { name = "in a select", event = keyEvent "k" "SELECT" False noMods }
+                , { name = "in a content-editable element", event = keyEvent "j" "DIV" True noMods }
+                , { name = "with Ctrl held", event = keyEvent "j" "BODY" False { noMods | ctrl = True } }
+                , { name = "with Alt held", event = keyEvent "j" "BODY" False { noMods | alt = True } }
+                , { name = "with Meta held", event = keyEvent "k" "BODY" False { noMods | meta = True } }
+                , { name = "for a key that moves nothing", event = keyEvent "x" "BODY" False noMods }
+                ]
+            )
+        , test "the key is ignored when there is no card to focus" <|
+            \_ ->
+                decode Fixtures.fresh (keyEvent "j" "BODY" False noMods)
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , describe "CardMoved"
+            [ test "focuses the card and ends typing like CardFocused" <|
+                \_ ->
+                    Main.update (Main.CardMoved "c2") (typingIn "c1")
+                        |> Tuple.first
+                        |> Main.encodeModel
+                        |> Decode.decodeValue
+                            (Decode.map2 Tuple.pair
+                                (Decode.field "focused" (Decode.nullable Decode.string))
+                                (Decode.field "typing" (Decode.nullable Decode.string))
+                            )
+                        |> Expect.equal (Ok ( Just "c2", Nothing ))
+            , test "makes no request" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.CardMoved "c2")
+                        |> Expect.equal []
+            ]
+        ]
+
+
+type alias Mods =
+    { ctrl : Bool, alt : Bool, meta : Bool }
+
+
+noMods : Mods
+noMods =
+    { ctrl = False, alt = False, meta = False }
+
+
+press : Main.Model -> String -> Result Decode.Error Main.Msg
+press model k =
+    decode model (keyEvent k "BODY" False noMods)
+
+
+decode : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
+decode model event =
+    Decode.decodeValue (Main.cardKeyDecoder model) event
+
+
+keyEvent : String -> String -> Bool -> Mods -> Encode.Value
+keyEvent k tagName editable mods =
+    Encode.object
+        [ ( "key", Encode.string k )
+        , ( "ctrlKey", Encode.bool mods.ctrl )
+        , ( "altKey", Encode.bool mods.alt )
+        , ( "metaKey", Encode.bool mods.meta )
+        , ( "target"
+          , Encode.object
+                [ ( "tagName", Encode.string tagName )
+                , ( "isContentEditable", Encode.bool editable )
+                ]
+          )
+        ]
+
+
+focusedOn : String -> Main.Model
+focusedOn cardId =
+    Main.update (Main.CardFocused cardId) boarded |> Tuple.first
+
+
+typingIn : String -> Main.Model
+typingIn cardId =
+    Main.update (Main.FieldFocused cardId) boarded |> Tuple.first
+
+
+boarded : Main.Model
+boarded =
+    withSessions
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ] }
+        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ] }
+        ]
+
+
+twoSources : Main.Model
+twoSources =
+    withCards [ open "c1", open "c2", { card | id = "c3", source = "story-2" } ]
+
+
+focusedIn : Main.Model -> String -> Main.Model
+focusedIn model cardId =
+    Main.update (Main.CardFocused cardId) model |> Tuple.first
+
+
+withCards : List Board.Card -> Main.Model
+withCards cards =
+    withSessions [ { session = "s1", project = "/work/p", cards = cards } ]
+
+
+withSessions : List Board.Session -> Main.Model
+withSessions sessions =
+    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = sessions })) Fixtures.fresh
+        |> Tuple.first
+
+
+open : String -> Board.Card
+open cardId =
+    { card | id = cardId }
+
+
+later : String -> Board.Card
+later cardId =
+    { card | id = cardId, status = Later }
+
+
+sent : String -> Board.Card
+sent cardId =
+    { card | id = cardId, status = Sent, answer = "8080" }
+
+
+answered : String -> Board.Card
+answered cardId =
+    { card | id = cardId, status = Answered, answer = "8080" }
+
+
+card : Board.Card
+card =
+    Fixtures.card

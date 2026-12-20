@@ -39,6 +39,7 @@ suite =
                 , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } }) )
                 , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
                 , ( "CardFocused", Main.CardFocused "c2" )
+                , ( "CardMoved", Main.CardMoved "c2" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
                 , ( "NoOp", Main.NoOp )
@@ -58,10 +59,11 @@ suite =
                     |> Expect.equal (Ok (Main.Tick (Time.millisToPosix 42)))
         , test "the focus messages are tagged with the card's id" <|
             \_ ->
-                [ Main.CardFocused "c2", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                [ Main.CardFocused "c2", Main.CardMoved "c3", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
                     |> List.map (Main.encodeMsg >> Encode.encode 0)
                     |> Expect.equal
                         [ """{"type":"CardFocused","card":"c2"}"""
+                        , """{"type":"CardMoved","card":"c3"}"""
                         , """{"type":"FieldFocused","card":"c1"}"""
                         , """{"type":"FieldBlurred","card":"c1"}"""
                         ]

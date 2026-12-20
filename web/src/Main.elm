@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, cardKeyDecoder, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Board exposing (Board, Card, Session, Status(..), Unit)
@@ -67,6 +67,7 @@ type Msg
     | Tick Time.Posix
     | DetailToggled String String Bool
     | CardFocused String
+    | CardMoved String
     | FieldFocused String
     | FieldBlurred String
     | ReportOpened
@@ -106,6 +107,7 @@ subscriptions model =
         Sub.batch
             [ Time.every pollInterval Tick
             , Browser.Events.onKeyDown keyDecoder
+            , Browser.Events.onKeyDown (cardKeyDecoder model)
             ]
 
 
@@ -126,6 +128,86 @@ keyDecoder =
                     _ ->
                         Decode.fail "not a reporter key"
             )
+
+
+{-| Moves to the next card on j and the previous on k, within the focused
+card's stack; with nothing focused, to the Start here card. Ignored in fields,
+with Ctrl, Alt or Meta held, and for other keys.
+-}
+cardKeyDecoder : Model -> Decoder Msg
+cardKeyDecoder model =
+    Decode.field "key" Decode.string
+        |> Decode.andThen
+            (\key ->
+                case key of
+                    "j" ->
+                        cardMove model 1
+
+                    "k" ->
+                        cardMove model -1
+
+                    _ ->
+                        Decode.fail "not a card key"
+            )
+
+
+cardMove : Model -> Int -> Decoder Msg
+cardMove model offset =
+    Decode.map3 (\ctrl alt meta -> ctrl || alt || meta)
+        (heldKey "ctrlKey")
+        (heldKey "altKey")
+        (heldKey "metaKey")
+        |> Decode.andThen
+            (\modified ->
+                if modified then
+                    Decode.fail "a modifier is held"
+
+                else
+                    outsideFields
+            )
+        |> Decode.andThen
+            (\() ->
+                case cardAfter model offset of
+                    Just card ->
+                        Decode.succeed (CardMoved card)
+
+                    Nothing ->
+                        Decode.fail "no card to move to"
+            )
+
+
+heldKey : String -> Decoder Bool
+heldKey field =
+    Decode.oneOf [ Decode.field field Decode.bool, Decode.succeed False ]
+
+
+{-| The card `offset` places from the focused one in its stack, clamped to the
+stack's ends; the Start here card when nothing is focused.
+-}
+cardAfter : Model -> Int -> Maybe String
+cardAfter model offset =
+    case model.focused of
+        Nothing ->
+            startHere model
+
+        Just focused ->
+            shownProjects model.board.sessions
+                |> List.concatMap Tuple.second
+                |> List.map (shownSources >> List.concatMap Tuple.second >> List.map .id)
+                |> List.filter (List.member focused)
+                |> List.head
+                |> Maybe.map (neighbour focused offset)
+                |> Maybe.withDefault (startHere model)
+
+
+neighbour : String -> Int -> List String -> Maybe String
+neighbour focused offset ids =
+    ids
+        |> List.indexedMap Tuple.pair
+        |> List.filter (\( _, id ) -> id == focused)
+        |> List.head
+        |> Maybe.map (\( i, _ ) -> i + offset |> clamp 0 (List.length ids - 1))
+        |> Maybe.andThen (\i -> List.head (List.drop i ids))
 
 
 {-| Succeeds only when the key event's target is not a field being typed in:
@@ -206,6 +288,42 @@ typingAfterFocus card typing =
         Nothing
 
 
+{-| Scrolls the page so the element is in view, and not at all if it already is.
+-}
+scrollIntoView : String -> Cmd Msg
+scrollIntoView id =
+    Dom.getViewport
+        |> Task.andThen
+            (\viewport ->
+                Dom.getElement id
+                    |> Task.andThen
+                        (\found ->
+                            case scrollTarget viewport.viewport found.element of
+                                Just y ->
+                                    Dom.setViewport viewport.viewport.x y
+
+                                Nothing ->
+                                    Task.succeed ()
+                        )
+            )
+        |> Task.attempt (\_ -> NoOp)
+
+
+{-| The scroll offset that brings the element into the viewport, or Nothing
+when it is already inside.
+-}
+scrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> Maybe Float
+scrollTarget viewport element =
+    if element.y < viewport.y then
+        Just (max 0 element.y)
+
+    else if element.y + element.height > viewport.y + viewport.height then
+        Just (max 0 (element.y + element.height - viewport.height))
+
+    else
+        Nothing
+
+
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
@@ -221,6 +339,13 @@ step msg model =
 
         CardFocused card ->
             ( { model | focused = Just card, typing = typingAfterFocus card model.typing }, Cmd.none )
+
+        CardMoved card ->
+            let
+                ( moved, _ ) =
+                    step (CardFocused card) model
+            in
+            ( moved, scrollIntoView ("card-" ++ card) )
 
         FieldFocused card ->
             ( { model | focused = Just card, typing = Just card }, Cmd.none )
@@ -414,6 +539,9 @@ encodeMsg msg =
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
 
+        CardMoved card ->
+            tagged "CardMoved" [ ( "card", Encode.string card ) ]
+
         CardFocused card ->
             tagged "CardFocused" [ ( "card", Encode.string card ) ]
 
@@ -531,6 +659,9 @@ msgDecoder =
 
                     "CardFocused" ->
                         Decode.map CardFocused (Decode.field "card" Decode.string)
+
+                    "CardMoved" ->
+                        Decode.map CardMoved (Decode.field "card" Decode.string)
 
                     "FieldFocused" ->
                         Decode.map FieldFocused (Decode.field "card" Decode.string)

@@ -107,8 +107,22 @@ test("a report keeps what was on screen and its folder restores the page", async
   await page.goto(`${first.url}/`);
   const card = page.locator("#card-c1");
   await expect(card).toContainText("Which port?");
+  // The native toggle event fires in a queued task after the click opens
+  // the details; wait until it and Elm's earlier listener have run, so the
+  // typing below cannot be logged before the toggle.
+  const detailSettled = page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        document.querySelector("#card-c1 details")!.addEventListener(
+          "toggle",
+          () => setTimeout(resolve, 0),
+          { once: true },
+        );
+      }),
+  );
   await card.getByText("Today", { exact: true }).click();
   await expect(card.locator("details[open]")).toHaveCount(1);
+  await detailSettled;
   await c1Answer(page).fill("maybe 80");
   await page.evaluate(() => window.scrollTo(0, 150));
   expect(

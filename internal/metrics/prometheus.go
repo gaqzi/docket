@@ -53,6 +53,10 @@ func (p *Prometheus) ObserveRequest(route string, code int, d time.Duration) {
 		s = &series{route: route, code: code, buckets: make([]uint64, len(bucketBounds))}
 		p.series[key] = s
 	}
+	s.observe(seconds)
+}
+
+func (s *series) observe(seconds float64) {
 	for i, bound := range bucketBounds {
 		if seconds <= bound {
 			s.buckets[i]++

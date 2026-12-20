@@ -72,7 +72,11 @@ func ScanLocated(sessionsDir string, remembered ...string) []Located {
 		if filepath.Ext(file) != ".json" {
 			continue
 		}
-		if cwd, err := sessionCwd(file); err == nil {
+		data, err := readSmallFile(file)
+		if err != nil {
+			continue
+		}
+		if cwd, err := cwdOf(data); err == nil {
 			cwds = append(cwds, cwd)
 		}
 	}
@@ -150,11 +154,7 @@ func readSmallFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-func sessionCwd(file string) (string, error) {
-	data, err := readSmallFile(file)
-	if err != nil {
-		return "", err
-	}
+func cwdOf(data []byte) (string, error) {
 	var s struct {
 		Cwd string `json:"cwd"`
 	}

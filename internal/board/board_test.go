@@ -412,3 +412,131 @@ func TestState_Apply_of_a_status_line_leaves_the_board_as_it_was_except_for_seq(
 
 	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the status line")
 }
+
+func undone(seq int, card string) log.Line {
+	return line(seq, "p1", board.ActionUndone, `{"card":"`+card+`"}`)
+}
+
+func TestState_View_undo_restores_the_status_and_answer_the_card_had_before_its_last_pick(t *testing.T) {
+	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
+	cases := []struct {
+		name  string
+		lines []log.Line
+		want  string
+	}{
+		{"undoing a pick on an open card reopens it", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")},
+			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing a re-pick gives back the answer it replaced", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c1", "9090"), undone(4, "c1")},
+			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing twice walks back through the picks to open", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c1", "9090"), undone(4, "c1"), undone(5, "c1")},
+			sessionJSON(5, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing a park on an open card reopens it", []log.Line{two, later(2, "c1"), undone(3, "c1")},
+			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing a park on an answered card gives back its answer", []log.Line{two, answered(2, "c1", "8080"), later(3, "c1"), undone(4, "c1")},
+			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing takes the latest pick across cards and leaves the earlier one", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090"), undone(4, "c2")},
+			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"a pick after a send can be undone and the sent card stays sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1"), answered(4, "c2", "9090"), undone(5, "c2")},
+			sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			requireView(t, c.want, apply(t, c.lines...), c.name)
+		})
+	}
+}
+
+func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_and_change_nothing(t *testing.T) {
+	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
+	cases := []struct {
+		name  string
+		lines []log.Line
+		undo  log.Line
+		text  string
+	}{
+		{"nothing was picked", []log.Line{two}, undone(2, "c1"), "nothing to undo"},
+		{"the card is not the last one picked", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090")}, undone(4, "c1"), "card c1 is not the last change; c2 is"},
+		{"the last pick was already undone", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, undone(4, "c1"), "nothing to undo"},
+		{"the pick was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, undone(4, "c1"), "nothing to undo"},
+		{"an earlier pick was sent and the later one is gone with it", []log.Line{two, answered(2, "c2", "9090"), answered(3, "c1", "8080"), sent(4, "s1", "b1")}, undone(5, "c2"), "nothing to undo"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, c.lines...)
+			before := s.View()
+
+			checked := s.Check(c.undo)
+			applied := s.Apply(c.undo)
+
+			var gotChecked, gotApplied *board.Refusal
+			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+			}
+			requireEqual(t, board.Conflict, gotChecked.Kind, "Check's refusal kind")
+			requireEqual(t, board.Conflict, gotApplied.Kind, "Apply's refusal kind")
+			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
+			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
+			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+		})
+	}
+}
+
+func TestState_Apply_a_refused_undo_leaves_the_last_pick_undoable(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
+		answered(2, "c1", "8080"),
+		answered(3, "c2", "9090"),
+	)
+	if err := s.Apply(undone(4, "c1")); err == nil {
+		t.Fatal("expected undoing c1 to be refused while c2 is the last pick")
+	}
+
+	if err := s.Apply(undone(4, "c2")); err != nil {
+		t.Fatalf("expected undoing c2 to apply after the refusal: %v", err)
+	}
+
+	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 undone and c1 still answered")
+}
+
+func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *testing.T) {
+	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
+	s := apply(t, two, answered(2, "c1", "8080"), later(3, "c2"), sent(4, "s1", "b1"))
+
+	if err := s.Apply(undone(5, "c2")); err != nil {
+		t.Fatalf("expected undoing the park of c2 to apply after the send: %v", err)
+	}
+	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still sent")
+
+	err := s.Apply(undone(6, "c1"))
+
+	var got *board.Refusal
+	if !errors.As(err, &got) {
+		t.Fatalf("expected a Refusal for undoing the sent c1, got %v", err)
+	}
+	requireEqual(t, board.Conflict, got.Kind, "the refusal kind of undoing the sent card")
+}
+
+func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
+		posted(2, "s2", "story-2", `[`+ask("c2", "Q2")+`]`),
+		answered(3, "c1", "8080"),
+		answered(4, "c2", "9090"),
+		sent(5, "s1", "b1"),
+	)
+
+	if err := s.Apply(undone(6, "c2")); err != nil {
+		t.Fatalf("expected undoing the pick of c2 in s2 to apply after s1 was sent: %v", err)
+	}
+
+	want := `{"seq":6,"sessions":[` +
+		`{"session":"s1","project":"/work/shop","cards":[` + cardJSON("c1", "story-1", "Q1", "sent", "8080") + `]},` +
+		`{"session":"s2","project":"/work/shop","cards":[` + cardJSON("c2", "story-2", "Q2", "open", "") + `]}]}`
+	requireView(t, want, s, "c2 back to open in s2 and c1 still sent in s1")
+	err := s.Apply(undone(7, "c1"))
+	var got *board.Refusal
+	if !errors.As(err, &got) {
+		t.Fatalf("expected a Refusal for undoing the sent c1, got %v", err)
+	}
+	requireEqual(t, board.Conflict, got.Kind, "the refusal kind of undoing the sent card")
+}

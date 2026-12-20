@@ -1597,3 +1597,130 @@ func TestServer_refuses_a_text_over_1_MiB_with_its_size(t *testing.T) {
 
 	e.requireRefused(got, 400, "text is over 1048576 bytes")
 }
+
+// Undo: POST /api/undo takes back the last pick, as a card.undone line.
+
+func (e *env) undo() reply {
+	e.t.Helper()
+	return e.do("POST", "/api/undo", "p1", "")
+}
+
+// shopCard is the card JSON for a card posted with okAsk by story-1 of the shop session.
+func shopCard(id, question, status, answer string) string {
+	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","question":"` + question + `","options":["8080","9090"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}],` +
+		`"status":"` + status + `","answer":"` + answer + `"}`
+}
+
+// boardOf is the board JSON for one session holding the cards, at the seq.
+func boardOf(seq int, cards ...string) string {
+	return fmt.Sprintf(`{"seq":%d,"sessions":[{"session":"s1","project":"/work/shop","cards":[%s]}],"units":[]}`, seq, strings.Join(cards, ","))
+}
+
+func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_under_the_page(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.answer("c1", "8080")
+	e.later("c1")
+	before := len(e.logged())
+
+	got := e.do("POST", "/api/undo", "p9", "")
+
+	e.requireJSON(`{"card":"c1"}`, got, 200)
+	e.requireJSON(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), e.board(), 200)
+	logs := e.logged()
+	requireEqual(t, before+1, len(logs), "one line added by the undo")
+	last := logs[len(logs)-1]
+	var data map[string]string
+	if err := json.Unmarshal(last.Data, &data); err != nil {
+		t.Fatalf("expected JSON data, got %q", last.Data)
+	}
+	type line struct {
+		Seq     int
+		Session string
+		Action  string
+		Data    map[string]string
+	}
+	requireEqual(t, line{4, "p9", "card.undone", map[string]string{"card": "c1"}}, line{last.Seq, last.Session, last.Action, data}, "the line the undo logged")
+}
+
+func TestServer_undo_with_nothing_to_undo_answers_409_and_logs_nothing(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	boardBefore, logBefore := e.board(), e.logged()
+
+	got := e.undo()
+
+	e.requireRefused(got, 409, "nothing to undo")
+	e.requireUnchanged(boardBefore, logBefore)
+}
+
+func TestServer_undo_still_works_after_the_server_restarts_on_the_same_log(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.answer("c1", "8080")
+	e.answer("c1", "9090")
+
+	e = e.restart()
+	got := e.undo()
+
+	e.requireJSON(`{"card":"c1"}`, got, 200)
+	e.requireJSON(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), e.board(), 200)
+}
+
+func TestServer_undo_without_a_page_id_answers_400_and_logs_nothing(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.answer("c1", "8080")
+	boardBefore, logBefore := e.board(), e.logged()
+
+	got := e.do("POST", "/api/undo", "", "")
+
+	e.requireRefused(got, 400, "Docket-Page")
+	e.requireUnchanged(boardBefore, logBefore)
+}
+
+func TestServer_undo_after_a_send_takes_back_the_parked_card_of_the_same_session_then_answers_409(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s1", "story-1", "Which host?")
+	e.answer("c1", "8080")
+	e.later("c2")
+	e.send("s1")
+
+	first := e.undo()
+	afterFirst := e.board()
+	boardBefore, logBefore := e.board(), e.logged()
+	second := e.undo()
+
+	e.requireJSON(`{"card":"c2"}`, first, 200)
+	e.requireJSON(boardOf(6, shopCard("c1", "Which port?", "sent", "8080"), shopCard("c2", "Which host?", "open", "")), afterFirst, 200)
+	e.requireRefused(second, 409, "nothing to undo")
+	e.requireUnchanged(boardBefore, logBefore)
+}
+
+func TestServer_undo_after_a_send_takes_back_the_pick_of_another_session_then_answers_409(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s2", "story-2", "Which host?")
+	e.answer("c1", "8080")
+	e.answer("c2", "9090")
+	e.send("s1")
+
+	first := e.undo()
+	afterFirst := e.board()
+	boardBefore, logBefore := e.board(), e.logged()
+	second := e.undo()
+
+	e.requireJSON(`{"card":"c2"}`, first, 200)
+	e.requireJSON(`{"seq":6,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+shopCard("c1", "Which port?", "sent", "8080")+`]},`+
+		`{"session":"s2","project":"/work/shop","cards":[`+strings.Replace(shopCard("c2", "Which host?", "open", ""), "story-1", "story-2", 1)+`]}],"units":[]}`, afterFirst, 200)
+	e.requireRefused(second, 409, "nothing to undo")
+	e.requireUnchanged(boardBefore, logBefore)
+}

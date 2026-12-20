@@ -1,4 +1,4 @@
-module Api exposing (Request, answerRequest, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest)
+module Api exposing (Request, answerRequest, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
 
 import File exposing (File)
 import Http
@@ -28,6 +28,15 @@ laterRequest : String -> String -> Request
 laterRequest page card =
     { method = "POST"
     , url = "/api/cards/" ++ Url.percentEncode card ++ "/later"
+    , headers = pageHeaders page
+    , body = Nothing
+    }
+
+
+undoRequest : String -> Request
+undoRequest page =
+    { method = "POST"
+    , url = "/api/undo"
     , headers = pageHeaders page
     , body = Nothing
     }

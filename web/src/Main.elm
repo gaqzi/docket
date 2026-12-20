@@ -71,6 +71,8 @@ type Msg
     | CardMoved String
     | OptionKeyed String String
     | ParkKeyed String
+    | UndoKeyed
+    | Undone (Result Http.Error String)
     | DetailsKeyed String
     | TypeKeyed String
     | TypingLeft String
@@ -163,6 +165,9 @@ cardKeyDecoder model =
 
                     "p" ->
                         parkKeyed model
+
+                    "u" ->
+                        keyedOutsideFields |> Decode.map (\() -> UndoKeyed)
 
                     "t" ->
                         typeKeyed model
@@ -579,6 +584,19 @@ step msg model =
             in
             ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
 
+        UndoKeyed ->
+            ( model, commandsFor model msg )
+
+        Undone (Ok card) ->
+            let
+                ( moved, scroll ) =
+                    step (CardMoved card) model
+            in
+            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+
+        Undone (Err _) ->
+            ( model, Cmd.none )
+
         DetailsKeyed card ->
             let
                 keys =
@@ -819,6 +837,15 @@ encodeMsg msg =
         ParkKeyed card ->
             tagged "ParkKeyed" [ ( "card", Encode.string card ) ]
 
+        UndoKeyed ->
+            tagged "UndoKeyed" []
+
+        Undone (Ok card) ->
+            tagged "Undone" [ ( "card", Encode.string card ) ]
+
+        Undone (Err error) ->
+            tagged "Undone" [ ( "error", Encode.string (httpErrorText error) ) ]
+
         DetailsKeyed card ->
             tagged "DetailsKeyed" [ ( "card", Encode.string card ) ]
 
@@ -955,6 +982,15 @@ msgDecoder =
                     "ParkKeyed" ->
                         Decode.map ParkKeyed (Decode.field "card" Decode.string)
 
+                    "UndoKeyed" ->
+                        Decode.succeed UndoKeyed
+
+                    "Undone" ->
+                        Decode.oneOf
+                            [ Decode.map (Undone << Ok) (Decode.field "card" Decode.string)
+                            , Decode.map (\_ -> Undone (Err Http.NetworkError)) (Decode.field "error" Decode.string)
+                            ]
+
                     "DetailsKeyed" ->
                         Decode.map DetailsKeyed (Decode.field "card" Decode.string)
 
@@ -1085,6 +1121,15 @@ requestsFor model msg =
         ParkKeyed card ->
             [ Api.laterRequest model.page card ]
 
+        UndoKeyed ->
+            [ Api.undoRequest model.page ]
+
+        Undone (Ok _) ->
+            [ Api.boardRequest model.page ]
+
+        Undone (Err _) ->
+            []
+
         DetailsKeyed _ ->
             []
 
@@ -1164,6 +1209,12 @@ send model msg request =
                             Http.expectJson BoardLoaded Board.decoder
 
                 ActionDone _ ->
+                    Http.expectJson BoardLoaded Board.decoder
+
+                UndoKeyed ->
+                    Http.expectJson Undone (Decode.field "card" Decode.string)
+
+                Undone _ ->
                     Http.expectJson BoardLoaded Board.decoder
 
                 Tick _ ->

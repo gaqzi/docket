@@ -5,6 +5,7 @@ import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures
+import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
@@ -219,6 +220,73 @@ suite =
                 \_ ->
                     Main.requestsFor (focusedOn "c4") (Main.ParkKeyed "c4")
                         |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "c4" ]
+            ]
+        , describe "u undoes the last change"
+            [ test "gives UndoKeyed for a focused card" <|
+                \_ ->
+                    press (focusedOn "c1") "u"
+                        |> Expect.equal (Ok Main.UndoKeyed)
+            , test "gives UndoKeyed when nothing is focused" <|
+                \_ ->
+                    press boarded "u"
+                        |> Expect.equal (Ok Main.UndoKeyed)
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedOn "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "u" "INPUT" False noMods }
+                    , { name = "in a textarea", event = keyEvent "u" "TEXTAREA" False noMods }
+                    , { name = "in a content-editable element", event = keyEvent "u" "DIV" True noMods }
+                    , { name = "with Ctrl held", event = keyEvent "u" "BODY" False { noMods | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "u" "BODY" False { noMods | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "u" "BODY" False { noMods | meta = True } }
+                    ]
+                )
+            ]
+        , describe "UndoKeyed"
+            [ test "makes the request for undoing" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") Main.UndoKeyed
+                        |> Expect.equal [ Api.undoRequest (focusedOn "c1").page ]
+            , test "keeps the focus where it is" <|
+                \_ ->
+                    Main.update Main.UndoKeyed (focusedOn "c2")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c2"))
+            ]
+        , describe "Undone"
+            [ test "Ok focuses the card that was undone" <|
+                \_ ->
+                    Main.update (Main.Undone (Ok "c2")) (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c2"))
+            , test "Ok ends typing like CardMoved" <|
+                \_ ->
+                    Main.update (Main.Undone (Ok "c2")) (typingIn "c1")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Just "c2", Nothing ))
+            , test "Ok fetches the board again" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.Undone (Ok "c2"))
+                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page ]
+            , test "Err changes nothing" <|
+                \_ ->
+                    Main.update (Main.Undone (Err Http.NetworkError)) (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok (Just "c1"))
+            , test "Err makes no request" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.Undone (Err Http.NetworkError))
+                        |> Expect.equal []
             ]
         , describe "d opens the focused card's details"
             [ test "gives DetailsKeyed for a focused card with details" <|

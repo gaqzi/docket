@@ -16,6 +16,7 @@ const (
 	ActionPosted      = "asks.posted"
 	ActionAnswered    = "card.answered"
 	ActionLater       = "card.later"
+	ActionUndone      = "card.undone"
 	ActionSent        = "session.sent"
 	ActionClaimed     = "batch.claimed"
 	ActionReportFiled = "report.filed"
@@ -57,6 +58,11 @@ type Answered struct {
 
 // Later is the data of a card.later line.
 type Later struct {
+	Card string `json:"card"`
+}
+
+// Undone is the data of a card.undone line.
+type Undone struct {
 	Card string `json:"card"`
 }
 
@@ -146,6 +152,14 @@ type entry struct {
 	session *session
 }
 
+// change is a card's status and answer from before a pick or a park, kept so
+// the change can be undone.
+type change struct {
+	card   *entry
+	status string
+	answer string
+}
+
 type batch struct {
 	id      string
 	text    string
@@ -166,6 +180,7 @@ type State struct {
 	cards    map[string]*entry
 	batches  map[string]*batch
 	reports  map[string]json.RawMessage
+	changes  []change
 }
 
 // New returns an empty state.
@@ -196,6 +211,15 @@ func (s *State) NextReportID() string {
 func (s *State) Report(id string) (json.RawMessage, bool) {
 	data, ok := s.reports[id]
 	return data, ok
+}
+
+// LastChange returns the id of the card whose pick or park an undo would take
+// back.
+func (s *State) LastChange() (string, bool) {
+	if len(s.changes) == 0 {
+		return "", false
+	}
+	return s.changes[len(s.changes)-1].card.card.ID, true
 }
 
 // Knows reports whether the session has posted any ask.
@@ -281,7 +305,7 @@ func (s *State) plan(l log.Line) (func(), error) {
 		if err != nil {
 			return nil, err
 		}
-		return func() { e.card.Status, e.card.Answer = "answered", d.Answer }, nil
+		return func() { s.change(e, "answered", d.Answer) }, nil
 	case ActionLater:
 		var d Later
 		if err := decode(l, &d); err != nil {
@@ -291,7 +315,20 @@ func (s *State) plan(l log.Line) (func(), error) {
 		if err != nil {
 			return nil, err
 		}
-		return func() { e.card.Status, e.card.Answer = "later", "" }, nil
+		return func() { s.change(e, "later", "") }, nil
+	case ActionUndone:
+		var d Undone
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		last, ok := s.LastChange()
+		if !ok {
+			return nil, refuse(Conflict, "nothing to undo")
+		}
+		if last != d.Card {
+			return nil, refuse(Conflict, "card %s is not the last change; %s is", d.Card, last)
+		}
+		return s.undo, nil
 	case ActionSent:
 		var d Sent
 		if err := decode(l, &d); err != nil {
@@ -381,10 +418,24 @@ func (s *State) post(sessionID string, d Posted) {
 	}
 }
 
+// change sets the card's status and answer, remembering what they were.
+func (s *State) change(e *entry, status, answer string) {
+	s.changes = append(s.changes, change{card: e, status: e.card.Status, answer: e.card.Answer})
+	e.card.Status, e.card.Answer = status, answer
+}
+
+// undo restores the card of the last change to what it was before.
+func (s *State) undo() {
+	last := s.changes[len(s.changes)-1]
+	s.changes = s.changes[:len(s.changes)-1]
+	last.card.card.Status, last.card.card.Answer = last.status, last.answer
+}
+
 func (s *State) send(sess *session, id string, cards []*entry) {
 	b := &batch{id: id, text: batchText(sess.cards, cards)}
 	sess.batches = append(sess.batches, b)
 	s.batches[id] = b
+	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = "sent"
 	}

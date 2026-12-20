@@ -111,6 +111,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
+	mux.HandleFunc("POST /api/undo", s.postUndo)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
 	mux.Handle("GET /metrics", prom)
@@ -442,6 +443,25 @@ func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
+	page, ok := pageID(w, r)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	card, ok := s.board.LastChange()
+	if !ok {
+		writeError(w, http.StatusConflict, "nothing to undo")
+		return
+	}
+	if _, err := s.record(page, board.ActionUndone, board.Undone{Card: card}); err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"card": card})
 }
 
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {

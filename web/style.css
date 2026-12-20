@@ -174,7 +174,9 @@ body {
 
 .card button,
 .card input,
-.card textarea {
+.card textarea,
+.report-box [data-part="file"],
+.report-box [data-part="cancel"] {
   font: inherit;
   font-size: 14px;
   color: inherit;
@@ -369,8 +371,7 @@ body {
   font-size: 14px;
 }
 
-.send button,
-.report-box [data-part="file"] {
+.send button {
   font: inherit;
   font-weight: 700;
   font-size: 15px;
@@ -388,8 +389,7 @@ body {
   border: 1px solid var(--rule);
 }
 
-.report-button,
-.report-box [data-part="cancel"] {
+.report-button {
   font: inherit;
   background: transparent;
   color: var(--ink);
@@ -420,6 +420,10 @@ body {
   background: var(--card-ground);
   color: var(--ink);
   border: 1px solid var(--rule);
+}
+
+.report-box [data-part="file"] {
+  font-weight: 700;
 }
 
 .report-box [data-part="text"] {

@@ -135,20 +135,37 @@ test("the guide shows the reporter's pieces in the palette and in the page's flo
     await expect(box).toHaveCSS("color", ink);
     await expect(box).toHaveCSS("position", "static");
     await expect(box.locator('[data-part="text"]')).toHaveCSS("background-color", ground);
-
-    const file = box.locator('[data-part="file"]');
-    await expect(file).toHaveText("File");
-    await expect(file).toHaveCSS("background-color", ink);
-    await expect(file).toHaveCSS("color", ground);
-
-    const cancel = box.locator('[data-part="cancel"]');
-    await expect(cancel).toHaveText("Cancel");
-    await expect(cancel).toHaveCSS("background-color", none);
-    await expect(cancel).toHaveCSS("border-top-width", "1px");
-    await expect(cancel).toHaveCSS("border-top-style", "solid");
-    await expect(cancel).toHaveCSS("border-top-color", rule);
-    await expect(cancel).toHaveCSS("color", ink);
   }
+
+  for (const { scheme, actionInk } of [
+    { scheme: "dark", actionInk: ink },
+    { scheme: "light", actionInk: "rgb(17, 17, 17)" },
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+
+    for (const name of ["empty", "with text", "with error"]) {
+      const box = figure(name).locator(`[data-piece="report-box"][data-state="${name}"]`);
+
+      for (const [part, label, weight] of [
+        ["file", "File", "700"],
+        ["cancel", "Cancel", "400"],
+      ]) {
+        const action = box.locator(`[data-part="${part}"]`);
+        await expect(action, `${label} in ${name} in ${scheme}`).toHaveText(label);
+        await expect(action).toHaveCSS("background-color", none);
+        await expect(action).toHaveCSS("border-top-width", "1px");
+        await expect(action).toHaveCSS("border-top-style", "solid");
+        await expect(action).toHaveCSS("border-top-color", actionInk);
+        await expect(action).toHaveCSS("color", actionInk);
+        await expect(action).toHaveCSS("font-size", "14px");
+        await expect(action).toHaveCSS("min-height", "32px");
+        await expect(action).toHaveCSS("padding", "4px 10px");
+        await expect(action).toHaveCSS("font-weight", weight);
+      }
+    }
+  }
+
+  await page.emulateMedia({ colorScheme: "dark" });
 
   await expect(figure("empty").locator("#report-error")).toHaveCount(0);
   await expect(figure("with text").locator("#report-error")).toHaveCount(0);

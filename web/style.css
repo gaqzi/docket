@@ -396,9 +396,6 @@ body {
   border: 1px solid var(--rule);
   border-radius: 2px;
   padding: 4px 10px;
-}
-
-.report-button {
   position: fixed;
   top: 8px;
   right: 8px;

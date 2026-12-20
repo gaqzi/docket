@@ -509,3 +509,69 @@ body {
     display: none;
   }
 }
+
+.bead-panel {
+  position: fixed;
+  top: 72px;
+  right: 340px;
+  width: 480px;
+  max-width: calc(100vw - 360px);
+  max-height: calc(100vh - 88px);
+  overflow-y: auto;
+  padding: 8px 12px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  z-index: 10;
+}
+
+.bead-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bead-id {
+  font-weight: 700;
+}
+
+.bead-panel [data-part="close"] {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.bead-title {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.bead-status,
+.bead-label {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.bead-field {
+  margin-top: 10px;
+}
+
+.bead-panel [data-part="error"] {
+  margin-top: 8px;
+  color: var(--error-ink);
+}
+
+.bead-link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.guide-flow .bead-panel {
+  position: static;
+  width: auto;
+  max-width: none;
+}

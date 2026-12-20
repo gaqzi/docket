@@ -1,11 +1,13 @@
-module Piece exposing (Activity(..), Answer(..), Place(..), board, card, keycap, notice, reportBox, reportButton, send, stack)
+module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack)
 
+import Bead exposing (Bead)
 import Board
 import File exposing (File)
-import Html exposing (Attribute, Html, article, button, details, div, h2, h3, input, section, span, summary, text, textarea)
-import Html.Attributes exposing (attribute, class, cols, disabled, id, multiple, placeholder, rows, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, section, span, summary, text, textarea)
+import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
+import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode
+import Linkify exposing (Segment(..))
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -49,12 +51,17 @@ card :
     , onFieldBlur : msg
     , optionKeys : List String
     , typed : String
+    , prefixes : List String
+    , onBead : String -> msg
     }
     -> Html msg
 card config =
     let
         focused =
             config.place == Focused
+
+        linked =
+            beadLinks config.prefixes config.onBead
     in
     article
         [ id ("card-" ++ config.card.id)
@@ -74,12 +81,12 @@ card config =
                    )
             )
         , div []
-            ([ viewHeading config.answer config.place config.card.question
-             , div [ class "why" ] [ text config.card.recommendation ]
-             , div [ class "why" ] [ text config.card.why ]
-             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details)) config.card.options)
+            ([ viewHeading config.answer config.place (linked config.card.question)
+             , div [ class "why" ] (linked config.card.recommendation)
+             , div [ class "why" ] (linked config.card.why)
+             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details)) config.card.options)
              ]
-                ++ viewOptionDetails config.card.id config.card.details config.optionDetails
+                ++ viewOptionDetails linked config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         ([ button [ onClick config.onPark ] (keycapIf focused "p" ++ [ text "park" ])
@@ -89,7 +96,7 @@ card config =
                             ++ viewHints config.place (not (List.isEmpty config.card.details))
                         )
                    ]
-                ++ List.map (viewDetail config.details config.onToggle) config.card.details
+                ++ List.map (viewDetail linked config.details config.onToggle) config.card.details
             )
         ]
 
@@ -218,12 +225,12 @@ viewTag label =
     span [ attribute "data-part" "tag", class "tag" ] [ text label ]
 
 
-viewHeading : Answer -> Place -> String -> Html msg
+viewHeading : Answer -> Place -> List (Html msg) -> Html msg
 viewHeading answer place question =
     case answer of
         Open ->
             div []
-                (span [ attribute "data-part" "question", class "question" ] [ text question ]
+                (span [ attribute "data-part" "question", class "question" ] question
                     :: viewPlaceTag place
                 )
 
@@ -240,9 +247,9 @@ viewHeading answer place question =
                 ]
 
 
-viewQuestion : String -> String -> Html msg
+viewQuestion : String -> List (Html msg) -> Html msg
 viewQuestion classes question =
-    span [ attribute "data-part" "question", class classes ] [ text question ]
+    span [ attribute "data-part" "question", class classes ] question
 
 
 viewAnswered : Html msg
@@ -255,8 +262,8 @@ hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
 
-viewOption : Answer -> (String -> msg) -> (Int -> Maybe String) -> (String -> Bool) -> Int -> String -> Html msg
-viewOption answer onPick keyAt ownDetails index option =
+viewOption : Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> Int -> String -> Html msg
+viewOption answer onPick linked keyAt ownDetails index option =
     let
         keys =
             case keyAt index of
@@ -280,13 +287,13 @@ viewOption answer onPick keyAt ownDetails index option =
     case answer of
         Picked picked ->
             if option == picked then
-                button [ class "option option-picked", onClick (onPick option) ] (keys ++ [ text (label ++ " ✓") ])
+                button [ class "option option-picked", onClick (onPick option) ] (keys ++ linked (label ++ " ✓"))
 
             else
-                button [ class "option option-dimmed", onClick (onPick option) ] (keys ++ [ text label ])
+                button [ class "option option-dimmed", onClick (onPick option) ] (keys ++ linked label)
 
         _ ->
-            button [ class "option", onClick (onPick option) ] (keys ++ [ text label ])
+            button [ class "option", onClick (onPick option) ] (keys ++ linked label)
 
 
 viewTyped : Answer -> List (Html msg)
@@ -299,15 +306,15 @@ viewTyped answer =
             []
 
 
-viewOptionDetails : String -> List Board.Detail -> Maybe String -> List (Html msg)
-viewOptionDetails cardId allDetails shown =
+viewOptionDetails : (String -> List (Html msg)) -> String -> List Board.Detail -> Maybe String -> List (Html msg)
+viewOptionDetails linked cardId allDetails shown =
     case shown of
         Just option ->
             [ div [ id ("option-details-" ++ cardId), attribute "data-piece" "option-details", class "option-details" ]
                 (h3 [] [ text option ]
                     :: (allDetails
                             |> List.filter (\d -> d.option == Just option)
-                            |> List.map (\d -> div [] [ div [ class "detail-title" ] [ text d.title ], div [] [ text d.body ] ])
+                            |> List.map (\d -> div [] [ div [ class "detail-title" ] (linked d.title), div [] (linked d.body) ])
                        )
                 )
             ]
@@ -316,8 +323,8 @@ viewOptionDetails cardId allDetails shown =
             []
 
 
-viewDetail : (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
-viewDetail isOpen onToggle detail =
+viewDetail : (String -> List (Html msg)) -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
+viewDetail linked isOpen onToggle detail =
     details
         ((if isOpen detail.title then
             [ attribute "open" "" ]
@@ -327,8 +334,8 @@ viewDetail isOpen onToggle detail =
          )
             ++ [ on "toggle" (Decode.map (onToggle detail.title) (Decode.at [ "target", "open" ] Decode.bool)) ]
         )
-        [ summary [] [ text detail.title ]
-        , div [] [ text detail.body ]
+        [ summary [] (linked detail.title)
+        , div [] (linked detail.body)
         ]
 
 
@@ -382,6 +389,8 @@ stack :
     , answered : Int
     , total : Int
     , onSend : msg
+    , prefixes : List String
+    , onBead : String -> msg
     }
     -> Html msg
 stack config =
@@ -402,7 +411,7 @@ stack config =
                    ]
             )
          ]
-            ++ List.map viewSource config.sources
+            ++ List.map (viewSource (beadLinks config.prefixes config.onBead)) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
         )
 
@@ -460,26 +469,120 @@ viewStackKeys activity =
             []
 
 
-viewSource : { name : String, briefing : String, cards : List (Html msg) } -> Html msg
-viewSource source =
+viewSource : (String -> List (Html msg)) -> { name : String, briefing : String, cards : List (Html msg) } -> Html msg
+viewSource linked source =
     div [ attribute "data-part" "source", class "src" ]
         (span [] [ text source.name ]
-            :: List.indexedMap viewBriefingLine (String.lines source.briefing)
+            :: List.indexedMap (viewBriefingLine linked) (String.lines source.briefing)
             ++ source.cards
         )
 
 
-viewBriefingLine : Int -> String -> Html msg
-viewBriefingLine index line =
+viewBriefingLine : (String -> List (Html msg)) -> Int -> String -> Html msg
+viewBriefingLine linked index line =
     div []
-        [ text
+        (linked
             (if index == 0 then
                 "Briefing: " ++ line
 
              else
                 line
             )
+        )
+
+
+{-| A text with the bead ids of the known prefixes drawn as links that send the id.
+-}
+beadLinks : List String -> (String -> msg) -> String -> List (Html msg)
+beadLinks prefixes onBead text_ =
+    Linkify.split prefixes text_
+        |> List.map
+            (\segment ->
+                case segment of
+                    Plain plain ->
+                        text plain
+
+                    BeadId beadId ->
+                        a
+                            [ attribute "data-part" "bead-link"
+                            , class "bead-link"
+                            , href "#"
+                            , custom "click" (Decode.succeed { message = onBead beadId, stopPropagation = True, preventDefault = True })
+                            ]
+                            [ text beadId ]
+            )
+
+
+{-| What the bead panel holds: nothing yet, the bead, or why there is none.
+-}
+type BeadContent
+    = BeadLoading
+    | BeadShown Bead
+    | BeadFailed String
+
+
+{-| The panel over the board that shows a bead, its id first, a close button
+always, and the bead's parts when it has them.
+-}
+beadPanel : { id : String, content : BeadContent, onClose : msg } -> Html msg
+beadPanel config =
+    div
+        [ class "bead-panel"
+        , attribute "data-piece" "bead-panel"
+        , attribute "data-state" (beadState config.content)
         ]
+        (div [ class "bead-head" ]
+            [ span [ attribute "data-part" "id", class "bead-id" ] [ text config.id ]
+            , button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+            ]
+            :: viewBeadContent config.content
+        )
+
+
+beadState : BeadContent -> String
+beadState content =
+    case content of
+        BeadLoading ->
+            "loading"
+
+        BeadShown _ ->
+            "shown"
+
+        BeadFailed _ ->
+            "error"
+
+
+viewBeadContent : BeadContent -> List (Html msg)
+viewBeadContent content =
+    case content of
+        BeadLoading ->
+            []
+
+        BeadShown bead ->
+            [ div [ attribute "data-part" "title", class "bead-title" ] [ text bead.title ]
+            , div [ attribute "data-part" "status", class "bead-status" ] [ text bead.status ]
+            ]
+                ++ List.filterMap identity
+                    [ viewBeadField "description" "Description" bead.description
+                    , viewBeadField "design" "Design" bead.design
+                    , viewBeadField "acceptance-criteria" "Acceptance criteria" bead.acceptanceCriteria
+                    , viewBeadField "notes" "Notes" bead.notes
+                    ]
+
+        BeadFailed error ->
+            [ div [ attribute "data-part" "error", class "bead-error" ] [ text error ] ]
+
+
+viewBeadField : String -> String -> Maybe String -> Maybe (Html msg)
+viewBeadField part label value_ =
+    Maybe.map
+        (\body ->
+            div [ class "bead-field" ]
+                [ div [ class "bead-label" ] [ text label ]
+                , div [ attribute "data-part" part, style "white-space" "pre-wrap" ] [ text body ]
+                ]
+        )
+        value_
 
 
 {-| One project's board: its name over the stacks it is given, side by side.

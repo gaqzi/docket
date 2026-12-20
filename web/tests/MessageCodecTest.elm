@@ -1,5 +1,6 @@
 module MessageCodecTest exposing (suite)
 
+import Bead
 import Expect
 import Fixtures
 import Http
@@ -53,6 +54,12 @@ suite =
                 , ( "TypingLeft", Main.TypingLeft "c1" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
+                , ( "BeadOpened", Main.BeadOpened "bl-3.1" "/work/blog" )
+                , ( "BeadLoaded Ok with every field", Main.BeadLoaded "sh-12" (Ok fullBead) )
+                , ( "BeadLoaded Ok with only a title and status", Main.BeadLoaded "sh-12" (Ok { fullBead | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing }) )
+                , ( "BeadLoaded Err", Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop") )
+                , ( "BeadClosed", Main.BeadClosed )
+                , ( "EscapePressed", Main.EscapePressed )
                 , ( "NoOp", Main.NoOp )
                 ]
             )
@@ -89,6 +96,18 @@ suite =
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         ]
+
+
+fullBead : Bead.Bead
+fullBead =
+    { id = "sh-12"
+    , title = "Ship the cart"
+    , status = "open"
+    , description = Just "Carts are kept a day.\nTwo lines."
+    , design = Just "Use a cookie."
+    , acceptanceCriteria = Just "Survives a reload."
+    , notes = Just "Asked Monday."
+    }
 
 
 roundTrip : ( String, Main.Msg ) -> Test

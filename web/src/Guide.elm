@@ -1,5 +1,6 @@
 module Guide exposing (view)
 
+import Bead exposing (Bead)
 import Board
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
@@ -43,6 +44,11 @@ view noop =
             ]
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Piece.keycap "a") ]
+        , h3 [] [ text "Bead panel" ]
+        , div [ class "samples" ]
+            [ captioned "bead shown" (flowing (Piece.beadPanel { id = "sh-12", content = Piece.BeadShown sampleBead, onClose = noop }))
+            , captioned "bead error" (flowing (Piece.beadPanel { id = "sh-99", content = Piece.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
+            ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -85,6 +91,18 @@ sampleCard =
     }
 
 
+sampleBead : Bead
+sampleBead =
+    { id = "sh-12"
+    , title = "Ship the cart"
+    , status = "open"
+    , description = Just "Carts are kept a day.\nA reload keeps the cart."
+    , design = Nothing
+    , acceptanceCriteria = Nothing
+    , notes = Nothing
+    }
+
+
 sampleStack : msg -> Activity -> Html msg
 sampleStack noop activity =
     Piece.stack
@@ -99,6 +117,8 @@ sampleStack noop activity =
         , answered = 1
         , total = 3
         , onSend = noop
+        , prefixes = []
+        , onBead = \_ -> noop
         }
 
 
@@ -155,6 +175,8 @@ viewSampleCard noop position answer place detailsOpen =
         , onFieldBlur = noop
         , optionKeys = [ "a", "b", "c", "e" ]
         , typed = ""
+        , prefixes = []
+        , onBead = \_ -> noop
         }
 
 

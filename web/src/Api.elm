@@ -1,5 +1,6 @@
-module Api exposing (Request, answerRequest, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
+module Api exposing (Request, answerRequest, beadRequest, beadResult, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
 
+import Bead exposing (Bead)
 import File exposing (File)
 import Http
 import Json.Decode as Decode
@@ -69,6 +70,17 @@ reportFetchRequest page id =
     }
 
 
+{-| Reads a bead from the project that holds it.
+-}
+beadRequest : String -> String -> String -> Request
+beadRequest page id project =
+    { method = "GET"
+    , url = "/api/beads/" ++ Url.percentEncode id ++ "?project=" ++ Url.percentEncode project
+    , headers = pageHeaders page
+    , body = Nothing
+    }
+
+
 {-| Files a report as a multipart POST: Ok the new report's id, Err the
 server's error text.
 -}
@@ -106,6 +118,33 @@ filedResult response =
 
                 Err _ ->
                     Err ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
+
+
+{-| Reads the server's answer to a bead request: Ok the bead, Err the error text.
+-}
+beadResult : Http.Response String -> Result String Bead
+beadResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString Bead.decoder body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata body ->
+            case Decode.decodeString (Decode.field "error" Decode.string) body of
+                Ok text ->
+                    Err text
+
+                Err _ ->
+                    Err ("The server refused the bead (status " ++ String.fromInt metadata.statusCode ++ ")")
 
         Http.BadUrl_ url ->
             Err ("Bad url " ++ url)

@@ -1,6 +1,7 @@
 module Main exposing (Model, Msg(..), Report, Scroll, answerOf, cardKeyDecoder, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
+import Bead exposing (Bead)
 import Board exposing (Board, Card, Session, Status(..), Unit)
 import Browser
 import Browser.Dom as Dom
@@ -32,6 +33,15 @@ type alias Model =
     , restoring : Maybe String
     , notice : Maybe String
     , reporter : Maybe Reporter
+    , bead : Maybe BeadPanel
+    }
+
+
+{-| The open bead panel: the id asked for and what is known of it.
+-}
+type alias BeadPanel =
+    { id : String
+    , content : Piece.BeadContent
     }
 
 
@@ -89,6 +99,10 @@ type Msg
     | ReportScrolled Scroll
     | ReportSent (Result String String)
     | ReportLoaded (Result String Report)
+    | BeadOpened String String
+    | BeadLoaded String (Result String Bead)
+    | BeadClosed
+    | EscapePressed
     | NoOp
 
 
@@ -123,7 +137,7 @@ subscriptions model =
 
 
 {-| Opens the reporter on the key left of 1 (code Backquote, whatever the
-layout) or on a typed ~, outside a field; closes it on Escape. An event
+layout) or on a typed ~, outside a field; Escape asks to close what is open. An event
 without a code still decodes by its key.
 -}
 keyDecoder : Decoder Msg
@@ -137,7 +151,7 @@ keyDecoder =
                     outsideFields |> Decode.map (\() -> ReportOpened)
 
                 else if key == "Escape" then
-                    Decode.succeed ReportClosed
+                    Decode.succeed EscapePressed
 
                 else
                     Decode.fail "not a reporter key"
@@ -543,7 +557,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, sessions = [], units = [] }
+            , board = { seq = 0, prefixes = [], sessions = [], units = [] }
             , typed = Dict.empty
             , open = Set.empty
             , optionDetails = Dict.empty
@@ -553,6 +567,7 @@ init flags =
             , restoring = flags.report
             , notice = Nothing
             , reporter = Nothing
+            , bead = Nothing
             }
     in
     if model.screen == "style-guide" then
@@ -648,7 +663,7 @@ step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
         BoardLoaded (Ok board) ->
-            if board.seq == model.board.seq && board.units == model.board.units then
+            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes then
                 ( model, Cmd.none )
 
             else
@@ -771,6 +786,22 @@ step msg model =
         ReportClosed ->
             ( { model | reporter = Nothing }, Cmd.none )
 
+        EscapePressed ->
+            if model.reporter /= Nothing then
+                ( { model | reporter = Nothing }, Cmd.none )
+
+            else
+                ( { model | bead = Nothing }, Cmd.none )
+
+        BeadOpened id _ ->
+            ( { model | bead = Just { id = id, content = Piece.BeadLoading } }, commandsFor model msg )
+
+        BeadLoaded id result ->
+            ( { model | bead = Maybe.map (withBeadResult id result) model.bead }, Cmd.none )
+
+        BeadClosed ->
+            ( { model | bead = Nothing }, Cmd.none )
+
         ReportTyped typed ->
             ( withReporter (\r -> { r | text = typed }) model, Cmd.none )
 
@@ -823,6 +854,27 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| What the panel holds once a bead or an error arrives; a bead that is not
+the one the panel waits for, and an error of another id, are left out.
+-}
+withBeadResult : String -> Result String Bead -> BeadPanel -> BeadPanel
+withBeadResult id result panel =
+    if id /= panel.id then
+        panel
+
+    else
+        case result of
+            Ok bead ->
+                if bead.id == panel.id then
+                    { panel | content = Piece.BeadShown bead }
+
+                else
+                    panel
+
+            Err error ->
+                { panel | content = Piece.BeadFailed error }
 
 
 {-| Whether the open box holds text or a file worth filing.
@@ -884,7 +936,48 @@ encodeModel model =
         , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
         , ( "focused", encodeMaybe model.focused )
         , ( "typing", encodeMaybe model.typing )
+        , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
         ]
+
+
+encodeBeadPanel : BeadPanel -> Encode.Value
+encodeBeadPanel panel =
+    Encode.object
+        (( "id", Encode.string panel.id )
+            :: (case panel.content of
+                    Piece.BeadLoading ->
+                        [ ( "state", Encode.string "loading" ) ]
+
+                    Piece.BeadShown bead ->
+                        [ ( "state", Encode.string "shown" ), ( "bead", Bead.encode bead ) ]
+
+                    Piece.BeadFailed error ->
+                        [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
+               )
+        )
+
+
+beadPanelDecoder : Decoder BeadPanel
+beadPanelDecoder =
+    Decode.map2 BeadPanel
+        (Decode.field "id" Decode.string)
+        (Decode.field "state" Decode.string
+            |> Decode.andThen
+                (\state ->
+                    case state of
+                        "loading" ->
+                            Decode.succeed Piece.BeadLoading
+
+                        "shown" ->
+                            Decode.map Piece.BeadShown (Decode.field "bead" Bead.decoder)
+
+                        "error" ->
+                            Decode.map Piece.BeadFailed (Decode.field "error" Decode.string)
+
+                        _ ->
+                            Decode.fail ("unknown bead panel state " ++ state)
+                )
+        )
 
 
 encodeMaybe : Maybe String -> Encode.Value
@@ -983,6 +1076,21 @@ encodeMsg msg =
 
         ReportClosed ->
             tagged "ReportClosed" []
+
+        BeadOpened id project ->
+            tagged "BeadOpened" [ ( "id", Encode.string id ), ( "project", Encode.string project ) ]
+
+        BeadLoaded id (Ok bead) ->
+            tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "bead", Bead.encode bead ) ]
+
+        BeadLoaded id (Err error) ->
+            tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
+
+        BeadClosed ->
+            tagged "BeadClosed" []
+
+        EscapePressed ->
+            tagged "EscapePressed" []
 
         ReportTyped typed ->
             tagged "ReportTyped" [ ( "text", Encode.string typed ) ]
@@ -1135,6 +1243,25 @@ msgDecoder =
                     "ReportClosed" ->
                         Decode.succeed ReportClosed
 
+                    "BeadOpened" ->
+                        Decode.map2 BeadOpened (Decode.field "id" Decode.string) (Decode.field "project" Decode.string)
+
+                    "BeadLoaded" ->
+                        Decode.field "id" Decode.string
+                            |> Decode.andThen
+                                (\id ->
+                                    Decode.oneOf
+                                        [ Decode.map (BeadLoaded id << Ok) (Decode.field "bead" Bead.decoder)
+                                        , Decode.map (BeadLoaded id << Err) (Decode.field "error" Decode.string)
+                                        ]
+                                )
+
+                    "BeadClosed" ->
+                        Decode.succeed BeadClosed
+
+                    "EscapePressed" ->
+                        Decode.succeed EscapePressed
+
                     "ReportTyped" ->
                         Decode.map ReportTyped (Decode.field "text" Decode.string)
 
@@ -1175,8 +1302,8 @@ resultDecoder =
 -}
 modelDecoder : Decoder Model
 modelDecoder =
-    Decode.map7
-        (\page board typed open optionDetails focused typing ->
+    Decode.map8
+        (\page board typed open optionDetails focused typing bead ->
             { page = page
             , screen = "board"
             , board = board
@@ -1189,6 +1316,7 @@ modelDecoder =
             , restoring = Nothing
             , notice = Nothing
             , reporter = Nothing
+            , bead = bead
             }
         )
         (Decode.field "page" Decode.string)
@@ -1202,6 +1330,7 @@ modelDecoder =
         (Decode.field "optionDetails" (Decode.dict Decode.string))
         (Decode.field "focused" (Decode.nullable Decode.string))
         (Decode.field "typing" (Decode.nullable Decode.string))
+        (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
 
 
 {-| Reads a filed report's messages and scroll; its other fields are ignored.
@@ -1251,6 +1380,9 @@ requestsFor model msg =
 
         Undone (Err _) ->
             []
+
+        BeadOpened id project ->
+            [ Api.beadRequest model.page id project ]
 
         DetailsKeyed _ ->
             []
@@ -1339,6 +1471,9 @@ send model msg request =
                 ActionDone _ ->
                     Http.expectJson BoardLoaded Board.decoder
 
+                BeadOpened id _ ->
+                    Http.expectStringResponse (BeadLoaded id) Api.beadResult
+
                 UndoKeyed ->
                     Http.expectJson Undone (Decode.field "card" Decode.string)
 
@@ -1399,6 +1534,7 @@ viewBoard : Model -> Html Msg
 viewBoard model =
     div []
         (viewReporter model
+            :: viewBeadPanel model.bead
             :: viewWork model.board.units
             :: (if model.restoring == Nothing then
                     List.map (viewProject model) (shownProjects model.board.sessions)
@@ -1475,6 +1611,16 @@ viewReporter model =
                 , Maybe.map viewReportBox model.reporter
                 ]
         )
+
+
+viewBeadPanel : Maybe BeadPanel -> Html Msg
+viewBeadPanel panel =
+    case panel of
+        Just open ->
+            Piece.beadPanel { id = open.id, content = open.content, onClose = BeadClosed }
+
+        Nothing ->
+            text ""
 
 
 viewReportBox : Reporter -> Html Msg
@@ -1581,13 +1727,15 @@ viewSession model session =
                 (\( first, members ) ->
                     { name = first.source
                     , briefing = first.briefing
-                    , cards = List.map (\c -> viewCard model (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
+                    , cards = List.map (\c -> viewCard model session.project (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
                     }
                 )
                 sources
         , answered = List.length (List.filter (\c -> c.status == Answered) session.cards)
         , total = List.length shown
         , onSend = SendPressed session.session
+        , prefixes = model.board.prefixes
+        , onBead = \id -> BeadOpened id session.project
         }
 
 
@@ -1615,8 +1763,8 @@ bySource cards =
         cards
 
 
-viewCard : Model -> Int -> Card -> Html Msg
-viewCard model position card =
+viewCard : Model -> String -> Int -> Card -> Html Msg
+viewCard model project position card =
     Piece.card
         { position = position
         , card = card
@@ -1635,6 +1783,8 @@ viewCard model position card =
         , onFieldBlur = FieldBlurred card.id
         , optionKeys = List.map String.fromChar (String.toList optionLetters)
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
+        , prefixes = model.board.prefixes
+        , onBead = \id -> BeadOpened id project
         }
 
 

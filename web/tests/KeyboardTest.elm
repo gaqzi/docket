@@ -1127,7 +1127,7 @@ withCards cards =
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
         |> Tuple.first
 
 

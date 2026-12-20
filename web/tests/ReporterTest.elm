@@ -201,10 +201,10 @@ suite =
                 \_ -> key "~" "TEXTAREA" False |> Result.toMaybe |> Expect.equal Nothing
             , test "~ in a content-editable element fails" <|
                 \_ -> key "~" "DIV" True |> Result.toMaybe |> Expect.equal Nothing
-            , test "Escape closes the reporter" <|
-                \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Main.ReportClosed)
-            , test "Escape closes the reporter from inside its text field" <|
-                \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.ReportClosed)
+            , test "Escape decodes to EscapePressed" <|
+                \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Main.EscapePressed)
+            , test "Escape inside the reporter's text field decodes to EscapePressed" <|
+                \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.EscapePressed)
             , test "any other key fails" <|
                 \_ -> key "a" "BODY" False |> Result.toMaybe |> Expect.equal Nothing
             , test "opens on the Backquote key whatever character it types, as § does" <|
@@ -291,7 +291,7 @@ suite =
                         (Main.ReportLoaded
                             (Ok
                                 { messages =
-                                    [ Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
+                                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
                                     , Main.CardFocused "c1"
                                     ]
                                 , scroll = { x = 0, y = 0 }
@@ -339,15 +339,21 @@ suite =
                             , String.contains "maybe 80" >> Expect.equal True
                             , String.contains "Today" >> Expect.equal True
                             ]
-            , test "is exactly the page id, board, typed texts and open details" <|
+            , test "is exactly the page id, board, typed texts, open details, option details, focus, typing and the bead panel" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [] }))
+                        |> update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [] }))
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null}"""
+            , test "holds no bead panel until one is opened" <|
+                \_ ->
+                    fresh
+                        |> Main.encodeModel
+                        |> Decode.decodeValue (Decode.field "bead" (Decode.null "closed"))
+                        |> Expect.equal (Ok "closed")
             , test "holds each card's shown option details as card id to option text" <|
                 \_ ->
                     withTypedAndDetail
@@ -529,7 +535,7 @@ restoring =
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 

@@ -71,6 +71,26 @@ suite =
                 Api.reportFetchRequest "page-1" "r 1/x"
                     |> .url
                     |> Expect.equal "/api/reports/r%201%2Fx"
+        , test "the bead request gets /api/beads/<id>?project=<path> with the page id header and no body" <|
+            \_ ->
+                Api.beadRequest "page-1" "sh-12" "/work/shop"
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/beads/sh-12?project=%2Fwork%2Fshop"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
+        , test "the bead request keeps a dotted id whole" <|
+            \_ ->
+                Api.beadRequest "page-1" "bl-3.1" "/work/blog"
+                    |> .url
+                    |> Expect.equal "/api/beads/bl-3.1?project=%2Fwork%2Fblog"
+        , test "the bead request percent-encodes the id and the project so each stays one piece" <|
+            \_ ->
+                Api.beadRequest "page-1" "a/../b?" "/w w/p&q=1#x"
+                    |> .url
+                    |> Expect.equal "/api/beads/a%2F..%2Fb%3F?project=%2Fw%20w%2Fp%26q%3D1%23x"
         , test "a refused filing is the server's error text" <|
             \_ ->
                 Api.filedResult (Http.BadStatus_ { metadata | statusCode = 400 } """{"error":"attachments over 32 MiB"}""")

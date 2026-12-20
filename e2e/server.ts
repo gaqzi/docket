@@ -29,13 +29,15 @@ function freePort(): Promise<number> {
 
 // Each server gets its own empty sessions directory (-sessions), so the real
 // ~/.claude/sessions never leaks in; args may override it.
-// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl.
+// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl; env is added to the server's environment.
 export async function startServer(
   args: string[] = [],
   log?: string,
+  env: NodeJS.ProcessEnv = {},
 ): Promise<Server> {
   const binary = process.env.DOCKET_BINARY;
-  if (!binary) throw new Error("DOCKET_BINARY is unset: global-setup did not run");
+  if (!binary)
+    throw new Error("DOCKET_BINARY is unset: global-setup did not run");
 
   const dir = mkdtempSync(join(tmpdir(), "docket-e2e-"));
   const logPath = log ?? join(dir, "log.jsonl");
@@ -46,8 +48,17 @@ export async function startServer(
   const url = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(
     binary,
-    ["-sessions", sessions, ...listenArgs, ...args, "-port", String(port), "-log", logPath],
-    { stdio: "inherit" },
+    [
+      "-sessions",
+      sessions,
+      ...listenArgs,
+      ...args,
+      "-port",
+      String(port),
+      "-log",
+      logPath,
+    ],
+    { stdio: "inherit", env: { ...process.env, ...env } },
   );
   const stop = () => {
     child.kill();

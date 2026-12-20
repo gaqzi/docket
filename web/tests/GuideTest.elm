@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 20)
+                        [ Query.count (Expect.equal 22)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -37,6 +37,8 @@ suite =
                         , sample 17 "with error"
                         , sample 18 "Filed r1"
                         , sample 19 "keycap"
+                        , sample 20 "bead shown"
+                        , sample 21 "bead error"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -208,15 +210,52 @@ suite =
                         [ Query.has [ state "default", exactText "a" ]
                         , Query.has [ class "k" ]
                         ]
-        , test "the Keycap heading follows the Reporter heading and comes before Colours" <|
+        , test "the bead panel samples are bead-panel pieces in the shown and error states" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 20 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "shown" ]
+                        , Query.index 21 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "error" ]
+                        ]
+        , test "the shown bead sample holds a title, a status and a description" <|
+            \_ ->
+                figures
+                    |> Query.index 20
+                    |> Expect.all
+                        [ Query.has [ part "id" ]
+                        , Query.has [ part "title" ]
+                        , Query.has [ part "status" ]
+                        , Query.has [ part "description" ]
+                        , Query.has [ part "close" ]
+                        ]
+        , test "the error bead sample holds the sample error and no bead fields" <|
+            \_ ->
+                figures
+                    |> Query.index 21
+                    |> Expect.all
+                        [ Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
+                        , Query.hasNot [ part "title" ]
+                        , Query.has [ part "close" ]
+                        ]
+        , test "the Bead panel heading follows the Keycap heading and comes before Colours" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "h3" ]
+                    |> Expect.all
+                        [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
+                        , Query.index -4 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -3 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -2 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -1 >> Query.has [ exactText "Colours" ]
+                        ]
+        , test "the Keycap heading follows the Reporter heading" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -3 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -2 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -1 >> Query.has [ exactText "Colours" ]
+                        , Query.index -4 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -3 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->

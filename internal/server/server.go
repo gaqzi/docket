@@ -51,6 +51,11 @@ type Options struct {
 	SessionsDir string
 	// Stderr receives the reports of record lines with no colon; nil discards them.
 	Stderr io.Writer
+	// Bd is the bd program that reads a bead and a project's issue prefix;
+	// blank means "bd" on PATH.
+	Bd string
+	// BdTimeout limits each bd run; zero means 5 seconds.
+	BdTimeout time.Duration
 }
 
 // unitsMaxAge is how old the last scan may be before a request rescans.
@@ -67,6 +72,10 @@ type server struct {
 	stderr     io.Writer
 	// reported holds each colonless record line already reported.
 	reported map[[sha256.Size]byte]bool
+
+	prefixes *prefixBook
+	// shows limits the bd show runs in flight.
+	shows chan struct{}
 
 	sessionsDir string
 	units       []work.Unit
@@ -95,7 +104,7 @@ func New(opts Options) (http.Handler, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
+	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns),
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
@@ -118,6 +127,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
 	mux.HandleFunc("GET /api/board", s.getBoard)
+	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
@@ -260,7 +270,8 @@ func (s *server) boardBody() (any, []string) {
 	var reports []string
 	body := struct {
 		board.View
-		Units []work.Unit `json:"units"`
+		Units    []work.Unit `json:"units"`
+		Prefixes []string    `json:"prefixes"`
 	}{View: s.board.View(), Units: []work.Unit{}}
 	if body.Sessions == nil {
 		// The page's decoder takes a list, not null.
@@ -280,7 +291,37 @@ func (s *server) boardBody() (any, []string) {
 		}
 		body.Units = work.Shown(s.units)
 	}
+	s.prefixes.observe(s.knownProjects(body.Sessions))
+	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	return body, reports
+}
+
+// knownProjects lists the project paths of the sessions and of the scanned
+// units that are worth a bd lookup: absolute, clean paths of existing
+// directories, and for units only trusted ones. The caller holds s.mu.
+func (s *server) knownProjects(sessions []board.SessionView) []string {
+	var projects []string
+	for _, sess := range sessions {
+		if isProjectDir(sess.Project) {
+			projects = append(projects, sess.Project)
+		}
+	}
+	for _, u := range s.units {
+		if s.trusted[u.ProjectPath] && isProjectDir(u.ProjectPath) {
+			projects = append(projects, u.ProjectPath)
+		}
+	}
+	return projects
+}
+
+// isProjectDir reports whether path is absolute, clean and an existing
+// directory.
+func isProjectDir(path string) bool {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // reportColonless returns one stderr line for each record line with no colon

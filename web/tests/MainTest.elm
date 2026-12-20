@@ -701,14 +701,14 @@ suite =
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [] })) withBoard
+                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [] })) withBoard
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Expect.equal (Main.encodeModel withBoard)
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ unit ], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -719,7 +719,7 @@ suite =
                     |> Query.hasNot [ id "work" ]
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ unit ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -806,7 +806,7 @@ suite =
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -817,7 +817,7 @@ suite =
         , test "a board with a lower seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 0, units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 0, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -828,7 +828,7 @@ suite =
         , test "a typed answer survives a board with a new seq" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, units = [], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -846,7 +846,7 @@ suite =
                 withDetail
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 3, units = [], sessions = [ session [ cardWithDetail ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 3, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }))
                     |> Tuple.first
                     |> detailsOf
                     |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
@@ -861,7 +861,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -872,7 +872,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -915,6 +915,7 @@ suite =
                     [ Main.BoardLoaded
                         (Ok
                             { seq = 1
+                            , prefixes = []
                             , units = []
                             , sessions =
                                 [ session
@@ -944,6 +945,7 @@ suite =
                     [ Main.BoardLoaded
                         (Ok
                             { seq = 1
+                            , prefixes = []
                             , units = []
                             , sessions =
                                 [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
@@ -986,6 +988,7 @@ suite =
                     [ Main.BoardLoaded
                         (Ok
                             { seq = 1
+                            , prefixes = []
                             , units = []
                             , sessions =
                                 [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
@@ -1005,7 +1008,7 @@ suite =
         , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or Shift S" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     ]
@@ -1020,7 +1023,7 @@ suite =
         , test "the stack has h l and Shift S again once the field is left" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     , Main.TypingLeft "c1"
@@ -1035,6 +1038,7 @@ suite =
                     [ Main.BoardLoaded
                         (Ok
                             { seq = 1
+                            , prefixes = []
                             , units = []
                             , sessions =
                                 [ session
@@ -1066,7 +1070,7 @@ model =
 
 withBoard : Main.Model
 withBoard =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ card ] ] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })) model
         |> Tuple.first
 
 
@@ -1083,7 +1087,7 @@ cardWithDetail =
 
 withDetail : Main.Model
 withDetail =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ cardWithDetail ] ] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] })) model
         |> Tuple.first
 
 
@@ -1099,7 +1103,7 @@ keycapOf label =
 
 viewOf : List Board.Session -> Query.Single Main.Msg
 viewOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = sessions })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1107,7 +1111,7 @@ viewOf sessions =
 
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ u ], sessions = [] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ u ], sessions = [] })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1223,6 +1227,7 @@ focusView msgs cards =
 
         board =
             { seq = 1
+            , prefixes = []
             , units = []
             , sessions =
                 [ sessionIn "s1" "/work/shop" (inSession "s1")
@@ -1256,7 +1261,7 @@ startBoard cards =
 
 startBoardOf : List Board.Session -> Main.Model
 startBoardOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = sessions, units = [] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], sessions = sessions, units = [] })) model
         |> Tuple.first
 
 

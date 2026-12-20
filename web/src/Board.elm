@@ -6,6 +6,7 @@ import Json.Encode as Encode
 
 type alias Board =
     { seq : Int
+    , prefixes : List String
     , units : List Unit
     , sessions : List Session
     }
@@ -64,8 +65,13 @@ type Status
 
 decoder : Decoder Board
 decoder =
-    Decode.map3 Board
+    Decode.map4 Board
         (Decode.field "seq" Decode.int)
+        (Decode.oneOf
+            [ Decode.field "prefixes" (Decode.list Decode.string)
+            , Decode.succeed [] -- a board saved before prefixes existed
+            ]
+        )
         (Decode.oneOf
             [ Decode.field "units" (Decode.list unitDecoder)
             , Decode.succeed [] -- a board saved before units existed
@@ -167,6 +173,7 @@ encode : Board -> Encode.Value
 encode board =
     Encode.object
         [ ( "seq", Encode.int board.seq )
+        , ( "prefixes", Encode.list Encode.string board.prefixes )
         , ( "sessions", Encode.list encodeSession board.sessions )
         , ( "units", Encode.list encodeUnit board.units )
         ]

@@ -28,6 +28,7 @@ type Msg
     | FocusedMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
+    | BeadMsg String
 
 
 suite : Test
@@ -553,6 +554,8 @@ stackIn activity name briefing answered =
         , answered = answered
         , total = 3
         , onSend = SentMsg
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -569,6 +572,8 @@ stackOfTwoSources =
         , answered = 0
         , total = 2
         , onSend = SentMsg
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -856,6 +861,8 @@ cardWithoutDetails place =
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
         , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -890,6 +897,8 @@ optionDetailsCardAt place =
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
         , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -929,6 +938,8 @@ cardAt place details answer =
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
         , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -956,6 +967,8 @@ optionBoxCard shown =
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
         , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 
@@ -996,6 +1009,8 @@ cardTyped typed place =
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
         , typed = typed
+        , prefixes = []
+        , onBead = BeadMsg
         }
         |> Query.fromHtml
 

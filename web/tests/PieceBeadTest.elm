@@ -1,0 +1,316 @@
+module PieceBeadTest exposing (suite)
+
+import Bead exposing (Bead)
+import Board
+import Expect
+import Fixtures
+import Html
+import Html.Attributes
+import Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..))
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (attribute, class, exactText, tag, text)
+
+
+type Msg
+    = OpenedBead String
+    | ClosedMsg
+    | OtherMsg
+
+
+suite : Test
+suite =
+    describe "bead ids in pieces"
+        [ cardLinks
+        , stackLinks
+        , panelSuite
+        ]
+
+
+cardLinks : Test
+cardLinks =
+    describe "Piece.card ids"
+        [ test "an id in the question is a bead-link a holding exactly the id, the rest stays text" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.find [ part "question" ]
+                    |> Expect.all
+                        [ Query.find [ part "bead-link" ] >> Expect.all [ Query.has [ tag "a", exactText "sh-12" ] ]
+                        , Query.has [ text "Does ", text " need the flag?" ]
+                        , Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "clicking the link sends the id to onBead" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (OpenedBead "sh-12")
+        , test "a dotted id of another prefix links whole and a trailing dot stays outside" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Take it from bl-3.1." })
+                    |> Query.find [ part "bead-link" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "bl-3.1" ]
+                        , Event.simulate Event.click >> Event.expect (OpenedBead "bl-3.1")
+                        ]
+        , test "an unknown prefix stays plain text" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does x-12 cover it?" })
+                    |> Expect.all
+                        [ Query.hasNot [ part "bead-link" ]
+                        , Query.has [ text "Does x-12 cover it?" ]
+                        ]
+        , test "with no known prefixes nothing links" <|
+            \_ ->
+                cardWithPrefixes [] (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.hasNot [ part "bead-link" ]
+        , test "an id in the recommendation links" <|
+            \_ ->
+                cardWith (\c -> { c | recommendation = "Follow sh-12" })
+                    |> Query.findAll [ class "why" ]
+                    |> Query.index 0
+                    |> Query.find [ part "bead-link" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "sh-12" ]
+                        , Event.simulate Event.click >> Event.expect (OpenedBead "sh-12")
+                        ]
+        , test "an id in the why links" <|
+            \_ ->
+                cardWith (\c -> { c | why = "Because of bl-3.1" })
+                    |> Query.findAll [ class "why" ]
+                    |> Query.index 1
+                    |> Query.find [ part "bead-link" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "bl-3.1" ]
+                        , Event.simulate Event.click >> Event.expect (OpenedBead "bl-3.1")
+                        ]
+        , test "an id in an option links and keeps the rest of the option" <|
+            \_ ->
+                cardWith (\c -> { c | options = [ "plain", "wait for sh-12" ] })
+                    |> Expect.all
+                        [ Query.find [ part "bead-link" ] >> Query.has [ tag "a", exactText "sh-12" ]
+                        , Query.has [ text "wait for " ]
+                        , Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "an id in a detail's title and body links" <|
+            \_ ->
+                cardWith (\c -> { c | details = [ { title = "About sh-12", body = "See bl-3.1 too", option = Nothing } ] })
+                    |> Expect.all
+                        [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 2)
+                        , Query.has [ part "bead-link", exactText "sh-12" ]
+                        , Query.has [ part "bead-link", exactText "bl-3.1" ]
+                        ]
+        , test "an id in a detail tied to an option links" <|
+            \_ ->
+                cardWith (\c -> { c | options = [ "a", "b" ], details = [ { title = "Why a", body = "Tracked in sh-7", option = Just "a" } ] })
+                    |> Query.has [ part "bead-link", exactText "sh-7" ]
+        , test "the same id twice in one text is two links" <|
+            \_ ->
+                cardWith (\c -> { c | question = "sh-1 or sh-1?" })
+                    |> Query.findAll [ part "bead-link" ]
+                    |> Query.count (Expect.equal 2)
+        ]
+
+
+stackLinks : Test
+stackLinks =
+    describe "Piece.stack ids"
+        [ test "an id in a source's briefing is a bead-link that sends the id to onBead" <|
+            \_ ->
+                stackWithBriefing [ "sh", "bl" ] "the cart, see sh-12"
+                    |> Query.find [ part "bead-link" ]
+                    |> Expect.all
+                        [ Query.has [ tag "a", exactText "sh-12" ]
+                        , Event.simulate Event.click >> Event.expect (OpenedBead "sh-12")
+                        ]
+        , test "the briefing's other words stay text" <|
+            \_ ->
+                stackWithBriefing [ "sh" ] "the cart, see sh-12"
+                    |> Query.has [ text "the cart, see " ]
+        , test "an unknown id in a briefing stays plain text" <|
+            \_ ->
+                stackWithBriefing [ "sh" ] "the cart, see x-12"
+                    |> Expect.all
+                        [ Query.hasNot [ part "bead-link" ]
+                        , Query.has [ text "the cart, see x-12" ]
+                        ]
+        ]
+
+
+panelSuite : Test
+panelSuite =
+    describe "Piece.beadPanel"
+        [ test "it is the bead-panel piece" <|
+            \_ ->
+                panel (BeadShown full)
+                    |> Query.has [ piece "bead-panel" ]
+        , test "it is loading with just the id and a close button" <|
+            \_ ->
+                panel BeadLoading
+                    |> Expect.all
+                        [ Query.has [ piece "bead-panel", state "loading" ]
+                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-12" ]
+                        , Query.has [ part "close" ]
+                        , Query.hasNot [ part "title" ]
+                        , Query.hasNot [ part "status" ]
+                        ]
+        , test "shown it holds the id, title and status" <|
+            \_ ->
+                panel (BeadShown full)
+                    |> Expect.all
+                        [ Query.has [ state "shown" ]
+                        , Query.find [ part "id" ] >> Query.has [ exactText "sh-12" ]
+                        , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
+                        , Query.find [ part "status" ] >> Query.has [ exactText "open" ]
+                        ]
+        , test "shown it holds description, design, acceptance criteria and notes" <|
+            \_ ->
+                panel (BeadShown full)
+                    |> Expect.all
+                        [ Query.find [ part "description" ] >> Query.has [ text "Carts are kept a day." ]
+                        , Query.find [ part "design" ] >> Query.has [ text "Use a cookie." ]
+                        , Query.find [ part "acceptance-criteria" ] >> Query.has [ text "Cart survives a reload." ]
+                        , Query.find [ part "notes" ] >> Query.has [ text "Asked on Monday." ]
+                        ]
+        , test "a field the bead lacks is not shown" <|
+            \_ ->
+                panel (BeadShown { full | design = Nothing, notes = Nothing })
+                    |> Expect.all
+                        [ Query.has [ part "description" ]
+                        , Query.has [ part "acceptance-criteria" ]
+                        , Query.hasNot [ part "design" ]
+                        , Query.hasNot [ part "notes" ]
+                        ]
+        , test "a bead with only a title and status shows no field" <|
+            \_ ->
+                panel (BeadShown { full | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing })
+                    |> Expect.all
+                        [ Query.has [ part "title" ]
+                        , Query.hasNot [ part "description" ]
+                        , Query.hasNot [ part "design" ]
+                        , Query.hasNot [ part "acceptance-criteria" ]
+                        , Query.hasNot [ part "notes" ]
+                        ]
+        , test "line breaks are kept: the raw text in an element that preserves white space" <|
+            \_ ->
+                panel (BeadShown { full | description = Just "line one\nline two\n\n- item" })
+                    |> Query.find [ part "description" ]
+                    |> Expect.all
+                        [ Query.has [ text "line one\nline two\n\n- item" ]
+                        , Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        ]
+        , test "every field keeps its line breaks the same way" <|
+            \_ ->
+                panel (BeadShown { full | design = Just "a\nb", acceptanceCriteria = Just "c\nd", notes = Just "e\nf" })
+                    |> Expect.all
+                        [ Query.find [ part "design" ] >> Query.has [ text "a\nb", attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        , Query.find [ part "acceptance-criteria" ] >> Query.has [ text "c\nd", attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        , Query.find [ part "notes" ] >> Query.has [ text "e\nf", attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        ]
+        , test "the error state shows the error text and the id, and no bead fields" <|
+            \_ ->
+                panel (BeadFailed "sh-99 was not found in /work/shop")
+                    |> Expect.all
+                        [ Query.has [ state "error" ]
+                        , Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
+                        , Query.hasNot [ part "title" ]
+                        , Query.hasNot [ part "status" ]
+                        , Query.hasNot [ part "description" ]
+                        ]
+        , test "the close button sends onClose in every state" <|
+            \_ ->
+                [ BeadLoading, BeadShown full, BeadFailed "no" ]
+                    |> List.map
+                        (\content ->
+                            panel content
+                                |> Query.find [ part "close" ]
+                                |> Event.simulate Event.click
+                                |> Event.toResult
+                        )
+                    |> Expect.equal [ Ok ClosedMsg, Ok ClosedMsg, Ok ClosedMsg ]
+        , test "the close control is a button" <|
+            \_ ->
+                panel (BeadShown full)
+                    |> Query.find [ part "close" ]
+                    |> Query.has [ tag "button" ]
+        ]
+
+
+full : Bead
+full =
+    { id = "sh-12"
+    , title = "Ship the cart"
+    , status = "open"
+    , description = Just "Carts are kept a day."
+    , design = Just "Use a cookie."
+    , acceptanceCriteria = Just "Cart survives a reload."
+    , notes = Just "Asked on Monday."
+    }
+
+
+panel : BeadContent -> Query.Single Msg
+panel content =
+    Piece.beadPanel { id = "sh-12", content = content, onClose = ClosedMsg }
+        |> Query.fromHtml
+
+
+cardWith : (Board.Card -> Board.Card) -> Query.Single Msg
+cardWith change =
+    cardWithPrefixes [ "sh", "bl" ] change
+
+
+cardWithPrefixes : List String -> (Board.Card -> Board.Card) -> Query.Single Msg
+cardWithPrefixes prefixes change =
+    Piece.card
+        { position = 1
+        , card = change Fixtures.card
+        , answer = Open
+        , place = NoPlace
+        , details = \_ -> True
+        , optionDetails = Nothing
+        , onPick = \_ -> OtherMsg
+        , onPark = OtherMsg
+        , onType = \_ -> OtherMsg
+        , onUse = OtherMsg
+        , onEnter = OtherMsg
+        , onToggle = \_ _ -> OtherMsg
+        , onFocus = OtherMsg
+        , onFieldFocus = OtherMsg
+        , onFieldBlur = OtherMsg
+        , optionKeys = [ "a", "b" ]
+        , typed = ""
+        , prefixes = prefixes
+        , onBead = OpenedBead
+        }
+        |> Query.fromHtml
+
+
+stackWithBriefing : List String -> String -> Query.Single Msg
+stackWithBriefing prefixes briefing =
+    Piece.stack
+        { session = "session-a"
+        , activity = Inactive
+        , sources = [ { name = "story-1", briefing = briefing, cards = [ Html.p [] [ Html.text "card one" ] ] } ]
+        , answered = 0
+        , total = 1
+        , onSend = OtherMsg
+        , prefixes = prefixes
+        , onBead = OpenedBead
+        }
+        |> Query.fromHtml
+
+
+piece : String -> Test.Html.Selector.Selector
+piece name =
+    attribute (Html.Attributes.attribute "data-piece" name)
+
+
+state : String -> Test.Html.Selector.Selector
+state name =
+    attribute (Html.Attributes.attribute "data-state" name)
+
+
+part : String -> Test.Html.Selector.Selector
+part name =
+    attribute (Html.Attributes.attribute "data-part" name)

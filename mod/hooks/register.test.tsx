@@ -197,6 +197,12 @@ test('the tool is registered with the ask fields of the spikes, required as the 
     (registered[0] as { description: string }).description,
     'the tool description should tell a session a detail can name the option it explains',
   ).toMatch(/details?[^.]*\boption\b/)
+  expect(
+    (registered[0] as { description: string }).description,
+    'the tool description should tell a session each decision is its own ask',
+  ).toContain(
+    'Only for a real ask: a decision that is theirs to make. Each decision is its own ask: several decisions at once, such as eight themes, are that many asks in one call, never one ask with parts.',
+  )
   const schema = (registered[0] as { inputSchema: { properties: object; required: string[] } }).inputSchema
   expect({ properties: Object.keys(schema.properties), required: schema.required }).toEqual({
     properties: ['source', 'briefing', 'asks'],
@@ -367,7 +373,7 @@ test('the unreachable denial names DOCKET_URL with a trailing slash', async ($, 
 // The switch: off in a new session, turned by /docket, held for the session.
 
 const ON_PROMPT =
-  'From now on, put every ask for me on the docket with the ask tool instead of asking in chat. I am not reading this chat until the answers come back.'
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat. I am not reading this chat until the answers come back.'
 const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
 const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
 const USAGE = 'Usage: /docket [on|off]'

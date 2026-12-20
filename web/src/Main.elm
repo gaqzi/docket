@@ -790,6 +790,7 @@ viewUnit unit =
         , div [] [ text unit.why ]
         , viewIfPresent unit.branch
         , viewIfPresent unit.land
+        , div [] (List.map (\l -> div [] [ text l ]) unit.leftovers)
         ]
 
 

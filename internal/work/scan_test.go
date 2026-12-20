@@ -99,7 +99,7 @@ func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 		{"u4", "blocked", "/p/z"},
 		{"u6", "done", "/p/z"},
 	} {
-		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+r.unit), record(r.standing, r.project, "t", "s"))
+		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+r.unit), record(r.standing, r.project, "t", "s")+"leftover: x not on main\n")
 	}
 
 	got := scanned(sessions)
@@ -219,7 +219,7 @@ func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_
 	session(t, sessions, os.Getpid(), cwd)
 	dead := deadPID(t)
 	for unit, standing := range map[string]string{"u1": "landed", "u2": "working", "u3": "done", "u4": "blocked"} {
-		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+unit), recordOf(standing, "s-dead", dead))
+		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+unit), recordOf(standing, "s-dead", dead)+"leftover: u1-x not on main\n")
 	}
 
 	got := scanned(sessions)
@@ -228,7 +228,7 @@ func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_
 		{Unit: "u3", Project: "docket", Title: "T", Standing: "done", Step: "s"},
 		{Unit: "u4", Project: "docket", Title: "T", Standing: "blocked", Step: "s", Stopped: true},
 		{Unit: "u2", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true},
-		{Unit: "u1", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
+		{Unit: "u1", Project: "docket", Title: "T", Standing: "landed", Step: "s", Leftovers: []string{"u1-x not on main"}},
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected only working and blocked units stopped, in standing order\nwant %#v\ngot  %#v", want, got)
@@ -266,6 +266,50 @@ func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_be
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected the done unit first, with its branch and land question\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func landedUnitsFixture(t *testing.T) string {
+	t.Helper()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	landed := func(leftovers ...string) string {
+		text := record("landed", "/p/docket", "T", "s")
+		for _, l := range leftovers {
+			text += "leftover: " + l + "\n"
+		}
+		return text
+	}
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-4"),
+		landed("/p/docket/.claude/worktrees/dk-4-x on main", "dk-4-x not on main"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"), landed("dk-5-x on main"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), landed())
+	return sessions
+}
+
+func TestScan_returns_every_landed_unit_whatever_its_leftovers(t *testing.T) {
+	sessions := landedUnitsFixture(t)
+
+	got := scanned(sessions)
+
+	want := []work.Unit{
+		{Unit: "dk-4", Project: "docket", Title: "T", Standing: "landed", Step: "s", Leftovers: []string{"dk-4-x not on main"}},
+		{Unit: "dk-5", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
+		{Unit: "dk-6", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected Scan to return dk-4, dk-5 and dk-6\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestShown_keeps_a_landed_unit_while_a_leftover_is_not_on_main_and_drops_it_otherwise(t *testing.T) {
+	sessions := landedUnitsFixture(t)
+
+	got := work.Shown(scanned(sessions))
+
+	want := []work.Unit{{Unit: "dk-4", Project: "docket", Title: "T", Standing: "landed", Step: "s", Leftovers: []string{"dk-4-x not on main"}}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only dk-4, with its not-on-main leftover\nwant %#v\ngot  %#v", want, got)
 	}
 }
 

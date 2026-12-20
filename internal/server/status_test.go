@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,4 +152,27 @@ func TestBoard_logs_no_status_line_after_a_restart_with_the_record_unchanged(t *
 
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
 	requireStatusLines(t, want, statusLines(t, l), "the first run's line only, none after the restart")
+}
+
+func TestBoard_logs_a_landed_status_line_for_a_unit_the_board_drops(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9")
+	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: done\nstate: ready to land\n"))
+	srv, l := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	boardUnits(t, srv)
+	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: landed\n"))
+
+	time.Sleep(3200 * time.Millisecond)
+	units := boardUnits(t, srv)
+
+	want := []statusLine{
+		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "done", "state": "ready to land"}},
+		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "landed"}},
+	}
+	requireStatusLines(t, want, statusLines(t, l), "a second line for the landing, though the board drops the unit")
+	if strings.Contains(string(units), "dk-9") {
+		t.Fatalf("expected the board not to list the landed unit with no leftovers, got %s", units)
+	}
 }

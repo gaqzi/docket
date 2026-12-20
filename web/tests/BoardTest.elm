@@ -103,7 +103,7 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ]
+                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ]
                             , sessions = []
                             }
                         )
@@ -113,7 +113,7 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "" } ]
+                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "", leftovers = [] } ]
                             , sessions = []
                             }
                         )
@@ -132,7 +132,7 @@ decoderSuite =
                 let
                     board =
                         { seq = 2
-                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?" } ]
+                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [] } ]
                         , sessions = []
                         }
                 in
@@ -242,7 +242,7 @@ encodeSuite =
                 let
                     board =
                         { seq = 2
-                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ]
+                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ]
                         , sessions = []
                         }
                 in

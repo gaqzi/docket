@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -784,12 +784,20 @@ suite =
                         ]
         , test "a done unit shows ready to land with its branch and land question" <|
             \_ ->
-                workOf { unit | standing = "done", branch = "dk-3-thing", land = "Land dk-3 on main?" }
+                workOf { unit | standing = "done", branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [] }
                     |> Query.find [ class "unit" ]
                     |> Expect.all
                         [ Query.has [ text "ready to land" ]
                         , Query.has [ text "dk-3-thing" ]
                         , Query.has [ text "Land dk-3 on main?" ]
+                        ]
+        , test "a landed unit shows its leftovers" <|
+            \_ ->
+                workOf { unit | standing = "landed", leftovers = [ "dk-4-x not on main" ] }
+                    |> Query.find [ class "unit" ]
+                    |> Expect.all
+                        [ Query.has [ text "landed" ]
+                        , Query.has [ text "dk-4-x not on main" ]
                         ]
         , test "a unit that is not stopped does not show stopped" <|
             \_ ->
@@ -967,6 +975,7 @@ unit =
     , stopped = False
     , branch = ""
     , land = ""
+    , leftovers = []
     }
 
 

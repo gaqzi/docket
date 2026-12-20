@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -29,6 +30,9 @@ type Unit struct {
 	// question to put to the owner.
 	Branch string `json:"branch,omitempty"`
 	Land   string `json:"land,omitempty"`
+	// Leftovers are the "<path or branch> not on main" leftovers of a landed
+	// unit; the unit stays listed while it has any.
+	Leftovers []string `json:"leftovers,omitempty"`
 	// Session, ProjectPath and State come from the record and stay off the
 	// page: the docket uses them to log a status line for the unit.
 	Session     string `json:"-"`
@@ -36,7 +40,7 @@ type Unit struct {
 	State       string `json:"-"`
 }
 
-// Scan lists the units found under the working directories of the sessions
+// Scan lists every unit found under the working directories of the sessions
 // in sessionsDir, ordered by Order. A session file, a record or a directory
 // that cannot be read is skipped; a missing sessionsDir finds nothing. The
 // result is never nil.
@@ -59,10 +63,24 @@ func Scan(sessionsDir string) []Unit {
 			if err != nil {
 				continue
 			}
-			units = append(units, toUnit(filepath.Base(path), record, stopped(sessionsDir, record)))
+			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
+			units = append(units, unit)
 		}
 	}
 	return Order(units)
+}
+
+// Shown keeps the units the board lists: all but a landed unit with no
+// leftover not on main. The result is never nil.
+func Shown(units []Unit) []Unit {
+	shown := []Unit{}
+	for _, u := range units {
+		if u.Standing == "landed" && len(u.Leftovers) == 0 {
+			continue
+		}
+		shown = append(shown, u)
+	}
+	return shown
 }
 
 func sessionCwd(file string) (string, error) {
@@ -94,6 +112,9 @@ func recordPaths(cwd string) []string {
 func toUnit(file string, r Record, stopped bool) Unit {
 	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why, Branch: r.Branch, Land: r.Land,
 		Session: r.Session, ProjectPath: r.Project, State: r.State}
+	if r.Standing == "landed" {
+		u.Leftovers = notOnMain(r.Leftover)
+	}
 	if r.Standing == "blocked" {
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
 			if t, err := time.Parse(layout, r.WaitingOn); err == nil {
@@ -103,6 +124,17 @@ func toUnit(file string, r Record, stopped bool) Unit {
 		}
 	}
 	return u
+}
+
+// notOnMain keeps the leftovers that end in " not on main", in order.
+func notOnMain(leftovers []string) []string {
+	var kept []string
+	for _, l := range leftovers {
+		if strings.HasSuffix(l, " not on main") {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }
 
 // Order sorts units in place by standing (done, blocked, working, landed,

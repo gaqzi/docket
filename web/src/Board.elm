@@ -23,6 +23,7 @@ type alias Unit =
     , stopped : Bool
     , branch : String
     , land : String
+    , leftovers : List String
     }
 
 
@@ -74,14 +75,15 @@ decoder =
 
 unitDecoder : Decoder Unit
 unitDecoder =
-    Decode.map4 (\withStopped stopped branch land -> withStopped stopped branch land)
+    Decode.map5 (\withStopped stopped branch land leftovers -> withStopped stopped branch land leftovers)
         unitFieldsDecoder
         (Decode.oneOf [ Decode.field "stopped" Decode.bool, Decode.succeed False ])
         (optionalString "branch")
         (optionalString "land")
+        (Decode.oneOf [ Decode.field "leftovers" (Decode.list Decode.string), Decode.succeed [] ])
 
 
-unitFieldsDecoder : Decoder (Bool -> String -> String -> Unit)
+unitFieldsDecoder : Decoder (Bool -> String -> String -> List String -> Unit)
 unitFieldsDecoder =
     Decode.map8 Unit
         (Decode.field "unit" Decode.string)
@@ -182,6 +184,7 @@ encodeUnit unit =
         , ( "stopped", Encode.bool unit.stopped )
         , ( "branch", Encode.string unit.branch )
         , ( "land", Encode.string unit.land )
+        , ( "leftovers", Encode.list Encode.string unit.leftovers )
         ]
 
 

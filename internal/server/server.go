@@ -235,7 +235,7 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 			s.scannedAt = time.Now()
 			s.logStatuses()
 		}
-		body.Units = s.units
+		body.Units = work.Shown(s.units)
 	}
 	writeJSON(w, http.StatusOK, body)
 }

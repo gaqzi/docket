@@ -191,3 +191,50 @@ test("a done record lists first, ready to land with its branch and land question
     own.stop();
   }
 });
+
+test("a landed record stays while a leftover is not on main and drops when all are", async ({
+  page,
+}) => {
+  const own = await startServer();
+  try {
+    const cwd = join(own.dir, "p", "docket");
+    writeFileSync(
+      join(own.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s", cwd }),
+    );
+    const records = join(cwd, ".dispatch/lnd/work-status");
+    mkdirSync(records, { recursive: true });
+    const landed = (leftovers: string[]) =>
+      [
+        "version: 1",
+        "title: Landed work",
+        "project: /p/docket",
+        "standing: landed",
+        "step: landed",
+        "session: s",
+        `session pid: ${process.pid}`,
+        ...leftovers.map((l) => `leftover: ${l}`),
+        "",
+      ].join("\n");
+    writeFileSync(
+      join(records, "dk-4"),
+      landed([
+        "/p/docket/.claude/worktrees/dk-4-x on main",
+        "dk-4-x not on main",
+      ]),
+    );
+    writeFileSync(join(records, "dk-5"), landed(["dk-5-x on main"]));
+    writeFileSync(join(records, "dk-6"), landed([]));
+
+    await page.goto(`${own.url}/`);
+
+    const work = page.locator("#work");
+    await expect(work).toContainText("dk-4");
+    await expect(work).toContainText("landed");
+    await expect(work).toContainText("dk-4-x not on main");
+    await expect(work).not.toContainText("dk-5");
+    await expect(work).not.toContainText("dk-6");
+  } finally {
+    own.stop();
+  }
+});

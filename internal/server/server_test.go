@@ -41,6 +41,8 @@ type failingLog struct {
 	fail bool
 	// onFail, when set, runs as a write fails.
 	onFail func()
+	// onAppend, when set, runs after a write succeeds.
+	onAppend func()
 }
 
 func (f *failingLog) Append(session, action string, data any) (log.Line, error) {
@@ -50,7 +52,11 @@ func (f *failingLog) Append(session, action string, data any) (log.Line, error) 
 		}
 		return log.Line{}, errors.New("disk full")
 	}
-	return f.Log.Append(session, action, data)
+	line, err := f.Log.Append(session, action, data)
+	if err == nil && f.onAppend != nil {
+		f.onAppend()
+	}
+	return line, err
 }
 
 type env struct {
@@ -71,6 +77,12 @@ func start(t *testing.T, path string) *env {
 // addresses as Host, beside its own listener.
 func startAllowing(t *testing.T, path string, extra ...string) *env {
 	t.Helper()
+	return startWithStderr(t, path, nil, extra...)
+}
+
+// startWithStderr starts a server whose stderr lines go to stderr.
+func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...string) *env {
+	t.Helper()
 	l, err := log.Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +90,7 @@ func startAllowing(t *testing.T, path string, extra ...string) *env {
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: append([]string{srv.Listener.Addr().String()}, extra...)})
+	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: append([]string{srv.Listener.Addr().String()}, extra...), Stderr: stderr})
 	if err != nil {
 		t.Fatalf("expected the server to start: %v", err)
 	}
@@ -1468,7 +1480,9 @@ func (e *env) requirePathFree500(got reply) {
 }
 
 func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_the_new_report_under_the_id(t *testing.T) {
-	e := fresh(t)
+	t.Parallel()
+	stderr := &syncBuffer{}
+	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
 	earlier := filepath.Join(e.reports, "r1")
 	if err := os.MkdirAll(earlier, 0o700); err != nil {
 		t.Fatal(err)
@@ -1476,7 +1490,6 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 	if err := os.WriteFile(filepath.Join(earlier, "card.png"), []byte("EARLIER"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stderr := captureStderr(t)
 
 	got := e.fileReport(text("look"), page(pageJSON), file("card.png", "PNG-1"))
 
@@ -1490,7 +1503,7 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 	orphan := filepath.Join(e.reports, names[1])
 	requireEqual(t, "EARLIER", e.readFile(filepath.Join(orphan, "card.png")), "the earlier report's file kept in the orphan")
 	requireEqual(t, 1, len(e.logged()), "the report logged")
-	written := stderr()
+	written := stderr.String()
 	if !strings.Contains(written, earlier) || !strings.Contains(written, orphan) {
 		t.Fatalf("expected stderr to name %s and %s, got %q", earlier, orphan, written)
 	}
@@ -1498,38 +1511,9 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 
 var orphanName = regexp.MustCompile(`^r1\.orphan-[0-9]+$`)
 
-// captureStderr swaps os.Stderr for a pipe until the returned func is called,
-// which restores it and returns what was written. The test must not be parallel.
-func captureStderr(t *testing.T) func() string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := os.Stderr
-	os.Stderr = w
-	restored := false
-	restore := func() {
-		if !restored {
-			restored = true
-			os.Stderr = saved
-			_ = w.Close()
-		}
-	}
-	t.Cleanup(restore)
-	return func() string {
-		t.Helper()
-		restore()
-		b, err := io.ReadAll(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-}
-
 func TestServer_a_report_whose_recording_fails_and_whose_folder_cannot_be_removed_answers_500_without_a_path(t *testing.T) {
-	e := fresh(t)
+	stderr := &syncBuffer{}
+	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
 	placed := filepath.Join(e.reports, "r1")
 	e.log.fail = true
 	e.log.onFail = func() {
@@ -1548,10 +1532,12 @@ func TestServer_a_report_whose_recording_fails_and_whose_folder_cannot_be_remove
 	if !strings.Contains(got.body, "cannot write the log") {
 		t.Fatalf("expected the body to say the log cannot be written, got %q", got.body)
 	}
+	requireEqual(t, "unlinkat "+filepath.Join(placed, "stuck")+": permission denied\n", stderr.String(), "the removal failure on the stderr option")
 }
 
 func TestServer_a_report_whose_reports_folder_cannot_be_created_answers_500_without_a_path(t *testing.T) {
-	e := fresh(t)
+	stderr := &syncBuffer{}
+	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
 	if err := os.RemoveAll(e.reports); err != nil {
 		t.Fatal(err)
 	}
@@ -1563,6 +1549,7 @@ func TestServer_a_report_whose_reports_folder_cannot_be_created_answers_500_with
 
 	e.requirePathFree500(got)
 	requireEqual(t, []logged(nil), e.logged(), "nothing logged")
+	requireEqual(t, "cannot create the reports folder: mkdir "+e.reports+": not a directory\n", stderr.String(), "the public text and its cause on the stderr option")
 }
 
 func TestServer_a_report_whose_staging_folder_cannot_be_created_answers_500_without_a_path(t *testing.T) {

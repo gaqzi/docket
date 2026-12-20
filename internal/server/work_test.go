@@ -56,17 +56,19 @@ func (b *syncBuffer) String() string {
 
 func startWithSessions(t *testing.T, sessions string) *httptest.Server {
 	t.Helper()
-	return startWithSessionsAndStderr(t, sessions, nil)
+	srv, _ := startWithSessionsAndStderr(t, sessions, nil)
+	return srv
 }
 
-func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer) *httptest.Server {
+func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer) (*httptest.Server, *failingLog) {
 	t.Helper()
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
+	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
 		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Stderr: stderr})
 	if err != nil {
 		t.Fatalf("expected the server to start: %v", err)
@@ -74,7 +76,7 @@ func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer)
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, fl
 }
 
 func liveSession(t *testing.T, sessions, cwd string) {
@@ -216,7 +218,7 @@ func TestBoard_reports_a_record_line_with_no_colon_on_stderr_and_in_metrics_and_
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 
 	raw := boardUnits(t, srv)
 
@@ -247,7 +249,7 @@ func TestBoard_reports_the_same_colonless_line_once_however_often_it_rescans(t *
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-8"),
 		"version: 1\nunit: dk-8\nstanding: working\ntitle: Other\n"+liveRecord)
@@ -273,7 +275,7 @@ func TestBoard_reports_the_same_colonless_line_again_in_another_record(t *testin
 	retryPath := filepath.Join(cwd, ".dispatch/run2/work-status/dk-9")
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, retryPath, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	time.Sleep(3200 * time.Millisecond)
@@ -295,7 +297,7 @@ func TestBoard_escapes_control_characters_in_the_record_path_of_a_report(t *test
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028")
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 
 	boardUnits(t, srv)
 
@@ -312,7 +314,7 @@ func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_resc
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding done\ntitle: Style guide\n")
 	time.Sleep(3200 * time.Millisecond)
@@ -334,7 +336,7 @@ func TestBoard_reports_a_colonless_line_again_when_its_line_number_changes_betwe
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstep: reading\nstanding working\ntitle: Style guide\n")
 	time.Sleep(3200 * time.Millisecond)
@@ -355,7 +357,7 @@ func TestBoard_does_not_report_a_blank_line_in_a_record(t *testing.T) {
 	liveSession(t, sessions, cwd)
 	writeRecord(t, colonlessRecordPath(cwd), "version: 1\nunit: dk-9\n\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 
 	boardUnits(t, srv)
 

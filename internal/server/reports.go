@@ -90,7 +90,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	up, err := s.readUpload(r)
 	if err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	defer func() { _ = os.RemoveAll(up.staging) }() // a no-op once renamed
@@ -105,25 +105,25 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	// record, and would block every later report under this id. Nothing is
 	// deleted: it is renamed aside, to a name outside the r<N> pattern.
 	if err := s.moveAsideOrphan(folder, filed.ID); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	if err := os.Rename(up.staging, folder); err != nil {
-		writeFailure(w, &publicError{text: "cannot place the folder of report " + filed.ID, cause: err})
+		s.writeFailure(w, &publicError{text: "cannot place the folder of report " + filed.ID, cause: err})
 		return
 	}
 	line, err := s.record(page, board.ActionReportFiled, filed)
 	if err != nil {
 		if removeErr := os.RemoveAll(folder); removeErr != nil {
-			fmt.Fprintln(os.Stderr, removeErr)
+			fmt.Fprintln(s.stderr, removeErr)
 		}
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	// The report is filed, so a failure here is reported on stderr and not
 	// answered with a 500.
 	if err := s.writeReportLog(folder, filed.ID, line.Seq); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(s.stderr, err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": filed.ID})
 }
@@ -141,7 +141,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	if err := os.Rename(folder, aside); err != nil {
 		return &publicError{text: "cannot move aside the existing folder of report " + id, cause: err}
 	}
-	fmt.Fprintf(os.Stderr, "report folder %s already existed; moved to %s\n", folder, aside)
+	fmt.Fprintf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside)
 	return nil
 }
 

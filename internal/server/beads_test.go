@@ -15,6 +15,7 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -58,6 +59,12 @@ type beadEnv struct {
 // is baked into the script, so the tests stay parallel without PATH or env.
 func startBead(t *testing.T, sessions string) *beadEnv {
 	t.Helper()
+	return startBeadWithStderr(t, sessions, nil)
+}
+
+// startBeadWithStderr is startBead with the server's stderr lines going to stderr.
+func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadEnv {
+	t.Helper()
 	root := t.TempDir()
 	logPath := filepath.Join(root, "bd.log")
 	script := strings.Replace(standInBd, `"$BD_LOG"`, `'`+logPath+`'`, 1)
@@ -75,7 +82,7 @@ func startBead(t *testing.T, sessions string) *beadEnv {
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(root, "reports"), Build: reportBuild,
-		Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Bd: bd, BdTimeout: 500 * time.Millisecond})
+		Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Bd: bd, BdTimeout: 500 * time.Millisecond, Stderr: stderr})
 	if err != nil {
 		t.Fatalf("expected the server to start: %v", err)
 	}
@@ -479,7 +486,8 @@ func TestBeads_answers_502_with_the_cause_when_bd_fails_with_empty_stderr(t *tes
 
 func TestBeads_answers_502_naming_no_path_when_bd_could_not_be_started(t *testing.T) {
 	t.Parallel()
-	b := startBead(t, "")
+	stderr := &syncBuffer{}
+	b := startBeadWithStderr(t, "", stderr)
 	shop := b.project("shop", "sh")
 	b.ask("s1", shop)
 	b.awaitPrefixes("sh")
@@ -491,6 +499,7 @@ func TestBeads_answers_502_naming_no_path_when_bd_could_not_be_started(t *testin
 
 	b.requireError(got, 502, "bd show --json -- sh-7 failed: bd could not be started")
 	requireEqual(t, false, strings.Contains(got.body, b.root), "the body names neither the project dir nor the bd path")
+	requireEqual(t, "bd show --json -- sh-7 in "+shop+": chdir "+shop+": no such file or directory\n", stderr.String(), "the bd failure on the stderr option")
 }
 
 func TestBeads_the_asks_own_project_wins_on_a_shared_prefix_and_otherwise_the_first_by_path(t *testing.T) {

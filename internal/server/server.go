@@ -50,7 +50,8 @@ type Options struct {
 	// SessionsDir holds the session files whose working directories are
 	// scanned for work-status records; blank means no units.
 	SessionsDir string
-	// Stderr receives the reports of record lines with no colon; nil discards them.
+	// Stderr receives every line the server writes to stderr; nil discards
+	// them.
 	Stderr io.Writer
 	// Bd is the bd program that reads a bead and a project's issue prefix;
 	// blank means "bd" on PATH.
@@ -416,7 +417,7 @@ func (s *server) logStatuses() {
 			continue
 		}
 		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
-			fmt.Fprintf(os.Stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
+			fmt.Fprintf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
 			continue
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing
@@ -553,7 +554,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})
 	}
 	if _, err := s.record(req.Session, board.ActionPosted, posted); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ids": ids, "url": s.url})
@@ -575,7 +576,7 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	card := r.PathValue("id")
 	if _, err := s.record(page, board.ActionAnswered, board.Answered{Card: card, Answer: req.Answer}); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
@@ -589,7 +590,7 @@ func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := s.record(page, board.ActionLater, board.Later{Card: r.PathValue("id")}); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
@@ -608,7 +609,7 @@ func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.record(page, board.ActionUndone, board.Undone{Card: card}); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"card": card})
@@ -623,7 +624,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	sent := board.Sent{Session: r.PathValue("session"), Batch: s.board.NextBatchID()}
 	if _, err := s.record(page, board.ActionSent, sent); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"batch": sent.Batch})
@@ -643,7 +644,7 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.record(session, board.ActionClaimed, board.Claimed{Batch: batch.ID}); err != nil {
-		writeFailure(w, err)
+		s.writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"batch": batch.ID, "text": batch.Text})
@@ -684,7 +685,7 @@ func pageID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return page, true
 }
 
-func writeFailure(w http.ResponseWriter, err error) {
+func (s *server) writeFailure(w http.ResponseWriter, err error) {
 	var refusal *board.Refusal
 	if errors.As(err, &refusal) {
 		status := map[board.Kind]int{board.Invalid: http.StatusBadRequest, board.NotFound: http.StatusNotFound, board.Conflict: http.StatusConflict}[refusal.Kind]
@@ -693,7 +694,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 	}
 	var public *publicError
 	if errors.As(err, &public) {
-		fmt.Fprintf(os.Stderr, "%s: %v\n", public.text, public.cause)
+		fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause)
 		writeError(w, http.StatusInternalServerError, public.text)
 		return
 	}

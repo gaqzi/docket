@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -216,7 +215,7 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		}
 		message := firstLine(failed.stderr)
 		if message == "" {
-			fmt.Fprintf(os.Stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause)
+			fmt.Fprintf(s.stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause)
 			reason := "bd could not be started"
 			var exited *exec.ExitError
 			if errors.As(failed.cause, &exited) {

@@ -946,6 +946,42 @@ suite =
                 , { name = "l with Meta held", event = keyEvent "l" "BODY" False { noMods | meta = True } }
                 ]
             )
+        , describe "a held key's repeats"
+            (List.concatMap
+                (\{ name, model, key, mods, want } ->
+                    [ test (name ++ " gives its message on a first keydown") <|
+                        \_ ->
+                            decode model (repeatEvent key mods False)
+                                |> Expect.equal (Ok want)
+                    , test (name ++ " is ignored on a repeat") <|
+                        \_ ->
+                            decode model (repeatEvent key mods True)
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                    ]
+                )
+                [ { name = "an option letter", model = focusedIn optionDetailed "c1", key = "a", mods = noMods, want = Main.OptionKeyed "c1" "o1" }
+                , { name = "Shift and an option letter", model = focusedIn optionDetailed "c1", key = "C", mods = shifted, want = Main.OptionDetailsKeyed "c1" "o3" }
+                , { name = "p", model = focusedOn "c1", key = "p", mods = noMods, want = Main.ParkKeyed "c1" }
+                , { name = "d", model = focusedIn detailed "c1", key = "d", mods = noMods, want = Main.DetailsKeyed "c1" }
+                , { name = "u", model = focusedOn "c1", key = "u", mods = noMods, want = Main.UndoKeyed }
+                , { name = "Shift+S", model = focusedOn "c1", key = "S", mods = shifted, want = Main.SendKeyed "s1" }
+                ]
+            )
+        , describe "a held move key keeps moving"
+            (List.map
+                (\{ name, focus, key, want } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedIn stacked focus) (repeatEvent key noMods True)
+                                |> Expect.equal (Ok (Main.CardMoved want))
+                )
+                [ { name = "j on a repeat moves to the next card", focus = "c4", key = "j", want = "c5" }
+                , { name = "k on a repeat moves to the previous card", focus = "c5", key = "k", want = "c4" }
+                , { name = "l on a repeat moves to the next stack", focus = "c2", key = "l", want = "c4" }
+                , { name = "h on a repeat moves to the previous stack", focus = "c5", key = "h", want = "c2" }
+                ]
+            )
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
@@ -988,6 +1024,24 @@ pressShifted model k =
 decode : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
 decode model event =
     Decode.decodeValue (Main.cardKeyDecoder model) event
+
+
+repeatEvent : String -> Mods -> Bool -> Encode.Value
+repeatEvent k mods isRepeat =
+    Encode.object
+        [ ( "key", Encode.string k )
+        , ( "ctrlKey", Encode.bool mods.ctrl )
+        , ( "altKey", Encode.bool mods.alt )
+        , ( "metaKey", Encode.bool mods.meta )
+        , ( "shiftKey", Encode.bool mods.shift )
+        , ( "repeat", Encode.bool isRepeat )
+        , ( "target"
+          , Encode.object
+                [ ( "tagName", Encode.string "BODY" )
+                , ( "isContentEditable", Encode.bool False )
+                ]
+          )
+        ]
 
 
 keyEvent : String -> String -> Bool -> Mods -> Encode.Value

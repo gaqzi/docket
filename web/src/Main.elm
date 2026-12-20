@@ -166,7 +166,7 @@ cardKeyDecoder model =
                         parkKeyed model
 
                     "u" ->
-                        keyedOutsideFields |> Decode.map (\() -> UndoKeyed)
+                        keyedOnce |> Decode.map (\() -> UndoKeyed)
 
                     "t" ->
                         typeKeyed model
@@ -202,7 +202,7 @@ typeKeyed : Model -> Decoder Msg
 typeKeyed model =
     case model.focused of
         Just focused ->
-            keyedOutsideFields |> Decode.map (\() -> TypeKeyed focused)
+            keyedOnce |> Decode.map (\() -> TypeKeyed focused)
 
         Nothing ->
             Decode.fail "no card is focused"
@@ -227,7 +227,7 @@ parkKeyed : Model -> Decoder Msg
 parkKeyed model =
     case model.focused of
         Just focused ->
-            keyedOutsideFields |> Decode.map (\() -> ParkKeyed focused)
+            keyedOnce |> Decode.map (\() -> ParkKeyed focused)
 
         Nothing ->
             Decode.fail "no card is focused"
@@ -244,7 +244,7 @@ sendKeyed model =
                 |> Decode.andThen
                     (\shift ->
                         if shift then
-                            keyedOutsideFields |> Decode.map (\() -> SendKeyed session)
+                            keyedOnce |> Decode.map (\() -> SendKeyed session)
 
                         else
                             Decode.fail "Shift is not held"
@@ -281,7 +281,7 @@ detailsKeyed model =
                 Decode.fail "the card has no details"
 
             else
-                keyedOutsideFields |> Decode.map (\() -> DetailsKeyed focused)
+                keyedOnce |> Decode.map (\() -> DetailsKeyed focused)
 
         Nothing ->
             Decode.fail "no card with details is focused"
@@ -298,7 +298,7 @@ optionDetailsKeyed model key =
             case List.head (List.drop index card.options) of
                 Just option ->
                     if List.any (\d -> d.option == Just option) card.details then
-                        keyedOutsideFields |> Decode.map (\() -> OptionDetailsKeyed focused option)
+                        keyedOnce |> Decode.map (\() -> OptionDetailsKeyed focused option)
 
                     else
                         Decode.fail "no detail is for that option"
@@ -318,7 +318,7 @@ optionKeyed model key =
         ( Just focused, Just index ) ->
             case List.head (List.drop index (optionsOf model focused)) of
                 Just option ->
-                    keyedOutsideFields |> Decode.map (\() -> OptionKeyed focused option)
+                    keyedOnce |> Decode.map (\() -> OptionKeyed focused option)
 
                 Nothing ->
                     Decode.fail "no such option"
@@ -380,6 +380,26 @@ cardMove model offset =
 keyedOutsideFields : Decoder ()
 keyedOutsideFields =
     noModifiers |> Decode.andThen (\() -> outsideFields)
+
+
+{-| Succeeds only on a keydown that is not an auto-repeat, outside fields and
+without Ctrl, Alt or Meta, so that holding an action key acts once.
+-}
+keyedOnce : Decoder ()
+keyedOnce =
+    keyedOutsideFields
+        |> Decode.andThen
+            (\() ->
+                Decode.oneOf [ Decode.field "repeat" Decode.bool, Decode.succeed False ]
+                    |> Decode.andThen
+                        (\repeated ->
+                            if repeated then
+                                Decode.fail "the key is held down"
+
+                            else
+                                Decode.succeed ()
+                        )
+            )
 
 
 {-| Succeeds only when no Ctrl, Alt or Meta is held.

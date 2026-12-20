@@ -24,6 +24,7 @@ type Msg
     | SentMsg
     | OpenedMsg
     | FilesMsg (List File)
+    | DraggedOverMsg
     | CancelledMsg
     | FocusedMsg
     | FieldFocusedMsg
@@ -1140,6 +1141,7 @@ reportBoxSuite =
                     , error = Nothing
                     , onType = TypedMsg
                     , onFiles = FilesMsg
+                    , onDragOver = DraggedOverMsg
                     , onSubmit = SentMsg
                     , onCancel = CancelledMsg
                     }
@@ -1147,6 +1149,27 @@ reportBoxSuite =
                     |> Expect.all
                         [ Query.has [ text "shot.png" ]
                         , Query.has [ text "log.txt" ]
+                        ]
+        , test "dragover on the dropzone is prevented and produces onDragOver" <|
+            \_ ->
+                boxWith "" Nothing
+                    |> Query.find [ part "dropzone" ]
+                    |> Expect.all
+                        [ Event.simulate (Event.custom "dragover" (Encode.object [])) >> Event.expect DraggedOverMsg
+                        , Event.simulate (Event.custom "dragover" (Encode.object [])) >> Event.expectPreventDefault
+                        ]
+        , test "drop on the dropzone is prevented and produces onFiles" <|
+            \_ ->
+                let
+                    drop =
+                        Event.custom "drop"
+                            (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [] ) ] ) ])
+                in
+                boxWith "" Nothing
+                    |> Query.find [ part "dropzone" ]
+                    |> Expect.all
+                        [ Event.simulate drop >> Event.expect (FilesMsg [])
+                        , Event.simulate drop >> Event.expectPreventDefault
                         ]
         , test "the File button reads File and produces onSubmit" <|
             \_ ->
@@ -1206,6 +1229,7 @@ boxWith text_ error =
         , error = error
         , onType = TypedMsg
         , onFiles = FilesMsg
+        , onDragOver = DraggedOverMsg
         , onSubmit = SentMsg
         , onCancel = CancelledMsg
         }

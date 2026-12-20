@@ -257,7 +257,7 @@ suite =
                             , Main.ReportSent (Ok "r1")
                             , Main.NoOp
                             ]
-            , test "update leaves Tick and BoardUnchanged out of the history while the messages around them stay" <|
+            , test "update leaves Tick, BoardUnchanged and ReportDraggedOver out of the history while the messages around them stay" <|
                 \_ ->
                     fresh
                         |> update Main.Started
@@ -266,6 +266,8 @@ suite =
                         |> update Main.BoardUnchanged
                         |> update (Main.Tick (Time.millisToPosix 2))
                         |> update Main.BoardUnchanged
+                        |> update Main.ReportDraggedOver
+                        |> update Main.ReportDraggedOver
                         |> update (Main.ReportTyped "x")
                         |> update (Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board))
                         |> Main.messages

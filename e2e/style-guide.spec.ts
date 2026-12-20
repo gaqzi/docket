@@ -137,14 +137,26 @@ test("the guide shows the reporter's pieces in the palette and in the page's flo
     await expect(box.locator('[data-part="text"]')).toHaveCSS("background-color", ground);
   }
 
-  for (const { scheme, actionInk } of [
-    { scheme: "dark", actionInk: ink },
-    { scheme: "light", actionInk: "rgb(17, 17, 17)" },
+  for (const { scheme, actionInk, rule, muted } of [
+    { scheme: "dark", actionInk: ink, rule: "rgb(95, 95, 95)", muted: "rgb(159, 159, 143)" },
+    {
+      scheme: "light",
+      actionInk: "rgb(17, 17, 17)",
+      rule: "rgb(216, 216, 212)",
+      muted: "rgb(107, 107, 102)",
+    },
   ] as const) {
     await page.emulateMedia({ colorScheme: scheme });
 
     for (const name of ["empty", "with text", "with error"]) {
       const box = figure(name).locator(`[data-piece="report-box"][data-state="${name}"]`);
+
+      const dropzone = box.locator('[data-part="dropzone"]');
+      await expect(dropzone, `drop area in ${name} in ${scheme}`).toHaveCount(1);
+      await expect(dropzone).toHaveCSS("border-top-width", "1px");
+      await expect(dropzone).toHaveCSS("border-top-style", "dashed");
+      await expect(dropzone).toHaveCSS("border-top-color", rule);
+      await expect(dropzone).toHaveCSS("color", muted);
 
       for (const [part, label, weight] of [
         ["file", "File", "700"],

@@ -182,6 +182,7 @@ sampleReportBox noop text_ error =
         , error = error
         , onType = \_ -> noop
         , onFiles = \_ -> noop
+        , onDragOver = noop
         , onSubmit = noop
         , onCancel = noop
         }

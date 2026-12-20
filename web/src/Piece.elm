@@ -3,7 +3,7 @@ module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), bea
 import Bead exposing (Bead)
 import Board
 import File exposing (File)
-import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, section, span, summary, text, textarea)
+import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, label, section, span, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode
@@ -609,8 +609,8 @@ reportButton config =
         [ text "Report" ]
 
 
-{-| The report box: a text area, a file input with the chosen file names, File and
-Cancel, and the error when there is one. Enter without Shift submits.
+{-| The report box: a text area, a drop area over a file input with the chosen
+file names, File and Cancel, and the error when there is one. Enter without Shift submits.
 -}
 reportBox :
     { text : String
@@ -618,6 +618,7 @@ reportBox :
     , error : Maybe String
     , onType : String -> msg
     , onFiles : List File -> msg
+    , onDragOver : msg
     , onSubmit : msg
     , onCancel : msg
     }
@@ -637,14 +638,21 @@ reportBox config =
             , onPlainEnter config.onSubmit
             ]
             []
-         , input
-            [ id "report-files"
-            , attribute "data-part" "files"
-            , type_ "file"
-            , multiple True
-            , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
+         , label
+            [ attribute "data-part" "dropzone"
+            , preventDefaultOn "dragover" (Decode.succeed ( config.onDragOver, True ))
+            , preventDefaultOn "drop" (Decode.map (\files -> ( config.onFiles files, True )) (Decode.at [ "dataTransfer", "files" ] (Decode.list File.decoder)))
             ]
-            []
+            [ input
+                [ id "report-files"
+                , attribute "data-part" "files"
+                , type_ "file"
+                , multiple True
+                , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
+                ]
+                []
+            , text "Drop files here, or click to choose"
+            ]
          , div [] (List.map (\name -> div [] [ text name ]) config.files)
          , button [ id "report-send", attribute "data-part" "file", onClick config.onSubmit ] [ text "File" ]
          , button [ id "report-cancel", attribute "data-part" "cancel", onClick config.onCancel ] [ text "Cancel" ]

@@ -431,6 +431,29 @@ body {
   border: 1px solid var(--rule);
 }
 
+.report-box [data-part="dropzone"] {
+  display: block;
+  padding: 12px 8px;
+  margin: 8px 0;
+  border: 1px dashed var(--rule);
+  color: var(--ink-muted);
+  text-align: center;
+  cursor: pointer;
+}
+
+.report-box [data-part="files"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.report-box [data-part="dropzone"]:focus-within {
+  outline: 2px solid var(--ink-muted);
+}
+
 .report-box [data-part="error"] {
   color: var(--error-ink);
 }

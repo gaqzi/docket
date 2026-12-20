@@ -106,6 +106,7 @@ type Msg
     | BeadLoaded String (Result String Bead)
     | BeadClosed
     | EscapePressed
+    | ReportDraggedOver
     | NoOp
 
 
@@ -611,8 +612,9 @@ update msg model =
     )
 
 
-{-| Polling traffic is left out of the history: a tick or an unchanged board
-changes nothing a report needs to replay.
+{-| Polling and dragging traffic is left out of the history: a tick, an
+unchanged board or a dragover (the browser repeats it all the while a drag
+sits over the drop area) changes nothing a report needs to replay.
 -}
 isRecorded : Msg -> Bool
 isRecorded msg =
@@ -621,6 +623,9 @@ isRecorded msg =
             False
 
         BoardUnchanged ->
+            False
+
+        ReportDraggedOver ->
             False
 
         _ ->
@@ -713,6 +718,9 @@ step msg model =
             ( model, Cmd.none )
 
         BoardUnchanged ->
+            ( model, Cmd.none )
+
+        ReportDraggedOver ->
             ( model, Cmd.none )
 
         CardFocused card ->
@@ -1043,6 +1051,9 @@ encodeMsg msg =
         BoardUnchanged ->
             tagged "BoardUnchanged" []
 
+        ReportDraggedOver ->
+            tagged "ReportDraggedOver" []
+
         BoardLoaded _ (Err error) ->
             tagged "BoardLoaded" [ ( "error", Encode.string (httpErrorText error) ) ]
 
@@ -1216,6 +1227,9 @@ msgDecoder =
 
                     "BoardUnchanged" ->
                         Decode.succeed BoardUnchanged
+
+                    "ReportDraggedOver" ->
+                        Decode.succeed ReportDraggedOver
 
                     "AnswerPressed" ->
                         Decode.map2 AnswerPressed (Decode.field "card" Decode.string) (Decode.field "answer" Decode.string)
@@ -1484,6 +1498,9 @@ requestsFor model msg =
         BoardUnchanged ->
             []
 
+        ReportDraggedOver ->
+            []
+
         Tick _ ->
             if model.restoring == Nothing then
                 [ Api.boardRequest model.page model.boardTag ]
@@ -1714,6 +1731,7 @@ viewReportBox reporter =
         , error = reporter.error
         , onType = ReportTyped
         , onFiles = ReportFilesPicked
+        , onDragOver = ReportDraggedOver
         , onSubmit = ReportSubmitted
         , onCancel = ReportClosed
         }

@@ -17,6 +17,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/metrics"
+	"docket/internal/work"
 	"docket/web"
 )
 
@@ -39,7 +40,13 @@ type Options struct {
 	// Addresses are the host:port pairs the docket listens on; a request is
 	// served only when its Host is one of them or localhost on one of their ports.
 	Addresses []string
+	// SessionsDir holds the session files whose working directories are
+	// scanned for work-status records; blank means no units.
+	SessionsDir string
 }
+
+// unitsMaxAge is how old the last scan may be before a request rescans.
+const unitsMaxAge = 3 * time.Second
 
 type server struct {
 	mu         sync.Mutex
@@ -48,6 +55,10 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
+
+	sessionsDir string
+	units       []work.Unit
+	scannedAt   time.Time
 }
 
 // New replays the log into a board and returns the handler. It fails with
@@ -60,7 +71,7 @@ func New(opts Options) (http.Handler, error) {
 	if build == "" {
 		build = BuildLabel(debug.ReadBuildInfo())
 	}
-	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build}
+	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
@@ -200,7 +211,22 @@ func serveStyle(w http.ResponseWriter, _ *http.Request) {
 func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	writeJSON(w, http.StatusOK, s.board.View())
+	body := struct {
+		board.View
+		Units []work.Unit `json:"units"`
+	}{View: s.board.View(), Units: []work.Unit{}}
+	if body.Sessions == nil {
+		// The page's decoder takes a list, not null.
+		body.Sessions = []board.SessionView{}
+	}
+	if s.sessionsDir != "" {
+		if time.Since(s.scannedAt) > unitsMaxAge {
+			s.units = work.Scan(s.sessionsDir)
+			s.scannedAt = time.Now()
+		}
+		body.Units = s.units
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 type askRequest struct {

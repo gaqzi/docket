@@ -267,7 +267,7 @@ suite =
                         (Main.ReportLoaded
                             (Ok
                                 { messages =
-                                    [ Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
+                                    [ Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
                                     , Main.CardFocused "c1"
                                     ]
                                 , scroll = { x = 0, y = 0 }
@@ -318,12 +318,12 @@ suite =
             , test "is exactly the page id, board, typed texts and open details" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded (Ok { seq = 1, sessions = [] }))
+                        |> update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [] }))
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"focused":null,"typing":null}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"focused":null,"typing":null}"""
             , test "modelDecoder reads back what encodeModel wrote" <|
                 \_ ->
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)
@@ -479,7 +479,7 @@ restoring =
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 

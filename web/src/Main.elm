@@ -1,14 +1,15 @@
 module Main exposing (Model, Msg(..), Report, Scroll, answerOf, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
 
 import Api
-import Board exposing (Board, Card, Session, Status(..))
+import Board exposing (Board, Card, Session, Status(..), Unit)
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Dict exposing (Dict)
 import File exposing (File)
 import Guide
-import Html exposing (Html, div)
+import Html exposing (Html, div, h2, h3, section, text)
+import Html.Attributes exposing (class, id)
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -145,7 +146,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, sessions = [] }
+            , board = { seq = 0, sessions = [], units = [] }
             , typed = Dict.empty
             , open = Set.empty
             , focused = Nothing
@@ -201,7 +202,7 @@ step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
         BoardLoaded (Ok board) ->
-            if board.seq == model.board.seq then
+            if board.seq == model.board.seq && board.units == model.board.units then
                 ( model, Cmd.none )
 
             else
@@ -753,6 +754,7 @@ viewBoard : Model -> Html Msg
 viewBoard model =
     div []
         (viewReporter model
+            :: viewWork model.board.units
             :: (if model.restoring == Nothing then
                     List.map (viewProject model) (shownProjects model.board.sessions)
 
@@ -760,6 +762,27 @@ viewBoard model =
                     []
                )
         )
+
+
+viewWork : List Unit -> Html Msg
+viewWork units =
+    if List.isEmpty units then
+        text ""
+
+    else
+        section [ id "work" ]
+            (h2 [] [ text "Work" ] :: List.map viewUnit units)
+
+
+viewUnit : Unit -> Html Msg
+viewUnit unit =
+    div [ class "unit" ]
+        [ h3 [] [ text unit.unit ]
+        , div [] [ text unit.project ]
+        , div [] [ text unit.standing ]
+        , div [] [ text unit.title ]
+        , div [] [ text unit.step ]
+        ]
 
 
 viewReporter : Model -> Html Msg

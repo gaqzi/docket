@@ -701,14 +701,53 @@ suite =
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [] })) withBoard
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [] })) withBoard
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Expect.equal (Main.encodeModel withBoard)
+        , test "a board with the same seq but different units replaces the units" <|
+            \_ ->
+                withBoard
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ unit ], sessions = [ session [ card ] ] }))
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.has [ id "work", text "dk-9" ]
+        , test "a board with no units draws no Work section" <|
+            \_ ->
+                viewOf [ session [ card ] ]
+                    |> Query.hasNot [ id "work" ]
+        , test "a unit shows in the Work section with its id, project, standing, title and step" <|
+            \_ ->
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ unit ], sessions = [ session [ card ] ] })) model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ id "work" ]
+                    |> Expect.all
+                        [ Query.find [ tag "h2" ] >> Query.has [ exactText "Work" ]
+                        , Query.has [ text "dk-9" ]
+                        , Query.has [ text "docket" ]
+                        , Query.has [ text "working" ]
+                        , Query.has [ text "Style guide" ]
+                        , Query.has [ text "review round 2" ]
+                        ]
+        , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
+            \_ ->
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading" } ], sessions = [ session [ card ] ] })) model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ id "work" ]
+                    |> Expect.all
+                        [ Query.has [ text "worker-scan" ]
+                        , Query.has [ text "working" ]
+                        , Query.has [ text "Scan sessions" ]
+                        ]
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -719,7 +758,7 @@ suite =
         , test "a board with a lower seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 0, sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 0, units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -730,7 +769,7 @@ suite =
         , test "a typed answer survives a board with a new seq" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, units = [], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -748,7 +787,7 @@ suite =
                 withDetail
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 3, sessions = [ session [ cardWithDetail ] ] }))
+                    |> Main.update (Main.BoardLoaded (Ok { seq = 3, units = [], sessions = [ session [ cardWithDetail ] ] }))
                     |> Tuple.first
                     |> detailsOf
                     |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
@@ -763,7 +802,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -774,7 +813,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [ session [ { card | details = [ { title = "Today", body = "a" }, { title = "Later", body = "b" } ] } ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a" }, { title = "Later", body = "b" } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -821,7 +860,7 @@ model =
 
 withBoard : Main.Model
 withBoard =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [ session [ card ] ] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ card ] ] })) model
         |> Tuple.first
 
 
@@ -838,7 +877,7 @@ cardWithDetail =
 
 withDetail : Main.Model
 withDetail =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = [ session [ cardWithDetail ] ] })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ cardWithDetail ] ] })) model
         |> Tuple.first
 
 
@@ -849,10 +888,20 @@ detailsOf m =
 
 viewOf : List Board.Session -> Query.Single Main.Msg
 viewOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = sessions })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = sessions })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
+
+
+unit : Board.Unit
+unit =
+    { unit = "dk-9"
+    , project = "docket"
+    , title = "Style guide"
+    , standing = "working"
+    , step = "review round 2"
+    }
 
 
 card : Board.Card
@@ -947,6 +996,7 @@ focusView msgs cards =
 
         board =
             { seq = 1
+            , units = []
             , sessions =
                 [ sessionIn "s1" "/work/shop" (inSession "s1")
                 , sessionIn "s3" "/work/blog" (inSession "s3")
@@ -979,7 +1029,7 @@ startBoard cards =
 
 startBoardOf : List Board.Session -> Main.Model
 startBoardOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = sessions })) model
+    Main.update (Main.BoardLoaded (Ok { seq = 1, sessions = sessions, units = [] })) model
         |> Tuple.first
 
 

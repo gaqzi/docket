@@ -23,13 +23,14 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":3,"sessions":[{"session":"s1","project":"/work/p","cards":[
+                        {"seq":3,"units":[],"sessions":[{"session":"s1","project":"/work/p","cards":[
                           {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}
                         ]}]}
                         """
 
                     want =
                         { seq = 3
+                        , units = []
                         , sessions =
                             [ { session = "s1"
                               , project = "/work/p"
@@ -57,7 +58,7 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c1","source":"a","question":"Q","options":["x"],"blocks":"the server story","recommendation":"x","why":"w","details":[],"status":"open","answer":""}
                         ]}]}
                         """
@@ -70,7 +71,7 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"new","blocks":"old","recommendation":"x","why":"w","details":[],"status":"open","answer":""}
                         ]}]}
                         """
@@ -83,7 +84,7 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c5","source":"a","briefing":"b","question":"Which log level?","options":["info","debug"],"recommendation":"info","why":"w","details":[{"title":"Today","body":"We log everything at info."},{"title":"Cost","body":"None."}],"status":"open","answer":""}
                         ]}]}
                         """
@@ -96,16 +97,30 @@ decoderSuite =
                             , { title = "Cost", body = "None." }
                             ]
                         )
+        , test "decodes the units with unit, project, title, standing and step" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2"}],"sessions":[]}"""
+                    |> Expect.equal
+                        (Ok
+                            { seq = 2
+                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2" } ]
+                            , sessions = []
+                            }
+                        )
+        , test "decodes a board without units as no units" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
+                    |> Expect.equal (Ok { seq = 4, units = [], sessions = [] })
         , test "decodes an empty board" <|
             \_ ->
-                Decode.decodeString Board.decoder """{"seq":0,"sessions":[]}"""
-                    |> Expect.equal (Ok { seq = 0, sessions = [] })
+                Decode.decodeString Board.decoder """{"seq":0,"units":[],"sessions":[]}"""
+                    |> Expect.equal (Ok { seq = 0, units = [], sessions = [] })
         , test "decodes the statuses answered and sent with their answer" <|
             \_ ->
                 let
                     json =
                         """
-                        {"seq":5,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":5,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c1","source":"a","question":"Q1","options":["x"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"x"},
                           {"id":"c2","source":"a","question":"Q2","options":["y"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"sent","answer":"y"}
                         ]}]}
@@ -119,7 +134,7 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":6,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":6,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c2","source":"a","briefing":"b","question":"Q","options":["x","y"],"recommendation":"x","why":"w","details":[],"status":"later","answer":""}
                         ]}]}
                         """
@@ -132,7 +147,7 @@ decoderSuite =
                 let
                     json =
                         """
-                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
                           {"id":"c1","source":"a","question":"Q","options":[],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"bogus","answer":""}
                         ]}]}
                         """
@@ -164,6 +179,7 @@ encodeSuite =
 
                     board =
                         { seq = 7
+                        , units = []
                         , sessions =
                             [ { session = "s1"
                               , project = "/work/p"
@@ -183,15 +199,27 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { seq = 1, sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", details = [], status = Open, answer = "" } ] } ] }
+                Board.encode { seq = 1, units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", details = [], status = Open, answer = "" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
                         , String.contains "\"blocks\"" >> Expect.equal False
                         ]
+        , test "is the inverse of Board.decoder for units" <|
+            \_ ->
+                let
+                    board =
+                        { seq = 2
+                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2" } ]
+                        , sessions = []
+                        }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
         , test "round trips an empty board" <|
             \_ ->
-                Board.encode { seq = 0, sessions = [] }
+                Board.encode { seq = 0, units = [], sessions = [] }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { seq = 0, sessions = [] })
+                    |> Expect.equal (Ok { seq = 0, units = [], sessions = [] })
         ]

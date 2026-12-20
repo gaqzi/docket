@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), decoder, encode)
+module Board exposing (Board, Card, Detail, Session, Status(..), Unit, decoder, encode)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -6,7 +6,17 @@ import Json.Encode as Encode
 
 type alias Board =
     { seq : Int
+    , units : List Unit
     , sessions : List Session
+    }
+
+
+type alias Unit =
+    { unit : String
+    , project : String
+    , title : String
+    , standing : String
+    , step : String
     }
 
 
@@ -46,9 +56,24 @@ type Status
 
 decoder : Decoder Board
 decoder =
-    Decode.map2 Board
+    Decode.map3 Board
         (Decode.field "seq" Decode.int)
+        (Decode.oneOf
+            [ Decode.field "units" (Decode.list unitDecoder)
+            , Decode.succeed [] -- a board saved before units existed
+            ]
+        )
         (Decode.field "sessions" (Decode.list sessionDecoder))
+
+
+unitDecoder : Decoder Unit
+unitDecoder =
+    Decode.map5 Unit
+        (Decode.field "unit" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "standing" Decode.string)
+        (Decode.field "step" Decode.string)
 
 
 sessionDecoder : Decoder Session
@@ -116,6 +141,18 @@ encode board =
     Encode.object
         [ ( "seq", Encode.int board.seq )
         , ( "sessions", Encode.list encodeSession board.sessions )
+        , ( "units", Encode.list encodeUnit board.units )
+        ]
+
+
+encodeUnit : Unit -> Encode.Value
+encodeUnit unit =
+    Encode.object
+        [ ( "unit", Encode.string unit.unit )
+        , ( "project", Encode.string unit.project )
+        , ( "title", Encode.string unit.title )
+        , ( "standing", Encode.string unit.standing )
+        , ( "step", Encode.string unit.step )
         ]
 
 

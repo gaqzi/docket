@@ -96,6 +96,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	port := flags.Int("port", 4747, "port to listen on")
 	tailnet := flags.Bool("tailnet", false, "also listen on the Tailscale addresses")
 	logPath := flags.String("log", defaultLogPath(), "session log file")
+	sessionsDir := flags.String("sessions", defaultSessionsDir(), "folder of Claude Code session files")
 	var hosts, names []string
 	var bad *usageError
 	hostFlag := func(name string, into *[]string, usage string) {
@@ -148,10 +149,11 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	// The requested addresses too: a -listen name is what a browser sends as Host.
 	addresses := append(listen.Hosts(bound, ifaces, lookup, names), listen.Hosts(addrs, ifaces, lookup, names)...)
 	handler, err := server.New(server.Options{
-		Log:        l,
-		URL:        listen.URL(ifaces, listeners[0].Addr().String()),
-		ReportsDir: filepath.Join(filepath.Dir(*logPath), "reports"),
-		Addresses:  addresses,
+		Log:         l,
+		URL:         listen.URL(ifaces, listeners[0].Addr().String()),
+		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
+		Addresses:   addresses,
+		SessionsDir: *sessionsDir,
 	})
 	if err != nil {
 		closeAll(listeners)
@@ -217,4 +219,12 @@ func defaultLogPath() string {
 		state = filepath.Join(home, ".local", "state")
 	}
 	return filepath.Join(state, "docket", "log.jsonl")
+}
+
+func defaultSessionsDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".claude", "sessions")
 }

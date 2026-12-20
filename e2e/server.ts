@@ -3,7 +3,7 @@
 
 import { expect } from "@playwright/test";
 import { ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { join } from "node:path";
 export type Server = {
   url: string;
   dir: string;
+  sessions: string;
   log: string;
   stop: () => void;
 };
@@ -26,6 +27,8 @@ function freePort(): Promise<number> {
   });
 }
 
+// Each server gets its own empty sessions directory (-sessions), so the real
+// ~/.claude/sessions never leaks in; args may override it.
 // args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl.
 export async function startServer(
   args: string[] = [],
@@ -36,12 +39,14 @@ export async function startServer(
 
   const dir = mkdtempSync(join(tmpdir(), "docket-e2e-"));
   const logPath = log ?? join(dir, "log.jsonl");
+  const sessions = join(dir, "sessions");
+  mkdirSync(sessions);
   const port = await freePort();
   const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
   const url = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(
     binary,
-    [...listenArgs, ...args, "-port", String(port), "-log", logPath],
+    ["-sessions", sessions, ...listenArgs, ...args, "-port", String(port), "-log", logPath],
     { stdio: "inherit" },
   );
   const stop = () => {
@@ -66,5 +71,5 @@ export async function startServer(
     stop();
     throw err;
   }
-  return { url, dir, log: logPath, stop };
+  return { url, dir, sessions, log: logPath, stop };
 }

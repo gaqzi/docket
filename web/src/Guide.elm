@@ -49,6 +49,16 @@ view noop =
             [ captioned "bead shown" (flowing (Piece.beadPanel { id = "sh-12", content = Piece.BeadShown sampleBead, onClose = noop }))
             , captioned "bead error" (flowing (Piece.beadPanel { id = "sh-99", content = Piece.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
             ]
+        , h3 [] [ text "Work" ]
+        , div [ class "samples" ]
+            [ captioned "working" (flowing (Piece.unit (sampleUnit "working" "" "" False)))
+            , captioned "blocked" (flowing (Piece.unit (sampleUnit "blocked" "" "" False)))
+            , captioned "blocked on you" (flowing (Piece.unit (sampleUnit "blocked" "human" "" False)))
+            , captioned "blocked until" (flowing (Piece.unit (sampleUnit "blocked" "" "14:30" False)))
+            , captioned "stopped" (flowing (Piece.unit (sampleUnit "working" "" "" True)))
+            , captioned "ready to land" (flowing (Piece.unit (sampleUnit "done" "" "" False)))
+            , captioned "landed" (flowing (Piece.unit (sampleUnit "landed" "" "" False)))
+            ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -125,6 +135,38 @@ sampleStack noop activity =
 viewStackCard : msg -> Int -> Answer -> Html msg
 viewStackCard noop index answer =
     viewSampleCard noop (index + 1) answer NoPlace False
+
+
+sampleUnit : String -> String -> String -> Bool -> Board.Unit
+sampleUnit standing waitingOn until stopped =
+    { unit = "dk-12"
+    , project = "/work/shop"
+    , title = "Show the cart total"
+    , standing = standing
+    , step = "writing the view"
+    , waitingOn = waitingOn
+    , until = until
+    , why = "so the owner sees what they pay"
+    , stopped = stopped
+    , branch =
+        if standing == "done" then
+            "dk-12-cart-total"
+
+        else
+            ""
+    , land =
+        if standing == "done" then
+            "Land dk-12 on main?"
+
+        else
+            ""
+    , leftovers =
+        if standing == "landed" then
+            [ "worktree kept" ]
+
+        else
+            []
+    }
 
 
 flowing : Html msg -> Html msg

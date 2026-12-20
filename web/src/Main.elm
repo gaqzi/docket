@@ -1658,55 +1658,7 @@ viewWork units =
         text ""
 
     else
-        section [ id "work" ]
-            (h2 [] [ text "Work" ] :: List.map viewUnit units)
-
-
-viewUnit : Unit -> Html Msg
-viewUnit unit =
-    div [ class "unit" ]
-        [ h3 [] [ text unit.unit ]
-        , div [] [ text unit.project ]
-        , div [] [ text (standingText unit) ]
-        , if unit.stopped then
-            div [ class "stopped" ] [ text "stopped" ]
-
-          else
-            text ""
-        , div [] [ text unit.title ]
-        , div [] [ text unit.step ]
-        , div [] [ text unit.why ]
-        , viewIfPresent unit.branch
-        , viewIfPresent unit.land
-        , div [] (List.map (\l -> div [] [ text l ]) unit.leftovers)
-        ]
-
-
-viewIfPresent : String -> Html Msg
-viewIfPresent value =
-    if value == "" then
-        text ""
-
-    else
-        div [] [ text value ]
-
-
-standingText : Unit -> String
-standingText unit =
-    if unit.standing == "done" then
-        "ready to land"
-
-    else if unit.standing /= "blocked" then
-        unit.standing
-
-    else if unit.waitingOn == "human" then
-        "blocked on you"
-
-    else if unit.until /= "" then
-        "blocked until " ++ unit.until
-
-    else
-        unit.standing
+        Piece.work { units = List.map Piece.unit units }
 
 
 viewReporter : Model -> Html Msg

@@ -575,3 +575,27 @@ body {
   width: auto;
   max-width: none;
 }
+
+[data-piece="unit"] {
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+}
+
+[data-piece="unit"] [data-part="standing"] {
+  color: var(--ink);
+}
+
+[data-piece="unit"][data-state="blocked on you"] [data-part="standing"],
+[data-piece="unit"][data-state="ready to land"] [data-part="standing"] {
+  background: var(--picked-ground);
+  color: var(--picked-ink);
+  font-weight: bold;
+}
+
+[data-piece="unit"][data-state="stopped"],
+[data-piece="unit"][data-state="stopped"] [data-part],
+[data-piece="unit"][data-state="landed"],
+[data-piece="unit"][data-state="landed"] [data-part] {
+  color: var(--ink-muted);
+}

@@ -3,8 +3,10 @@
 // palette. Two main paths, both in the dark scheme: the parked card under
 // its caption with its question in the parked colour, and the stack, send
 // and board pieces with their palette colours and the board's wrapping.
-// A third covers the reporter's pieces, drawn in the page's flow.
-// The other states, the day scheme and the colour list are unit tests.
+// A third covers the reporter's pieces, drawn in the page's flow, and a
+// fourth the work units: the standings blocked on you, ready to land,
+// blocked until, stopped, landed and working. The states' text and parts are
+// Elm unit tests, as are the day scheme and the colour list.
 
 import { test, expect } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -208,4 +210,67 @@ test("the guide shows the keycap as a bordered inline-block", async ({ page }) =
   await expect(keycap).toHaveCSS("display", "inline-block");
   await expect(keycap).toHaveCSS("border-top-width", "1px");
   await expect(keycap).toHaveCSS("border-top-style", "solid");
+});
+
+test("the guide marks the unit standings in the palette", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const unit = (name: string) =>
+    page
+      .locator("figure")
+      .filter({ has: page.locator("figcaption", { hasText: new RegExp(`^${name}$`) }) })
+      .locator(`[data-piece="unit"][data-state="${name}"]`);
+  const ink = "rgb(220, 220, 204)";
+  const muted = "rgb(159, 159, 143)";
+  const ground = "rgb(63, 63, 63)";
+  const rule = "rgb(95, 95, 95)";
+
+  const waiting = unit("blocked on you");
+  await expect(waiting).toBeVisible();
+  await expect(waiting).toHaveCSS("background-color", ground);
+  await expect(waiting).toHaveCSS("border-top-width", "1px");
+  await expect(waiting).toHaveCSS("border-top-style", "solid");
+  await expect(waiting).toHaveCSS("border-top-color", rule);
+  await expect(waiting).toHaveCSS("color", ink);
+  const waitingLabel = waiting.locator('[data-part="standing"]');
+  await expect(waitingLabel).toHaveText("blocked on you");
+  await expect(waitingLabel).toHaveCSS("background-color", "rgb(140, 208, 211)");
+  await expect(waitingLabel).toHaveCSS("color", "rgb(43, 43, 43)");
+  await expect(waitingLabel).toHaveCSS("font-weight", "700");
+
+  const stopped = unit("stopped");
+  await expect(stopped).toBeVisible();
+  await expect(stopped).toHaveCSS("background-color", ground);
+  await expect(stopped).toHaveCSS("border-top-color", rule);
+  await expect(stopped).toHaveCSS("color", muted);
+  const stoppedLabel = stopped.locator('[data-part="standing"]');
+  await expect(stoppedLabel).toHaveText("stopped");
+  await expect(stoppedLabel).toHaveCSS("color", muted);
+  await expect(stopped.locator('[data-part="title"]')).toHaveCSS("color", muted);
+
+  const working = unit("working");
+  await expect(working.locator('[data-part="standing"]')).toHaveCSS("color", ink);
+  await expect(working.locator('[data-part="standing"]')).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+
+  const ready = unit("ready to land").locator('[data-part="standing"]');
+  await expect(ready).toHaveCSS("background-color", "rgb(140, 208, 211)");
+  await expect(ready).toHaveCSS("color", "rgb(43, 43, 43)");
+  await expect(ready).toHaveCSS("font-weight", "700");
+
+  const landed = unit("landed");
+  await expect(landed).toHaveCSS("background-color", ground);
+  await expect(landed).toHaveCSS("color", muted);
+  await expect(landed.locator('[data-part="standing"]')).toHaveCSS("color", muted);
+  await expect(landed.locator('[data-part="title"]')).toHaveCSS("color", muted);
+
+  const until = unit("blocked until").locator('[data-part="standing"]');
+  await expect(until).toHaveCSS("color", ink);
+  await expect(until).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });

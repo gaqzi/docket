@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 22)
+                        [ Query.count (Expect.equal 29)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -39,6 +39,13 @@ suite =
                         , sample 19 "keycap"
                         , sample 20 "bead shown"
                         , sample 21 "bead error"
+                        , sample 22 "working"
+                        , sample 23 "blocked"
+                        , sample 24 "blocked on you"
+                        , sample 25 "blocked until"
+                        , sample 26 "stopped"
+                        , sample 27 "ready to land"
+                        , sample 28 "landed"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -243,19 +250,42 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -4 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -3 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -2 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -5 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -4 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -3 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -2 >> Query.has [ exactText "Work" ]
                         , Query.index -1 >> Query.has [ exactText "Colours" ]
                         ]
+        , test "each Work sample holds one unit piece whose data-state is its caption" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        (List.indexedMap
+                            (\i name -> Query.index (22 + i) >> Query.find [ piece "unit" ] >> Query.has [ state name ])
+                            [ "working", "blocked", "blocked on you", "blocked until", "stopped", "ready to land", "landed" ]
+                        )
+        , test "the Work samples' standing labels read as the page words them, the blocked until one waiting until 14:30" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        (List.indexedMap
+                            (\i label -> Query.index (22 + i) >> Query.find [ part "standing" ] >> Query.has [ exactText label ])
+                            [ "working", "blocked", "blocked on you", "blocked until 14:30", "stopped", "ready to land", "landed" ]
+                        )
+        , test "the Work heading is an h3 before Colours" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "h3" ]
+                    |> Query.keep (exactText "Work")
+                    |> Query.count (Expect.equal 1)
         , test "the Keycap heading follows the Reporter heading" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -4 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -3 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -5 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -4 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->

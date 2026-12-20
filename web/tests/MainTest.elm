@@ -603,6 +603,19 @@ suite =
                         [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Query.has [ exactText "1/3 answered" ]
                         , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Query.has [ exactText "0/1 answered" ]
                         ]
+        , test "the board's Work section is the work piece holding one unit piece per unit, in the board's order" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ workUnit "dk-1", workUnit "dk-2" ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ dataPiece "work" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "default", id "work" ]
+                        , Query.findAll [ dataPiece "unit" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPiece "unit" ] >> Query.index 0 >> Query.has [ dataState "working", text "dk-1" ]
+                        , Query.findAll [ dataPiece "unit" ] >> Query.index 1 >> Query.has [ text "dk-2" ]
+                        ]
         , test "a sent card leaves a stack's count" <|
             \_ ->
                 viewOf
@@ -1160,6 +1173,23 @@ detailsOf m =
 keycapOf : String -> Selector
 keycapOf label =
     Selector.all [ dataPiece "keycap", exactText label ]
+
+
+workUnit : String -> Board.Unit
+workUnit unitId =
+    { unit = unitId
+    , project = "/work/p"
+    , title = "A title"
+    , standing = "working"
+    , step = "a step"
+    , waitingOn = ""
+    , until = ""
+    , why = "a why"
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    }
 
 
 viewOf : List Board.Session -> Query.Single Main.Msg

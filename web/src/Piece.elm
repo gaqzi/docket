@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack)
+module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work)
 
 import Bead exposing (Bead)
 import Board
@@ -697,3 +697,82 @@ notice message =
         , attribute "data-state" "default"
         ]
         [ text message ]
+
+
+{-| The work section: a heading, then the given unit pieces.
+-}
+work : { units : List (Html msg) } -> Html msg
+work config =
+    section [ id "work", attribute "data-piece" "work", attribute "data-state" "default" ]
+        (h2 [] [ text "Work" ] :: config.units)
+
+
+{-| One unit of work, drawn from its board record. Its state and standing label
+say how the owner should read it; the branch and land question show only when set.
+-}
+unit : Board.Unit -> Html msg
+unit u =
+    let
+        ( state, label ) =
+            unitStanding u
+    in
+    div
+        [ class "unit", attribute "data-piece" "unit", attribute "data-state" state ]
+        ([ unitPart "id" u.unit
+         , unitPart "project" u.project
+         , unitPart "title" u.title
+         , unitPart "standing" label
+         ]
+            ++ (if u.stopped then
+                    [ unitPart "was" (Tuple.second (unitStanding { u | stopped = False })) ]
+
+                else
+                    []
+               )
+            ++ [ unitPart "step" u.step
+               , unitPart "why" u.why
+               ]
+            ++ List.filterMap identity
+                [ unitPartIfPresent "branch" u.branch
+                , unitPartIfPresent "land" u.land
+                ]
+            ++ List.map (unitPart "leftover") u.leftovers
+        )
+
+
+unitStanding : Board.Unit -> ( String, String )
+unitStanding u =
+    if u.stopped then
+        ( "stopped", "stopped" )
+
+    else if u.standing == "done" then
+        ( "ready to land", "ready to land" )
+
+    else if u.standing == "blocked" && u.waitingOn == "human" then
+        ( "blocked on you", "blocked on you" )
+
+    else if u.standing == "blocked" && u.until /= "" then
+        ( "blocked until", "blocked until " ++ u.until )
+
+    else if u.standing == "blocked" || u.standing == "working" || u.standing == "landed" then
+        ( u.standing, u.standing )
+
+    else if u.standing == "" then
+        ( "other", "unknown" )
+
+    else
+        ( "other", u.standing )
+
+
+unitPart : String -> String -> Html msg
+unitPart name value =
+    div [ attribute "data-part" name ] [ text value ]
+
+
+unitPartIfPresent : String -> String -> Maybe (Html msg)
+unitPartIfPresent name value =
+    if value == "" then
+        Nothing
+
+    else
+        Just (unitPart name value)

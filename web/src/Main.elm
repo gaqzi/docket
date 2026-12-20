@@ -118,25 +118,33 @@ keyDecoder =
             (\key ->
                 case key of
                     "~" ->
-                        Decode.at [ "target", "tagName" ] Decode.string
-                            |> Decode.andThen
-                                (\tag ->
-                                    Decode.field "target" (Decode.field "isContentEditable" Decode.bool)
-                                        |> Decode.andThen
-                                            (\editable ->
-                                                if editable || List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] then
-                                                    Decode.fail "typing in a field"
-
-                                                else
-                                                    Decode.succeed ReportOpened
-                                            )
-                                )
+                        outsideFields |> Decode.map (\() -> ReportOpened)
 
                     "Escape" ->
                         Decode.succeed ReportClosed
 
                     _ ->
                         Decode.fail "not a reporter key"
+            )
+
+
+{-| Succeeds only when the key event's target is not a field being typed in:
+not an input, textarea or select, and not content-editable.
+-}
+outsideFields : Decoder ()
+outsideFields =
+    Decode.at [ "target", "tagName" ] Decode.string
+        |> Decode.andThen
+            (\tag ->
+                Decode.field "target" (Decode.field "isContentEditable" Decode.bool)
+                    |> Decode.andThen
+                        (\editable ->
+                            if editable || List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] then
+                                Decode.fail "typing in a field"
+
+                            else
+                                Decode.succeed ()
+                        )
             )
 
 

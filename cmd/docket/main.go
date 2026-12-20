@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -95,7 +94,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	flags := flag.NewFlagSet("docket", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	port := flags.Int("port", 4747, "port to listen on")
-	tailnet := flags.Bool("tailnet", false, "listen on the Tailscale addresses and 127.0.0.1 only")
+	tailnet := flags.Bool("tailnet", false, "also listen on the Tailscale addresses")
 	logPath := flags.String("log", defaultLogPath(), "session log file")
 	var hosts, names []string
 	var bad *usageError
@@ -109,7 +108,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 			return nil
 		})
 	}
-	hostFlag("listen", &hosts, "host to listen on, without a port; may be repeated")
+	hostFlag("listen", &hosts, "host to listen on instead of the default 127.0.0.1, without a port; may be repeated")
 	hostFlag("host", &names, "extra host name to accept as Host, without a port; may be repeated")
 	if err := flags.Parse(args); err != nil {
 		if bad != nil {
@@ -122,9 +121,6 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		}
 		return usageError{err.Error()}
 	}
-	if *tailnet && len(hosts) > 0 {
-		return usageError{"-tailnet and -listen cannot be used together"}
-	}
 	if err := os.MkdirAll(filepath.Dir(*logPath), 0o700); err != nil {
 		return fmt.Errorf("cannot create the log directory: %w", err)
 	}
@@ -132,19 +128,9 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err != nil {
 		return err
 	}
-	var addrs []string
-	switch {
-	case len(hosts) > 0:
-		for _, host := range hosts {
-			addrs = append(addrs, net.JoinHostPort(host, strconv.Itoa(*port)))
-		}
-	case *tailnet:
-		addrs = listen.Tailnet(ifaces, *port)
-		if len(addrs) == 1 {
-			fmt.Fprintf(stderr, "no Tailscale address found; listening on %s only\n", addrs[0])
-		}
-	default:
-		addrs = []string{net.JoinHostPort("0.0.0.0", strconv.Itoa(*port))}
+	addrs, warning := listen.Addresses(ifaces, hosts, *tailnet, *port)
+	if warning != "" {
+		fmt.Fprintln(stderr, warning)
 	}
 	listeners, err := listenOn(addrs)
 	if err != nil {

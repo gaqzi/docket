@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -427,9 +426,9 @@ func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_ho
 	}
 }
 
-func TestRun_without_a_flag_listens_on_every_address_and_prints_one_line_without_a_warning(t *testing.T) {
+func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_warning(t *testing.T) {
 	port := freePort(t)
-	r := start(t, loopbackOnly, "-port", strconv.Itoa(port))
+	r := start(t, tailnetLoopbackAndLan, "-port", strconv.Itoa(port))
 
 	lines := r.waitForLines(t, 1)
 	res, getErr := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/board")
@@ -439,7 +438,7 @@ func TestRun_without_a_flag_listens_on_every_address_and_prints_one_line_without
 	res.Body.Close()
 	err := r.stop(t)
 
-	want := []string{"docket on http://0.0.0.0:" + strconv.Itoa(port) + "/"}
+	want := []string{"docket on http://127.0.0.1:" + strconv.Itoa(port) + "/"}
 	if !slices.Equal(want, r.stderr.lines()) || !slices.Equal(want, lines) {
 		t.Fatalf("expected the only output line %q, got %q", want, r.stderr.lines())
 	}
@@ -448,30 +447,65 @@ func TestRun_without_a_flag_listens_on_every_address_and_prints_one_line_without
 	}
 }
 
-func TestRun_tailnet_together_with_listen_is_a_usage_error(t *testing.T) {
-	r := start(t, loopbackOnly, "-tailnet", "-listen", "127.0.0.1", "-port", "0")
+func TestRun_tailnet_together_with_listen_adds_the_Tailscale_address_in_front_of_the_host(t *testing.T) {
+	port := strconv.Itoa(freePort(t))
+	r := start(t, tailnetAndLoopback, "-tailnet", "-listen", "127.0.0.2", "-port", port)
 
-	err := finish(t, r)
+	err, lines := r.settle()
 
-	var usage usageError
-	if !errors.As(err, &usage) || usage.Error() != "-tailnet and -listen cannot be used together" {
-		t.Fatalf("expected the usage error %q, got %v", "-tailnet and -listen cannot be used together", err)
+	prefix := "cannot listen on 100.89.80.60:" + port + ": "
+	if err != nil {
+		if !strings.HasPrefix(err.Error(), prefix) {
+			t.Fatalf("expected %q or two start-up lines, got err %v", prefix, err)
+		}
+		return
+	}
+	want := []string{"docket on http://100.89.80.60:" + port + "/", "docket on http://127.0.0.2:" + port + "/"}
+	if !slices.Equal(want, lines) {
+		t.Fatalf("expected start-up lines %q, got %q", want, lines)
 	}
 }
 
-func TestRun_without_a_flag_tells_a_session_the_url_of_the_machines_address_in_the_answer(t *testing.T) {
+func TestRun_tailnet_together_with_listen_and_no_Tailscale_address_warns_and_serves_on_the_host(t *testing.T) {
+	port := strconv.Itoa(freePort(t))
+	r := start(t, loopbackOnly, "-tailnet", "-listen", "127.0.0.2", "-port", port)
+
+	lines := r.waitForLines(t, 2)
+	res, getErr := http.Get("http://127.0.0.2:" + port + "/api/board")
+	if getErr != nil {
+		t.Fatalf("expected docket to answer on 127.0.0.2:%s: %v", port, getErr)
+	}
+	res.Body.Close()
+	err := r.stop(t)
+
+	want := []string{
+		"no Tailscale address found; listening on 127.0.0.2:" + port + " only",
+		"docket on http://127.0.0.2:" + port + "/",
+	}
+	if !slices.Equal(want, lines) {
+		t.Fatalf("expected start-up lines %q, got %q", want, lines)
+	}
+	if err != nil {
+		t.Fatalf("expected nil on cancel, got %v", err)
+	}
+}
+
+func TestRun_tells_a_session_the_url_of_the_address_its_page_is_reached_on(t *testing.T) {
 	tests := []struct {
 		name       string
 		interfaces func() ([]listen.Interface, error)
+		flags      []string
 		wantHost   string
 	}{
-		{name: "the Tailscale address when there is one", interfaces: tailnetLoopbackAndLan, wantHost: "100.89.80.60"},
-		{name: "loopback when there is no Tailscale address", interfaces: lanAndLoopback, wantHost: "127.0.0.1"},
+		{name: "loopback with no flag even when the machine has a Tailscale address", interfaces: tailnetLoopbackAndLan, wantHost: "127.0.0.1"},
+		{name: "loopback with tailnet and no Tailscale address", interfaces: lanAndLoopback, flags: []string{"-tailnet"}, wantHost: "127.0.0.1"},
+		{name: "the Tailscale address for a wildcard when there is one", interfaces: tailnetLoopbackAndLan, flags: []string{"-listen", "0.0.0.0"}, wantHost: "100.89.80.60"},
+		{name: "loopback for a wildcard when there is no Tailscale address", interfaces: lanAndLoopback, flags: []string{"-listen", "0.0.0.0"}, wantHost: "127.0.0.1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			port := strconv.Itoa(freePort(t))
-			r := start(t, tt.interfaces, "-port", port)
+			r := start(t, tt.interfaces, append([]string{"-port", port}, tt.flags...)...)
 			r.waitForLines(t, 1)
 			body := `{"session":"s1","project":"/work/shop","source":"story-1","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
 

@@ -5,9 +5,9 @@
 #
 # Builds the page (web/app.js) when it is missing or older than web/src,
 # builds the server to tmp/docket, then runs it in the foreground. With
-# no flags it listens on 0.0.0.0, port 4747, and prints one
-# `docket on http://...` line; -tailnet listens on this machine's
-# Tailscale addresses plus 127.0.0.1 instead; flags such as -port,
+# no flags it listens on 127.0.0.1, port 4747, and prints one
+# `docket on http://...` line; -tailnet adds this machine's Tailscale
+# addresses; flags such as -port,
 # -listen, -host and -log are passed through
 # (see `script/server -h`). Stop it with Ctrl-C.
 cd "$(dirname "$0")/.." || exit 2

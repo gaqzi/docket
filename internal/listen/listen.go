@@ -18,15 +18,45 @@ type Interface struct {
 
 var tailscaleRange = netip.MustParsePrefix("100.64.0.0/10")
 
-// Tailnet returns the host:port addresses for -tailnet: every Tailscale
-// address on an up interface, in interface order, then 127.0.0.1, all on port.
-func Tailnet(ifaces []Interface, port int) []string {
+// Addresses returns the host:port addresses to listen on, all on port: each
+// host in order, or 127.0.0.1 when there is none. With tailnet, every
+// Tailscale address on an up interface comes first, unless a host is the
+// unspecified address, which already covers them; one that is itself a host
+// is listed once, in front. When tailnet finds no
+// Tailscale address on an up interface, the warning says which addresses are
+// used alone, even if a host is the unspecified address.
+func Addresses(ifaces []Interface, hosts []string, tailnet bool, port int) (addrs []string, warning string) {
 	p := strconv.Itoa(port)
-	var out []string
-	for _, a := range tailscaleAddrs(ifaces) {
-		out = append(out, net.JoinHostPort(a.String(), p))
+	if len(hosts) == 0 {
+		hosts = []string{"127.0.0.1"}
 	}
-	return append(out, net.JoinHostPort("127.0.0.1", p))
+	var own []string
+	covered := false
+	for _, host := range hosts {
+		own = append(own, net.JoinHostPort(host, p))
+		if a, err := netip.ParseAddr(host); err == nil && a.IsUnspecified() {
+			covered = true
+		}
+	}
+	if !tailnet {
+		return own, ""
+	}
+	found := tailscaleAddrs(ifaces)
+	if len(found) == 0 {
+		return own, "no Tailscale address found; listening on " + strings.Join(own, ", ") + " only"
+	}
+	if covered {
+		return own, ""
+	}
+	for _, a := range found {
+		addrs = append(addrs, net.JoinHostPort(a.String(), p))
+	}
+	for _, addr := range own {
+		if !slices.Contains(addrs, addr) {
+			addrs = append(addrs, addr)
+		}
+	}
+	return addrs, ""
 }
 
 // tailscaleAddrs returns every IPv4 address in 100.64.0.0/10 on an up

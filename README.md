@@ -10,15 +10,16 @@ answers back as one prompt.
 Install the toolchain and dependencies once with `script/bootstrap`.
 Then:
 
-1. Start docket: `go run ./cmd/docket`. By default it listens on 0.0.0.0
-   (port 4747) and prints one `docket on http://<address>:<port>/` line.
-   Use `-tailnet` to listen on this machine's Tailscale addresses (IPv4
-   in 100.64.0.0/10 on an interface that is up) and 127.0.0.1 only. Use
-   `-listen HOST` (repeatable, a host without a port) to listen on those
-   addresses only, `-host NAME` (repeatable, a name without a port) to
-   accept another name as the Host of a request, `-port N` to change the
-   port (default 4747) and `-log FILE` to change the session log
-   (default `$XDG_STATE_HOME/docket/log.jsonl`, else
+1. Start docket: `go run ./cmd/docket`. By default it listens on
+   127.0.0.1 (port 4747) and prints one
+   `docket on http://<address>:<port>/` line. Use `-tailnet` to also
+   listen on this machine's Tailscale addresses (IPv4 in 100.64.0.0/10
+   on an interface that is up). Use `-listen HOST` (repeatable, a host
+   without a port, `0.0.0.0` for every address) to listen on those
+   addresses instead of 127.0.0.1, `-host NAME` (repeatable, a name
+   without a port) to accept another name as the Host of a request,
+   `-port N` to change the port (default 4747) and `-log FILE` to change
+   the session log (default `$XDG_STATE_HOME/docket/log.jsonl`, else
    `~/.local/state/docket/log.jsonl`). The page is built into the
    server: run
    `cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js`

@@ -22,86 +22,180 @@ func down(addrs ...string) listen.Interface {
 	return i
 }
 
-func TestTailnet(t *testing.T) {
+func TestAddresses(t *testing.T) {
 	loopback := up("127.0.0.1")
+	lan := up("192.168.1.5")
 	tests := []struct {
-		name   string
-		ifaces []listen.Interface
-		port   int
-		want   []string
+		name        string
+		ifaces      []listen.Interface
+		hosts       []string
+		tailnet     bool
+		port        int
+		wantAddrs   []string
+		wantWarning string
 	}{
 		{
-			name:   "a Tailscale address comes before loopback",
-			ifaces: []listen.Interface{loopback, up("192.168.1.5"), up("100.89.80.60")},
-			port:   4747,
-			want:   []string{"100.89.80.60:4747", "127.0.0.1:4747"},
+			name:      "no host and no tailnet listens on loopback alone",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			port:      4747,
+			wantAddrs: []string{"127.0.0.1:4747"},
 		},
 		{
-			name:   "no Tailscale address leaves loopback alone",
-			ifaces: []listen.Interface{loopback, up("192.168.1.5")},
-			port:   4747,
-			want:   []string{"127.0.0.1:4747"},
+			name:      "a host replaces the default",
+			ifaces:    []listen.Interface{loopback, lan},
+			hosts:     []string{"192.168.1.5"},
+			port:      4747,
+			wantAddrs: []string{"192.168.1.5:4747"},
 		},
 		{
-			name:   "the lowest address of the range counts",
-			ifaces: []listen.Interface{loopback, up("100.64.0.1")},
-			port:   4747,
-			want:   []string{"100.64.0.1:4747", "127.0.0.1:4747"},
+			name:      "every host is listened on, in the order given",
+			ifaces:    []listen.Interface{loopback, lan},
+			hosts:     []string{"192.168.1.5", "127.0.0.1"},
+			port:      4747,
+			wantAddrs: []string{"192.168.1.5:4747", "127.0.0.1:4747"},
 		},
 		{
-			name:   "the highest address of the range counts",
-			ifaces: []listen.Interface{loopback, up("100.127.255.254")},
-			port:   4747,
-			want:   []string{"100.127.255.254:4747", "127.0.0.1:4747"},
+			name:      "without tailnet a Tailscale address is not listened on",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			hosts:     []string{"0.0.0.0"},
+			port:      4747,
+			wantAddrs: []string{"0.0.0.0:4747"},
 		},
 		{
-			name:   "the address just below the range does not",
-			ifaces: []listen.Interface{loopback, up("100.63.255.255")},
-			port:   4747,
-			want:   []string{"127.0.0.1:4747"},
+			name:      "tailnet puts a Tailscale address in front of loopback",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.89.80.60:4747", "127.0.0.1:4747"},
 		},
 		{
-			name:   "the address just above the range does not",
-			ifaces: []listen.Interface{loopback, up("100.128.0.1")},
-			port:   4747,
-			want:   []string{"127.0.0.1:4747"},
+			name:      "the lowest address of the range counts",
+			ifaces:    []listen.Interface{loopback, up("100.64.0.1")},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.64.0.1:4747", "127.0.0.1:4747"},
 		},
 		{
-			name:   "a down interface does not count",
-			ifaces: []listen.Interface{loopback, down("100.89.80.60")},
-			port:   4747,
-			want:   []string{"127.0.0.1:4747"},
+			name:      "the highest address of the range counts",
+			ifaces:    []listen.Interface{loopback, up("100.127.255.254")},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.127.255.254:4747", "127.0.0.1:4747"},
 		},
 		{
-			name:   "an IPv6 address is ignored",
-			ifaces: []listen.Interface{loopback, up("fd7a:115c:a1e0::1", "::ffff:100.89.80.60")},
-			port:   4747,
-			want:   []string{"127.0.0.1:4747"},
+			name:        "the address just below the range does not",
+			ifaces:      []listen.Interface{loopback, up("100.63.255.255")},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"127.0.0.1:4747"},
+			wantWarning: "no Tailscale address found; listening on 127.0.0.1:4747 only",
 		},
 		{
-			name:   "every Tailscale address is listened on, in interface order",
-			ifaces: []listen.Interface{up("100.100.0.2"), loopback, up("100.70.0.9", "100.65.0.1"), up("100.99.0.3")},
-			port:   4747,
-			want:   []string{"100.100.0.2:4747", "100.70.0.9:4747", "100.65.0.1:4747", "100.99.0.3:4747", "127.0.0.1:4747"},
+			name:        "the address just above the range does not",
+			ifaces:      []listen.Interface{loopback, up("100.128.0.1")},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"127.0.0.1:4747"},
+			wantWarning: "no Tailscale address found; listening on 127.0.0.1:4747 only",
 		},
 		{
-			name:   "the port is the one given",
-			ifaces: []listen.Interface{loopback, up("100.89.80.60")},
-			port:   5000,
-			want:   []string{"100.89.80.60:5000", "127.0.0.1:5000"},
+			name:        "a down interface does not count",
+			ifaces:      []listen.Interface{loopback, down("100.89.80.60")},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"127.0.0.1:4747"},
+			wantWarning: "no Tailscale address found; listening on 127.0.0.1:4747 only",
+		},
+		{
+			name:        "an IPv6 address is ignored",
+			ifaces:      []listen.Interface{loopback, up("fd7a:115c:a1e0::1", "::ffff:100.89.80.60")},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"127.0.0.1:4747"},
+			wantWarning: "no Tailscale address found; listening on 127.0.0.1:4747 only",
+		},
+		{
+			name:      "every Tailscale address is listened on, in interface order",
+			ifaces:    []listen.Interface{up("100.100.0.2"), loopback, up("100.70.0.9", "100.65.0.1"), up("100.99.0.3")},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.100.0.2:4747", "100.70.0.9:4747", "100.65.0.1:4747", "100.99.0.3:4747", "127.0.0.1:4747"},
+		},
+		{
+			name:      "the port is the one given",
+			ifaces:    []listen.Interface{loopback, up("100.89.80.60")},
+			tailnet:   true,
+			port:      5000,
+			wantAddrs: []string{"100.89.80.60:5000", "127.0.0.1:5000"},
+		},
+		{
+			name:      "tailnet with a host puts the Tailscale address in front of it",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			hosts:     []string{"192.168.1.5"},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.89.80.60:4747", "192.168.1.5:4747"},
+		},
+		{
+			name:      "a Tailscale address is not added again when a host is it",
+			ifaces:    []listen.Interface{loopback, up("100.89.80.60")},
+			hosts:     []string{"100.89.80.60"},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.89.80.60:4747"},
+		},
+		{
+			name:      "a host that is a Tailscale address moves to the front",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			hosts:     []string{"192.168.1.5", "100.89.80.60"},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"100.89.80.60:4747", "192.168.1.5:4747"},
+		},
+		{
+			name:      "a Tailscale address is not added when a host is 0.0.0.0",
+			ifaces:    []listen.Interface{loopback, lan, up("100.89.80.60")},
+			hosts:     []string{"0.0.0.0"},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"0.0.0.0:4747"},
+		},
+		{
+			name:        "tailnet with a host of 0.0.0.0 and no Tailscale address still warns",
+			ifaces:      []listen.Interface{loopback, lan},
+			hosts:       []string{"0.0.0.0"},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"0.0.0.0:4747"},
+			wantWarning: "no Tailscale address found; listening on 0.0.0.0:4747 only",
+		},
+		{
+			name:      "a Tailscale address is not added when 0.0.0.0 is one of several hosts",
+			ifaces:    []listen.Interface{loopback, up("100.89.80.60")},
+			hosts:     []string{"127.0.0.2", "0.0.0.0"},
+			tailnet:   true,
+			port:      4747,
+			wantAddrs: []string{"127.0.0.2:4747", "0.0.0.0:4747"},
+		},
+		{
+			name:        "tailnet with no Tailscale address names the hosts in the warning",
+			ifaces:      []listen.Interface{loopback, lan},
+			hosts:       []string{"192.168.1.5", "127.0.0.1"},
+			tailnet:     true,
+			port:        4747,
+			wantAddrs:   []string{"192.168.1.5:4747", "127.0.0.1:4747"},
+			wantWarning: "no Tailscale address found; listening on 192.168.1.5:4747, 127.0.0.1:4747 only",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := listen.Tailnet(tt.ifaces, tt.port)
+			gotAddrs, gotWarning := listen.Addresses(tt.ifaces, tt.hosts, tt.tailnet, tt.port)
 
-			if len(got) != len(tt.want) {
-				t.Fatalf("expected %v, got %v", tt.want, got)
+			if !slices.Equal(tt.wantAddrs, gotAddrs) {
+				t.Fatalf("expected addresses %v, got %v", tt.wantAddrs, gotAddrs)
 			}
-			for i := range tt.want {
-				if got[i] != tt.want[i] {
-					t.Fatalf("expected %v, got %v", tt.want, got)
-				}
+			if tt.wantWarning != gotWarning {
+				t.Fatalf("expected warning %q, got %q", tt.wantWarning, gotWarning)
 			}
 		})
 	}

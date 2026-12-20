@@ -137,8 +137,8 @@ test.describe("answer a batch", () => {
     await expect(c1).toContainText("It is free on every machine.");
     await expect(c1.getByRole("button", { name: "8080 (suggested)" })).toBeVisible();
     await expect(c1.getByRole("button", { name: "9090", exact: true })).toBeVisible();
-    const story1 = page.locator("section", { hasText: "story-1" });
-    const story2 = page.locator("section", { hasText: "story-2" });
+    const story1 = page.locator('[data-part="source"]', { hasText: "story-1" });
+    const story2 = page.locator('[data-part="source"]', { hasText: "story-2" });
     await expect(
       story1.getByText("Briefing: The server story waits on c1; the docs carry on.", { exact: true }),
     ).toHaveCount(1);

@@ -12,7 +12,7 @@ import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, containing, disabled, exactText, id, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, class, containing, disabled, exactText, id, tag, text)
 import Time
 
 
@@ -89,10 +89,28 @@ suite =
                         ]
                 in
                 viewOf [ session cards ]
-                    |> Query.findAll [ tag "section" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 2)
-                        , Query.index 0
+                        [ Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPart "source" ] >> Query.index 0 >> Query.has [ text "story-2" ]
+                        , Query.findAll [ dataPart "source" ] >> Query.index 1 >> Query.has [ text "story-1" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.count (Expect.equal 3)
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 0 >> Query.has [ id "card-c1" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 1 >> Query.has [ id "card-c3" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 2 >> Query.has [ id "card-c2" ]
+                        ]
+        , test "each source group holds its own cards and not another source's" <|
+            \_ ->
+                let
+                    cards =
+                        [ { card | id = "c1", source = "story-2" }
+                        , { card | id = "c2", source = "story-1" }
+                        , { card | id = "c3", source = "story-2" }
+                        ]
+                in
+                viewOf [ session cards ]
+                    |> Query.findAll [ dataPart "source" ]
+                    |> Expect.all
+                        [ Query.index 0
                             >> Expect.all
                                 [ Query.has [ text "story-2" ]
                                 , Query.has [ id "card-c1" ]
@@ -103,6 +121,8 @@ suite =
                             >> Expect.all
                                 [ Query.has [ text "story-1" ]
                                 , Query.has [ id "card-c2" ]
+                                , Query.hasNot [ id "card-c1" ]
+                                , Query.hasNot [ id "card-c3" ]
                                 ]
                         ]
         , test "a sent card is not shown" <|
@@ -186,18 +206,20 @@ suite =
         , test "the send button reads Send 0 answers and is disabled when nothing is answered" <|
             \_ ->
                 viewOf [ session [ card, { card | id = "c2", status = Later } ] ]
-                    |> Query.find [ id "send-s1" ]
+                    |> Query.find [ dataPiece "send" ]
                     |> Expect.all
-                        [ Query.has [ text "Send 0 answers" ]
-                        , Query.has [ disabled True ]
+                        [ Query.has [ dataState "nothing answered" ]
+                        , Query.has [ text "Send 0 answers" ]
+                        , Query.find [ tag "button" ] >> Query.has [ disabled True ]
                         ]
         , test "the send button reads Send 1 answer and is enabled with one answered card" <|
             \_ ->
                 viewOf [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ]
-                    |> Query.find [ id "send-s1" ]
+                    |> Query.find [ dataPiece "send" ]
                     |> Expect.all
-                        [ Query.has [ text "Send 1 answer" ]
-                        , Query.has [ disabled False ]
+                        [ Query.has [ dataState "with answers" ]
+                        , Query.has [ text "Send 1 answer" ]
+                        , Query.find [ tag "button" ] >> Query.has [ disabled False ]
                         ]
         , test "the send button reads Send 2 answers with two answered cards, not counting sent ones" <|
             \_ ->
@@ -208,7 +230,7 @@ suite =
                         , { card | id = "c3", status = Sent, answer = "y" }
                         ]
                     ]
-                    |> Query.find [ id "send-s1" ]
+                    |> Query.find [ dataPiece "send" ]
                     |> Query.has [ text "Send 2 answers" ]
         , test "pressing an option button produces the message that answers the card with the option" <|
             \_ ->
@@ -219,7 +241,8 @@ suite =
         , test "pressing Send produces the message that sends the session" <|
             \_ ->
                 viewOf [ session [ { card | status = Answered, answer = "8080" } ] ]
-                    |> Query.find [ id "send-s1" ]
+                    |> Query.find [ dataPiece "send" ]
+                    |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.SendPressed "s1")
         , test "typing in a card's field produces the message that changes its text" <|
@@ -284,6 +307,59 @@ suite =
             \_ ->
                 Main.requestsFor model (Main.ActionDone (Ok ()))
                     |> Expect.equal [ Api.boardRequest "page-1" ]
+        , test "each session is a stack in the inactive state with its session name" <|
+            \_ ->
+                viewOf [ session [ card ] ]
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.has [ dataState "inactive" ]
+                        , Query.find [ dataPart "session" ] >> Query.has [ exactText "s1" ]
+                        ]
+        , test "a stack shows a source with its briefing line for each source" <|
+            \_ ->
+                viewOf [ session [ card, { card | id = "c2", source = "story-2", briefing = "the README" } ] ]
+                    |> Query.findAll [ dataPart "source" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ text "story-1", text "Briefing: the server story; the docs carry on" ]
+                        , Query.index 1 >> Query.has [ text "story-2", text "Briefing: the README" ]
+                        ]
+        , test "a stack counts its answered cards over all its cards, a parked card counting as left" <|
+            \_ ->
+                viewOf
+                    [ session
+                        [ { card | status = Answered, answer = "8080" }
+                        , { card | id = "c2", status = Later }
+                        , { card | id = "c3" }
+                        ]
+                    , sessionIn "s3" "/work/shop" [ { card | id = "c4" } ]
+                    ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Query.has [ exactText "1/3 answered" ]
+                        , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Query.has [ exactText "0/1 answered" ]
+                        ]
+        , test "a sent card leaves a stack's count" <|
+            \_ ->
+                viewOf
+                    [ session
+                        [ { card | status = Sent, answer = "8080" }
+                        , { card | id = "c2" }
+                        , { card | id = "c3" }
+                        ]
+                    ]
+                    |> Query.find [ dataPart "count" ]
+                    |> Query.has [ exactText "0/2 answered" ]
+        , test "a project is one board heading with its sessions' stacks inside it" <|
+            \_ ->
+                viewOf
+                    [ sessionIn "s1" "/work/shop" [ { card | id = "c1" } ]
+                    , sessionIn "s3" "/work/shop" [ { card | id = "c3" } ]
+                    ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPiece "board" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPiece "board" ] >> Query.find [ dataPart "project" ] >> Query.has [ tag "h2", exactText "/work/shop" ]
+                        , Query.find [ dataPiece "board" ] >> Query.find [ class "board-stacks" ] >> Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 2)
+                        ]
         , test "projects are headed once each in order of first appearance, with their sessions' cards grouped under them" <|
             \_ ->
                 viewOf
@@ -292,19 +368,19 @@ suite =
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3", source = "story-4" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ class "project" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ class "project" ] >> Query.index 0 >> Query.has [ tag "h2", text "/work/shop", id "card-c1", id "card-c3" ]
-                        , Query.findAll [ class "project" ] >> Query.index 0 >> Query.hasNot [ id "card-c2" ]
-                        , Query.findAll [ class "project" ] >> Query.index 1 >> Query.has [ tag "h2", text "/work/blog", id "card-c2" ]
+                        [ Query.findAll [ dataPiece "board" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPiece "board" ] >> Query.index 0 >> Query.has [ dataPart "project", text "/work/shop", id "card-c1", id "card-c3" ]
+                        , Query.findAll [ dataPiece "board" ] >> Query.index 0 >> Query.hasNot [ id "card-c2" ]
+                        , Query.findAll [ dataPiece "board" ] >> Query.index 1 >> Query.has [ dataPart "project", text "/work/blog", id "card-c2" ]
                         , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ tag "h2" ] >> Query.index 0 >> Query.has [ text "/work/shop" ]
                         , Query.findAll [ tag "h2" ] >> Query.index 1 >> Query.has [ text "/work/blog" ]
-                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 0 >> Query.has [ id "card-c1" ]
-                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 1 >> Query.has [ id "card-c3" ]
-                        , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "card") ] >> Query.index 2 >> Query.has [ id "card-c2" ]
-                        , Query.findAll [ class "session" ] >> Query.index 0 >> Query.has [ tag "h3", text "s1", text "story-1", id "card-c1" ]
-                        , Query.findAll [ class "session" ] >> Query.index 1 >> Query.has [ tag "h3", text "s3", text "story-4", id "card-c3" ]
-                        , Query.findAll [ class "session" ] >> Query.index 2 >> Query.has [ tag "h3", text "s2", text "post-7", id "card-c2" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 0 >> Query.has [ id "card-c1" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 1 >> Query.has [ id "card-c3" ]
+                        , Query.findAll [ dataPiece "card" ] >> Query.index 2 >> Query.has [ id "card-c2" ]
+                        , Query.findAll [ dataPiece "stack" ] >> Query.index 0 >> Query.has [ dataPart "session", text "s1", text "story-1", id "card-c1" ]
+                        , Query.findAll [ dataPiece "stack" ] >> Query.index 1 >> Query.has [ dataPart "session", text "s3", text "story-4", id "card-c3" ]
+                        , Query.findAll [ dataPiece "stack" ] >> Query.index 2 >> Query.has [ dataPart "session", text "s2", text "post-7", id "card-c2" ]
                         ]
         , test "projects keep the order of their first ask ever posted, even when that session is fully sent" <|
             \_ ->
@@ -317,8 +393,8 @@ suite =
                         [ Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ tag "h2" ] >> Query.index 0 >> Query.has [ text "/work/shop" ]
                         , Query.findAll [ tag "h2" ] >> Query.index 1 >> Query.has [ text "/work/blog" ]
-                        , Query.findAll [ class "project" ] >> Query.index 0 >> Query.has [ id "card-c3" ]
-                        , Query.findAll [ class "project" ] >> Query.index 1 >> Query.has [ id "card-c2" ]
+                        , Query.findAll [ dataPiece "board" ] >> Query.index 0 >> Query.has [ id "card-c3" ]
+                        , Query.findAll [ dataPiece "board" ] >> Query.index 1 >> Query.has [ id "card-c2" ]
                         ]
         , test "a project whose sessions are all sent is not listed" <|
             \_ ->
@@ -338,10 +414,10 @@ suite =
                     , sessionIn "s3" "/work/shop" [ { card | id = "c3" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ class "session" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ class "session" ] >> Query.index 0 >> Query.has [ tag "h3", text "s1", id "card-c1" ]
-                        , Query.findAll [ tag "h3", text "s1" ] >> Query.count (Expect.equal 1)
-                        , Query.findAll [ tag "h3", text "s3" ] >> Query.count (Expect.equal 1)
+                        [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPiece "stack" ] >> Query.index 0 >> Query.has [ dataPart "session", text "s1", id "card-c1" ]
+                        , Query.findAll [ dataPart "session", text "s1" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPart "session", text "s3" ] >> Query.count (Expect.equal 1)
                         ]
         , test "a session with no cards or only sent cards is not listed, nor a project left with no listed session" <|
             \_ ->
@@ -355,8 +431,8 @@ suite =
                         , Query.has [ text "/work/live" ]
                         , Query.hasNot [ text "/work/empty" ]
                         , Query.hasNot [ text "/work/done" ]
-                        , Query.hasNot [ id "send-s1" ]
-                        , Query.hasNot [ id "send-s2" ]
+                        , Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPiece "send" ] >> Query.count (Expect.equal 1)
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
@@ -545,3 +621,18 @@ positionOf cardId position view =
         |> Query.find [ id ("card-" ++ cardId) ]
         |> Query.find [ class "position" ]
         |> Query.has [ exactText position ]
+
+
+dataPiece : String -> Selector
+dataPiece name =
+    attribute (Html.Attributes.attribute "data-piece" name)
+
+
+dataPart : String -> Selector
+dataPart name =
+    attribute (Html.Attributes.attribute "data-part" name)
+
+
+dataState : String -> Selector
+dataState name =
+    attribute (Html.Attributes.attribute "data-state" name)

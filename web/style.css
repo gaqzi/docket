@@ -299,8 +299,7 @@ body {
   line-height: 1.15;
 }
 
-.shead .src {
-  grid-column: 1;
+.src {
   font-size: 14px;
 }
 

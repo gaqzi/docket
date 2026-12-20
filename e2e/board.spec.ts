@@ -69,16 +69,16 @@ test("a new ask shows up under its session without a reload", async ({
     "/work/shop",
     "/work/blog",
   ]);
-  const shop = page.locator(".project", {
+  const shop = page.locator('[data-piece="board"]', {
     has: page.getByRole("heading", { level: 2, name: "/work/shop", exact: true }),
   });
-  const blog = page.locator(".project", {
+  const blog = page.locator('[data-piece="board"]', {
     has: page.getByRole("heading", { level: 2, name: "/work/blog", exact: true }),
   });
-  await expect(shop.getByRole("heading", { name: "s1", exact: true })).toBeVisible();
-  await expect(shop.getByRole("heading", { name: "s3", exact: true })).toBeVisible();
-  await expect(shop.getByRole("heading", { name: "s2", exact: true })).toHaveCount(0);
-  await expect(blog.getByRole("heading", { name: "s2", exact: true })).toBeVisible();
+  await expect(shop.locator('[data-part="session"]', { hasText: /^s1$/ })).toBeVisible();
+  await expect(shop.locator('[data-part="session"]', { hasText: /^s3$/ })).toBeVisible();
+  await expect(shop.locator('[data-part="session"]', { hasText: /^s2$/ })).toHaveCount(0);
+  await expect(blog.locator('[data-part="session"]', { hasText: /^s2$/ })).toBeVisible();
 
   await post("s2", "/work/blog", "post-7", "Which tags?");
 

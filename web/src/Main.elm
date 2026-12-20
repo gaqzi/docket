@@ -817,8 +817,10 @@ byProject sessions =
 
 viewProject : Model -> ( String, List Session ) -> Html Msg
 viewProject model ( project, sessions ) =
-    div [ class "project" ]
-        (h2 [] [ text project ] :: List.map (viewSession model) sessions)
+    Piece.board
+        { project = project
+        , stacks = List.map (viewSession model) sessions
+        }
 
 
 viewSession : Model -> Session -> Html Msg
@@ -834,30 +836,23 @@ viewSession model session =
             List.concatMap Tuple.second sources
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
-
-        answered =
-            List.length (List.filter (\c -> c.status == Answered) session.cards)
     in
-    div [ class "session" ]
-        (h3 [] [ text session.session ]
-            :: List.map (viewSource model positions) sources
-            ++ [ button
-                    [ id ("send-" ++ session.session)
-                    , disabled (answered == 0)
-                    , onClick (SendPressed session.session)
-                    ]
-                    [ text (sendLabel answered) ]
-               ]
-        )
-
-
-sendLabel : Int -> String
-sendLabel n =
-    if n == 1 then
-        "Send 1 answer"
-
-    else
-        "Send " ++ String.fromInt n ++ " answers"
+    Piece.stack
+        { session = session.session
+        , activity = Piece.Inactive
+        , sources =
+            List.map
+                (\( first, members ) ->
+                    { name = first.source
+                    , briefing = first.briefing
+                    , cards = List.map (\c -> viewCard model (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
+                    }
+                )
+                sources
+        , answered = List.length (List.filter (\c -> c.status == Answered) session.cards)
+        , total = List.length shown
+        , onSend = SendPressed session.session
+        }
 
 
 {-| Cards grouped by source, sources in order of first appearance.
@@ -882,32 +877,6 @@ bySource cards =
         )
         []
         cards
-
-
-viewSource : Model -> Dict String Int -> ( Card, List Card ) -> Html Msg
-viewSource model positions ( first, cards ) =
-    section []
-        [ h3 [] [ text first.source ]
-        , div [] (viewBriefing first.briefing)
-        , div [] (List.map (\c -> viewCard model (Maybe.withDefault 0 (Dict.get c.id positions)) c) cards)
-        ]
-
-
-viewBriefing : String -> List (Html Msg)
-viewBriefing briefing =
-    String.lines briefing
-        |> List.indexedMap
-            (\i line ->
-                div []
-                    [ text
-                        (if i == 0 then
-                            "Briefing: " ++ line
-
-                         else
-                            line
-                        )
-                    ]
-            )
 
 
 viewCard : Model -> Int -> Card -> Html Msg

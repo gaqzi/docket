@@ -260,15 +260,14 @@ sendLabel answered =
         "Send " ++ String.fromInt answered ++ " answers"
 
 
-{-| One session's stack: its header, the cards it is given, and its send button.
+{-| One session's stack: its header, each source with its briefing and cards, and its send button.
 -}
 stack :
     { session : String
     , activity : Activity
-    , sources : List { name : String, briefing : String }
+    , sources : List { name : String, briefing : String, cards : List (Html msg) }
     , answered : Int
     , total : Int
-    , cards : List (Html msg)
     , onSend : msg
     }
     -> Html msg
@@ -284,13 +283,12 @@ stack config =
                     :: viewActiveLabel config.activity
                 )
              ]
-                ++ List.map viewSource config.sources
                 ++ [ span [ attribute "data-part" "count", class "count" ]
                         [ text (String.fromInt config.answered ++ "/" ++ String.fromInt config.total ++ " answered") ]
                    ]
             )
          ]
-            ++ config.cards
+            ++ List.map viewSource config.sources
             ++ [ send { answered = config.answered, onSend = config.onSend } ]
         )
 
@@ -315,11 +313,12 @@ viewActiveLabel activity =
             []
 
 
-viewSource : { name : String, briefing : String } -> Html msg
+viewSource : { name : String, briefing : String, cards : List (Html msg) } -> Html msg
 viewSource source =
     div [ attribute "data-part" "source", class "src" ]
         (span [] [ text source.name ]
             :: List.indexedMap viewBriefingLine (String.lines source.briefing)
+            ++ source.cards
         )
 
 

@@ -376,6 +376,25 @@ stackSuite =
                         [ Query.has [ text "card one" ]
                         , Query.has [ text "card two" ]
                         ]
+        , test "each source holds its own cards and not the other source's" <|
+            \_ ->
+                stackOfTwoSources
+                    |> Query.findAll [ part "source" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0
+                            >> Expect.all
+                                [ Query.has [ text "story-2" ]
+                                , Query.has [ text "card of two" ]
+                                , Query.hasNot [ text "card of one" ]
+                                ]
+                        , Query.index 1
+                            >> Expect.all
+                                [ Query.has [ text "story-1" ]
+                                , Query.has [ text "card of one" ]
+                                , Query.hasNot [ text "card of two" ]
+                                ]
+                        ]
         , test "the send piece inside reflects the answered count" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
@@ -433,10 +452,30 @@ stackIn activity name briefing answered =
     Piece.stack
         { session = "session-a"
         , activity = activity
-        , sources = [ { name = name, briefing = briefing } ]
+        , sources =
+            [ { name = name
+              , briefing = briefing
+              , cards = [ Html.p [] [ Html.text "card one" ], Html.p [] [ Html.text "card two" ] ]
+              }
+            ]
         , answered = answered
         , total = 3
-        , cards = [ Html.p [] [ Html.text "card one" ], Html.p [] [ Html.text "card two" ] ]
+        , onSend = SentMsg
+        }
+        |> Query.fromHtml
+
+
+stackOfTwoSources : Query.Single Msg
+stackOfTwoSources =
+    Piece.stack
+        { session = "session-a"
+        , activity = Inactive
+        , sources =
+            [ { name = "story-2", briefing = "the README", cards = [ Html.p [] [ Html.text "card of two" ] ] }
+            , { name = "story-1", briefing = "the server", cards = [ Html.p [] [ Html.text "card of one" ] ] }
+            ]
+        , answered = 0
+        , total = 2
         , onSend = SentMsg
         }
         |> Query.fromHtml

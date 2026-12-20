@@ -88,10 +88,14 @@ sampleStack noop activity =
     Piece.stack
         { session = "session-a"
         , activity = activity
-        , sources = [ { name = "story-1", briefing = "Waiting on the port choice" } ]
+        , sources =
+            [ { name = "story-1"
+              , briefing = "Waiting on the port choice"
+              , cards = List.indexedMap (viewStackCard noop) [ Picked "9090", Open, Open ]
+              }
+            ]
         , answered = 1
         , total = 3
-        , cards = List.indexedMap (viewStackCard noop) [ Picked "9090", Open, Open ]
         , onSend = noop
         }
 

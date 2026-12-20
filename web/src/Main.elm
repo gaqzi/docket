@@ -137,7 +137,8 @@ keyDecoder =
 
 
 {-| Moves to the next card on j and the previous on k, within the focused
-card's stack; with nothing focused, to the Start here card. Puts the focused
+card's stack; with nothing focused, to the Start here card. Moves to the first
+card of the next stack on l and the previous on h. Puts the focused
 card off on p. Opens all the focused card's details on d, or closes them
 when all are open. Starts typing in the focused card's field on t, and leaves the
 field on Escape while typing in it. Other keys are ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
@@ -153,6 +154,12 @@ cardKeyDecoder model =
 
                     "k" ->
                         cardMove model -1
+
+                    "l" ->
+                        stackMove model 1
+
+                    "h" ->
+                        stackMove model -1
 
                     "p" ->
                         parkKeyed model
@@ -320,6 +327,68 @@ heldKey field =
     Decode.oneOf [ Decode.field field Decode.bool, Decode.succeed False ]
 
 
+{-| The shown card ids of each non-empty stack, in page order.
+-}
+stacks : Model -> List (List String)
+stacks model =
+    shownProjects model.board.sessions
+        |> List.concatMap Tuple.second
+        |> List.map (shownSources >> List.concatMap Tuple.second >> List.map .id)
+        |> List.filter (not << List.isEmpty)
+
+
+{-| The first card of the stack `offset` places from the focused card's stack;
+the focused card itself when that is past the first or last stack; the Start
+here card when nothing shown is focused.
+-}
+stackMove : Model -> Int -> Decoder Msg
+stackMove model offset =
+    keyedOutsideFields
+        |> Decode.andThen
+            (\() ->
+                let
+                    all =
+                        stacks model
+
+                    target =
+                        model.focused
+                            |> Maybe.andThen
+                                (\focused ->
+                                    all
+                                        |> List.indexedMap Tuple.pair
+                                        |> List.filter (Tuple.second >> List.member focused)
+                                        |> List.head
+                                        |> Maybe.map Tuple.first
+                                )
+                            |> Maybe.andThen
+                                (\i ->
+                                    if i + offset < 0 || i + offset >= List.length all then
+                                        model.focused
+
+                                    else
+                                        List.drop (i + offset) all |> List.head |> Maybe.andThen List.head
+                                )
+                            |> orElse (startHere model)
+                in
+                case target of
+                    Just card ->
+                        Decode.succeed (CardMoved card)
+
+                    Nothing ->
+                        Decode.fail "no card to move to"
+            )
+
+
+orElse : Maybe a -> Maybe a -> Maybe a
+orElse fallback first =
+    case first of
+        Just _ ->
+            first
+
+        Nothing ->
+            fallback
+
+
 {-| The card `offset` places from the focused one in its stack, clamped to the
 stack's ends; the Start here card when nothing is focused.
 -}
@@ -330,9 +399,7 @@ cardAfter model offset =
             startHere model
 
         Just focused ->
-            shownProjects model.board.sessions
-                |> List.concatMap Tuple.second
-                |> List.map (shownSources >> List.concatMap Tuple.second >> List.map .id)
+            stacks model
                 |> List.filter (List.member focused)
                 |> List.head
                 |> Maybe.map (neighbour focused offset)

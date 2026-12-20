@@ -540,6 +540,68 @@ suite =
                     Main.requestsFor (typedIn "c1" "Ledger") (Main.TypedUsed "c1")
                         |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
             ]
+        , describe "l and h land on the first shown card of the next or previous stack"
+            (List.map
+                (\{ name, focus, key, want } ->
+                    test name <|
+                        \_ ->
+                            press (focusedIn stacked focus) key
+                                |> Expect.equal (Ok (Main.CardMoved want))
+                )
+                [ { name = "l from the first card skips a sent card to the next stack's first shown card", focus = "c2", key = "l", want = "c4" }
+                , { name = "l from a later card of a stack still lands on the next stack's first card", focus = "c5", key = "l", want = "c6" }
+                , { name = "h from a later card of a stack lands on the previous stack's first card", focus = "c5", key = "h", want = "c2" }
+                , { name = "h passes over a stack with no shown cards", focus = "c4", key = "h", want = "c2" }
+                , { name = "l passes over a stack with no shown cards", focus = "c2", key = "l", want = "c4" }
+                , { name = "h lands on an answered card", focus = "c6", key = "h", want = "c4" }
+                , { name = "l on the last stack's first card stays on it", focus = "c6", key = "l", want = "c6" }
+                , { name = "l on a later card of the last stack stays on it", focus = "c7", key = "l", want = "c7" }
+                , { name = "h on the first stack's first shown card stays on it", focus = "c2", key = "h", want = "c2" }
+                , { name = "a session with two sources is one stack: h from its second source's card goes to the stack before", focus = "c7", key = "h", want = "c4" }
+                ]
+            )
+        , describe "l and h with a focused card that is not shown give the Start here card"
+            (List.map
+                (\{ name, model, key } ->
+                    test name <|
+                        \_ ->
+                            press model key
+                                |> Expect.equal (Ok (Main.CardMoved "c1"))
+                )
+                [ { name = "l from a sent card", model = focusedOn "c3", key = "l" }
+                , { name = "h from a sent card", model = focusedOn "c3", key = "h" }
+                , { name = "l from a card whose session is gone", model = focusedOn "gone", key = "l" }
+                , { name = "h from a card whose session is gone", model = focusedOn "gone", key = "h" }
+                ]
+            )
+        , describe "with nothing focused l and h give the Start here card"
+            [ test "l" <|
+                \_ ->
+                    press (withCards [ answered "c1", open "c2" ]) "l"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            , test "h" <|
+                \_ ->
+                    press (withCards [ answered "c1", open "c2" ]) "h"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            ]
+        , describe "l and h are ignored"
+            (List.map
+                (\{ name, event } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedIn stacked "c2") event
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                )
+                [ { name = "l in an input", event = keyEvent "l" "INPUT" False noMods }
+                , { name = "h in a textarea", event = keyEvent "h" "TEXTAREA" False noMods }
+                , { name = "l in a select", event = keyEvent "l" "SELECT" False noMods }
+                , { name = "h in a content-editable element", event = keyEvent "h" "DIV" True noMods }
+                , { name = "l with Ctrl held", event = keyEvent "l" "BODY" False { noMods | ctrl = True } }
+                , { name = "h with Alt held", event = keyEvent "h" "BODY" False { noMods | alt = True } }
+                , { name = "l with Meta held", event = keyEvent "l" "BODY" False { noMods | meta = True } }
+                ]
+            )
         , describe "CardMoved"
             [ test "focuses the card and ends typing like CardFocused" <|
                 \_ ->
@@ -610,6 +672,19 @@ boarded =
     withSessions
         [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ] }
         , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ] }
+        ]
+
+
+stacked : Main.Model
+stacked =
+    withSessions
+        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ] }
+        , { session = "s2", project = "/work/q", cards = [ sent "c3" ] }
+        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ] }
+        , { session = "s4"
+          , project = "/work/s"
+          , cards = [ { card | id = "c6", source = "story-1" }, { card | id = "c7", source = "story-2" } ]
+          }
         ]
 
 

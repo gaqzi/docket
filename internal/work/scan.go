@@ -43,14 +43,21 @@ type Unit struct {
 // Scan lists every unit found under the working directories of the sessions
 // in sessionsDir, ordered by Order. A session file, a record or a directory
 // that cannot be read is skipped; a missing sessionsDir finds nothing. The
-// result is never nil.
-func Scan(sessionsDir string) []Unit {
+// result is never nil. Each remembered project path is scanned as well, once
+// even when a session works there, so a unit survives its session's end.
+func Scan(sessionsDir string, remembered ...string) []Unit {
 	units := []Unit{}
 	seen := map[string]bool{}
+	cwds := []string{}
 	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
 	for _, file := range files {
-		cwd, err := sessionCwd(file)
-		if err != nil || seen[cwd] {
+		if cwd, err := sessionCwd(file); err == nil {
+			cwds = append(cwds, cwd)
+		}
+	}
+	cwds = append(cwds, remembered...)
+	for _, cwd := range cwds {
+		if seen[cwd] {
 			continue
 		}
 		seen[cwd] = true

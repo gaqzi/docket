@@ -11,6 +11,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -231,13 +232,24 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 	}
 	if s.sessionsDir != "" {
 		if time.Since(s.scannedAt) > unitsMaxAge {
-			s.units = work.Scan(s.sessionsDir)
+			s.units = work.Scan(s.sessionsDir, s.rememberedProjects()...)
 			s.scannedAt = time.Now()
 			s.logStatuses()
 		}
 		body.Units = work.Shown(s.units)
 	}
 	writeJSON(w, http.StatusOK, body)
+}
+
+// rememberedProjects lists the project paths with a logged standing, sorted
+// and without repeats. The caller holds s.mu.
+func (s *server) rememberedProjects() []string {
+	paths := []string{}
+	for key := range s.logged {
+		paths = append(paths, key[0])
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths)
 }
 
 // logStatuses appends a status line for each scanned unit whose standing

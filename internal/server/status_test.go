@@ -8,8 +8,11 @@ package server_test
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -174,5 +177,78 @@ func TestBoard_logs_a_landed_status_line_for_a_unit_the_board_drops(t *testing.T
 	requireStatusLines(t, want, statusLines(t, l), "a second line for the landing, though the board drops the unit")
 	if strings.Contains(string(units), "dk-9") {
 		t.Fatalf("expected the board not to list the landed unit with no leftovers, got %s", units)
+	}
+}
+
+func deadPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=NONE")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
+}
+
+func TestBoard_lists_a_stopped_unit_of_a_remembered_project_after_a_restart_with_no_live_session(t *testing.T) {
+	t.Parallel()
+	sessions, project := t.TempDir(), t.TempDir()
+	dead := strconv.Itoa(deadPID(t))
+	writeRecord(t, filepath.Join(project, ".dispatch/dk-9-x/work-status/dk-9"),
+		"version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-dead\nsession pid: "+dead+"\n")
+	logPath := filepath.Join(t.TempDir(), "log.jsonl")
+	l, err := log.Open(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Append("s-dead", "status", map[string]string{"unit": "dk-9", "project": project, "standing": "working", "state": "running"}); err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := startOnLog(t, logPath, sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []struct {
+		Unit    string `json:"unit"`
+		Stopped bool   `json:"stopped"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []struct {
+		Unit    string `json:"unit"`
+		Stopped bool   `json:"stopped"`
+	}{{Unit: "dk-9", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected dk-9 listed as stopped from the remembered project\nwant %+v\ngot  %+v", want, got)
+	}
+}
+
+func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_the_server_runs(t *testing.T) {
+	t.Parallel()
+	sessions, project := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, project)
+	path := filepath.Join(project, ".dispatch/dk-9-x/work-status/dk-9")
+	writeRecord(t, path, unitRecord("dk-9", project, "standing: working\nstate: running\n"))
+	srv, _ := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	boardUnits(t, srv)
+	if err := os.Remove(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")); err != nil {
+		t.Fatal(err)
+	}
+	writeRecord(t, path, "version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-live\nsession pid: "+strconv.Itoa(deadPID(t))+"\n")
+
+	time.Sleep(3200 * time.Millisecond)
+	raw := boardUnits(t, srv)
+
+	type unit struct {
+		Unit    string `json:"unit"`
+		Stopped bool   `json:"stopped"`
+	}
+	var got []unit
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []unit{{Unit: "dk-9", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected dk-9 still listed, now stopped, after its last session ended\nwant %+v\ngot  %+v", want, got)
 	}
 }

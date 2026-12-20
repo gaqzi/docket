@@ -322,3 +322,31 @@ func scanned(sessionsDir string) []work.Unit {
 	}
 	return units
 }
+
+func TestScan_scans_a_remembered_project_with_no_live_session_once_and_marks_its_dead_unit_stopped(t *testing.T) {
+	sessions, project := t.TempDir(), t.TempDir()
+	dead := deadPID(t)
+	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
+
+	got := work.Scan(sessions, project, project)
+	for i := range got {
+		got[i].Session, got[i].ProjectPath, got[i].State = "", "", ""
+	}
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the remembered project's unit once, stopped\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_a_project_both_live_and_remembered_once(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), record("working", "/p/docket", "T", "s"))
+
+	got := work.Scan(sessions, cwd)
+
+	if len(got) != 1 {
+		t.Fatalf("expected one unit for a project both live and remembered, got %#v", got)
+	}
+}

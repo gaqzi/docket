@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "" } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -758,6 +758,34 @@ suite =
                         [ Query.has [ text "blocked until 14:30" ]
                         , Query.has [ text "usage pause" ]
                         ]
+        , test "a stopped unit shows stopped beside its standing" <|
+            \_ ->
+                workOf { unit | stopped = True }
+                    |> Query.find [ class "unit" ]
+                    |> Expect.all
+                        [ Query.has [ text "working" ]
+                        , Query.has [ text "stopped" ]
+                        ]
+        , test "a stopped unit blocked on the owner keeps blocked on you beside stopped" <|
+            \_ ->
+                workOf { unit | standing = "blocked", waitingOn = "human", stopped = True }
+                    |> Query.find [ class "unit" ]
+                    |> Expect.all
+                        [ Query.has [ text "blocked on you" ]
+                        , Query.has [ text "stopped" ]
+                        ]
+        , test "a stopped unit blocked on a time keeps blocked until that time beside stopped" <|
+            \_ ->
+                workOf { unit | standing = "blocked", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", stopped = True }
+                    |> Query.find [ class "unit" ]
+                    |> Expect.all
+                        [ Query.has [ text "blocked until 14:30" ]
+                        , Query.has [ text "stopped" ]
+                        ]
+        , test "a unit that is not stopped does not show stopped" <|
+            \_ ->
+                workOf unit
+                    |> Query.hasNot [ text "stopped" ]
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
@@ -927,6 +955,7 @@ unit =
     , waitingOn = ""
     , until = ""
     , why = ""
+    , stopped = False
     }
 
 

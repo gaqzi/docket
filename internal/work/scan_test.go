@@ -2,6 +2,7 @@ package work_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -27,13 +28,20 @@ func session(t *testing.T, dir string, pid int, cwd string) {
 		`{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-`+strconv.Itoa(pid)+`","cwd":"`+cwd+`"}`)
 }
 
+// liveSessionFields name the session that session() writes for this test
+// process, which runs.
+func liveSessionFields() string {
+	pid := strconv.Itoa(os.Getpid())
+	return "session: s-" + pid + "\nsession pid: " + pid + "\n"
+}
+
 func record(standing, project, title, step string) string {
-	return "version: 1\nstanding: " + standing + "\nproject: " + project + "\ntitle: " + title + "\nstep: " + step + "\n"
+	return "version: 1\nstanding: " + standing + "\nproject: " + project + "\ntitle: " + title + "\nstep: " + step + "\n" + liveSessionFields()
 }
 
 func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and_project_by_last_element(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
-	session(t, sessions, 100, cwd)
+	session(t, sessions, os.Getpid(), cwd)
 	writeFile(t, filepath.Join(cwd, ".claude/worktrees/dk-9-x/.dispatch/dk-9-x/work-status/dk-9"),
 		record("working", "/p/docket", "Style guide", "review round 2"))
 	writeFile(t, filepath.Join(cwd, ".dispatch/majordomo-abc/work-status/worker-scan"),
@@ -52,7 +60,7 @@ func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and
 
 func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
-	session(t, sessions, 100, cwd)
+	session(t, sessions, os.Getpid(), cwd)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), "version: 2\nstanding: working\n")
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "not a record at all")
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"), record("working", "/p/docket", "Third", "go"))
@@ -68,7 +76,7 @@ func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
 
 func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
-	session(t, sessions, 100, cwd)
+	session(t, sessions, os.Getpid(), cwd)
 	for _, r := range []struct{ unit, standing, project string }{
 		{"u1", "landed", "/p/a"},
 		{"u2", "working", "/p/b"},
@@ -101,7 +109,7 @@ func TestScan_of_a_missing_sessions_dir_finds_nothing(t *testing.T) {
 }
 
 func blocked(waitingOn, why string) string {
-	return "version: 1\nstanding: blocked\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: " + waitingOn + "\nwhy: " + why + "\n"
+	return "version: 1\nstanding: blocked\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: " + waitingOn + "\nwhy: " + why + "\n" + liveSessionFields()
 }
 
 func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) {
@@ -109,12 +117,12 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 	time.Local = time.FixedZone("far", -8*3600)
 	t.Cleanup(func() { time.Local = zone })
 	sessions, cwd := t.TempDir(), t.TempDir()
-	session(t, sessions, 100, cwd)
+	session(t, sessions, os.Getpid(), cwd)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), blocked("human", "2 questions"))
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-7"), blocked("2026-12-18T14:30:00+01:00", "usage pause"))
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), blocked("2026-12-18T14:30+01:00", "dispatch pause"))
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"),
-		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: stale\n")
+		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: stale\n"+liveSessionFields())
 
 	got := work.Scan(sessions)
 
@@ -126,5 +134,103 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 	}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected waiting on, why and the time in the record's offset\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+// deadPID is the pid of a process that has run and been waited for.
+func deadPID(t *testing.T) int {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=NONE")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	return cmd.Process.Pid
+}
+
+func sessionFile(t *testing.T, dir string, pid int, body string) {
+	t.Helper()
+	writeFile(t, filepath.Join(dir, strconv.Itoa(pid)+".json"), body)
+}
+
+func recordOf(standing, sessionID string, pid int) string {
+	return "version: 1\nstanding: " + standing + "\nproject: /p/docket\ntitle: T\nstep: s\nsession: " + sessionID +
+		"\nsession pid: " + strconv.Itoa(pid) + "\n"
+}
+
+func TestScan_marks_a_working_unit_stopped_when_its_session_pid_no_longer_runs(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	dead := deadPID(t)
+	sessionFile(t, sessions, dead, `{"pid":`+strconv.Itoa(dead)+`,"sessionId":"s-dead","cwd":"`+cwd+`"}`)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the unit of a dead process to be stopped\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	pid := os.Getpid()
+	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-1","cwd":"`+cwd+`"}`)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected a running pid holding session s-1 not to keep s-2 alive\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	pid := os.Getpid()
+	sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,"sessionId":"s-3","formerNames":[{"sessionId":"s-2"}],"cwd":"`+cwd+`"}`)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-2", pid))
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected a former session id to count as live\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_in_its_standings_place(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	dead := deadPID(t)
+	for unit, standing := range map[string]string{"u1": "landed", "u2": "working", "u3": "done", "u4": "blocked"} {
+		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+unit), recordOf(standing, "s-dead", dead))
+	}
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{
+		{Unit: "u3", Project: "docket", Title: "T", Standing: "done", Step: "s"},
+		{Unit: "u4", Project: "docket", Title: "T", Standing: "blocked", Step: "s", Stopped: true},
+		{Unit: "u2", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true},
+		{Unit: "u1", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only working and blocked units stopped, in standing order\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n")
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected a record naming no session pid to be stopped\nwant %#v\ngot  %#v", want, got)
 	}
 }

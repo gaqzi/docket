@@ -20,6 +20,7 @@ type alias Unit =
     , waitingOn : String
     , until : String
     , why : String
+    , stopped : Bool
     }
 
 
@@ -71,6 +72,13 @@ decoder =
 
 unitDecoder : Decoder Unit
 unitDecoder =
+    Decode.map2 (\withStopped stopped -> withStopped stopped)
+        unitFieldsDecoder
+        (Decode.oneOf [ Decode.field "stopped" Decode.bool, Decode.succeed False ])
+
+
+unitFieldsDecoder : Decoder (Bool -> Unit)
+unitFieldsDecoder =
     Decode.map8 Unit
         (Decode.field "unit" Decode.string)
         (Decode.field "project" Decode.string)
@@ -167,6 +175,7 @@ encodeUnit unit =
         , ( "waitingOn", Encode.string unit.waitingOn )
         , ( "until", Encode.string unit.until )
         , ( "why", Encode.string unit.why )
+        , ( "stopped", Encode.bool unit.stopped )
         ]
 
 

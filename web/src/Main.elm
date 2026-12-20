@@ -780,6 +780,11 @@ viewUnit unit =
         [ h3 [] [ text unit.unit ]
         , div [] [ text unit.project ]
         , div [] [ text (standingText unit) ]
+        , if unit.stopped then
+            div [ class "stopped" ] [ text "stopped" ]
+
+          else
+            text ""
         , div [] [ text unit.title ]
         , div [] [ text unit.step ]
         , div [] [ text unit.why ]

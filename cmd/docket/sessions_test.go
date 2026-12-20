@@ -21,7 +21,7 @@ func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_th
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	record := "version: 1\nstanding: working\nproject: /p/docket\ntitle: Scan sessions\nstep: reading\n"
+	record := "version: 1\nstanding: working\nproject: /p/docket\ntitle: Scan sessions\nstep: reading\nsession: s-live\nsession pid: " + pid + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "worker-scan"), []byte(record), 0o644); err != nil {
 		t.Fatal(err)
 	}

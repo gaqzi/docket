@@ -3,6 +3,7 @@
 // handling of changed units are Go and Elm unit tests, so this stays one path.
 
 import { test, expect } from "@playwright/test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
@@ -39,6 +40,8 @@ test("a dispatcher's working record shows in the Work section", async ({
       "project: /p/docket",
       "standing: working",
       "step: review round 2",
+      "session: s",
+      `session pid: ${process.pid}`,
       "",
     ].join("\n"),
   );
@@ -69,6 +72,8 @@ test("a blocked record shows what it waits on and why", async ({ page }) => {
       "project: /p/docket",
       "standing: blocked",
       "step: waiting",
+      "session: s",
+      `session pid: ${process.pid}`,
       `waiting on: ${waitingOn}`,
       `why: ${why}`,
       "",
@@ -86,4 +91,42 @@ test("a blocked record shows what it waits on and why", async ({ page }) => {
   await expect(work).toContainText("2 questions");
   await expect(work).toContainText("blocked until 14:30");
   await expect(work).toContainText("usage pause");
+});
+
+test("a record whose session process is gone shows as stopped", async ({
+  page,
+}) => {
+  const own = await startServer();
+  try {
+    const cwd = join(own.dir, "p", "docket");
+    writeFileSync(
+      join(own.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s-live", cwd }),
+    );
+    const dead = spawnSync(process.execPath, ["-e", ""]);
+    const records = join(cwd, ".dispatch/stp/work-status");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(
+      join(records, "dk-9"),
+      [
+        "version: 1",
+        "unit: dk-9",
+        "title: Gone work",
+        "project: /p/docket",
+        "standing: working",
+        "step: building",
+        "session: s-dead",
+        `session pid: ${dead.pid}`,
+        "",
+      ].join("\n"),
+    );
+
+    await page.goto(`${own.url}/`);
+
+    const unit = page.locator("#work .unit", { hasText: "dk-9" });
+    await expect(unit).toContainText("working");
+    await expect(unit).toContainText("stopped");
+  } finally {
+    own.stop();
+  }
 });

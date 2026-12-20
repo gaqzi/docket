@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -21,6 +23,8 @@ type Unit struct {
 	WaitingOn string `json:"waitingOn,omitempty"`
 	Until     string `json:"until,omitempty"`
 	Why       string `json:"why,omitempty"`
+	// Stopped is set for a working or blocked unit whose session no longer runs.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // Scan lists the units found under the working directories of the sessions
@@ -46,7 +50,7 @@ func Scan(sessionsDir string) []Unit {
 			if err != nil {
 				continue
 			}
-			units = append(units, toUnit(filepath.Base(path), record))
+			units = append(units, toUnit(filepath.Base(path), record, stopped(sessionsDir, record)))
 		}
 	}
 	return Order(units)
@@ -78,8 +82,8 @@ func recordPaths(cwd string) []string {
 	return paths
 }
 
-func toUnit(file string, r Record) Unit {
-	u := Unit{Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why}
+func toUnit(file string, r Record, stopped bool) Unit {
+	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why}
 	if r.Standing == "blocked" {
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
 			if t, err := time.Parse(layout, r.WaitingOn); err == nil {
@@ -105,4 +109,47 @@ func Order(units []Unit) []Unit {
 			cmp.Compare(a.Project, b.Project), cmp.Compare(a.Unit, b.Unit))
 	})
 	return units
+}
+
+// stopped reports whether a working or blocked record has lost its session.
+func stopped(sessionsDir string, r Record) bool {
+	if r.Standing != "working" && r.Standing != "blocked" {
+		return false
+	}
+	pid, err := strconv.Atoi(r.SessionPID)
+	if err != nil || pid <= 0 || !pidRuns(pid) {
+		return true
+	}
+	data, err := os.ReadFile(filepath.Join(sessionsDir, r.SessionPID+".json"))
+	if err != nil {
+		return true
+	}
+	return !holdsSession(data, r.Session)
+}
+
+func pidRuns(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
+}
+
+// holdsSession reports whether a session file names id as its session id or
+// as a former one.
+func holdsSession(data []byte, id string) bool {
+	var s struct {
+		SessionID   string `json:"sessionId"`
+		FormerNames []struct {
+			SessionID string `json:"sessionId"`
+		} `json:"formerNames"`
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		return false
+	}
+	if s.SessionID == id {
+		return true
+	}
+	return slices.ContainsFunc(s.FormerNames, func(f struct {
+		SessionID string `json:"sessionId"`
+	}) bool {
+		return f.SessionID == id
+	})
 }

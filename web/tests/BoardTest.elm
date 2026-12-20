@@ -103,7 +103,7 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "" } ]
+                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False } ]
                             , sessions = []
                             }
                         )
@@ -113,10 +113,15 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause" } ]
+                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False } ]
                             , sessions = []
                             }
                         )
+        , test "decodes a unit's stopped flag" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"T","standing":"working","step":"s","stopped":true}],"sessions":[]}"""
+                    |> Result.map (.units >> List.map .stopped)
+                    |> Expect.equal (Ok [ True ])
         , test "decodes a board without units as no units" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
@@ -220,7 +225,7 @@ encodeSuite =
                 let
                     board =
                         { seq = 2
-                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "" } ]
+                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False } ]
                         , sessions = []
                         }
                 in

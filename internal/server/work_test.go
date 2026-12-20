@@ -53,6 +53,9 @@ func liveSession(t *testing.T, sessions, cwd string) {
 	}
 }
 
+// liveRecord names the session liveSession writes, so a record is not stopped.
+var liveRecord = "session: s-live\nsession pid: " + strconv.Itoa(os.Getpid()) + "\n"
+
 func writeRecord(t *testing.T, path, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -83,7 +86,7 @@ func TestBoard_lists_a_dispatchers_working_record_as_a_unit(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
 	writeRecord(t, filepath.Join(cwd, ".claude/worktrees/dk-9-x/.dispatch/dk-9-x/work-status/dk-9"),
-		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/docket\ntitle: Style guide\nstep: review round 2\n")
+		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/docket\ntitle: Style guide\nstep: review round 2\n"+liveRecord)
 	srv := startWithSessions(t, sessions)
 
 	raw := boardUnits(t, srv)
@@ -103,7 +106,7 @@ func TestBoard_leaves_out_a_record_whose_first_line_is_version_2_and_lists_units
 	liveSession(t, sessions, cwd)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-8-y/work-status/dk-8"), "version: 2\nstanding: working\nproject: /p/docket\n")
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-7-z/work-status/dk-7"),
-		"version: 1\nunit: dk-7\nstanding: working\nproject: /p/docket\ntitle: Seven\nstep: reading\n")
+		"version: 1\nunit: dk-7\nstanding: working\nproject: /p/docket\ntitle: Seven\nstep: reading\n"+liveRecord)
 	srv := startWithSessions(t, sessions)
 
 	raw := boardUnits(t, srv)
@@ -126,7 +129,7 @@ func TestBoard_rescans_the_work_records_only_after_three_seconds(t *testing.T) {
 		t.Fatalf("expected no units before any record, got %s", first)
 	}
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-6-w/work-status/dk-6"),
-		"version: 1\nunit: dk-6\nstanding: working\nproject: /p/docket\ntitle: Six\nstep: reading\n")
+		"version: 1\nunit: dk-6\nstanding: working\nproject: /p/docket\ntitle: Six\nstep: reading\n"+liveRecord)
 
 	soon := boardUnits(t, srv)
 	time.Sleep(3200 * time.Millisecond)

@@ -8,6 +8,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 |---|---|---|
 | dk-qf3 | The front end is written in Elm | docket |
 | dk-1t5 | Every action is logged as an append-only JSON line tagged with its session | docket |
+| dk-ep5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 
 ## Accepted
 
@@ -33,9 +34,41 @@ The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize
 
 Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
 
-### dk-1t5: Every action is logged as an append-only JSON line tagged with its session
+### dk-ep5: Every action is logged as an append-only JSON line tagged with its session
 
 Areas: docket
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+\## Decision
+The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 across the file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the main log up to and including that seq into a fresh server recreates the server's state, and page.json recreates the page.
+\## Rationale
+\- Any state can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the main log up to its seq starts a server on it.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+
+#### How it was decided
+
+Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
+
+## To decide
+
+## Superseded or withdrawn
+
+### dk-1t5: Every action is logged as an append-only JSON line tagged with its session
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-ep5
 
 \## Context
 The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
@@ -58,7 +91,3 @@ A line is flushed before its request is answered and is never rewritten. The log
 #### How it was decided
 
 Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
-
-## To decide
-
-## Superseded or withdrawn

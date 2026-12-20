@@ -1,0 +1,20 @@
+#!/bin/sh
+# List the reports not yet reviewed, each with its text, files and the five
+# actions before it, or record the outcome of a review.
+#
+# Usage:
+#   script/reports [--log FILE]             list the reports not reviewed
+#   script/reports [--log FILE] --all       one line per report with its outcome
+#   script/reports [--log FILE] done ID OUTCOME
+#                                           record OUTCOME, a bead id or
+#                                           "dropped: why", in reports/ID/reviewed
+#
+# --log defaults to $XDG_STATE_HOME/docket/log.jsonl, else
+# ~/.local/state/docket/log.jsonl. A relative --log is read from the caller's
+# directory.
+
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+bin=$(mktemp) || exit 2
+trap 'rm -f "$bin"' EXIT
+(cd "$root" && go build -o "$bin" ./cmd/reports) || exit 2
+"$bin" "$@"

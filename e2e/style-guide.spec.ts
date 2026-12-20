@@ -194,3 +194,18 @@ test("the reporter's pieces sit where the board puts them once the guide's flow 
   await expect(box).toHaveCSS("right", "8px");
   await expect(box).toHaveCSS("width", "320px");
 });
+
+test("the guide shows the keycap as a bordered inline-block", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const sample = page
+    .locator("figure")
+    .filter({ has: page.locator("figcaption", { hasText: /^keycap$/ }) });
+  const keycap = sample.locator('[data-piece="keycap"]');
+  await expect(keycap).toHaveText("a");
+  await expect(keycap).toHaveCSS("display", "inline-block");
+  await expect(keycap).toHaveCSS("border-top-width", "1px");
+  await expect(keycap).toHaveCSS("border-top-style", "solid");
+});

@@ -909,6 +909,153 @@ suite =
             \_ ->
                 Main.requestsFor model Main.Started
                     |> Expect.equal [ Api.boardRequest "page-1" ]
+        , test "the focused card's options carry the letters a, b, c, e in order, and an unfocused card none" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded
+                        (Ok
+                            { seq = 1
+                            , units = []
+                            , sessions =
+                                [ session
+                                    [ { card | id = "c1", options = [ "one", "two", "three", "four" ] }
+                                    , { card | id = "c2", options = [ "five", "six" ] }
+                                    ]
+                                ]
+                            }
+                        )
+                    , Main.CardFocused "c1"
+                    ]
+                    |> Expect.all
+                        [ Query.find [ id "card-c1" ]
+                            >> Query.find [ class "options" ]
+                            >> Query.findAll [ tag "button" ]
+                            >> Expect.all
+                                [ Query.index 0 >> Query.has [ containing [ keycapOf "a" ] ]
+                                , Query.index 1 >> Query.has [ containing [ keycapOf "b" ] ]
+                                , Query.index 2 >> Query.has [ containing [ keycapOf "c" ] ]
+                                , Query.index 3 >> Query.has [ containing [ keycapOf "e" ] ]
+                                ]
+                        , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "the focused card's stack shows h l in its header and Shift S in its Send button, another stack shows neither" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded
+                        (Ok
+                            { seq = 1
+                            , units = []
+                            , sessions =
+                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" } ]
+                                , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
+                                ]
+                            }
+                        )
+                    , Main.CardFocused "c1"
+                    ]
+                    |> Query.findAll [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "with no card focused the Start here card shows j and k, and its stack header h and l, nothing else" <|
+            \_ ->
+                viewOf
+                    [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
+                    , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
+                    ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 4)
+                        , Query.find [ id "card-c1" ] >> Query.find [ dataPart "move-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "j" ] ], Query.has [ containing [ keycapOf "k" ] ] ]
+                        , Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
+                        , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ dataPiece "stack" ]
+                            >> Expect.all
+                                [ Query.index 0 >> Query.has [ dataState "inactive" ]
+                                , Query.index 0 >> Query.hasNot [ dataPart "active-label" ]
+                                , Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                                , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.hasNot [ dataPiece "keycap" ]
+                                , Query.index 1 >> Query.has [ dataState "inactive" ]
+                                , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                                ]
+                        ]
+        , test "after j focuses the Start here card its stack is active with h l and Shift S" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded
+                        (Ok
+                            { seq = 1
+                            , units = []
+                            , sessions =
+                                [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
+                                , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
+                                ]
+                            }
+                        )
+                    , Main.CardFocused "c1"
+                    ]
+                    |> Query.findAll [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.has [ dataState "active", dataPart "active-label" ]
+                        , Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or Shift S" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    , Main.CardFocused "c1"
+                    , Main.FieldFocused "c1"
+                    ]
+                    |> Expect.all
+                        [ Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
+                        , Query.find [ id "card-c1" ] >> Query.find [ dataPart "hint", containing [ keycapOf "Enter" ] ] >> Query.has [ text "use" ]
+                        , Query.find [ id "card-c1" ] >> Query.find [ dataPart "hint", containing [ keycapOf "Esc" ] ] >> Query.has [ text "leave" ]
+                        , Query.find [ dataPiece "stack" ] >> Query.has [ dataState "active", dataPart "active-label" ]
+                        , Query.find [ dataPiece "stack" ] >> Query.hasNot [ dataPart "stack-keys" ]
+                        , Query.find [ dataPiece "send" ] >> Query.hasNot [ dataPiece "keycap" ]
+                        ]
+        , test "the stack has h l and Shift S again once the field is left" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    , Main.CardFocused "c1"
+                    , Main.FieldFocused "c1"
+                    , Main.TypingLeft "c1"
+                    ]
+                    |> Expect.all
+                        [ Query.find [ dataPart "stack-keys" ] >> Query.has [ containing [ keycapOf "h" ] ]
+                        , Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        ]
+        , test "the focused card's option with its own details shows Shift and its letter" <|
+            \_ ->
+                viewAfter
+                    [ Main.BoardLoaded
+                        (Ok
+                            { seq = 1
+                            , units = []
+                            , sessions =
+                                [ session
+                                    [ { card
+                                        | id = "c1"
+                                        , options = [ "one", "two" ]
+                                        , details = [ { title = "Why two", body = "Because.", option = Just "two" } ]
+                                      }
+                                    ]
+                                ]
+                            }
+                        )
+                    , Main.CardFocused "c1"
+                    ]
+                    |> Query.find [ id "card-c1" ]
+                    |> Query.find [ class "options" ]
+                    |> Query.findAll [ tag "button" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.hasNot [ containing [ keycapOf "Shift a" ] ]
+                        , Query.index 1 >> Query.has [ containing [ keycapOf "b" ], containing [ keycapOf "Shift b" ] ]
+                        ]
         ]
 
 
@@ -943,6 +1090,11 @@ withDetail =
 detailsOf : Main.Model -> Query.Single Main.Msg
 detailsOf m =
     Main.view m |> Query.fromHtml |> Query.find [ tag "details" ]
+
+
+keycapOf : String -> Selector
+keycapOf label =
+    Selector.all [ dataPiece "keycap", exactText label ]
 
 
 viewOf : List Board.Session -> Query.Single Main.Msg

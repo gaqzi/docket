@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 19)
+                        [ Query.count (Expect.equal 20)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -36,6 +36,7 @@ suite =
                         , sample 16 "with text"
                         , sample 17 "with error"
                         , sample 18 "Filed r1"
+                        , sample 19 "keycap"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -198,6 +199,35 @@ suite =
                             (\( i, name ) -> Query.index i >> Query.find [ class "guide-flow" ] >> Query.has [ piece name ])
                             [ ( 14, "report-button" ), ( 15, "report-box" ), ( 16, "report-box" ), ( 17, "report-box" ), ( 18, "notice" ) ]
                         )
+        , test "the keycap sample is the keycap piece holding a" <|
+            \_ ->
+                figures
+                    |> Query.index 19
+                    |> Query.find [ piece "keycap" ]
+                    |> Expect.all
+                        [ Query.has [ state "default", exactText "a" ]
+                        , Query.has [ class "k" ]
+                        ]
+        , test "the Keycap heading follows the Reporter heading and comes before Colours" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "h3" ]
+                    |> Expect.all
+                        [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
+                        , Query.index -3 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -2 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -1 >> Query.has [ exactText "Colours" ]
+                        ]
+        , test "the focused sample shows keycaps and the other card samples show none" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 6 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.atLeast 5)
+                        , Query.index 6 >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer (t)") ]
+                        , Query.index 0 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 0)
+                        , Query.index 7 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)
+                        , Query.index 8 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)
+                        ]
         , test "the colour list names exactly the epic's 22 variables in order" <|
             \_ ->
                 shown

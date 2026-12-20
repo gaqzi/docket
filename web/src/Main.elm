@@ -329,7 +329,7 @@ optionKeyed model key =
 
 optionIndex : String -> Maybe Int
 optionIndex key =
-    String.indexes key "abcefgimn"
+    String.indexes key optionLetters
         |> List.head
         |> Maybe.andThen
             (\i ->
@@ -1542,8 +1542,14 @@ viewSession model session =
     Piece.stack
         { session = session.session
         , activity =
-            if List.any (\c -> model.focused == Just c.id) shown then
+            if List.any (\c -> model.typing == Just c.id) shown then
+                Piece.ActiveTyping
+
+            else if List.any (\c -> model.focused == Just c.id) shown then
                 Piece.Active
+
+            else if model.focused == Nothing && List.any (\c -> startHere model == Just c.id) shown then
+                Piece.StartingHere
 
             else
                 Piece.Inactive
@@ -1604,6 +1610,7 @@ viewCard model position card =
         , onFocus = CardFocused card.id
         , onFieldFocus = FieldFocused card.id
         , onFieldBlur = FieldBlurred card.id
+        , optionKeys = List.map String.fromChar (String.toList optionLetters)
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         }
 
@@ -1655,3 +1662,10 @@ answerOf card =
 
         _ ->
             Piece.Open
+
+
+{-| The letters that pick a focused card's options, in order.
+-}
+optionLetters : String
+optionLetters =
+    "abcefgimn"

@@ -41,6 +41,8 @@ view noop =
             , captioned "with error" (flowing (sampleReportBox noop "The Send button is hidden" (Just "Cannot reach the server")))
             , captioned "Filed r1" (flowing (Piece.notice "Filed r1"))
             ]
+        , h3 [] [ text "Keycap" ]
+        , div [ class "samples" ] [ captioned "keycap" (Piece.keycap "a") ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -151,6 +153,7 @@ viewSampleCard noop position answer place detailsOpen =
         , onFocus = noop
         , onFieldFocus = noop
         , onFieldBlur = noop
+        , optionKeys = [ "a", "b", "c", "e" ]
         , typed = ""
         }
 

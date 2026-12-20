@@ -401,3 +401,64 @@ body {
 .guide-flow .report-box {
   position: static;
 }
+
+.k {
+  display: inline-block;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 3px 5px;
+  min-width: 20px;
+  text-align: center;
+  margin-right: 6px;
+}
+
+.gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.move-keys {
+  display: block;
+  width: 28px;
+}
+
+.move-keys .k {
+  margin: 0 0 4px;
+}
+
+.stack-keys .k {
+  margin-right: 4px;
+}
+
+.stack-keys {
+  display: inline-block;
+  margin-left: 10px;
+  vertical-align: middle;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.send button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.send .k {
+  order: 1;
+  margin-right: 0;
+  margin-left: 8px;
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}

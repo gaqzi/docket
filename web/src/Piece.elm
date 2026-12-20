@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Answer(..), Place(..), board, card, notice, reportBox, reportButton, send, stack)
+module Piece exposing (Activity(..), Answer(..), Place(..), board, card, keycap, notice, reportBox, reportButton, send, stack)
 
 import Board
 import File exposing (File)
@@ -47,10 +47,15 @@ card :
     , onFocus : msg
     , onFieldFocus : msg
     , onFieldBlur : msg
+    , optionKeys : List String
     , typed : String
     }
     -> Html msg
 card config =
+    let
+        focused =
+            config.place == Focused
+    in
     article
         [ id ("card-" ++ config.card.id)
         , class "card"
@@ -59,24 +64,98 @@ card config =
         , attribute "data-place" (placeName config.place)
         , on "focusin" (Decode.succeed config.onFocus)
         ]
-        [ span [ class "position" ] [ text (String.fromInt config.position) ]
+        [ span [ class "gutter" ]
+            (span [ class "position" ] [ text (String.fromInt config.position) ]
+                :: (if config.place == Focused || config.place == StartHere then
+                        [ span [ attribute "data-part" "move-keys", class "move-keys" ] [ keycap "j", keycap "k" ] ]
+
+                    else
+                        []
+                   )
+            )
         , div []
             ([ viewHeading config.answer config.place config.card.question
              , div [ class "why" ] [ text config.card.recommendation ]
              , div [ class "why" ] [ text config.card.why ]
-             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick) config.card.options)
+             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details)) config.card.options)
              ]
                 ++ viewOptionDetails config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
-                        [ button [ onClick config.onPark ] [ text "park" ]
-                        , input (id ("answer-" ++ config.card.id) :: placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
-                        , button [ onClick config.onUse ] [ text "Use" ]
-                        ]
+                        ([ button [ onClick config.onPark ] (keycapIf focused "p" ++ [ text "park" ])
+                         , input (id ("answer-" ++ config.card.id) :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
+                         , button [ onClick config.onUse ] [ text "Use" ]
+                         ]
+                            ++ viewHints config.place (not (List.isEmpty config.card.details))
+                        )
                    ]
                 ++ List.map (viewDetail config.details config.onToggle) config.card.details
             )
         ]
+
+
+{-| A key drawn as a keycap, for the keys that work where the owner is.
+-}
+keycap : String -> Html msg
+keycap label =
+    span
+        [ class "k"
+        , attribute "data-piece" "keycap"
+        , attribute "data-state" "default"
+        , attribute "aria-hidden" "true"
+        ]
+        [ text label ]
+
+
+keycapIf : Bool -> String -> List (Html msg)
+keycapIf shown label =
+    if shown then
+        [ keycap label ]
+
+    else
+        []
+
+
+optionKeyFor : Bool -> List String -> Int -> Maybe String
+optionKeyFor focused keys index =
+    if focused then
+        List.head (List.drop index keys)
+
+    else
+        Nothing
+
+
+answerPlaceholder : Bool -> String
+answerPlaceholder focused =
+    if focused then
+        "Or type an answer (t)"
+
+    else
+        "Or type an answer"
+
+
+viewHints : Place -> Bool -> List (Html msg)
+viewHints place hasDetails =
+    case place of
+        Focused ->
+            (if hasDetails then
+                [ viewHint "d" "details" ]
+
+             else
+                []
+            )
+                ++ [ viewHint "u" "go back" ]
+
+        Typing _ ->
+            [ viewHint "Enter" "use", viewHint "Esc" "leave" ]
+
+        _ ->
+            []
+
+
+viewHint : String -> String -> Html msg
+viewHint key meaning =
+    span [ attribute "data-part" "hint", class "hint" ] [ keycap key, text meaning ]
 
 
 stateName : Answer -> String
@@ -186,9 +265,26 @@ viewAnswered =
     span [ class "answered-label" ] [ text "Answered" ]
 
 
-viewOption : Answer -> (String -> msg) -> Int -> String -> Html msg
-viewOption answer onPick index option =
+hasOwnDetails : List Board.Detail -> String -> Bool
+hasOwnDetails allDetails option =
+    List.any (\d -> d.option == Just option) allDetails
+
+
+viewOption : Answer -> (String -> msg) -> (Int -> Maybe String) -> (String -> Bool) -> Int -> String -> Html msg
+viewOption answer onPick keyAt ownDetails index option =
     let
+        keys =
+            case keyAt index of
+                Just letter ->
+                    if ownDetails option then
+                        [ keycap letter, keycap ("Shift " ++ letter) ]
+
+                    else
+                        [ keycap letter ]
+
+                Nothing ->
+                    []
+
         label =
             if index == 0 then
                 option ++ " (suggested)"
@@ -199,13 +295,13 @@ viewOption answer onPick index option =
     case answer of
         Picked picked ->
             if option == picked then
-                button [ class "option option-picked", onClick (onPick option) ] [ text (label ++ " ✓") ]
+                button [ class "option option-picked", onClick (onPick option) ] (keys ++ [ text (label ++ " ✓") ])
 
             else
-                button [ class "option option-dimmed", onClick (onPick option) ] [ text label ]
+                button [ class "option option-dimmed", onClick (onPick option) ] (keys ++ [ text label ])
 
         _ ->
-            button [ class "option", onClick (onPick option) ] [ text label ]
+            button [ class "option", onClick (onPick option) ] (keys ++ [ text label ])
 
 
 viewTyped : Answer -> List (Html msg)
@@ -256,12 +352,19 @@ viewDetail isOpen onToggle detail =
 type Activity
     = Inactive
     | Active
+    | ActiveTyping
+    | StartingHere
 
 
 {-| The button that sends a stack's answers, disabled while none are answered.
 -}
 send : { answered : Int, onSend : msg } -> Html msg
 send config =
+    viewSend False config
+
+
+viewSend : Bool -> { answered : Int, onSend : msg } -> Html msg
+viewSend keyed config =
     div
         [ class "send"
         , attribute "data-piece" "send"
@@ -273,7 +376,7 @@ send config =
                 "nothing answered"
             )
         ]
-        [ button [ disabled (config.answered == 0), onClick config.onSend ] [ text (sendLabel config.answered) ] ]
+        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed "Shift S" ++ [ text (sendLabel config.answered) ]) ]
 
 
 sendLabel : Int -> String
@@ -306,6 +409,7 @@ stack config =
             ([ h3 []
                 (span [ attribute "data-part" "session" ] [ text config.session ]
                     :: viewActiveLabel config.activity
+                    ++ viewStackKeys config.activity
                 )
              ]
                 ++ [ span [ attribute "data-part" "count", class "count" ]
@@ -314,7 +418,7 @@ stack config =
             )
          ]
             ++ List.map viewSource config.sources
-            ++ [ send { answered = config.answered, onSend = config.onSend } ]
+            ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
         )
 
 
@@ -327,12 +431,45 @@ activityName activity =
         Active ->
             "active"
 
+        ActiveTyping ->
+            "active"
+
+        StartingHere ->
+            "inactive"
+
 
 viewActiveLabel : Activity -> List (Html msg)
 viewActiveLabel activity =
     case activity of
         Active ->
-            [ span [ attribute "data-part" "active-label", class "on" ] [ text "active" ] ]
+            [ activeLabel ]
+
+        ActiveTyping ->
+            [ activeLabel ]
+
+        StartingHere ->
+            []
+
+        Inactive ->
+            []
+
+
+activeLabel : Html msg
+activeLabel =
+    span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
+
+
+viewStackKeys : Activity -> List (Html msg)
+viewStackKeys activity =
+    case activity of
+        Active ->
+            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] [ keycap "h", keycap "l" ] ]
+
+        StartingHere ->
+            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] [ keycap "h", keycap "l" ] ]
+
+        ActiveTyping ->
+            []
 
         Inactive ->
             []

@@ -35,6 +35,7 @@ type alias Model =
     , notice : Maybe String
     , reporter : Maybe Reporter
     , bead : Maybe BeadPanel
+    , scrollPending : Bool
     }
 
 
@@ -571,6 +572,7 @@ init flags =
             , notice = Nothing
             , reporter = Nothing
             , bead = Nothing
+            , scrollPending = False
             }
     in
     if model.screen == "style-guide" then
@@ -646,6 +648,7 @@ typingAfterFocus card typing =
 moveOn : String -> Model -> ( Model, Cmd Msg )
 moveOn card model =
     step (CardMoved (Maybe.withDefault card (cardAfter model 1))) model
+        |> Tuple.mapFirst (\moved -> { moved | scrollPending = True })
 
 
 {-| Scrolls the page so the element is in view, and not at all if it already is.
@@ -670,15 +673,21 @@ scrollIntoView id =
 
 
 {-| The scroll offset that brings the element into the viewport, or Nothing
-when it is already inside.
+when it is already inside. An element taller than the viewport is aligned to
+its top. The offset is rounded up to a whole pixel, which is all a browser
+scrolls by, so the element's bottom edge is not left a fraction out of view.
 -}
 scrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> Maybe Float
 scrollTarget viewport element =
-    if element.y < viewport.y then
-        Just (max 0 element.y)
+    if element.y < viewport.y || element.height > viewport.height then
+        if element.y == viewport.y then
+            Nothing
+
+        else
+            Just (max 0 element.y)
 
     else if element.y + element.height > viewport.y + viewport.height then
-        Just (max 0 (element.y + element.height - viewport.height))
+        Just (max 0 (toFloat (ceiling (element.y + element.height - viewport.height))))
 
     else
         Nothing
@@ -692,7 +701,13 @@ step msg model =
                 ( { model | boardTag = tag }, Cmd.none )
 
             else
-                ( { model | board = board, boardTag = tag }, Cmd.none )
+                ( { model | board = board, boardTag = tag, scrollPending = False }
+                , if model.scrollPending then
+                    Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
+
+                  else
+                    Cmd.none
+                )
 
         BoardLoaded _ (Err _) ->
             ( model, Cmd.none )
@@ -965,6 +980,7 @@ encodeModel model =
         , ( "focused", encodeMaybe model.focused )
         , ( "typing", encodeMaybe model.typing )
         , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
+        , ( "scrollPending", Encode.bool model.scrollPending )
         ]
 
 
@@ -1338,8 +1354,8 @@ resultDecoder =
 -}
 modelDecoder : Decoder Model
 modelDecoder =
-    Decode.map8
-        (\page board typed open optionDetails focused typing bead ->
+    Decode.succeed
+        (\page board typed open optionDetails focused typing bead scrollPending ->
             { page = page
             , screen = "board"
             , board = board
@@ -1354,20 +1370,28 @@ modelDecoder =
             , notice = Nothing
             , reporter = Nothing
             , bead = bead
+            , scrollPending = scrollPending
             }
         )
-        (Decode.field "page" Decode.string)
-        (Decode.field "board" Board.decoder)
-        (Decode.field "typed" (Decode.dict Decode.string))
-        (Decode.field "open"
-            (Decode.map Set.fromList
-                (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
+        |> andMap (Decode.field "page" Decode.string)
+        |> andMap (Decode.field "board" Board.decoder)
+        |> andMap (Decode.field "typed" (Decode.dict Decode.string))
+        |> andMap
+            (Decode.field "open"
+                (Decode.map Set.fromList
+                    (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
+                )
             )
-        )
-        (Decode.field "optionDetails" (Decode.dict Decode.string))
-        (Decode.field "focused" (Decode.nullable Decode.string))
-        (Decode.field "typing" (Decode.nullable Decode.string))
-        (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
+        |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
+        |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
+        |> andMap (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
+
+
+andMap : Decoder a -> Decoder (a -> b) -> Decoder b
+andMap =
+    Decode.map2 (|>)
 
 
 {-| Reads a filed report's messages and scroll; its other fields are ignored.

@@ -75,6 +75,18 @@ suite =
                 \_ ->
                     Main.scrollTarget { y = 200, height = 100 } { y = -20, height = 50 }
                         |> Expect.equal (Just 0)
+            , test "an element taller than the viewport, not at its top, aligns its top edge" <|
+                \_ ->
+                    Main.scrollTarget { y = 0, height = 100 } { y = 150, height = 300 }
+                        |> Expect.equal (Just 150)
+            , test "an element taller than the viewport, already at its top, does not scroll" <|
+                \_ ->
+                    Main.scrollTarget { y = 150, height = 100 } { y = 150, height = 300 }
+                        |> Expect.equal Nothing
+            , test "an element whose bottom overflows by a fraction scrolls up to the next whole pixel" <|
+                \_ ->
+                    Main.scrollTarget { y = 0, height = 100 } { y = 60.25, height = 50 }
+                        |> Expect.equal (Just 11)
             , test "an element inside the viewport does not scroll" <|
                 \_ ->
                     Main.scrollTarget { y = 100, height = 100 } { y = 120, height = 50 }

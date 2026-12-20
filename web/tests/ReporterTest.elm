@@ -357,7 +357,7 @@ suite =
                             , String.contains "maybe 80" >> Expect.equal True
                             , String.contains "Today" >> Expect.equal True
                             ]
-            , test "is exactly the page id, board, typed texts, open details, option details, focus, typing and the bead panel" <|
+            , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel and the scroll flag" <|
                 \_ ->
                     fresh
                         |> update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [] }))
@@ -365,7 +365,7 @@ suite =
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"scrollPending":false}"""
             , test "holds no bead panel until one is opened" <|
                 \_ ->
                     fresh

@@ -51,23 +51,21 @@ again in chat.
 
 ### The answer batch
 
-When the owner sends, the session receives one prompt. Both spikes build
-the same text: answered cards grouped by source, then the cards still
-waiting. For example:
+When the owner sends, the session receives one prompt: one line per
+answered card, `<id>: <answer>`, in the order the asks arrived, and
+nothing else. For example:
 
 ```
-My answers to your asks, by card id:
-
-From story bs-123:
-- c1 (Which port should the server use?): 8080
-- c3 (Keep the old flag?): no, drop it
-
-Not answered yet, so assume nothing for them: c2 (Which host?); c4 (Rename the package?)
+c1: 8080
+c3: no, drop it
 ```
 
 An answer is either the label of the option pressed or the text the
-owner typed. Cards set aside ("later") stay and are listed as not
-answered.
+owner typed. Cards still open and cards set aside ("later") are left
+out; a card comes back in a later batch once it is answered. The spikes
+first built a longer prompt (a header, answers grouped by source with
+the question text, and a "Not answered yet" tail); dk-5lb.19 replaced it
+with the form above.
 
 ## Spike 1: the cards mod
 

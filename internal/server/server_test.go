@@ -298,7 +298,7 @@ func (e *env) claim(session string) reply {
 
 func (e *env) board() reply { return e.do("GET", "/api/board", "", "") }
 
-const answers1 = "My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 8080\n"
+const answers1 = "c1: 8080\n"
 
 func TestServer_an_ask_comes_back_to_its_session_once_and_every_action_is_a_log_line(t *testing.T) {
 	t.Parallel()
@@ -461,7 +461,7 @@ func TestServer_a_session_only_ever_claims_its_own_batch(t *testing.T) {
 	s2again := e.claim("s2")
 	s1 := e.claim("s1")
 
-	t2, _ := json.Marshal("My answers to your asks, by card id:\n\nFrom story-9:\n- c2 (Which host?): 9090\n")
+	t2, _ := json.Marshal("c2: 9090\n")
 	e.requireJSON(`{"batch":"b2","text":`+string(t2)+`}`, s2, 200)
 	requireEqual(t, 204, s2again.status, "the second claim by s2 to return nothing")
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(answers1))+`}`, s1, 200)
@@ -699,7 +699,7 @@ func TestServer_a_claimed_batch_is_not_handed_out_again_after_docket_restarts(t 
 	requireEqual(t, reply{status: 204, body: ""}, got, "the claim after a restart to return nothing")
 }
 
-func TestServer_sending_takes_the_answered_cards_and_the_claim_names_the_rest(t *testing.T) {
+func TestServer_sending_takes_the_answered_cards_and_the_claim_carries_only_them(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
 	e.post("s1", "story-1", "Which port?")
@@ -713,8 +713,7 @@ func TestServer_sending_takes_the_answered_cards_and_the_claim_names_the_rest(t 
 	b := e.board()
 
 	e.requireJSON(`{"batch":"b1"}`, sent, 200)
-	text := "My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): no, drop it\n\n" +
-		"Not answered yet, so assume nothing for them: c2 (Which host?); c3 (Rename the package?)\n"
+	text := "c1: no, drop it\n"
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
 	var got struct {
 		Sessions []struct {

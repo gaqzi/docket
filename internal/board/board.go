@@ -383,40 +383,27 @@ func (s *State) send(sess *session, id string, cards []*entry) {
 	}
 }
 
-// batchText is the prompt for a batch: one "From <source>:" group per source,
-// in order of first card, one line per answered card; then, when the session
-// has cards still open or later, one line naming them, source by source.
+// batchText is the prompt for a batch: one "<id>: <answer>" line per answered
+// card, in the order the session's cards arrived.
 func batchText(all, answered []*entry) string {
-	var sources []string
-	groups := map[string]*strings.Builder{}
-	for _, e := range answered {
-		g, ok := groups[e.card.Source]
-		if !ok {
-			g = &strings.Builder{}
-			groups[e.card.Source] = g
-		}
-		fmt.Fprintf(g, "- %s (%s): %s\n", e.card.ID, e.card.Question, e.card.Answer)
-	}
-	waiting := map[string][]string{}
-	for _, e := range all {
-		if !slices.Contains(sources, e.card.Source) {
-			sources = append(sources, e.card.Source)
-		}
-		if e.card.Status == "open" || e.card.Status == "later" {
-			waiting[e.card.Source] = append(waiting[e.card.Source], fmt.Sprintf("%s (%s)", e.card.ID, e.card.Question))
-		}
-	}
 	var text strings.Builder
-	text.WriteString("My answers to your asks, by card id:\n")
-	var notAnswered []string
-	for _, src := range sources {
-		if g, ok := groups[src]; ok {
-			fmt.Fprintf(&text, "\nFrom %s:\n%s", src, g)
+	for _, e := range all {
+		if slices.Contains(answered, e) {
+			fmt.Fprintf(&text, "%s: %s\n", e.card.ID, indentContinuations(e.card.Answer))
 		}
-		notAnswered = append(notAnswered, waiting[src]...)
-	}
-	if len(notAnswered) > 0 {
-		fmt.Fprintf(&text, "\nNot answered yet, so assume nothing for them: %s\n", strings.Join(notAnswered, "; "))
 	}
 	return text.String()
+}
+
+// lineBreaks turns every line-break character into "\n".
+var lineBreaks = strings.NewReplacer(
+	"\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n",
+	"\u0085", "\n", "\u2028", "\n", "\u2029", "\n",
+)
+
+// indentContinuations turns every line break of answer into "\n", then indents
+// every line after the first by two spaces, so no answer line can open like a
+// "<id>: " line of the batch.
+func indentContinuations(answer string) string {
+	return strings.ReplaceAll(lineBreaks.Replace(answer), "\n", "\n  ")
 }

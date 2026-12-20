@@ -58,7 +58,7 @@ test.describe("answer one ask", () => {
     const claimed = await request.post(`${base}/api/sessions/s1/claim`);
     expect(claimed.status(), "first claim should return the batch").toBe(200);
     expect((await claimed.json()).text).toBe(
-      "My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 8080\n",
+      "c1: 8080\n",
     );
 
     const again = await request.post(`${base}/api/sessions/s1/claim`);
@@ -155,9 +155,9 @@ test.describe("answer a batch", () => {
     await c3.getByRole("textbox").press("Enter");
     await expect(c3).toContainText("answered: no, drop it");
 
-    const c2 = page.locator("#card-c2");
-    await c2.getByRole("button", { name: "later", exact: true }).click();
-    await expect(c2.locator(".status")).toHaveText("later");
+    const c4 = page.locator("#card-c4");
+    await c4.getByRole("button", { name: "later", exact: true }).click();
+    await expect(c4.locator(".status")).toHaveText("later");
 
     await page.getByRole("button", { name: "Send 2 answers" }).click();
 
@@ -168,9 +168,7 @@ test.describe("answer a batch", () => {
 
     const claimed = await request.post(`${base}/api/sessions/s1/claim`);
     expect(claimed.status(), "first claim should return the batch").toBe(200);
-    expect((await claimed.json()).text).toBe(
-      "My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 8080\n\nFrom story-2:\n- c3 (Keep the old flag?): no, drop it\n\nNot answered yet, so assume nothing for them: c2 (Which host?); c4 (Rename the package?)\n",
-    );
+    expect((await claimed.json()).text).toBe("c1: 8080\nc3: no, drop it\n");
 
     const again = await request.post(`${base}/api/sessions/s1/claim`);
     expect(again.status(), "second claim should find nothing").toBe(204);

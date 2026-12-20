@@ -149,13 +149,13 @@ func TestState_View_send_takes_the_answered_cards_and_leaves_the_rest(t *testing
 	), s, "answered cards sent, later and open cards unchanged, all kept in id order")
 }
 
-func TestState_NextBatch_carries_every_answer_and_names_the_rest(t *testing.T) {
+func TestState_NextBatch_carries_every_answer_in_the_order_the_asks_arrived(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`,`+ask("c2", "Which host?")+`]`),
 		posted(2, "s1", "story-2", `[`+ask("c3", "Keep the old flag?")+`,`+ask("c4", "Rename the package?")+`]`),
 		answered(3, "c1", "8080"),
 		answered(4, "c3", "no, drop it"),
-		later(5, "c2"),
+		later(5, "c4"),
 		sent(6, "s1", "b1"),
 	)
 
@@ -165,13 +165,45 @@ func TestState_NextBatch_carries_every_answer_and_names_the_rest(t *testing.T) {
 		t.Fatal("expected a batch for s1 after Send")
 	}
 	want := board.Batch{
-		ID: "b1",
-		Text: "My answers to your asks, by card id:\n\n" +
-			"From story-1:\n- c1 (Which port?): 8080\n\n" +
-			"From story-2:\n- c3 (Keep the old flag?): no, drop it\n\n" +
-			"Not answered yet, so assume nothing for them: c2 (Which host?); c4 (Rename the package?)\n",
+		ID:   "b1",
+		Text: "c1: 8080\nc3: no, drop it\n",
 	}
-	requireEqual(t, want, got, "answers by source, then the cards left open or later")
+	requireEqual(t, want, got, "one id: answer line per answered card, none for the later or open cards")
+}
+
+func TestState_NextBatch_indents_the_continuation_lines_of_a_multi_line_answer(t *testing.T) {
+	tests := []struct {
+		name   string
+		answer string
+		want   string
+	}{
+		{name: "a forged id line is indented", answer: `x\nc3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a carriage return and line feed is one line break", answer: `x\r\nc3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a lone carriage return is a line break", answer: `x\rc3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a vertical tab is a line break", answer: `x\u000bc3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a form feed is a line break", answer: `x\fc3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a next line character is a line break", answer: `x\u0085c3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a line separator is a line break", answer: `x\u2028c3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "a paragraph separator is a line break", answer: `x\u2029c3: forged`, want: "c1: x\n  c3: forged\n"},
+		{name: "every continuation line is indented", answer: `x\ny\nz`, want: "c1: x\n  y\n  z\n"},
+		{name: "a single line is left as it is", answer: `c3: not forged`, want: "c1: c3: not forged\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t,
+				posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
+				answered(2, "c1", tt.answer),
+				sent(3, "s1", "b1"),
+			)
+
+			got, ok := s.NextBatch("s1")
+
+			if !ok {
+				t.Fatal("expected a batch for s1 after Send")
+			}
+			requireEqual(t, board.Batch{ID: "b1", Text: tt.want}, got, "only the first line of the answer opening a line with the card id")
+		})
+	}
 }
 
 func TestState_NextBatch_carries_the_latest_answer_of_a_card_answered_twice(t *testing.T) {
@@ -187,11 +219,11 @@ func TestState_NextBatch_carries_the_latest_answer_of_a_card_answered_twice(t *t
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{ID: "b1", Text: "My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 9090\n"}
+	want := board.Batch{ID: "b1", Text: "c1: 9090\n"}
 	requireEqual(t, want, got, "b1 holding the second answer of c1 only")
 }
 
-func TestState_NextBatch_lists_sources_in_order_of_first_ask_and_leaves_out_the_not_answered_line_when_none(t *testing.T) {
+func TestState_NextBatch_lists_answers_in_the_order_the_asks_arrived_across_posts(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-2", `[`+ask("c1", "Which db?")+`]`),
 		posted(2, "s1", "story-1", `[`+ask("c2", "Which port?")+`,`+ask("c3", "Which host?")+`]`),
@@ -206,16 +238,11 @@ func TestState_NextBatch_lists_sources_in_order_of_first_ask_and_leaves_out_the_
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{
-		ID: "b1",
-		Text: "My answers to your asks, by card id:\n\n" +
-			"From story-2:\n- c1 (Which db?): pg\n\n" +
-			"From story-1:\n- c2 (Which port?): 8080\n- c3 (Which host?): local\n",
-	}
-	requireEqual(t, want, got, "one From group per source in order of first ask, lines by id, no Not answered line")
+	want := board.Batch{ID: "b1", Text: "c1: pg\nc2: 8080\nc3: local\n"}
+	requireEqual(t, want, got, "answer lines in the order the asks arrived, whatever the order answered")
 }
 
-func TestState_NextBatch_names_the_cards_not_answered_by_source_order_then_id(t *testing.T) {
+func TestState_NextBatch_leaves_out_the_open_and_later_cards(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
 		posted(2, "s1", "story-2", `[`+ask("c2", "Q2")+`]`),
@@ -231,13 +258,8 @@ func TestState_NextBatch_names_the_cards_not_answered_by_source_order_then_id(t 
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{
-		ID: "b1",
-		Text: "My answers to your asks, by card id:\n\n" +
-			"From story-2:\n- c4 (Q4): 8080\n\n" +
-			"Not answered yet, so assume nothing for them: c1 (Q1); c3 (Q3); c2 (Q2)\n",
-	}
-	requireEqual(t, want, got, "not answered cards listed source by source, each source by id")
+	want := board.Batch{ID: "b1", Text: "c4: 8080\n"}
+	requireEqual(t, want, got, "only the answered card c4, nothing for the open c1, c2 or the later c3")
 }
 
 func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_since(t *testing.T) {
@@ -255,7 +277,7 @@ func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_sin
 	if !ok {
 		t.Fatal("expected a batch for s1 after the second Send")
 	}
-	want := board.Batch{ID: "b2", Text: "My answers to your asks, by card id:\n\nFrom story-1:\n- c2 (Q2): 9090\n"}
+	want := board.Batch{ID: "b2", Text: "c2: 9090\n"}
 	requireEqual(t, want, got, "b2 holding only c2")
 }
 

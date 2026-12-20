@@ -10,7 +10,7 @@ import { expect, mock, test } from 'claude-code/testing'
 const TOOL = 'mcp__docket__ask' as const
 const BASE = 'http://127.0.0.1:4747/'
 const POLL_MS = 3000
-const ANSWERS = 'My answers to your asks, by card id:\n\nFrom story-1:\n- c1 (Which port?): 8080\n'
+const ANSWERS = 'c1: 8080\n'
 
 const ASK = {
   question: 'Which port?',

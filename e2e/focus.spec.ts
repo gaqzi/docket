@@ -6,7 +6,7 @@
 // browser's focus.
 
 import { test, expect, Page } from "@playwright/test";
-import { cpSync, readFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
 
@@ -122,7 +122,7 @@ test("typing in a card's field locks it in and leaving the field ends typing", a
   await expect(page.locator("#card-c1 [data-part=tag]")).toHaveCount(0);
 });
 
-test("a filed report restores the focus", async ({ page, browser }) => {
+test("a filed report restores the focus", async ({ page, browser, request }) => {
   await page.goto(`${server.url}/`);
   await park(page, "c2").focus();
   await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
@@ -132,9 +132,22 @@ test("a filed report restores the focus", async ({ page, browser }) => {
   await page.locator("#report-text").press("Enter");
   await expect(page.locator("#report-notice")).toHaveText("Filed r1");
 
-  const copy = join(server.dir, "copy");
-  cpSync(join(server.dir, "reports", "r1"), copy, { recursive: true });
-  const second = await startServer([], join(copy, "log.jsonl"));
+  const answered = await request.post(`${server.url}/api/cards/c1/answer`, {
+    headers: { "Docket-Page": "reader" },
+    data: { answer: "8080" },
+  });
+  expect(answered.status(), "answering c1 after filing should succeed").toBe(200);
+
+  const folder = join(server.dir, "reports", "r1");
+  const replay = join(server.dir, "replay");
+  cpSync(folder, join(replay, "reports", "r1"), { recursive: true });
+  const copiedLog = join(replay, "log.jsonl");
+  const seq = Number(readFileSync(join(folder, "seq"), "utf8"));
+  const logLines = readFileSync(join(server.dir, "log.jsonl"), "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
+  writeFileSync(copiedLog, logLines.slice(0, seq).join("\n") + "\n");
+  const second = await startServer([], copiedLog);
   servers.push(second);
   const agent = await (await browser.newContext()).newPage();
   await agent.goto(`${second.url}/?report=r1`);
@@ -142,7 +155,8 @@ test("a filed report restores the focus", async ({ page, browser }) => {
   await expect(agent.locator("#card-c2")).toHaveAttribute("data-place", "focused");
   await expect(stackOf(agent, "s1").locator('[data-part="active-label"]')).toHaveText("active");
   await expect(agent.locator("#card-c3")).toHaveAttribute("data-place", "none");
-  expect(readFileSync(join(copy, "log.jsonl"), "utf8")).toContain("CardFocused");
+  expect(readFileSync(join(folder, "page.json"), "utf8")).toContain("CardFocused");
+  expect(readFileSync(copiedLog, "utf8")).toBe(logLines.slice(0, seq).join("\n") + "\n");
 });
 
 const focusedColours = [

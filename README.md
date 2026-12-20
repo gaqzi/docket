@@ -35,22 +35,30 @@ reporter on the page. Type what is wrong (a bug, or just your opinion of
 the UX), attach screenshots or a recording with the file input, and
 press Enter (Shift+Enter starts a new line, Esc closes the box and files
 nothing). Attachments together may not pass 32 MiB, must have different
-names and may not be named `log.jsonl`.
+names and may not be named `log.jsonl`, `page.json` or `seq`.
 
 The report is filed as a `report.filed` line in the session log and as a
-folder `reports/<id>/` beside the log file, holding the log up to that
-line (`log.jsonl`) and the attachments.
+folder `reports/<id>/` beside the log file, holding the attachments, the
+page as it stood (`page.json`: its model, messages and scroll) and the
+number of the report's log line (`seq`).
 
 ## Reproduce a report
 
-1. Copy the report's folder:
-   `cp -r ~/.local/state/docket/reports/r1 /tmp/r1`.
-2. Start docket on the copy's log:
+1. Copy the report's folder to where docket looks for it, beside a new
+   log:
+   `mkdir -p /tmp/r1/reports && cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1`.
+2. Cut the main log at the report's line:
+   `head -n "$(cat /tmp/r1/reports/r1/seq)" ~/.local/state/docket/log.jsonl > /tmp/r1/log.jsonl`.
+3. Start docket on that log:
    `go run ./cmd/docket -log /tmp/r1/log.jsonl`.
-3. Open `/?report=r1`. The page folds the messages the report recorded
+4. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and
    scrolls to the recorded position. Work on the copy only: it is a
    disposable folder, and the page then works as normal against it.
+
+A report filed before the folder format has a `log.jsonl` in its folder
+instead of `page.json` and `seq`. Copy the folder to `/tmp/r1` and start
+docket with `-log /tmp/r1/log.jsonl`.
 
 ## Checks
 

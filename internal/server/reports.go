@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -25,6 +26,8 @@ const (
 	maxTextBytes       = 1 << 20
 	maxPageBytes       = 16 << 20
 	logName            = "log.jsonl"
+	pageName           = "page.json"
+	seqName            = "seq"
 )
 
 // BuildLabel names the build in a report: the VCS revision of info, with
@@ -52,11 +55,10 @@ func BuildLabel(info *debug.BuildInfo, ok bool) string {
 	return revision
 }
 
-// upload is a report's multipart body once read: the attachments are already
-// stored in the staging folder.
+// upload is a report's multipart body once read: the attachments and the
+// page (page.json) are already stored in the staging folder.
 type upload struct {
 	text    string
-	page    pageParts
 	names   []string
 	staging string
 }
@@ -96,8 +98,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = os.RemoveAll(up.staging) }() // a no-op once renamed
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	filed := board.Filed{ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names,
-		Model: up.page.Model, Messages: up.page.Messages, Scroll: up.page.Scroll}
+	filed := board.Filed{ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
 	// The folder is placed before the report is recorded, so that a failure to
 	// place it never leaves a report filed behind a 500.
 	folder := filepath.Join(s.reportsDir, filed.ID)
@@ -122,8 +123,8 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	}
 	// The report is filed, so a failure here is reported on stderr and not
 	// answered with a 500.
-	if err := s.writeReportLog(folder, filed.ID, line.Seq); err != nil {
-		fmt.Fprintln(s.stderr, err)
+	if err := os.WriteFile(filepath.Join(folder, seqName), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
+		fmt.Fprintf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": filed.ID})
 }
@@ -145,8 +146,8 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	return nil
 }
 
-// readUpload reads the report's parts, storing each attachment in a new
-// staging folder inside the reports folder. On error nothing is left behind.
+// readUpload reads the report's parts, storing each attachment and the page
+// (as page.json) in a new staging folder inside the reports folder. On error nothing is left behind.
 func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -196,8 +197,8 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 			}
 		case "files":
 			name := path.Base(filepath.ToSlash(p.FileName()))
-			if slices.Contains([]string{"", ".", "..", "/", logName}, name) || seen[name] {
-				return upload{}, refused("attachment names must differ and none may be %s", logName)
+			if slices.Contains([]string{"", ".", "..", "/", logName, pageName, seqName}, name) || seen[name] {
+				return upload{}, refused("attachment names must differ and none may be %s, %s or %s", logName, pageName, seqName)
 			}
 			if len(name) > maxNameBytes {
 				return upload{}, refused("an attachment name is at most %d bytes", maxNameBytes)
@@ -217,14 +218,22 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	if strings.TrimSpace(up.text) == "" && len(up.names) == 0 {
 		return upload{}, refused("a report needs text or a file")
 	}
-	if err := json.Unmarshal(pageRaw, &up.page); err != nil {
+	var page pageParts
+	if err := json.Unmarshal(pageRaw, &page); err != nil {
 		return upload{}, refused("page is not valid: %v", err)
 	}
-	if v := up.page.violation(); v != "" {
+	if v := page.violation(); v != "" {
 		return upload{}, refused("page is not valid: %s", v)
 	}
 	if up.names == nil {
 		up.names = []string{}
+	}
+	pageJSON, err := json.Marshal(page)
+	if err != nil {
+		return upload{}, &publicError{text: "cannot encode the page of the report", cause: err}
+	}
+	if err := os.WriteFile(filepath.Join(up.staging, pageName), pageJSON, 0o600); err != nil {
+		return upload{}, &publicError{text: "cannot store the page of the report", cause: err}
 	}
 	return up, nil
 }
@@ -268,23 +277,6 @@ func store(dest string, r io.Reader, room int) (int, error) {
 	return int(n), nil
 }
 
-// writeReportLog writes the log up to line seq into the report's folder.
-// The caller holds s.mu.
-func (s *server) writeReportLog(folder, id string, seq int) error {
-	var out []byte
-	for _, line := range s.log.Lines()[:seq] {
-		text, err := json.Marshal(line)
-		if err != nil {
-			return fmt.Errorf("cannot encode log line %d for report %s: %w", line.Seq, id, err)
-		}
-		out = append(append(out, text...), '\n')
-	}
-	if err := os.WriteFile(filepath.Join(folder, logName), out, 0o600); err != nil {
-		return fmt.Errorf("cannot write the log of report %s: %w", id, err)
-	}
-	return nil
-}
-
 func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.mu.Lock()
@@ -294,5 +286,28 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "No report "+id)
 		return
 	}
-	writeJSON(w, http.StatusOK, data)
+	var line map[string]json.RawMessage
+	var d board.Filed
+	if err := json.Unmarshal(data, &line); err != nil {
+		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
+		return
+	}
+	if err := json.Unmarshal(data, &d); err != nil {
+		s.writeFailure(w, &publicError{text: "cannot read report " + id, cause: err})
+		return
+	}
+	if d.Page != board.PageFolder {
+		writeJSON(w, http.StatusOK, data)
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, pageName))
+	if err == nil {
+		var page map[string]json.RawMessage
+		if err = json.Unmarshal(raw, &page); err == nil {
+			maps.Copy(line, page)
+			writeJSON(w, http.StatusOK, line)
+			return
+		}
+	}
+	s.writeFailure(w, &publicError{text: "cannot read the page of report " + id, cause: err})
 }

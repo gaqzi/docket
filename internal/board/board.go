@@ -78,17 +78,24 @@ type Claimed struct {
 	Batch string `json:"batch"`
 }
 
+// PageFolder is the Filed.Page value that says the page as it stood is kept in
+// the report's folder, in page.json, and not in the line.
+const PageFolder = "folder"
+
 // Filed is the data of a report.filed line: what the owner wrote, the build
-// that served the page, the names of the attachments, and the page as it stood
-// (its model, the messages since it loaded, and its scroll).
+// that served the page, and the names of the attachments. A line in the folder
+// format has Page set to PageFolder and holds the page (its model, the messages
+// since it loaded, and its scroll) in the report's folder; a line from before
+// that format holds the page itself in Model, Messages and Scroll.
 type Filed struct {
 	ID          string          `json:"id"`
 	Text        string          `json:"text"`
 	Build       string          `json:"build"`
 	Attachments []string        `json:"attachments"`
-	Model       json.RawMessage `json:"model"`
-	Messages    json.RawMessage `json:"messages"`
-	Scroll      json.RawMessage `json:"scroll"`
+	Page        string          `json:"page,omitempty"`
+	Model       json.RawMessage `json:"model,omitempty"`
+	Messages    json.RawMessage `json:"messages,omitempty"`
+	Scroll      json.RawMessage `json:"scroll,omitempty"`
 }
 
 // Kind says why a line was refused.
@@ -366,6 +373,13 @@ func (s *State) plan(l log.Line) (func(), error) {
 		}
 		if d.ID == "" {
 			return nil, refuse(Invalid, "report id is empty")
+		}
+		var keys map[string]json.RawMessage
+		if err := decode(l, &keys); err != nil {
+			return nil, err
+		}
+		if page, present := keys["page"]; present && d.Page != PageFolder {
+			return nil, refuse(Invalid, "report %s has an unknown page format %s", d.ID, page)
 		}
 		if _, held := s.reports[d.ID]; held {
 			return nil, refuse(Conflict, "report %s already filed", d.ID)

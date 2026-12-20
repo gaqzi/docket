@@ -4,7 +4,7 @@
 // are the paths through a real page, and the replay of a report.
 
 import { test, expect, Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
 
@@ -97,6 +97,7 @@ test("d does nothing with no focus or on a card without details", async ({
 test("details opened with d are replayed by a report", async ({
   page,
   browser,
+  request,
 }) => {
   await page.goto(`${server.url}/`);
   await expect(place(page, "c2")).toContainText("Which title?");
@@ -111,23 +112,41 @@ test("details opened with d are replayed by a report", async ({
   await page.locator("#report-text").press("Enter");
   await expect(page.locator("#report-notice")).toHaveText("Filed r1");
 
+  const answered = await request.post(`${server.url}/api/cards/c1/answer`, {
+    headers: { "Docket-Page": "reader" },
+    data: { answer: "Today" },
+  });
+  expect(answered.status(), "answering c1 after filing should succeed").toBe(200);
+
   const logLines = readFileSync(join(server.dir, "log.jsonl"), "utf8")
     .split("\n")
     .filter((l) => l !== "");
-  const last = JSON.parse(logLines[logLines.length - 1]);
-  expect(last.action, "the log should end with the report.filed line").toBe(
-    "report.filed",
+  const last = JSON.parse(
+    logLines.find((l) => JSON.parse(l).action === "report.filed")!,
   );
-  expect(last.data.messages, "the key press is kept").toContainEqual({
+  expect(
+    logLines.length,
+    "the log should hold lines after the report line, for the cut to drop",
+  ).toBeGreaterThan(last.seq);
+  const kept = JSON.parse(
+    readFileSync(join(server.dir, "reports", "r1", "page.json"), "utf8"),
+  );
+  expect(kept.messages, "the key press is kept").toContainEqual({
     type: "DetailsKeyed",
     card: "c1",
   });
-  expect(last.data.model.open).toEqual([
+  expect(kept.model.open).toEqual([
     { card: "c1", title: "Today" },
     { card: "c1", title: "Tomorrow" },
   ]);
 
-  const second = await startServer([], join(server.dir, "reports", "r1", "log.jsonl"));
+  const folder = join(server.dir, "reports", "r1");
+  const seq = Number(readFileSync(join(folder, "seq"), "utf8"));
+  const replay = join(server.dir, "replay");
+  cpSync(folder, join(replay, "reports", "r1"), { recursive: true });
+  const copiedLog = join(replay, "log.jsonl");
+  writeFileSync(copiedLog, logLines.slice(0, seq).join("\n") + "\n");
+  const second = await startServer([], copiedLog);
   servers.push(second);
   const agent = await (await browser.newContext()).newPage();
   await agent.goto(`${second.url}/?report=r1`);

@@ -400,6 +400,9 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 		{"an empty id", line(2, "p1", "report.filed", `{"id":"","text":"look"}`), board.Invalid},
 		{"no id", line(2, "p1", "report.filed", `{"text":"look"}`), board.Invalid},
 		{"data of the wrong shape", line(2, "p1", "report.filed", `[1]`), board.Invalid},
+		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), board.Invalid},
+		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), board.Invalid},
+		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), board.Invalid},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

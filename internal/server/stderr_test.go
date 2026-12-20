@@ -26,7 +26,7 @@ func TestServer_a_status_that_cannot_be_logged_is_written_to_the_stderr_option(t
 	requireEqual(t, "cannot log status of unit dk-9 in /p/docket: cannot write the log: disk full\n", stderr.String(), "the status failure on the stderr option")
 }
 
-func TestServer_a_filed_report_whose_log_cannot_be_written_into_its_folder_writes_the_failure_to_the_stderr_option(t *testing.T) {
+func TestServer_a_filed_report_whose_seq_cannot_be_written_into_its_folder_writes_the_failure_to_the_stderr_option(t *testing.T) {
 	t.Parallel()
 	stderr := &syncBuffer{}
 	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
@@ -40,6 +40,6 @@ func TestServer_a_filed_report_whose_log_cannot_be_written_into_its_folder_write
 
 	got := e.fileReport(text("look"), page(pageJSON))
 
-	requireEqual(t, 200, got.status, "the report is filed despite the log copy failing")
-	requireEqual(t, "cannot write the log of report r1: open "+filepath.Join(placed, "log.jsonl")+": permission denied\n", stderr.String(), "the copy failure on the stderr option")
+	requireEqual(t, 200, got.status, "the report is filed despite the seq failing")
+	requireEqual(t, "cannot write the seq of report r1: open "+filepath.Join(placed, "seq")+": permission denied\n", stderr.String(), "the seq failure on the stderr option")
 }

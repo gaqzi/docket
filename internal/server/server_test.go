@@ -986,12 +986,47 @@ func wantFiled(id, text string, attachments ...string) filedData {
 	}
 }
 
-func TestServer_a_filed_report_is_one_log_line_and_a_folder_beside_the_log(t *testing.T) {
+// wantLine is the data of a report.filed line written in the folder format:
+// no model, messages or scroll key, and the format marker.
+func wantLine(id, text string, attachments ...string) map[string]any {
+	if attachments == nil {
+		attachments = []string{}
+	}
+	names := make([]any, len(attachments))
+	for i, a := range attachments {
+		names[i] = a
+	}
+	return map[string]any{"id": id, "text": text, "build": reportBuild, "attachments": names, "page": "folder"}
+}
+
+func decodeMap(t *testing.T, raw string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("expected JSON, got %q", raw)
+	}
+	return m
+}
+
+// folderEntries lists the names inside one report's folder.
+func (e *env) folderEntries(id string) []string {
+	e.t.Helper()
+	entries, err := os.ReadDir(filepath.Join(e.reports, id))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func TestServer_a_filed_report_is_one_log_line_and_a_folder_holding_its_files_page_and_seq(t *testing.T) {
 	e := fresh(t)
 	e.post("s1", "story-1", "Which port?")
 
 	first := e.fileReport(text("the suggested mark is easy to miss"), page(pageJSON), file("shots/card.png", "PNG-1"))
-	logAfterFirst := e.readFile(e.path)
 	second := e.fileReport(text("second"), page(pageJSON))
 
 	e.requireJSON(`{"id":"r1"}`, first, 200)
@@ -1000,12 +1035,150 @@ func TestServer_a_filed_report_is_one_log_line_and_a_folder_beside_the_log(t *te
 	requireEqual(t, 3, len(lines), "the ask and two report lines in the log")
 	requireEqual(t, "p1", lines[1].Session, "the report line's session to be the page id")
 	requireEqual(t, "report.filed", lines[1].Action, "the report line's action")
-	requireEqual(t, wantFiled("r1", "the suggested mark is easy to miss", "card.png"), decodeFiled(t, string(lines[1].Data)), "the report line's data")
-	requireEqual(t, wantFiled("r2", "second"), decodeFiled(t, string(lines[2].Data)), "the second report line's data, with no attachments as []")
-	requireEqual(t, logAfterFirst, e.readFile(filepath.Join(e.reports, "r1", "log.jsonl")), "r1's log to be the log up to and including its line")
-	requireEqual(t, e.readFile(e.path), e.readFile(filepath.Join(e.reports, "r2", "log.jsonl")), "r2's log to be the whole log")
+	requireEqual(t, wantLine("r1", "the suggested mark is easy to miss", "card.png"), decodeMap(t, string(lines[1].Data)), "the report line's data: the format marker and no model, messages or scroll")
+	requireEqual(t, wantLine("r2", "second"), decodeMap(t, string(lines[2].Data)), "the second report line's data, with no attachments as []")
+	requireEqual(t, []string{"card.png", "page.json", "seq"}, e.folderEntries("r1"), "r1's folder to hold its attachment, page.json and seq, and no log copy")
+	requireEqual(t, []string{"page.json", "seq"}, e.folderEntries("r2"), "r2's folder to hold page.json and seq")
+	requireEqual(t, decodeMap(t, pageJSON), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "r1's page.json to hold the page's model, messages and scroll")
+	requireEqual(t, "2\n", e.readFile(filepath.Join(e.reports, "r1", "seq")), "r1's seq to be its line's number and a newline")
+	requireEqual(t, "3\n", e.readFile(filepath.Join(e.reports, "r2", "seq")), "r2's seq to be its line's number and a newline")
 	requireEqual(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "the attachment stored under its base name")
 	requireEqual(t, []string{"r1", "r2"}, e.reportFolderNames(), "one folder per report")
+}
+
+// oldLine is a report.filed line in the format before the folder format.
+func oldLine(seq int, id, text string) string {
+	return fmt.Sprintf(`{"seq":%d,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":%q,"text":%q,"build":%q,"attachments":[],"model":{"open":true},"messages":[],"scroll":{"y":0}}}`+"\n", seq, id, text, reportBuild)
+}
+
+func newLine(seq int, id, text, page string) string {
+	return fmt.Sprintf(`{"seq":%d,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":%q,"text":%q,"build":%q,"attachments":[],"page":%q}}`+"\n", seq, id, text, reportBuild, page)
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestServer_a_report_filed_before_the_folder_format_is_served_from_its_line_and_its_log_copy_is_untouched(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, oldLine(1, "r1", "old"))
+	writeFile(t, filepath.Join(dir, "reports", "r1", "log.jsonl"), oldLine(1, "r1", "old"))
+	e := start(t, path)
+
+	got := e.do("GET", "/api/reports/r1", "p1", "")
+
+	requireEqual(t, 200, got.status, "the old report to be found")
+	d := decodeFiled(t, got.body)
+	requireEqual(t, "old", d.Text, "the old report's text from its line")
+	requireEqual(t, map[string]any{"open": true}, d.Model, "the old report's model from its line")
+	requireEqual(t, oldLine(1, "r1", "old"), e.readFile(filepath.Join(dir, "reports", "r1", "log.jsonl")), "the old report's log copy unchanged")
+	requireEqual(t, []string{"log.jsonl"}, e.folderEntries("r1"), "no page.json written for the old report")
+}
+
+func TestServer_a_log_holding_an_old_and_a_folder_format_report_starts_and_serves_both(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "folder"))
+	writeFile(t, filepath.Join(dir, "reports", "r2", "page.json"), pageJSON)
+	writeFile(t, filepath.Join(dir, "reports", "r2", "seq"), "2\n")
+	e := start(t, path)
+
+	oldReport := e.do("GET", "/api/reports/r1", "p1", "")
+	newReport := e.do("GET", "/api/reports/r2", "p1", "")
+
+	requireEqual(t, 200, oldReport.status, "the old report to be found")
+	requireEqual(t, "old", decodeFiled(t, oldReport.body).Text, "the old report's text")
+	requireEqual(t, map[string]any{"open": true}, decodeFiled(t, oldReport.body).Model, "the old report's model")
+	requireEqual(t, 200, newReport.status, "the new report to be found")
+	want := wantFiled("r2", "look")
+	want.Attachments = []string{}
+	requireEqual(t, want, decodeFiled(t, newReport.body), "the new report's line merged with its page.json")
+}
+
+func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_line_and_value(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "tarball"))
+	l, err := log.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
+
+	if err == nil || !strings.Contains(err.Error(), "line 2") || !strings.Contains(err.Error(), "tarball") {
+		t.Fatalf("expected an error naming line 2 and %q, got %v", "tarball", err)
+	}
+}
+
+func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_is_served_merged_with_its_page(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"`+reportBuild+`","attachments":[],"page":"\u0066older"}}`+"\n")
+	writeFile(t, filepath.Join(dir, "reports", "r1", "page.json"), pageJSON)
+	e := start(t, path)
+
+	got := e.do("GET", "/api/reports/r1", "p1", "")
+
+	requireEqual(t, 200, got.status, "the report to be found")
+	want := wantFiled("r1", "look")
+	want.Attachments = []string{}
+	requireEqual(t, want, decodeFiled(t, got.body), "the line merged with its page.json though its page value is spelled with an escape")
+}
+
+func TestServer_a_report_posted_with_extra_keys_in_its_page_keeps_only_model_messages_and_scroll(t *testing.T) {
+	e := fresh(t)
+
+	filed := e.fileReport(text("look"), page(`{"model":{},"messages":[],"scroll":{},"extra":1}`))
+	got := e.do("GET", "/api/reports/r1", "p1", "")
+
+	e.requireJSON(`{"id":"r1"}`, filed, 200)
+	requireEqual(t, map[string]any{"model": map[string]any{}, "messages": []any{}, "scroll": map[string]any{}}, decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "page.json to hold only model, messages and scroll")
+	requireEqual(t, 200, got.status, "the report to be found")
+	if _, ok := decodeMap(t, got.body)["extra"]; ok {
+		t.Fatalf("expected the served report to carry no extra key, got %q", got.body)
+	}
+}
+
+func TestServer_a_folder_format_report_whose_page_json_is_missing_answers_500_and_writes_the_cause_to_stderr(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, newLine(1, "r1", "look", "folder"))
+	stderr := &syncBuffer{}
+	e := startWithStderr(t, path, stderr)
+
+	got := e.do("GET", "/api/reports/r1", "p1", "")
+
+	requireEqual(t, 500, got.status, "a missing page.json to be a 500")
+	if !strings.Contains(got.body, "cannot read the page of report r1") {
+		t.Fatalf("expected the body to say %q, got %q", "cannot read the page of report r1", got.body)
+	}
+	if !strings.Contains(stderr.String(), "page.json") || !strings.Contains(stderr.String(), "no such file") {
+		t.Fatalf("expected the cause on stderr, got %q", stderr.String())
+	}
+}
+
+func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, oldLine(1, "r1", "old")+oldLine(2, "r2", "older"))
+	l, err := log.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
+
+	if err != nil {
+		t.Fatalf("expected a log of old-format report lines to start, got %v", err)
+	}
 }
 
 func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.T) {
@@ -1059,10 +1232,12 @@ func TestServer_refuses_a_report_with_400_and_leaves_nothing_logged_or_written(t
 		{"page without messages", "p1", []part{text("look"), page(`{"model":{},"scroll":{}}`)}, "page is not valid: "},
 		{"page without a model", "p1", []part{text("look"), page(`{"messages":[],"scroll":{}}`)}, "page is not valid: "},
 		{"page without a scroll", "p1", []part{text("look"), page(`{"model":{},"messages":[]}`)}, "page is not valid: "},
-		{"two files with one base name", "p1", []part{text("look"), page(pageJSON), file("a/card.png", "1"), file("b/card.png", "2")}, "attachment names must differ and none may be log.jsonl"},
-		{"a file named log.jsonl", "p1", []part{text("look"), page(pageJSON), file("log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl"},
-		{"a file named log.jsonl in a folder", "p1", []part{text("look"), page(pageJSON), file("x/log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl"},
-		{"a file named ..", "p1", []part{text("look"), page(pageJSON), file("..", "1")}, "attachment names must differ and none may be log.jsonl"},
+		{"two files with one base name", "p1", []part{text("look"), page(pageJSON), file("a/card.png", "1"), file("b/card.png", "2")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
+		{"a file named log.jsonl", "p1", []part{text("look"), page(pageJSON), file("log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
+		{"a file named log.jsonl in a folder", "p1", []part{text("look"), page(pageJSON), file("x/log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
+		{"a file named ..", "p1", []part{text("look"), page(pageJSON), file("..", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
+		{"a file named page.json", "p1", []part{text("look"), page(pageJSON), file("page.json", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
+		{"a file named seq", "p1", []part{text("look"), page(pageJSON), file("seq", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
 		{"more than 20 attachments", "p1", append([]part{text("look"), page(pageJSON)}, numberedFiles(21)...), "a report holds at most 20 attachments"},
 		{"an attachment name over 200 bytes", "p1", []part{text("look"), page(pageJSON), file(strings.Repeat("n", 201), "1")}, "an attachment name is at most 200 bytes"},
 		{"files over 32 MiB together", "p1", []part{text("look"), page(pageJSON), file("a.bin", strings.Repeat("a", 20<<20)), file("b.bin", strings.Repeat("b", 12<<20+1))}, "attachments over 32 MiB"},

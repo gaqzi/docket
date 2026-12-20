@@ -157,13 +157,24 @@ test("a report keeps what was on screen and its folder restores the page", async
   await expect(page.locator("[style]")).toHaveCount(0);
   await expect(card.locator("details[open]")).toHaveCount(1);
 
+  const answered = await request.post(`${first.url}/api/cards/c1/answer`, {
+    headers: { "Docket-Page": "reader" },
+    data: { answer: "8080" },
+  });
+  expect(answered.status(), "answering c1 after filing should succeed").toBe(
+    200,
+  );
+
   const logLines = readFileSync(join(state, "log.jsonl"), "utf8")
     .split("\n")
     .filter((l) => l !== "");
-  const last = JSON.parse(logLines[logLines.length - 1]);
-  expect(last.action, "the log should end with the report.filed line").toBe(
-    "report.filed",
+  const last = JSON.parse(
+    logLines.find((l) => JSON.parse(l).action === "report.filed")!,
   );
+  expect(
+    logLines.length,
+    "the log should hold lines after the report line, for the cut to drop",
+  ).toBeGreaterThan(last.seq);
   expect(pageIds.size, "the page should use one page id").toBe(1);
   expect(last.session, "the line's session is the page id").toBe(
     [...pageIds][0],
@@ -174,30 +185,41 @@ test("a report keeps what was on screen and its folder restores the page", async
     expectedBuild,
   );
   expect(last.data.attachments).toEqual(["card.png"]);
-  expect(last.data.model.page, "the model holds the page id").toBe(
-    [...pageIds][0],
+  expect(last.data.page, "the line names the folder format").toBe("folder");
+  expect(last.data.model, "the line holds no model").toBeUndefined();
+  expect(last.data.messages, "the line holds no messages").toBeUndefined();
+  expect(last.data.scroll, "the line holds no scroll").toBeUndefined();
+
+  const folder = join(state, "reports", "r1");
+  expect(readdirSync(folder).sort()).toEqual(["card.png", "page.json", "seq"]);
+  expect(readFileSync(join(folder, "card.png"))).toEqual(png);
+  const seq = readFileSync(join(folder, "seq"), "utf8");
+  expect(seq, "seq is the report line's number and a newline").toBe(
+    `${last.seq}\n`,
   );
-  expect(last.data.model.typed.c1).toBe("maybe 80");
-  expect(last.data.model.open).toEqual([{ card: "c1", title: "Today" }]);
-  const types = last.data.messages.map(
+  const kept = JSON.parse(readFileSync(join(folder, "page.json"), "utf8"));
+  expect(kept.model.page, "the model holds the page id").toBe([...pageIds][0]);
+  expect(kept.model.typed.c1).toBe("maybe 80");
+  expect(kept.model.open).toEqual([{ card: "c1", title: "Today" }]);
+  const types = kept.messages.map(
     (m: { type: string; card?: string; text?: string }) =>
       m.type === "TypedChanged" || m.type === "DetailToggled"
         ? `${m.type}`
         : "",
   );
-  const toggled = last.data.messages.findIndex(
+  const toggled = kept.messages.findIndex(
     (m: { type: string }) => m.type === "DetailToggled",
   );
-  const typed = last.data.messages.findIndex(
+  const typed = kept.messages.findIndex(
     (m: { type: string }) => m.type === "TypedChanged",
   );
-  expect(last.data.messages[toggled], "the detail toggle is kept").toEqual({
+  expect(kept.messages[toggled], "the detail toggle is kept").toEqual({
     type: "DetailToggled",
     card: "c1",
     title: "Today",
     open: true,
   });
-  expect(last.data.messages[typed], "the typed text is kept").toEqual({
+  expect(kept.messages[typed], "the typed text is kept").toEqual({
     type: "TypedChanged",
     card: "c1",
     text: "maybe 80",
@@ -206,20 +228,13 @@ test("a report keeps what was on screen and its folder restores the page", async
     toggled >= 0 && toggled < typed,
     `the detail comes before the typing in ${JSON.stringify(types)}`,
   ).toBe(true);
-  expect(last.data.scroll.y, "the scroll at filing is kept").toBe(scrolledTo);
-  expect(typeof last.data.scroll.x).toBe("number");
+  expect(kept.scroll.y, "the scroll at filing is kept").toBe(scrolledTo);
+  expect(typeof kept.scroll.x).toBe("number");
 
-  const folder = join(state, "reports", "r1");
-  expect(readdirSync(folder).sort()).toEqual(["card.png", "log.jsonl"]);
-  expect(
-    readFileSync(join(folder, "log.jsonl"), "utf8"),
-    "the folder's log holds every line up to the report",
-  ).toBe(logLines.join("\n") + "\n");
-  expect(readFileSync(join(folder, "card.png"))).toEqual(png);
-
-  const copy = join(state, "copy");
-  cpSync(folder, copy, { recursive: true });
-  const copiedLog = join(copy, "log.jsonl");
+  const replay = join(state, "replay");
+  cpSync(folder, join(replay, "reports", "r1"), { recursive: true });
+  const copiedLog = join(replay, "log.jsonl");
+  writeFileSync(copiedLog, logLines.slice(0, Number(seq)).join("\n") + "\n");
   const before = readFileSync(copiedLog);
   const second = await startServer([], copiedLog);
   servers.push(second);
@@ -249,6 +264,17 @@ test("a report keeps what was on screen and its folder restores the page", async
   await expect(restored.locator("details[open]")).toHaveCount(1);
   await expect(restored.locator("details[open]")).toContainText("We use 4747.");
   await expect(c1Answer(agent)).toHaveValue("maybe 80");
+  await expect(
+    restored.locator(".answered-label"),
+    "the restored page shows c1 as filed, unanswered",
+  ).toHaveCount(0);
+  const secondBoard = await (
+    await request.get(`${second.url}/api/board`)
+  ).json();
+  expect(
+    secondBoard.sessions[0].cards[0].answer,
+    "the second server's log is cut at the report, so c1 is unanswered",
+  ).toBe("");
   await expect(
     agent.locator("#report-box"),
     "the restored page should have the reporter box closed",

@@ -1,10 +1,9 @@
-// Starts a docket server from the binary global-setup built, on a free port,
-// with its own log in its own temp directory.
+// Starts a docket server from the binary global-setup built, on the port it
+// picks, with its own log in its own temp directory.
 
 import { expect } from "@playwright/test";
 import { ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,13 +15,30 @@ export type Server = {
   stop: () => void;
 };
 
-function freePort(): Promise<number> {
+// Resolves with the address docket prints on stderr as
+// "docket on http://<addr>/". Rejects if the child closes first (after its
+// stderr is drained), naming what it printed, or after 10 s.
+function addressOf(child: ChildProcess): Promise<string> {
   return new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once("error", fail);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address() as { port: number };
-      probe.close(() => done(port));
+    let printed = "";
+    const timer = setTimeout(
+      () => fail(new Error("docket did not print its address within 10s")),
+      10_000,
+    );
+    child.stderr?.on("data", (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      printed += chunk.toString();
+      const found = printed.match(/docket on (http:\/\/\S+?)\/?\s*$/m);
+      if (found) {
+        clearTimeout(timer);
+        done(found[1]);
+      }
+    });
+    child.once("close", () => {
+      clearTimeout(timer);
+      fail(
+        new Error(`docket exited before it printed its address:\n${printed}`),
+      );
     });
   });
 }
@@ -43,9 +59,7 @@ export async function startServer(
   const logPath = log ?? join(dir, "log.jsonl");
   const sessions = join(dir, "sessions");
   mkdirSync(sessions);
-  const port = await freePort();
   const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
-  const url = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(
     binary,
     [
@@ -54,18 +68,20 @@ export async function startServer(
       ...listenArgs,
       ...args,
       "-port",
-      String(port),
+      "0",
       "-log",
       logPath,
     ],
-    { stdio: "inherit", env: { ...process.env, ...env } },
+    { stdio: ["inherit", "inherit", "pipe"], env: { ...process.env, ...env } },
   );
   const stop = () => {
     child.kill();
     rmSync(dir, { recursive: true, force: true });
   };
 
+  let url: string;
   try {
+    url = await addressOf(child);
     await expect
       .poll(
         async () => {

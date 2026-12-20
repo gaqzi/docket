@@ -288,6 +288,114 @@ suite =
                     Main.requestsFor (focusedOn "c1") (Main.Undone (Err Http.NetworkError))
                         |> Expect.equal []
             ]
+        , describe "Shift+S sends the focused card's stack"
+            [ test "gives SendKeyed with the session of a focused card whose stack has an answered card" <|
+                \_ ->
+                    pressShifted (focusedOn "c1") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "gives SendKeyed when the focused card is itself the answered one" <|
+                \_ ->
+                    pressShifted (focusedOn "c4") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "gives SendKeyed when the focused card is parked and another in its stack is answered" <|
+                \_ ->
+                    pressShifted (focusedIn stacked "c5") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s3"))
+            , test "gives SendKeyed for a stack of two sources" <|
+                \_ ->
+                    pressShifted (focusedIn answeredTwoSources "c2") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "gives SendKeyed for the focused card's stack, not another stack's" <|
+                \_ ->
+                    pressShifted (focusedIn stacked "c4") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s3"))
+            , test "does nothing when the focused card's stack has nothing answered" <|
+                \_ ->
+                    pressShifted (focusedOn "c5") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing when the stack has only parked and sent cards" <|
+                \_ ->
+                    pressShifted (focusedIn stacked "c2") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing when nothing is focused" <|
+                \_ ->
+                    pressShifted boarded "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing when the focused card is not shown" <|
+                \_ ->
+                    pressShifted (focusedOn "c3") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "gives SendKeyed for the session of the focused card when two sessions have answered cards" <|
+                \_ ->
+                    pressShifted (focusedIn answeredInTwoSessions "c3") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s2"))
+            , test "gives SendKeyed for the first session when focused there with two answered" <|
+                \_ ->
+                    pressShifted (focusedIn answeredInTwoSessions "c1") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "S without Shift held, as a bare s under Caps Lock, does nothing" <|
+                \_ ->
+                    press (focusedOn "c1") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "s with Shift held, as Shift+S under Caps Lock, sends" <|
+                \_ ->
+                    pressShifted (focusedOn "c1") "s"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "s without Shift does nothing" <|
+                \_ ->
+                    press (focusedOn "c1") "s"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "s without Shift picks no option, even of a card with nine" <|
+                \_ ->
+                    press (focusedIn (withCards [ withOptions nineOptions "c1", answered "c2" ]) "c1") "s"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedOn "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "S" "INPUT" False shifted }
+                    , { name = "in a textarea", event = keyEvent "S" "TEXTAREA" False shifted }
+                    , { name = "in a content-editable element", event = keyEvent "S" "DIV" True shifted }
+                    , { name = "with Ctrl held", event = keyEvent "S" "BODY" False { shifted | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "S" "BODY" False { shifted | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "S" "BODY" False { shifted | meta = True } }
+                    ]
+                )
+            ]
+        , describe "SendKeyed"
+            [ test "makes the same request as the Send button" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.SendKeyed "s1")
+                        |> Expect.equal (Main.requestsFor (focusedOn "c1") (Main.SendPressed "s1"))
+            , test "makes the request for sending the session" <|
+                \_ ->
+                    Main.requestsFor (focusedOn "c1") (Main.SendKeyed "s1")
+                        |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "s1" ]
+            , test "leaves no card focused, so Start here marks the next card" <|
+                \_ ->
+                    Main.update (Main.SendKeyed "s1") (focusedOn "c1")
+                        |> Tuple.first
+                        |> focusedCard
+                        |> Expect.equal (Ok Nothing)
+            , test "ends typing" <|
+                \_ ->
+                    Main.update (Main.SendKeyed "s1") (typingIn "c1")
+                        |> Tuple.first
+                        |> focusAndTyping
+                        |> Expect.equal (Ok ( Nothing, Nothing ))
+            ]
         , describe "d opens the focused card's details"
             [ test "gives DetailsKeyed for a focused card with details" <|
                 \_ ->
@@ -691,17 +799,22 @@ suite =
 
 
 type alias Mods =
-    { ctrl : Bool, alt : Bool, meta : Bool }
+    { ctrl : Bool, alt : Bool, meta : Bool, shift : Bool }
 
 
 noMods : Mods
 noMods =
-    { ctrl = False, alt = False, meta = False }
+    { ctrl = False, alt = False, meta = False, shift = False }
 
 
 press : Main.Model -> String -> Result Decode.Error Main.Msg
 press model k =
     decode model (keyEvent k "BODY" False noMods)
+
+
+pressShifted : Main.Model -> String -> Result Decode.Error Main.Msg
+pressShifted model k =
+    decode model (keyEvent k "BODY" False { noMods | shift = True })
 
 
 decode : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
@@ -716,6 +829,7 @@ keyEvent k tagName editable mods =
         , ( "ctrlKey", Encode.bool mods.ctrl )
         , ( "altKey", Encode.bool mods.alt )
         , ( "metaKey", Encode.bool mods.meta )
+        , ( "shiftKey", Encode.bool mods.shift )
         , ( "target"
           , Encode.object
                 [ ( "tagName", Encode.string tagName )
@@ -759,6 +873,24 @@ stacked =
 twoSources : Main.Model
 twoSources =
     withCards [ open "c1", open "c2", { card | id = "c3", source = "story-2" } ]
+
+
+shifted : Mods
+shifted =
+    { noMods | shift = True }
+
+
+answeredInTwoSessions : Main.Model
+answeredInTwoSessions =
+    withSessions
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ] }
+        , { session = "s2", project = "/work/q", cards = [ answered "c3" ] }
+        ]
+
+
+answeredTwoSources : Main.Model
+answeredTwoSources =
+    withCards [ answered "c1", { card | id = "c2", source = "story-2" } ]
 
 
 focusedIn : Main.Model -> String -> Main.Model

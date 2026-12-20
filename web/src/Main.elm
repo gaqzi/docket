@@ -64,6 +64,7 @@ type Msg
     | TypedUsed String
     | TypedKeyed String
     | SendPressed String
+    | SendKeyed String
     | ActionDone (Result Http.Error ())
     | Tick Time.Posix
     | DetailToggled String String Bool
@@ -138,12 +139,8 @@ keyDecoder =
             )
 
 
-{-| Moves to the next card on j and the previous on k, within the focused
-card's stack; with nothing focused, to the Start here card. Moves to the first
-card of the next stack on l and the previous on h. Puts the focused
-card off on p. Opens all the focused card's details on d, or closes them
-when all are open. Starts typing in the focused card's field on t, and leaves the
-field on Escape while typing in it. Other keys are ignored in fields, with Ctrl, Alt or Meta held, and for other keys.
+{-| The decoder for the card keys; it skips keys typed in fields and keys with
+Ctrl, Alt or Meta held.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
@@ -174,6 +171,12 @@ cardKeyDecoder model =
 
                     "d" ->
                         detailsKeyed model
+
+                    "S" ->
+                        sendKeyed model
+
+                    "s" ->
+                        sendKeyed model
 
                     "Escape" ->
                         typingLeft model
@@ -218,6 +221,43 @@ parkKeyed model =
 
         Nothing ->
             Decode.fail "no card is focused"
+
+
+{-| Sends the focused card's session, on S or s with Shift held; fails when no shown card is focused or
+its session has no answered card.
+-}
+sendKeyed : Model -> Decoder Msg
+sendKeyed model =
+    case model.focused |> Maybe.andThen (answeredSessionOf model) of
+        Just session ->
+            heldKey "shiftKey"
+                |> Decode.andThen
+                    (\shift ->
+                        if shift then
+                            keyedOutsideFields |> Decode.map (\() -> SendKeyed session)
+
+                        else
+                            Decode.fail "Shift is not held"
+                    )
+
+        Nothing ->
+            Decode.fail "no focused card has an answered card in its stack"
+
+
+{-| The session of a shown card, when that session has an answered card.
+-}
+answeredSessionOf : Model -> String -> Maybe String
+answeredSessionOf model id =
+    model.board.sessions
+        |> List.filter (\s -> List.any (\c -> c.id == id) (shownCards s))
+        |> List.filter (\s -> List.any (\c -> c.status == Answered) (shownCards s))
+        |> List.head
+        |> Maybe.map .session
+
+
+shownCards : Session -> List Card
+shownCards session =
+    shownSources session |> List.concatMap Tuple.second
 
 
 {-| Opens or closes the focused card's details; fails when nothing is focused
@@ -587,6 +627,9 @@ step msg model =
         UndoKeyed ->
             ( model, commandsFor model msg )
 
+        SendKeyed _ ->
+            ( { model | focused = Nothing, typing = Nothing }, commandsFor model msg )
+
         Undone (Ok card) ->
             let
                 ( moved, scroll ) =
@@ -816,6 +859,9 @@ encodeMsg msg =
         SendPressed session ->
             tagged "SendPressed" [ ( "session", Encode.string session ) ]
 
+        SendKeyed session ->
+            tagged "SendKeyed" [ ( "session", Encode.string session ) ]
+
         ActionDone (Ok ()) ->
             tagged "ActionDone" []
 
@@ -960,6 +1006,9 @@ msgDecoder =
 
                     "SendPressed" ->
                         Decode.map SendPressed (Decode.field "session" Decode.string)
+
+                    "SendKeyed" ->
+                        Decode.map SendKeyed (Decode.field "session" Decode.string)
 
                     "ActionDone" ->
                         Decode.oneOf
@@ -1149,6 +1198,9 @@ requestsFor model msg =
             typedRequests model card
 
         SendPressed session ->
+            [ Api.sendRequest model.page session ]
+
+        SendKeyed session ->
             [ Api.sendRequest model.page session ]
 
         ActionDone (Ok ()) ->

@@ -44,6 +44,7 @@ suite =
                 , ( "OptionKeyed", Main.OptionKeyed "c1" "9090" )
                 , ( "ParkKeyed", Main.ParkKeyed "c1" )
                 , ( "UndoKeyed", Main.UndoKeyed )
+                , ( "SendKeyed", Main.SendKeyed "s1" )
                 , ( "Undone Ok", Main.Undone (Ok "c1") )
                 , ( "Undone Err", Main.Undone (Err Http.NetworkError) )
                 , ( "DetailsKeyed", Main.DetailsKeyed "c1" )

@@ -24,6 +24,9 @@ type Msg
     | OpenedMsg
     | FilesMsg (List File)
     | CancelledMsg
+    | FocusedMsg
+    | FieldFocusedMsg
+    | FieldBlurredMsg
 
 
 suite : Test
@@ -103,6 +106,23 @@ cardSuite =
                     |> Query.find [ tag "input" ]
                     |> Event.simulate (Event.input "7070")
                     |> Event.expect (TypedMsg "7070")
+        , test "focusin on the card sends onFocus" <|
+            \_ ->
+                cardIn Open
+                    |> Event.simulate (Event.custom "focusin" (Encode.object []))
+                    |> Event.expect FocusedMsg
+        , test "focus on the answer field sends onFieldFocus" <|
+            \_ ->
+                cardIn Open
+                    |> Query.find [ tag "input" ]
+                    |> Event.simulate (Event.custom "focus" (Encode.object []))
+                    |> Event.expect FieldFocusedMsg
+        , test "blur on the answer field sends onFieldBlur" <|
+            \_ ->
+                cardIn Open
+                    |> Query.find [ tag "input" ]
+                    |> Event.simulate (Event.custom "blur" (Encode.object []))
+                    |> Event.expect FieldBlurredMsg
         , test "the card's article carries the id card- and the card's id" <|
             \_ ->
                 cardIn Open
@@ -523,6 +543,9 @@ cardAt place details answer =
         , onType = TypedMsg
         , onUse = UsedMsg
         , onToggle = ToggledMsg
+        , onFocus = FocusedMsg
+        , onFieldFocus = FieldFocusedMsg
+        , onFieldBlur = FieldBlurredMsg
         , typed = ""
         }
         |> Query.fromHtml
@@ -541,6 +564,9 @@ cardTyped typed place =
         , onType = TypedMsg
         , onUse = UsedMsg
         , onToggle = ToggledMsg
+        , onFocus = FocusedMsg
+        , onFieldFocus = FieldFocusedMsg
+        , onFieldBlur = FieldBlurredMsg
         , typed = typed
         }
         |> Query.fromHtml

@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, subscriptions, update, view)
 
 import Api
 import Board exposing (Board, Card, Session, Status(..))
@@ -26,6 +26,8 @@ type alias Model =
     , board : Board
     , typed : Dict String String
     , open : Set ( String, String )
+    , focused : Maybe String
+    , typing : Maybe String
     , history : List Msg
     , restoring : Maybe String
     , notice : Maybe String
@@ -65,6 +67,9 @@ type Msg
     | ActionDone (Result Http.Error ())
     | Tick Time.Posix
     | DetailToggled String String Bool
+    | CardFocused String
+    | FieldFocused String
+    | FieldBlurred String
     | ReportOpened
     | ReportClosed
     | ReportTyped String
@@ -145,6 +150,8 @@ init flags =
             , board = { seq = 0, sessions = [] }
             , typed = Dict.empty
             , open = Set.empty
+            , focused = Nothing
+            , typing = Nothing
             , history = []
             , restoring = flags.report
             , notice = Nothing
@@ -181,6 +188,17 @@ update msg model =
     ( { next | history = msg :: next.history }, cmd )
 
 
+{-| Typing carries on only when focus lands on the card being typed in.
+-}
+typingAfterFocus : String -> Maybe String -> Maybe String
+typingAfterFocus card typing =
+    if typing == Just card then
+        typing
+
+    else
+        Nothing
+
+
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
@@ -193,6 +211,19 @@ step msg model =
 
         BoardLoaded (Err _) ->
             ( model, Cmd.none )
+
+        CardFocused card ->
+            ( { model | focused = Just card, typing = typingAfterFocus card model.typing }, Cmd.none )
+
+        FieldFocused card ->
+            ( { model | focused = Just card, typing = Just card }, Cmd.none )
+
+        FieldBlurred card ->
+            if model.typing == Just card then
+                ( { model | typing = Nothing }, Cmd.none )
+
+            else
+                ( model, Cmd.none )
 
         DetailToggled card title isOpen ->
             if isOpen then
@@ -325,7 +356,14 @@ encodeModel model =
                 (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
                 (Set.toList model.open)
           )
+        , ( "focused", encodeMaybe model.focused )
+        , ( "typing", encodeMaybe model.typing )
         ]
+
+
+encodeMaybe : Maybe String -> Encode.Value
+encodeMaybe =
+    Maybe.map Encode.string >> Maybe.withDefault Encode.null
 
 
 {-| JSON for a recorded message. An HTTP error is kept as its text only.
@@ -368,6 +406,15 @@ encodeMsg msg =
 
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+
+        CardFocused card ->
+            tagged "CardFocused" [ ( "card", Encode.string card ) ]
+
+        FieldFocused card ->
+            tagged "FieldFocused" [ ( "card", Encode.string card ) ]
+
+        FieldBlurred card ->
+            tagged "FieldBlurred" [ ( "card", Encode.string card ) ]
 
         ReportOpened ->
             tagged "ReportOpened" []
@@ -475,6 +522,15 @@ msgDecoder =
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "CardFocused" ->
+                        Decode.map CardFocused (Decode.field "card" Decode.string)
+
+                    "FieldFocused" ->
+                        Decode.map FieldFocused (Decode.field "card" Decode.string)
+
+                    "FieldBlurred" ->
+                        Decode.map FieldBlurred (Decode.field "card" Decode.string)
+
                     "ReportOpened" ->
                         Decode.succeed ReportOpened
 
@@ -521,13 +577,15 @@ resultDecoder =
 -}
 modelDecoder : Decoder Model
 modelDecoder =
-    Decode.map4
-        (\page board typed open ->
+    Decode.map6
+        (\page board typed open focused typing ->
             { page = page
             , screen = "board"
             , board = board
             , typed = typed
             , open = open
+            , focused = focused
+            , typing = typing
             , history = []
             , restoring = Nothing
             , notice = Nothing
@@ -542,6 +600,8 @@ modelDecoder =
                 (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
             )
         )
+        (Decode.field "focused" (Decode.nullable Decode.string))
+        (Decode.field "typing" (Decode.nullable Decode.string))
 
 
 {-| Reads a filed report's messages and scroll; its other fields are ignored.
@@ -839,7 +899,12 @@ viewSession model session =
     in
     Piece.stack
         { session = session.session
-        , activity = Piece.Inactive
+        , activity =
+            if List.any (\c -> model.focused == Just c.id) shown then
+                Piece.Active
+
+            else
+                Piece.Inactive
         , sources =
             List.map
                 (\( first, members ) ->
@@ -885,15 +950,32 @@ viewCard model position card =
         { position = position
         , card = card
         , answer = answerOf card
-        , place = Piece.NoPlace
+        , place = placeOf model card
         , details = \title -> Set.member ( card.id, title ) model.open
         , onPick = AnswerPressed card.id
         , onPark = LaterPressed card.id
         , onType = TypedChanged card.id
         , onUse = TypedUsed card.id
         , onToggle = DetailToggled card.id
+        , onFocus = CardFocused card.id
+        , onFieldFocus = FieldFocused card.id
+        , onFieldBlur = FieldBlurred card.id
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         }
+
+
+{-| Where the owner's attention is on a card: typing in it, on it, or elsewhere.
+-}
+placeOf : Model -> Card -> Piece.Place
+placeOf model card =
+    if model.typing == Just card.id then
+        Piece.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
+
+    else if model.focused == Just card.id then
+        Piece.Focused
+
+    else
+        Piece.NoPlace
 
 
 {-| How a card is answered: an answer equal to one of its options is picked,

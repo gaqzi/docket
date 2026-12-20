@@ -237,7 +237,48 @@ suite =
                 \_ -> Main.messages fresh |> Expect.equal []
             ]
         , describe "restore"
-            [ test "folding the live messages into a fresh page gives the live model's encoding" <|
+            [ test "a live page that focused a card and typed in its field restores to the same focus and typing" <|
+                \_ ->
+                    let
+                        live =
+                            withTypedAndDetail
+                                |> update (Main.CardFocused "c1")
+                                |> update (Main.FieldFocused "c1")
+                    in
+                    Main.restore (Main.messages live) fresh
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel live)
+            , test "a live page that left the field restores to focused without typing" <|
+                \_ ->
+                    let
+                        live =
+                            withTypedAndDetail
+                                |> update (Main.FieldFocused "c1")
+                                |> update (Main.FieldBlurred "c1")
+                    in
+                    Main.restore (Main.messages live) fresh
+                        |> Expect.all
+                            [ Main.encodeModel >> Expect.equal (Main.encodeModel live)
+                            , viewing >> Query.find [ id "card-c1" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            ]
+            , test "loading a report replays the focus messages" <|
+                \_ ->
+                    update
+                        (Main.ReportLoaded
+                            (Ok
+                                { messages =
+                                    [ Main.BoardLoaded (Ok { seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
+                                    , Main.CardFocused "c1"
+                                    ]
+                                , scroll = { x = 0, y = 0 }
+                                }
+                            )
+                        )
+                        restoring
+                        |> viewing
+                        |> Query.find [ id "card-c1" ]
+                        |> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+            , test "folding the live messages into a fresh page gives the live model's encoding" <|
                 \_ ->
                     Main.restore (Main.messages withTypedAndDetail) fresh
                         |> Main.encodeModel
@@ -282,12 +323,32 @@ suite =
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}]}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"focused":null,"typing":null}"""
             , test "modelDecoder reads back what encodeModel wrote" <|
                 \_ ->
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)
                         |> Result.map Main.encodeModel
                         |> Expect.equal (Ok (Main.encodeModel withTypedAndDetail))
+            , test "holds the focused and typing card ids" <|
+                \_ ->
+                    withTypedAndDetail
+                        |> update (Main.FieldFocused "c1")
+                        |> Main.encodeModel
+                        |> Encode.encode 0
+                        |> Expect.all
+                            [ String.contains "\"focused\":\"c1\"" >> Expect.equal True
+                            , String.contains "\"typing\":\"c1\"" >> Expect.equal True
+                            ]
+            , test "modelDecoder reads back the focused and typing card ids" <|
+                \_ ->
+                    let
+                        live =
+                            withTypedAndDetail
+                                |> update (Main.FieldFocused "c1")
+                    in
+                    Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
+                        |> Result.map Main.encodeModel
+                        |> Expect.equal (Ok (Main.encodeModel live))
             , test "leaves out the reporter's state" <|
                 \_ ->
                     update Main.ReportOpened withTypedAndDetail

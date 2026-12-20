@@ -41,6 +41,9 @@ card :
     , onType : String -> msg
     , onUse : msg
     , onToggle : String -> Bool -> msg
+    , onFocus : msg
+    , onFieldFocus : msg
+    , onFieldBlur : msg
     , typed : String
     }
     -> Html msg
@@ -51,6 +54,7 @@ card config =
         , attribute "data-piece" "card"
         , attribute "data-state" (stateName config.answer)
         , attribute "data-place" (placeName config.place)
+        , on "focusin" (Decode.succeed config.onFocus)
         ]
         [ span [ class "position" ] [ text (String.fromInt config.position) ]
         , div []
@@ -62,7 +66,7 @@ card config =
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         [ button [ onClick config.onPark ] [ text "park" ]
-                        , input (placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onUse :: [ value (fieldText config) ]) []
+                        , input (placeholder "Or type an answer" :: onInput config.onType :: onEnter config.onUse :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
                         , button [ onClick config.onUse ] [ text "Use" ]
                         ]
                    ]

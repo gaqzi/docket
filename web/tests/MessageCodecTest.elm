@@ -38,6 +38,9 @@ suite =
                 , ( "ReportSent Err", Main.ReportSent (Err "attachments over 32 MiB") )
                 , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } }) )
                 , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
+                , ( "CardFocused", Main.CardFocused "c2" )
+                , ( "FieldFocused", Main.FieldFocused "c1" )
+                , ( "FieldBlurred", Main.FieldBlurred "c1" )
                 , ( "NoOp", Main.NoOp )
                 ]
             )
@@ -53,6 +56,15 @@ suite =
             \_ ->
                 roundTripped (Main.Tick (Time.millisToPosix 42))
                     |> Expect.equal (Ok (Main.Tick (Time.millisToPosix 42)))
+        , test "the focus messages are tagged with the card's id" <|
+            \_ ->
+                [ Main.CardFocused "c2", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                    |> List.map (Main.encodeMsg >> Encode.encode 0)
+                    |> Expect.equal
+                        [ """{"type":"CardFocused","card":"c2"}"""
+                        , """{"type":"FieldFocused","card":"c1"}"""
+                        , """{"type":"FieldBlurred","card":"c1"}"""
+                        ]
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])

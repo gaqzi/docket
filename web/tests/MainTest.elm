@@ -6,6 +6,7 @@ import Expect
 import Html
 import Html.Attributes
 import Http
+import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
@@ -190,6 +191,150 @@ suite =
                     |> Query.find [ tag "button", containing [ text "park" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.LaterPressed "c1")
+        , describe "focus"
+            [ test "CardFocused sets focused and leaves typing empty" <|
+                \_ ->
+                    appliedTo [ Main.CardFocused "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
+            , test "FieldFocused sets focused and typing to the card" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "CardFocused on another card ends typing and moves focus" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.CardFocused "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
+            , test "CardFocused on the card being typed in keeps typing" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.CardFocused "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "FieldBlurred ends typing and keeps focus" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal Nothing ]
+            , test "FieldBlurred of a card that is not being typed in changes nothing" <|
+                \_ ->
+                    appliedTo [ Main.FieldFocused "c1", Main.FieldBlurred "c2" ]
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c1"), typingOf >> Expect.equal (Just "c1") ]
+            , test "a fresh page is focused nowhere and typing nowhere" <|
+                \_ ->
+                    appliedTo []
+                        |> Expect.all [ focusOf >> Expect.equal Nothing, typingOf >> Expect.equal Nothing ]
+            , test "the focus messages make no request" <|
+                \_ ->
+                    [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                        |> List.map (Main.requestsFor withBoard)
+                        |> Expect.equal [ [], [], [] ]
+            , test "the focus messages enter the history oldest first" <|
+                \_ ->
+                    appliedTo [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                        |> Main.messages
+                        |> List.drop 1
+                        |> Expect.equal [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+            , test "restore replays the focus messages to the focus the live page has" <|
+                \_ ->
+                    let
+                        msgs =
+                            [ Main.FieldFocused "c1", Main.CardFocused "c2" ]
+                    in
+                    Main.restore msgs withBoard
+                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
+            , describe "placeOf"
+                (List.map
+                    (\{ name, msgs, cardId, want } ->
+                        test name <|
+                            \_ ->
+                                Main.placeOf (appliedTo (Main.TypedChanged "c1" "retry" :: msgs)) (cardNamed cardId)
+                                    |> Expect.equal want
+                    )
+                    [ { name = "a card nobody is on has no place", msgs = [], cardId = "c1", want = Piece.NoPlace }
+                    , { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
+                    , { name = "another card stays without a place", msgs = [ Main.CardFocused "c1" ], cardId = "c2", want = Piece.NoPlace }
+                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.FieldFocused "c1" ], cardId = "c1", want = Piece.Typing "retry" }
+                    , { name = "a typing card with no typed text types the empty text", msgs = [ Main.FieldFocused "c2" ], cardId = "c2", want = Piece.Typing "" }
+                    , { name = "a card left after typing is focused", msgs = [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ], cardId = "c1", want = Piece.Focused }
+                    ]
+                )
+            , test "an answered card keeps its answer state and gets the place" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ] [ { card | status = Answered, answer = "9090" } ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Expect.all
+                            [ Query.has [ attribute (Html.Attributes.attribute "data-state" "answered, picked") ]
+                            , Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            ]
+            , test "a parked card keeps its answer state and gets the place" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ] [ { card | status = Later } ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Expect.all
+                            [ Query.has [ attribute (Html.Attributes.attribute "data-state" "parked") ]
+                            , Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            ]
+            , test "the focused card is data-place focused and the others none" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c2" ] threeCards
+                        |> Expect.all
+                            [ placeOn "c1" "none"
+                            , placeOn "c2" "focused"
+                            , placeOn "c3" "none"
+                            ]
+            , test "the card being typed in is data-place typing and shows the tag Typing" <|
+                \_ ->
+                    focusView [ Main.FieldFocused "c1" ] threeCards
+                        |> Expect.all
+                            [ placeOn "c1" "typing"
+                            , Query.find [ id "card-c1" ] >> Query.has [ dataPart "tag", text "Typing" ]
+                            , Query.find [ id "card-c2" ] >> Query.hasNot [ dataPart "tag" ]
+                            ]
+            , test "the stack of the focused card is active and shows the label active" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c2" ] threeCards
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "active", dataPart "active-label", text "active" ]
+                            , stackOfSession "s3" >> Query.has [ dataState "inactive" ]
+                            , stackOfSession "s3" >> Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "no stack is active before a card is focused" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "inactive" ]
+                            , stackOfSession "s3" >> Query.has [ dataState "inactive" ]
+                            , Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "a card that was sent no longer makes its session's stack active" <|
+                \_ ->
+                    focusView [ Main.CardFocused "c1" ]
+                        [ { card | id = "c1", status = Sent, answer = "8080" }
+                        , { card | id = "c2" }
+                        , { card | id = "c3" }
+                        ]
+                        |> Expect.all
+                            [ stackOfSession "s1" >> Query.has [ dataState "inactive" ]
+                            , Query.hasNot [ dataPart "active-label" ]
+                            ]
+            , test "focusin on a card sends CardFocused with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c2" ]
+                        |> Event.simulate (Event.custom "focusin" (Encode.object []))
+                        |> Event.expect (Main.CardFocused "c2")
+            , test "focus on a card's field sends FieldFocused with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c3" ]
+                        |> Query.find [ tag "input" ]
+                        |> Event.simulate (Event.custom "focus" (Encode.object []))
+                        |> Event.expect (Main.FieldFocused "c3")
+            , test "blur on a card's field sends FieldBlurred with its id" <|
+                \_ ->
+                    focusView [] threeCards
+                        |> Query.find [ id "card-c3" ]
+                        |> Query.find [ tag "input" ]
+                        |> Event.simulate (Event.custom "blur" (Encode.object []))
+                        |> Event.expect (Main.FieldBlurred "c3")
+            ]
         , describe "answerOf"
             (List.map
                 (\( name, c, want ) ->
@@ -636,3 +781,72 @@ dataPart name =
 dataState : String -> Selector
 dataState name =
     attribute (Html.Attributes.attribute "data-state" name)
+
+
+{-| s1 holds c1 and c2 in /work/shop, s3 holds c3 in /work/blog.
+-}
+threeCards : List Board.Card
+threeCards =
+    [ { card | id = "c1" }
+    , { card | id = "c2", question = "Which title?" }
+    , { card | id = "c3", question = "Keep the flag?" }
+    ]
+
+
+cardNamed : String -> Board.Card
+cardNamed cardId =
+    { card | id = cardId }
+
+
+appliedTo : List Main.Msg -> Main.Model
+appliedTo msgs =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) withBoard msgs
+
+
+focusOf : Main.Model -> Maybe String
+focusOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "focused" (Decode.nullable Decode.string))
+        |> Result.withDefault (Just "undecodable")
+
+
+typingOf : Main.Model -> Maybe String
+typingOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "typing" (Decode.nullable Decode.string))
+        |> Result.withDefault (Just "undecodable")
+
+
+{-| The board with the given messages applied; a card whose id is c3 is in s3, the others in s1.
+-}
+focusView : List Main.Msg -> List Board.Card -> Query.Single Main.Msg
+focusView msgs cards =
+    let
+        inSession name =
+            List.filter (\c -> (c.id == "c3") == (name == "s3")) cards
+
+        board =
+            { seq = 1
+            , sessions =
+                [ sessionIn "s1" "/work/shop" (inSession "s1")
+                , sessionIn "s3" "/work/blog" (inSession "s3")
+                ]
+            }
+    in
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model (Main.BoardLoaded (Ok board) :: msgs)
+        |> Main.view
+        |> Query.fromHtml
+
+
+placeOn : String -> String -> Query.Single Main.Msg -> Expect.Expectation
+placeOn cardId place view =
+    view
+        |> Query.find [ id ("card-" ++ cardId) ]
+        |> Query.has [ attribute (Html.Attributes.attribute "data-place" place) ]
+
+
+stackOfSession : String -> Query.Single Main.Msg -> Query.Single Main.Msg
+stackOfSession name view =
+    view
+        |> Query.findAll [ dataPiece "stack", containing [ dataPart "session", exactText name ] ]
+        |> Query.first

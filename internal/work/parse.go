@@ -30,19 +30,32 @@ type Record struct {
 	At         string
 	// Leftover holds every "leftover" line, in file order.
 	Leftover []string
+	// NoColon holds every line that is not blank and has no colon, in file order.
+	NoColon []Line
+}
+
+// Line is one record line as written: its number, counted from 1 at the
+// "version: 1" line, and its text.
+type Line struct {
+	Number int
+	Text   string
 }
 
 // Parse reads a record whose first line is "version: 1". It fails on any
-// other first line; it ignores a line without a colon and unknown fields.
+// other first line. It ignores unknown fields; it ignores a line without a
+// colon too, but returns each such line, unless it is blank, in Record.NoColon.
 func Parse(text string) (Record, error) {
 	lines := strings.Split(text, "\n")
 	if lines[0] != "version: 1" {
 		return Record{}, fmt.Errorf("record must start with \"version: 1\", got %q", lines[0])
 	}
 	var r Record
-	for _, line := range lines[1:] {
+	for i, line := range lines[1:] {
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
+			if strings.TrimSpace(line) != "" {
+				r.NoColon = append(r.NoColon, Line{Number: i + 2, Text: line})
+			}
 			continue
 		}
 		r.set(strings.TrimSpace(key), strings.TrimSpace(value))

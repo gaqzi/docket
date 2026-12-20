@@ -580,3 +580,23 @@ func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t 
 		t.Fatalf("expected one parsed unit, got %d", len(located))
 	}
 }
+
+func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeFile(t, path, "version: 1\nunit: dk-9\nstanding working\n")
+
+	got, _ := work.ScanLocated(sessions)
+
+	if len(got) != 1 {
+		t.Fatalf("expected one located unit, got %#v", got)
+	}
+	if got[0].Path != path {
+		t.Fatalf("expected the record path %q, got %q", path, got[0].Path)
+	}
+	want := []work.Line{{Number: 3, Text: "standing working"}}
+	if !reflect.DeepEqual(want, got[0].NoColon) {
+		t.Fatalf("expected the record's colonless lines\nwant %#v\ngot  %#v", want, got[0].NoColon)
+	}
+}

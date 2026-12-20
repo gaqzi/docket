@@ -127,11 +127,17 @@ func oneLineViolation(field, value string, limit int) string {
 		return v
 	}
 	for _, c := range value {
-		if unicode.IsControl(c) || unicode.In(c, unicode.Zl, unicode.Zp) {
+		if isLineBreakOrControl(c) {
 			return fmt.Sprintf("%s must not contain control characters such as line breaks or tabs.", field)
 		}
 	}
 	return ""
+}
+
+// isLineBreakOrControl reports whether c is a control character or a Unicode
+// line or paragraph separator, either of which can break a one-line value.
+func isLineBreakOrControl(c rune) bool {
+	return unicode.IsControl(c) || unicode.In(c, unicode.Zl, unicode.Zp)
 }
 
 // lengthViolation returns the text of the rule value breaks as the named

@@ -4,15 +4,18 @@ package server
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/pprof"
 	"os"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +49,8 @@ type Options struct {
 	// SessionsDir holds the session files whose working directories are
 	// scanned for work-status records; blank means no units.
 	SessionsDir string
+	// Stderr receives the reports of record lines with no colon; nil discards them.
+	Stderr io.Writer
 }
 
 // unitsMaxAge is how old the last scan may be before a request rescans.
@@ -59,6 +64,9 @@ type server struct {
 	log        Log
 	board      *board.State
 	scans      metrics.Recorder
+	stderr     io.Writer
+	// reported holds each colonless record line already reported.
+	reported map[[sha256.Size]byte]bool
 
 	sessionsDir string
 	units       []work.Unit
@@ -83,7 +91,11 @@ func New(opts Options) (http.Handler, error) {
 		build = BuildLabel(debug.ReadBuildInfo())
 	}
 	prom := metrics.NewPrometheus()
-	s := &server{scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
+	stderr := opts.Stderr
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
@@ -232,8 +244,20 @@ func serveStyle(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
+	body, reports := s.boardBody()
+	// Written after the lock is released so a slow stderr cannot hold it.
+	for _, report := range reports {
+		_, _ = io.WriteString(s.stderr, report)
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// boardBody builds the board's response and the stderr lines the scan it ran
+// owes, for the caller to write.
+func (s *server) boardBody() (any, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var reports []string
 	body := struct {
 		board.View
 		Units []work.Unit `json:"units"`
@@ -248,6 +272,7 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 			var stats work.ScanStats
 			s.located, stats = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 			s.scans.ObserveScan(time.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
+			reports = s.reportColonless()
 			s.units = work.Order(unitsOf(s.located))
 			s.scannedAt = time.Now()
 			s.trustProjects()
@@ -255,7 +280,49 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 		}
 		body.Units = work.Shown(s.units)
 	}
-	writeJSON(w, http.StatusOK, body)
+	return body, reports
+}
+
+// reportColonless returns one stderr line for each record line with no colon
+// not reported before, and counts the new ones. The caller holds s.mu.
+func (s *server) reportColonless() []string {
+	var reports []string
+	fresh := 0
+	for _, l := range s.located {
+		for _, line := range l.NoColon {
+			key := colonlessKey(l.Path, line)
+			if s.reported[key] {
+				continue
+			}
+			s.reported[key] = true
+			fresh++
+			reports = append(reports, fmt.Sprintf("work-status record %s line %d has no colon: %q\n",
+				escapeControl(l.Path), line.Number, line.Text))
+		}
+	}
+	s.scans.ObserveLinesWithoutColon(fresh)
+	return reports
+}
+
+// colonlessKey is a fixed-size identity for a record line: the path's length
+// and the line number frame the fields, so no two lines share a key.
+func colonlessKey(path string, line work.Line) [sha256.Size]byte {
+	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00%d\x00%s", len(path), path, line.Number, line.Text)))
+}
+
+// escapeControl writes each control character or line separator of s as a Go escape, so a path
+// stays on one line; every other character is unchanged.
+func escapeControl(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if isLineBreakOrControl(r) {
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // rememberedProjects lists the project paths with a logged standing, sorted

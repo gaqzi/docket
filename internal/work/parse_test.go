@@ -107,14 +107,15 @@ func TestParse_refuses_a_record_that_is_not_version_1_first(t *testing.T) {
 	}
 }
 
-func TestParse_ignores_a_line_without_a_colon_and_reads_the_rest(t *testing.T) {
+func TestParse_returns_a_line_without_a_colon_and_reads_the_rest(t *testing.T) {
 	got, err := work.Parse("version: 1\ngarbage\nstanding: working\nstep: go\n")
 
 	if err != nil {
-		t.Fatalf("expected a line without a colon to be ignored, got %v", err)
+		t.Fatalf("expected a line without a colon not to fail the record, got %v", err)
 	}
-	if !reflect.DeepEqual(work.Record{Standing: "working", Step: "go"}, got) {
-		t.Fatalf("expected standing working and step go, got %#v", got)
+	want := work.Record{Standing: "working", Step: "go", NoColon: []work.Line{{Number: 2, Text: "garbage"}}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected standing, step and the returned colonless line\nwant %#v\ngot  %#v", want, got)
 	}
 }
 
@@ -125,4 +126,30 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
 		work.Parse(text)
 	})
+}
+
+func TestParse_returns_each_line_without_a_colon_with_its_number_counted_from_the_version_line(t *testing.T) {
+	got, err := work.Parse("version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n\tno colon here\n")
+
+	if err != nil {
+		t.Fatalf("expected the record to parse, got %v", err)
+	}
+	want := work.Record{
+		Unit: "dk-9", Title: "Style guide",
+		NoColon: []work.Line{{Number: 3, Text: "standing working"}, {Number: 5, Text: "\tno colon here"}},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the colonless lines on the record\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestParse_leaves_out_blank_and_whitespace_only_lines_from_the_lines_without_a_colon(t *testing.T) {
+	got, err := work.Parse("version: 1\n\n  \n\t\nunit: dk-9\n \t \n")
+
+	if err != nil {
+		t.Fatalf("expected the record to parse, got %v", err)
+	}
+	if !reflect.DeepEqual(work.Record{Unit: "dk-9"}, got) {
+		t.Fatalf("expected no colonless lines for blank lines, got %#v", got)
+	}
 }

@@ -184,3 +184,29 @@ docket_work_status_scan_seconds_count 2
 		}
 	}
 }
+
+func TestPrometheus_ObserveLinesWithoutColon_adds_each_count_to_one_counter(t *testing.T) {
+	p := metrics.NewPrometheus()
+
+	p.ObserveLinesWithoutColon(2)
+	p.ObserveLinesWithoutColon(3)
+
+	got := exposition(t, p)
+	for _, line := range []string{
+		"# HELP docket_work_status_lines_without_colon_total Work-status record lines with no colon, each reported once.",
+		"# TYPE docket_work_status_lines_without_colon_total counter",
+		"docket_work_status_lines_without_colon_total 5",
+	} {
+		if !containsLine(got, line) {
+			t.Fatalf("expected a line %q in\n%s", line, got)
+		}
+	}
+}
+
+func TestPrometheus_serves_the_lines_without_colon_counter_as_zero_before_any_observation(t *testing.T) {
+	got := exposition(t, metrics.NewPrometheus())
+
+	if !containsLine(got, "docket_work_status_lines_without_colon_total 0") {
+		t.Fatalf("expected the counter at 0 in\n%s", got)
+	}
+}

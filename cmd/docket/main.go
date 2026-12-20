@@ -154,6 +154,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
 		Addresses:   addresses,
 		SessionsDir: *sessionsDir,
+		Stderr:      stderr,
 	})
 	if err != nil {
 		closeAll(listeners)

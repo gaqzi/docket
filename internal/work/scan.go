@@ -60,6 +60,8 @@ func Scan(sessionsDir string, remembered ...string) []Unit {
 type Located struct {
 	Unit Unit
 	Path string
+	// NoColon holds the record's lines that have no colon.
+	NoColon []Line
 }
 
 // ScanStats counts what one scan read: the session files and records it read
@@ -112,7 +114,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 				continue
 			}
 			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
-			located = append(located, Located{Unit: unit, Path: path})
+			located = append(located, Located{Unit: unit, Path: path, NoColon: record.NoColon})
 		}
 	}
 	return located, stats

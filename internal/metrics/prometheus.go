@@ -20,6 +20,8 @@ type Recorder interface {
 	// ObserveScan records that a work-status scan took the duration and read
 	// the session files, work-status directories and records.
 	ObserveScan(d time.Duration, sessionFiles, dirs, records int)
+	// ObserveLinesWithoutColon adds n to the count of record lines with no colon.
+	ObserveLinesWithoutColon(n int)
 }
 
 var bucketBounds = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -41,6 +43,7 @@ type Prometheus struct {
 	scan   series // route and code unused
 	// latest scan's counts
 	scanSessionFiles, scanDirs, scanRecords int
+	linesWithoutColon                       int
 }
 
 // NewPrometheus returns an empty Prometheus.
@@ -54,6 +57,13 @@ func (p *Prometheus) ObserveScan(d time.Duration, sessionFiles, dirs, records in
 	defer p.mu.Unlock()
 	p.scan.observe(d.Seconds())
 	p.scanSessionFiles, p.scanDirs, p.scanRecords = sessionFiles, dirs, records
+}
+
+// ObserveLinesWithoutColon adds n to the lines-without-colon counter.
+func (p *Prometheus) ObserveLinesWithoutColon(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.linesWithoutColon += n
 }
 
 // ObserveRequest counts the request under its route and code.
@@ -92,6 +102,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	scan := p.scan
 	scan.buckets = slices.Clone(p.scan.buckets)
 	files, dirs, records := p.scanSessionFiles, p.scanDirs, p.scanRecords
+	noColon := p.linesWithoutColon
 	p.mu.Unlock()
 	slices.SortFunc(all, func(a, b series) int {
 		if c := strings.Compare(a.route, b.route); c != 0 {
@@ -123,6 +134,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	writeGauge(&b, "docket_work_status_scan_session_files", "Session files the latest work-status scan read.", files)
 	writeGauge(&b, "docket_work_status_scan_dirs", "Work-status directories the latest scan listed.", dirs)
 	writeGauge(&b, "docket_work_status_scan_records", "Records the latest work-status scan read.", records)
+	fmt.Fprintf(&b, "# HELP docket_work_status_lines_without_colon_total Work-status record lines with no colon, each reported once.\n# TYPE docket_work_status_lines_without_colon_total counter\ndocket_work_status_lines_without_colon_total %d\n", noColon)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }

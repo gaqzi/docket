@@ -1,16 +1,26 @@
 // Black-box budget: the dispatcher's working record is the happy path of the
 // work boundary. The unhappy path, a record whose first line is not version 1,
 // is the second. Parsing, ordering and globbing are rules of internal/work.
+// A line without a colon is reported on stderr and counted, the test the
+// owner's ruling dk-5rx asks for. Each rule of that report adds one test: a
+// line is reported once however often it rescans, again when its text changes,
+// again when its line number changes, and again for the same text in another
+// record; a blank line is not reported; a control character in the record path
+// is escaped so one report stays one line.
 
 package server_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,7 +36,30 @@ type boardUnit struct {
 	Step     string `json:"step"`
 }
 
+// syncBuffer is a writer the server and the test may use from two goroutines.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func startWithSessions(t *testing.T, sessions string) *httptest.Server {
+	t.Helper()
+	return startWithSessionsAndStderr(t, sessions, nil)
+}
+
+func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer) *httptest.Server {
 	t.Helper()
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
 	if err != nil {
@@ -34,7 +67,7 @@ func startWithSessions(t *testing.T, sessions string) *httptest.Server {
 	}
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
-		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions})
+		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Stderr: stderr})
 	if err != nil {
 		t.Fatalf("expected the server to start: %v", err)
 	}
@@ -146,4 +179,188 @@ func TestBoard_rescans_the_work_records_only_after_three_seconds(t *testing.T) {
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected the new record after 3 s\nwant %#v\ngot  %#v", want, got)
 	}
+}
+
+func metricsBody(t *testing.T, srv *httptest.Server) string {
+	t.Helper()
+	res, err := srv.Client().Get(srv.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func requireMetricLine(t *testing.T, body, want string) {
+	t.Helper()
+	for _, l := range strings.Split(body, "\n") {
+		if l == want {
+			return
+		}
+	}
+	t.Fatalf("expected a line %q in\n%s", want, body)
+}
+
+func colonlessRecordPath(cwd string) string {
+	return filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+}
+
+func TestBoard_reports_a_record_line_with_no_colon_on_stderr_and_in_metrics_and_lists_the_unit(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := colonlessRecordPath(cwd)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+
+	raw := boardUnits(t, srv)
+
+	var got []boardUnit
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	type unitTitle struct{ Unit, Title string }
+	var gotTitles []unitTitle
+	for _, u := range got {
+		gotTitles = append(gotTitles, unitTitle{u.Unit, u.Title})
+	}
+	wantTitles := []unitTitle{{Unit: "dk-9", Title: "Style guide"}}
+	if !reflect.DeepEqual(wantTitles, gotTitles) {
+		t.Fatalf("expected the rest of the record to be read\nwant %#v\ngot  %#v", wantTitles, gotTitles)
+	}
+	wantReport := "work-status record " + path + " line 3 has no colon: \"standing working\"\n"
+	if stderr.String() != wantReport {
+		t.Fatalf("expected the stderr report\nwant %q\ngot  %q", wantReport, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
+}
+
+func TestBoard_reports_the_same_colonless_line_once_however_often_it_rescans(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := colonlessRecordPath(cwd)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	boardUnits(t, srv)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-8"),
+		"version: 1\nunit: dk-8\nstanding: working\ntitle: Other\n"+liveRecord)
+	time.Sleep(3200 * time.Millisecond)
+
+	rescanned := boardUnits(t, srv)
+
+	if !strings.Contains(string(rescanned), "Other") {
+		t.Fatalf("expected the second load to rescan and list the new record, got %s", rescanned)
+	}
+	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected the line reported once\nwant %q\ngot  %q", want, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
+}
+
+func TestBoard_reports_the_same_colonless_line_again_in_another_record(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := colonlessRecordPath(cwd)
+	retryPath := filepath.Join(cwd, ".dispatch/run2/work-status/dk-9")
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	boardUnits(t, srv)
+	writeRecord(t, retryPath, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	time.Sleep(3200 * time.Millisecond)
+
+	boardUnits(t, srv)
+
+	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
+		"work-status record " + retryPath + " line 3 has no colon: \"standing working\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected one report per record path\nwant %q\ngot  %q", want, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
+}
+
+func TestBoard_escapes_control_characters_in_the_record_path_of_a_report(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028")
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+
+	boardUnits(t, srv)
+
+	want := "work-status record " + cwd + `/.dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028` + " line 3 has no colon: \"standing working\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected the path escaped on one line\nwant %q\ngot  %q", want, stderr.String())
+	}
+}
+
+func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_rescans(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := colonlessRecordPath(cwd)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	boardUnits(t, srv)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding done\ntitle: Style guide\n")
+	time.Sleep(3200 * time.Millisecond)
+
+	boardUnits(t, srv)
+
+	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
+		"work-status record " + path + " line 3 has no colon: \"standing done\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected both texts reported once each\nwant %q\ngot  %q", want, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
+}
+
+func TestBoard_reports_a_colonless_line_again_when_its_line_number_changes_between_rescans(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := colonlessRecordPath(cwd)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+	boardUnits(t, srv)
+	writeRecord(t, path, "version: 1\nunit: dk-9\nstep: reading\nstanding working\ntitle: Style guide\n")
+	time.Sleep(3200 * time.Millisecond)
+
+	boardUnits(t, srv)
+
+	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
+		"work-status record " + path + " line 4 has no colon: \"standing working\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected the line reported once at each line number\nwant %q\ngot  %q", want, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
+}
+
+func TestBoard_does_not_report_a_blank_line_in_a_record(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	writeRecord(t, colonlessRecordPath(cwd), "version: 1\nunit: dk-9\n\ntitle: Style guide\n")
+	stderr := &syncBuffer{}
+	srv := startWithSessionsAndStderr(t, sessions, stderr)
+
+	boardUnits(t, srv)
+
+	if stderr.String() != "" {
+		t.Fatalf("expected nothing on stderr for a blank line, got %q", stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 0")
 }

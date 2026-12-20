@@ -462,3 +462,11 @@ body {
   color: var(--ink-muted);
   font-size: 13px;
 }
+
+/* Keycaps show only where there is a keyboard; on a phone the owner taps. */
+@media (max-width: 900px) {
+  .k,
+  .hint {
+    display: none;
+  }
+}

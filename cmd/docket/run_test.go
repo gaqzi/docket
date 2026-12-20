@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -132,9 +133,9 @@ func finish(t *testing.T, r *running) error {
 
 var startLine = regexp.MustCompile(`^docket on http://(127\.0\.0\.\d):(\d+)/$`)
 
-func TestRun_without_a_listen_flag_and_no_Tailscale_address_warns_first_then_serves_on_loopback(t *testing.T) {
+func TestRun_with_tailnet_and_no_Tailscale_address_warns_first_then_serves_on_loopback(t *testing.T) {
 	port := freePort(t)
-	r := start(t, loopbackOnly, "-port", strconv.Itoa(port))
+	r := start(t, loopbackOnly, "-tailnet", "-port", strconv.Itoa(port))
 
 	lines := r.waitForLines(t, 2)
 	err := r.stop(t)
@@ -197,9 +198,9 @@ func TestRun_with_one_listen_flag_prints_only_its_start_line_and_no_Tailscale_wa
 	}
 }
 
-func TestRun_with_a_Tailscale_address_does_not_warn(t *testing.T) {
+func TestRun_with_tailnet_and_a_Tailscale_address_does_not_warn(t *testing.T) {
 	port := strconv.Itoa(freePort(t))
-	r := start(t, tailnetAndLoopback, "-port", port)
+	r := start(t, tailnetAndLoopback, "-tailnet", "-port", port)
 
 	err, lines := r.settle()
 
@@ -424,4 +425,79 @@ func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_ho
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected the status of each Host %v, got %v", want, got)
 	}
+}
+
+func TestRun_without_a_flag_listens_on_every_address_and_prints_one_line_without_a_warning(t *testing.T) {
+	port := freePort(t)
+	r := start(t, loopbackOnly, "-port", strconv.Itoa(port))
+
+	lines := r.waitForLines(t, 1)
+	res, getErr := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/board")
+	if getErr != nil {
+		t.Fatalf("expected docket to answer on 127.0.0.1:%d: %v", port, getErr)
+	}
+	res.Body.Close()
+	err := r.stop(t)
+
+	want := []string{"docket on http://0.0.0.0:" + strconv.Itoa(port) + "/"}
+	if !slices.Equal(want, r.stderr.lines()) || !slices.Equal(want, lines) {
+		t.Fatalf("expected the only output line %q, got %q", want, r.stderr.lines())
+	}
+	if err != nil {
+		t.Fatalf("expected nil on cancel, got %v", err)
+	}
+}
+
+func TestRun_tailnet_together_with_listen_is_a_usage_error(t *testing.T) {
+	r := start(t, loopbackOnly, "-tailnet", "-listen", "127.0.0.1", "-port", "0")
+
+	err := finish(t, r)
+
+	var usage usageError
+	if !errors.As(err, &usage) || usage.Error() != "-tailnet and -listen cannot be used together" {
+		t.Fatalf("expected the usage error %q, got %v", "-tailnet and -listen cannot be used together", err)
+	}
+}
+
+func TestRun_without_a_flag_tells_a_session_the_url_of_the_machines_address_in_the_answer(t *testing.T) {
+	tests := []struct {
+		name       string
+		interfaces func() ([]listen.Interface, error)
+		wantHost   string
+	}{
+		{name: "the Tailscale address when there is one", interfaces: tailnetLoopbackAndLan, wantHost: "100.89.80.60"},
+		{name: "loopback when there is no Tailscale address", interfaces: lanAndLoopback, wantHost: "127.0.0.1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			port := strconv.Itoa(freePort(t))
+			r := start(t, tt.interfaces, "-port", port)
+			r.waitForLines(t, 1)
+			body := `{"session":"s1","project":"/work/shop","source":"story-1","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
+
+			res, err := http.Post("http://127.0.0.1:"+port+"/api/asks", "application/json", strings.NewReader(body))
+
+			if err != nil {
+				t.Fatalf("expected docket to answer on 127.0.0.1:%s: %v", port, err)
+			}
+			defer res.Body.Close()
+			var answer struct {
+				URL string `json:"url"`
+			}
+			if err := json.NewDecoder(res.Body).Decode(&answer); err != nil {
+				t.Fatalf("expected a JSON answer, got %v (status %d)", err, res.StatusCode)
+			}
+			want := "http://" + tt.wantHost + ":" + port + "/"
+			if answer.URL != want {
+				t.Fatalf("expected the answer's url %q, got %q", want, answer.URL)
+			}
+		})
+	}
+}
+
+func lanAndLoopback() ([]listen.Interface, error) {
+	return []listen.Interface{
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
+		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.5")}},
+	}, nil
 }

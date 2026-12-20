@@ -130,6 +130,13 @@ func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_
 			wantErr:  "cannot listen on 203.0.113.9:4747: ",
 			matches:  strings.Contains,
 		},
+		{
+			name:     "-tailnet with -listen",
+			args:     []string{"-tailnet", "-listen", "127.0.0.1", "-log", logFile},
+			wantExit: 2,
+			wantErr:  "-tailnet and -listen cannot be used together\n",
+			matches:  func(got, want string) bool { return got == want },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -171,7 +178,9 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 				"  -log string\n" +
 				"    \tsession log file (default \"/state/docket/log.jsonl\")\n" +
 				"  -port int\n" +
-				"    \tport to listen on (default 4747)\n",
+				"    \tport to listen on (default 4747)\n" +
+				"  -tailnet\n" +
+				"    \tlisten on the Tailscale addresses and 127.0.0.1 only\n",
 		},
 		{
 			name:     "an unknown flag",

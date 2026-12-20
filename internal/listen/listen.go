@@ -18,29 +18,50 @@ type Interface struct {
 
 var tailscaleRange = netip.MustParsePrefix("100.64.0.0/10")
 
-// Addresses returns the host:port addresses to listen on. With flags it is
-// each flag host on port, in order. Without, it is every IPv4 address in
-// 100.64.0.0/10 on an up interface, in interface order, then 127.0.0.1.
-func Addresses(ifaces []Interface, flags []string, port int) []string {
+// Tailnet returns the host:port addresses for -tailnet: every Tailscale
+// address on an up interface, in interface order, then 127.0.0.1, all on port.
+func Tailnet(ifaces []Interface, port int) []string {
 	p := strconv.Itoa(port)
 	var out []string
-	if len(flags) > 0 {
-		for _, host := range flags {
-			out = append(out, net.JoinHostPort(host, p))
-		}
-		return out
+	for _, a := range tailscaleAddrs(ifaces) {
+		out = append(out, net.JoinHostPort(a.String(), p))
 	}
+	return append(out, net.JoinHostPort("127.0.0.1", p))
+}
+
+// tailscaleAddrs returns every IPv4 address in 100.64.0.0/10 on an up
+// interface, in interface order.
+func tailscaleAddrs(ifaces []Interface) []netip.Addr {
+	var out []netip.Addr
 	for _, iface := range ifaces {
 		if !iface.Up {
 			continue
 		}
 		for _, a := range iface.Addrs {
 			if a.Is4() && tailscaleRange.Contains(a) {
-				out = append(out, net.JoinHostPort(a.String(), p))
+				out = append(out, a)
 			}
 		}
 	}
-	return append(out, net.JoinHostPort("127.0.0.1", p))
+	return out
+}
+
+// URL returns the page address for a bound host:port. When the host is an
+// unspecified address it is the first Tailscale address on an up interface,
+// else 127.0.0.1, on the same port; otherwise it is bound itself.
+func URL(ifaces []Interface, bound string) string {
+	host, port, err := net.SplitHostPort(bound)
+	if err != nil {
+		return "http://" + bound + "/"
+	}
+	if a, err := netip.ParseAddr(host); err != nil || !a.IsUnspecified() {
+		return "http://" + bound + "/"
+	}
+	pageHost := "127.0.0.1"
+	if tailscale := tailscaleAddrs(ifaces); len(tailscale) > 0 {
+		pageHost = tailscale[0].String()
+	}
+	return "http://" + net.JoinHostPort(pageHost, port) + "/"
 }
 
 // Hosts returns the host:port names a browser may send as Host for the listen

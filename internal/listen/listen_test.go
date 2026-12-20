@@ -22,12 +22,11 @@ func down(addrs ...string) listen.Interface {
 	return i
 }
 
-func TestAddresses(t *testing.T) {
+func TestTailnet(t *testing.T) {
 	loopback := up("127.0.0.1")
 	tests := []struct {
 		name   string
 		ifaces []listen.Interface
-		flags  []string
 		port   int
 		want   []string
 	}{
@@ -91,17 +90,10 @@ func TestAddresses(t *testing.T) {
 			port:   5000,
 			want:   []string{"100.89.80.60:5000", "127.0.0.1:5000"},
 		},
-		{
-			name:   "flags replace the default entirely, in order",
-			ifaces: []listen.Interface{loopback, up("100.89.80.60")},
-			flags:  []string{"127.0.0.1", "192.168.1.5"},
-			port:   5000,
-			want:   []string{"127.0.0.1:5000", "192.168.1.5:5000"},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := listen.Addresses(tt.ifaces, tt.flags, tt.port)
+			got := listen.Tailnet(tt.ifaces, tt.port)
 
 			if len(got) != len(tt.want) {
 				t.Fatalf("expected %v, got %v", tt.want, got)
@@ -211,5 +203,79 @@ func TestHosts_only_names_under_ts_net_are_allowed_from_a_lookup(t *testing.T) {
 	want := []string{"100.89.80.60:4747", "Coder.Feist-Wage.TS.NET:4747", "Coder:4747"}
 	if !slices.Equal(want, got) {
 		t.Fatalf("expected %v, got %v", want, got)
+	}
+}
+
+func TestURL(t *testing.T) {
+	loopback := up("127.0.0.1")
+	tests := []struct {
+		name   string
+		ifaces []listen.Interface
+		bound  string
+		want   string
+	}{
+		{
+			name:   "a wildcard names the Tailscale address when there is one",
+			ifaces: []listen.Interface{loopback, up("192.168.1.5"), up("100.89.80.60")},
+			bound:  "0.0.0.0:4747",
+			want:   "http://100.89.80.60:4747/",
+		},
+		{
+			name:   "a wildcard names the first Tailscale address in interface order",
+			ifaces: []listen.Interface{loopback, up("100.70.0.9"), up("100.89.80.60")},
+			bound:  "0.0.0.0:4747",
+			want:   "http://100.70.0.9:4747/",
+		},
+		{
+			name:   "a wildcard names loopback when there is no Tailscale address",
+			ifaces: []listen.Interface{loopback, up("192.168.1.5")},
+			bound:  "0.0.0.0:4747",
+			want:   "http://127.0.0.1:4747/",
+		},
+		{
+			name:   "a wildcard ignores a Tailscale address on a down interface",
+			ifaces: []listen.Interface{loopback, down("100.89.80.60")},
+			bound:  "0.0.0.0:4747",
+			want:   "http://127.0.0.1:4747/",
+		},
+		{
+			name:   "a wildcard keeps the port it was given",
+			ifaces: []listen.Interface{loopback, up("100.89.80.60")},
+			bound:  "0.0.0.0:5000",
+			want:   "http://100.89.80.60:5000/",
+		},
+		{
+			name:   "the IPv6 wildcard names the Tailscale address like the IPv4 one",
+			ifaces: []listen.Interface{loopback, up("100.89.80.60")},
+			bound:  "[::]:4747",
+			want:   "http://100.89.80.60:4747/",
+		},
+		{
+			name:   "the IPv6 wildcard names loopback when there is no Tailscale address",
+			ifaces: []listen.Interface{loopback, up("192.168.1.5")},
+			bound:  "[::]:4747",
+			want:   "http://127.0.0.1:4747/",
+		},
+		{
+			name:   "a named address stays itself",
+			ifaces: []listen.Interface{loopback, up("192.168.1.5"), up("100.89.80.60")},
+			bound:  "192.168.1.5:4747",
+			want:   "http://192.168.1.5:4747/",
+		},
+		{
+			name:   "loopback stays itself",
+			ifaces: []listen.Interface{loopback, up("100.89.80.60")},
+			bound:  "127.0.0.1:4747",
+			want:   "http://127.0.0.1:4747/",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := listen.URL(tt.ifaces, tt.bound)
+
+			if got != tt.want {
+				t.Fatalf("expected %q, got %q", tt.want, got)
+			}
+		})
 	}
 }

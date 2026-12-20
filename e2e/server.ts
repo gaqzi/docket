@@ -26,7 +26,7 @@ function freePort(): Promise<number> {
   });
 }
 
-// args are extra flags for docket; log overrides the default <dir>/log.jsonl.
+// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl.
 export async function startServer(
   args: string[] = [],
   log?: string,
@@ -37,10 +37,11 @@ export async function startServer(
   const dir = mkdtempSync(join(tmpdir(), "docket-e2e-"));
   const logPath = log ?? join(dir, "log.jsonl");
   const port = await freePort();
+  const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
   const url = `http://127.0.0.1:${port}`;
   const child: ChildProcess = spawn(
     binary,
-    [...args, "-port", String(port), "-log", logPath],
+    [...listenArgs, ...args, "-port", String(port), "-log", logPath],
     { stdio: "inherit" },
   );
   const stop = () => {

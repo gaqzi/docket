@@ -4,11 +4,10 @@
 # Usage: script/server [docket flags]
 #
 # Builds the page (web/app.js) when it is missing or older than web/src,
-# builds the server to tmp/docket, then runs it in the foreground. With
-# no flags it listens on 127.0.0.1, port 4747, and prints one
-# `docket on http://...` line; -tailnet adds this machine's Tailscale
-# addresses; flags such as -port,
-# -listen, -host and -log are passed through
+# builds the server to tmp/docket, then runs it in the foreground with
+# -tailnet, so it listens on 127.0.0.1 and this machine's Tailscale
+# addresses, port 4747, and prints one `docket on http://...` line.
+# Flags such as -port, -listen, -host and -log are passed through
 # (see `script/server -h`). Stop it with Ctrl-C.
 cd "$(dirname "$0")/.." || exit 2
 
@@ -23,4 +22,4 @@ fi
 
 mkdir -p tmp
 go build -o tmp/docket ./cmd/docket || exit 1
-exec tmp/docket "$@"
+exec tmp/docket -tailnet "$@"

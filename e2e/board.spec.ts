@@ -6,6 +6,8 @@
 // is held by the Elm unit test of the poll interval (the page polls, so a
 // 1.5 s interval shows a new ask within 3 s); this test uses the default
 // expect timeout.
+// A second test holds that a change still reaches a page whose polls are
+// being answered 304.
 
 import { test, expect } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -91,4 +93,67 @@ test("a new ask shows up under its session without a reload", async ({
     ),
     "the page should not have reloaded",
   ).toBe(true);
+});
+
+test("a new ask still reaches a page whose polls come back 304", async ({
+  page,
+  request,
+}) => {
+  const own = await startServer();
+  try {
+    const post = async (session: string, source: string, question: string) => {
+      const posted = await request.post(`${own.url}/api/asks`, {
+        data: {
+          session,
+          project: "/work/shop",
+          source,
+          briefing: "the next step",
+          asks: [
+            {
+              question,
+              options: ["yes", "no"],
+              recommendation: "yes",
+              why: "It is the simplest.",
+            },
+          ],
+        },
+      });
+      expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(
+        200,
+      );
+    };
+    await post("s1", "story-1", "Which port?");
+
+    const boardStatuses: number[] = [];
+    page.on("response", (r) => {
+      if (new URL(r.url()).pathname === "/api/board") {
+        boardStatuses.push(r.status());
+      }
+    });
+    await page.goto(`${own.url}/`);
+    await expect(page.locator("#card-c1")).toContainText("Which port?");
+    await expect
+      .poll(() => boardStatuses.includes(304), {
+        message: "a poll with nothing new should be answered 304",
+      })
+      .toBe(true);
+
+    await post("s1", "story-1", "Which host?");
+
+    await expect(page.locator("#card-c2")).toContainText("Which host?", {
+      timeout: 3000,
+    });
+    const seen = boardStatuses.length;
+    await expect
+      .poll(() => boardStatuses.length > seen, {
+        message: "the page should poll again after the change",
+      })
+      .toBe(true);
+    expect(
+      boardStatuses[seen],
+      "the page's next poll after the change should be answered 304",
+    ).toBe(304);
+  } finally {
+    own.stop();
+  }
 });

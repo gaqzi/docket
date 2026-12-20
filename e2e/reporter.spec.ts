@@ -4,7 +4,9 @@
 // empty-Enter, the size limit, message round trips and the fold are Go and
 // Elm unit tests, so this stays one path. A second, short path covers the
 // key left of 1 (typing §): it opens the reporter, Esc closes it, and the
-// same key does nothing in a field.
+// same key does nothing in a field. Two more short paths cover the board
+// polls: an idle page's report holds one BoardLoaded and no Tick or
+// BoardUnchanged, and a report filed before polls were conditional restores.
 
 import { test, expect, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -342,5 +344,149 @@ test("the key left of 1 typing § opens the reporter, but not in a field", async
   await expect(
     page.locator("#report-box"),
     "Backquote in a field should not open the reporter",
+  ).toHaveCount(0);
+});
+
+test("a page idle across 304 polls files a report with one BoardLoaded and no Tick", async ({
+  page,
+  request,
+}) => {
+  const server = await startServer();
+  servers.push(server);
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/shop",
+      source: "story-1",
+      briefing: "the next step",
+      asks: [
+        {
+          question: "Which port?",
+          options: ["8080", "9090"],
+          recommendation: "8080",
+          why: "It is the simplest.",
+        },
+      ],
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+
+  let unchanged = 0;
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname === "/api/board" && r.status() === 304) {
+      unchanged++;
+    }
+  });
+  await page.goto(`${server.url}/`);
+  await expect(page.locator("#card-c1")).toContainText("Which port?");
+  await expect
+    .poll(() => unchanged, {
+      message: "the page should have had 3 polls answered 304",
+      timeout: 10000,
+    })
+    .toBeGreaterThanOrEqual(3);
+
+  await page.mouse.click(1, 1);
+  await page.keyboard.press("~");
+  await expect(page.locator("#report-text")).toBeFocused();
+  await page.keyboard.type("idle");
+  await page.locator("#report-text").press("Enter");
+  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+
+  const filed = await request.get(`${server.url}/api/reports/r1`, {
+    headers: { "Docket-Page": "reader" },
+  });
+  expect(filed.status(), "GET /api/reports/r1 should succeed").toBe(200);
+  const types = (
+    (await filed.json()).messages as { type: string }[]
+  ).map((m) => m.type);
+  expect(
+    types.filter((t) => t === "BoardLoaded"),
+    "the report holds exactly one BoardLoaded",
+  ).toEqual(["BoardLoaded"]);
+  expect(types, "the report holds no Tick").not.toContain("Tick");
+  expect(types, "the report holds no BoardUnchanged").not.toContain(
+    "BoardUnchanged",
+  );
+});
+
+test("a report filed before polls were conditional still restores", async ({
+  page,
+  request,
+}) => {
+  const server = await startServer();
+  servers.push(server);
+  // The live board shares the report's seq and units but holds a different
+  // card, so only the report's own BoardLoaded can put "Which port?" on the page.
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/p",
+      source: "story-1",
+      briefing: "the live story",
+      asks: [
+        {
+          question: "Which host?",
+          options: ["a", "b"],
+          recommendation: "a",
+          why: "It is near.",
+        },
+      ],
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+
+  const live = await (await request.get(`${server.url}/api/board`)).json();
+  const board = {
+    seq: live.seq,
+    units: live.units,
+    sessions: [
+      {
+        session: "s1",
+        project: "/work/p",
+        cards: [
+          {
+            id: "c1",
+            source: "story-1",
+            question: "Which port?",
+            options: ["8080", "9090"],
+            blocks: "the report story",
+            recommendation: "Use 8080",
+            why: "It is free.",
+            details: [],
+            status: "answered",
+            answer: "8080",
+          },
+        ],
+      },
+    ],
+  };
+  const filed = await request.post(`${server.url}/api/reports`, {
+    headers: { "Docket-Page": "old-page" },
+    multipart: {
+      text: "from before",
+      page: JSON.stringify({
+        model: { page: "old-page" },
+        messages: [
+          { type: "Started" },
+          { type: "BoardLoaded", board },
+          { type: "Tick", millis: 1000 },
+          { type: "Tick", millis: 2500 },
+        ],
+        scroll: { x: 0, y: 0 },
+      }),
+    },
+  });
+  expect(filed.status(), "POST /api/reports should succeed").toBe(200);
+  expect((await filed.json()).id).toBe("r1");
+
+  await page.goto(`${server.url}/?report=r1`);
+
+  await expect(page.locator("#card-c1")).toContainText("Which port?");
+  await expect(page.locator("#card-c1")).toContainText("Answered");
+  await expect(page.locator("#card-c1")).not.toContainText("Which host?");
+  await expect(
+    page.getByText("not valid"),
+    "a tagless BoardLoaded should decode without a notice",
   ).toHaveCount(0);
 });

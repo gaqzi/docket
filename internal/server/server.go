@@ -3,6 +3,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -253,13 +254,41 @@ func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(web.Style)
 }
 
-func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
+func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	body, reports := s.boardBody()
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
 		_, _ = io.WriteString(s.stderr, report)
 	}
-	writeJSON(w, http.StatusOK, body)
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(body); err != nil {
+		http.Error(w, fmt.Sprintf("encode board: %v", err), http.StatusInternalServerError)
+		return
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	etag := fmt.Sprintf(`"%x"`, sum[:8])
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-store")
+	if ifNoneMatchHits(r.Header.Values("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(buf.Bytes())
+}
+
+// ifNoneMatchHits reports whether any If-None-Match header value is "*" or
+// lists etag, comparing weakly as RFC 9110 requires for If-None-Match.
+func ifNoneMatchHits(values []string, etag string) bool {
+	for _, value := range values {
+		for _, candidate := range strings.Split(value, ",") {
+			candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+			if candidate == "*" || candidate == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // boardBody builds the board's response and the stderr lines the scan it ran

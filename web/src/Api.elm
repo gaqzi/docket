@@ -52,11 +52,11 @@ sendRequest page session =
     }
 
 
-boardRequest : String -> Request
-boardRequest page =
+boardRequest : String -> Maybe String -> Request
+boardRequest page tag =
     { method = "GET"
     , url = "/api/board"
-    , headers = pageHeaders page
+    , headers = pageHeaders page ++ Maybe.withDefault [] (Maybe.map (\t -> [ ( "If-None-Match", t ) ]) tag)
     , body = Nothing
     }
 

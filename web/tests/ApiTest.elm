@@ -21,6 +21,26 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Just """{"answer":"8080"}"""
                         }
+        , test "the board request without a tag sends only the page id header" <|
+            \_ ->
+                Api.boardRequest "page-1" Nothing
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/board"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
+        , test "the board request with a tag sends it, quotes and all, as If-None-Match" <|
+            \_ ->
+                Api.boardRequest "page-1" (Just "\"a1b2c3d4e5f60718\"")
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/board"
+                        , headers = [ ( "Docket-Page", "page-1" ), ( "If-None-Match", "\"a1b2c3d4e5f60718\"" ) ]
+                        , body = Nothing
+                        }
         , test "the send request posts to the session with the page id header and no body" <|
             \_ ->
                 Api.sendRequest "page-1" "s1"
@@ -48,7 +68,7 @@ suite =
                         }
         , test "the board request gets /api/board with the page id header" <|
             \_ ->
-                Api.boardRequest "page-1"
+                Api.boardRequest "page-1" Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"

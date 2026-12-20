@@ -237,9 +237,9 @@ suite =
                 \_ ->
                     fresh
                         |> update Main.Started
-                        |> update (Main.BoardLoaded (Ok Fixtures.board))
-                        |> update (Main.BoardLoaded (Ok Fixtures.board))
-                        |> update (Main.BoardLoaded (Err Http.NetworkError))
+                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+                        |> update (Main.BoardLoaded Nothing (Err Http.NetworkError))
                         |> update Main.ReportOpened
                         |> update (Main.ReportTyped "x")
                         |> update (Main.DetailToggled "c1" "Today" True)
@@ -248,14 +248,32 @@ suite =
                         |> Main.messages
                         |> Expect.equal
                             [ Main.Started
-                            , Main.BoardLoaded (Ok Fixtures.board)
-                            , Main.BoardLoaded (Ok Fixtures.board)
-                            , Main.BoardLoaded (Err Http.NetworkError)
+                            , Main.BoardLoaded Nothing (Ok Fixtures.board)
+                            , Main.BoardLoaded Nothing (Ok Fixtures.board)
+                            , Main.BoardLoaded Nothing (Err Http.NetworkError)
                             , Main.ReportOpened
                             , Main.ReportTyped "x"
                             , Main.DetailToggled "c1" "Today" True
                             , Main.ReportSent (Ok "r1")
                             , Main.NoOp
+                            ]
+            , test "update leaves Tick and BoardUnchanged out of the history while the messages around them stay" <|
+                \_ ->
+                    fresh
+                        |> update Main.Started
+                        |> update (Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board))
+                        |> update (Main.Tick (Time.millisToPosix 1))
+                        |> update Main.BoardUnchanged
+                        |> update (Main.Tick (Time.millisToPosix 2))
+                        |> update Main.BoardUnchanged
+                        |> update (Main.ReportTyped "x")
+                        |> update (Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board))
+                        |> Main.messages
+                        |> Expect.equal
+                            [ Main.Started
+                            , Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board)
+                            , Main.ReportTyped "x"
+                            , Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board)
                             ]
             , test "a fresh page has recorded nothing" <|
                 \_ -> Main.messages fresh |> Expect.equal []
@@ -291,7 +309,7 @@ suite =
                         (Main.ReportLoaded
                             (Ok
                                 { messages =
-                                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
+                                    [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
                                     , Main.CardFocused "c1"
                                     ]
                                 , scroll = { x = 0, y = 0 }
@@ -342,7 +360,7 @@ suite =
             , test "is exactly the page id, board, typed texts, open details, option details, focus, typing and the bead panel" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [] }))
+                        |> update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [] }))
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
@@ -444,6 +462,36 @@ suite =
                     Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
                         |> Expect.equal (Ok { messages = [ Main.Started ], scroll = { x = 1.5, y = 20 } })
             ]
+        , describe "boardResponse"
+            [ test "a 304 is BoardUnchanged" <|
+                \_ ->
+                    Main.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 304, statusText = "Not Modified" } "")
+                        |> Expect.equal Main.BoardUnchanged
+            , test "a 500 is a failed load with no tag" <|
+                \_ ->
+                    Main.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
+                        |> Expect.equal (Main.BoardLoaded Nothing (Err (Http.BadStatus 500)))
+            , test "a network error is a failed load with no tag" <|
+                \_ ->
+                    Main.boardResponse Http.NetworkError_
+                        |> Expect.equal (Main.BoardLoaded Nothing (Err Http.NetworkError))
+            , test "a 200 carries the board and its etag header" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
+                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+            , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+            , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+            , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+            ]
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
                 \_ ->
@@ -484,7 +532,7 @@ suite =
                 \_ ->
                     update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } })) restoring
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" ]
+                        |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
                     let
@@ -492,10 +540,15 @@ suite =
                             update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 } })) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" ]
+                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
                         , \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "c1" "8080" ]
                         ]
                         restored
+            , test "a restored board's tag goes on the next poll" <|
+                \_ ->
+                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) ], scroll = { x = 0, y = 0 } })) restoring
+                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> Expect.equal [ Api.boardRequest "page-1" (Just "\"a1b2c3d4e5f60718\"") ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
                     update (Main.ReportLoaded (Err "No report r1")) restoring
@@ -509,8 +562,8 @@ suite =
                             update (Main.ReportLoaded (Err "No report r1")) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
                         ]
                         failed
             ]
@@ -535,7 +588,7 @@ restoring =
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 
@@ -598,3 +651,8 @@ metadata404 =
 metadata200 : Http.Metadata
 metadata200 =
     { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty }
+
+
+boardJson : String
+boardJson =
+    """{"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story; the docs carry on","recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We use 4747."}],"status":"open","answer":""}]}]}"""

@@ -1,6 +1,7 @@
 module MessageCodecTest exposing (suite)
 
 import Bead
+import Board
 import Expect
 import Fixtures
 import Http
@@ -17,8 +18,10 @@ suite =
         [ describe "round trip every recorded message"
             (List.map roundTrip
                 [ ( "Started", Main.Started )
-                , ( "BoardLoaded Ok", Main.BoardLoaded (Ok Fixtures.board) )
-                , ( "BoardLoaded Err", Main.BoardLoaded (Err Http.NetworkError) )
+                , ( "BoardLoaded Ok", Main.BoardLoaded Nothing (Ok Fixtures.board) )
+                , ( "BoardLoaded Ok with a tag", Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) )
+                , ( "BoardUnchanged", Main.BoardUnchanged )
+                , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
                 , ( "LaterPressed", Main.LaterPressed "c1" )
                 , ( "TypedChanged", Main.TypedChanged "c1" "maybe 80" )
@@ -65,8 +68,36 @@ suite =
             )
         , test "an Err HTTP result of BoardLoaded decodes to a network error whatever the error was" <|
             \_ ->
-                roundTripped (Main.BoardLoaded (Err (Http.BadStatus 500)))
-                    |> Expect.equal (Ok (Main.BoardLoaded (Err Http.NetworkError)))
+                roundTripped (Main.BoardLoaded Nothing (Err (Http.BadStatus 500)))
+                    |> Expect.equal (Ok (Main.BoardLoaded Nothing (Err Http.NetworkError)))
+        , test "a BoardLoaded recorded before the tag existed decodes to no tag" <|
+            \_ ->
+                Encode.object
+                    [ ( "type", Encode.string "BoardLoaded" )
+                    , ( "board", Board.encode Fixtures.board )
+                    ]
+                    |> Decode.decodeValue Main.msgDecoder
+                    |> Expect.equal (Ok (Main.BoardLoaded Nothing (Ok Fixtures.board)))
+        , describe "a recorded BoardLoaded tag that is not a quoted 16 hex digit tag decodes to no tag"
+            ([ ( "a star", "*" ), ( "a tag with a newline", "\"a1b2c3d4e5f6071\n\"" ), ( "a tag of upper case hex digits", "\"A1B2C3D4E5F60718\"" ) ]
+                |> List.map
+                    (\( name, tag ) ->
+                        test name <|
+                            \_ ->
+                                Encode.object
+                                    [ ( "type", Encode.string "BoardLoaded" )
+                                    , ( "board", Board.encode Fixtures.board )
+                                    , ( "tag", Encode.string tag )
+                                    ]
+                                    |> Decode.decodeValue Main.msgDecoder
+                                    |> Expect.equal (Ok (Main.BoardLoaded Nothing (Ok Fixtures.board)))
+                    )
+            )
+        , test "BoardUnchanged is tagged by its type alone" <|
+            \_ ->
+                Main.encodeMsg Main.BoardUnchanged
+                    |> Encode.encode 0
+                    |> Expect.equal """{"type":"BoardUnchanged"}"""
         , test "an Err HTTP result of ActionDone decodes to a network error whatever the error was" <|
             \_ ->
                 roundTripped (Main.ActionDone (Err Http.Timeout))

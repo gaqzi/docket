@@ -70,7 +70,7 @@ linksInBoard =
                     |> Event.expect (Main.BeadOpened "sh-7" "/work/shop")
         , test "a board with no prefixes has no links" <|
             \_ ->
-                viewing (update (Main.BoardLoaded (Ok { linking | prefixes = [] })) Fixtures.fresh)
+                viewing (update (Main.BoardLoaded Nothing (Ok { linking | prefixes = [] })) Fixtures.fresh)
                     |> Query.hasNot [ part "bead-link" ]
         ]
 
@@ -255,7 +255,7 @@ closing =
             \_ ->
                 opened
                     |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
-                    |> update (Main.BoardLoaded (Ok { linking | seq = 2 }))
+                    |> update (Main.BoardLoaded Nothing (Ok { linking | seq = 2 }))
                     |> viewing
                     |> Query.find [ piece "bead-panel" ]
                     |> Query.has [ state "shown" ]
@@ -418,7 +418,7 @@ card =
 
 withBoard : Main.Model
 withBoard =
-    update (Main.BoardLoaded (Ok linking)) Fixtures.fresh
+    update (Main.BoardLoaded Nothing (Ok linking)) Fixtures.fresh
 
 
 opened : Main.Model

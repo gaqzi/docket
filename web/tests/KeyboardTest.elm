@@ -276,7 +276,7 @@ suite =
             , test "Ok fetches the board again" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Main.Undone (Ok "c2"))
-                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page ]
+                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page Nothing ]
             , test "Err changes nothing" <|
                 \_ ->
                     Main.update (Main.Undone (Err Http.NetworkError)) (focusedOn "c1")
@@ -1127,7 +1127,7 @@ withCards cards =
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
         |> Tuple.first
 
 

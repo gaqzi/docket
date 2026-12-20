@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, cardKeyDecoder, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -24,6 +24,7 @@ type alias Model =
     { page : String
     , screen : String
     , board : Board
+    , boardTag : Maybe String
     , typed : Dict String String
     , open : Set ( String, String )
     , optionDetails : Dict String String
@@ -68,7 +69,8 @@ type alias Report =
 
 type Msg
     = Started
-    | BoardLoaded (Result Http.Error Board)
+    | BoardLoaded (Maybe String) (Result Http.Error Board)
+    | BoardUnchanged
     | AnswerPressed String String
     | LaterPressed String
     | TypedChanged String String
@@ -558,6 +560,7 @@ init flags =
             { page = flags.page
             , screen = flags.view
             , board = { seq = 0, prefixes = [], sessions = [], units = [] }
+            , boardTag = Nothing
             , typed = Dict.empty
             , open = Set.empty
             , optionDetails = Dict.empty
@@ -597,7 +600,29 @@ update msg model =
         ( next, cmd ) =
             step msg model
     in
-    ( { next | history = msg :: next.history }, cmd )
+    ( if isRecorded msg then
+        { next | history = msg :: next.history }
+
+      else
+        next
+    , cmd
+    )
+
+
+{-| Polling traffic is left out of the history: a tick or an unchanged board
+changes nothing a report needs to replay.
+-}
+isRecorded : Msg -> Bool
+isRecorded msg =
+    case msg of
+        Tick _ ->
+            False
+
+        BoardUnchanged ->
+            False
+
+        _ ->
+            True
 
 
 answerFieldId : String -> String
@@ -662,14 +687,17 @@ scrollTarget viewport element =
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
-        BoardLoaded (Ok board) ->
+        BoardLoaded tag (Ok board) ->
             if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes then
-                ( model, Cmd.none )
+                ( { model | boardTag = tag }, Cmd.none )
 
             else
-                ( { model | board = board }, Cmd.none )
+                ( { model | board = board, boardTag = tag }, Cmd.none )
 
-        BoardLoaded (Err _) ->
+        BoardLoaded _ (Err _) ->
+            ( model, Cmd.none )
+
+        BoardUnchanged ->
             ( model, Cmd.none )
 
         CardFocused card ->
@@ -993,10 +1021,13 @@ encodeMsg msg =
         Started ->
             tagged "Started" []
 
-        BoardLoaded (Ok board) ->
-            tagged "BoardLoaded" [ ( "board", Board.encode board ) ]
+        BoardLoaded tag (Ok board) ->
+            tagged "BoardLoaded" [ ( "board", Board.encode board ), ( "tag", encodeMaybe tag ) ]
 
-        BoardLoaded (Err error) ->
+        BoardUnchanged ->
+            tagged "BoardUnchanged" []
+
+        BoardLoaded _ (Err error) ->
             tagged "BoardLoaded" [ ( "error", Encode.string (httpErrorText error) ) ]
 
         AnswerPressed card answer ->
@@ -1161,9 +1192,14 @@ msgDecoder =
 
                     "BoardLoaded" ->
                         Decode.oneOf
-                            [ Decode.map (BoardLoaded << Ok) (Decode.field "board" Board.decoder)
-                            , Decode.map (\_ -> BoardLoaded (Err Http.NetworkError)) (Decode.field "error" Decode.string)
+                            [ Decode.map2 (\tag board -> BoardLoaded tag (Ok board))
+                                (Decode.maybe (Decode.field "tag" Decode.string) |> Decode.map (Maybe.andThen validTag))
+                                (Decode.field "board" Board.decoder)
+                            , Decode.map (\_ -> BoardLoaded Nothing (Err Http.NetworkError)) (Decode.field "error" Decode.string)
                             ]
+
+                    "BoardUnchanged" ->
+                        Decode.succeed BoardUnchanged
 
                     "AnswerPressed" ->
                         Decode.map2 AnswerPressed (Decode.field "card" Decode.string) (Decode.field "answer" Decode.string)
@@ -1307,6 +1343,7 @@ modelDecoder =
             { page = page
             , screen = "board"
             , board = board
+            , boardTag = Nothing
             , typed = typed
             , open = open
             , optionDetails = optionDetails
@@ -1358,7 +1395,7 @@ requestsFor model msg =
                     [ Api.reportFetchRequest model.page id ]
 
                 Nothing ->
-                    [ Api.boardRequest model.page ]
+                    [ Api.boardRequest model.page model.boardTag ]
 
         AnswerPressed card answer ->
             [ Api.answerRequest model.page card answer ]
@@ -1376,7 +1413,7 @@ requestsFor model msg =
             [ Api.undoRequest model.page ]
 
         Undone (Ok _) ->
-            [ Api.boardRequest model.page ]
+            [ Api.boardRequest model.page model.boardTag ]
 
         Undone (Err _) ->
             []
@@ -1412,17 +1449,20 @@ requestsFor model msg =
             [ Api.sendRequest model.page session ]
 
         ActionDone (Ok ()) ->
-            [ Api.boardRequest model.page ]
+            [ Api.boardRequest model.page model.boardTag ]
 
         ActionDone (Err _) ->
             []
 
-        BoardLoaded _ ->
+        BoardLoaded _ _ ->
+            []
+
+        BoardUnchanged ->
             []
 
         Tick _ ->
             if model.restoring == Nothing then
-                [ Api.boardRequest model.page ]
+                [ Api.boardRequest model.page model.boardTag ]
 
             else
                 []
@@ -1466,10 +1506,10 @@ send model msg request =
                             Http.expectStringResponse ReportLoaded (reportResult id)
 
                         Nothing ->
-                            Http.expectJson BoardLoaded Board.decoder
+                            expectBoard
 
                 ActionDone _ ->
-                    Http.expectJson BoardLoaded Board.decoder
+                    expectBoard
 
                 BeadOpened id _ ->
                     Http.expectStringResponse (BeadLoaded id) Api.beadResult
@@ -1478,10 +1518,10 @@ send model msg request =
                     Http.expectJson Undone (Decode.field "card" Decode.string)
 
                 Undone _ ->
-                    Http.expectJson BoardLoaded Board.decoder
+                    expectBoard
 
                 Tick _ ->
-                    Http.expectJson BoardLoaded Board.decoder
+                    expectBoard
 
                 _ ->
                     Http.expectWhatever ActionDone
@@ -1495,6 +1535,73 @@ send model msg request =
         , timeout = Nothing
         , tracker = Nothing
         }
+
+
+expectBoard : Http.Expect Msg
+expectBoard =
+    Http.expectStringResponse unwrapBoard (boardResponse >> Ok)
+
+
+unwrapBoard : Result Never Msg -> Msg
+unwrapBoard result =
+    case result of
+        Ok msg ->
+            msg
+
+        Err impossible ->
+            Basics.never impossible
+
+
+{-| A tag is kept only when it is a quoted 16 hex digit ETag, the form the
+server sends; anything else (such as `*` or a tag with a newline) is dropped.
+-}
+validTag : String -> Maybe String
+validTag tag =
+    let
+        digits =
+            String.dropLeft 1 (String.dropRight 1 tag)
+    in
+    if String.length tag == 18 && String.startsWith "\"" tag && String.endsWith "\"" tag && String.all isLowerHex digits then
+        Just tag
+
+    else
+        Nothing
+
+
+isLowerHex : Char -> Bool
+isLowerHex c =
+    Char.isDigit c || (c >= 'a' && c <= 'f')
+
+
+{-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the board with
+the ETag it came with (header names are lowercased by elm/http).
+-}
+boardResponse : Http.Response String -> Msg
+boardResponse response =
+    case response of
+        Http.GoodStatus_ metadata body ->
+            case Decode.decodeString Board.decoder body of
+                Ok board ->
+                    BoardLoaded (Dict.get "etag" metadata.headers |> Maybe.andThen validTag) (Ok board)
+
+                Err e ->
+                    BoardLoaded Nothing (Err (Http.BadBody (Decode.errorToString e)))
+
+        Http.BadStatus_ metadata _ ->
+            if metadata.statusCode == 304 then
+                BoardUnchanged
+
+            else
+                BoardLoaded Nothing (Err (Http.BadStatus metadata.statusCode))
+
+        Http.BadUrl_ url ->
+            BoardLoaded Nothing (Err (Http.BadUrl url))
+
+        Http.Timeout_ ->
+            BoardLoaded Nothing (Err Http.Timeout)
+
+        Http.NetworkError_ ->
+            BoardLoaded Nothing (Err Http.NetworkError)
 
 
 reportResult : String -> Http.Response String -> Result String Report

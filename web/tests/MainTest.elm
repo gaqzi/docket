@@ -571,7 +571,7 @@ suite =
         , test "a completed action re-fetches the board" <|
             \_ ->
                 Main.requestsFor model (Main.ActionDone (Ok ()))
-                    |> Expect.equal [ Api.boardRequest "page-1" ]
+                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
         , test "each session is a stack in the inactive state with its session name" <|
             \_ ->
                 viewOf [ session [ card ] ]
@@ -701,14 +701,14 @@ suite =
                         ]
         , test "a board with the same seq as the current one leaves the page's model unchanged" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [] })) withBoard
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [] })) withBoard
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Expect.equal (Main.encodeModel withBoard)
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -719,7 +719,7 @@ suite =
                     |> Query.hasNot [ id "work" ]
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -806,7 +806,7 @@ suite =
         , test "a board with a higher seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -817,7 +817,7 @@ suite =
         , test "a board with a lower seq replaces the board" <|
             \_ ->
                 withBoard
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 0, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 0, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -828,7 +828,7 @@ suite =
         , test "a typed answer survives a board with a new seq" <|
             \_ ->
                 typed "c1" "no, drop it"
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ card ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -846,7 +846,7 @@ suite =
                 withDetail
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
-                    |> Main.update (Main.BoardLoaded (Ok { seq = 3, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }))
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 3, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }))
                     |> Tuple.first
                     |> detailsOf
                     |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
@@ -861,7 +861,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one card's detail leaves another card's detail of the same title closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail, { cardWithDetail | id = "c2" } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -872,7 +872,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -893,7 +893,7 @@ suite =
             \_ ->
                 let
                     failed =
-                        Main.BoardLoaded (Err Http.NetworkError)
+                        Main.BoardLoaded Nothing (Err Http.NetworkError)
                 in
                 Expect.all
                     [ \m -> Main.update failed m |> Tuple.first |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
@@ -901,18 +901,73 @@ suite =
                     , \m -> Main.update failed m |> Tuple.first |> Main.view |> Query.fromHtml |> Query.hasNot [ text "rror" ]
                     ]
                     withBoard
+        , describe "the board's tag"
+            [ test "before any board loaded, every board request is unconditional" <|
+                \_ ->
+                    Expect.all
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        ]
+                        model
+            , test "once a board loaded with a tag, Started, Tick, ActionDone and Undone all send it" <|
+                \_ ->
+                    Expect.all
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Undone (Ok "c1")) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        ]
+                        withTaggedBoard
+            , test "a later board replaces the tag" <|
+                \_ ->
+                    Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { seq = 2, prefixes = [], units = [], sessions = [] })) withTaggedBoard
+                        |> Tuple.first
+                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t2\"") ]
+            , test "a board loaded without a tag clears it" <|
+                \_ ->
+                    Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = [] })) withTaggedBoard
+                        |> Tuple.first
+                        |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
+                        |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+            , test "a failed board request leaves the board and its tag as they were" <|
+                \_ ->
+                    let
+                        failed =
+                            Main.update (Main.BoardLoaded Nothing (Err Http.NetworkError)) withTaggedBoard
+                                |> Tuple.first
+                    in
+                    Expect.all
+                        [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        ]
+                        failed
+            , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
+                \_ ->
+                    let
+                        unchanged =
+                            Main.update Main.BoardUnchanged withTaggedBoard
+                                |> Tuple.first
+                    in
+                    Expect.all
+                        [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                        , \m -> Main.requestsFor m Main.BoardUnchanged |> Expect.equal []
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        ]
+                        unchanged
+            ]
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
                 Main.requestsFor model (Main.Tick (Time.millisToPosix 0))
-                    |> Expect.equal [ Api.boardRequest "page-1" ]
+                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
                 Main.requestsFor model Main.Started
-                    |> Expect.equal [ Api.boardRequest "page-1" ]
+                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
         , test "the focused card's options carry the letters a, b, c, e in order, and an unfocused card none" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded
+                    [ Main.BoardLoaded Nothing
                         (Ok
                             { seq = 1
                             , prefixes = []
@@ -942,7 +997,7 @@ suite =
         , test "the focused card's stack shows h l in its header and Shift S in its Send button, another stack shows neither" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded
+                    [ Main.BoardLoaded Nothing
                         (Ok
                             { seq = 1
                             , prefixes = []
@@ -985,7 +1040,7 @@ suite =
         , test "after j focuses the Start here card its stack is active with h l and Shift S" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded
+                    [ Main.BoardLoaded Nothing
                         (Ok
                             { seq = 1
                             , prefixes = []
@@ -1008,7 +1063,7 @@ suite =
         , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or Shift S" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     ]
@@ -1023,7 +1078,7 @@ suite =
         , test "the stack has h l and Shift S again once the field is left" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
+                    [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
                     , Main.CardFocused "c1"
                     , Main.FieldFocused "c1"
                     , Main.TypingLeft "c1"
@@ -1035,7 +1090,7 @@ suite =
         , test "the focused card's option with its own details shows Shift and its letter" <|
             \_ ->
                 viewAfter
-                    [ Main.BoardLoaded
+                    [ Main.BoardLoaded Nothing
                         (Ok
                             { seq = 1
                             , prefixes = []
@@ -1068,9 +1123,15 @@ model =
     Main.init { page = "page-1", report = Nothing, view = "board" } |> Tuple.first
 
 
+withTaggedBoard : Main.Model
+withTaggedBoard =
+    Main.update (Main.BoardLoaded (Just "\"t1\"") (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })) model
+        |> Tuple.first
+
+
 withBoard : Main.Model
 withBoard =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })) model
         |> Tuple.first
 
 
@@ -1087,7 +1148,7 @@ cardWithDetail =
 
 withDetail : Main.Model
 withDetail =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] })) model
         |> Tuple.first
 
 
@@ -1103,7 +1164,7 @@ keycapOf label =
 
 viewOf : List Board.Session -> Query.Single Main.Msg
 viewOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1111,7 +1172,7 @@ viewOf sessions =
 
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], units = [ u ], sessions = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ u ], sessions = [] })) model
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1235,7 +1296,7 @@ focusView msgs cards =
                 ]
             }
     in
-    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model (Main.BoardLoaded (Ok board) :: msgs)
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model (Main.BoardLoaded Nothing (Ok board) :: msgs)
         |> Main.view
         |> Query.fromHtml
 
@@ -1261,7 +1322,7 @@ startBoard cards =
 
 startBoardOf : List Board.Session -> Main.Model
 startBoardOf sessions =
-    Main.update (Main.BoardLoaded (Ok { seq = 1, prefixes = [], sessions = sessions, units = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], sessions = sessions, units = [] })) model
         |> Tuple.first
 
 

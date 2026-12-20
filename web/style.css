@@ -502,8 +502,9 @@ body {
   white-space: nowrap;
 }
 
-/* Keycaps show only where there is a keyboard; on a phone the owner taps. */
-@media (max-width: 900px) {
+/* Keycaps show where there is a mouse or trackpad, whatever the width;
+   where the owner touches, they tap. */
+@media not ((hover: hover) and (pointer: fine)) {
   .k,
   .hint {
     display: none;

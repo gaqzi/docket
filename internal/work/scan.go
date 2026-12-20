@@ -49,7 +49,8 @@ type Unit struct {
 // even when a session works there, so a unit survives its session's end.
 func Scan(sessionsDir string, remembered ...string) []Unit {
 	units := []Unit{}
-	for _, l := range ScanLocated(sessionsDir, remembered...) {
+	located, _ := ScanLocated(sessionsDir, remembered...)
+	for _, l := range located {
 		units = append(units, l.Unit)
 	}
 	return Order(units)
@@ -61,8 +62,19 @@ type Located struct {
 	Path string
 }
 
-// ScanLocated is Scan with each unit's record path, in discovery order.
-func ScanLocated(sessionsDir string, remembered ...string) []Located {
+// ScanStats counts what one scan read: the session files and records it read
+// successfully (a record that does not parse still counts) and the
+// work-status directories it listed.
+type ScanStats struct {
+	SessionFiles int
+	Dirs         int
+	Records      int
+}
+
+// ScanLocated is Scan with each unit's record path, in discovery order, and
+// the counts of what the scan read.
+func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats) {
+	var stats ScanStats
 	located := []Located{}
 	seen := map[string]bool{}
 	cwds := []string{}
@@ -76,6 +88,7 @@ func ScanLocated(sessionsDir string, remembered ...string) []Located {
 		if err != nil {
 			continue
 		}
+		stats.SessionFiles++
 		if cwd, err := cwdOf(data); err == nil {
 			cwds = append(cwds, cwd)
 		}
@@ -86,11 +99,14 @@ func ScanLocated(sessionsDir string, remembered ...string) []Located {
 			continue
 		}
 		seen[cwd] = true
-		for _, path := range recordPaths(cwd) {
+		paths, dirs := recordPaths(cwd)
+		stats.Dirs += dirs
+		for _, path := range paths {
 			text, err := readSmallFile(path)
 			if err != nil {
 				continue
 			}
+			stats.Records++
 			record, err := Parse(string(text))
 			if err != nil {
 				continue
@@ -99,7 +115,7 @@ func ScanLocated(sessionsDir string, remembered ...string) []Located {
 			located = append(located, Located{Unit: unit, Path: path})
 		}
 	}
-	return located
+	return located, stats
 }
 
 // Shown keeps the units the board lists: all but a landed unit with no
@@ -168,12 +184,14 @@ func cwdOf(data []byte) (string, error) {
 }
 
 // recordPaths lists the unit records under cwd, skipping the writer's dotfile
-// temp records. A cwd that is not absolute and clean has none. Directories are
-// listed by name, so glob characters in cwd match only themselves.
-func recordPaths(cwd string) []string {
+// temp records, and counts the work-status directories it listed. A cwd that
+// is not absolute and clean has none. Directories are listed by name, so glob
+// characters in cwd match only themselves.
+func recordPaths(cwd string) ([]string, int) {
 	if !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd {
-		return nil
+		return nil, 0
 	}
+	listed := 0
 	var paths []string
 	roots := []string{cwd}
 	for _, name := range dirNames(filepath.Join(cwd, ".claude", "worktrees")) {
@@ -183,7 +201,10 @@ func recordPaths(cwd string) []string {
 		dispatch := filepath.Join(root, ".dispatch")
 		for _, run := range dirNames(dispatch) {
 			dir := filepath.Join(dispatch, run, "work-status")
-			entries, _ := os.ReadDir(dir)
+			entries, err := os.ReadDir(dir)
+			if err == nil {
+				listed++
+			}
 			for _, e := range entries {
 				if strings.HasPrefix(e.Name(), ".") {
 					continue
@@ -192,7 +213,7 @@ func recordPaths(cwd string) []string {
 			}
 		}
 	}
-	return paths
+	return paths, listed
 }
 
 // dirNames lists the names of the entries of dir, which may be unreadable.
@@ -208,7 +229,8 @@ func dirNames(dir string) []string {
 // HasRecord reports whether a record file for unit exists under project, by
 // the same rules as Scan; a project that is not absolute and clean has none.
 func HasRecord(project, unit string) bool {
-	return slices.ContainsFunc(recordPaths(project), func(path string) bool {
+	paths, _ := recordPaths(project)
+	return slices.ContainsFunc(paths, func(path string) bool {
 		return filepath.Base(path) == unit
 	})
 }

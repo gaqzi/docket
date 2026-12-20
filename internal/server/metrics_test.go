@@ -8,7 +8,11 @@ package server_test
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +299,81 @@ func TestServer_logs_nothing_for_requesting_metrics_or_profiles(t *testing.T) {
 	got := e.logged()
 
 	requireEqual(t, []logged(nil), got, "no log line from /metrics or /debug/pprof/")
+}
+
+func TestServer_before_any_scan_the_scan_metrics_are_zero(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+
+	got := e.scrape()
+
+	requireLine(t, got, "docket_work_status_scan_seconds_count 0")
+	requireLine(t, got, "docket_work_status_scan_session_files 0")
+	requireLine(t, got, "docket_work_status_scan_dirs 0")
+	requireLine(t, got, "docket_work_status_scan_records 0")
+}
+
+// metricsFixture seeds two sessions and three work records, and serves them.
+func metricsFixture(t *testing.T) (srv *httptest.Server, cwd string) {
+	t.Helper()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	if err := os.WriteFile(filepath.Join(sessions, "other.json"), []byte(`{"pid":1,"sessionId":"s-other","cwd":"/p/other"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	working := "version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n" + liveRecord
+	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"), working)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10"), working)
+	writeRecord(t, filepath.Join(cwd, ".claude/worktrees/dk-8-y/.dispatch/dk-8-y/work-status/dk-8"), "version: 2\nstanding: working\n")
+	return startWithSessions(t, sessions), cwd
+}
+
+func metricsScrape(t *testing.T, srv *httptest.Server) scrape {
+	t.Helper()
+	res, err := srv.Client().Get(srv.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scrape{status: res.StatusCode, body: string(b)}
+}
+
+func TestServer_a_scans_time_and_what_it_read_are_on_metrics(t *testing.T) {
+	t.Parallel()
+	srv, _ := metricsFixture(t)
+	boardUnits(t, srv)
+
+	got := metricsScrape(t, srv)
+
+	requireLine(t, got, "docket_work_status_scan_seconds_count 1")
+	requireLine(t, got, "docket_work_status_scan_session_files 2")
+	requireLine(t, got, "docket_work_status_scan_dirs 2")
+	requireLine(t, got, "docket_work_status_scan_records 3")
+	m := regexp.MustCompile(`(?m)^docket_work_status_scan_seconds_sum ([0-9.e+-]+)$`).FindStringSubmatch(got.body)
+	if m == nil {
+		t.Fatalf("expected a scan sum line in\n%s", got.body)
+	}
+	if sum, err := strconv.ParseFloat(m[1], 64); err != nil || sum <= 0 {
+		t.Fatalf("expected the scan to take some time, got sum %q (%v)", m[1], err)
+	}
+}
+
+func TestServer_the_scan_counts_are_the_latest_scans_and_the_duration_counts_every_scan(t *testing.T) {
+	t.Parallel()
+	srv, cwd := metricsFixture(t)
+	boardUnits(t, srv)
+	if err := os.Remove(filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3200 * time.Millisecond)
+	boardUnits(t, srv)
+
+	got := metricsScrape(t, srv)
+
+	requireLine(t, got, "docket_work_status_scan_seconds_count 2")
+	requireLine(t, got, "docket_work_status_scan_records 2")
 }

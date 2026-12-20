@@ -558,3 +558,25 @@ func TestScan_lists_the_records_of_a_remembered_path_whose_name_has_glob_charact
 		t.Fatalf("expected both records of the remembered directory with glob characters in its name\nwant %v\ngot  %v", want, names)
 	}
 }
+
+func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	session(t, sessions, os.Getpid()+1, "/p/other")
+	writeFile(t, filepath.Join(sessions, "notes.txt"), "not a session")
+	writeFile(t, filepath.Join(sessions, "bad.json"), "{not json")
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "go"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), "garbage that is no record")
+	writeFile(t, filepath.Join(cwd, ".claude/worktrees/w/.dispatch/w/work-status/dk-3"), "version: 2\nstanding: working\n")
+	writeFile(t, filepath.Join(cwd, ".dispatch/empty/notes.txt"), "no work-status here")
+
+	located, got := work.ScanLocated(sessions)
+
+	want := work.ScanStats{SessionFiles: 3, Dirs: 2, Records: 3}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the scan to count what it read\nwant %#v\ngot  %#v", want, got)
+	}
+	if len(located) != 1 {
+		t.Fatalf("expected one parsed unit, got %d", len(located))
+	}
+}

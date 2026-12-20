@@ -12,11 +12,14 @@ import (
 	"time"
 )
 
-// Recorder takes one observation per served request.
+// Recorder takes one observation per served request and per work-status scan.
 type Recorder interface {
 	// ObserveRequest records that a request matching the route pattern was
 	// answered with the status code after the duration.
 	ObserveRequest(route string, code int, d time.Duration)
+	// ObserveScan records that a work-status scan took the duration and read
+	// the session files, work-status directories and records.
+	ObserveScan(d time.Duration, sessionFiles, dirs, records int)
 }
 
 var bucketBounds = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -35,11 +38,22 @@ type series struct {
 type Prometheus struct {
 	mu     sync.Mutex
 	series map[string]*series
+	scan   series // route and code unused
+	// latest scan's counts
+	scanSessionFiles, scanDirs, scanRecords int
 }
 
 // NewPrometheus returns an empty Prometheus.
 func NewPrometheus() *Prometheus {
-	return &Prometheus{series: map[string]*series{}}
+	return &Prometheus{series: map[string]*series{}, scan: series{buckets: make([]uint64, len(bucketBounds))}}
+}
+
+// ObserveScan counts the scan's duration and keeps its counts as the latest.
+func (p *Prometheus) ObserveScan(d time.Duration, sessionFiles, dirs, records int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.scan.observe(d.Seconds())
+	p.scanSessionFiles, p.scanDirs, p.scanRecords = sessionFiles, dirs, records
 }
 
 // ObserveRequest counts the request under its route and code.
@@ -75,6 +89,9 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		c.buckets = slices.Clone(s.buckets)
 		all = append(all, c)
 	}
+	scan := p.scan
+	scan.buckets = slices.Clone(p.scan.buckets)
+	files, dirs, records := p.scanSessionFiles, p.scanDirs, p.scanRecords
 	p.mu.Unlock()
 	slices.SortFunc(all, func(a, b series) int {
 		if c := strings.Compare(a.route, b.route); c != 0 {
@@ -95,6 +112,17 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(&b, "docket_http_request_seconds_sum{%s} %s\n", labels, strconv.FormatFloat(s.sum, 'g', -1, 64))
 		fmt.Fprintf(&b, "docket_http_request_seconds_count{%s} %d\n", labels, s.count)
 	}
+	b.WriteString("# HELP docket_work_status_scan_seconds Time taken by one work-status scan.\n")
+	b.WriteString("# TYPE docket_work_status_scan_seconds histogram\n")
+	for i, bound := range bucketBounds {
+		fmt.Fprintf(&b, "docket_work_status_scan_seconds_bucket{le=\"%s\"} %d\n", strconv.FormatFloat(bound, 'g', -1, 64), scan.buckets[i])
+	}
+	fmt.Fprintf(&b, "docket_work_status_scan_seconds_bucket{le=\"+Inf\"} %d\n", scan.count)
+	fmt.Fprintf(&b, "docket_work_status_scan_seconds_sum %s\n", strconv.FormatFloat(scan.sum, 'g', -1, 64))
+	fmt.Fprintf(&b, "docket_work_status_scan_seconds_count %d\n", scan.count)
+	writeGauge(&b, "docket_work_status_scan_session_files", "Session files the latest work-status scan read.", files)
+	writeGauge(&b, "docket_work_status_scan_dirs", "Work-status directories the latest scan listed.", dirs)
+	writeGauge(&b, "docket_work_status_scan_records", "Records the latest work-status scan read.", records)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }
@@ -102,3 +130,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 var labelEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
 func escapeLabel(v string) string { return labelEscaper.Replace(v) }
+
+func writeGauge(b *strings.Builder, name, help string, value int) {
+	fmt.Fprintf(b, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, help, name, name, value)
+}

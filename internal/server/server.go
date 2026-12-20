@@ -58,6 +58,7 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
+	scans      metrics.Recorder
 
 	sessionsDir string
 	units       []work.Unit
@@ -81,7 +82,8 @@ func New(opts Options) (http.Handler, error) {
 	if build == "" {
 		build = BuildLabel(debug.ReadBuildInfo())
 	}
-	s := &server{url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
+	prom := metrics.NewPrometheus()
+	s := &server{scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir,
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
@@ -111,7 +113,6 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
-	prom := metrics.NewPrometheus()
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
 	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
@@ -242,7 +243,10 @@ func (s *server) getBoard(w http.ResponseWriter, _ *http.Request) {
 	}
 	if s.sessionsDir != "" {
 		if time.Since(s.scannedAt) > unitsMaxAge {
-			s.located = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+			start := time.Now()
+			var stats work.ScanStats
+			s.located, stats = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+			s.scans.ObserveScan(time.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 			s.units = work.Order(unitsOf(s.located))
 			s.scannedAt = time.Now()
 			s.trustProjects()

@@ -3,6 +3,7 @@ package metrics_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -47,8 +48,8 @@ docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 
 docket_http_request_seconds_sum{route="GET /api/board",code="200"} 20.75
 docket_http_request_seconds_count{route="GET /api/board",code="200"} 3
 `
-	if got := exposition(t, p); got != want {
-		t.Fatalf("expected the exposition\n%s\ngot\n%s", want, got)
+	if got := exposition(t, p); !strings.Contains(got, want) {
+		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
 	}
 }
 
@@ -96,4 +97,90 @@ func containsLine(body, line string) bool {
 		start = end + 1
 	}
 	return false
+}
+
+func TestPrometheus_before_any_scan_holds_a_zero_scan_histogram_and_zero_gauges(t *testing.T) {
+	p := metrics.NewPrometheus()
+
+	got := exposition(t, p)
+
+	want := `# HELP docket_work_status_scan_seconds Time taken by one work-status scan.
+# TYPE docket_work_status_scan_seconds histogram
+docket_work_status_scan_seconds_bucket{le="0.005"} 0
+docket_work_status_scan_seconds_bucket{le="0.01"} 0
+docket_work_status_scan_seconds_bucket{le="0.025"} 0
+docket_work_status_scan_seconds_bucket{le="0.05"} 0
+docket_work_status_scan_seconds_bucket{le="0.1"} 0
+docket_work_status_scan_seconds_bucket{le="0.25"} 0
+docket_work_status_scan_seconds_bucket{le="0.5"} 0
+docket_work_status_scan_seconds_bucket{le="1"} 0
+docket_work_status_scan_seconds_bucket{le="2.5"} 0
+docket_work_status_scan_seconds_bucket{le="5"} 0
+docket_work_status_scan_seconds_bucket{le="10"} 0
+docket_work_status_scan_seconds_bucket{le="+Inf"} 0
+docket_work_status_scan_seconds_sum 0
+docket_work_status_scan_seconds_count 0
+`
+	if !strings.Contains(got, want) {
+		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
+	}
+	for _, line := range []string{
+		"# HELP docket_work_status_scan_session_files Session files the latest work-status scan read.",
+		"# TYPE docket_work_status_scan_session_files gauge",
+		"docket_work_status_scan_session_files 0",
+		"# HELP docket_work_status_scan_dirs Work-status directories the latest scan listed.",
+		"# TYPE docket_work_status_scan_dirs gauge",
+		"docket_work_status_scan_dirs 0",
+		"# HELP docket_work_status_scan_records Records the latest work-status scan read.",
+		"# TYPE docket_work_status_scan_records gauge",
+		"docket_work_status_scan_records 0",
+	} {
+		if !containsLine(got, line) {
+			t.Fatalf("expected a line %q in\n%s", line, got)
+		}
+	}
+}
+
+func TestPrometheus_ObserveScan_counts_every_duration_and_keeps_the_latest_scans_counts(t *testing.T) {
+	p := metrics.NewPrometheus()
+
+	p.ObserveScan(250*time.Millisecond, 2, 2, 3)
+	p.ObserveScan(20*time.Second, 1, 1, 2)
+
+	got := exposition(t, p)
+	want := `# HELP docket_work_status_scan_seconds Time taken by one work-status scan.
+# TYPE docket_work_status_scan_seconds histogram
+docket_work_status_scan_seconds_bucket{le="0.005"} 0
+docket_work_status_scan_seconds_bucket{le="0.01"} 0
+docket_work_status_scan_seconds_bucket{le="0.025"} 0
+docket_work_status_scan_seconds_bucket{le="0.05"} 0
+docket_work_status_scan_seconds_bucket{le="0.1"} 0
+docket_work_status_scan_seconds_bucket{le="0.25"} 1
+docket_work_status_scan_seconds_bucket{le="0.5"} 1
+docket_work_status_scan_seconds_bucket{le="1"} 1
+docket_work_status_scan_seconds_bucket{le="2.5"} 1
+docket_work_status_scan_seconds_bucket{le="5"} 1
+docket_work_status_scan_seconds_bucket{le="10"} 1
+docket_work_status_scan_seconds_bucket{le="+Inf"} 2
+docket_work_status_scan_seconds_sum 20.25
+docket_work_status_scan_seconds_count 2
+`
+	if !strings.Contains(got, want) {
+		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
+	}
+	for _, line := range []string{
+		"# HELP docket_work_status_scan_session_files Session files the latest work-status scan read.",
+		"# TYPE docket_work_status_scan_session_files gauge",
+		"docket_work_status_scan_session_files 1",
+		"# HELP docket_work_status_scan_dirs Work-status directories the latest scan listed.",
+		"# TYPE docket_work_status_scan_dirs gauge",
+		"docket_work_status_scan_dirs 1",
+		"# HELP docket_work_status_scan_records Records the latest work-status scan read.",
+		"# TYPE docket_work_status_scan_records gauge",
+		"docket_work_status_scan_records 2",
+	} {
+		if !containsLine(got, line) {
+			t.Fatalf("expected a line %q in\n%s", line, got)
+		}
+	}
 }

@@ -444,14 +444,14 @@ suite =
                 \_ ->
                     focusView [] threeCards
                         |> Query.find [ id "card-c3" ]
-                        |> Query.find [ tag "input" ]
+                        |> Query.find [ tag "textarea" ]
                         |> Event.simulate (Event.custom "focus" (Encode.object []))
                         |> Event.expect (Main.FieldFocused "c3")
             , test "blur on a card's field sends FieldBlurred with its id" <|
                 \_ ->
                     focusView [] threeCards
                         |> Query.find [ id "card-c3" ]
-                        |> Query.find [ tag "input" ]
+                        |> Query.find [ tag "textarea" ]
                         |> Event.simulate (Event.custom "blur" (Encode.object []))
                         |> Event.expect (Main.FieldBlurred "c3")
             ]
@@ -513,14 +513,14 @@ suite =
         , test "typing in a card's field produces the message that changes its text" <|
             \_ ->
                 viewOf [ session [ card ] ]
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.input "no, drop it")
                     |> Event.expect (Main.TypedChanged "c1" "no, drop it")
         , test "pressing Enter in a card's field produces the message that keys in the typed answer" <|
             \_ ->
                 viewOf [ session [ card ] ]
-                    |> Query.find [ tag "input" ]
-                    |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ) ]))
+                    |> Query.find [ tag "textarea" ]
+                    |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ), ( "shiftKey", Encode.bool False ) ]))
                     |> Event.expect (Main.TypedKeyed "c1")
         , test "pressing Use produces the message that uses the typed answer" <|
             \_ ->
@@ -539,14 +539,14 @@ suite =
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "") ]
         , test "the field shows what was typed until it is used" <|
             \_ ->
                 typed "c1" "no, drop it"
                     |> Main.view
                     |> Query.fromHtml
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "no, drop it") ]
         , test "using a blank typed answer makes no request" <|
             \_ ->
@@ -832,7 +832,7 @@ suite =
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "no, drop it") ]
         , test "toggling a detail open renders it with the open attribute" <|
             \_ ->

@@ -149,8 +149,7 @@ body {
   font-size: 14px;
 }
 
-.options,
-.actions {
+.options {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -158,8 +157,24 @@ body {
   margin-top: 6px;
 }
 
+/* The row never wraps: the answer field shrinks to what park, Use and the
+   hints leave, so it never pushes them to another line. */
+.actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* The field takes only the free space; the other items keep their size. */
+.actions > :not(textarea) {
+  flex-shrink: 0;
+}
+
 .card button,
-.card input {
+.card input,
+.card textarea {
   font: inherit;
   font-size: 14px;
   color: inherit;
@@ -170,9 +185,22 @@ body {
   min-height: 32px;
 }
 
-.card input {
+.card input,
+.card textarea {
   background: var(--field-ground);
   border-color: var(--rule);
+}
+
+.card textarea {
+  field-sizing: content;
+  resize: none;
+  box-sizing: content-box;
+  flex: 0 1 auto;
+  min-width: 20ch;
+  min-height: 22px;
+  max-height: calc(8 * 1.4em);
+  overflow-y: auto;
+  line-height: 1.4;
 }
 
 .card .option-picked,
@@ -189,6 +217,7 @@ body {
 }
 
 .chip-typed {
+  white-space: pre-wrap;
   display: inline-block;
   margin-top: 6px;
   padding: 4px 10px;
@@ -264,7 +293,16 @@ body {
   outline: 1px solid var(--typing-card-line);
 }
 
-.card[data-place="typing"] input {
+@supports not (field-sizing: content) {
+  .card textarea {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: calc(4 * 1.4em);
+  }
+}
+
+.card[data-place="typing"] input,
+.card[data-place="typing"] textarea {
   outline: 2px solid var(--typing-field-line);
 }
 
@@ -461,6 +499,7 @@ body {
   align-items: center;
   color: var(--ink-muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 /* Keycaps show only where there is a keyboard; on a phone the owner taps. */

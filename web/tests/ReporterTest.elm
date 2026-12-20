@@ -61,7 +61,7 @@ suite =
                         |> viewing
                         |> Expect.all
                             [ Query.has [ id "report-box" ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
             , test "ReportClosed closes the box and leaves typed answers and open details as they were" <|
@@ -72,7 +72,7 @@ suite =
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
             , test "typing shows the text in the field" <|
@@ -324,7 +324,7 @@ suite =
                     Main.restore (Main.messages withTypedAndDetail) fresh
                         |> viewing
                         |> Expect.all
-                            [ Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            [ Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
             ]
@@ -454,7 +454,7 @@ suite =
                         |> Expect.all
                             [ Query.has [ id "card-c1" ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             ]
             , test "a report whose messages end with the reporter open and typed in restores with the box closed" <|
                 \_ ->
@@ -471,7 +471,7 @@ suite =
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
                             , Query.has [ id "card-c1" ]
-                            , Query.find [ id "card-c1" ] >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
+                            , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
             , test "once the messages are folded the page polls the board again" <|

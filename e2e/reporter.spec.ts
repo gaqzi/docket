@@ -45,7 +45,7 @@ test.afterAll(() => {
   for (const s of servers) s.stop();
 });
 
-const c1Answer = (page: Page) => page.locator("#card-c1 input");
+const c1Answer = (page: Page) => page.locator("#card-c1 textarea");
 
 test.use({ viewport: { width: 800, height: 300 } });
 
@@ -326,7 +326,7 @@ test("the key left of 1 typing § opens the reporter, but not in a field", async
   await expect(page.locator("#report-box")).toHaveCount(0);
 
   await c1Answer(page).focus();
-  await backquote("#card-c1 input");
+  await backquote("#card-c1 textarea");
   // A pick on c1 comes after any report the keydown would have opened. It is
   // a dispatched click, not a key or a mouse click, so it lands even if an
   // opened box took the focus or covers the card; once it has landed, an

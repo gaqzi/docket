@@ -60,7 +60,7 @@ function stackOf(page: Page, session: string) {
 const park = (page: Page, card: string) =>
   page.locator(`#card-${card}`).getByRole("button", { name: "park", exact: true });
 
-const answerField = (page: Page, card: string) => page.locator(`#card-${card} input`);
+const answerField = (page: Page, card: string) => page.locator(`#card-${card} textarea`);
 
 const firstOption = (page: Page, card: string) =>
   page.locator(`#card-${card} .options button`).first();

@@ -3,7 +3,7 @@ module Piece exposing (Activity(..), Answer(..), Place(..), board, card, keycap,
 import Board
 import File exposing (File)
 import Html exposing (Attribute, Html, article, button, details, div, h2, h3, input, section, span, summary, text, textarea)
-import Html.Attributes exposing (attribute, class, disabled, id, multiple, placeholder, type_, value)
+import Html.Attributes exposing (attribute, class, cols, disabled, id, multiple, placeholder, rows, type_, value)
 import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode
 
@@ -83,7 +83,7 @@ card config =
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         ([ button [ onClick config.onPark ] (keycapIf focused "p" ++ [ text "park" ])
-                         , input (id ("answer-" ++ config.card.id) :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
+                         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
                          , button [ onClick config.onUse ] [ text "Use" ]
                          ]
                             ++ viewHints config.place (not (List.isEmpty config.card.details))
@@ -198,21 +198,6 @@ fieldText config =
 
         _ ->
             config.typed
-
-
-onEnter : msg -> Attribute msg
-onEnter msg =
-    preventDefaultOn "keydown"
-        (Decode.field "key" Decode.string
-            |> Decode.andThen
-                (\key ->
-                    if key == "Enter" then
-                        Decode.succeed ( msg, True )
-
-                    else
-                        Decode.fail "not Enter"
-                )
-        )
 
 
 viewPlaceTag : Place -> List (Html msg)

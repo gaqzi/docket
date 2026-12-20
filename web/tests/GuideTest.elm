@@ -78,7 +78,7 @@ suite =
                         , Query.index 7
                             >> Expect.all
                                 [ Query.find [ part "tag" ] >> Query.has [ exactText "Typing" ]
-                                , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
+                                , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
                                 ]
                         ]
         , test "only the start here sample is tagged Start here" <|
@@ -223,7 +223,7 @@ suite =
                 figures
                     |> Expect.all
                         [ Query.index 6 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.atLeast 5)
-                        , Query.index 6 >> Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer (t)") ]
+                        , Query.index 6 >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer (t)") ]
                         , Query.index 0 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 0)
                         , Query.index 7 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)
                         , Query.index 8 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)

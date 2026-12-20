@@ -76,7 +76,7 @@ test("the focused card shows the keys that work on it, and its stack the keys th
   await expect(
     card(page, "c1").locator(".actions button").first().locator('[data-piece="keycap"]'),
   ).toHaveText("p");
-  await expect(card(page, "c1").locator("input")).toHaveAttribute(
+  await expect(card(page, "c1").locator("textarea")).toHaveAttribute(
     "placeholder",
     "Or type an answer (t)",
   );
@@ -112,7 +112,7 @@ test("the keycaps follow the focus and the card left shows none", async ({ page 
   await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
   await expect(card(page, "c1")).toHaveAttribute("data-place", "none");
   await expect(keycaps(page, "c1")).toHaveCount(0);
-  await expect(card(page, "c1").locator("input")).toHaveAttribute(
+  await expect(card(page, "c1").locator("textarea")).toHaveAttribute(
     "placeholder",
     "Or type an answer",
   );
@@ -212,7 +212,7 @@ test("on first load the Start here card shows j and k and only its stack shows h
   await expect(starting.locator('[data-piece="send"] [data-piece="keycap"]')).toHaveCount(0);
   await expect(stackOf(page, "s3").locator('[data-piece="keycap"]')).toHaveCount(0);
   await expect(page.locator('[data-piece="keycap"]')).toHaveCount(4);
-  await expect(card(page, "c1").locator("input")).toHaveAttribute(
+  await expect(card(page, "c1").locator("textarea")).toHaveAttribute(
     "placeholder",
     "Or type an answer",
   );
@@ -252,7 +252,7 @@ test("an option with its own details shows Shift and its letter, and the others 
   const coloured = page.locator(`#${id}`);
   await expect(coloured.locator('[data-piece="keycap"]')).toHaveCount(0);
 
-  await coloured.locator("input").focus();
+  await coloured.locator("textarea").focus();
   await page.keyboard.press("Escape");
   await expect(coloured).toHaveAttribute("data-place", "focused");
 
@@ -271,7 +271,7 @@ test("while typing the keycaps give way to the Enter and Esc hints, and Escape b
   await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
   await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveCount(0);
   await expect(card(page, "c1").locator('[data-part="move-keys"]')).toHaveCount(0);
-  await expect(card(page, "c1").locator("input")).toHaveAttribute(
+  await expect(card(page, "c1").locator("textarea")).toHaveAttribute(
     "placeholder",
     "Or type an answer",
   );

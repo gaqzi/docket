@@ -138,7 +138,7 @@ test("the card j moves to is scrolled into view", async ({ page }) => {
 
 test("j typed in a card's answer field goes into the field", async ({ page }) => {
   await open(page);
-  const field = page.locator("#card-c1 input");
+  const field = page.locator("#card-c1 textarea");
   await field.focus();
   await expect(place(page, "c1")).toHaveAttribute("data-place", "typing");
 

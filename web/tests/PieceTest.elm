@@ -106,7 +106,7 @@ cardSuite =
         , test "typing in the field sends onType with the text" <|
             \_ ->
                 cardIn Open
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.input "7070")
                     |> Event.expect (TypedMsg "7070")
         , test "focusin on the card sends onFocus" <|
@@ -117,13 +117,13 @@ cardSuite =
         , test "focus on the answer field sends onFieldFocus" <|
             \_ ->
                 cardIn Open
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.custom "focus" (Encode.object []))
                     |> Event.expect FieldFocusedMsg
         , test "blur on the answer field sends onFieldBlur" <|
             \_ ->
                 cardIn Open
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Event.simulate (Event.custom "blur" (Encode.object []))
                     |> Event.expect FieldBlurredMsg
         , test "the card's article carries the id card- and the card's id" <|
@@ -133,18 +133,26 @@ cardSuite =
         , test "pressing Enter in the field sends onEnter" <|
             \_ ->
                 cardIn Open
-                    |> Query.find [ tag "input" ]
-                    |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ) ]))
+                    |> Query.find [ tag "textarea" ]
+                    |> Event.simulate (Event.custom "keydown" (Encode.object [ ( "key", Encode.string "Enter" ), ( "shiftKey", Encode.bool False ) ]))
                     |> Event.expect EnteredMsg
+        , test "Shift+Enter in the answer field sends nothing" <|
+            \_ ->
+                cardIn Open
+                    |> Query.find [ tag "textarea" ]
+                    |> Event.simulate (keydown "Enter" True)
+                    |> Event.toResult
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
         , test "the field shows the typed text when the place is not typing" <|
             \_ ->
                 cardTyped "retry twice" NoPlace
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "retry twice") ]
         , test "the text of the place typing wins over the typed text" <|
             \_ ->
                 cardTyped "retry twice" (Typing "retry")
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.value "retry") ]
         , describe "answered, picked"
             [ test "the card is in state answered, picked" <|
@@ -242,7 +250,7 @@ cardSuite =
             , test "a typing card holds the typed text in its field" <|
                 \_ ->
                     cardPlaced (Typing "Retry twice, then flag")
-                        |> Query.find [ tag "input" ]
+                        |> Query.find [ tag "textarea" ]
                         |> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
             , test "a start here card is data-place start here and tagged Start here" <|
                 \_ ->
@@ -604,7 +612,7 @@ keycapSuite =
                                     [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                                     , Query.hasNot [ part "move-keys" ]
                                     , Query.hasNot [ part "hint" ]
-                                    , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
+                                    , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                                     ]
                 )
                 [ ( "no place", NoPlace )
@@ -622,7 +630,7 @@ keycapSuite =
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 2 >> Query.has [ tag "button", text "Use" ]
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 3 >> Query.has [ part "hint", containing [ keycapLabelled "Enter" ], text "use" ]
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 4 >> Query.has [ part "hint", containing [ keycapLabelled "Esc" ], text "leave" ]
-                        , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
+                        , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
         , test "a start here card shows only the move keys j and k in its gutter" <|
             \_ ->
@@ -632,7 +640,7 @@ keycapSuite =
                         , Query.find [ class "gutter" ] >> Query.find [ part "move-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "j" ] ], Query.has [ containing [ keycapLabelled "k" ] ] ]
                         , Query.hasNot [ part "hint" ]
                         , Query.find [ class "options" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                        , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
+                        , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
         , test "a focused card's option with its own details has a Shift keycap after its letter, before its text" <|
             \_ ->
@@ -709,7 +717,7 @@ keycapSuite =
         , test "a focused card's answer field asks for the key t in its placeholder, with no keycap beside it" <|
             \_ ->
                 cardPlaced Focused
-                    |> Query.find [ tag "input" ]
+                    |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer (t)") ]
         , test "a focused card's actions row ends with a details hint and a go back hint after the Use button" <|
             \_ ->
@@ -1009,7 +1017,7 @@ actionsRead card =
         |> Expect.all
             [ Query.findAll [ tag "button" ] >> Query.index 0 >> Query.has [ exactText "park" ]
             , Query.findAll [ tag "button" ] >> Query.index 1 >> Query.has [ exactText "Use" ]
-            , Query.find [ tag "input" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
+            , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
             ]
 
 

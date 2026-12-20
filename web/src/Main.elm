@@ -8,9 +8,7 @@ import Browser.Events
 import Dict exposing (Dict)
 import File exposing (File)
 import Guide
-import Html exposing (Html, button, div, h2, h3, input, section, text, textarea)
-import Html.Attributes exposing (attribute, class, disabled, id, multiple, style, type_, value)
-import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
+import Html exposing (Html, div)
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -767,16 +765,9 @@ viewBoard model =
 viewReporter : Model -> Html Msg
 viewReporter model =
     div []
-        (button
-            [ id "report-button"
-            , onClick ReportOpened
-            , style "position" "fixed"
-            , style "top" "8px"
-            , style "right" "8px"
-            ]
-            [ text "Report" ]
+        (Piece.reportButton { onOpen = ReportOpened }
             :: List.filterMap identity
-                [ Maybe.map (\notice -> div [ id "report-notice", style "position" "fixed", style "top" "40px", style "right" "8px" ] [ text notice ]) model.notice
+                [ Maybe.map Piece.notice model.notice
                 , Maybe.map viewReportBox model.reporter
                 ]
         )
@@ -784,59 +775,15 @@ viewReporter model =
 
 viewReportBox : Reporter -> Html Msg
 viewReportBox reporter =
-    div
-        [ id "report-box"
-        , style "position" "fixed"
-        , style "top" "72px"
-        , style "right" "8px"
-        , style "width" "320px"
-        , style "padding" "8px"
-        , style "background" "white"
-        , style "border" "1px solid gray"
-        ]
-        ([ textarea
-            [ id "report-text"
-            , value reporter.text
-            , onInput ReportTyped
-            , onPlainEnter ReportSubmitted
-            , style "width" "100%"
-            , style "height" "6em"
-            ]
-            []
-         , input
-            [ id "report-files"
-            , type_ "file"
-            , multiple True
-            , on "change" (Decode.map ReportFilesPicked (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
-            ]
-            []
-         , div [] (List.map (\f -> div [] [ text (File.name f) ]) reporter.files)
-         , button [ id "report-send", onClick ReportSubmitted ] [ text "File" ]
-         , button [ id "report-cancel", onClick ReportClosed ] [ text "Cancel" ]
-         ]
-            ++ (case reporter.error of
-                    Just error ->
-                        [ div [ id "report-error" ] [ text error ] ]
-
-                    Nothing ->
-                        []
-               )
-        )
-
-
-onPlainEnter : Msg -> Html.Attribute Msg
-onPlainEnter msg =
-    preventDefaultOn "keydown"
-        (Decode.map2 Tuple.pair (Decode.field "key" Decode.string) (Decode.field "shiftKey" Decode.bool)
-            |> Decode.andThen
-                (\( key, shift ) ->
-                    if key == "Enter" && not shift then
-                        Decode.succeed ( msg, True )
-
-                    else
-                        Decode.fail "not a plain Enter"
-                )
-        )
+    Piece.reportBox
+        { text = reporter.text
+        , files = List.map File.name reporter.files
+        , error = reporter.error
+        , onType = ReportTyped
+        , onFiles = ReportFilesPicked
+        , onSubmit = ReportSubmitted
+        , onCancel = ReportClosed
+        }
 
 
 withUnsent : List ( String, List Session ) -> List ( String, List Session )

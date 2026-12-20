@@ -122,6 +122,8 @@ test("a report keeps what was on screen and its folder restores the page", async
   await expect(page.locator("#report-box")).toBeVisible();
   await expect(page.locator("#report-text")).toBeFocused();
   await expect(c1Answer(page)).toHaveValue("maybe 80");
+  // No element on the board carries an inline style.
+  await expect(page.locator("[style]")).toHaveCount(0);
 
   await page.keyboard.type("the suggested mark is easy to miss");
   const cardPng = join(state, "card.png");
@@ -133,6 +135,8 @@ test("a report keeps what was on screen and its folder restores the page", async
 
   await expect(page.locator("#report-notice")).toHaveText("Filed r1");
   await expect(page.locator("#report-box")).toHaveCount(0);
+  // No element on the board carries an inline style.
+  await expect(page.locator("[style]")).toHaveCount(0);
   await expect(card.locator("details[open]")).toHaveCount(1);
 
   const logLines = readFileSync(join(state, "log.jsonl"), "utf8")

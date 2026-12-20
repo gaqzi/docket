@@ -13,7 +13,7 @@ import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, containing, disabled, exactText, id, tag, text)
+import Test.Html.Selector as Selector exposing (Selector, attribute, class, containing, disabled, exactText, id, tag, text)
 import Time
 
 
@@ -44,6 +44,51 @@ suite =
                     |> Expect.all
                         [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 0)
                         , Query.has [ id "report-button" ]
+                        ]
+        , test "the board with the reporter open and a notice has none of the old reporter's inline style pairs" <|
+            \_ ->
+                reporterView (\m -> { m | notice = Just "Filed r1" })
+                    |> Expect.all
+                        [ Query.findAll [ Selector.style "position" "fixed" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "width" "320px" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "width" "100%" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "height" "6em" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "background" "white" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "top" "8px" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "right" "8px" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "top" "40px" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "top" "72px" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ Selector.style "padding" "8px" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "the report button is the reporter piece" <|
+            \_ ->
+                viewOf [ session [ card ] ]
+                    |> Query.find [ id "report-button" ]
+                    |> Query.has [ dataPiece "report-button" ]
+        , test "the report box is the reporter piece, empty then with text then with error" <|
+            \_ ->
+                Expect.all
+                    [ \_ -> reporterView identity |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "empty" ]
+                    , \_ -> reporterViewAfter [ Main.ReportTyped "it broke" ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
+                    , \_ -> reporterViewAfter [ Main.ReportSent (Err "no network") ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with error" ]
+                    , \_ -> reporterViewAfter [ Main.ReportSent (Err "no network") ] |> Query.find [ id "report-error" ] |> Query.has [ text "no network" ]
+                    , \_ ->
+                        reporterView identity
+                            |> Expect.all
+                                [ Query.has [ id "report-text" ]
+                                , Query.has [ id "report-files" ]
+                                , Query.has [ id "report-send" ]
+                                , Query.has [ id "report-cancel" ]
+                                ]
+                    ]
+                    ()
+        , test "the notice is the notice piece" <|
+            \_ ->
+                viewAfter [ Main.ReportSent (Ok "r1") ]
+                    |> Query.find [ id "report-notice" ]
+                    |> Expect.all
+                        [ Query.has [ dataPiece "notice" ]
+                        , Query.has [ exactText "Filed r1" ]
                         ]
         , test "a card shows its question, recommendation and why" <|
             \_ ->
@@ -944,3 +989,24 @@ placesOf ids m =
         |> List.concatMap .cards
         |> List.filter (\c -> List.member c.id ids)
         |> List.map (Main.placeOf m)
+
+
+reporterView : (Main.Model -> Main.Model) -> Query.Single Main.Msg
+reporterView change =
+    Main.update Main.ReportOpened model
+        |> Tuple.first
+        |> change
+        |> Main.view
+        |> Query.fromHtml
+
+
+reporterViewAfter : List Main.Msg -> Query.Single Main.Msg
+reporterViewAfter msgs =
+    reporterView (\m -> List.foldl (\msg acc -> Main.update msg acc |> Tuple.first) m msgs)
+
+
+viewAfter : List Main.Msg -> Query.Single Main.Msg
+viewAfter msgs =
+    List.foldl (\msg acc -> Main.update msg acc |> Tuple.first) model msgs
+        |> Main.view
+        |> Query.fromHtml

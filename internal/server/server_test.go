@@ -125,7 +125,7 @@ func (e *env) exec(r request) reply {
 	for k, v := range r.headers {
 		req.Header.Set(k, v)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := e.srv.Client().Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -899,7 +899,7 @@ func (e *env) postReport(pageID string, parts ...part) reply {
 	if pageID != "" {
 		req.Header.Set("Docket-Page", pageID)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := e.srv.Client().Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -1137,7 +1137,7 @@ func TestServer_the_shell_mints_a_different_page_id_for_every_load(t *testing.T)
 func TestServer_the_shell_is_not_cacheable(t *testing.T) {
 	e := fresh(t)
 
-	res, err := http.Get(e.srv.URL + "/")
+	res, err := e.srv.Client().Get(e.srv.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}

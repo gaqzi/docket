@@ -49,7 +49,7 @@ var (
 
 func (e *env) get(path string) (reply, http.Header) {
 	e.t.Helper()
-	res, err := http.Get(e.srv.URL + path)
+	res, err := e.srv.Client().Get(e.srv.URL + path)
 	if err != nil {
 		e.t.Fatal(err)
 	}

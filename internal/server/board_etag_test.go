@@ -32,7 +32,7 @@ func (e *env) boardIfNoneMatch(match string) boardReply {
 	if match != "" {
 		req.Header.Set("If-None-Match", match)
 	}
-	res, err := http.DefaultClient.Do(req)
+	res, err := e.srv.Client().Do(req)
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ package server_test
 
 import (
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -28,7 +27,7 @@ func (s scrape) lines() []string { return strings.Split(s.body, "\n") }
 
 func (e *env) scrape() scrape {
 	e.t.Helper()
-	res, err := http.Get(e.srv.URL + "/metrics")
+	res, err := e.srv.Client().Get(e.srv.URL + "/metrics")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -226,7 +225,8 @@ func TestServer_refuses_a_profile_that_runs_longer_than_a_minute(t *testing.T) {
 			t.Parallel()
 			e := fresh(t)
 
-			client := &http.Client{Timeout: 5 * time.Second}
+			client := e.srv.Client()
+			client.Timeout = 5 * time.Second
 
 			res, err := client.Get(e.srv.URL + path)
 
@@ -250,7 +250,8 @@ func TestServer_refuses_a_profile_whose_seconds_is_not_a_finite_number(t *testin
 			t.Parallel()
 			e := fresh(t)
 
-			client := &http.Client{Timeout: 5 * time.Second}
+			client := e.srv.Client()
+			client.Timeout = 5 * time.Second
 
 			res, err := client.Get(e.srv.URL + path)
 

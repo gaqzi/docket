@@ -35,8 +35,9 @@ type Posted struct {
 
 // Detail is a titled note under an ask.
 type Detail struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	Option string `json:"option,omitempty"`
 }
 
 // Ask is one question with its options, recommendation and reasons, under the

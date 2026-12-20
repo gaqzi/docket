@@ -323,7 +323,33 @@ suite =
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"focused":null,"typing":null}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null}"""
+            , test "holds each card's shown option details as card id to option text" <|
+                \_ ->
+                    withTypedAndDetail
+                        |> update (Main.OptionDetailsKeyed "c1" "9090")
+                        |> Main.encodeModel
+                        |> Encode.encode 0
+                        |> String.contains "\"optionDetails\":{\"c1\":\"9090\"}"
+                        |> Expect.equal True
+            , test "modelDecoder reads back the shown option details" <|
+                \_ ->
+                    let
+                        live =
+                            withTypedAndDetail
+                                |> update (Main.OptionDetailsKeyed "c1" "9090")
+                    in
+                    Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
+                        |> Result.map Main.encodeModel
+                        |> Expect.equal (Ok (Main.encodeModel live))
+            , test "the decoded model shows the option details box" <|
+                \_ ->
+                    withTypedAndDetail
+                        |> update (Main.OptionDetailsKeyed "c1" "9090")
+                        |> Main.encodeModel
+                        |> Decode.decodeValue Main.modelDecoder
+                        |> Result.map (viewing >> Query.has [ id "option-details-c1" ])
+                        |> Result.withDefault (Expect.fail "the model did not decode")
             , test "modelDecoder reads back what encodeModel wrote" <|
                 \_ ->
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel withTypedAndDetail)

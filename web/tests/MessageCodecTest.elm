@@ -48,6 +48,7 @@ suite =
                 , ( "Undone Ok", Main.Undone (Ok "c1") )
                 , ( "Undone Err", Main.Undone (Err Http.NetworkError) )
                 , ( "DetailsKeyed", Main.DetailsKeyed "c1" )
+                , ( "OptionDetailsKeyed", Main.OptionDetailsKeyed "c1" "7070" )
                 , ( "TypeKeyed", Main.TypeKeyed "c1" )
                 , ( "TypingLeft", Main.TypingLeft "c1" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
@@ -77,6 +78,11 @@ suite =
                         , """{"type":"FieldFocused","card":"c1"}"""
                         , """{"type":"FieldBlurred","card":"c1"}"""
                         ]
+        , test "OptionDetailsKeyed is tagged with the card's id and the option's text" <|
+            \_ ->
+                Main.encodeMsg (Main.OptionDetailsKeyed "c1" "7070")
+                    |> Encode.encode 0
+                    |> Expect.equal """{"type":"OptionDetailsKeyed","card":"c1","option":"7070"}"""
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])

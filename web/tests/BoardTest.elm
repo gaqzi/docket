@@ -93,8 +93,26 @@ decoderSuite =
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
-                            [ { title = "Today", body = "We log everything at info." }
-                            , { title = "Cost", body = "None." }
+                            [ { title = "Today", body = "We log everything at info.", option = Nothing }
+                            , { title = "Cost", body = "None.", option = Nothing }
+                            ]
+                        )
+        , test "decodes a detail's option when it has one and Nothing when it has none" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c5","source":"a","briefing":"b","question":"Which port?","options":["8080","9090"],"recommendation":"8080","why":"w","details":[{"title":"Why 9090","body":"Free.","option":"9090"},{"title":"Today","body":"We use 4747."}],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
+                    |> Expect.equal
+                        (Ok
+                            [ { title = "Why 9090", body = "Free.", option = Just "9090" }
+                            , { title = "Today", body = "We use 4747.", option = Nothing }
                             ]
                         )
         , test "decodes the units with unit, project, title, standing and step" <|
@@ -204,7 +222,7 @@ encodeSuite =
                         , options = [ "8080", "9090" ]
                         , recommendation = "Use 8080"
                         , why = "It is free."
-                        , details = [ { title = "Today", body = "We use 4747." } ]
+                        , details = [ { title = "Today", body = "We use 4747.", option = Nothing } ]
                         , status = Open
                         , answer = ""
                         }
@@ -249,6 +267,46 @@ encodeSuite =
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok board)
+        , test "round trips a detail's option" <|
+            \_ ->
+                let
+                    board =
+                        { seq = 1
+                        , units = []
+                        , sessions =
+                            [ { session = "s1"
+                              , project = "p"
+                              , cards =
+                                    [ { id = "c1"
+                                      , source = "a"
+                                      , briefing = "b"
+                                      , question = "Q"
+                                      , options = [ "x", "y" ]
+                                      , recommendation = "x"
+                                      , why = "w"
+                                      , details =
+                                            [ { title = "Why y", body = "Because.", option = Just "y" }
+                                            , { title = "Today", body = "As is.", option = Nothing }
+                                            ]
+                                      , status = Open
+                                      , answer = ""
+                                      }
+                                    ]
+                              }
+                            ]
+                        }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
+        , test "writes a detail's option only when it has one" <|
+            \_ ->
+                Board.encode { seq = 1, units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", details = [ { title = "T", body = "B", option = Just "y" }, { title = "U", body = "C", option = Nothing } ], status = Open, answer = "" } ] } ] }
+                    |> Encode.encode 0
+                    |> Expect.all
+                        [ String.contains "\"option\":\"y\"" >> Expect.equal True
+                        , String.split "\"option\"" >> List.length >> Expect.equal 2
+                        ]
         , test "round trips an empty board" <|
             \_ ->
                 Board.encode { seq = 0, units = [], sessions = [] }

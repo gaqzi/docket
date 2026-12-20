@@ -372,12 +372,25 @@ func (r askRequest) firstShapeViolation() string {
 			return fmt.Sprintf("Ask %d needs a why: two or three lines on why the recommendation beats the others.", n)
 		case len(a.Details) > 8:
 			return fmt.Sprintf("Ask %d has more than eight details.", n)
+		case hasDetailForUnlistedOption(a.Details, a.Options):
+			return fmt.Sprintf("Ask %d has a detail for an option it does not list.", n)
 		}
 	}
 	if r.Project == "" {
 		return "project is empty"
 	}
 	return ""
+}
+
+// hasDetailForUnlistedOption reports whether a detail names an option that
+// equals none of options exactly.
+func hasDetailForUnlistedOption(details []board.Detail, options []string) bool {
+	for _, d := range details {
+		if d.Option != "" && !slices.Contains(options, d.Option) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {

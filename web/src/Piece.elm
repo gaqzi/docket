@@ -29,6 +29,7 @@ type Place
 
 {-| One card, drawn from the state and the messages it is given, never the model.
 `details` says whether a detail, by its title, is shown open.
+`optionDetails` is the option whose details show in a box under the options.
 -}
 card :
     { position : Int
@@ -36,6 +37,7 @@ card :
     , answer : Answer
     , place : Place
     , details : String -> Bool
+    , optionDetails : Maybe String
     , onPick : String -> msg
     , onPark : msg
     , onType : String -> msg
@@ -64,6 +66,7 @@ card config =
              , div [ class "why" ] [ text config.card.why ]
              , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick) config.card.options)
              ]
+                ++ viewOptionDetails config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         [ button [ onClick config.onPark ] [ text "park" ]
@@ -212,6 +215,23 @@ viewTyped answer =
             [ div [ class "chip-typed" ] [ span [ class "chip-name" ] [ text "Typed" ], text (" " ++ typed ++ " ✓") ] ]
 
         _ ->
+            []
+
+
+viewOptionDetails : String -> List Board.Detail -> Maybe String -> List (Html msg)
+viewOptionDetails cardId allDetails shown =
+    case shown of
+        Just option ->
+            [ div [ id ("option-details-" ++ cardId), attribute "data-piece" "option-details", class "option-details" ]
+                (h3 [] [ text option ]
+                    :: (allDetails
+                            |> List.filter (\d -> d.option == Just option)
+                            |> List.map (\d -> div [] [ div [ class "detail-title" ] [ text d.title ], div [] [ text d.body ] ])
+                       )
+                )
+            ]
+
+        Nothing ->
             []
 
 

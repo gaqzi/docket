@@ -20,7 +20,7 @@ const text = { type: 'string' } as const
 const SPEC = {
   name: 'ask',
   description:
-    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now; several asks per call are fine. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body.',
+    'Puts asks to the owner on the docket page, where they answer in their own time. Only for a real ask: a decision that is theirs to make. One call per source of work, with every ask that source has now; several asks per call are fine. The call returns at once; the answers arrive later as one user message that names each card id, so carry on with work that does not depend on them. source: where the asks come from (epic, story, agent). briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body, and optionally the option it explains, written exactly as listed in options.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -41,7 +41,7 @@ const SPEC = {
               maxItems: 8,
               items: {
                 type: 'object',
-                properties: { title: text, body: text },
+                properties: { title: text, body: text, option: text },
                 required: ['title', 'body'],
               },
             },

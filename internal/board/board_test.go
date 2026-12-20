@@ -121,6 +121,19 @@ func TestState_View_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
 	}
 }
 
+func TestState_View_shows_a_detail_s_option_and_omits_it_from_a_detail_without_one(t *testing.T) {
+	asks := `[{"id":"c1","question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.",` +
+		`"details":[{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},{"title":"Today","body":"We log everything at info."}]}]`
+	want := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
+		`{"id":"c1","source":"story-1","briefing":"` + briefing + `","question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[` +
+		`{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},` +
+		`{"title":"Today","body":"We log everything at info."}],"status":"open","answer":""}]}]}`
+
+	requireView(t, want, apply(t, posted(1, "s1", "story-1", asks)), "a detail's option shown only on the detail that has one")
+}
+
 func TestState_View_reads_the_blocks_of_a_log_line_written_before_the_rename_as_briefing(t *testing.T) {
 	legacy := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","blocks":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`]}`)
 

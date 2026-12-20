@@ -115,6 +115,21 @@ test('an ask call posts the asks with the session and project and returns the ca
   })
 })
 
+test('an ask call posts a detail with its option, and one without', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen)
+  mock.clock(on)
+  const details = [
+    { title: 'Why 9090', body: 'Nothing listens there.', option: '9090' },
+    { title: 'Ports in use', body: '8080 is free on the dev box.' },
+  ]
+
+  await $.tool.call(call({ asks: [{ ...ASK, details }] }))
+
+  const posted = seen.find(one => one.url === `${BASE}api/asks`)?.body as { asks: Array<{ details: unknown }> }
+  expect(posted.asks[0].details).toEqual(details)
+})
+
 test('an ask call of two asks returns every card id', async ($, on) => {
   serve(on, docket({ ids: ['c1', 'c2'] }), [])
   mock.clock(on)
@@ -165,7 +180,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
                   maxItems: 8,
                   items: {
                     type: 'object',
-                    properties: { title: text, body: text },
+                    properties: { title: text, body: text, option: text },
                     required: ['title', 'body'],
                   },
                 },
@@ -178,6 +193,10 @@ test('the tool is registered with the ask fields of the spikes, required as the 
       },
     },
   ])
+  expect(
+    (registered[0] as { description: string }).description,
+    'the tool description should tell a session a detail can name the option it explains',
+  ).toMatch(/details?[^.]*\boption\b/)
   const schema = (registered[0] as { inputSchema: { properties: object; required: string[] } }).inputSchema
   expect({ properties: Object.keys(schema.properties), required: schema.required }).toEqual({
     properties: ['source', 'briefing', 'asks'],

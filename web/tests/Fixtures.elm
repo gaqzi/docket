@@ -26,7 +26,7 @@ card =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We use 4747." } ] }
+    { card | details = [ { title = "Today", body = "We use 4747.", option = Nothing } ] }
 
 
 session : List Board.Card -> Board.Session

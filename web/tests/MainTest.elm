@@ -118,7 +118,7 @@ suite =
                         ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
-                viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info." } ] } ] ]
+                viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info.", option = Nothing } ] } ] ]
                     |> Query.find [ tag "details" ]
                     |> Expect.all
                         [ Query.has [ tag "summary", text "Today" ]
@@ -872,7 +872,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a" }, { title = "Later", body = "b" } ] } ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -931,7 +931,7 @@ typed cardId text =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We log everything at info." } ] }
+    { card | details = [ { title = "Today", body = "We log everything at info.", option = Nothing } ] }
 
 
 withDetail : Main.Model

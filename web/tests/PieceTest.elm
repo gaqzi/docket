@@ -280,6 +280,67 @@ cardSuite =
                         |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                         |> Event.expect (ToggledMsg "Today" True)
             ]
+        , describe "option details box"
+            [ test "is absent when no option's details are shown" <|
+                \_ ->
+                    optionBoxCard Nothing
+                        |> Query.hasNot [ id "option-details-c1" ]
+            , test "is the option-details piece with the card's id, outside the options" <|
+                \_ ->
+                    optionBoxCard (Just "9090")
+                        |> Expect.all
+                            [ Query.find [ id "option-details-c1" ]
+                                >> Query.has [ attribute (Html.Attributes.attribute "data-piece" "option-details") ]
+                            , Query.find [ class "options" ]
+                                >> Query.hasNot [ id "option-details-c1" ]
+                            ]
+            , test "is titled with the option's text" <|
+                \_ ->
+                    optionBoxCard (Just "9090")
+                        |> Query.find [ id "option-details-c1" ]
+                        |> Query.find [ tag "h3" ]
+                        |> Query.has [ exactText "9090" ]
+            , test "is the element right after the options" <|
+                \_ ->
+                    optionBoxCard (Just "9090")
+                        |> Query.children [ tag "div" ]
+                        |> Query.first
+                        |> Query.children []
+                        |> Expect.all
+                            [ Query.index 3 >> Query.has [ class "options" ]
+                            , Query.index 4 >> Query.has [ id "option-details-c1" ]
+                            ]
+            , test "shows the title and body of each detail for that option and no other" <|
+                \_ ->
+                    optionBoxCard (Just "9090")
+                        |> Query.find [ id "option-details-c1" ]
+                        |> Expect.all
+                            [ Query.has [ text "Why 9090", text "Nothing else listens there." ]
+                            , Query.has [ text "Also 9090", text "A second note." ]
+                            , Query.hasNot [ text "Why 8080" ]
+                            , Query.hasNot [ text "The default." ]
+                            , Query.hasNot [ text "Plain" ]
+                            , Query.hasNot [ text "Not tied to an option." ]
+                            ]
+            , test "shows the other option's details when that option is shown" <|
+                \_ ->
+                    optionBoxCard (Just "8080")
+                        |> Query.find [ id "option-details-c1" ]
+                        |> Expect.all
+                            [ Query.has [ text "Why 8080", text "The default." ]
+                            , Query.hasNot [ text "Why 9090" ]
+                            ]
+            , test "every detail stays in the card's own detail list, closed" <|
+                \_ ->
+                    optionBoxCard (Just "9090")
+                        |> Query.findAll [ tag "details" ]
+                        |> Expect.all
+                            [ Query.count (Expect.equal 4)
+                            , Query.index 0 >> Query.has [ tag "summary", text "Why 9090" ]
+                            , Query.index 3 >> Query.has [ tag "summary", text "Plain" ]
+                            , Query.each (Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ])
+                            ]
+            ]
         ]
 
 
@@ -539,6 +600,7 @@ cardAt place details answer =
         , answer = answer
         , place = place
         , details = details
+        , optionDetails = Nothing
         , onPick = PickedMsg
         , onPark = ParkedMsg
         , onType = TypedMsg
@@ -553,6 +615,48 @@ cardAt place details answer =
         |> Query.fromHtml
 
 
+optionBoxCard : Maybe String -> Query.Single Msg
+optionBoxCard shown =
+    Piece.card
+        { position = 2
+        , card =
+            { cardWithOptionDetails
+                | options = [ "8080", "9090" ]
+            }
+        , answer = Open
+        , place = NoPlace
+        , details = \_ -> False
+        , optionDetails = shown
+        , onPick = PickedMsg
+        , onPark = ParkedMsg
+        , onType = TypedMsg
+        , onUse = UsedMsg
+        , onEnter = EnteredMsg
+        , onToggle = ToggledMsg
+        , onFocus = FocusedMsg
+        , onFieldFocus = FieldFocusedMsg
+        , onFieldBlur = FieldBlurredMsg
+        , typed = ""
+        }
+        |> Query.fromHtml
+
+
+cardWithOptionDetails : Board.Card
+cardWithOptionDetails =
+    let
+        card =
+            Fixtures.card
+    in
+    { card
+        | details =
+            [ { title = "Why 9090", body = "Nothing else listens there.", option = Just "9090" }
+            , { title = "Why 8080", body = "The default.", option = Just "8080" }
+            , { title = "Also 9090", body = "A second note.", option = Just "9090" }
+            , { title = "Plain", body = "Not tied to an option.", option = Nothing }
+            ]
+    }
+
+
 cardTyped : String -> Place -> Query.Single Msg
 cardTyped typed place =
     Piece.card
@@ -561,6 +665,7 @@ cardTyped typed place =
         , answer = Open
         , place = place
         , details = \_ -> False
+        , optionDetails = Nothing
         , onPick = PickedMsg
         , onPark = ParkedMsg
         , onType = TypedMsg

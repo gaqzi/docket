@@ -77,7 +77,7 @@ sampleCard =
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"
     , why = "It is free on every machine."
-    , details = [ { title = "Today", body = "We use 4747." } ]
+    , details = [ { title = "Today", body = "We use 4747.", option = Nothing } ]
     , status = Board.Open
     , answer = ""
     }
@@ -141,6 +141,7 @@ viewSampleCard noop position answer place detailsOpen =
         , answer = answer
         , place = place
         , details = \_ -> detailsOpen
+        , optionDetails = Nothing
         , onPick = \_ -> noop
         , onPark = noop
         , onType = \_ -> noop

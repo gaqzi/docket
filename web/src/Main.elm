@@ -25,6 +25,7 @@ type alias Model =
     , board : Board
     , typed : Dict String String
     , open : Set ( String, String )
+    , optionDetails : Dict String String
     , focused : Maybe String
     , typing : Maybe String
     , history : List Msg
@@ -75,6 +76,7 @@ type Msg
     | UndoKeyed
     | Undone (Result Http.Error String)
     | DetailsKeyed String
+    | OptionDetailsKeyed String String
     | TypeKeyed String
     | TypingLeft String
     | FieldFocused String
@@ -182,7 +184,15 @@ cardKeyDecoder model =
                         typingLeft model
 
                     _ ->
-                        optionKeyed model key
+                        heldKey "shiftKey"
+                            |> Decode.andThen
+                                (\shift ->
+                                    if shift then
+                                        optionDetailsKeyed model (String.toLower key)
+
+                                    else
+                                        optionKeyed model key
+                                )
             )
 
 
@@ -277,7 +287,30 @@ detailsKeyed model =
             Decode.fail "no card with details is focused"
 
 
-{-| Picks the focused card's option at the index of the letter in "abcefgimn".
+{-| Shows the details of the focused card's option at the index of the letter
+in optionLetters; fails when the card is not shown, has no such option or no
+detail names it.
+-}
+optionDetailsKeyed : Model -> String -> Decoder Msg
+optionDetailsKeyed model key =
+    case ( model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)), optionIndex key ) of
+        ( Just ( focused, card ), Just index ) ->
+            case List.head (List.drop index card.options) of
+                Just option ->
+                    if List.any (\d -> d.option == Just option) card.details then
+                        keyedOutsideFields |> Decode.map (\() -> OptionDetailsKeyed focused option)
+
+                    else
+                        Decode.fail "no detail is for that option"
+
+                Nothing ->
+                    Decode.fail "no such option"
+
+        _ ->
+            Decode.fail "not a card key"
+
+
+{-| Picks the focused card's option at the index of the letter in optionLetters.
 -}
 optionKeyed : Model -> String -> Decoder Msg
 optionKeyed model key =
@@ -490,6 +523,7 @@ init flags =
             , board = { seq = 0, sessions = [], units = [] }
             , typed = Dict.empty
             , open = Set.empty
+            , optionDetails = Dict.empty
             , focused = Nothing
             , typing = Nothing
             , history = []
@@ -652,6 +686,13 @@ step msg model =
 
             else
                 ( { model | open = List.foldl Set.insert model.open keys }, Cmd.none )
+
+        OptionDetailsKeyed card option ->
+            if Dict.get card model.optionDetails == Just option then
+                ( { model | optionDetails = Dict.remove card model.optionDetails }, Cmd.none )
+
+            else
+                ( { model | optionDetails = Dict.insert card option model.optionDetails }, Cmd.none )
 
         TypeKeyed card ->
             ( { model | focused = Just card, typing = Just card }
@@ -817,6 +858,7 @@ encodeModel model =
                 (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
                 (Set.toList model.open)
           )
+        , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
         , ( "focused", encodeMaybe model.focused )
         , ( "typing", encodeMaybe model.typing )
         ]
@@ -894,6 +936,9 @@ encodeMsg msg =
 
         DetailsKeyed card ->
             tagged "DetailsKeyed" [ ( "card", Encode.string card ) ]
+
+        OptionDetailsKeyed card option ->
+            tagged "OptionDetailsKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
 
         TypeKeyed card ->
             tagged "TypeKeyed" [ ( "card", Encode.string card ) ]
@@ -1043,6 +1088,9 @@ msgDecoder =
                     "DetailsKeyed" ->
                         Decode.map DetailsKeyed (Decode.field "card" Decode.string)
 
+                    "OptionDetailsKeyed" ->
+                        Decode.map2 OptionDetailsKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
+
                     "TypeKeyed" ->
                         Decode.map TypeKeyed (Decode.field "card" Decode.string)
 
@@ -1104,13 +1152,14 @@ resultDecoder =
 -}
 modelDecoder : Decoder Model
 modelDecoder =
-    Decode.map6
-        (\page board typed open focused typing ->
+    Decode.map7
+        (\page board typed open optionDetails focused typing ->
             { page = page
             , screen = "board"
             , board = board
             , typed = typed
             , open = open
+            , optionDetails = optionDetails
             , focused = focused
             , typing = typing
             , history = []
@@ -1127,6 +1176,7 @@ modelDecoder =
                 (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
             )
         )
+        (Decode.field "optionDetails" (Decode.dict Decode.string))
         (Decode.field "focused" (Decode.nullable Decode.string))
         (Decode.field "typing" (Decode.nullable Decode.string))
 
@@ -1180,6 +1230,9 @@ requestsFor model msg =
             []
 
         DetailsKeyed _ ->
+            []
+
+        OptionDetailsKeyed _ _ ->
             []
 
         TypeKeyed _ ->
@@ -1541,6 +1594,7 @@ viewCard model position card =
         , answer = answerOf card
         , place = placeOf model card
         , details = \title -> Set.member ( card.id, title ) model.open
+        , optionDetails = Dict.get card.id model.optionDetails
         , onPick = AnswerPressed card.id
         , onPark = LaterPressed card.id
         , onType = TypedChanged card.id

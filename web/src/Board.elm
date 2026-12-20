@@ -51,6 +51,7 @@ type alias Card =
 type alias Detail =
     { title : String
     , body : String
+    , option : Maybe String
     }
 
 
@@ -131,9 +132,10 @@ andMap =
 
 detailDecoder : Decoder Detail
 detailDecoder =
-    Decode.map2 Detail
+    Decode.map3 Detail
         (Decode.field "title" Decode.string)
         (Decode.field "body" Decode.string)
+        (Decode.maybe (Decode.field "option" Decode.string))
 
 
 statusDecoder : Decoder Status
@@ -216,9 +218,11 @@ encodeCard card =
 encodeDetail : Detail -> Encode.Value
 encodeDetail detail =
     Encode.object
-        [ ( "title", Encode.string detail.title )
-        , ( "body", Encode.string detail.body )
-        ]
+        ([ ( "title", Encode.string detail.title )
+         , ( "body", Encode.string detail.body )
+         ]
+            ++ (detail.option |> Maybe.map (\o -> [ ( "option", Encode.string o ) ]) |> Maybe.withDefault [])
+        )
 
 
 statusName : Status -> String

@@ -185,8 +185,9 @@ func (e *env) requireJSON(want string, got reply, status int) {
 const docketURL = "http://100.89.80.60:4747/"
 
 type detail struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	Option string `json:"option,omitempty"`
 }
 
 type ask struct {
@@ -737,7 +738,7 @@ func TestServer_sending_takes_the_answered_cards_and_the_claim_carries_only_them
 func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T) {
 	t.Parallel()
 	nine := []string{"o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9"}
-	eight := []detail{{"d1", "b"}, {"d2", "b"}, {"d3", "b"}, {"d4", "b"}, {"d5", "b"}, {"d6", "b"}, {"d7", "b"}, {"d8", "b"}}
+	eight := []detail{{"d1", "b", ""}, {"d2", "b", ""}, {"d3", "b", ""}, {"d4", "b", ""}, {"d5", "b", ""}, {"d6", "b", ""}, {"d7", "b", ""}, {"d8", "b", ""}}
 	e := fresh(t)
 
 	got := e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Options, a.Details = nine, eight })))
@@ -745,10 +746,32 @@ func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, got, 200)
 }
 
+func TestServer_shows_a_detail_with_the_option_it_explains_and_keeps_it_across_a_restart(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	asks := okAsk("Which port?").with(func(a *ask) {
+		a.Options = []string{"8080", "9090", "7070"}
+		a.Details = []detail{{"Why 7070", "Nothing else listens there.", "7070"}, {"Today", "We log everything at info.", ""}}
+	})
+
+	posted := e.postCall(okCall(asks))
+
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
+	wantBoard := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[` +
+		`{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},` +
+		`{"title":"Today","body":"We log everything at info."}],` +
+		`"status":"open","answer":""}]}],"units":[]}`
+	e.requireJSON(wantBoard, e.board(), 200)
+	e = e.restart()
+	e.requireJSON(wantBoard, e.board(), 200)
+}
+
 func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *testing.T) {
 	t.Parallel()
 	ten := []string{"o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10"}
-	nine := []detail{{"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}, {"d", "b"}}
+	nine := []detail{{"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}}
 	const (
 		needSource    = "An ask call needs a source and at least one ask."
 		needBriefing  = "An ask call needs briefing: where the work stands and what waits on the answers."
@@ -756,17 +779,28 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		needQuestion2 = "Ask 2 needs a question and a recommendation."
 		needOptions1  = "Ask 1 needs two to nine options: put the one you suggest first, the same choice as its recommendation."
 		needWhy1      = "Ask 1 needs a why: two or three lines on why the recommendation beats the others."
+		badOption1    = "Ask 1 has a detail for an option it does not list."
+		badOption2    = "Ask 2 has a detail for an option it does not list."
 		tooMany1      = "Ask 1 has more than eight details."
 	)
 	noQuestion := func(a *ask) { a.Question = "" }
 	oneOption := func(a *ask) { a.Options = []string{"8080"} }
 	noWhy := func(a *ask) { a.Why = "" }
 	nineDetails := func(a *ask) { a.Details = nine }
+	otherOption := func(option string) func(*ask) {
+		return func(a *ask) {
+			a.Details = []detail{{"Today", "We log everything at info.", ""}, {"Why", "Because.", option}}
+		}
+	}
 	cases := []struct {
 		name string
 		call call
 		want string
 	}{
+		{"ask 1 with a detail for an option it does not list", okCall(okAsk("Q1?").with(otherOption("7070"))), badOption1},
+		{"ask 1 with a detail whose option differs from a listed one in case", okCall(okAsk("Q1?").with(func(a *ask) { a.Options = []string{"Alpha", "Beta"} }).with(otherOption("alpha"))), badOption1},
+		{"ask 1 with a detail whose option is its option with a space after it", okCall(okAsk("Q1?").with(otherOption("8080 "))), badOption1},
+		{"ask 2 with a detail for an option it does not list, though ask 1 lists it", okCall(okAsk("Q1?").with(func(a *ask) { a.Options = []string{"7070", "8080"} }).with(otherOption("7070")), okAsk("Q2?").with(otherOption("7070"))), badOption2},
 		{"no briefing", okCall(okAsk("Q1?")).with(func(c *call) { c.Briefing = "" }), needBriefing},
 		{"only blocks", okCall(okAsk("Q1?")).with(func(c *call) { c.Briefing, c.Blocks = "", "the server story" }), needBriefing},
 		{"ask 1 with no why", okCall(okAsk("Q1?").with(noWhy)), needWhy1},

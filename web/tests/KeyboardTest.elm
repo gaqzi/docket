@@ -447,6 +447,174 @@ suite =
                     ]
                 )
             ]
+        , describe "Shift and an option's letter shows that option's details"
+            (List.map
+                (\{ name, model, focus, key, mods, want } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedIn model focus) (keyEvent key "BODY" False mods)
+                                |> Expect.equal want
+                )
+                [ { name = "Shift+C gives OptionDetailsKeyed with the third option"
+                  , model = optionDetailed
+                  , focus = "c1"
+                  , key = "C"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c1" "o3")
+                  }
+                , { name = "Shift+A gives it for the first option"
+                  , model = optionDetailed
+                  , focus = "c1"
+                  , key = "A"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c1" "o1")
+                  }
+                , { name = "a lower case c with Shift held, as under Caps Lock, gives it"
+                  , model = optionDetailed
+                  , focus = "c1"
+                  , key = "c"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c1" "o3")
+                  }
+                , { name = "an answered focused card gives it"
+                  , model = optionDetailed
+                  , focus = "c4"
+                  , key = "C"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c4" "o3")
+                  }
+                , { name = "a parked focused card gives it"
+                  , model = optionDetailed
+                  , focus = "c2"
+                  , key = "C"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c2" "o3")
+                  }
+                , { name = "a focused card in a session of two sources gives it"
+                  , model = optionDetailedTwoSources
+                  , focus = "c3"
+                  , key = "C"
+                  , mods = shifted
+                  , want = Ok (Main.OptionDetailsKeyed "c3" "o3")
+                  }
+                ]
+            )
+        , describe "Shift and a letter shows nothing"
+            (List.map
+                (\{ name, model, focus, key } ->
+                    test name <|
+                        \_ ->
+                            decode (focusedIn model focus) (keyEvent key "BODY" False shifted)
+                                |> Result.toMaybe
+                                |> Expect.equal Nothing
+                )
+                [ { name = "Shift+B when no detail is for the second option", model = optionDetailed, focus = "c1", key = "B" }
+                , { name = "Shift+E when the only details are for other options", model = optionDetailed, focus = "c1", key = "E" }
+                , { name = "Shift+C on a card with details none of which names an option", model = detailed, focus = "c1", key = "C" }
+                , { name = "Shift+C past the card's last option, though a detail names it", model = optionDetailed, focus = "c5", key = "C" }
+                , { name = "Shift+C on a card with no details", model = optionDetailed, focus = "c6", key = "C" }
+                , { name = "Shift+D, a key and no option's", model = optionDetailed, focus = "c1", key = "D" }
+                , { name = "Shift+1, not a letter", model = optionDetailed, focus = "c1", key = "1" }
+                , { name = "Shift+C when the focused card is not shown", model = optionDetailed, focus = "c3", key = "C" }
+                ]
+            )
+        , describe "Shift+C does not pick and c does not show details"
+            [ test "Shift+C is no OptionKeyed" <|
+                \_ ->
+                    pressShifted (focusedIn optionDetailed "c1") "C"
+                        |> Expect.equal (Ok (Main.OptionDetailsKeyed "c1" "o3"))
+            , test "Shift+B on an option without details picks nothing either" <|
+                \_ ->
+                    pressShifted (focusedIn optionDetailed "c1") "B"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "c alone still picks" <|
+                \_ ->
+                    press (focusedIn optionDetailed "c1") "c"
+                        |> Expect.equal (Ok (Main.OptionKeyed "c1" "o3"))
+            , test "Shift+S still sends, though a card option's detail exists" <|
+                \_ ->
+                    pressShifted (focusedIn optionDetailed "c1") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s1"))
+            , test "does nothing when nothing is focused" <|
+                \_ ->
+                    pressShifted optionDetailed "C"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , describe "is ignored"
+                (List.map
+                    (\{ name, event } ->
+                        test name <|
+                            \_ ->
+                                decode (focusedIn optionDetailed "c1") event
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ { name = "in an input", event = keyEvent "C" "INPUT" False shifted }
+                    , { name = "in a textarea", event = keyEvent "C" "TEXTAREA" False shifted }
+                    , { name = "in a select", event = keyEvent "C" "SELECT" False shifted }
+                    , { name = "in a content-editable element", event = keyEvent "C" "DIV" True shifted }
+                    , { name = "with Ctrl held", event = keyEvent "C" "BODY" False { shifted | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "C" "BODY" False { shifted | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "C" "BODY" False { shifted | meta = True } }
+                    ]
+                )
+            ]
+        , describe "OptionDetailsKeyed"
+            [ test "shows the option's details on the card" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal (Dict.fromList [ ( "c1", "o3" ) ])
+            , test "the same option again closes the box" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal Dict.empty
+            , test "another option switches the box to it" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o1") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal (Dict.fromList [ ( "c1", "o1" ) ])
+            , test "leaves another card's box alone" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c2" "o3") (optionShown "c1" "o3" (focusedIn optionDetailed "c2"))
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal (Dict.fromList [ ( "c1", "o3" ), ( "c2", "o3" ) ])
+            , test "closing leaves another card's box alone" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (optionShown "c2" "o1" (optionShown "c1" "o3" (focusedIn optionDetailed "c1")))
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal (Dict.fromList [ ( "c2", "o1" ) ])
+            , test "keeps the focus where it was and picks nothing" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
+                        |> Tuple.first
+                        |> Expect.all
+                            [ focusedCard >> Expect.equal (Ok (Just "c1"))
+                            , \m -> Main.requestsFor m (Main.OptionDetailsKeyed "c1" "o3") |> Expect.equal []
+                            , .board >> Expect.equal (focusedIn optionDetailed "c1").board
+                            ]
+            , test "leaves the card's details open state alone" <|
+                \_ ->
+                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c1", "Plain" ) ])
+            ]
+        , describe "d still opens all of a card's details, option details included"
+            [ test "DetailsKeyed opens the details of every option and the plain ones" <|
+                \_ ->
+                    Main.update (Main.DetailsKeyed "c1") (focusedIn optionDetailed "c1")
+                        |> Tuple.first
+                        |> .open
+                        |> Expect.equal (Set.fromList [ ( "c1", "Why o3" ), ( "c1", "Why o1" ), ( "c1", "Plain" ) ])
+            ]
         , describe "DetailsKeyed"
             [ test "opens all of the card's details when none is open" <|
                 \_ ->
@@ -977,12 +1145,12 @@ withBoardOf source model =
 
 twoDetails : String -> Board.Card
 twoDetails cardId =
-    { card | id = cardId, details = [ { title = "Today", body = "We use 4747." }, { title = "Later", body = "We will use 8080." } ] }
+    { card | id = cardId, details = [ { title = "Today", body = "We use 4747.", option = Nothing }, { title = "Later", body = "We will use 8080.", option = Nothing } ] }
 
 
 oneDetail : Board.Card -> Board.Card
 oneDetail c =
-    { c | details = [ { title = "Today", body = "We use 4747." } ] }
+    { c | details = [ { title = "Today", body = "We use 4747.", option = Nothing } ] }
 
 
 detailed : Main.Model
@@ -1003,3 +1171,52 @@ detailedTwoSources =
 opened : List ( String, String ) -> Main.Model -> Main.Model
 opened pairs model =
     { model | open = Set.union (Set.fromList pairs) model.open }
+
+
+optionDetailedCard : String -> Board.Card
+optionDetailedCard cardId =
+    { card
+        | id = cardId
+        , options = nineOptions
+        , details =
+            [ { title = "Why o3", body = "Nothing else listens there.", option = Just "o3" }
+            , { title = "Why o1", body = "The default.", option = Just "o1" }
+            , { title = "Plain", body = "Not tied to an option.", option = Nothing }
+            ]
+    }
+
+
+optionDetailed : Main.Model
+optionDetailed =
+    withSessions
+        [ { session = "s1"
+          , project = "/work/p"
+          , cards =
+                [ optionDetailedCard "c1"
+                , asOptionDetailed (later "c2")
+                , sent "c3"
+                , asOptionDetailed (answered "c4")
+                , { card
+                    | id = "c5"
+                    , options = [ "o1", "o2" ]
+                    , details = [ { title = "Why o3", body = "Not an option.", option = Just "o3" } ]
+                  }
+                , withOptions nineOptions "c6"
+                ]
+          }
+        ]
+
+
+optionDetailedTwoSources : Main.Model
+optionDetailedTwoSources =
+    withCards [ open "c1", open "c2", asOptionDetailed { card | id = "c3", source = "story-2" } ]
+
+
+optionShown : String -> String -> Main.Model -> Main.Model
+optionShown cardId option model =
+    { model | optionDetails = Dict.insert cardId option model.optionDetails }
+
+
+asOptionDetailed : Board.Card -> Board.Card
+asOptionDetailed c =
+    { c | options = nineOptions, details = (optionDetailedCard c.id).details }

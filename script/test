@@ -9,8 +9,15 @@
 # check runs even if an earlier one failed; each failure is reported
 # and the exit status is 1 if any failed. A fresh worktree has no
 # node_modules: script/test runs script/bootstrap first, and exits 2
-# without running the checks if that fails.
+# without running the checks if that fails. No GIT_* variable from the
+# caller's environment reaches a check: they are all unset up front.
 cd "$(dirname "$0")/.." || exit 2
+
+# A GIT_* variable set by a caller (a rebase, a hook) points git at that
+# caller's repository, so checks that run git would act on the wrong one.
+for v in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+	unset "$v"
+done
 
 if [ ! -d node_modules ]; then
 	echo "script/test: node_modules is missing; running script/bootstrap"

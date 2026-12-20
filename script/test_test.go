@@ -2,7 +2,10 @@
 // with stub tools, so the real checks and the real node_modules are never
 // touched. The budget is the five acceptance scenarios of dk-5lb.40: the
 // happy path, the existing node_modules, the bootstrap failure, and the two
-// ignore cases for node_modules.
+// ignore cases for node_modules; and three of dk-5lb.41: a rebase's GIT_*
+// variables cannot reach another repo, no check sees a GIT_* variable, and
+// the script runs under git rebase --exec. Its fourth scenario, a plain run
+// unchanged, is the happy path above.
 
 package script_test
 
@@ -150,14 +153,20 @@ func nodeModulesStatus(t *testing.T, root string) []string {
 func TestScriptTest_BootstrapsAFreshWorktreeThenRunsTheChecks(t *testing.T) {
 	t.Parallel()
 	root, log, env := newRepo(t, "#!/bin/sh\n"+stub[len("#!/bin/sh\n"):]+
+		"env | grep '^GIT_' >> \"$SEEN\"\n"+
 		"mkdir -p node_modules/.bin\n"+
 		"for n in elm elm-test playwright; do cp script/fmt node_modules/.bin/$n; done\n")
+	seen := filepath.Join(t.TempDir(), "seen")
+	env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
 
 	out, code := runTest(t, root, env)
 
 	equal(t, 0, code, "expected script/test to exit 0 after bootstrapping; output:\n%s", out)
 	want := append([]string{"bootstrap"}, checksAfterBootstrap...)
 	equal(t, want, calls(t, log), "expected bootstrap first, then every check")
+	b, err := os.ReadFile(seen)
+	must(t, err)
+	equal(t, "", string(b), "expected no GIT_* variable in bootstrap's environment")
 }
 
 func TestScriptTest_LeavesAnExistingNodeModulesAlone(t *testing.T) {
@@ -204,4 +213,120 @@ func TestGitignore_IgnoresANodeModulesDirectory(t *testing.T) {
 	got := nodeModulesStatus(t, root)
 
 	equal(t, []string(nil), got, "expected git status to show nothing for a node_modules directory")
+}
+
+// gitInitStub is a stub go that logs like stub, runs git init in $INIT_DIR and prints every
+// GIT_* variable it sees to $SEEN, as a check that touches git would.
+const gitInitStub = stub +
+	"env | grep '^GIT_' >> \"$SEEN\"\n" +
+	"git -C \"$INIT_DIR\" init -q\n"
+
+// rebaseEnv is the GIT_* environment a git rebase --exec gives its command for
+// the repo at root.
+func rebaseEnv(root string) []string {
+	return []string{
+		"GIT_DIR=" + filepath.Join(root, ".git"),
+		"GIT_WORK_TREE=" + root,
+		"GIT_INDEX_FILE=" + filepath.Join(root, ".git", "index"),
+	}
+}
+
+// installGitInitGo replaces the stub go on env's PATH with gitInitStub.
+func installGitInitGo(t *testing.T, env []string) {
+	t.Helper()
+	path := env[len(env)-1]
+	bin := strings.SplitN(strings.TrimPrefix(path, "PATH="), ":", 2)[0]
+	write(t, filepath.Join(bin, "go"), gitInitStub)
+}
+
+func coreBare(t *testing.T, root string) string {
+	t.Helper()
+	return strings.TrimSpace(git(t, "-C", root, "config", "core.bare"))
+}
+
+func TestScriptTest_RebaseGitVariablesCannotReachTheRealRepo(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		vars func(t *testing.T, root string) []string
+	}{
+		{"all the variables a rebase sets", func(t *testing.T, root string) []string { return rebaseEnv(root) }},
+		{"GIT_DIR alone, as a rebase in a linked worktree sets it", func(t *testing.T, root string) []string {
+			t.Helper()
+			ident := []string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}
+			git(t, append(ident, "add", "-A")...)
+			git(t, append(ident, "commit", "-q", "-m", "one")...)
+			git(t, "-C", root, "worktree", "add", "-q", "-b", "linked", filepath.Join(t.TempDir(), "linked"))
+			return []string{"GIT_DIR=" + filepath.Join(root, ".git", "worktrees", "linked")}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, _, env := newRepo(t, stub)
+			installTools(t, root)
+			installGitInitGo(t, env)
+			other := t.TempDir()
+			seen := filepath.Join(t.TempDir(), "seen")
+			env = append(env, c.vars(t, root)...)
+			env = append(env, "INIT_DIR="+other, "SEEN="+seen)
+
+			out, code := runTest(t, root, env)
+
+			equal(t, 0, code, "expected script/test to exit 0 with GIT_* set; output:\n%s", out)
+			equal(t, "false", coreBare(t, root), "expected the real repo's core.bare to stay false")
+			_, err := os.Stat(filepath.Join(other, ".git"))
+			must(t, err)
+		})
+	}
+}
+
+func TestScriptTest_NoGitVariableReachesAnyCheck(t *testing.T) {
+	t.Parallel()
+	root, log, env := newRepo(t, stub)
+	installTools(t, root)
+	installGitInitGo(t, env)
+	other := t.TempDir()
+	seen := filepath.Join(t.TempDir(), "seen")
+	env = append(env, rebaseEnv(root)...)
+	env = append(env, "GIT_FOO=bar", "GIT_Foo_0=1", "INIT_DIR="+other, "SEEN="+seen)
+
+	runTest(t, root, env)
+
+	equal(t, checksAfterBootstrap, calls(t, log), "expected every check to have run")
+	b, err := os.ReadFile(seen)
+	must(t, err)
+	equal(t, "", string(b), "expected no GIT_* variable in any check's environment")
+}
+
+func TestScriptTest_RunsUnderGitRebaseExec(t *testing.T) {
+	t.Parallel()
+	root, log, env := newRepo(t, stub)
+	installGitInitGo(t, env)
+	other := t.TempDir()
+	seen := filepath.Join(t.TempDir(), "seen")
+	env = append(env, "INIT_DIR="+other, "SEEN="+seen)
+	ident := []string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}
+	git(t, append(ident, "add", "-A")...)
+	git(t, append(ident, "commit", "-q", "-m", "one")...)
+	write(t, filepath.Join(root, "two"), "2\n")
+	git(t, append(ident, "add", "-A")...)
+	git(t, append(ident, "commit", "-q", "-m", "two")...)
+	linked := filepath.Join(t.TempDir(), "linked")
+	git(t, "-C", root, "worktree", "add", "-q", "-b", "linked", linked)
+	installTools(t, linked)
+	must(t, os.MkdirAll(filepath.Join(linked, "web"), 0o755))
+
+	cmd := exec.Command("git", "-C", linked, "rebase", "--root", "--exec", "script/test")
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+
+	if err != nil {
+		t.Fatalf("%v; output:\n%s", err, out)
+	}
+	want := append(append([]string(nil), checksAfterBootstrap...), checksAfterBootstrap...)
+	equal(t, want, calls(t, log), "expected every check to run once per commit; output:\n%s", out)
+	equal(t, "false", coreBare(t, root), "expected the main repo's core.bare unchanged after a rebase in a linked worktree")
+	_, err = os.Stat(filepath.Join(other, ".git"))
+	must(t, err)
 }

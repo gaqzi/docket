@@ -234,3 +234,23 @@ func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
 		t.Fatalf("expected a record naming no session pid to be stopped\nwant %#v\ngot  %#v", want, got)
 	}
 }
+
+func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_before_blocked_before_working(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "One", "building"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), blocked("human", "2 questions"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-3"),
+		"version: 1\nstanding: done\nproject: /p/docket\ntitle: Three\nstep: reviewed\nbranch: dk-3-thing\nland: Land dk-3 on main?\n"+liveSessionFields())
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{
+		{Unit: "dk-3", Project: "docket", Title: "Three", Standing: "done", Step: "reviewed", Branch: "dk-3-thing", Land: "Land dk-3 on main?"},
+		{Unit: "dk-2", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "human", Why: "2 questions"},
+		{Unit: "dk-1", Project: "docket", Title: "One", Standing: "working", Step: "building"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the done unit first, with its branch and land question\nwant %#v\ngot  %#v", want, got)
+	}
+}

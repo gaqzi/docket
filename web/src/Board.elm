@@ -21,6 +21,8 @@ type alias Unit =
     , until : String
     , why : String
     , stopped : Bool
+    , branch : String
+    , land : String
     }
 
 
@@ -72,12 +74,14 @@ decoder =
 
 unitDecoder : Decoder Unit
 unitDecoder =
-    Decode.map2 (\withStopped stopped -> withStopped stopped)
+    Decode.map4 (\withStopped stopped branch land -> withStopped stopped branch land)
         unitFieldsDecoder
         (Decode.oneOf [ Decode.field "stopped" Decode.bool, Decode.succeed False ])
+        (optionalString "branch")
+        (optionalString "land")
 
 
-unitFieldsDecoder : Decoder (Bool -> Unit)
+unitFieldsDecoder : Decoder (Bool -> String -> String -> Unit)
 unitFieldsDecoder =
     Decode.map8 Unit
         (Decode.field "unit" Decode.string)
@@ -176,6 +180,8 @@ encodeUnit unit =
         , ( "until", Encode.string unit.until )
         , ( "why", Encode.string unit.why )
         , ( "stopped", Encode.bool unit.stopped )
+        , ( "branch", Encode.string unit.branch )
+        , ( "land", Encode.string unit.land )
         ]
 
 

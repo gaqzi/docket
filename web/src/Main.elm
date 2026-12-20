@@ -788,12 +788,26 @@ viewUnit unit =
         , div [] [ text unit.title ]
         , div [] [ text unit.step ]
         , div [] [ text unit.why ]
+        , viewIfPresent unit.branch
+        , viewIfPresent unit.land
         ]
+
+
+viewIfPresent : String -> Html Msg
+viewIfPresent value =
+    if value == "" then
+        text ""
+
+    else
+        div [] [ text value ]
 
 
 standingText : Unit -> String
 standingText unit =
-    if unit.standing /= "blocked" then
+    if unit.standing == "done" then
+        "ready to land"
+
+    else if unit.standing /= "blocked" then
         unit.standing
 
     else if unit.waitingOn == "human" then

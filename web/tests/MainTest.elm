@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -781,6 +781,15 @@ suite =
                     |> Expect.all
                         [ Query.has [ text "blocked until 14:30" ]
                         , Query.has [ text "stopped" ]
+                        ]
+        , test "a done unit shows ready to land with its branch and land question" <|
+            \_ ->
+                workOf { unit | standing = "done", branch = "dk-3-thing", land = "Land dk-3 on main?" }
+                    |> Query.find [ class "unit" ]
+                    |> Expect.all
+                        [ Query.has [ text "ready to land" ]
+                        , Query.has [ text "dk-3-thing" ]
+                        , Query.has [ text "Land dk-3 on main?" ]
                         ]
         , test "a unit that is not stopped does not show stopped" <|
             \_ ->
@@ -956,6 +965,8 @@ unit =
     , until = ""
     , why = ""
     , stopped = False
+    , branch = ""
+    , land = ""
     }
 
 

@@ -130,3 +130,64 @@ test("a record whose session process is gone shows as stopped", async ({
     own.stop();
   }
 });
+
+test("a done record lists first, ready to land with its branch and land question", async ({
+  page,
+}) => {
+  const own = await startServer();
+  try {
+    const cwd = join(own.dir, "p", "docket");
+    writeFileSync(
+      join(own.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s", cwd }),
+    );
+    const records = join(cwd, ".dispatch/don/work-status");
+    mkdirSync(records, { recursive: true });
+    const record = (lines: string[]) =>
+      [
+        "version: 1",
+        "project: /p/docket",
+        "session: s",
+        `session pid: ${process.pid}`,
+        ...lines,
+        "",
+      ].join("\n");
+    writeFileSync(
+      join(records, "dk-1"),
+      record(["title: One", "standing: working", "step: building"]),
+    );
+    writeFileSync(
+      join(records, "dk-2"),
+      record([
+        "title: Two",
+        "standing: blocked",
+        "step: waiting",
+        "waiting on: human",
+        "why: 2 questions",
+      ]),
+    );
+    writeFileSync(
+      join(records, "dk-3"),
+      record([
+        "title: Three",
+        "standing: done",
+        "step: reviewed",
+        "branch: dk-3-thing",
+        "land: Land dk-3 on main?",
+      ]),
+    );
+
+    await page.goto(`${own.url}/`);
+
+    const units = page.locator("#work .unit");
+    await expect(units).toHaveCount(3);
+    await expect(units.nth(0)).toContainText("dk-3");
+    await expect(units.nth(1)).toContainText("dk-2");
+    await expect(units.nth(2)).toContainText("dk-1");
+    await expect(units.nth(0)).toContainText("ready to land");
+    await expect(units.nth(0)).toContainText("dk-3-thing");
+    await expect(units.nth(0)).toContainText("Land dk-3 on main?");
+  } finally {
+    own.stop();
+  }
+});

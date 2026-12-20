@@ -25,6 +25,10 @@ type Unit struct {
 	Why       string `json:"why,omitempty"`
 	// Stopped is set for a working or blocked unit whose session no longer runs.
 	Stopped bool `json:"stopped,omitempty"`
+	// Branch and Land are the branch a done unit is ready to land from and the
+	// question to put to the owner.
+	Branch string `json:"branch,omitempty"`
+	Land   string `json:"land,omitempty"`
 }
 
 // Scan lists the units found under the working directories of the sessions
@@ -83,7 +87,7 @@ func recordPaths(cwd string) []string {
 }
 
 func toUnit(file string, r Record, stopped bool) Unit {
-	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why}
+	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why, Branch: r.Branch, Land: r.Land}
 	if r.Standing == "blocked" {
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
 			if t, err := time.Parse(layout, r.WaitingOn); err == nil {

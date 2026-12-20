@@ -103,7 +103,7 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False } ]
+                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ]
                             , sessions = []
                             }
                         )
@@ -113,7 +113,7 @@ decoderSuite =
                     |> Expect.equal
                         (Ok
                             { seq = 2
-                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False } ]
+                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "" } ]
                             , sessions = []
                             }
                         )
@@ -122,6 +122,23 @@ decoderSuite =
                 Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"T","standing":"working","step":"s","stopped":true}],"sessions":[]}"""
                     |> Result.map (.units >> List.map .stopped)
                     |> Expect.equal (Ok [ True ])
+        , test "decodes a unit's branch and land question" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-3","project":"docket","title":"T","standing":"done","step":"s","branch":"dk-3-thing","land":"Land dk-3 on main?"}],"sessions":[]}"""
+                    |> Result.map (.units >> List.map (\u -> ( u.branch, u.land )))
+                    |> Expect.equal (Ok [ ( "dk-3-thing", "Land dk-3 on main?" ) ])
+        , test "is the inverse of Board.decoder for a unit with a branch and land question" <|
+            \_ ->
+                let
+                    board =
+                        { seq = 2
+                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?" } ]
+                        , sessions = []
+                        }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
         , test "decodes a board without units as no units" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
@@ -225,7 +242,7 @@ encodeSuite =
                 let
                     board =
                         { seq = 2
-                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False } ]
+                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "" } ]
                         , sessions = []
                         }
                 in

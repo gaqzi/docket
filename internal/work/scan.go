@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // Unit is one line of work as the board shows it.
@@ -15,6 +16,11 @@ type Unit struct {
 	Title    string `json:"title"`
 	Standing string `json:"standing"`
 	Step     string `json:"step"`
+	// WaitingOn is "human" or an RFC 3339 time; Until is that time as HH:MM in
+	// its own offset, set only for a blocked unit; Why says what it waits for.
+	WaitingOn string `json:"waitingOn,omitempty"`
+	Until     string `json:"until,omitempty"`
+	Why       string `json:"why,omitempty"`
 }
 
 // Scan lists the units found under the working directories of the sessions
@@ -73,7 +79,16 @@ func recordPaths(cwd string) []string {
 }
 
 func toUnit(file string, r Record) Unit {
-	return Unit{Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step}
+	u := Unit{Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why}
+	if r.Standing == "blocked" {
+		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
+			if t, err := time.Parse(layout, r.WaitingOn); err == nil {
+				u.Until = t.Format("15:04")
+				break
+			}
+		}
+	}
+	return u
 }
 
 // Order sorts units in place by standing (done, blocked, working, landed,

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strconv"
 	"testing"
+	"time"
 
 	"docket/internal/work"
 )
@@ -96,5 +97,34 @@ func TestScan_of_a_missing_sessions_dir_finds_nothing(t *testing.T) {
 
 	if len(got) != 0 {
 		t.Fatalf("expected no units, got %#v", got)
+	}
+}
+
+func blocked(waitingOn, why string) string {
+	return "version: 1\nstanding: blocked\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: " + waitingOn + "\nwhy: " + why + "\n"
+}
+
+func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) {
+	zone := time.Local
+	time.Local = time.FixedZone("far", -8*3600)
+	t.Cleanup(func() { time.Local = zone })
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, 100, cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), blocked("human", "2 questions"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-7"), blocked("2026-12-18T14:30:00+01:00", "usage pause"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-6"), blocked("2026-12-18T14:30+01:00", "dispatch pause"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-5"),
+		"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: stale\n")
+
+	got := work.Scan(sessions)
+
+	want := []work.Unit{
+		{Unit: "dk-6", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "2026-12-18T14:30+01:00", Until: "14:30", Why: "dispatch pause"},
+		{Unit: "dk-7", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "2026-12-18T14:30:00+01:00", Until: "14:30", Why: "usage pause"},
+		{Unit: "dk-9", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "human", Until: "", Why: "2 questions"},
+		{Unit: "dk-5", Project: "docket", Title: "T", Standing: "working", Step: "s", WaitingOn: "2026-12-18T14:30:00+01:00", Until: "", Why: "stale"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected waiting on, why and the time in the record's offset\nwant %#v\ngot  %#v", want, got)
 	}
 }

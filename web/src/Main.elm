@@ -779,10 +779,26 @@ viewUnit unit =
     div [ class "unit" ]
         [ h3 [] [ text unit.unit ]
         , div [] [ text unit.project ]
-        , div [] [ text unit.standing ]
+        , div [] [ text (standingText unit) ]
         , div [] [ text unit.title ]
         , div [] [ text unit.step ]
+        , div [] [ text unit.why ]
         ]
+
+
+standingText : Unit -> String
+standingText unit =
+    if unit.standing /= "blocked" then
+        unit.standing
+
+    else if unit.waitingOn == "human" then
+        "blocked on you"
+
+    else if unit.until /= "" then
+        "blocked until " ++ unit.until
+
+    else
+        unit.standing
 
 
 viewReporter : Model -> Html Msg

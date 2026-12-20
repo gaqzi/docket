@@ -1,5 +1,5 @@
 // Browser test of the Work section: one path, the dispatcher's working record
-// shows on the page. The record's parsing, the other standings and the poll's
+// shows on the page, and a blocked record shows what it waits on. The record's parsing, the other standings and the poll's
 // handling of changed units are Go and Elm unit tests, so this stays one path.
 
 import { test, expect } from "@playwright/test";
@@ -52,4 +52,38 @@ test("a dispatcher's working record shows in the Work section", async ({
   await expect(work).toContainText("working");
   await expect(work).toContainText("Style guide");
   await expect(work).toContainText("review round 2");
+});
+
+test("a blocked record shows what it waits on and why", async ({ page }) => {
+  const cwd = join(server.dir, "p", "docket");
+  writeFileSync(
+    join(server.sessions, `${process.pid}.json`),
+    JSON.stringify({ pid: process.pid, sessionId: "s", cwd }),
+  );
+  const records = join(cwd, ".dispatch/blk/work-status");
+  mkdirSync(records, { recursive: true });
+  const blocked = (waitingOn: string, why: string) =>
+    [
+      "version: 1",
+      "title: Blocked work",
+      "project: /p/docket",
+      "standing: blocked",
+      "step: waiting",
+      `waiting on: ${waitingOn}`,
+      `why: ${why}`,
+      "",
+    ].join("\n");
+  writeFileSync(join(records, "dk-9"), blocked("human", "2 questions"));
+  writeFileSync(
+    join(records, "dk-7"),
+    blocked("2026-12-18T14:30:00+01:00", "usage pause"),
+  );
+
+  await page.goto(`${server.url}/`);
+
+  const work = page.locator("#work");
+  await expect(work).toContainText("blocked on you");
+  await expect(work).toContainText("2 questions");
+  await expect(work).toContainText("blocked until 14:30");
+  await expect(work).toContainText("usage pause");
 });

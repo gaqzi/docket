@@ -17,6 +17,9 @@ type alias Unit =
     , title : String
     , standing : String
     , step : String
+    , waitingOn : String
+    , until : String
+    , why : String
     }
 
 
@@ -68,12 +71,20 @@ decoder =
 
 unitDecoder : Decoder Unit
 unitDecoder =
-    Decode.map5 Unit
+    Decode.map8 Unit
         (Decode.field "unit" Decode.string)
         (Decode.field "project" Decode.string)
         (Decode.field "title" Decode.string)
         (Decode.field "standing" Decode.string)
         (Decode.field "step" Decode.string)
+        (optionalString "waitingOn")
+        (optionalString "until")
+        (optionalString "why")
+
+
+optionalString : String -> Decoder String
+optionalString name =
+    Decode.oneOf [ Decode.field name Decode.string, Decode.succeed "" ]
 
 
 sessionDecoder : Decoder Session
@@ -153,6 +164,9 @@ encodeUnit unit =
         , ( "title", Encode.string unit.title )
         , ( "standing", Encode.string unit.standing )
         , ( "step", Encode.string unit.step )
+        , ( "waitingOn", Encode.string unit.waitingOn )
+        , ( "until", Encode.string unit.until )
+        , ( "why", Encode.string unit.why )
         ]
 
 

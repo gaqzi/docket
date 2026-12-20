@@ -734,7 +734,7 @@ suite =
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading" } ], sessions = [ session [ card ] ] })) model
+                Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "" } ], sessions = [ session [ card ] ] })) model
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -743,6 +743,20 @@ suite =
                         [ Query.has [ text "worker-scan" ]
                         , Query.has [ text "working" ]
                         , Query.has [ text "Scan sessions" ]
+                        ]
+        , test "a unit blocked on the owner shows as blocked on you with its why" <|
+            \_ ->
+                workOf { unit | standing = "blocked", waitingOn = "human", why = "2 questions" }
+                    |> Expect.all
+                        [ Query.has [ text "blocked on you" ]
+                        , Query.has [ text "2 questions" ]
+                        ]
+        , test "a unit blocked on a time shows as blocked until that time with its why" <|
+            \_ ->
+                workOf { unit | standing = "blocked", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause" }
+                    |> Expect.all
+                        [ Query.has [ text "blocked until 14:30" ]
+                        , Query.has [ text "usage pause" ]
                         ]
         , test "a board with a higher seq replaces the board" <|
             \_ ->
@@ -894,6 +908,15 @@ viewOf sessions =
         |> Query.fromHtml
 
 
+workOf : Board.Unit -> Query.Single Main.Msg
+workOf u =
+    Main.update (Main.BoardLoaded (Ok { seq = 1, units = [ u ], sessions = [] })) model
+        |> Tuple.first
+        |> Main.view
+        |> Query.fromHtml
+        |> Query.find [ id "work" ]
+
+
 unit : Board.Unit
 unit =
     { unit = "dk-9"
@@ -901,6 +924,9 @@ unit =
     , title = "Style guide"
     , standing = "working"
     , step = "review round 2"
+    , waitingOn = ""
+    , until = ""
+    , why = ""
     }
 
 

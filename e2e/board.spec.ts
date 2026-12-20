@@ -3,13 +3,14 @@
 // ask posted while it is open appears without a reload.
 // Ordering rules, update-keeps-state and the poll's seq check are Elm unit
 // tests, so this stays one path. The 3-second bound on a new ask appearing
-// is held by the Elm unit test of the poll interval (the page polls, so a
-// 1.5 s interval shows a new ask within 3 s); this test uses the default
+// is held by the Elm unit test of the poll interval (at most 1.5 s) together
+// with the two clock tests below: with the page's clock held, no poll comes
+// at 1.4 s and the poll comes at 1.5 s. The first test uses the default
 // expect timeout.
 // A second test holds that a change still reaches a page whose polls are
 // being answered 304.
 
-import { test, expect } from "@playwright/test";
+import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -156,4 +157,94 @@ test("a new ask still reaches a page whose polls come back 304", async ({
   } finally {
     own.stop();
   }
+});
+
+const clockStart = new Date("2030-01-01T00:00:00Z");
+
+// Servers the held-clock tests start; the hook stops them, whether or not
+// the test got past its setup.
+const held: Server[] = [];
+
+test.afterEach(() => {
+  for (const s of held.splice(0)) s.stop();
+});
+
+const openHeldBoard = async (page: Page, request: APIRequestContext) => {
+  const own = await startServer();
+  held.push(own);
+  const post = async (session: string, question: string) => {
+    const posted = await request.post(`${own.url}/api/asks`, {
+      data: {
+        session,
+        project: "/work/shop",
+        source: "story-1",
+        briefing: "the next step",
+        asks: [
+          {
+            question,
+            options: ["yes", "no"],
+            recommendation: "yes",
+            why: "It is the simplest.",
+          },
+        ],
+      },
+    });
+    expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(
+      200,
+    );
+  };
+  await post("s1", "Which port?");
+  await post("s3", "Keep the flag?");
+  await post("s1", "Which host?");
+
+  const boardRequests: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/board") {
+      boardRequests.push(r.url());
+    }
+  });
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  const loaded = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/board",
+  );
+  await page.goto(`${own.url}/`);
+  await loaded;
+  const before = boardRequests.length;
+  await post("s2", "Which tags?");
+  return { requestsSincePost: () => boardRequests.length - before };
+};
+
+test("the page has not polled the board before 1.5 s pass", async ({
+  page,
+  request,
+}) => {
+  const { requestsSincePost } = await openHeldBoard(page, request);
+  await page.clock.runFor(1400);
+
+  expect(
+    requestsSincePost(),
+    "the page should make no GET /api/board request before 1.5 s pass",
+  ).toBe(0);
+  await expect(page.locator("#card-c4")).toHaveCount(0);
+});
+
+test("the page polls the board once 1.5 s pass", async ({ page, request }) => {
+  await openHeldBoard(page, request);
+  const polled = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/board",
+    { timeout: 10_000 },
+  );
+  await page.clock.runFor(1500);
+  await polled;
+
+  // the page draws on animation frames, which only the held clock gives;
+  // the response may arrive before the page asks for its frame, so step
+  // the clock until the card is drawn
+  await expect(async () => {
+    await page.clock.runFor(16);
+    await expect(page.locator("#card-c4")).toContainText("Which tags?", {
+      timeout: 0,
+    });
+  }).toPass();
 });

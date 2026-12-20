@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,4 +235,50 @@ func waitFor(ok func() bool, within time.Duration) bool {
 		time.Sleep(20 * time.Millisecond)
 	}
 	return ok()
+}
+
+func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", filepath.Join(t.TempDir(), "log.jsonl"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	served := func() bool {
+		res, err := http.Get(base + "/api/board")
+		if err != nil {
+			return false
+		}
+		res.Body.Close()
+		return res.StatusCode == http.StatusOK
+	}
+	if !waitFor(served, 5*time.Second) {
+		t.Fatal("expected the binary to serve GET /api/board")
+	}
+
+	res, err := http.Get(base + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `docket_http_request_seconds_count{route="GET /api/board",code="200"} 1`
+	if !strings.Contains(string(body), want+"\n") {
+		t.Fatalf("expected GET /metrics to hold %q, got status %d\n%s", want, res.StatusCode, body)
+	}
 }

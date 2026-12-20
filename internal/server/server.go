@@ -8,12 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/metrics"
 	"docket/web"
 )
 
@@ -76,8 +79,59 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
-	return guardHosts(opts.Addresses, mux), nil
+	prom := metrics.NewPrometheus()
+	mux.Handle("GET /metrics", prom)
+	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
+	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
+	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
+	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
+	return guardHosts(opts.Addresses, timeRequests(prom, mux)), nil
 }
+
+// timeRequests serves each request with next and records its route pattern,
+// status code and duration; a request no route matched is recorded as
+// "unmatched".
+func timeRequests(rec metrics.Recorder, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
+		next.ServeHTTP(sw, r)
+		route := r.Pattern
+		if route == "" {
+			route = "unmatched"
+		}
+		rec.ObserveRequest(route, sw.code, time.Since(start))
+	})
+}
+
+// statusWriter remembers the first status code written.
+type statusWriter struct {
+	http.ResponseWriter
+	code    int
+	written bool
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if !w.written {
+		w.code = code
+		w.written = true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	w.written = true
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 const shell = `<!DOCTYPE html>
 <html>

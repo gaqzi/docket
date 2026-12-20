@@ -122,22 +122,25 @@ subscriptions model =
             ]
 
 
-{-| Opens the reporter on ~ outside a field, closes it on Escape.
+{-| Opens the reporter on the key left of 1 (code Backquote, whatever the
+layout) or on a typed ~, outside a field; closes it on Escape. An event
+without a code still decodes by its key.
 -}
 keyDecoder : Decoder Msg
 keyDecoder =
-    Decode.field "key" Decode.string
+    Decode.map2 Tuple.pair
+        (Decode.field "key" Decode.string)
+        (Decode.oneOf [ Decode.field "code" Decode.string, Decode.succeed "" ])
         |> Decode.andThen
-            (\key ->
-                case key of
-                    "~" ->
-                        outsideFields |> Decode.map (\() -> ReportOpened)
+            (\( key, code ) ->
+                if code == "Backquote" || key == "~" then
+                    outsideFields |> Decode.map (\() -> ReportOpened)
 
-                    "Escape" ->
-                        Decode.succeed ReportClosed
+                else if key == "Escape" then
+                    Decode.succeed ReportClosed
 
-                    _ ->
-                        Decode.fail "not a reporter key"
+                else
+                    Decode.fail "not a reporter key"
             )
 
 

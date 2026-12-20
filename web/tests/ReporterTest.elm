@@ -207,6 +207,30 @@ suite =
                 \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.ReportClosed)
             , test "any other key fails" <|
                 \_ -> key "a" "BODY" False |> Result.toMaybe |> Expect.equal Nothing
+            , test "opens on the Backquote key whatever character it types, as § does" <|
+                \_ -> keyWith "§" "Backquote" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key typing a backtick" <|
+                \_ -> keyWith "`" "Backquote" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key typing a dead key" <|
+                \_ -> keyWith "Dead" "Backquote" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key typing ½" <|
+                \_ -> keyWith "½" "Backquote" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key typing |" <|
+                \_ -> keyWith "|" "Backquote" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key typing ~ with Shift" <|
+                \_ -> keyWith "~" "Backquote" "BODY" False { noMods | shift = True } |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on ~ typed by another key" <|
+                \_ -> keyWith "~" "Digit1" "BODY" False noMods |> Expect.equal (Ok Main.ReportOpened)
+            , test "does not open on the Backquote key in an INPUT" <|
+                \_ -> keyWith "§" "Backquote" "INPUT" False noMods |> Result.toMaybe |> Expect.equal Nothing
+            , test "does not open on the Backquote key in a TEXTAREA" <|
+                \_ -> keyWith "§" "Backquote" "TEXTAREA" False noMods |> Result.toMaybe |> Expect.equal Nothing
+            , test "does not open on the Backquote key in a contenteditable" <|
+                \_ -> keyWith "§" "Backquote" "DIV" True noMods |> Result.toMaybe |> Expect.equal Nothing
+            , test "opens on the Backquote key with Ctrl and Alt held" <|
+                \_ -> keyWith "§" "Backquote" "BODY" False { noMods | ctrl = True, alt = True } |> Expect.equal (Ok Main.ReportOpened)
+            , test "opens on the Backquote key with Shift, Ctrl, Alt and Meta all held" <|
+                \_ -> keyWith "§" "Backquote" "BODY" False { shift = True, ctrl = True, alt = True, meta = True } |> Expect.equal (Ok Main.ReportOpened)
             ]
         , describe "messages"
             [ test "update records every message, the reporter's and failed polls included, oldest first" <|
@@ -521,6 +545,35 @@ key k tagName editable =
     Decode.decodeValue Main.keyDecoder
         (Encode.object
             [ ( "key", Encode.string k )
+            , ( "target"
+              , Encode.object
+                    [ ( "tagName", Encode.string tagName )
+                    , ( "isContentEditable", Encode.bool editable )
+                    ]
+              )
+            ]
+        )
+
+
+type alias Mods =
+    { shift : Bool, ctrl : Bool, alt : Bool, meta : Bool }
+
+
+noMods : Mods
+noMods =
+    { shift = False, ctrl = False, alt = False, meta = False }
+
+
+keyWith : String -> String -> String -> Bool -> Mods -> Result Decode.Error Main.Msg
+keyWith k code tagName editable mods =
+    Decode.decodeValue Main.keyDecoder
+        (Encode.object
+            [ ( "key", Encode.string k )
+            , ( "code", Encode.string code )
+            , ( "shiftKey", Encode.bool mods.shift )
+            , ( "ctrlKey", Encode.bool mods.ctrl )
+            , ( "altKey", Encode.bool mods.alt )
+            , ( "metaKey", Encode.bool mods.meta )
             , ( "target"
               , Encode.object
                     [ ( "tagName", Encode.string tagName )

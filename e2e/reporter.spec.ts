@@ -1,8 +1,10 @@
 // Browser tests of the reporter: ~ opens it, Enter files a report that keeps
 // what was on screen, and its folder restores the page on a second docket
-// without touching anything. One main path across two servers. Shortcut,
-// Esc, the button, empty-Enter, the size limit, message round trips and the
-// fold are Go and Elm unit tests, so this stays one path.
+// without touching anything. One main path across two servers. The button,
+// empty-Enter, the size limit, message round trips and the fold are Go and
+// Elm unit tests, so this stays one path. A second, short path covers the
+// key left of 1 (typing §): it opens the reporter, Esc closes it, and the
+// same key does nothing in a field.
 
 import { test, expect, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -278,4 +280,67 @@ test("a report keeps what was on screen and its folder restores the page", async
     readFileSync(copiedLog),
     "opening the report should leave the copy's log unchanged",
   ).toEqual(before);
+});
+
+test("the key left of 1 typing § opens the reporter, but not in a field", async ({
+  page,
+  request,
+}) => {
+  const server = await startServer();
+  servers.push(server);
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/shop",
+      source: "story-1",
+      briefing: "the next step",
+      asks: [
+        {
+          question: "Which port?",
+          options: ["8080", "9090"],
+          recommendation: "8080",
+          why: "It is the simplest.",
+        },
+      ],
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+  await page.goto(`${server.url}/`);
+  await expect(page.locator("#card-c1")).toContainText("Which port?");
+  const backquote = (target: string) =>
+    page.evaluate((selector) => {
+      document.querySelector(selector)!.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "Backquote",
+          key: "§",
+          bubbles: true,
+        }),
+      );
+    }, target);
+
+  await backquote("body");
+  await expect(page.locator("#report-box")).toBeVisible();
+  await expect(page.locator("#report-text")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#report-box")).toHaveCount(0);
+
+  await c1Answer(page).focus();
+  await backquote("#card-c1 input");
+  // A pick on c1 comes after any report the keydown would have opened. It is
+  // a dispatched click, not a key or a mouse click, so it lands even if an
+  // opened box took the focus or covers the card; once it has landed, an
+  // opened box would show.
+  await page
+    .locator("#card-c1")
+    .getByRole("button", { name: "8080 (suggested)" })
+    .dispatchEvent("click");
+  await expect(page.locator("#card-c1")).toHaveAttribute(
+    "data-state",
+    "answered, picked",
+  );
+  await expect(
+    page.locator("#report-box"),
+    "Backquote in a field should not open the reporter",
+  ).toHaveCount(0);
 });

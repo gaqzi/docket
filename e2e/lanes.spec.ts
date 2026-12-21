@@ -1,24 +1,28 @@
 // Browser tests of the board's lanes: each project's board is one lane, at
-// most 800 pixels wide, lanes in a row share it equally, 32 pixels apart, and
-// a lane that does not fit wraps below. A layout is seen only by a browser,
-// so these run in Chromium. The Scenario Outlines are one test per Examples
-// row, each row chosen to pin one rule (the cap at 800, the equal share, the
-// 32-pixel gap, the order, the wrap, the minimum width, the phone width). The
-// minimum width is read from --lane-min on the lanes, once, before the window
-// is resized. The two l scenarios are the lanes in page order; the Elm unit
-// tests of cardKeyDecoder cover the keys' logic.
+// most 800 pixels wide, lanes in a row share it equally, 32 pixels apart, a
+// lane that does not fit wraps below, none goes under --lane-min, and on a
+// phone each is the full width. These alone prove that layout, one test per
+// rule with a step per window width or case; a layout is seen only by a
+// browser. --lane-min is read from the lanes, once, before the window is
+// resized. Which lane a stack is in, and l walking a lane's stacks before the
+// next lane, are elm-test rows (MainTest.elm, KeyboardTest.elm); l moving
+// the focus on a real page is stack-keys.spec.ts.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 
 let server: Server;
+const servers: Server[] = [];
 
-test.beforeEach(async () => {
+async function freshServer() {
   server = await startServer();
-});
+  servers.push(server);
+}
+
+test.beforeEach(freshServer);
 
 test.afterEach(() => {
-  server?.stop();
+  for (const s of servers.splice(0)) s.stop();
 });
 
 async function post(
@@ -99,22 +103,21 @@ async function laneMin(page: Page): Promise<number> {
   return min;
 }
 
-for (const [window, want] of [
-  [700, "the page's width"],
-  [800, "800"],
-  [801, "800"],
-  [1920, "800"],
-] as const) {
-  test(`one project's lane is ${want} wide in a window ${window} pixels wide`, async ({ page }) => {
-    await post(page, "s1", "/work/shop", "Which port?");
-    await open(page, window);
+test("one project's lane is the page's width up to 800", async ({ page }) => {
+  await post(page, "s1", "/work/shop", "Which port?");
+  await open(page, 700);
 
-    const shop = await box(lane(page, "/work/shop"));
+  for (const window of [700, 800, 801, 1920]) {
+    await test.step(String(window), async () => {
+      await page.setViewportSize({ width: window, height: 800 });
 
-    near(shop.width, want === "800" ? 800 : await pageWidth(page), "the shop lane's width");
-    near(shop.left, 0, "the shop lane's left edge");
-  });
-}
+      const shop = await box(lane(page, "/work/shop"));
+
+      near(shop.width, window < 800 ? await pageWidth(page) : 800, "the shop lane's width");
+      near(shop.left, 0, "the shop lane's left edge");
+    });
+  }
+});
 
 const withDetails = [{ title: "More", body: "Some more." }];
 
@@ -134,66 +137,66 @@ async function twoProjects(page: Page, details: { title: string; body: string }[
   await post(page, "s2", "/work/till", "Which title?", "story-1", details);
 }
 
-for (const [window, width] of [
-  [1600, 784],
-  [1632, 800],
-  [2560, 800],
-] as const) {
-  test(`two projects sit side by side, ${width} wide each, in a window ${window} pixels wide`, async ({
-    page,
-  }) => {
-    await twoProjects(page);
-    await open(page, window);
-
-    const shop = await box(lane(page, "/work/shop"));
-    const till = await box(lane(page, "/work/till"));
-
-    near(shop.width, width, "the shop lane's width");
-    near(till.width, width, "the till lane's width");
-    near(till.top, shop.top, "the till lane's top");
-    near(till.left, shop.right + 32, "the till lane's left edge");
-    near(shop.left, 0, "the shop lane's left edge");
-  });
-}
-
-for (const [window, width] of [
-  [1920, (1920 - 64) / 3],
-  [2560, 800],
-] as const) {
-  test(`three projects share a row, ${width} wide each, in a window ${window} pixels wide`, async ({
-    page,
-  }) => {
-    await twoProjects(page);
-    await post(page, "s3", "/work/cafe", "Keep the flag?");
-    await open(page, window);
-
-    const shop = await box(lane(page, "/work/shop"));
-    const till = await box(lane(page, "/work/till"));
-    const cafe = await box(lane(page, "/work/cafe"));
-
-    for (const [name, b] of [["shop", shop], ["till", till], ["cafe", cafe]] as const) {
-      near(b.width, width, `the ${name} lane's width`);
-      near(b.top, shop.top, `the ${name} lane's top`);
-    }
-    near(till.left, shop.right + 32, "the till lane's left edge");
-    near(cafe.left, till.right + 32, "the cafe lane's left edge");
-    near(shop.left, 0, "the shop lane's left edge");
-  });
-}
-
-test("a lane that does not fit beside the others wraps below them", async ({ page }) => {
+test("projects share a row up to 800 each", async ({ page }) => {
   await twoProjects(page);
-  await open(page, 800);
+  await open(page, 1600);
 
-  const shop = await box(lane(page, "/work/shop"));
-  const till = await box(lane(page, "/work/till"));
+  for (const [window, width] of [
+    [1600, 784],
+    [1632, 800],
+    [2560, 800],
+  ]) {
+    await test.step(String(window), async () => {
+      await page.setViewportSize({ width: window, height: 800 });
 
-  expect(till.top, "till should be at or below shop's bottom").toBeGreaterThanOrEqual(
-    shop.bottom - 1,
-  );
-  near(till.left, shop.left, "the till lane's left edge");
-  near(till.width, 800, "the wrapped till lane's width");
-  await expectNoSidewaysScroll(page);
+      const shop = await box(lane(page, "/work/shop"));
+      const till = await box(lane(page, "/work/till"));
+
+      near(shop.width, width, "the shop lane's width");
+      near(till.width, width, "the till lane's width");
+      near(till.top, shop.top, "the till lane's top");
+      near(till.left, shop.right + 32, "the till lane's left edge");
+      near(shop.left, 0, "the shop lane's left edge");
+    });
+  }
+
+  await post(page, "s3", "/work/cafe", "Keep the flag?");
+  await expect(lane(page, "/work/cafe")).toBeVisible();
+
+  for (const [window, width] of [
+    [1920, (1920 - 64) / 3],
+    [2560, 800],
+  ]) {
+    await test.step(`three at ${window}`, async () => {
+      await page.setViewportSize({ width: window, height: 800 });
+
+      const shop = await box(lane(page, "/work/shop"));
+      const till = await box(lane(page, "/work/till"));
+      const cafe = await box(lane(page, "/work/cafe"));
+
+      for (const [name, b] of [["shop", shop], ["till", till], ["cafe", cafe]] as const) {
+        near(b.width, width, `the ${name} lane's width`);
+        near(b.top, shop.top, `the ${name} lane's top`);
+      }
+      near(till.left, shop.right + 32, "the till lane's left edge");
+      near(cafe.left, till.right + 32, "the cafe lane's left edge");
+      near(shop.left, 0, "the shop lane's left edge");
+    });
+  }
+
+  await test.step("a wrap at 800", async () => {
+    await page.setViewportSize({ width: 800, height: 800 });
+
+    const shop = await box(lane(page, "/work/shop"));
+    const till = await box(lane(page, "/work/till"));
+
+    expect(till.top, "till should be at or below shop's bottom").toBeGreaterThanOrEqual(
+      shop.bottom - 1,
+    );
+    near(till.left, shop.left, "the till lane's left edge");
+    near(till.width, 800, "the wrapped till lane's width");
+    await expectNoSidewaysScroll(page);
+  });
 });
 
 test("two lanes at their narrowest keep a card's action row on one line", async ({ page }) => {
@@ -229,44 +232,41 @@ test("two lanes at their narrowest keep a card's action row on one line", async 
     expect(w.scroll, "the lane should not scroll sideways").toBe(w.client);
   }
   await expectNoSidewaysScroll(page);
+
+  await test.step("a long path and session id", async () => {
+    await freshServer();
+    await post(
+      page,
+      "1d8474e7-b9e2-4f0c-8a8d-54cb3ad715d9",
+      "/home/ba/workspace/bjornstack-app",
+      "Which port?",
+      "story-1",
+      withDetails,
+    );
+    await post(page, "s2", "/work/till", "Which title?", "story-1", withDetails);
+    await open(page, 1600);
+    const min = await laneMin(page);
+    await page.setViewportSize({ width: 2 * min + 32, height: 800 });
+    await showHints(page);
+
+    const first = lane(page, "/home/ba/workspace/bjornstack-app");
+
+    await expect(first).toBeVisible();
+    for (const l of [first, lane(page, "/work/till")]) {
+      const w = await l.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+      expect(w.scroll, "the lane should not scroll sideways").toBe(w.client);
+    }
+    const actions = await page
+      .locator("#card-c1 .actions")
+      .evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(actions.scroll, "the action row should not scroll sideways").toBe(actions.client);
+    const till = await box(lane(page, "/work/till"));
+    near(till.top, (await box(first)).top, "the till lane's top");
+    await expectNoSidewaysScroll(page);
+  });
 });
 
-test("a long project path and session id do not push a lane sideways at the narrowest", async ({
-  page,
-}) => {
-  await post(
-    page,
-    "1d8474e7-b9e2-4f0c-8a8d-54cb3ad715d9",
-    "/home/ba/workspace/bjornstack-app",
-    "Which port?",
-    "story-1",
-    withDetails,
-  );
-  await post(page, "s2", "/work/till", "Which title?", "story-1", withDetails);
-  await open(page, 1600);
-  const min = await laneMin(page);
-  await page.setViewportSize({ width: 2 * min + 32, height: 800 });
-  await showHints(page);
-
-  const first = lane(page, "/home/ba/workspace/bjornstack-app");
-
-  await expect(first).toBeVisible();
-  for (const l of [first, lane(page, "/work/till")]) {
-    const w = await l.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-    expect(w.scroll, "the lane should not scroll sideways").toBe(w.client);
-  }
-  const actions = await page
-    .locator("#card-c1 .actions")
-    .evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
-  expect(actions.scroll, "the action row should not scroll sideways").toBe(actions.client);
-  const till = await box(lane(page, "/work/till"));
-  near(till.top, (await box(first)).top, "the till lane's top");
-  await expectNoSidewaysScroll(page);
-});
-
-test("a lane never goes under the minimum width: one pixel short, the second lane wraps", async ({
-  page,
-}) => {
+test("a lane never goes under the minimum width", async ({ page }) => {
   await twoProjects(page);
   await open(page, 1600);
   const min = await laneMin(page);
@@ -280,25 +280,23 @@ test("a lane never goes under the minimum width: one pixel short, the second lan
     min - 1,
   );
   await expectNoSidewaysScroll(page);
+
+  await test.step("three lanes", async () => {
+    await post(page, "s3", "/work/cafe", "Keep the flag?");
+    await expect(lane(page, "/work/cafe")).toBeVisible();
+    await page.setViewportSize({ width: Math.ceil(3 * min + 64) - 2, height: 800 });
+
+    const shop = await box(lane(page, "/work/shop"));
+    const till = await box(lane(page, "/work/till"));
+    const cafe = await box(lane(page, "/work/cafe"));
+
+    near(till.top, shop.top, "the till lane's top");
+    expect(cafe.top, "cafe should wrap below shop").toBeGreaterThanOrEqual(shop.bottom - 1);
+    await expectNoSidewaysScroll(page);
+  });
 });
 
-test("a third lane wraps when three do not fit at the minimum width", async ({ page }) => {
-  await twoProjects(page);
-  await post(page, "s3", "/work/cafe", "Keep the flag?");
-  await open(page, 1920);
-  const min = await laneMin(page);
-  await page.setViewportSize({ width: Math.ceil(3 * min + 64) - 2, height: 800 });
-
-  const shop = await box(lane(page, "/work/shop"));
-  const till = await box(lane(page, "/work/till"));
-  const cafe = await box(lane(page, "/work/cafe"));
-
-  near(till.top, shop.top, "the till lane's top");
-  expect(cafe.top, "cafe should wrap below shop").toBeGreaterThanOrEqual(shop.bottom - 1);
-  await expectNoSidewaysScroll(page);
-});
-
-test("on a phone every lane is the full width, one under another", async ({ page }) => {
+test("on a phone every lane is the full width", async ({ page }) => {
   await twoProjects(page);
   await open(page, 600);
 
@@ -311,60 +309,16 @@ test("on a phone every lane is the full width, one under another", async ({ page
   expect(till.top, "till should be at or below shop's bottom").toBeGreaterThanOrEqual(
     shop.bottom - 1,
   );
-});
 
-test("a window narrower than the minimum width keeps each lane the full width", async ({
-  page,
-}) => {
-  await twoProjects(page);
-  await open(page, 400);
+  await test.step("400", async () => {
+    await page.setViewportSize({ width: 400, height: 800 });
 
-  const w = await pageWidth(page);
-  const shop = await box(lane(page, "/work/shop"));
-  const till = await box(lane(page, "/work/till"));
+    const w = await pageWidth(page);
+    const shop = await box(lane(page, "/work/shop"));
+    const till = await box(lane(page, "/work/till"));
 
-  near(shop.width, w, "the shop lane's width");
-  near(till.width, w, "the till lane's width");
-  await expectNoSidewaysScroll(page);
-});
-
-test("l walks a lane's stacks top to bottom, then the next lane", async ({ page }) => {
-  await post(page, "s1", "/work/shop", "Which port?");
-  await post(page, "s2", "/work/till", "Which title?");
-  await post(page, "s3", "/work/shop", "Keep the flag?", "story-3");
-  await open(page, 1600);
-  await page.keyboard.press("j");
-  await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("l");
-
-  await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
-  const stack = (card: string) =>
-    page.locator('[data-piece="stack"]', { has: page.locator(`#card-${card}`) });
-  const first = await box(stack("c1"));
-  const second = await box(stack("c3"));
-  expect(second.top, "c3's stack should be under c1's stack").toBeGreaterThanOrEqual(
-    first.bottom - 1,
-  );
-  const shop = await box(lane(page, "/work/shop"));
-  expect(second.left, "c3's stack should be inside the shop lane").toBeGreaterThanOrEqual(
-    shop.left - 1,
-  );
-  expect(second.right, "c3's stack should be inside the shop lane").toBeLessThanOrEqual(
-    shop.right + 1,
-  );
-});
-
-test("l from a lane's last stack moves to the lane on its right", async ({ page }) => {
-  await post(page, "s1", "/work/shop", "Which port?");
-  await post(page, "s2", "/work/till", "Which title?");
-  await post(page, "s3", "/work/shop", "Keep the flag?", "story-3");
-  await open(page, 1600);
-  await page.keyboard.press("j");
-  await page.keyboard.press("l");
-  await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("l");
-
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
+    near(shop.width, w, "the shop lane's width");
+    near(till.width, w, "the till lane's width");
+    await expectNoSidewaysScroll(page);
+  });
 });

@@ -1713,6 +1713,67 @@ suite =
                         |> detailsOf
                         |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
             ]
+        , describe "view rules no browser test runs"
+            [ test "a picked card that is focused keeps keycaps a and b and shows no go back" <|
+                \_ ->
+                    viewAfter
+                        [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] })
+                        , Main.CardFocused "c1"
+                        ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Expect.all
+                            [ Query.has [ dataState "answered, picked", attribute (Html.Attributes.attribute "data-place" "focused") ]
+                            , Query.find [ class "options" ]
+                                >> Query.findAll [ tag "button" ]
+                                >> Expect.all
+                                    [ Query.index 0 >> Query.has [ containing [ keycapOf "a" ] ]
+                                    , Query.index 1 >> Query.has [ containing [ keycapOf "b" ] ]
+                                    ]
+                            , Query.hasNot [ text "go back" ]
+                            ]
+            , test "a stack of two sources has one S-s keycap, and the other source's card has no keycap" <|
+                \_ ->
+                    viewAfter
+                        [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] })
+                        , Main.CardFocused "c1"
+                        ]
+                        |> Expect.all
+                            [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
+                            , Query.findAll [ dataPart "source" ] >> Query.count (Expect.equal 2)
+                            , Query.findAll [ keycapOf "S-s" ] >> Query.count (Expect.equal 1)
+                            , Query.hasNot [ dataPart "stack-keys" ]
+                            , Query.find [ id "card-c3" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "none") ]
+                            , Query.find [ id "card-c3" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                            ]
+            , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
+                \_ ->
+                    let
+                        focused =
+                            appliedTo [ Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = [ session threeCards ] }), Main.FieldFocused "c3" ]
+
+                        written =
+                            Main.update (Main.TypedChanged "c3" "retry twice") focused |> Tuple.first
+
+                        left =
+                            Main.update (Main.FieldBlurred "c3") written |> Tuple.first
+                    in
+                    Expect.all
+                        [ \_ -> Main.requestsFor focused (Main.TypedChanged "c3" "retry twice") |> Expect.equal []
+                        , \_ -> Main.requestsFor written (Main.FieldBlurred "c3") |> Expect.equal []
+                        , \_ ->
+                            Main.view left
+                                |> Query.fromHtml
+                                |> Query.find [ id "card-c3" ]
+                                |> Expect.all
+                                    [ Query.has [ dataState "open" ]
+                                    , Query.hasNot [ class "answered-label" ]
+                                    , Query.hasNot [ class "chip-typed" ]
+                                    , Query.hasNot [ text "retry twice" ]
+                                    , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "retry twice") ]
+                                    ]
+                        ]
+                        ()
+            ]
         ]
 
 

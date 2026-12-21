@@ -1,10 +1,11 @@
 // Browser tests of the card states on the board: each card is drawn with the
-// style guide's card piece, so its answer state shows in the system's
-// colours. Four paths: the state of c1, c2 and c3 in each colour scheme (one
-// test looping the schemes), an answer typed but not used, a typed answer
-// shown as a typed chip, and the parked card matching the guide's parked
-// card. The mapping from a card's status to its state, the position numbers
-// and the missing "answered: " text are Elm unit tests.
+// style guide's card piece, so its answer state shows in the system's colours
+// in both schemes, the board's parked card matches the guide's, and the
+// report button stays on top of what scrolls under it. They alone prove those
+// computed colours and that stacking. The mapping from a card's status to its
+// state, the typed chip, a typed text left unused and the position numbers
+// are elm-test rows (MainTest.elm, PieceTest.elm); using a typed answer on a
+// real page is type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -95,34 +96,7 @@ test("each card shows its state in the system's colours", async ({ page }) => {
   }
 });
 
-test("an answer typed but not used leaves the card open", async ({ page }) => {
-  await page.goto(`${server.url}/`);
-  const c3 = page.locator("#card-c3");
-  await expect(c3).toBeVisible();
-
-  await c3.getByRole("textbox").fill("retry twice");
-  await c3.getByRole("textbox").press("Tab");
-
-  await expect(c3).not.toContainText("Answered");
-  await expect(c3).not.toContainText("parked");
-  await expect(c3.locator(".chip-typed")).toHaveCount(0);
-  await expect(c3.getByText("retry twice")).toHaveCount(0);
-});
-
-test("a typed answer shows as a typed chip", async ({ page }) => {
-  await page.goto(`${server.url}/`);
-  const c3 = page.locator("#card-c3");
-  await expect(c3).toBeVisible();
-
-  await c3.getByRole("textbox").fill("no, drop it");
-  await c3.getByRole("textbox").press("Enter");
-
-  await expect(c3.locator(".chip-typed")).toHaveText("Typed no, drop it ✓");
-  await expect(c3.locator(".answered-label")).toHaveText("Answered");
-  await expect(c3.locator(".option-picked")).toHaveCount(0);
-});
-
-test("the board's parked card looks as the guide's parked card does", async ({
+test("the board's parked card looks as the guide's does", async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
@@ -151,7 +125,7 @@ test("the board's parked card looks as the guide's parked card does", async ({
   expect(board, "c2's text colour, background and tag border colour").toEqual(guide);
 });
 
-test("the report button stays on top of dimmed options and chip names scrolled under it", async ({
+test("the report button stays on top of dimmed options and chips", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 160, height: 250 });
@@ -163,7 +137,7 @@ test("the report button stays on top of dimmed options and chip names scrolled u
   await expect(page.locator("#card-c1")).toContainText("Answered");
   const c3 = page.locator("#card-c3");
   await c3.getByRole("textbox").fill("no, drop it");
-  await c3.getByRole("textbox").press("Enter");
+  await c3.getByRole("button", { name: "Use", exact: true }).click();
   await expect(c3.locator(".chip-name")).toBeVisible();
 
   for (const target of [".option-dimmed", ".chip-name"]) {

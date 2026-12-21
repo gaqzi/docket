@@ -1,10 +1,12 @@
 // Browser tests of where keycaps show: wherever the device has a mouse or
 // trackpad, whatever the window's width, and not on a touch screen with no
-// mouse, where the owner taps. A media query is seen only by a browser, so
-// these run in Chromium, a mouse context (Playwright's default) and a touch
-// context (hasTouch, without isMobile, which the viewport tag would make lay
-// the page out at the device's width). Which keycaps each piece draws is covered
-// in keycaps.spec.ts and the Elm tests; here only the device and width change.
+// mouse, where the owner taps. They alone prove that media query, a mouse
+// context (Playwright's default) against a touch context (hasTouch, without
+// isMobile, which the viewport tag would make lay the page out at the
+// device's width). No key is pressed on the touch screen: it is put on a card
+// by tapping. Which keycaps and hints each piece draws are elm-test rows
+// (PieceTest.elm, MainTest.elm); the keys themselves are elm-test rows
+// (KeyboardTest.elm) and run in type-answer.spec.ts and pick-by-letter.spec.ts.
 
 import { test, expect, Browser, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -47,7 +49,15 @@ async function openAtWidth(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 });
   await page.goto(`${server.url}/`);
   await expect(card(page, "c1")).toContainText("Which port?");
-  await page.keyboard.press("j");
+}
+
+const field = (page: Page) => card(page, "c1").locator("textarea");
+
+// Leaving the field by a tap leaves the owner on the card.
+async function tapOntoCard(page: Page) {
+  await field(page).tap();
+  await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
+  await card(page, "c1").locator('[data-part="question"]').tap();
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
 }
 
@@ -66,6 +76,7 @@ async function openOnTouchScreen(browser: Browser, width: number) {
   expect(seen.touch, "the context should be a touch screen with no mouse").toBe(
     true,
   );
+  await tapOntoCard(page);
   return { page, context };
 }
 
@@ -79,89 +90,75 @@ async function expectNoKeycapVisible(page: Page) {
   await expect(keycaps(page).locator("visible=true")).toHaveCount(0);
 }
 
-for (const width of [1280, 900, 390]) {
-  test(`a computer with a mouse shows the Send keycap at ${width} pixels`, async ({ page }) => {
-    await openAtWidth(page, width);
+test("a mouse shows the keycaps at 390", async ({ page }) => {
+  await openAtWidth(page, 390);
+  await page.keyboard.press("j");
+  await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
 
-    await expect(sendKeycap(page)).toHaveText("S-s");
-    await expect(sendKeycap(page)).toBeVisible();
+  await expect(sendKeycap(page)).toHaveText("S-s");
+  await expect(sendKeycap(page)).toBeVisible();
+
+  await test.step("the option's key", async () => {
+    const key = option(page, "c1", 0).locator('[data-piece="keycap"]');
+    await expect(key).toHaveText("a");
+    await expect(key).toBeVisible();
   });
-}
 
-for (const width of [1280, 390]) {
-  test(`a touch screen with no mouse hides the Send keycap at ${width} pixels`, async ({
-    browser,
-  }) => {
-    const { page, context } = await openOnTouchScreen(browser, width);
+  await test.step("the hints, focused and typing", async () => {
+    await expect(hints(page)).toHaveCount(1);
+    await expect(hints(page).nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
+    await expect(hints(page).nth(0)).toBeVisible();
+
+    await page.keyboard.press("t");
+
+    await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
+    await expect(hints(page)).toHaveCount(2);
+    await expect(hints(page).nth(0)).toHaveText(/^\s*Enter\s*use\s*$/);
+    await expect(hints(page).nth(0)).toBeVisible();
+    await expect(hints(page).nth(1)).toHaveText(/^\s*Esc\s*leave\s*$/);
+    await expect(hints(page).nth(1)).toBeVisible();
+  });
+});
+
+test("a touch screen hides the keycaps at 1280", async ({ browser }) => {
+  const { page, context } = await openOnTouchScreen(browser, 1280);
+
+  await expect(sendKeycap(page)).toHaveCount(1);
+  await expect(sendKeycap(page)).not.toBeVisible();
+
+  await test.step("390", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
 
     await expect(sendKeycap(page)).toHaveCount(1);
     await expect(sendKeycap(page)).not.toBeVisible();
 
-    await context.close();
+    await page.setViewportSize({ width: 1280, height: 800 });
   });
-}
 
-test("a narrow window with a mouse shows the option's key", async ({ page }) => {
-  await openAtWidth(page, 390);
+  await test.step("the option's key", async () => {
+    await expect(option(page, "c1", 0)).toHaveText("8080 (suggested)", { useInnerText: true });
+    await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveCount(1);
+    await expectNoKeycapVisible(page);
+  });
 
-  await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveText("a");
-  await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toBeVisible();
-});
+  await test.step("the hints", async () => {
+    await expect(hints(page)).toHaveCount(1);
+    await expect(hints(page).locator("visible=true")).toHaveCount(0);
 
-test("a touch screen hides the option's key, though it stays in the page, and the keys still work", async ({
-  browser,
-}) => {
-  const { page, context } = await openOnTouchScreen(browser, 390);
+    await field(page).tap();
 
-  await expect(option(page, "c1", 0)).toHaveText("8080 (suggested)", { useInnerText: true });
-  await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveCount(1);
-  await expectNoKeycapVisible(page);
+    await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
+    await expect(hints(page)).toHaveCount(2);
+    await expect(hints(page).locator("visible=true")).toHaveCount(0);
+  });
 
-  await page.keyboard.press("b");
+  await test.step("the keys hint", async () => {
+    await card(page, "c1").locator('[data-part="question"]').tap();
+    await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
 
-  await expect(card(page, "c1")).toHaveAttribute("data-state", "answered, picked");
-
-  await context.close();
-});
-
-test("the hints are shown at 390 pixels with a mouse, focused and typing", async ({ page }) => {
-  await openAtWidth(page, 390);
-
-  await expect(hints(page)).toHaveCount(1);
-  await expect(hints(page).nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
-  await expect(hints(page).nth(0)).toBeVisible();
-
-  await page.keyboard.press("t");
-
-  await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
-  await expect(hints(page)).toHaveCount(2);
-  await expect(hints(page).nth(0)).toHaveText(/^\s*Enter\s*use\s*$/);
-  await expect(hints(page).nth(0)).toBeVisible();
-  await expect(hints(page).nth(1)).toHaveText(/^\s*Esc\s*leave\s*$/);
-  await expect(hints(page).nth(1)).toBeVisible();
-});
-
-test("no hint is shown at 1280 pixels on a touch screen, focused or typing, though the hints stay in the page", async ({
-  browser,
-}) => {
-  const { page, context } = await openOnTouchScreen(browser, 1280);
-
-  await expect(hints(page)).toHaveCount(1);
-  await expect(hints(page).locator("visible=true")).toHaveCount(0);
-
-  await page.keyboard.press("t");
-
-  await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
-  await expect(hints(page)).toHaveCount(2);
-  await expect(hints(page).locator("visible=true")).toHaveCount(0);
-
-  await context.close();
-});
-
-test("a touch screen with no mouse does not show the keys hint", async ({ browser }) => {
-  const { page, context } = await openOnTouchScreen(browser, 1280);
-
-  await expect(page.locator('[data-part="keys-hint"]')).not.toBeVisible();
+    await expect(page.locator('[data-part="keys-hint"]')).toHaveCount(1);
+    await expect(page.locator('[data-part="keys-hint"]')).not.toBeVisible();
+  });
 
   await context.close();
 });

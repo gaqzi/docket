@@ -1,14 +1,22 @@
-// Browser tests of the page's layout on a phone: the viewport tag, a card and
-// its answer field at 390 pixels, the bead panel and the report box 8 pixels
-// inside each edge, where the narrow layout starts (600 against 601 pixels),
-// and the desktop report box that keeps its width. A layout is seen only by a
-// browser, so these run in Chromium; a phone is a context with isMobile (which
-// is what makes Chromium honour the viewport tag), hasTouch and 390x844.
-// Which keycaps show on a touch screen is keycaps-by-device.spec.ts; the
-// answer field's cap on a wide screen is answer-textarea.spec.ts. The widths
-// 600, 601 and 1280 are the one Scenario Outline, each a row of one test.
+// Browser tests of the page's layout on a phone: the layout viewport, a card
+// and its answer field at 390 pixels, long words that must wrap, the bead
+// panel and the report box 8 pixels inside each edge, where the narrow layout
+// starts (600 against 601 pixels), and the desktop report box that keeps its
+// width. These alone prove that layout; a layout is seen only by a browser. A
+// phone is a context with isMobile (which is what makes Chromium honour the
+// viewport tag), hasTouch and 390x844. That both shells carry the viewport
+// tag is a go test (internal/server/styleguide_test.go). park and Use on the
+// field's line in a wide window is answer-textarea.spec.ts; which keycaps
+// show on a touch screen is keycaps-by-device.spec.ts.
 
-import { test, expect, Browser, Locator, Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  APIRequestContext,
+  Browser,
+  Locator,
+  Page,
+} from "@playwright/test";
 import {
   chmodSync,
   mkdirSync,
@@ -146,17 +154,6 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(w.scroll, "the page should not scroll sideways").toBe(w.client);
 }
 
-for (const path of ["/", "/_internal/style-guide/"]) {
-  test(`GET ${path} has the viewport tag`, async ({ request }) => {
-    const res = await request.get(`${server.url}${path}`);
-
-    expect(res.status(), `GET ${path} should succeed`).toBe(200);
-    expect(await res.text()).toContain(
-      '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    );
-  });
-}
-
 test("the page fits a phone's width", async ({ browser }) => {
   const { page, context } = await openOnPhone(browser);
 
@@ -175,43 +172,54 @@ test("the page fits a phone's width", async ({ browser }) => {
   await context.close();
 });
 
-for (const [what, word] of [
-  [
-    "a long path",
-    "/home/ba/workspace/docket/.claude/worktrees/feature-dk-5lb.43-phone-layout",
-  ],
-  ["a long URL", "https://example.com/" + "a".repeat(100)],
-] as const) {
-  test(`${what} in a question does not push the page sideways`, async ({
-    browser,
-    request,
-  }) => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session: "s2",
-        project: shop,
-        source: "story-2",
-        briefing: "the next step",
-        asks: [
-          {
-            question: `Should ${word} be kept?`,
-            options: ["yes", "no"],
-            recommendation: "yes",
-            why: "It is still in use.",
-          },
-        ],
-      },
-    });
-    expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-    const { page, context } = await openOnPhone(browser);
-
-    await expect(page.locator("#card-c2")).toContainText(word);
-
-    await expectNoSidewaysScroll(page);
-
-    await context.close();
+async function postQuestion(
+  request: APIRequestContext,
+  session: string,
+  question: string,
+) {
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session,
+      project: shop,
+      source: "story-2",
+      briefing: "the next step",
+      asks: [
+        {
+          question,
+          options: ["yes", "no"],
+          recommendation: "yes",
+          why: "It is still in use.",
+        },
+      ],
+    },
   });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
 }
+
+test("a long path in a question does not push the page sideways", async ({
+  browser,
+  request,
+}) => {
+  const path =
+    "/home/ba/workspace/docket/.claude/worktrees/feature-dk-5lb.43-phone-layout";
+  await postQuestion(request, "s2", `Should ${path} be kept?`);
+  const { page, context } = await openOnPhone(browser);
+
+  await expect(card(page, "c2")).toContainText(path);
+
+  await expectNoSidewaysScroll(page);
+
+  await test.step("a long URL", async () => {
+    const url = "https://example.com/" + "a".repeat(100);
+
+    await postQuestion(request, "s3", `Should ${url} be kept?`);
+
+    await expect(card(page, "c3")).toContainText(url);
+    await expectNoSidewaysScroll(page);
+  });
+
+  await context.close();
+});
 
 test("a card and its answer field take the screen's width", async ({
   browser,
@@ -219,7 +227,7 @@ test("a card and its answer field take the screen's width", async ({
   const { page, context } = await openOnPhone(browser);
 
   await field(page).tap();
-  await page.keyboard.type(longAnswer);
+  await field(page).fill(longAnswer);
 
   await expect(field(page)).toHaveValue(longAnswer);
   const pad = await page.evaluate(() => {
@@ -293,58 +301,54 @@ test("the bead panel fits a phone", async ({ browser }) => {
   ).toBeCloseTo(390 - 8, 1);
   await expectNoSidewaysScroll(page);
 
+  await test.step("the report box", async () => {
+    await panel.getByRole("button", { name: "Close" }).tap();
+    await expect(panel).toHaveCount(0);
+
+    await page.locator("#report-button").tap();
+
+    const b = await box(page.locator("#report-box"));
+    expect(b.left, "the box should be 8 pixels inside the left edge").toBeCloseTo(
+      8,
+      1,
+    );
+    expect(b.right, "the box should be 8 pixels inside the right edge").toBeCloseTo(
+      390 - 8,
+      1,
+    );
+    await expectNoSidewaysScroll(page);
+  });
+
   await context.close();
 });
 
-test("the report box fits a phone", async ({ browser }) => {
-  const { page, context } = await openOnPhone(browser);
+test("park and Use are below the field at 600", async ({ page }) => {
+  await openAtWidth(page, 600);
 
-  await page.locator("#report-button").tap();
+  await field(page).focus();
 
-  const b = await box(page.locator("#report-box"));
-  expect(b.left, "the box should be 8 pixels inside the left edge").toBeCloseTo(
-    8,
-    1,
-  );
-  expect(b.right, "the box should be 8 pixels inside the right edge").toBeCloseTo(
-    390 - 8,
-    1,
-  );
-  await expectNoSidewaysScroll(page);
+  await expect(field(page)).toBeFocused();
+  const f = await box(field(page));
+  for (const b of [await box(park(page)), await box(use(page))]) {
+    expect(b.top, "park and Use should be below the field").toBeGreaterThanOrEqual(
+      f.bottom - 0.5,
+    );
+  }
 
-  await context.close();
-});
+  await test.step("601", async () => {
+    await page.setViewportSize({ width: 601, height: 800 });
 
-for (const [width, where] of [
-  [600, "on the line below"],
-  [601, "on the same line as"],
-  [1280, "on the same line as"],
-] as const) {
-  test(`park and Use are ${where} the answer field in a window ${width} pixels wide`, async ({
-    page,
-  }) => {
-    await openAtWidth(page, width);
-
-    await field(page).focus();
-
-    await expect(field(page)).toBeFocused();
     const f = await box(field(page));
     for (const b of [await box(park(page)), await box(use(page))]) {
-      if (where === "on the line below") {
-        expect(b.top, "park and Use should be below the field").toBeGreaterThanOrEqual(
-          f.bottom - 0.5,
-        );
-      } else {
-        expect(b.top, "park and Use should share the field's line").toBeLessThan(
-          f.bottom,
-        );
-        expect(b.bottom, "park and Use should share the field's line").toBeGreaterThan(
-          f.top,
-        );
-      }
+      expect(b.top, "park and Use should share the field's line").toBeLessThan(
+        f.bottom,
+      );
+      expect(b.bottom, "park and Use should share the field's line").toBeGreaterThan(
+        f.top,
+      );
     }
   });
-}
+});
 
 test("a desktop window keeps its report box width", async ({ page }) => {
   await openAtWidth(page, 1280);

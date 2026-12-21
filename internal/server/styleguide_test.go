@@ -56,6 +56,8 @@ var (
 	colourLit  = regexp.MustCompile(`(?i)#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(`)
 	ruleBlock  = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 	colourDecl = regexp.MustCompile(`(?:^|[;\s])color\s*:\s*([^;]+);`)
+
+	fieldSizingFallback = regexp.MustCompile(`@supports not \(field-sizing:\s*content\)\s*\{((?:[^{}]*\{[^{}]*\}\s*)*)\}`)
 )
 
 func (e *env) get(path string) (reply, http.Header) {
@@ -107,6 +109,27 @@ func TestServer_the_board_shell_passes_the_board_view_and_links_the_stylesheet(t
 		strings.Contains(got.body, `view: "board"`),
 		strings.Contains(got.body, `<link rel="stylesheet" href="/style.css">`),
 	}, "the board view flag and the stylesheet link")
+}
+
+func TestServer_both_shells_carry_the_viewport_tag(t *testing.T) {
+	e := fresh(t)
+	tests := []struct {
+		name, path string
+	}{
+		{"the board shell", "/"},
+		{"the style-guide shell", "/_internal/style-guide/"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := e.do("GET", tt.path, "", "")
+
+			requireEqual(t, []any{200, true}, []any{
+				got.status,
+				strings.Contains(got.body, `<meta name="viewport" content="width=device-width, initial-scale=1">`),
+			}, "status and the viewport tag of "+tt.path)
+		})
+	}
 }
 
 func TestServer_answers_a_path_below_the_style_guide_with_404(t *testing.T) {
@@ -270,6 +293,30 @@ func TestServer_the_stylesheet_paints_the_focused_start_here_and_typing_cards_fr
 			got := declaredFor(css.body, tt.selector, tt.property)
 
 			requireEqual(t, []string{tt.want}, got, tt.selector+" sets "+tt.property)
+		})
+	}
+}
+
+// The browser tests run one that supports field-sizing, so only the text of the
+// fallback can be checked; flex 1 1 auto is what gives the field flex-grow 1.
+func TestServer_the_stylesheet_sizes_the_answer_field_where_field_sizing_is_missing(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	fallback := fieldSizingFallback.FindString(css.body)
+	fallback = fieldSizingFallback.ReplaceAllString(fallback, "$1")
+	tests := []struct {
+		property, want string
+	}{
+		{"width", "100%"},
+		{"flex", "1 1 auto"},
+		{"min-height", "calc(4 * 1.4em)"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.property, func(t *testing.T) {
+			got := declaredFor(fallback, ".card textarea", tt.property)
+
+			requireEqual(t, []string{tt.want}, got, "the fallback's .card textarea sets "+tt.property)
 		})
 	}
 }

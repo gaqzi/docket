@@ -1049,7 +1049,28 @@ suite =
                 \_ ->
                     Main.requestsFor (typedIn "c1" "   ") (Main.TypedKeyed "c1")
                         |> Expect.equal []
+            , describe "l walks a project's stacks before the next project's"
+                (List.map
+                    (\{ name, focus, want } ->
+                        test name <|
+                            \_ ->
+                                press (focusedIn sharedProject focus) "l"
+                                    |> Expect.equal (Ok (Main.CardMoved want))
+                    )
+                    [ { name = "l goes to the same project's next stack, past a session posted in between", focus = "c1", want = "c3" }
+                    , { name = "l from a project's last stack goes to the next project", focus = "c3", want = "c2" }
+                    ]
+                )
             ]
+        ]
+
+
+sharedProject : Main.Model
+sharedProject =
+    withSessions
+        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ] }
+        , { session = "s2", project = "/work/till", cards = [ open "c2" ] }
+        , { session = "s3", project = "/work/shop", cards = [ open "c3" ] }
         ]
 
 

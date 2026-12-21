@@ -1,10 +1,11 @@
 // Browser tests of where the owner is on the board: the card with focus is
 // marked focused and its stack active, the card with its answer field in
-// focus is marked typing, and a filed report restores the focus. Which
-// message each focus event sends, the place each model gives a card and the
-// stack's activity are Elm unit tests; these are the paths through a real
-// browser's focus. The typing test's steps alone prove that a typing card's
-// and a focused card's outline shows below it, above the next card.
+// focus is marked typing, a click on an option leaves its card focused, and
+// a filed report restores the focus. Which message each focus event sends,
+// the place each model gives a card and the stack's activity are Elm unit
+// tests; these are the paths through a real browser's focus. The typing
+// test's steps alone prove that a typing card's and a focused card's outline
+// shows below it, above the next card.
 
 import { test, expect, Page } from "@playwright/test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
@@ -195,6 +196,7 @@ for (const { scheme, line, ground } of focusedColours) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(`${server.url}/`);
     await page.locator("#card-c1").getByRole("button", { name: "8080 (suggested)" }).click();
+    await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
     await expect(page.locator("#card-c1")).toContainText("Answered");
     await park(page, "c2").click();
     await expect(page.locator("#card-c2")).toContainText("parked");

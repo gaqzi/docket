@@ -1,14 +1,18 @@
 // Browser tests of the typed-answer field as a text area: it starts one line
-// high at the one-line field's width, widens as the owner types, wraps and
-// grows taller past the widest it may be, stops at eight lines and scrolls,
-// and takes Shift+Enter as a new line and Enter as use. That the field is a
-// textarea and which message Enter and Shift+Enter give are Elm unit tests
-// of Piece.card; these are the paths through a real page. The last step of
-// the widening test, "a key on a full board shows almost as fast as on a small
-// one", alone proves that a key typed into a shown card on a board of 364
-// cards (12 shown) reaches the next frame in at most twice the median time it
-// takes on a board of 2 cards, both pages on a CPU slowed 4 times and typed
-// into by turns.
+// high and 20 characters wide, widens as the owner types, wraps and grows
+// taller past the widest it may be, fills the free space without scrolling
+// sideways, stops at eight lines and scrolls, and takes Shift+Enter as a new
+// line. These alone prove the field's sizing and wrapping. That the field is
+// a textarea and which message Enter, Shift+Enter and Use give are elm-test
+// rows (PieceTest.elm, MainTest.elm); using a typed answer on a real page,
+// with the new line kept in the used answer's chip, is type-answer.spec.ts;
+// the stylesheet's fallback without field-sizing is a go test
+// (internal/server/styleguide_test.go). The last step of the widening test,
+// "a key on a full board shows almost as fast as on a small one", alone
+// proves that a key typed into a shown card on a board of 364 cards (12
+// shown) reaches the next frame in at most twice the median time it takes on
+// a board of 2 cards, both pages on a CPU slowed 4 times and typed into by
+// turns.
 
 import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwright/test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -92,7 +96,7 @@ async function rowFreeSpace(page: Page): Promise<{ free: number; items: number }
   });
 }
 
-test("the empty field is one line high and 20 characters wide, with or without its placeholder", async ({ page }) => {
+test("the empty field is one line high and 20 characters wide", async ({ page }) => {
   await focused(page);
   await expect(field(page, "c1")).toHaveAttribute("placeholder", /.+/);
   const withPlaceholder = await measure(field(page, "c1"));
@@ -119,7 +123,7 @@ test("the empty field is one line high and 20 characters wide, with or without i
   expect(without.width, "20 characters wide without placeholder").toBeCloseTo(twenty, 0);
 });
 
-test("the field widens as the owner types and stays one line beside park and Use", async ({ page, browser, request }) => {
+test("the field widens as the owner types", async ({ page, browser, request }) => {
   await focused(page);
   const empty = await measure(field(page, "c1"));
 
@@ -185,7 +189,7 @@ test("the field widens as the owner types and stays one line beside park and Use
 test.describe("on a narrow screen", () => {
   test.use({ viewport: { width: 1000, height: 800 } });
 
-  test("past the widest it may grow, the field wraps, fills the free space beside park, Use and the hints, and grows taller without scrolling", async ({ page }) => {
+  test("past the widest the field wraps and fills the free space", async ({ page }) => {
     await focused(page);
     const empty = await measure(field(page, "c1"));
 
@@ -205,44 +209,39 @@ test.describe("on a narrow screen", () => {
       expect(b.y, `${name} starts within the field's vertical band`).toBeLessThan(fieldBox.y + fieldBox.height);
       expect(b.y + b.height, `${name} ends within the field's vertical band`).toBeGreaterThan(fieldBox.y);
     }
-  });
 
-  test("with the hints shown after Escape, the hints keep one line each and the field takes the rest beside park and Use", async ({ page }) => {
-    await focused(page);
-    await page.keyboard.type(
-      "port 8080 unless the proxy already holds it, in which case take 9090 and tell me which one you picked so I can update the firewall rules",
-    );
+    await test.step("with the hints shown after Escape", async () => {
+      await page.keyboard.press("Escape");
 
-    await page.keyboard.press("Escape");
-
-    await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
-    await expect(field(page, "c1"), "the typed text stays in the field").toHaveValue(/which one you picked/);
-    const hints = card(page, "c1").locator('[data-part="hint"]');
-    await expect(hints.first(), "the Focused hints are shown").toBeVisible();
-    const wraps = await hints.evaluateAll((els) =>
-      els.map((el) => {
-        const h = el as HTMLElement;
-        const shown = h.getBoundingClientRect().width;
-        const old = h.style.width;
-        h.style.width = "max-content";
-        const full = h.getBoundingClientRect().width;
-        h.style.width = old;
-        return { text: h.textContent, shown, full };
-      }),
-    );
-    for (const w of wraps) {
-      expect(w.shown, `hint "${w.text}" is at its full single-line width`).toBeCloseTo(w.full, 0);
-    }
-    const box = await measure(field(page, "c1"));
-    const space = await rowFreeSpace(page);
-    expect(box.width, "the field is as wide as the free space beside park, Use and the hints").toBeCloseTo(space.free, 0);
-    const park = (await card(page, "c1").getByRole("button", { name: "park", exact: true }).boundingBox())!;
-    const use = (await card(page, "c1").getByRole("button", { name: "Use", exact: true }).boundingBox())!;
-    const fieldBox = (await field(page, "c1").boundingBox())!;
-    for (const [name, b] of [["park", park], ["Use", use]] as const) {
-      expect(b.y, `${name} starts within the field's vertical band`).toBeLessThan(fieldBox.y + fieldBox.height);
-      expect(b.y + b.height, `${name} ends within the field's vertical band`).toBeGreaterThan(fieldBox.y);
-    }
+      await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
+      await expect(field(page, "c1"), "the typed text stays in the field").toHaveValue(/which one you picked/);
+      const hints = card(page, "c1").locator('[data-part="hint"]');
+      await expect(hints.first(), "the Focused hints are shown").toBeVisible();
+      const wraps = await hints.evaluateAll((els) =>
+        els.map((el) => {
+          const h = el as HTMLElement;
+          const shown = h.getBoundingClientRect().width;
+          const old = h.style.width;
+          h.style.width = "max-content";
+          const full = h.getBoundingClientRect().width;
+          h.style.width = old;
+          return { text: h.textContent, shown, full };
+        }),
+      );
+      for (const w of wraps) {
+        expect(w.shown, `hint "${w.text}" is at its full single-line width`).toBeCloseTo(w.full, 0);
+      }
+      const box = await measure(field(page, "c1"));
+      const space = await rowFreeSpace(page);
+      expect(box.width, "the field is as wide as the free space beside park, Use and the hints").toBeCloseTo(space.free, 0);
+      const park = (await card(page, "c1").getByRole("button", { name: "park", exact: true }).boundingBox())!;
+      const use = (await card(page, "c1").getByRole("button", { name: "Use", exact: true }).boundingBox())!;
+      const fieldBox = (await field(page, "c1").boundingBox())!;
+      for (const [name, b] of [["park", park], ["Use", use]] as const) {
+        expect(b.y, `${name} starts within the field's vertical band`).toBeLessThan(fieldBox.y + fieldBox.height);
+        expect(b.y + b.height, `${name} ends within the field's vertical band`).toBeGreaterThan(fieldBox.y);
+      }
+    });
   });
 });
 
@@ -288,7 +287,7 @@ async function parkAndUseOnFieldsLine(page: Page) {
 test.describe("in a wide window", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("the field fills the lane's free space and wraps, without scrolling sideways", async ({ page }) => {
+  test("the field fills the lane's free space without scrolling sideways", async ({ page }) => {
     await focused(page);
     const empty = await measure(field(page, "c1"));
 
@@ -302,37 +301,31 @@ test.describe("in a wide window", () => {
     expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
     await parkAndUseOnFieldsLine(page);
     expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
-  });
-});
 
-test.describe("in a 900 pixel window", () => {
-  test.use({ viewport: { width: 900, height: 800 } });
+    await test.step("900", async () => {
+      await page.setViewportSize({ width: 900, height: 800 });
 
-  test("the field stops at the free space beside park and Use", async ({ page }) => {
-    await focused(page);
+      const box = await measure(field(page, "c1"));
+      const space = await rowFreeSpace(page);
+      const w = await contentAndHundred(field(page, "c1"));
+      expect(box.width, "the field is as wide as the free space beside park and Use").toBeCloseTo(space.free, 0);
+      expect(w.content, "the content box is less than 100ch wide").toBeLessThan(w.hundred);
+      await parkAndUseOnFieldsLine(page);
+      expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+    });
 
-    await page.keyboard.type(longAnswer);
+    await test.step("a word longer than a line", async () => {
+      await field(page, "c1").fill("");
+      const empty = await measure(field(page, "c1"));
 
-    const box = await measure(field(page, "c1"));
-    const space = await rowFreeSpace(page);
-    const w = await contentAndHundred(field(page, "c1"));
-    expect(box.width, "the field is as wide as the free space beside park and Use").toBeCloseTo(space.free, 0);
-    expect(w.content, "the content box is less than 100ch wide").toBeLessThan(w.hundred);
-    await parkAndUseOnFieldsLine(page);
-    expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
-  });
+      await page.keyboard.type(
+        "https://example.com/a/very/long/path/that/keeps/going/without/any/space/in/it/at/all/so/it/cannot/wrap/at/a/word/boundary/anywhere",
+      );
 
-  test("a word longer than a line breaks instead of scrolling", async ({ page }) => {
-    await focused(page);
-    const empty = await measure(field(page, "c1"));
-
-    await page.keyboard.type(
-      "https://example.com/a/very/long/path/that/keeps/going/without/any/space/in/it/at/all/so/it/cannot/wrap/at/a/word/boundary/anywhere",
-    );
-
-    const box = await measure(field(page, "c1"));
-    expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
-    expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+      const box = await measure(field(page, "c1"));
+      expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
+      expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+    });
   });
 });
 
@@ -358,57 +351,15 @@ test("past eight lines the field stops growing and scrolls", async ({ page }) =>
   expect(later.scrollHeight, "the field scrolls").toBeGreaterThan(later.clientHeight);
 });
 
-test("Shift+Enter starts a new line and Enter uses the answer", async ({ page, request }) => {
+test("Shift+Enter starts a new line in the field", async ({ page }) => {
   await focused(page);
   await page.keyboard.type("8080");
 
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("or 9090");
-  await page.keyboard.press("Enter");
 
-  await expect(card(page, "c1")).toHaveAttribute("data-state", "answered, typed");
-  await expect
-    .poll(async () => {
-      const board = await (await request.get(`${server.url}/api/board`)).json();
-      const cards = board.sessions.flatMap((x: { cards: { id: string; answer: string }[] }) => x.cards);
-      return cards.find((c: { id: string }) => c.id === "c1")?.answer;
-    }, "GET /api/board should show c1 answered with 8080, a newline and or 9090")
-    .toBe("8080\nor 9090");
-  const chip = card(page, "c1").locator("div.chip-typed");
-  await expect(chip).toHaveCSS("white-space", "pre-wrap");
-  await expect(chip, "the break falls between 8080 and or 9090").toHaveText("Typed 8080\nor 9090 ✓", { useInnerText: true });
-  const lines = await chip.evaluate((el) => {
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
-  });
-  expect(lines, "the typed chip shows the answer on exactly two lines").toBe(2);
-});
-
-test("without field-sizing the field gets the widest width and a usable height", async ({ page }) => {
-  await focused(page);
-
-  const rule = await page.evaluate(() => {
-    for (const sheet of Array.from(document.styleSheets)) {
-      for (const r of Array.from(sheet.cssRules)) {
-        if (r instanceof CSSSupportsRule && r.conditionText.replace(/\s+/g, " ") === "not (field-sizing: content)") {
-          const inner = Array.from(r.cssRules) as CSSStyleRule[];
-          const m = inner.find((x) => x.selectorText === ".card textarea");
-          return m
-            ? { width: m.style.width, grow: m.style.flexGrow, minHeight: m.style.minHeight, height: m.style.height }
-            : null;
-        }
-      }
-    }
-    return null;
-  });
-
-  // Chromium supports field-sizing, so the fallback cannot be exercised; this
-  // checks only that the rule is in the stylesheet and sizes the textarea.
-  expect(rule, "style.css should have @supports not (field-sizing: content) styling .card textarea").not.toBeNull();
-  expect(rule!.width, "the fallback gives the field the full width").toBe("100%");
-  expect(rule!.grow, "the fallback lets the field grow to the free space").toBe("1");
-  expect(rule!.minHeight + rule!.height, "the fallback gives the field a height").not.toBe("");
+  await expect(field(page, "c1")).toHaveValue("8080\nor 9090");
+  await expect(card(page, "c1")).toHaveAttribute("data-state", "open");
 });
 
 // Board F, built through the API: 14 sessions of 26 cards each, 364 cards.

@@ -9,7 +9,9 @@
 // BoardUnchanged, and a report filed before polls were conditional restores.
 // Two more cover a report's size: one filed after the board emptied restores
 // the page as filed, and a refused one keeps the box open and says why. Which
-// messages a report keeps within its budget is an Elm table test.
+// messages a report keeps within its budget is an Elm table test. The main
+// path alone proves the filed notice's fixed place; the report button's and
+// box's are style-guide.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -158,6 +160,9 @@ test("a report keeps what was on screen and its folder restores the page", async
   await page.locator("#report-text").press("Enter");
 
   await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+  await expect(page.locator("#report-notice")).toHaveCSS("position", "fixed");
+  await expect(page.locator("#report-notice")).toHaveCSS("top", "40px");
+  await expect(page.locator("#report-notice")).toHaveCSS("right", "8px");
   await expect(page.locator("#report-box")).toHaveCount(0);
   // No element on the board carries an inline style.
   await expect(page.locator("[style]")).toHaveCount(0);

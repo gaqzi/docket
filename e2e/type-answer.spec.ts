@@ -1,9 +1,11 @@
 // Browser tests of typing an answer from the keyboard: only a browser shows that
 // t puts the cursor in the focused card's field without typing itself there,
-// and that Enter, Escape and Use leave the cursor and the focus where the page
-// says. Which message t and Escape give for a model, when they are ignored, and
-// what a typed or blank answer does to the focus and the requests are tested in
-// web/tests/KeyboardTest.elm. Other keys typed in a field are in
+// that Enter, Escape and Use leave the cursor and the focus where the page
+// says, and that a used two-line answer keeps its new line on the server and
+// shows on two lines in its chip. Which message t and Escape give for a model,
+// when they are ignored, and what a typed or blank answer does to the focus
+// and the requests are tested in web/tests/KeyboardTest.elm. Shift+Enter in
+// the field is answer-textarea.spec.ts; other keys typed in a field are in
 // keyboard.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
@@ -46,7 +48,7 @@ async function focusFirst(page: Page) {
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
 }
 
-test("t puts the cursor in the focused card's field", async ({ page }) => {
+test("t puts the cursor in the focused card's field", async ({ page, request }) => {
   await focusFirst(page);
 
   await page.keyboard.press("t");
@@ -77,13 +79,29 @@ test("t puts the cursor in the focused card's field", async ({ page }) => {
   });
 
   await test.step("Use answers a typed card and leaves focus where it was", async () => {
-    await field(page, "c2").fill("Ledger");
+    await field(page, "c2").fill("Ledger\nor Journal");
 
     await card(page, "c2").getByRole("button", { name: "Use", exact: true }).click();
 
     await expect(card(page, "c2")).toHaveAttribute("data-state", "answered, typed");
     await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
     await expect(card(page, "c3")).not.toHaveAttribute("data-place", "focused");
+    await expect
+      .poll(async () => {
+        const board = await (await request.get(`${server.url}/api/board`)).json();
+        const cards = board.sessions.flatMap((x: { cards: { id: string; answer: string }[] }) => x.cards);
+        return cards.find((c: { id: string }) => c.id === "c2")?.answer;
+      }, "GET /api/board should show c2 answered with Ledger, a newline and or Journal")
+      .toBe("Ledger\nor Journal");
+    const chip = card(page, "c2").locator("div.chip-typed");
+    await expect(chip).toHaveCSS("white-space", "pre-wrap");
+    await expect(chip, "the break falls between Ledger and or Journal").toHaveText("Typed Ledger\nor Journal ✓", { useInnerText: true });
+    const lines = await chip.evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
+    });
+    expect(lines, "the typed chip shows the answer on exactly two lines").toBe(2);
   });
 });
 

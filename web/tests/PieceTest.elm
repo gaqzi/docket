@@ -147,6 +147,35 @@ cardSuite =
                     |> Event.toResult
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        , describe "Enter in the answer field with a modifier"
+            (List.map
+                (\( modName, mods ) ->
+                    test ("Ctrl, Meta or Alt submits: " ++ modName) <|
+                        \_ ->
+                            cardIn Open
+                                |> Query.find [ tag "textarea" ]
+                                |> Event.simulate (keydownWith "Enter" mods)
+                                |> Event.expect EnteredMsg
+                )
+                [ ( "Ctrl", { noMods | ctrl = True } )
+                , ( "Meta", { noMods | meta = True } )
+                , ( "Alt", { noMods | alt = True } )
+                ]
+                ++ List.map
+                    (\( modName, mods ) ->
+                        test ("stays a new line: " ++ modName) <|
+                            \_ ->
+                                cardIn Open
+                                    |> Query.find [ tag "textarea" ]
+                                    |> Event.simulate (keydownWith "Enter" mods)
+                                    |> Event.toResult
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ ( "Shift", { noMods | shift = True } )
+                    , ( "Ctrl+Shift", { noMods | shift = True, ctrl = True } )
+                    ]
+            )
         , test "the field shows the typed text when the place is not typing" <|
             \_ ->
                 cardTyped "retry twice" NoPlace
@@ -1255,6 +1284,35 @@ reportBoxSuite =
                     |> Event.toResult
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        , describe "Enter in the text area with a modifier"
+            (List.map
+                (\( modName, mods ) ->
+                    test ("Ctrl, Meta or Alt submits: " ++ modName) <|
+                        \_ ->
+                            boxWith "" Nothing
+                                |> Query.find [ id "report-text" ]
+                                |> Event.simulate (keydownWith "Enter" mods)
+                                |> Event.expect SentMsg
+                )
+                [ ( "Ctrl", { noMods | ctrl = True } )
+                , ( "Meta", { noMods | meta = True } )
+                , ( "Alt", { noMods | alt = True } )
+                ]
+                ++ List.map
+                    (\( modName, mods ) ->
+                        test ("stays a new line: " ++ modName) <|
+                            \_ ->
+                                boxWith "" Nothing
+                                    |> Query.find [ id "report-text" ]
+                                    |> Event.simulate (keydownWith "Enter" mods)
+                                    |> Event.toResult
+                                    |> Result.toMaybe
+                                    |> Expect.equal Nothing
+                    )
+                    [ ( "Shift", { noMods | shift = True } )
+                    , ( "Ctrl+Shift", { noMods | shift = True, ctrl = True } )
+                    ]
+            )
         , test "another key in the text area produces nothing" <|
             \_ ->
                 boxWith "" Nothing
@@ -1379,6 +1437,28 @@ boxWith text_ error =
 boxState : String -> Test.Html.Selector.Selector
 boxState name =
     attribute (Html.Attributes.attribute "data-state" name)
+
+
+type alias Mods =
+    { shift : Bool, ctrl : Bool, alt : Bool, meta : Bool }
+
+
+noMods : Mods
+noMods =
+    { shift = False, ctrl = False, alt = False, meta = False }
+
+
+keydownWith : String -> Mods -> ( String, Encode.Value )
+keydownWith k mods =
+    Event.custom "keydown"
+        (Encode.object
+            [ ( "key", Encode.string k )
+            , ( "shiftKey", Encode.bool mods.shift )
+            , ( "ctrlKey", Encode.bool mods.ctrl )
+            , ( "altKey", Encode.bool mods.alt )
+            , ( "metaKey", Encode.bool mods.meta )
+            ]
+        )
 
 
 keydown : String -> Bool -> ( String, Encode.Value )

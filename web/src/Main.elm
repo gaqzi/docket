@@ -14,6 +14,7 @@ import Html.Attributes exposing (class, id)
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Keys
 import Piece
 import Set exposing (Set)
 import Task
@@ -165,19 +166,18 @@ without a code still decodes by its key.
 -}
 keyDecoder : Decoder Msg
 keyDecoder =
-    Decode.map2 Tuple.pair
-        (Decode.field "key" Decode.string)
-        (Decode.oneOf [ Decode.field "code" Decode.string, Decode.succeed "" ])
+    Keys.event
         |> Decode.andThen
-            (\( key, code ) ->
-                if code == "Backquote" || key == "~" then
-                    outsideFields |> Decode.map (\() -> ReportOpened)
+            (\named ->
+                case named |> Maybe.andThen (Keys.lookup Keys.Page) of
+                    Just Keys.OpenReport ->
+                        outsideFields |> Decode.map (\() -> ReportOpened)
 
-                else if key == "Escape" then
-                    Decode.succeed EscapePressed
+                    Just Keys.Close ->
+                        Decode.succeed EscapePressed
 
-                else
-                    Decode.fail "not a reporter key"
+                    _ ->
+                        Decode.fail "not a reporter key"
             )
 
 
@@ -186,54 +186,72 @@ Ctrl, Alt or Meta held.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
-    Decode.field "key" Decode.string
+    Keys.event
         |> Decode.andThen
-            (\key ->
-                case key of
-                    "j" ->
-                        cardMove model 1
+            (\named ->
+                case named |> Maybe.andThen (\key -> firstOf [ Keys.lookup Keys.Card key, Keys.lookup Keys.Page key ]) of
+                    Just action ->
+                        actionKeyed model action
 
-                    "k" ->
-                        cardMove model -1
-
-                    "l" ->
-                        stackMove model 1
-
-                    "h" ->
-                        stackMove model -1
-
-                    "p" ->
-                        parkKeyed model
-
-                    "u" ->
-                        keyedOnce |> Decode.map (\() -> UndoKeyed)
-
-                    "t" ->
-                        typeKeyed model
-
-                    "S" ->
-                        sendKeyed model
-
-                    "s" ->
-                        sendKeyed model
-
-                    "Escape" ->
-                        typingLeft model
-
-                    _ ->
-                        heldKey "shiftKey"
-                            |> Decode.andThen
-                                (\shift ->
-                                    if shift && String.toLower key == "d" then
-                                        detailsKeyed model
-
-                                    else if shift then
-                                        optionDetailsKeyed model (String.toLower key)
-
-                                    else
-                                        optionKeyed model key
-                                )
+                    Nothing ->
+                        Decode.fail "not a card key"
             )
+
+
+firstOf : List (Maybe a) -> Maybe a
+firstOf options =
+    List.filterMap identity options |> List.head
+
+
+{-| The decoder of a key's action; fails for the actions that keyDecoder takes.
+-}
+actionKeyed : Model -> Keys.Action -> Decoder Msg
+actionKeyed model action =
+    case action of
+        Keys.NextCard ->
+            cardMove model 1
+
+        Keys.PreviousCard ->
+            cardMove model -1
+
+        Keys.NextStack ->
+            stackMove model 1
+
+        Keys.PreviousStack ->
+            stackMove model -1
+
+        Keys.Park ->
+            parkKeyed model
+
+        Keys.GoBack ->
+            keyedOnce |> Decode.map (\() -> UndoKeyed)
+
+        Keys.TypeAnswer ->
+            typeKeyed model
+
+        Keys.Send ->
+            sendKeyed model
+
+        Keys.Leave ->
+            typingLeft model
+
+        Keys.Details ->
+            detailsKeyed model
+
+        Keys.OptionDetails index ->
+            optionDetailsKeyed model index
+
+        Keys.PickOption index ->
+            optionKeyed model index
+
+        Keys.OpenReport ->
+            Decode.fail "keyDecoder takes this key"
+
+        Keys.Close ->
+            Decode.fail "keyDecoder takes this key"
+
+        Keys.Use ->
+            Decode.fail "the answer field takes this key"
 
 
 {-| Starts typing in the focused card's field; fails when nothing is focused.
@@ -273,22 +291,14 @@ parkKeyed model =
             Decode.fail "no card is focused"
 
 
-{-| Sends the focused card's session, on S or s with Shift held; fails when no shown card is focused or
+{-| Sends the focused card's session; fails when no shown card is focused or
 its session has no answered card.
 -}
 sendKeyed : Model -> Decoder Msg
 sendKeyed model =
     case model.focused |> Maybe.andThen (answeredSessionOf model) of
         Just session ->
-            heldKey "shiftKey"
-                |> Decode.andThen
-                    (\shift ->
-                        if shift then
-                            keyedOnce |> Decode.map (\() -> SendKeyed session)
-
-                        else
-                            Decode.fail "Shift is not held"
-                    )
+            keyedOnce |> Decode.map (\() -> SendKeyed session)
 
         Nothing ->
             Decode.fail "no focused card has an answered card in its stack"
@@ -327,14 +337,13 @@ detailsKeyed model =
             Decode.fail "no card with details is focused"
 
 
-{-| Shows the details of the focused card's option at the index of the letter
-in optionLetters; fails when the card is not shown, has no such option or no
-detail names it.
+{-| Shows the details of the focused card's option at the index; fails when the
+card is not shown, has no such option or no detail names it.
 -}
-optionDetailsKeyed : Model -> String -> Decoder Msg
-optionDetailsKeyed model key =
-    case ( model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)), optionIndex key ) of
-        ( Just ( focused, card ), Just index ) ->
+optionDetailsKeyed : Model -> Int -> Decoder Msg
+optionDetailsKeyed model index =
+    case model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)) of
+        Just ( focused, card ) ->
             case List.head (List.drop index card.options) of
                 Just option ->
                     if List.any (\d -> d.option == Just option) card.details then
@@ -346,16 +355,16 @@ optionDetailsKeyed model key =
                 Nothing ->
                     Decode.fail "no such option"
 
-        _ ->
-            Decode.fail "not a card key"
+        Nothing ->
+            Decode.fail "no card is focused"
 
 
-{-| Picks the focused card's option at the index of the letter in optionLetters.
+{-| Picks the focused card's option at the index.
 -}
-optionKeyed : Model -> String -> Decoder Msg
-optionKeyed model key =
-    case ( model.focused, optionIndex key ) of
-        ( Just focused, Just index ) ->
+optionKeyed : Model -> Int -> Decoder Msg
+optionKeyed model index =
+    case model.focused of
+        Just focused ->
             case List.head (List.drop index (optionsOf model focused)) of
                 Just option ->
                     keyedOnce |> Decode.map (\() -> OptionKeyed focused option)
@@ -363,22 +372,8 @@ optionKeyed model key =
                 Nothing ->
                     Decode.fail "no such option"
 
-        _ ->
-            Decode.fail "not a card key"
-
-
-optionIndex : String -> Maybe Int
-optionIndex key =
-    String.indexes key optionLetters
-        |> List.head
-        |> Maybe.andThen
-            (\i ->
-                if String.length key == 1 then
-                    Just i
-
-                else
-                    Nothing
-            )
+        Nothing ->
+            Decode.fail "no card is focused"
 
 
 {-| The options of a shown card; none when the card is not shown.
@@ -2125,7 +2120,7 @@ viewCard model project position card =
         , onFocus = CardFocused card.id
         , onFieldFocus = FieldFocused card.id
         , onFieldBlur = FieldBlurred card.id
-        , optionKeys = List.map String.fromChar (String.toList optionLetters)
+        , optionKeys = List.filterMap (\index -> Keys.keyOf (Keys.PickOption index)) (List.range 0 6)
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id project
@@ -2181,10 +2176,3 @@ answerOf card =
 
         _ ->
             Piece.Open
-
-
-{-| The letters that pick a focused card's options, in order.
--}
-optionLetters : String
-optionLetters =
-    "abcdefg"

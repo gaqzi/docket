@@ -205,6 +205,20 @@ suite =
                 \_ -> key "Escape" "BODY" False |> Expect.equal (Ok Main.EscapePressed)
             , test "Escape inside the reporter's text field decodes to EscapePressed" <|
                 \_ -> key "Escape" "TEXTAREA" False |> Expect.equal (Ok Main.EscapePressed)
+            , describe "Escape with a modifier held decodes to EscapePressed"
+                (List.concatMap
+                    (\( modName, mods ) ->
+                        [ test (modName ++ " outside a field") <|
+                            \_ -> keyWith "Escape" "Escape" "BODY" False mods |> Expect.equal (Ok Main.EscapePressed)
+                        , test (modName ++ " inside the reporter's text field") <|
+                            \_ -> keyWith "Escape" "Escape" "TEXTAREA" False mods |> Expect.equal (Ok Main.EscapePressed)
+                        ]
+                    )
+                    [ ( "Ctrl", { noMods | ctrl = True } )
+                    , ( "Meta", { noMods | meta = True } )
+                    , ( "Alt", { noMods | alt = True } )
+                    ]
+                )
             , test "any other key fails" <|
                 \_ -> key "a" "BODY" False |> Result.toMaybe |> Expect.equal Nothing
             , test "opens on the Backquote key whatever character it types, as § does" <|

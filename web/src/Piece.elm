@@ -7,6 +7,7 @@ import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3,
 import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Json.Decode as Decode exposing (Decoder)
+import Keys
 import Linkify exposing (Segment(..))
 
 
@@ -76,7 +77,7 @@ card config =
         [ span [ class "gutter" ]
             (span [ class "position" ] [ text (String.fromInt config.position) ]
                 :: (if config.place == Focused || config.place == StartHere then
-                        [ span [ attribute "data-part" "move-keys", class "move-keys" ] [ keycap "j", keycap "k" ] ]
+                        [ span [ attribute "data-part" "move-keys", class "move-keys" ] (keycapOf Keys.NextCard ++ keycapOf Keys.PreviousCard) ]
 
                     else
                         []
@@ -91,7 +92,7 @@ card config =
                 ++ viewOptionDetails linked config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
-                        ([ button [ onClick config.onPark ] (keycapIf focused "p" ++ [ text "park" ])
+                        ([ button [ onClick config.onPark ] (keycapIf focused Keys.Park ++ [ text "park" ])
                          , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
                          , button [ onClick config.onUse ] [ text "Use" ]
                          ]
@@ -116,13 +117,20 @@ keycap label =
         [ text label ]
 
 
-keycapIf : Bool -> String -> List (Html msg)
-keycapIf shown label =
+keycapIf : Bool -> Keys.Action -> List (Html msg)
+keycapIf shown action =
     if shown then
-        [ keycap label ]
+        keycapOf action
 
     else
         []
+
+
+{-| The keycap of the key that does the action; none when no key does.
+-}
+keycapOf : Keys.Action -> List (Html msg)
+keycapOf action =
+    Keys.keyOf action |> Maybe.map (\key -> [ keycap key ]) |> Maybe.withDefault []
 
 
 optionKeyFor : Bool -> List String -> Int -> Maybe String
@@ -137,7 +145,7 @@ optionKeyFor focused keys index =
 answerPlaceholder : Bool -> String
 answerPlaceholder focused =
     if focused then
-        "Or type an answer (t)"
+        "Or type an answer (" ++ Maybe.withDefault "" (Keys.keyOf Keys.TypeAnswer) ++ ")"
 
     else
         "Or type an answer"
@@ -148,23 +156,23 @@ viewHints place hasDetails =
     case place of
         Focused ->
             (if hasDetails then
-                [ viewHint "S-d" "details" ]
+                [ viewHint Keys.Details "details" ]
 
              else
                 []
             )
-                ++ [ viewHint "u" "go back" ]
+                ++ [ viewHint Keys.GoBack "go back" ]
 
         Typing _ ->
-            [ viewHint "Enter" "use", viewHint "Esc" "leave" ]
+            [ viewHint Keys.Use "use", viewHint Keys.Leave "leave" ]
 
         _ ->
             []
 
 
-viewHint : String -> String -> Html msg
-viewHint key meaning =
-    span [ attribute "data-part" "hint", class "hint" ] [ keycap key, text meaning ]
+viewHint : Keys.Action -> String -> Html msg
+viewHint action meaning =
+    span [ attribute "data-part" "hint", class "hint" ] (keycapOf action ++ [ text meaning ])
 
 
 stateName : Answer -> String
@@ -270,9 +278,8 @@ viewOption answer onPick linked keyAt ownDetails index option =
         keys =
             case keyAt index of
                 Just letter ->
-                    -- S-d opens all the details, so d gets no Shift keycap of its own.
-                    if ownDetails option && letter /= "d" then
-                        [ keycap letter, keycap ("S-" ++ letter) ]
+                    if ownDetails option then
+                        keycap letter :: keycapOf (Keys.OptionDetails index)
 
                     else
                         [ keycap letter ]
@@ -371,7 +378,7 @@ viewSend keyed config =
                 "nothing answered"
             )
         ]
-        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed "S-s" ++ [ text (sendLabel config.answered) ]) ]
+        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed Keys.Send ++ [ text (sendLabel config.answered) ]) ]
 
 
 sendLabel : Int -> String
@@ -462,10 +469,10 @@ viewStackKeys : Activity -> List (Html msg)
 viewStackKeys activity =
     case activity of
         Active ->
-            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] [ keycap "h", keycap "l" ] ]
+            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] (keycapOf Keys.PreviousStack ++ keycapOf Keys.NextStack) ]
 
         StartingHere ->
-            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] [ keycap "h", keycap "l" ] ]
+            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] (keycapOf Keys.PreviousStack ++ keycapOf Keys.NextStack) ]
 
         ActiveTyping ->
             []
@@ -784,10 +791,10 @@ reportBoxState text_ error =
 onPlainEnter : msg -> Attribute msg
 onPlainEnter msg =
     preventDefaultOn "keydown"
-        (Decode.map2 Tuple.pair (Decode.field "key" Decode.string) (Decode.field "shiftKey" Decode.bool)
+        (Keys.event
             |> Decode.andThen
-                (\( key, shift ) ->
-                    if key == "Enter" && not shift then
+                (\named ->
+                    if named == Keys.keyOf Keys.Use then
                         Decode.succeed ( msg, True )
 
                     else

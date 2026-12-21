@@ -42,18 +42,16 @@ type Unit struct {
 	State       string `json:"-"`
 }
 
-// Scan lists every unit found under the working directories of the sessions
-// in sessionsDir, ordered by Order. A session file, a record or a directory
-// that cannot be read is skipped; a missing sessionsDir finds nothing. The
-// result is never nil. Each remembered project path is scanned as well, once
-// even when a session works there, so a unit survives its session's end.
+// Scan lists the units found under the working directories of the sessions
+// in sessionsDir, ordered by Order. Of the records for one project path and
+// unit name only the newest counts, as UnitsOf says. A session file, a record
+// or a directory that cannot be read is skipped; a missing sessionsDir finds
+// nothing. The result is never nil. Each remembered project path is scanned
+// as well, once even when a session works there, so a unit survives its
+// session's end.
 func Scan(sessionsDir string, remembered ...string) []Unit {
-	units := []Unit{}
 	located, _ := ScanLocated(sessionsDir, remembered...)
-	for _, l := range located {
-		units = append(units, l.Unit)
-	}
-	return Order(units)
+	return Order(UnitsOf(located))
 }
 
 // Located is a unit with the path of the record it came from.
@@ -62,6 +60,8 @@ type Located struct {
 	Path string
 	// NoColon holds the record's lines that have no colon.
 	NoColon []Line
+	// Modified is the record file's modification time.
+	Modified time.Time
 }
 
 // ScanStats counts what one scan read: the session files and records it read
@@ -73,11 +73,13 @@ type ScanStats struct {
 	Records      int
 }
 
-// ScanLocated is Scan with each unit's record path, in discovery order, and
-// the counts of what the scan read.
+// ScanLocated returns every record the scan read, with its path and
+// modification time, in discovery order, so a caller can inspect each one.
+// It does not dedupe records of one unit; UnitsOf does. It also returns the
+// counts of what the scan read.
 func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats) {
 	var stats ScanStats
-	located := []Located{}
+	var found []Located
 	seen := map[string]bool{}
 	cwds := []string{}
 	entries, _ := os.ReadDir(sessionsDir)
@@ -113,11 +115,42 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			if err != nil {
 				continue
 			}
+			info, err := os.Stat(path)
+			if err != nil {
+				continue
+			}
 			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
-			located = append(located, Located{Unit: unit, Path: path, NoColon: record.NoColon})
+			found = append(found, Located{Unit: unit, Path: path, NoColon: record.NoColon, Modified: info.ModTime()})
 		}
 	}
-	return located, stats
+	return found, stats
+}
+
+// UnitsOf keeps one record for each pair of project path and unit name: the
+// one modified last, or on a tie the one whose path sorts first. A path found
+// twice is one record. Each survivor sits where the first record of its pair
+// appeared. It returns the survivors' units, not ordered, never nil.
+func UnitsOf(located []Located) []Unit {
+	type key struct{ project, unit string }
+	at := map[key]int{}
+	var kept []Located
+	for _, r := range located {
+		k := key{r.Unit.ProjectPath, r.Unit.Unit}
+		i, ok := at[k]
+		if !ok {
+			at[k] = len(kept)
+			kept = append(kept, r)
+			continue
+		}
+		if c := r.Modified.Compare(kept[i].Modified); c > 0 || (c == 0 && r.Path < kept[i].Path) {
+			kept[i] = r
+		}
+	}
+	units := make([]Unit, 0, len(kept))
+	for _, r := range kept {
+		units = append(units, r.Unit)
+	}
+	return units
 }
 
 // Shown keeps the units the board lists: all but a landed unit with no

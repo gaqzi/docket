@@ -290,6 +290,34 @@ func TestBoard_reports_the_same_colonless_line_again_in_another_record(t *testin
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
 }
 
+func TestBoard_reports_the_colonless_line_of_the_older_record_of_a_unit_that_a_newer_record_hides(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	older := filepath.Join(cwd, ".dispatch/run1/work-status/dk-1")
+	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeRecord(t, older, "version: 1\nunit: dk-1\nproject: /p/docket\nstanding working\ntitle: Style guide\n")
+	writeRecord(t, newer, "version: 1\nunit: dk-1\nproject: /p/docket\nstanding: working\ntitle: Style guide\n")
+	olderTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	newerTime := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(older, olderTime, olderTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(newer, newerTime, newerTime); err != nil {
+		t.Fatal(err)
+	}
+	stderr := &syncBuffer{}
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+
+	boardUnits(t, srv)
+
+	want := "work-status record " + older + " line 4 has no colon: \"standing working\"\n"
+	if stderr.String() != want {
+		t.Fatalf("expected the older record's line reported once\nwant %q\ngot  %q", want, stderr.String())
+	}
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
+}
+
 func TestBoard_escapes_control_characters_in_the_record_path_of_a_report(t *testing.T) {
 	t.Parallel()
 	sessions, cwd := t.TempDir(), t.TempDir()
@@ -365,4 +393,86 @@ func TestBoard_does_not_report_a_blank_line_in_a_record(t *testing.T) {
 		t.Fatalf("expected nothing on stderr for a blank line, got %q", stderr.String())
 	}
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 0")
+}
+
+func secondSession(t *testing.T, sessions, cwd string) {
+	t.Helper()
+	writeRecord(t, filepath.Join(sessions, "s2.json"), `{"pid":1,"sessionId":"s2","cwd":"`+cwd+`"}`)
+}
+
+func TestBoard_lists_a_unit_once_and_logs_one_status_line_when_a_main_checkout_session_and_a_worktree_session_reach_its_record(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	worktree := filepath.Join(cwd, ".claude/worktrees/w")
+	liveSession(t, sessions, cwd)
+	secondSession(t, sessions, worktree)
+	writeRecord(t, filepath.Join(worktree, ".dispatch/run1/work-status/dk-1"),
+		unitRecord("dk-1", "/p/docket", "standing: working\ntitle: Style guide\n"))
+	srv, l := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []boardUnit
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []boardUnit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected dk-1 once on the board\nwant %#v\ngot  %#v", want, got)
+	}
+	wantLines := []statusLine{{"s-live", map[string]string{"unit": "dk-1", "project": "/p/docket", "standing": "working"}}}
+	requireStatusLines(t, wantLines, statusLines(t, l), "one status line for dk-1")
+}
+
+func TestBoard_lists_the_record_modified_last_when_two_records_hold_one_unit(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	older := filepath.Join(cwd, ".claude/worktrees/w/.dispatch/run1/work-status/dk-1")
+	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeRecord(t, older, unitRecord("dk-1", "/p/docket", "standing: working\ntitle: Style guide\n"))
+	writeRecord(t, newer, unitRecord("dk-1", "/p/docket", "standing: done\ntitle: Style guide\n"))
+	if err := os.Chtimes(older, time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(newer, time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	srv := startWithSessions(t, sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []boardUnit
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []boardUnit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "done"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected dk-1 once, in the standing of the record modified last\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestBoard_lists_one_unit_name_of_two_projects_as_two_units(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-1"),
+		unitRecord("dk-1", "/p/docket", "standing: working\ntitle: Style guide\n"))
+	writeRecord(t, filepath.Join(cwd, ".dispatch/run3/work-status/dk-1"),
+		unitRecord("dk-1", "/p/shop", "standing: working\ntitle: Cart\n"))
+	srv := startWithSessions(t, sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []boardUnit
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []boardUnit{
+		{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working"},
+		{Unit: "dk-1", Project: "shop", Title: "Cart", Standing: "working"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected dk-1 of each project\nwant %#v\ngot  %#v", want, got)
+	}
 }

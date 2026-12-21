@@ -238,3 +238,69 @@ test("a landed record stays while a leftover is not on main and drops when all a
     own.stop();
   }
 });
+
+// One record reached by a session in the main checkout and a session in the
+// worktree that holds it: the board and the page list the unit once.
+async function startWithTwoSessionsOnOneRecord(): Promise<Server> {
+  const own = await startServer();
+  const docket = join(own.dir, "p", "docket");
+  const worktree = join(docket, ".claude/worktrees/w");
+  writeFileSync(
+    join(own.sessions, `${process.pid}.json`),
+    JSON.stringify({ pid: process.pid, sessionId: "s1", cwd: docket }),
+  );
+  writeFileSync(
+    join(own.sessions, `${process.pid + 1}.json`),
+    JSON.stringify({ pid: process.pid + 1, sessionId: "s2", cwd: worktree }),
+  );
+  const records = join(worktree, ".dispatch/run1/work-status");
+  mkdirSync(records, { recursive: true });
+  writeFileSync(
+    join(records, "dk-1"),
+    [
+      "version: 1",
+      "unit: dk-1",
+      "title: Style guide",
+      "project: /p/docket",
+      "standing: working",
+      "step: building",
+      "session: s1",
+      `session pid: ${process.pid}`,
+      "",
+    ].join("\n"),
+  );
+  return own;
+}
+
+test("the board lists a unit once when a main checkout session and a worktree session both reach its record", async ({
+  request,
+}) => {
+  const own = await startWithTwoSessionsOnOneRecord();
+  try {
+    await expect
+      .poll(async () => {
+        const board = await (await request.get(`${own.url}/api/board`)).json();
+        return board.units.map((u: { unit: string; project: string }) => [
+          u.unit,
+          u.project,
+        ]);
+      })
+      .toEqual([["dk-1", "docket"]]);
+  } finally {
+    own.stop();
+  }
+});
+
+test("the Work section draws a unit once when two sessions reach its record", async ({
+  page,
+}) => {
+  const own = await startWithTwoSessionsOnOneRecord();
+  try {
+    await page.goto(`${own.url}/`);
+
+    await expect(page.locator("#work .unit")).toHaveCount(1);
+    await expect(page.locator("#work .unit")).toContainText("dk-1");
+  } finally {
+    own.stop();
+  }
+});

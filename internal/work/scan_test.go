@@ -600,3 +600,147 @@ func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t 
 		t.Fatalf("expected the record's colonless lines\nwant %#v\ngot  %#v", want, got[0].NoColon)
 	}
 }
+
+func setMtime(t *testing.T, path string, mtime time.Time) {
+	t.Helper()
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScan_lists_a_record_once_when_a_main_checkout_session_and_a_worktree_session_both_reach_it(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	worktree := filepath.Join(cwd, ".claude/worktrees/w")
+	session(t, sessions, os.Getpid(), cwd)
+	session(t, sessions, os.Getpid()+1, worktree)
+	writeFile(t, filepath.Join(worktree, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
+
+	got := scanned(sessions)
+
+	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the record listed once\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScanLocated_returns_every_record_of_one_unit_with_its_modification_time(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	older := filepath.Join(cwd, ".dispatch/run1/work-status/dk-1")
+	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeFile(t, older, record("working", "/p/docket", "Style guide", "build"))
+	writeFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
+	olderTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	newerTime := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
+	setMtime(t, older, olderTime)
+	setMtime(t, newer, newerTime)
+
+	got, _ := work.ScanLocated(sessions)
+
+	type pathTime struct {
+		Path     string
+		Modified time.Time
+	}
+	var gotRecords []pathTime
+	for _, l := range got {
+		gotRecords = append(gotRecords, pathTime{l.Path, l.Modified.UTC()})
+	}
+	want := []pathTime{{older, olderTime}, {newer, newerTime}}
+	if !reflect.DeepEqual(want, gotRecords) {
+		t.Fatalf("expected both records with their modification times\nwant %#v\ngot  %#v", want, gotRecords)
+	}
+}
+
+func TestUnitsOf_keeps_the_record_modified_last_where_the_first_of_its_pair_sat(t *testing.T) {
+	early := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	late := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
+	located := []work.Located{
+		{Path: "/a/dk-1", Modified: early, Unit: work.Unit{Unit: "dk-1", ProjectPath: "/p/docket", Step: "old"}},
+		{Path: "/a/dk-2", Modified: early, Unit: work.Unit{Unit: "dk-2", ProjectPath: "/p/docket", Step: "only"}},
+		{Path: "/b/dk-1", Modified: late, Unit: work.Unit{Unit: "dk-1", ProjectPath: "/p/docket", Step: "new"}},
+		{Path: "/b/dk-1", Modified: late, Unit: work.Unit{Unit: "dk-1", ProjectPath: "/p/docket", Step: "new"}},
+	}
+
+	got := work.UnitsOf(located)
+
+	want := []work.Unit{
+		{Unit: "dk-1", ProjectPath: "/p/docket", Step: "new"},
+		{Unit: "dk-2", ProjectPath: "/p/docket", Step: "only"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected one unit per pair at the first record's place\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_the_record_whose_path_sorts_first_when_it_is_also_the_first_found_and_modification_times_are_equal(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	first := filepath.Join(cwd, ".dispatch/run1/work-status/dk-1")
+	second := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeFile(t, first, record("working", "/p/docket", "Style guide", "build"))
+	writeFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
+	same := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	setMtime(t, first, same)
+	setMtime(t, second, same)
+
+	got := scanned(sessions)
+
+	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the record whose path sorts first\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_the_record_modified_last_when_two_records_hold_one_project_path_and_unit_name(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	older := filepath.Join(cwd, ".claude/worktrees/w/.dispatch/run1/work-status/dk-1")
+	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeFile(t, older, record("working", "/p/docket", "Style guide", "build"))
+	writeFile(t, newer, record("done", "/p/docket", "Style guide", "ready"))
+	setMtime(t, older, time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))
+	setMtime(t, newer, time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC))
+
+	got := scanned(sessions)
+
+	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "done", Step: "ready"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only the record modified last\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_the_record_whose_path_sorts_first_when_two_records_of_one_unit_share_a_modification_time(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	first := filepath.Join(cwd, ".claude/worktrees/w/.dispatch/run1/work-status/dk-1")
+	second := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
+	writeFile(t, first, record("working", "/p/docket", "Style guide", "build"))
+	writeFile(t, second, record("done", "/p/docket", "Style guide", "ready"))
+	same := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	setMtime(t, first, same)
+	setMtime(t, second, same)
+
+	got := scanned(sessions)
+
+	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected only the record whose path sorts first\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestScan_lists_two_units_when_one_unit_name_has_two_project_paths(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFile(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-1"), record("working", "/p/docket", "Style guide", "build"))
+	writeFile(t, filepath.Join(cwd, ".dispatch/run3/work-status/dk-1"), record("working", "/p/shop", "Cart", "build"))
+
+	got := scanned(sessions)
+
+	want := []work.Unit{
+		{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"},
+		{Unit: "dk-1", Project: "shop", Title: "Cart", Standing: "working", Step: "build"},
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected one unit per project path\nwant %#v\ngot  %#v", want, got)
+	}
+}

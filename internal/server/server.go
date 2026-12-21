@@ -315,7 +315,7 @@ func (s *server) boardBody() (any, []string) {
 			s.located, stats = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 			s.scans.ObserveScan(time.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 			reports = s.reportColonless()
-			s.units = work.Order(unitsOf(s.located))
+			s.units = work.Order(work.UnitsOf(s.located))
 			s.scannedAt = time.Now()
 			s.trustProjects()
 			s.logStatuses()
@@ -435,14 +435,6 @@ func (s *server) trustProjects() {
 			s.trusted[project] = true
 		}
 	}
-}
-
-func unitsOf(located []work.Located) []work.Unit {
-	units := make([]work.Unit, 0, len(located))
-	for _, l := range located {
-		units = append(units, l.Unit)
-	}
-	return units
 }
 
 type askRequest struct {

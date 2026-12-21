@@ -291,18 +291,25 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-// ifNoneMatchHits reports whether any If-None-Match header value is "*" or
-// lists etag, comparing weakly as RFC 9110 requires for If-None-Match.
-func ifNoneMatchHits(values []string, etag string) bool {
+// entityTags lists the tags of the If-None-Match header values, without any
+// weak prefix.
+func entityTags(values []string) []string {
+	var tags []string
 	for _, value := range values {
 		for _, candidate := range strings.Split(value, ",") {
-			candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
-			if candidate == "*" || candidate == etag {
-				return true
+			if tag := strings.TrimPrefix(strings.TrimSpace(candidate), "W/"); tag != "" {
+				tags = append(tags, tag)
 			}
 		}
 	}
-	return false
+	return tags
+}
+
+// ifNoneMatchHits reports whether any If-None-Match header value is "*" or
+// lists etag, comparing weakly as RFC 9110 requires for If-None-Match.
+func ifNoneMatchHits(values []string, etag string) bool {
+	tags := entityTags(values)
+	return slices.Contains(tags, "*") || slices.Contains(tags, etag)
 }
 
 // boardBody builds the board's response and the stderr lines the scan it ran

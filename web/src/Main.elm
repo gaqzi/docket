@@ -797,6 +797,19 @@ scrollTarget viewport element =
         Nothing
 
 
+{-| Puts the board on the page, and does the scroll that waited for it.
+-}
+showBoard : Maybe String -> Board -> Model -> ( Model, Cmd Msg )
+showBoard tag board model =
+    ( dropWithdrawnFocus board { model | board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
+    , if model.scrollPending then
+        Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
+
+      else
+        Cmd.none
+    )
+
+
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
@@ -805,13 +818,7 @@ step msg model =
                 ( { model | boardTag = tag }, Cmd.none )
 
             else
-                ( dropWithdrawnFocus board { model | board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
-                , if model.scrollPending then
-                    Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
-
-                  else
-                    Cmd.none
-                )
+                showBoard tag board model
 
         BoardLoaded _ (Err _) ->
             ( model, Cmd.none )
@@ -2531,9 +2538,16 @@ viewReportBox reporter =
 -}
 dropWithdrawnFocus : Board -> Model -> Model
 dropWithdrawnFocus board model =
+    dropFocusIf (\id -> List.any (\c -> c.id == id && c.status == Withdrawn) (cardsOf board)) model
+
+
+{-| Clears focus, typing and the focused card's typed text when its id matches.
+-}
+dropFocusIf : (String -> Bool) -> Model -> Model
+dropFocusIf gone model =
     case model.focused of
         Just id ->
-            if List.any (\s -> List.any (\c -> c.id == id && c.status == Withdrawn) s.cards) board.sessions then
+            if gone id then
                 { model | focused = Nothing, typing = Nothing, typed = Dict.remove id model.typed }
 
             else
@@ -2541,6 +2555,11 @@ dropWithdrawnFocus board model =
 
         Nothing ->
             model
+
+
+cardsOf : Board -> List Card
+cardsOf board =
+    List.concatMap .cards board.sessions
 
 
 isGone : Card -> Bool

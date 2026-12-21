@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keycap, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
 
 import Bead exposing (Bead)
 import Board
@@ -680,7 +680,7 @@ viewBeadField part label value_ =
         value_
 
 
-{-| One project's board: its name over the stacks it is given, side by side.
+{-| One project's board: its name over the stacks it is given, one under another.
 -}
 board : { project : String, stacks : List (Html msg) } -> Html msg
 board config =
@@ -688,6 +688,13 @@ board config =
         [ h2 [ attribute "data-part" "project" ] [ text config.project ]
         , div [ class "board-stacks" ] config.stacks
         ]
+
+
+{-| The projects' boards in a row that wraps: each board is one lane.
+-}
+lanes : List (Html msg) -> Html msg
+lanes boards =
+    div [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
 
 
 {-| The button that opens the report box.

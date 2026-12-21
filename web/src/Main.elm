@@ -1836,7 +1836,7 @@ viewBoard model =
             :: viewBeadTitle model
             :: viewWork model
             :: (if model.restoring == Nothing then
-                    List.map (viewProject model) (shownProjects model.board.sessions)
+                    [ Piece.lanes (List.map (viewProject model) (shownProjects model.board.sessions)) ]
 
                 else
                     []

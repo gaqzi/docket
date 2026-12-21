@@ -41,6 +41,7 @@ suite =
         , sendSuite
         , stackSuite
         , boardSuite
+        , lanesSuite
         , reportButtonSuite
         , reportBoxSuite
         , noticeSuite
@@ -533,6 +534,34 @@ boardSuite =
                         , Query.has [ text "stack two" ]
                         ]
         ]
+
+
+lanesSuite : Test
+lanesSuite =
+    describe "Piece.lanes"
+        [ test "the lanes are data-piece lanes, data-state default" <|
+            \_ ->
+                lanesIn
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "lanes")
+                        , attribute (Html.Attributes.attribute "data-state" "default")
+                        ]
+        , test "the lanes hold the boards given, in their order" <|
+            \_ ->
+                lanesIn
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ text "lane one" ]
+                        , Query.index 1 >> Query.has [ text "lane two" ]
+                        ]
+        ]
+
+
+lanesIn : Query.Single Msg
+lanesIn =
+    Piece.lanes [ Html.p [] [ Html.text "lane one" ], Html.p [] [ Html.text "lane two" ] ]
+        |> Query.fromHtml
 
 
 sendWith : Int -> Query.Single Msg

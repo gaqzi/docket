@@ -34,6 +34,15 @@ view noop =
                     }
                 )
             ]
+        , h3 [] [ text "Lanes" ]
+        , div [ class "samples-wide" ]
+            [ captioned "two projects"
+                (Piece.lanes
+                    [ Piece.board { project = "docket", stacks = [ sampleStack noop Active ] }
+                    , Piece.board { project = "shop", stacks = [ sampleStack noop Inactive ] }
+                    ]
+                )
+            ]
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))

@@ -311,10 +311,23 @@ body {
   outline: 2px solid var(--typing-field-line);
 }
 
-.board-stacks {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+/* Each project's board is a lane. Lanes share a row equally, 32px apart, and a
+   lane that would be under --lane-min wraps below. --lane-min is the narrowest
+   width that keeps a card's action row (park, a 20ch answer field, Use and the
+   d and u hints) on one line, 562px measured (after dk-5lb.50's wider hints), rounded up to 570. A board is at most 800px
+   wide, and a window narrower than --lane-min gives a lane the full width. */
+[data-piece="lanes"] {
+  --lane-min: 570px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0 32px;
+}
+
+[data-piece="lanes"] > [data-piece="board"] {
+  flex: 1 1 min(100%, var(--lane-min));
+  min-width: min(100%, var(--lane-min));
+  max-width: 800px;
 }
 
 .stack {

@@ -86,18 +86,22 @@ test("the guide shows the stack, the send button and the board in the palette", 
   await expect(nothing).toHaveCSS("border-top-color", "rgb(95, 95, 95)");
   await expect(nothing).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
+  await page.setViewportSize({ width: 1600, height: 900 });
   const stacks = figure("default").locator('[data-piece="stack"]');
   await expect(stacks).toHaveCount(2);
-  const side = [await stacks.nth(0).boundingBox(), await stacks.nth(1).boundingBox()];
-  expect(side[1]!.y).toBe(side[0]!.y);
-  expect(side[1]!.x).toBeGreaterThan(side[0]!.x);
-  expect(side[0]!.width).toBeGreaterThanOrEqual(420);
-  expect(side[1]!.width).toBeGreaterThanOrEqual(420);
+  const column = [await stacks.nth(0).boundingBox(), await stacks.nth(1).boundingBox()];
+  expect(column[1]!.x, "the Board sample's stacks should share a left edge").toBe(column[0]!.x);
+  expect(column[1]!.y, "the second stack should be below the first").toBeGreaterThanOrEqual(
+    column[0]!.y + column[0]!.height,
+  );
 
-  await page.setViewportSize({ width: 400, height: 900 });
-  const wrapped = [await stacks.nth(0).boundingBox(), await stacks.nth(1).boundingBox()];
-  expect(wrapped[1]!.x).toBe(wrapped[0]!.x);
-  expect(wrapped[1]!.y).toBeGreaterThan(wrapped[0]!.y);
+  const boards = figure("two projects").locator('[data-piece="board"]');
+  await expect(boards).toHaveCount(2);
+  const row = [await boards.nth(0).boundingBox(), await boards.nth(1).boundingBox()];
+  expect(row[1]!.y, "the two projects' boards should share a top").toBe(row[0]!.y);
+  expect(row[1]!.x, "the second board should be right of the first").toBeGreaterThanOrEqual(
+    row[0]!.x + row[0]!.width,
+  );
 });
 
 test("the guide shows the reporter's pieces in the palette and in the page's flow", async ({

@@ -226,34 +226,27 @@ async function parkAndUseOnFieldsLine(page: Page) {
   }
 }
 
+// dk-5lb.53's 800px lane replaces dk-5lb.44's 1600px scenarios (a field stops
+// at 100 characters; 100 and 101 characters with no space): a field in an
+// 800px lane can never reach 100ch, so it fills the lane's free space.
 test.describe("in a wide window", () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("the field stops at 100 characters and wraps, without scrolling sideways", async ({ page }) => {
+  test("the field fills the lane's free space and wraps, without scrolling sideways", async ({ page }) => {
     await focused(page);
     const empty = await measure(field(page, "c1"));
 
     await page.keyboard.type(longAnswer);
 
-    const w = await contentAndHundred(field(page, "c1"));
     const box = await measure(field(page, "c1"));
-    expect(Math.abs(w.content - w.hundred), `content box ${w.content} should be 100ch (${w.hundred}) within 1px`).toBeLessThanOrEqual(1);
+    const space = await rowFreeSpace(page);
+    const w = await contentAndHundred(field(page, "c1"));
+    expect(box.width, "the field is as wide as the free space beside park and Use").toBeCloseTo(space.free, 0);
+    expect(w.content, "the content box is less than 100ch wide").toBeLessThan(w.hundred);
     expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
+    await parkAndUseOnFieldsLine(page);
     expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
   });
-
-  for (const [count, wraps] of [[100, false], [101, true]] as const) {
-    test(`${count} characters with no space are ${wraps ? "more than one line" : "one line"} high`, async ({ page }) => {
-      await focused(page);
-      const empty = await measure(field(page, "c1"));
-
-      await page.keyboard.type("0".repeat(count));
-
-      const box = await measure(field(page, "c1"));
-      expect(box.height > empty.height * 1.5, `${count} characters wrap: ${wraps}`).toBe(wraps);
-      expect((await scrollsSideways(page)).field, "the field does not scroll sideways").toBe(false);
-    });
-  }
 });
 
 test.describe("in a 900 pixel window", () => {

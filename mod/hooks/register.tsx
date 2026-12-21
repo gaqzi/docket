@@ -9,7 +9,7 @@ const WITHDRAW = 'mcp__docket__withdraw'
 const POLL_MS = 3000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
-  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat. I am not reading this chat until the answers come back.'
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat. With no task yet, wait for one. I will only see what\'s on the docket.'
 const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
 const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
 const USAGE = 'Usage: /docket [on|off]'

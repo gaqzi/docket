@@ -34,6 +34,7 @@ suite =
                 , ( "DetailToggled open", Main.DetailToggled "c1" "Today" True )
                 , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
+                , ( "ProjectToggled", Main.ProjectToggled "docket" )
                 , ( "ReportOpened", Main.ReportOpened )
                 , ( "ReportClosed", Main.ReportClosed )
                 , ( "ReportTyped", Main.ReportTyped "too small" )

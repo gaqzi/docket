@@ -666,9 +666,47 @@ body {
 
 [data-piece="work-project"] {
   margin: 0.5em 0;
+  max-width: 800px;
 }
 
-[data-piece="work-project"] > [data-part="name"] {
+[data-piece="work-project"] > [data-part="header"] {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 0.6em;
+  overflow: hidden;
+  padding: 0.2em 0.5em;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="name"] {
+  flex: 1 1 auto;
+  font-weight: bold;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-piece="work-project"] > [data-part="header"][data-blocked="true"] {
+  border-left: 3px solid var(--error-ink);
+}
+
+[data-piece="work-project"] > [data-part="header"][data-blocked="true"] [data-part="name"] {
+  color: var(--error-ink);
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="summary"],
+[data-piece="work-project"] > [data-part="header"] [data-part="waiting"] {
+  flex: none;
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="waiting"] {
   font-weight: bold;
 }
 
@@ -753,6 +791,10 @@ body {
 /* 600px is a phone. The answer field is reordered first because park comes
    before it in the DOM, so wrapping alone would leave park above it. */
 @media (max-width: 600px) {
+  [data-piece="work-project"] {
+    max-width: 100%;
+  }
+
   .card {
     overflow-wrap: anywhere;
   }

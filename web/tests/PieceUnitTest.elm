@@ -20,6 +20,8 @@ suite =
     describe "the work pieces"
         [ workSuite
         , projectSuite
+        , foldSuite
+        , summarySuite
         , sessionSuite
         , lineSuite
         , iconSuite
@@ -58,7 +60,7 @@ projectSuite =
     describe "Piece.workProject"
         [ test "a project shows its name and holds its sessions in the given order" <|
             \_ ->
-                Piece.workProject { name = "docket", sessions = [ session "Docket dispatch" 0 [], session "s-9f8e7d" 0 [] ] }
+                projectWith "docket" [] False 0 [ session "Docket dispatch" 0 [], session "s-9f8e7d" 0 [] ]
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.has [ dataPiece "work-project" ]
@@ -68,6 +70,151 @@ projectSuite =
                         , Query.findAll [ dataPiece "work-session" ] >> Query.index 1 >> Query.find [ dataPart "label" ] >> Query.has [ exactText "s-9f8e7d" ]
                         ]
         ]
+
+
+summarySuite : Test
+summarySuite =
+    describe "Piece.workSummary"
+        [ test "no units give no states" <|
+            \_ -> Piece.workSummary [] |> Expect.equal []
+        , test "states are counted and listed in the fixed order whatever the units' order" <|
+            \_ ->
+                Piece.workSummary
+                    [ unitIn "working" ""
+                    , unitIn "landed" ""
+                    , unitIn "blocked" ""
+                    , unitIn "bogus" ""
+                    , unitIn "working" ""
+                    , unitIn "done" ""
+                    , unitIn "blocked" "human"
+                    , { base | stopped = True }
+                    , { base | standing = "blocked", until = "14:30" }
+                    ]
+                    |> Expect.equal
+                        [ ( "ready to land", 1 )
+                        , ( "blocked on you", 1 )
+                        , ( "blocked until", 1 )
+                        , ( "blocked", 1 )
+                        , ( "working", 2 )
+                        , ( "stopped", 1 )
+                        , ( "landed", 1 )
+                        , ( "other", 1 )
+                        ]
+        , test "only the states present are listed" <|
+            \_ ->
+                Piece.workSummary [ unitIn "landed" "", unitIn "done" "", unitIn "landed" "" ]
+                    |> Expect.equal [ ( "ready to land", 1 ), ( "landed", 2 ) ]
+        ]
+
+
+foldSuite : Test
+foldSuite =
+    describe "Piece.workProject fold"
+        [ test "an unfolded project has data-state unfolded and a header with aria-expanded true" <|
+            \_ ->
+                projectWith "docket" [] False 0 []
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ dataPiece "work-project", dataState "unfolded" ]
+                        , Query.find [ dataPart "header" ] >> Query.has [ tag "button", attribute (Html.Attributes.attribute "aria-expanded" "true") ]
+                        ]
+        , test "a folded project has data-state folded and aria-expanded false" <|
+            \_ ->
+                projectWith "docket" [] True 0 []
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ dataPiece "work-project", dataState "folded" ]
+                        , Query.find [ dataPart "header" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "false") ]
+                        ]
+        , test "clicking the header sends onToggle" <|
+            \_ ->
+                projectWith "docket" [] False 0 []
+                    |> header
+                    |> Event.simulate Event.click
+                    |> Event.expect Toggled
+        , test "the header holds the name in a span" <|
+            \_ ->
+                projectWith "docket" [] False 0 []
+                    |> header
+                    |> Query.find [ dataPart "name" ]
+                    |> Query.has [ tag "span", exactText "docket" ]
+        , test "the header reads chevron, name, summary in order, unfolded" <|
+            \_ ->
+                projectWith "docket" [ unitIn "working" "" ] False 0 []
+                    |> header
+                    |> Expect.all
+                        [ Query.children [] >> Query.count (Expect.equal 3)
+                        , Query.children [] >> Query.index 0 >> Query.has [ exactText "▾" ]
+                        , Query.children [] >> Query.index 1 >> Query.has [ dataPart "name" ]
+                        , Query.children [] >> Query.index 2 >> Query.has [ dataPart "summary" ]
+                        ]
+        , test "the folded header reads a right chevron, name, summary, then waiting" <|
+            \_ ->
+                projectWith "docket" [ unitIn "working" "" ] True 2 []
+                    |> header
+                    |> Expect.all
+                        [ Query.children [] >> Query.count (Expect.equal 4)
+                        , Query.children [] >> Query.index 0 >> Query.has [ exactText "▸" ]
+                        , Query.children [] >> Query.index 1 >> Query.has [ dataPart "name" ]
+                        , Query.children [] >> Query.index 2 >> Query.has [ dataPart "summary" ]
+                        , Query.children [] >> Query.index 3 >> Query.has [ dataPart "waiting", exactText "2 asks waiting" ]
+                        ]
+        , test "a folded project with one ask waiting says 1 ask waiting" <|
+            \_ ->
+                projectWith "docket" [] True 1 []
+                    |> header
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Query.has [ exactText "1 ask waiting" ]
+        , test "a folded project with nothing waiting shows no waiting part" <|
+            \_ ->
+                projectWith "docket" [] True 0 []
+                    |> header
+                    |> Query.hasNot [ dataPart "waiting" ]
+        , test "an unfolded project shows no waiting part even with asks waiting" <|
+            \_ ->
+                projectWith "docket" [] False 3 []
+                    |> header
+                    |> Query.hasNot [ dataPart "waiting" ]
+        , test "the summary is an image whose label and title name each state with its count" <|
+            \_ ->
+                projectWith "docket" [ unitIn "done" "", unitIn "blocked" "human", unitIn "working" "", unitIn "working" "" ] False 0 []
+                    |> header
+                    |> Query.find [ dataPart "summary" ]
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "role" "img")
+                        , attribute (Html.Attributes.attribute "aria-label" "1 ready to land, 1 blocked on you, 2 working")
+                        , attribute (Html.Attributes.title "1 ready to land, 1 blocked on you, 2 working")
+                        , exactText "✓1 !1 ▶2"
+                        ]
+        , test "folded sessions are not rendered" <|
+            \_ ->
+                projectWith "docket" [] True 0 [ session "Docket dispatch" 0 [] ]
+                    |> Query.fromHtml
+                    |> Query.findAll [ dataPiece "work-session" ]
+                    |> Query.count (Expect.equal 0)
+        , describe "data-blocked"
+            [ test "a unit blocked on you marks the header and not the piece" <|
+                \_ ->
+                    projectWith "docket" [ unitIn "working" "", unitIn "blocked" "human" ] True 0 []
+                        |> header
+                        |> Query.has [ attribute (Html.Attributes.attribute "data-blocked" "true") ]
+            , unmarked "a blocked unit waiting on nothing leaves it unmarked" [ unitIn "blocked" "" ]
+            , unmarked "a unit blocked until a time leaves it unmarked" [ { base | standing = "blocked", until = "14:30" } ]
+            , unmarked "a working unit leaves it unmarked" [ unitIn "working" "" ]
+            , unmarked "a done unit leaves it unmarked" [ unitIn "done" "" ]
+            , unmarked "a stopped blocked-on-you unit leaves it unmarked" [ { base | standing = "blocked", waitingOn = "human", stopped = True } ]
+            , unmarked "a project with no units leaves it unmarked" []
+            ]
+        ]
+
+
+unmarked : String -> List Board.Unit -> Test
+unmarked name units =
+    test name <|
+        \_ ->
+            projectWith "docket" units False 0 []
+                |> header
+                |> Query.has [ attribute (Html.Attributes.attribute "data-blocked" "false") ]
 
 
 sessionSuite : Test
@@ -287,7 +434,22 @@ session label waiting units =
 
 project : String -> Html.Html Msg
 project name =
-    Piece.workProject { name = name, sessions = [] }
+    projectWith name [] False 0 []
+
+
+projectWith : String -> List Board.Unit -> Bool -> Int -> List (Html.Html Msg) -> Html.Html Msg
+projectWith name units folded waiting sessions =
+    Piece.workProject { name = name, units = units, folded = folded, waiting = waiting, onToggle = Toggled, sessions = sessions }
+
+
+unitIn : String -> String -> Board.Unit
+unitIn standing waitingOn =
+    { base | standing = standing, waitingOn = waitingOn }
+
+
+header : Html.Html Msg -> Query.Single Msg
+header html =
+    html |> Query.fromHtml |> Query.find [ dataPart "header" ]
 
 
 base : Board.Unit

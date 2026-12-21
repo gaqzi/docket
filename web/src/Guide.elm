@@ -280,10 +280,25 @@ sampleWorkTree noop =
     let
         line open given =
             Piece.unit { open = open, onToggle = noop } given
+
+        shopUnits =
+            [ sampleUnit "done" "" "" False
+            , sampleUnit "blocked" "human" "" False
+            , sampleUnit "blocked" "" "14:30" False
+            , sampleUnit "blocked" "" "" False
+            , sampleUnit "working" "" "" False
+            , sampleUnit "landed" "" "" False
+            , sampleUnit "working" "" "" True
+            , sampleUnit "paused" "" "" False
+            ]
     in
     div [ class "guide-work" ]
         [ Piece.workProject
             { name = "shop"
+            , units = shopUnits
+            , folded = False
+            , waiting = 2
+            , onToggle = noop
             , sessions =
                 [ Piece.workSession
                     { label = "Shop dispatch"
@@ -305,6 +320,22 @@ sampleWorkTree noop =
                     , units = []
                     }
                 ]
+            }
+        , Piece.workProject
+            { name = "blog"
+            , units = [ withId "dk-21" (sampleUnit "working" "" "" False), withId "dk-22" (sampleUnit "done" "" "" False) ]
+            , folded = True
+            , waiting = 3
+            , onToggle = noop
+            , sessions = []
+            }
+        , Piece.workProject
+            { name = "infra"
+            , units = [ withId "dk-31" (sampleUnit "blocked" "human" "" False) ]
+            , folded = True
+            , waiting = 0
+            , onToggle = noop
+            , sessions = []
             }
         ]
 

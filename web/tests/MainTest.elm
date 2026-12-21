@@ -811,6 +811,134 @@ suite =
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
                     |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "clicking a project's header sends ProjectToggled with its name" <|
+            \_ ->
+                closedWorkOf unit
+                    |> Query.find [ dataPiece "work-project" ]
+                    |> Query.find [ dataPart "header" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.ProjectToggled "docket")
+        , test "a project is unfolded until toggled, folded by one toggle and unfolded by a second" <|
+            \_ ->
+                let
+                    toggled =
+                        Main.ProjectToggled "docket"
+
+                    unfolded m =
+                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 1)
+
+                    folded m =
+                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 0)
+
+                    withUnit =
+                        Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
+                in
+                Expect.all
+                    [ unfolded
+                    , \m -> Main.update toggled m |> Tuple.first |> folded
+                    , \m -> Main.update toggled m |> Tuple.first |> Main.update toggled |> Tuple.first |> unfolded
+                    ]
+                    withUnit
+        , test "toggling a project issues no request" <|
+            \_ ->
+                Main.requestsFor model (Main.ProjectToggled "docket")
+                    |> Expect.equal []
+        , test "a folded project stays folded with its summary following a polled board, and another project stays unfolded" <|
+            \_ ->
+                let
+                    board seq standing =
+                        Ok { seq = seq, prefixes = [], units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ], sessions = [] }
+                in
+                Main.update (Main.BoardLoaded Nothing (board 1 "working")) model
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.update (Main.BoardLoaded Nothing (board 2 "done"))
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.findAll [ dataPiece "work-project" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.has [ dataState "unfolded" ]
+                        , Query.index 1 >> Query.has [ dataState "folded" ]
+                        , Query.index 1 >> Query.find [ dataPart "summary" ] >> Query.has [ exactText "✓1" ]
+                        , Query.index 1 >> Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 0)
+                        ]
+        , test "a folded project's header sums the asks waiting of all its sessions" <|
+            \_ ->
+                Main.update
+                    (Main.BoardLoaded Nothing
+                        (Ok
+                            { seq = 1
+                            , prefixes = []
+                            , units = [ unitOf "dk-1" "docket" "s1" "One", unitOf "dk-2" "docket" "s2" "Two" ]
+                            , sessions =
+                                [ sessionIn "s1" "docket" [ card, { card | id = "c2", status = Later } ]
+                                , sessionIn "s2" "docket" [ { card | id = "c3" } ]
+                                ]
+                            }
+                        )
+                    )
+                    model
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ dataPiece "work-project" ]
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Query.has [ exactText "3 asks waiting" ]
+        , test "units opened before a fold show their details again after the project is unfolded" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.UnitToggled "docket" "dk-2")
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.findAll [ dataPiece "unit" ]
+                    |> Expect.all
+                        [ Query.index 1 >> Expect.all [ Query.find [ dataPart "id" ] >> Query.has [ exactText "dk-2" ], Query.find [ dataPart "details" ] >> Query.find [ dataPart "branch" ] >> Query.has [ exactText "worktree-dk-2" ] ]
+                        , Query.index 0 >> Query.hasNot [ dataPart "details" ]
+                        ]
+        , test "the folded projects survive encodeModel and modelDecoder" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.encodeModel
+                    |> Decode.decodeValue Main.modelDecoder
+                    |> Result.map (Main.view >> Query.fromHtml >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
+                    |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "the snapshot lists the folded projects only when something is folded" <|
+            \_ ->
+                let
+                    foldedKey m =
+                        Main.encodeModel m |> Decode.decodeValue (Decode.maybe (Decode.field "foldedProjects" (Decode.list Decode.string)))
+                in
+                Expect.all
+                    [ \m -> foldedKey m |> Expect.equal (Ok Nothing)
+                    , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
+                    , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> Main.update (Main.ProjectToggled "docket") |> Tuple.first |> foldedKey |> Expect.equal (Ok Nothing)
+                    ]
+                    model
+        , test "a saved model without foldedProjects decodes with every project unfolded" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.ProjectToggled "docket")
+                    |> Tuple.first
+                    |> Main.encodeModel
+                    |> Decode.decodeValue (Decode.dict Decode.value)
+                    |> Result.map (Dict.remove "foldedProjects" >> Encode.dict identity identity)
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.map (Main.view >> Query.fromHtml >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "unfolded" ])
+                    |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a sent card leaves a stack's count" <|
             \_ ->
                 viewOf

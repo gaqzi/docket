@@ -31,6 +31,7 @@ type alias Model =
     , typed : Dict String String
     , open : Set ( String, String )
     , openUnits : Set ( String, String )
+    , foldedProjects : Set String
     , optionDetails : Dict String String
     , focused : Maybe String
     , typing : Maybe String
@@ -100,6 +101,7 @@ type Msg
     | Tick Time.Posix
     | DetailToggled String String Bool
     | UnitToggled String String
+    | ProjectToggled String
     | CardFocused String
     | CardMoved String
     | OptionKeyed String String
@@ -595,6 +597,7 @@ init flags =
             , typed = Dict.empty
             , open = Set.empty
             , openUnits = Set.empty
+            , foldedProjects = Set.empty
             , optionDetails = Dict.empty
             , focused = Nothing
             , typing = Nothing
@@ -844,6 +847,13 @@ step msg model =
             else
                 ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )
 
+        ProjectToggled project ->
+            if Set.member project model.foldedProjects then
+                ( { model | foldedProjects = Set.remove project model.foldedProjects }, Cmd.none )
+
+            else
+                ( { model | foldedProjects = Set.insert project model.foldedProjects }, Cmd.none )
+
         UnitToggled project unit ->
             if Set.member ( project, unit ) model.openUnits then
                 ( { model | openUnits = Set.remove ( project, unit ) model.openUnits }, Cmd.none )
@@ -1065,7 +1075,19 @@ encodeModel model =
          , ( "keyList", Encode.bool model.keyList )
          ]
             ++ encodeOpenUnits model.openUnits
+            ++ encodeFoldedProjects model.foldedProjects
         )
+
+
+{-| The folded projects; nothing when none is, as a page saved before folding.
+-}
+encodeFoldedProjects : Set String -> List ( String, Encode.Value )
+encodeFoldedProjects folded =
+    if Set.isEmpty folded then
+        []
+
+    else
+        [ ( "foldedProjects", Encode.list Encode.string (Set.toList folded) ) ]
 
 
 {-| The units opened in the work tree; nothing when none is, as a page saved before them.
@@ -1181,6 +1203,9 @@ encodeMsg msg =
 
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+
+        ProjectToggled project ->
+            tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
 
         UnitToggled project unit ->
             tagged "UnitToggled" [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ]
@@ -1381,6 +1406,9 @@ msgDecoder =
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "ProjectToggled" ->
+                        Decode.map ProjectToggled (Decode.field "project" Decode.string)
+
                     "UnitToggled" ->
                         Decode.map2 UnitToggled (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)
 
@@ -1514,7 +1542,7 @@ resultDecoder =
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits optionDetails focused typing bead scrollPending keyList ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead scrollPending keyList ->
             { page = page
             , screen = "board"
             , board = board
@@ -1522,6 +1550,7 @@ modelDecoder =
             , typed = typed
             , open = open
             , openUnits = openUnits
+            , foldedProjects = foldedProjects
             , optionDetails = optionDetails
             , focused = focused
             , typing = typing
@@ -1555,6 +1584,7 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
+        |> andMap (Decode.oneOf [ Decode.field "foldedProjects" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
@@ -1679,6 +1709,9 @@ requestsFor model msg =
             []
 
         UnitToggled _ _ ->
+            []
+
+        ProjectToggled _ ->
             []
 
         _ ->
@@ -1892,6 +1925,10 @@ viewWorkProject : Model -> WorkTree.Project -> Html Msg
 viewWorkProject model project =
     Piece.workProject
         { name = project.name
+        , units = List.concatMap .units project.sessions
+        , folded = Set.member project.name model.foldedProjects
+        , waiting = List.sum (List.map .waiting project.sessions)
+        , onToggle = ProjectToggled project.name
         , sessions = List.map (viewWorkSession model project.name) project.sessions
         }
 

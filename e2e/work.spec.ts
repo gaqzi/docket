@@ -498,3 +498,278 @@ test("the Work section draws a unit once when two sessions reach its record", as
     own.stop();
   }
 });
+
+// Folding a project to its header line. Black-box: the fold and unfold
+// scenarios, the outline's "waiting on human" row and its unmarked neighbour,
+// the 800 and 600 pixel widths, the one-line header and the mark's colour and
+// bar in both schemes. The summary's counts and names, the other outline rows,
+// the waiting asks, polls and snapshots are Elm unit tests.
+
+type FoldRecord = { project: string; title: string; lines: string[] };
+
+// The background of the fold scenarios: session "s-1a2b3c4d5e" named "Docket
+// dispatch" with units dk-1 (working), dk-2 (done), dk-3 (blocked on human)
+// and dk-4 (working) in /p/docket, sh-1 (working) in /p/shop, and extra
+// records for a test's own project or unit.
+async function startWithProjects(
+  extra: Record<string, FoldRecord> = {},
+): Promise<Server> {
+  const own = await startServer();
+  const cwd = join(own.dir, "p", "docket");
+  writeFileSync(
+    join(own.sessions, `${process.pid}.json`),
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: "s-1a2b3c4d5e",
+      name: "Docket dispatch",
+      cwd,
+    }),
+  );
+  const records = join(cwd, ".dispatch/fold/work-status");
+  mkdirSync(records, { recursive: true });
+  const all: Record<string, FoldRecord> = {
+    "dk-1": { project: "/p/docket", title: "Style guide", lines: ["standing: working"] },
+    "dk-2": {
+      project: "/p/docket",
+      title: "Report drop area",
+      lines: ["standing: done", "branch: worktree-dk-2"],
+    },
+    "dk-3": {
+      project: "/p/docket",
+      title: "Fold control",
+      lines: ["standing: blocked", "waiting on: human"],
+    },
+    "dk-4": { project: "/p/docket", title: "Lanes", lines: ["standing: working"] },
+    "sh-1": { project: "/p/shop", title: "Checkout", lines: ["standing: working"] },
+    ...extra,
+  };
+  for (const [id, r] of Object.entries(all)) {
+    writeFileSync(
+      join(records, id),
+      [
+        "version: 1",
+        `project: ${r.project}`,
+        `title: ${r.title}`,
+        ...r.lines,
+        "session: s-1a2b3c4d5e",
+        `session pid: ${process.pid}`,
+        "",
+      ].join("\n"),
+    );
+  }
+  return own;
+}
+
+const projectOf = (page: Page, name: string) =>
+  page.locator('#work [data-piece="work-project"]', {
+    has: page.locator('[data-part="header"] [data-part="name"]', {
+      hasText: new RegExp(`^${name}$`),
+    }),
+  });
+
+test("a project's header line sums up its units and folds on a click", async ({
+  page,
+}) => {
+  const own = await startWithProjects();
+  try {
+    await page.goto(`${own.url}/`);
+    const docket = projectOf(page, "docket");
+    const header = docket.locator('[data-part="header"]');
+    await expect(header).toContainText("▾");
+    await expect(header.locator('[data-part="summary"]')).toHaveText("✓1 !1 ▶2");
+    await expect(header.locator('[data-part="summary"]')).toHaveAttribute(
+      "aria-label",
+      "1 ready to land, 1 blocked on you, 2 working",
+    );
+
+    await header.click();
+
+    await expect(docket).toHaveAttribute("data-state", "folded");
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(header).toContainText("▸");
+    await expect(header).toContainText("docket");
+    await expect(header.locator('[data-part="summary"]')).toHaveText("✓1 !1 ▶2");
+    await expect(docket.locator('[data-piece="work-session"]')).toHaveCount(0);
+    await expect(docket.locator('[data-piece="unit"]')).toHaveCount(0);
+    await expect(
+      projectOf(page, "shop").locator(
+        '[data-piece="work-session"] [data-part="label"]',
+      ),
+    ).toHaveText("Docket dispatch");
+  } finally {
+    own.stop();
+  }
+});
+
+test("clicking a folded project's header line unfolds it to its units", async ({
+  page,
+}) => {
+  const own = await startWithProjects();
+  try {
+    await page.goto(`${own.url}/`);
+    const docket = projectOf(page, "docket");
+    const header = docket.locator('[data-part="header"]');
+    await header.click();
+    await expect(docket).toHaveAttribute("data-state", "folded");
+
+    await header.click();
+
+    await expect(docket).toHaveAttribute("data-state", "unfolded");
+    await expect(header).toHaveAttribute("aria-expanded", "true");
+    await expect(header).toContainText("▾");
+    await expect(
+      docket.locator(
+        '[data-piece="work-session"] [data-part="label"]',
+      ),
+    ).toHaveText("Docket dispatch");
+    await expect(
+      docket.locator('[data-piece="unit"] [data-part="id"]'),
+    ).toHaveText(["dk-2", "dk-3", "dk-1", "dk-4"]);
+  } finally {
+    own.stop();
+  }
+});
+
+test("only a unit blocked on the owner marks a project's header line", async ({
+  page,
+}) => {
+  const own = await startWithProjects({
+    "sh-2": {
+      project: "/p/shop",
+      title: "Refunds",
+      lines: ["standing: blocked", "waiting on: human"],
+    },
+    "ot-1": {
+      project: "/p/other",
+      title: "Quiet",
+      lines: ["standing: working"],
+    },
+  });
+  try {
+    await page.goto(`${own.url}/`);
+
+    const marked = projectOf(page, "shop").locator('[data-part="header"]');
+    const unmarked = projectOf(page, "other").locator('[data-part="header"]');
+    await expect(marked).toHaveAttribute("data-blocked", "true");
+    await expect(unmarked).toHaveAttribute("data-blocked", "false");
+  } finally {
+    own.stop();
+  }
+});
+
+test("a project is at most 800 pixels wide, folded or not, and a phone's width at 600", async ({
+  page,
+}) => {
+  const own = await startWithProjects();
+  try {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(`${own.url}/`);
+    const docket = projectOf(page, "docket");
+    const wide = await docket.boundingBox();
+    expect(wide?.width, "an unfolded project should be at most 800px").toBeLessThanOrEqual(800);
+    expect(wide?.width, "an unfolded project should fill up to 800px").toBeGreaterThan(700);
+    await docket.locator('[data-part="header"]').click();
+    const folded = await docket.boundingBox();
+    expect(folded?.width, "a folded project should be at most 800px").toBeLessThanOrEqual(800);
+
+    await page.setViewportSize({ width: 600, height: 900 });
+
+    const work = await page.locator("#work").boundingBox();
+    const phone = await docket.boundingBox();
+    expect(phone?.width, "a project should be the page's width at 600px").toBe(
+      work?.width,
+    );
+  } finally {
+    own.stop();
+  }
+});
+
+test("a project's header line is one line high whatever its name's or summary's length", async ({
+  page,
+}) => {
+  const long = "a-very-long-project-name-".repeat(12).replace(/-$/, "");
+  // The seven records give the summary every glyph, the longest it gets.
+  const own = await startWithProjects({
+    "lg-1": { project: `/p/${long}`, title: "Long", lines: ["standing: working"] },
+    "lg-2": { project: `/p/${long}`, title: "Long", lines: ["standing: done"] },
+    "lg-3": { project: `/p/${long}`, title: "Long", lines: ["standing: blocked", "waiting on: human"] },
+    "lg-4": {
+      project: `/p/${long}`,
+      title: "Long",
+      lines: ["standing: blocked", "waiting on: 2026-12-21T14:30:00+01:00"],
+    },
+    "lg-5": { project: `/p/${long}`, title: "Long", lines: ["standing: blocked"] },
+    "lg-6": { project: `/p/${long}`, title: "Long", lines: ["standing: landed"] },
+    "lg-7": { project: `/p/${long}`, title: "Long", lines: ["standing: paused"] },
+  });
+  try {
+    await page.setViewportSize({ width: 800, height: 800 });
+    await page.goto(`${own.url}/`);
+
+    const short = await projectOf(page, "shop")
+      .locator('[data-part="header"]')
+      .boundingBox();
+    const header = projectOf(page, long).locator('[data-part="header"]');
+    const tall = await header.boundingBox();
+    expect(tall?.height, "a long name should not make the header taller").toBe(
+      short?.height,
+    );
+    const name = await header
+      .locator('[data-part="name"]')
+      .evaluate((el) => ({
+        overflow: getComputedStyle(el).textOverflow,
+        scroll: el.scrollWidth,
+        client: el.clientWidth,
+      }));
+    expect(name.overflow, "a long name should end in an ellipsis").toBe("ellipsis");
+    expect(name.scroll, "a long name should be cut").toBeGreaterThan(name.client);
+  } finally {
+    own.stop();
+  }
+});
+
+for (const [scheme, ink, inkText] of [
+  ["light", "rgb(192, 40, 28)", "rgb(17, 17, 17)"],
+  ["dark", "rgb(204, 147, 147)", "rgb(220, 220, 204)"],
+] as const) {
+  test(`a marked header line has its name and a 3 pixel bar in --error-ink in the ${scheme} scheme`, async ({
+    page,
+  }) => {
+    const own = await startWithProjects();
+    try {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`${own.url}/`);
+
+      const marked = await projectOf(page, "docket").evaluate((piece) => {
+        const header = piece.querySelector('[data-part="header"]') as HTMLElement;
+        const name = header.querySelector('[data-part="name"]') as HTMLElement;
+        const s = getComputedStyle(header);
+        return {
+          name: getComputedStyle(name).color,
+          bar: { width: s.borderLeftWidth, style: s.borderLeftStyle, color: s.borderLeftColor },
+        };
+      });
+      const plain = await projectOf(page, "shop").evaluate((piece) => {
+        const header = piece.querySelector('[data-part="header"]') as HTMLElement;
+        const name = header.querySelector('[data-part="name"]') as HTMLElement;
+        const s = getComputedStyle(header);
+        return {
+          name: getComputedStyle(name).color,
+          bar: { width: s.borderLeftWidth, style: s.borderLeftStyle },
+        };
+      });
+      expect(marked.name, "a marked name should be --error-ink").toBe(ink);
+      expect(plain.name, "an unmarked name should be --ink").toBe(inkText);
+      expect(plain.name).not.toBe(ink);
+      expect(
+        plain.bar.width === "0px" || plain.bar.style === "none",
+        `an unmarked header line should have no bar, got ${plain.bar.width} ${plain.bar.style}`,
+      ).toBe(true);
+      expect(marked.bar.width, "a marked header line should have a 3px bar at its left").toBe("3px");
+      expect(marked.bar.style).toBe("solid");
+      expect(marked.bar.color, "the bar should be --error-ink").toBe(ink);
+    } finally {
+      own.stop();
+    }
+  });
+}

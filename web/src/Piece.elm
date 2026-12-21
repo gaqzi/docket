@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -860,12 +860,105 @@ work config =
         (h2 [] [ text "Work" ] :: config.projects)
 
 
-{-| One project in the work section: its name, then the given session pieces.
+{-| One project in the work section: a header button holding a chevron, the
+name, a summary of its units' states and, when folded, how many asks wait;
+then, unless folded, the given session pieces. The header says whether a
+unit is blocked on the owner.
 -}
-workProject : { name : String, sessions : List (Html msg) } -> Html msg
+workProject :
+    { name : String
+    , units : List Board.Unit
+    , folded : Bool
+    , waiting : Int
+    , onToggle : msg
+    , sessions : List (Html msg)
+    }
+    -> Html msg
 workProject config =
-    div [ class "work-project", attribute "data-piece" "work-project" ]
-        (unitPart "name" config.name :: config.sessions)
+    let
+        blockedOnOwner =
+            List.any (\u -> Tuple.first (unitStanding u) == "blocked on you") config.units
+
+        header =
+            button
+                [ class "project-header"
+                , attribute "data-part" "header"
+                , type_ "button"
+                , attribute "aria-expanded" (boolText (not config.folded))
+                , attribute "data-blocked" (boolText blockedOnOwner)
+                , onClick config.onToggle
+                ]
+                ([ span [] [ text (ifElse config.folded "▸" "▾") ]
+                 , span [ attribute "data-part" "name" ] [ text config.name ]
+                 , projectSummary config.units
+                 ]
+                    ++ (if config.folded && config.waiting > 0 then
+                            [ span [ attribute "data-part" "waiting" ] [ text (waitingText config.waiting) ] ]
+
+                        else
+                            []
+                       )
+                )
+    in
+    div
+        [ class "work-project"
+        , attribute "data-piece" "work-project"
+        , attribute "data-state" (ifElse config.folded "folded" "unfolded")
+        ]
+        (header
+            :: (if config.folded then
+                    []
+
+                else
+                    config.sessions
+               )
+        )
+
+
+boolText : Bool -> String
+boolText flag =
+    ifElse flag "true" "false"
+
+
+ifElse : Bool -> a -> a -> a
+ifElse flag yes no =
+    if flag then
+        yes
+
+    else
+        no
+
+
+projectSummary : List Board.Unit -> Html msg
+projectSummary units =
+    let
+        states =
+            workSummary units
+
+        label =
+            String.join ", " (List.map (\( state, count ) -> String.fromInt count ++ " " ++ state) states)
+    in
+    span
+        [ attribute "data-part" "summary"
+        , attribute "role" "img"
+        , attribute "aria-label" label
+        , Html.Attributes.title label
+        ]
+        [ text (String.join " " (List.map (\( state, count ) -> unitIcon state ++ String.fromInt count) states)) ]
+
+
+{-| How many units are in each state, as the state's name and count, only the
+states present, in a fixed order whatever the units' order.
+-}
+workSummary : List Board.Unit -> List ( String, Int )
+workSummary units =
+    let
+        states =
+            List.map (unitStanding >> Tuple.first) units
+    in
+    [ "ready to land", "blocked on you", "blocked until", "blocked", "working", "stopped", "landed", "other" ]
+        |> List.map (\state -> ( state, List.length (List.filter ((==) state) states) ))
+        |> List.filter (\( _, count ) -> count > 0)
 
 
 {-| One session under a project: its label, how many asks wait on the owner

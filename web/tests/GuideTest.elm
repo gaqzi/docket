@@ -343,6 +343,15 @@ suite =
                         [ Query.findAll [ piece "unit", containing [ attribute (Html.Attributes.attribute "aria-expanded" "true") ] ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ part "details" ] >> Query.count (Expect.equal 1)
                         ]
+        , test "the Work section shows an unfolded, a folded and a marked project" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.findAll [ piece "work-project", state "unfolded" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ piece "work-project", state "folded" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ piece "work-project", containing [ part "header", attribute (Html.Attributes.attribute "data-blocked" "true") ] ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ piece "work-project", state "folded" ] >> Query.index 0 >> Query.findAll [ piece "work-session" ] >> Query.count (Expect.equal 0)
+                        ]
         , test "the Work heading is an h3 before Colours" <|
             \_ ->
                 shown

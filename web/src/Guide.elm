@@ -285,7 +285,15 @@ sampleWorkTree : msg -> Html msg
 sampleWorkTree noop =
     let
         line open given =
-            Piece.unit { open = open, onToggle = noop } given
+            Piece.unit
+                { open = open
+                , onToggle = noop
+                , prefixes = []
+                , onBead = \_ -> noop
+                , onBeadHover = \_ _ -> noop
+                , onBeadLeave = noop
+                }
+                given
 
         shopUnits =
             [ sampleUnit "done" "" "" False

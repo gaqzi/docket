@@ -731,9 +731,30 @@ suite =
             \_ ->
                 closedWorkOf unit
                     |> Query.find [ dataPiece "unit" ]
-                    |> Query.find [ dataPart "line" ]
+                    |> Query.find [ class "unit-line" ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.UnitToggled "docket" "dk-9")
+        , test "clicking a unit's id sends BeadOpened with the id and the unit's project name" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [ "dk" ], units = [ unit ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ id "work" ]
+                    |> Query.find [ dataPiece "unit" ]
+                    |> Query.find [ dataPart "bead-link" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.BeadOpened "dk-9" "docket")
+        , test "pointing at a unit's id sends BeadHovered with the id, the unit's project name and the anchor" <|
+            \_ ->
+                workBeadLink
+                    |> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
+                    |> Event.expect (Main.BeadHovered "dk-9" "docket" { left = 10, bottom = 36 })
+        , test "moving off a unit's id sends BeadHoverEnded" <|
+            \_ ->
+                workBeadLink
+                    |> Event.simulate (Event.custom "mouseleave" (Encode.object []))
+                    |> Event.expect Main.BeadHoverEnded
         , test "a unit's details are hidden until its line is toggled, and hidden again by a second toggle" <|
             \_ ->
                 let
@@ -1923,3 +1944,27 @@ beadOpenOf m =
 appliedTo2 : List Main.Msg -> Main.Model -> Main.Model
 appliedTo2 msgs start =
     List.foldl (\msg m -> Main.update msg m |> Tuple.first) start msgs
+
+
+workBeadLink : Query.Single Main.Msg
+workBeadLink =
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [ "dk" ], units = [ unit ], sessions = [] })) model
+        |> Tuple.first
+        |> Main.view
+        |> Query.fromHtml
+        |> Query.find [ id "work" ]
+        |> Query.find [ dataPiece "unit" ]
+        |> Query.find [ dataPart "bead-link" ]
+
+
+unitEnterEvent : Encode.Value
+unitEnterEvent =
+    Encode.object
+        [ ( "target"
+          , Encode.object
+                [ ( "offsetLeft", Encode.float 10 )
+                , ( "offsetTop", Encode.float 20 )
+                , ( "offsetHeight", Encode.float 16 )
+                ]
+          )
+        ]

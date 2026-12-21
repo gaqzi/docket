@@ -1013,11 +1013,22 @@ waitingText count =
         String.fromInt count ++ " asks waiting"
 
 
-{-| One unit of work, drawn from its board record: a button line holding its
-icon, id and title, and, when open, its details. The state and the icon's
-accessible name say how the owner should read it.
+{-| One unit of work, drawn from its board record: a row holding its icon, its
+id (a bead link when the id has a known prefix) and a button with its title,
+and, when open, its details. A click on the row toggles the details; the bead
+link does not. The state and the icon's accessible name say how the owner
+should read it.
 -}
-unit : { open : Bool, onToggle : msg } -> Board.Unit -> Html msg
+unit :
+    { open : Bool
+    , onToggle : msg
+    , prefixes : List String
+    , onBead : String -> msg
+    , onBeadHover : String -> Anchor -> msg
+    , onBeadLeave : msg
+    }
+    -> Board.Unit
+    -> Html msg
 unit config u =
     let
         ( state, label ) =
@@ -1025,19 +1036,8 @@ unit config u =
     in
     div
         [ class "unit", attribute "data-piece" "unit", attribute "data-state" state ]
-        (button
-            [ class "unit-line"
-            , attribute "data-part" "line"
-            , type_ "button"
-            , attribute "aria-expanded"
-                (if config.open then
-                    "true"
-
-                 else
-                    "false"
-                )
-            , onClick config.onToggle
-            ]
+        (div
+            [ class "unit-line", onClick config.onToggle ]
             [ span
                 [ attribute "data-part" "icon"
                 , attribute "role" "img"
@@ -1045,8 +1045,20 @@ unit config u =
                 , Html.Attributes.title label
                 ]
                 [ text (unitIcon state) ]
-            , span [ attribute "data-part" "id" ] [ text u.unit ]
-            , span [ attribute "data-part" "title" ] [ text u.title ]
+            , span [ attribute "data-part" "id" ]
+                (textLinks { prefixes = config.prefixes, onBead = config.onBead, onBeadHover = config.onBeadHover, onBeadLeave = config.onBeadLeave, project = "", onFile = config.onBead } u.unit)
+            , button
+                [ attribute "data-part" "line"
+                , type_ "button"
+                , attribute "aria-expanded"
+                    (if config.open then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                ]
+                [ span [ attribute "data-part" "title" ] [ text u.title ] ]
             ]
             :: (if config.open then
                     [ unitDetails u label ]

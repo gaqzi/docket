@@ -816,9 +816,20 @@ body {
   flex: none;
 }
 
-[data-piece="unit"] [data-part="title"] {
+[data-piece="unit"] [data-part="line"] {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
   flex: 1 1 auto;
+  font: inherit;
   min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+[data-piece="unit"] [data-part="title"] {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -834,7 +845,9 @@ body {
 }
 
 [data-piece="unit"][data-state="blocked on you"] .unit-line,
-[data-piece="unit"][data-state="ready to land"] .unit-line {
+[data-piece="unit"][data-state="blocked on you"] [data-part="line"],
+[data-piece="unit"][data-state="ready to land"] .unit-line,
+[data-piece="unit"][data-state="ready to land"] [data-part="line"] {
   background: var(--picked-ground);
   color: var(--picked-ink);
   font-weight: bold;

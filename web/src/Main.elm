@@ -2070,6 +2070,10 @@ viewWorkSession model projectName node =
                     Piece.unit
                         { open = Set.member ( projectName, u.unit ) model.openUnits
                         , onToggle = UnitToggled projectName u.unit
+                        , prefixes = model.board.prefixes
+                        , onBead = \id -> BeadOpened id projectName
+                        , onBeadHover = \id anchor -> BeadHovered id projectName anchor
+                        , onBeadLeave = BeadHoverEnded
                         }
                         u
                 )

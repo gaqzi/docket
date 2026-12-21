@@ -4,15 +4,19 @@ import Board
 import Expect
 import Html
 import Html.Attributes
+import Json.Encode as Encode
 import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, class, exactText, tag, text)
 
 
 type Msg
     = Toggled
+    | Opened String
+    | Hovered String Piece.Anchor
+    | Left
 
 
 suite : Test
@@ -24,6 +28,7 @@ suite =
         , summarySuite
         , sessionSuite
         , lineSuite
+        , idSuite
         , iconSuite
         , detailsSuite
         ]
@@ -254,21 +259,42 @@ sessionSuite =
 lineSuite : Test
 lineSuite =
     describe "a unit's line"
-        [ test "a closed unit is one button line holding the icon, id and title, and no details" <|
+        [ test "a closed unit is a row holding the icon, the id and a toggle button with the title, and no details" <|
             \_ ->
-                Piece.unit { open = False, onToggle = Toggled } { base | unit = "dk-2", title = "Report drop area", branch = "worktree-dk-2" }
+                Piece.unit (unitConfig False) { base | unit = "dk-2", title = "Report drop area", branch = "worktree-dk-2" }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.has [ dataPiece "unit" ]
+                        , Query.find [ class "unit-line" ] >> Query.has [ tag "div" ]
+                        , Query.find [ class "unit-line" ] >> Query.find [ dataPart "icon" ] >> Query.has [ exactText "▶" ]
+                        , Query.find [ class "unit-line" ] >> Query.find [ dataPart "id" ] >> Query.has [ exactText "dk-2" ]
                         , Query.find [ dataPart "line" ] >> Query.has [ tag "button" ]
-                        , Query.find [ dataPart "line" ] >> Query.find [ dataPart "icon" ] >> Query.has [ exactText "▶" ]
-                        , Query.find [ dataPart "line" ] >> Query.find [ dataPart "id" ] >> Query.has [ exactText "dk-2" ]
                         , Query.find [ dataPart "line" ] >> Query.find [ dataPart "title" ] >> Query.has [ exactText "Report drop area" ]
                         , Query.hasNot [ dataPart "details" ]
                         ]
+        , test "the row reads icon, id, toggle button in order" <|
+            \_ ->
+                row base
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 3)
+                        , Query.index 0 >> Query.has [ dataPart "icon" ]
+                        , Query.index 1 >> Query.has [ dataPart "id" ]
+                        , Query.index 2 >> Query.has [ tag "button", dataPart "line" ]
+                        ]
+        , test "the id and the icon are not inside the toggle button" <|
+            \_ ->
+                Piece.unit (unitConfig False) base
+                    |> Query.fromHtml
+                    |> Query.find [ dataPart "line" ]
+                    |> Expect.all
+                        [ Query.hasNot [ dataPart "icon" ]
+                        , Query.hasNot [ dataPart "id" ]
+                        , Query.hasNot [ tag "a" ]
+                        ]
         , test "the line does not show the branch, nor the project" <|
             \_ ->
-                Piece.unit { open = False, onToggle = Toggled } { base | standing = "done", branch = "worktree-dk-2", land = "Land dk-2?", project = "/work/p" }
+                Piece.unit (unitConfig False) { base | standing = "done", branch = "worktree-dk-2", land = "Land dk-2?", project = "/work/p" }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.hasNot [ text "worktree-dk-2" ]
@@ -276,30 +302,94 @@ lineSuite =
                         ]
         , test "a closed line says aria-expanded false" <|
             \_ ->
-                Piece.unit { open = False, onToggle = Toggled } base
+                Piece.unit (unitConfig False) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "false") ]
         , test "an open line says aria-expanded true" <|
             \_ ->
-                Piece.unit { open = True, onToggle = Toggled } base
+                Piece.unit (unitConfig True) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "true") ]
-        , test "a click on the line sends the toggle message" <|
+        , test "a click on the row sends the toggle message, whichever the unit's state" <|
             \_ ->
-                Piece.unit { open = False, onToggle = Toggled } base
+                [ False, True ]
+                    |> List.map
+                        (\open ->
+                            Piece.unit (unitConfig open) base
+                                |> Query.fromHtml
+                                |> Query.find [ class "unit-line" ]
+                                |> Event.simulate Event.click
+                                |> Event.toResult
+                        )
+                    |> Expect.equal [ Ok Toggled, Ok Toggled ]
+        , test "the toggle button has no click handler of its own, its click bubbles to the row" <|
+            \_ ->
+                Piece.unit (unitConfig False) base
                     |> Query.fromHtml
                     |> Query.find [ dataPart "line" ]
                     |> Event.simulate Event.click
-                    |> Event.expect Toggled
-        , test "a click on an open line sends the toggle message too" <|
+                    |> Event.toResult
+                    |> Expect.err
+        ]
+
+
+idSuite : Test
+idSuite =
+    describe "a unit's id"
+        [ test "an id of a known prefix is a bead link" <|
             \_ ->
-                Piece.unit { open = True, onToggle = Toggled } base
+                row { base | unit = "dk-1" }
+                    |> Query.find [ dataPart "id" ]
+                    |> Query.find [ tag "a", dataPart "bead-link" ]
+                    |> Query.has [ exactText "dk-1" ]
+        , test "an id of no known prefix is plain text with no link" <|
+            \_ ->
+                row { base | unit = "worker-review" }
+                    |> Query.find [ dataPart "id" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "worker-review" ]
+                        , Query.hasNot [ tag "a" ]
+                        , Query.hasNot [ dataPart "bead-link" ]
+                        ]
+        , test "with no prefixes known no id is a link" <|
+            \_ ->
+                Piece.unit { open = False, onToggle = Toggled, prefixes = [], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left } base
                     |> Query.fromHtml
-                    |> Query.find [ dataPart "line" ]
+                    |> Query.hasNot [ dataPart "bead-link" ]
+        , test "clicking the id link sends onBead with the id, and not the toggle" <|
+            \_ ->
+                row { base | unit = "dk-1" }
+                    |> Query.find [ dataPart "bead-link" ]
                     |> Event.simulate Event.click
-                    |> Event.expect Toggled
+                    |> Event.expect (Opened "dk-1")
+        , test "pointing at the id link sends onBeadHover with the id and its anchor" <|
+            \_ ->
+                row { base | unit = "dk-1" }
+                    |> Query.find [ dataPart "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseenter" enterEvent)
+                    |> Event.expect (Hovered "dk-1" { left = 10, bottom = 36 })
+        , test "moving off the id link sends onBeadLeave" <|
+            \_ ->
+                row { base | unit = "dk-1" }
+                    |> Query.find [ dataPart "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseleave" (Encode.object []))
+                    |> Event.expect Left
+        , test "a bead id in the title stays plain text" <|
+            \_ ->
+                Piece.unit (unitConfig False) { base | title = "Fix dk-7 first" }
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ dataPart "title" ] >> Query.hasNot [ tag "a" ]
+                        , Query.findAll [ dataPart "bead-link" ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "a bead id in the details stays plain text" <|
+            \_ ->
+                Piece.unit (unitConfig True) { base | step = "after dk-7", why = "see dk-8" }
+                    |> Query.fromHtml
+                    |> Query.find [ dataPart "details" ]
+                    |> Query.hasNot [ dataPart "bead-link" ]
         ]
 
 
@@ -310,7 +400,7 @@ iconSuite =
             (\{ name, given, state, icon, label } ->
                 test name <|
                     \_ ->
-                        Piece.unit { open = False, onToggle = Toggled } given
+                        Piece.unit (unitConfig False) given
                             |> Query.fromHtml
                             |> Expect.all
                                 [ Query.has [ dataPiece "unit", dataState state ]
@@ -405,7 +495,7 @@ detailsSuite =
 -}
 openDetails : Board.Unit -> Query.Single Msg
 openDetails given =
-    Piece.unit { open = True, onToggle = Toggled } given
+    Piece.unit (unitConfig True) given
         |> Query.fromHtml
         |> Query.find [ dataPart "details" ]
 
@@ -422,9 +512,34 @@ drawsDetails names given =
             )
 
 
+unitConfig : Bool -> { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg }
+unitConfig open =
+    { open = open, onToggle = Toggled, prefixes = [ "dk" ], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left }
+
+
+row : Board.Unit -> Query.Single Msg
+row given =
+    Piece.unit (unitConfig False) given
+        |> Query.fromHtml
+        |> Query.find [ class "unit-line" ]
+
+
+enterEvent : Encode.Value
+enterEvent =
+    Encode.object
+        [ ( "target"
+          , Encode.object
+                [ ( "offsetLeft", Encode.float 10 )
+                , ( "offsetTop", Encode.float 20 )
+                , ( "offsetHeight", Encode.float 16 )
+                ]
+          )
+        ]
+
+
 closed : Board.Unit -> Html.Html Msg
 closed given =
-    Piece.unit { open = False, onToggle = Toggled } given
+    Piece.unit (unitConfig False) given
 
 
 session : String -> Int -> List (Html.Html Msg) -> Html.Html Msg

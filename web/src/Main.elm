@@ -713,6 +713,35 @@ moveOn card model =
         |> Tuple.mapFirst (\moved -> { moved | scrollPending = True })
 
 
+{-| Sends a pick or a park made by key, and moves on from its card.
+-}
+sendAndMoveOn : Msg -> String -> Model -> ( Model, Cmd Msg )
+sendAndMoveOn msg card model =
+    let
+        ( moved, scroll ) =
+            moveOn card model
+    in
+    ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+
+
+{-| Sends the typed answer and moves on, leaving the field. A blank field only
+clears it.
+-}
+useTyped : Msg -> String -> Model -> ( Model, Cmd Msg )
+useTyped msg card model =
+    if String.trim (Maybe.withDefault "" (Dict.get card model.typed)) == "" then
+        ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
+
+    else
+        let
+            ( moved, sendAndScroll ) =
+                sendAndMoveOn msg card model
+        in
+        ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
+        , Cmd.batch [ sendAndScroll, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
+        )
+
+
 {-| Scrolls the page so the element is in view, and not at all if it already is.
 -}
 scrollIntoView : String -> Cmd Msg
@@ -857,18 +886,10 @@ step msg model =
             ( moved, scrollIntoView ("card-" ++ card) )
 
         OptionKeyed card _ ->
-            let
-                ( moved, scroll ) =
-                    moveOn card model
-            in
-            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+            sendAndMoveOn msg card model
 
         ParkKeyed card ->
-            let
-                ( moved, scroll ) =
-                    moveOn card model
-            in
-            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+            sendAndMoveOn msg card model
 
         UndoKeyed ->
             ( model, commandsFor model msg )
@@ -954,17 +975,7 @@ step msg model =
             ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
 
         TypedKeyed card ->
-            if String.trim (Maybe.withDefault "" (Dict.get card model.typed)) == "" then
-                ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
-
-            else
-                let
-                    ( moved, scroll ) =
-                        moveOn card model
-                in
-                ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
-                , Cmd.batch [ commandsFor model msg, scroll, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
-                )
+            useTyped msg card model
 
         ReportOpened ->
             ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }

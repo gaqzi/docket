@@ -7,11 +7,16 @@
 // same key does nothing in a field. Two more short paths cover the board
 // polls: an idle page's report holds one BoardLoaded and no Tick or
 // BoardUnchanged, and a report filed before polls were conditional restores.
+// Two more cover a report's size: one filed after the board emptied restores
+// the page as filed, and a refused one keeps the box open and says why. Which
+// messages a report keeps within its budget is an Elm table test.
 
 import { test, expect, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -515,4 +520,155 @@ test("a report filed before polls were conditional still restores", async ({
     page.getByText("not valid"),
     "a tagless BoardLoaded should decode without a notice",
   ).toHaveCount(0);
+});
+
+// Gives a docket one unit in /work/shop, so the work tree has a project to fold.
+function addShopUnit(server: Server) {
+  const cwd = join(server.dir, "p", "shop");
+  writeFileSync(
+    join(server.sessions, `${process.pid}.json`),
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: "s-1a2b3c4d5e",
+      name: "Shop dispatch",
+      cwd,
+    }),
+  );
+  const records = join(cwd, ".dispatch/shop/work-status");
+  mkdirSync(records, { recursive: true });
+  writeFileSync(
+    join(records, "sh-1"),
+    [
+      "version: 1",
+      "project: /work/shop",
+      "title: Checkout",
+      "standing: working",
+      "session: s-1a2b3c4d5e",
+      `session pid: ${process.pid}`,
+      "",
+    ].join("\n"),
+  );
+}
+
+const shopProject = (page: Page) =>
+  page.locator('#work [data-piece="work-project"]', {
+    has: page.locator('[data-part="header"] [data-part="name"]', {
+      hasText: /^shop$/,
+    }),
+  });
+
+test("a report filed after the board emptied restores the page as filed", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const first = await startServer();
+  servers.push(first);
+  addShopUnit(first);
+  const ask = (session: string, source: string, question: string) =>
+    request.post(`${first.url}/api/asks`, {
+      data: {
+        session,
+        project: "/work/shop",
+        source,
+        briefing: "the next step",
+        asks: [
+          {
+            question,
+            options: ["8080", "9090"],
+            recommendation: "8080",
+            why: "It is the simplest.",
+          },
+        ],
+      },
+    });
+  expect((await ask("s1", "story-1", "Which port?")).status()).toBe(200);
+
+  await page.goto(`${first.url}/`);
+  await expect(page.locator("#card-c1")).toContainText("Which port?");
+  await shopProject(page).locator('[data-part="header"]').click();
+  await expect(shopProject(page)).toHaveAttribute("data-state", "folded");
+  await page.getByRole("button", { name: "8080 (suggested)" }).click();
+  await page.getByRole("button", { name: "Send 1 answer" }).click();
+  await expect(
+    page.locator("#card-c1"),
+    "the board should draw no card once c1 is sent",
+  ).toHaveCount(0);
+  expect((await ask("s2", "story-2", "Which host?")).status()).toBe(200);
+  await expect(page.locator("#card-c2")).toContainText("Which host?");
+
+  await page.mouse.click(1, 1);
+  await page.keyboard.press("~");
+  await expect(page.locator("#report-text")).toBeFocused();
+  await page.keyboard.type("after empty");
+  await page.locator("#report-text").press("Enter");
+  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+
+  const folder = join(first.dir, "reports", "r1");
+  const kept = JSON.parse(readFileSync(join(folder, "page.json"), "utf8"));
+  const firstMessage = kept.messages[0];
+  expect(firstMessage.type, "r1's first message is a BoardLoaded").toBe(
+    "BoardLoaded",
+  );
+  const cards = firstMessage.board.sessions.flatMap(
+    (s: { cards: { status: string }[] }) => s.cards,
+  );
+  expect(
+    cards.map((c: { status: string }) => c.status),
+    "r1's first message is the BoardLoaded that drew no card",
+  ).toEqual(["sent"]);
+
+  const seq = Number(readFileSync(join(folder, "seq"), "utf8"));
+  const replay = join(first.dir, "replay");
+  cpSync(folder, join(replay, "reports", "r1"), { recursive: true });
+  const copiedLog = join(replay, "log.jsonl");
+  const logLines = readFileSync(join(first.dir, "log.jsonl"), "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
+  writeFileSync(copiedLog, logLines.slice(0, seq).join("\n") + "\n");
+  const second = await startServer([], copiedLog);
+  servers.push(second);
+  addShopUnit(second);
+
+  const agent = await (
+    await browser.newContext({ viewport: { width: 800, height: 300 } })
+  ).newPage();
+  await agent.goto(`${second.url}/?report=r1`);
+
+  await expect(agent.locator("#card-c2")).toContainText("Which host?");
+  await expect(
+    shopProject(agent),
+    "the second docket's page shows /work/shop folded",
+  ).toHaveAttribute("data-state", "folded");
+});
+
+test("a refused report keeps the box open and says why", async ({
+  page,
+}) => {
+  const server = await startServer();
+  servers.push(server);
+  const big = join(server.dir, "big.bin");
+  writeFileSync(big, Buffer.alloc(33 * 1024 * 1024));
+
+  await page.goto(`${server.url}/`);
+  await page.mouse.click(1, 1);
+  await page.keyboard.press("~");
+  await expect(page.locator("#report-text")).toBeFocused();
+  await page.keyboard.type("too big");
+  await page.locator("#report-files").setInputFiles(big);
+  await page.locator("#report-text").press("Enter");
+
+  await expect(page.locator("#report-error")).toHaveText(
+    "attachments over 32 MiB",
+  );
+  await expect(page.locator("#report-box")).toBeVisible();
+  await expect(page.locator("#report-text")).toHaveValue("too big");
+  expect(
+    existsSync(join(server.dir, "reports", "r1")),
+    "no report should be filed",
+  ).toBe(false);
+  expect(
+    readFileSync(join(server.dir, "log.jsonl"), "utf8"),
+    "the log should hold no report.filed line",
+  ).not.toContain("report.filed");
 });

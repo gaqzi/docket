@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -6,6 +6,7 @@ import Board exposing (Board, Card, Session, Status(..), Unit)
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
+import Bytes.Encode
 import Dict exposing (Dict)
 import File exposing (File)
 import Guide
@@ -94,6 +95,7 @@ type alias Scroll =
 type alias Report =
     { messages : List Msg
     , scroll : Scroll
+    , model : Maybe Model
     }
 
 
@@ -1044,7 +1046,7 @@ step msg model =
             ( withReporter (\r -> { r | error = Just error }) model, Cmd.none )
 
         ReportLoaded (Ok report) ->
-            ( closeReporter (restore report.messages { model | restoring = Nothing })
+            ( closeReporter (restoreReport report { model | restoring = Nothing })
             , Task.perform (\_ -> NoOp) (Dom.setViewport report.scroll.x report.scroll.y)
             )
 
@@ -1155,18 +1157,41 @@ emptyReporter =
     { text = "", files = [], error = Nothing }
 
 
+{-| A report that carries its model is that model, kept on this page's id and
+screen and the state the model does not encode (the bead requests in flight); one without is replayed.
+-}
+restoreReport : Report -> Model -> Model
+restoreReport report model =
+    case report.model of
+        Just saved ->
+            { saved
+                | page = model.page
+                , screen = model.screen
+                , boardTag = model.boardTag
+                , beadsAsked = model.beadsAsked
+                , notice = model.notice
+                , history = List.reverse report.messages
+                , restoring = Nothing
+                , reporter = Nothing
+            }
+
+        Nothing ->
+            restore report.messages model
+
+
 withReporter : (Reporter -> Reporter) -> Model -> Model
 withReporter change model =
     { model | reporter = Maybe.map change model.reporter }
 
 
-{-| What the report carries: the model and every message as they stand, and the scroll.
+{-| What the report carries: the model, the messages cut to the budget, and the scroll.
 -}
 encodePage : Model -> Scroll -> Encode.Value
 encodePage model scroll =
     Encode.object
         [ ( "model", encodeModel model )
-        , ( "messages", Encode.list encodeMsg (withoutClosedImages model (messages model)) )
+        , ( "restoreFrom", Encode.string "model" )
+        , ( "messages", Encode.list encodeMsg (withoutClosedImages model (messages model) |> cutHistory (8 * 1024 * 1024)) )
         , ( "scroll", encodeScroll scroll )
         ]
 
@@ -1214,12 +1239,80 @@ withoutClosedImages model msgs =
     List.indexedMap blank msgs
 
 
+{-| The newest messages that fit the budget in UTF-8 bytes of their compact
+JSON array. History before the last empty board is dropped first, because that
+board draws no card; then whole messages go from the oldest end.
+-}
+cutHistory : Int -> List Msg -> List Msg
+cutHistory budget history =
+    keepWithin budget (fromLastEmptyBoard history)
+
+
+fromLastEmptyBoard : List Msg -> List Msg
+fromLastEmptyBoard history =
+    case List.reverse history |> splitAtFirst isEmptyBoard of
+        Just newestFirst ->
+            List.reverse newestFirst
+
+        Nothing ->
+            history
+
+
+{-| The items up to and including the first one that matches, if any does.
+-}
+splitAtFirst : (a -> Bool) -> List a -> Maybe (List a)
+splitAtFirst matches items =
+    case items of
+        [] ->
+            Nothing
+
+        item :: rest ->
+            if matches item then
+                Just [ item ]
+
+            else
+                splitAtFirst matches rest |> Maybe.map ((::) item)
+
+
+isEmptyBoard : Msg -> Bool
+isEmptyBoard msg =
+    case msg of
+        BoardLoaded _ (Ok board) ->
+            shownProjects board.sessions == []
+
+        _ ->
+            False
+
+
+keepWithin : Int -> List Msg -> List Msg
+keepWithin budget history =
+    let
+        addWithin msg ( kept, used ) =
+            let
+                next =
+                    used + messageWidth msg + 1
+            in
+            if used < 0 || next > budget then
+                ( kept, -1 )
+
+            else
+                ( msg :: kept, next )
+    in
+    List.foldr addWithin ( [], 1 ) history |> Tuple.first
+
+
+messageWidth : Msg -> Int
+messageWidth msg =
+    Encode.encode 0 (encodeMsg msg) |> Bytes.Encode.getStringWidth
+
+
 encodeScroll : Scroll -> Encode.Value
 encodeScroll scroll =
     Encode.object [ ( "x", Encode.float scroll.x ), ( "y", Encode.float scroll.y ) ]
 
 
-{-| The page's model without the reporter's state or the message history.
+{-| The page's model without the reporter's state, the message history or the
+bead requests in flight.
 -}
 encodeModel : Model -> Encode.Value
 encodeModel model =
@@ -1242,6 +1335,8 @@ encodeModel model =
          ]
             ++ encodeOpenUnits model.openUnits
             ++ encodeFoldedProjects model.foldedProjects
+            ++ encodeBeadTitles model.beadTitles
+            ++ encodeBeadHover model.beadHover
         )
 
 
@@ -1270,6 +1365,36 @@ encodeOpenUnits openUnits =
                 (Set.toList openUnits)
           )
         ]
+
+
+{-| The titles of beads asked for; nothing when none is, as a page saved before them.
+-}
+encodeBeadTitles : Dict String String -> List ( String, Encode.Value )
+encodeBeadTitles titles =
+    if Dict.isEmpty titles then
+        []
+
+    else
+        [ ( "beadTitles", Encode.dict identity Encode.string titles ) ]
+
+
+{-| The hovered bead link; nothing when none is, as a page saved before it.
+-}
+encodeBeadHover : Maybe BeadHover -> List ( String, Encode.Value )
+encodeBeadHover maybeHover =
+    case maybeHover of
+        Nothing ->
+            []
+
+        Just hover ->
+            [ ( "beadHover"
+              , Encode.object
+                    [ ( "id", Encode.string hover.id )
+                    , ( "anchor", Encode.object [ ( "left", Encode.float hover.anchor.left ), ( "bottom", Encode.float hover.anchor.bottom ) ] )
+                    , ( "error", encodeMaybe hover.error )
+                    ]
+              )
+            ]
 
 
 encodeBeadPanel : BeadPanel -> Encode.Value
@@ -1780,7 +1905,7 @@ msgDecoder =
 
                     "ReportLoaded" ->
                         Decode.map
-                            (ReportLoaded << Result.map (\_ -> { messages = [], scroll = { x = 0, y = 0 } }))
+                            (ReportLoaded << Result.map (\_ -> { messages = [], scroll = { x = 0, y = 0 }, model = Nothing }))
                             resultDecoder
 
                     "NoOp" ->
@@ -1799,12 +1924,13 @@ resultDecoder =
         ]
 
 
-{-| Reads back what encodeModel wrote, with an empty history and a closed reporter.
+{-| Reads back what encodeModel wrote, with an empty history, a closed reporter
+and no bead requests in flight; a page saved before bead titles reads none.
 -}
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover ->
             { page = page
             , screen = "board"
             , board = board
@@ -1821,9 +1947,9 @@ modelDecoder =
             , notice = Nothing
             , reporter = Nothing
             , bead = bead
-            , beadTitles = Dict.empty
+            , beadTitles = beadTitles
             , beadsAsked = Set.empty
-            , beadHover = Nothing
+            , beadHover = beadHover
             , file = file
             , scrollPending = scrollPending
             , keyList = keyList
@@ -1855,6 +1981,16 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "file" (Decode.nullable filePanelDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.oneOf [ Decode.field "beadTitles" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "beadHover" (Decode.nullable beadHoverDecoder), Decode.succeed Nothing ])
+
+
+beadHoverDecoder : Decoder BeadHover
+beadHoverDecoder =
+    Decode.map3 BeadHover
+        (Decode.field "id" Decode.string)
+        (Decode.field "anchor" (Decode.map2 Piece.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
+        (Decode.field "error" (Decode.nullable Decode.string))
 
 
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
@@ -1866,9 +2002,34 @@ andMap =
 -}
 reportDecoder : Decoder Report
 reportDecoder =
-    Decode.map2 Report
+    Decode.map3 Report
         (Decode.field "messages" (Decode.list msgDecoder))
         (Decode.field "scroll" scrollDecoder)
+        (Decode.maybe (Decode.field "restoreFrom" Decode.value)
+            |> Decode.andThen
+                (\marker ->
+                    case marker of
+                        Just _ ->
+                            Decode.field "restoreFrom" restoreMarkerDecoder
+                                |> Decode.andThen (\() -> Decode.field "model" (Decode.map Just modelDecoder))
+
+                        Nothing ->
+                            Decode.succeed Nothing
+                )
+        )
+
+
+restoreMarkerDecoder : Decoder ()
+restoreMarkerDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\marker ->
+                if marker == "model" then
+                    Decode.succeed ()
+
+                else
+                    Decode.fail ("restoreFrom is \"" ++ marker ++ "\", expected \"model\"")
+            )
 
 
 scrollDecoder : Decoder Scroll
@@ -2127,12 +2288,31 @@ boardResponse response =
             BoardLoaded Nothing (Err Http.NetworkError)
 
 
+{-| Text for a decode error built from its path and failure messages only,
+so the decoded value (which can be a whole report) is never printed.
+-}
+decodeErrorText : Decode.Error -> String
+decodeErrorText error =
+    case error of
+        Decode.Field name inner ->
+            "." ++ name ++ decodeErrorText inner
+
+        Decode.Index i inner ->
+            "[" ++ String.fromInt i ++ "]" ++ decodeErrorText inner
+
+        Decode.Failure message _ ->
+            ": " ++ message
+
+        Decode.OneOf errors ->
+            String.join "; " (List.map decodeErrorText errors)
+
+
 reportResult : String -> Http.Response String -> Result String Report
 reportResult id response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString reportDecoder body
-                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ Decode.errorToString e)
+                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ decodeErrorText e)
 
         Http.BadStatus_ metadata _ ->
             if metadata.statusCode == 404 then

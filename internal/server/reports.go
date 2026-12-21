@@ -67,6 +67,8 @@ type pageParts struct {
 	Model    json.RawMessage `json:"model"`
 	Messages json.RawMessage `json:"messages"`
 	Scroll   json.RawMessage `json:"scroll"`
+	// RestoreFrom marks how the page is restored; it is kept exactly as sent.
+	RestoreFrom json.RawMessage `json:"restoreFrom,omitempty"`
 }
 
 func (p pageParts) violation() string {

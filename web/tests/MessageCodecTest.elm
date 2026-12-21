@@ -44,7 +44,7 @@ suite =
                 , ( "ReportScrolled", Main.ReportScrolled { x = 1.5, y = 20 } )
                 , ( "ReportSent Ok", Main.ReportSent (Ok "r1") )
                 , ( "ReportSent Err", Main.ReportSent (Err "attachments over 32 MiB") )
-                , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } }) )
+                , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing }) )
                 , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
                 , ( "CardFocused", Main.CardFocused "c2" )
                 , ( "CardMoved", Main.CardMoved "c2" )

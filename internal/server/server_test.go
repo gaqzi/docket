@@ -1046,6 +1046,27 @@ func TestServer_a_filed_report_is_one_log_line_and_a_folder_holding_its_files_pa
 	requireEqual(t, []string{"r1", "r2"}, e.reportFolderNames(), "one folder per report")
 }
 
+func TestServer_a_report_keeps_the_restoreFrom_marker_of_its_page_as_sent(t *testing.T) {
+	e := fresh(t)
+	marked := `{"model":{"page":"p1"},"messages":[],"scroll":{"x":0,"y":0},"restoreFrom":"model"}`
+
+	got := e.fileReport(text("marked"), page(marked))
+
+	e.requireJSON(`{"id":"r1"}`, got, 200)
+	requireEqual(t, decodeMap(t, marked), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "r1's page.json to hold restoreFrom model beside the model, messages and scroll")
+}
+
+func TestServer_a_report_posted_without_the_marker_stores_none(t *testing.T) {
+	e := fresh(t)
+
+	got := e.fileReport(text("unmarked"), page(pageJSON))
+
+	e.requireJSON(`{"id":"r1"}`, got, 200)
+	stored := decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json")))
+	_, marked := stored["restoreFrom"]
+	requireEqual(t, false, marked, "r1's page.json to hold no restoreFrom key")
+}
+
 // oldLine is a report.filed line in the format before the folder format.
 func oldLine(seq int, id, text string) string {
 	return fmt.Sprintf(`{"seq":%d,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":%q,"text":%q,"build":%q,"attachments":[],"model":{"open":true},"messages":[],"scroll":{"y":0}}}`+"\n", seq, id, text, reportBuild)

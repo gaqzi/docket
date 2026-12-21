@@ -359,6 +359,7 @@ suite =
                                     , Main.CardFocused "c1"
                                     ]
                                 , scroll = { x = 0, y = 0 }
+                                , model = Nothing
                                 }
                             )
                         )
@@ -506,7 +507,7 @@ suite =
             , test "a good reply decodes the report's messages and scroll" <|
                 \_ ->
                     Main.reportResult "r1" (Http.GoodStatus_ metadata200 """{"id":"r1","messages":[{"type":"Started"}],"scroll":{"x":1.5,"y":20}}""")
-                        |> Expect.equal (Ok { messages = [ Main.Started ], scroll = { x = 1.5, y = 20 } })
+                        |> Expect.equal (Ok { messages = [ Main.Started ], scroll = { x = 1.5, y = 20 }, model = Nothing })
             ]
         , describe "boardResponse"
             [ test "a 304 is BoardUnchanged" <|
@@ -549,7 +550,7 @@ suite =
                         |> Expect.equal []
             , test "a loaded report restores its messages into the page" <|
                 \_ ->
-                    update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 } })) restoring
+                    update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> viewing
                         |> Expect.all
                             [ Query.has [ id "card-c1" ]
@@ -566,7 +567,7 @@ suite =
                                    , Main.ReportSubmitted
                                    ]
                     in
-                    update (Main.ReportLoaded (Ok { messages = recorded, scroll = { x = 0, y = 0 } })) restoring
+                    update (Main.ReportLoaded (Ok { messages = recorded, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> viewing
                         |> Expect.all
                             [ Query.hasNot [ id "report-box" ]
@@ -576,14 +577,14 @@ suite =
                             ]
             , test "once the messages are folded the page polls the board again" <|
                 \_ ->
-                    update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 } })) restoring
+                    update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
                         |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
                     let
                         restored =
-                            update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 } })) restoring
+                            update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                     in
                     Expect.all
                         [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
@@ -592,7 +593,7 @@ suite =
                         restored
             , test "a restored board's tag goes on the next poll" <|
                 \_ ->
-                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) ], scroll = { x = 0, y = 0 } })) restoring
+                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
                         |> Expect.equal [ Api.boardRequest "page-1" (Just "\"a1b2c3d4e5f60718\"") ]
             , test "a report that could not be loaded shows its text as the notice" <|

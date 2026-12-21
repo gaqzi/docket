@@ -247,12 +247,29 @@ untouched =
                     |> update (Main.BeadTitled "sh-12" (Ok shopBead))
                     |> focusOf
                     |> Expect.equal (Just "c1")
-        , test "it adds nothing to the model's encoding" <|
+        , test "it adds the title and the hovered link to the model's encoding" <|
             \_ ->
                 titled
                     |> Main.encodeModel
-                    |> Expect.equal (Main.encodeModel withBoard)
+                    |> Decode.decodeValue
+                        (Decode.map2 Tuple.pair
+                            (Decode.at [ "beadTitles", "sh-12" ] Decode.string)
+                            (Decode.at [ "beadHover", "id" ] Decode.string)
+                        )
+                    |> Expect.equal (Ok ( "Ship the cart", "sh-12" ))
+        , test "it adds nothing else to the model's encoding" <|
+            \_ ->
+                Expect.equal
+                    (encodedPairs withBoard)
+                    (encodedPairs titled
+                        |> Result.map (List.filter (\( key, _ ) -> key /= "beadTitles" && key /= "beadHover"))
+                    )
         ]
+
+
+encodedPairs : Main.Model -> Result Decode.Error (List ( String, Decode.Value ))
+encodedPairs model =
+    Decode.decodeValue (Decode.keyValuePairs Decode.value) (Main.encodeModel model)
 
 
 anchor : Piece.Anchor

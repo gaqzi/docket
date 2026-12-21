@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, richText, send, stack, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, richText, send, stack, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -31,6 +31,32 @@ type Place
     | Focused
     | Typing String
     | StartHere
+
+
+{-| The DOM ids of every button that picks, parks or uses on the card.
+-}
+buttonIds : Board.Card -> List String
+buttonIds shown =
+    parkButtonId shown.id
+        :: useButtonId shown.id
+        :: List.indexedMap (\index _ -> optionButtonId shown.id index) shown.options
+
+
+parkButtonId : String -> String
+parkButtonId cardId =
+    "park-" ++ cardId
+
+
+useButtonId : String -> String
+useButtonId cardId =
+    "use-" ++ cardId
+
+
+{-| By position, as two options can read the same.
+-}
+optionButtonId : String -> Int -> String
+optionButtonId cardId index =
+    "option-" ++ cardId ++ "-" ++ String.fromInt index
 
 
 {-| One card, drawn from the state and the messages it is given, never the model.
@@ -88,14 +114,14 @@ card config =
             ([ viewHeading config.answer config.place (linked config.card.question)
              , div [ class "why" ] (linked config.card.recommendation)
              , div [ class "why" ] [ rich config.card.whyDoc ]
-             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details)) config.card.options)
+             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
              ]
                 ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
-                        ([ button [ onClick config.onPark ] (keycapIf focused Keys.Park ++ [ text "park" ])
+                        ([ button [ id (parkButtonId config.card.id), onClick config.onPark ] (keycapIf focused Keys.Park ++ [ text "park" ])
                          , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
-                         , button [ onClick config.onUse ] [ text "Use" ]
+                         , button [ id (useButtonId config.card.id), onClick config.onUse ] [ text "Use" ]
                          ]
                             ++ viewHints config.place (not (List.isEmpty config.card.details))
                         )
@@ -271,8 +297,8 @@ hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
 
-viewOption : Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> Int -> String -> Html msg
-viewOption answer onPick linked keyAt ownDetails index option =
+viewOption : Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> String -> Html msg
+viewOption answer onPick linked keyAt ownDetails buttonId index option =
     let
         keys =
             case keyAt index of
@@ -296,13 +322,13 @@ viewOption answer onPick linked keyAt ownDetails index option =
     case answer of
         Picked picked ->
             if option == picked then
-                button [ class "option option-picked", onClick (onPick option) ] (keys ++ linked (label ++ " ✓"))
+                button [ id (buttonId index), class "option option-picked", onClick (onPick option) ] (keys ++ linked (label ++ " ✓"))
 
             else
-                button [ class "option option-dimmed", onClick (onPick option) ] (keys ++ linked label)
+                button [ id (buttonId index), class "option option-dimmed", onClick (onPick option) ] (keys ++ linked label)
 
         _ ->
-            button [ class "option", onClick (onPick option) ] (keys ++ linked label)
+            button [ id (buttonId index), class "option", onClick (onPick option) ] (keys ++ linked label)
 
 
 viewTyped : Answer -> List (Html msg)

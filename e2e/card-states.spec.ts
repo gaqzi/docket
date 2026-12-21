@@ -101,8 +101,7 @@ test("the board's parked card looks as the guide's does", async ({
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await pressedBackground(page);
-  // Pressing "park" put the owner on c2; move to c1 so c2 shows its parked look.
-  await page.locator("#card-c1").getByRole("textbox").focus();
+  // Parking c2 moved focus on to c3, so c2 shows its plain parked look.
   const look = (card: ReturnType<Page["locator"]>) =>
     card.evaluate((el) => {
       const style = (e: Element) => getComputedStyle(e);

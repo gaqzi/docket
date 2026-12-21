@@ -705,15 +705,18 @@ typingAfterFocus card typing =
         Nothing
 
 
-{-| After an answer, focus moves to the next card, or stays when there is none.
+{-| After an answer, focus moves to the card after the answered one, or to the
+answered one when there is none after it.
 -}
 moveOn : String -> Model -> ( Model, Cmd Msg )
 moveOn card model =
-    step (CardMoved (Maybe.withDefault card (cardAfter model 1))) model
+    step (CardMoved (Maybe.withDefault card (cardAfter { model | focused = Just card } 1))) model
         |> Tuple.mapFirst (\moved -> { moved | scrollPending = True })
 
 
-{-| Sends a pick or a park made by key, and moves on from its card.
+{-| Sends a pick or a park, however it was made, and moves on from its card.
+A click leaves the browser's focus on its button, which would pull focus back
+or send again, so the card's buttons are blurred.
 -}
 sendAndMoveOn : Msg -> String -> Model -> ( Model, Cmd Msg )
 sendAndMoveOn msg card model =
@@ -721,7 +724,16 @@ sendAndMoveOn msg card model =
         ( moved, scroll ) =
             moveOn card model
     in
-    ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
+    ( moved, Cmd.batch [ commandsFor model msg, scroll, blurButtons card model ] )
+
+
+blurButtons : String -> Model -> Cmd Msg
+blurButtons card model =
+    shownCard model card
+        |> Maybe.map Piece.buttonIds
+        |> Maybe.withDefault []
+        |> List.map (Dom.blur >> Task.attempt (\_ -> NoOp))
+        |> Cmd.batch
 
 
 {-| Sends the typed answer and moves on, leaving the field. A blank field only
@@ -885,7 +897,13 @@ step msg model =
             in
             ( moved, scrollIntoView ("card-" ++ card) )
 
+        AnswerPressed card _ ->
+            sendAndMoveOn msg card model
+
         OptionKeyed card _ ->
+            sendAndMoveOn msg card model
+
+        LaterPressed card ->
             sendAndMoveOn msg card model
 
         ParkKeyed card ->
@@ -972,7 +990,7 @@ step msg model =
             ( { model | typed = Dict.insert card text model.typed }, Cmd.none )
 
         TypedUsed card ->
-            ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
+            useTyped msg card model
 
         TypedKeyed card ->
             useTyped msg card model

@@ -6,7 +6,8 @@
 // when they are ignored, and what a typed or blank answer does to the focus
 // and the requests are tested in web/tests/KeyboardTest.elm. Shift+Enter in
 // the field is answer-textarea.spec.ts; other keys typed in a field are in
-// keyboard.spec.ts.
+// keyboard.spec.ts. The step on a second Use click alone proves that a Use
+// click on a card already answered by typing leaves no browser focus on it.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -78,14 +79,13 @@ test("t puts the cursor in the focused card's field", async ({ page, request }) 
     await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
   });
 
-  await test.step("Use answers a typed card and leaves focus where it was", async () => {
+  await test.step("Use answers a typed card and moves on", async () => {
     await field(page, "c2").fill("Ledger\nor Journal");
 
     await card(page, "c2").getByRole("button", { name: "Use", exact: true }).click();
 
     await expect(card(page, "c2")).toHaveAttribute("data-state", "answered, typed");
-    await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
-    await expect(card(page, "c3")).not.toHaveAttribute("data-place", "focused");
+    await expect(card(page, "c3")).toHaveAttribute("data-place", "focused");
     await expect
       .poll(async () => {
         const board = await (await request.get(`${server.url}/api/board`)).json();
@@ -102,6 +102,18 @@ test("t puts the cursor in the focused card's field", async ({ page, request }) 
       return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
     });
     expect(lines, "the typed chip shows the answer on exactly two lines").toBe(2);
+  });
+
+  // The first typed answer adds the chip, which redraws the actions row and
+  // drops the focus by itself, so only a second Use shows where the click leaves it.
+  await test.step("a second Use click on c2 leaves no focus on it", async () => {
+    await field(page, "c2").fill("Journal");
+
+    await card(page, "c2").getByRole("button", { name: "Use", exact: true }).click();
+
+    await expect(card(page, "c2").locator(".chip-typed")).toContainText("Journal");
+    await expect(card(page, "c3")).toHaveAttribute("data-place", "focused");
+    await expect(page.locator("#card-c2:focus-within")).toHaveCount(0);
   });
 });
 

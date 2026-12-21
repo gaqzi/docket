@@ -3,7 +3,9 @@
 // text. One path through the real server: a batch worked through (a pick,
 // a typed answer, a parked card and one left open) and sent once. It alone
 // proves that round trip through a real browser and server, with the
-// stack's count after a pick.
+// stack's count after a pick. Its steps on the option click and on the park
+// click also alone prove that the clicked button does not keep the browser's
+// focus, so Enter sends nothing again.
 //
 // A card's question, recommendation, why, suggested option and Answered
 // label are web/tests/MainTest.elm. A stack's count, per stack and with
@@ -80,6 +82,10 @@ test("the batch carries every answer and names the rest", async ({
     },
   ]);
 
+  const picks: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/cards/")) picks.push(r.url());
+  });
   await page.goto(`${base}/`);
 
   const c1 = page.locator("#card-c1");
@@ -111,18 +117,43 @@ test("the batch carries every answer and names the rest", async ({
   await expect(c1.getByRole("button", { name: "8080 (suggested) ✓" })).toBeVisible();
 
   const c3 = page.locator("#card-c3");
-  await c3.getByRole("textbox").fill("no, drop it");
-  await c3.getByRole("textbox").press("Enter");
-  await expect(c3.locator(".answered-label")).toHaveText("Answered");
+  await test.step("the option click leaves no focus on c1, so Enter sends nothing", async () => {
+    await expect(page.locator("#card-c1:focus-within")).toHaveCount(0);
+
+    await page.keyboard.press("Enter");
+    // c3's answer comes after any request that Enter would have sent, so
+    // once it has landed, a second answer to c1 would show in the requests.
+    await c3.getByRole("textbox").fill("no, drop it");
+    await c3.getByRole("textbox").press("Enter");
+
+    await expect(c3.locator(".answered-label")).toHaveText("Answered");
+    expect(picks, "c1 and c3 should be answered once each").toEqual([
+      `${base}/api/cards/c1/answer`,
+      `${base}/api/cards/c3/answer`,
+    ]);
+  });
   await expect(c3.locator(".chip-typed")).toHaveText("Typed no, drop it ✓");
 
   const c4 = page.locator("#card-c4");
   await c4.getByRole("button", { name: "park", exact: true }).click();
   await expect(c4.locator('[data-part="tag"]')).toHaveText("parked");
 
-  await page.getByRole("button", { name: "Send 2 answers" }).click();
+  await test.step("the park click leaves no focus on c4, so Enter sends nothing", async () => {
+    await expect(page.locator("#card-c4:focus-within")).toHaveCount(0);
 
-  await expect(page.locator("#card-c1")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    // The send comes after any request that Enter would have sent, so once
+    // it has landed, a second park of c4 would show in the requests.
+    await page.getByRole("button", { name: "Send 2 answers" }).click();
+
+    await expect(page.locator("#card-c1")).toHaveCount(0);
+    expect(picks, "c4 should be parked once").toEqual([
+      `${base}/api/cards/c1/answer`,
+      `${base}/api/cards/c3/answer`,
+      `${base}/api/cards/c4/later`,
+    ]);
+  });
+
   await expect(page.locator("#card-c3")).toHaveCount(0);
   await expect(page.locator("#card-c2")).toContainText("Which host?");
   await expect(page.locator("#card-c4")).toContainText("Rename the package?");

@@ -728,6 +728,81 @@ suite =
                         |> List.length
                         |> Expect.equal 1
             ]
+        , describe "a pick made with the mouse moves on from the card clicked"
+            (List.map
+                (\{ name, before, msg, want } ->
+                    test name <|
+                        \_ ->
+                            clicked before msg
+                                |> Expect.equal want
+                )
+                [ { name = "an option on the focused card moves focus to the next card"
+                  , before = focusedIn threeOpen "c1"
+                  , msg = Main.AnswerPressed "c1" "Round each line"
+                  , want = { sent = [ Api.answerRequest "page-1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  }
+                , { name = "park on the focused card moves focus to the next card"
+                  , before = focusedIn threeOpen "c1"
+                  , msg = Main.LaterPressed "c1"
+                  , want = { sent = [ Api.laterRequest "page-1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  }
+                , { name = "Use with typed text moves focus to the next card and empties the field"
+                  , before = typedOnThreeOpen "c1" "Five years of hand-written SQL"
+                  , msg = Main.TypedUsed "c1"
+                  , want = { sent = [ Api.answerRequest "page-1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  }
+                , { name = "Use with an empty field leaves focus where it is"
+                  , before = typedOnThreeOpen "c1" ""
+                  , msg = Main.TypedUsed "c1"
+                  , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
+                  }
+                , { name = "Use with a field of spaces leaves focus where it is"
+                  , before = typedOnThreeOpen "c1" "   "
+                  , msg = Main.TypedUsed "c1"
+                  , want = { sent = [], focused = Just "c1", typing = Just "c1", typed = "" }
+                  }
+                , { name = "an option on the stack's last card keeps focus there"
+                  , before = focusedIn threeOpen "c3"
+                  , msg = Main.AnswerPressed "c3" "Retry 3 times, then flag"
+                  , want = { sent = [ Api.answerRequest "page-1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  }
+                , { name = "an option on a card that is not focused moves on from the card clicked"
+                  , before = focusedIn threeOpen "c1"
+                  , msg = Main.AnswerPressed "c2" "Retry 3 times, then flag"
+                  , want = { sent = [ Api.answerRequest "page-1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  }
+                ]
+            )
+        , describe "a click pick leaves the page as the key pick for the same card does"
+            (List.map
+                (\{ name, before, click, key } ->
+                    test name <|
+                        \_ ->
+                            movedBy before click
+                                |> Expect.equal (movedBy before key)
+                )
+                [ { name = "an option, as its number key"
+                  , before = focusedIn threeOpen "c1"
+                  , click = Main.AnswerPressed "c1" "8080"
+                  , key = Main.OptionKeyed "c1" "8080"
+                  }
+                , { name = "park, as its key"
+                  , before = focusedIn threeOpen "c1"
+                  , click = Main.LaterPressed "c1"
+                  , key = Main.ParkKeyed "c1"
+                  }
+                , { name = "Use, as Enter in the field"
+                  , before = typedOnThreeOpen "c1" "Ledger"
+                  , click = Main.TypedUsed "c1"
+                  , key = Main.TypedKeyed "c1"
+                  }
+                , { name = "Use on the stack's last card, as Enter in the field"
+                  , before = typedOnThreeOpen "c3" "Ledger"
+                  , click = Main.TypedUsed "c3"
+                  , key = Main.TypedKeyed "c3"
+                  }
+                ]
+            )
         , describe "t types in the focused card's field"
             [ test "gives TypeKeyed for the focused card" <|
                 \_ ->
@@ -890,13 +965,7 @@ suite =
                         |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
             ]
         , describe "TypedUsed"
-            [ test "keeps focus and typing where they were" <|
-                \_ ->
-                    Main.update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
-                        |> Tuple.first
-                        |> focusAndTyping
-                        |> Expect.equal (Ok ( Just "c1", Just "c1" ))
-            , test "clears the typed text" <|
+            [ test "clears the typed text" <|
                 \_ ->
                     Main.update (Main.TypedUsed "c1") (typedIn "c1" "Ledger")
                         |> Tuple.first
@@ -1235,6 +1304,45 @@ answeredTwoSources =
 focusedIn : Main.Model -> String -> Main.Model
 focusedIn model cardId =
     Main.update (Main.CardFocused cardId) model |> Tuple.first
+
+
+threeOpen : Main.Model
+threeOpen =
+    withCards [ open "c1", open "c2", open "c3" ]
+
+
+typedOnThreeOpen : String -> String -> Main.Model
+typedOnThreeOpen cardId text =
+    Main.update (Main.FieldFocused cardId) threeOpen
+        |> Tuple.first
+        |> Main.update (Main.TypedChanged cardId text)
+        |> Tuple.first
+
+
+clicked : Main.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
+clicked before msg =
+    let
+        after =
+            Main.update msg before |> Tuple.first
+    in
+    { sent = Main.requestsFor before msg
+    , focused = after.focused
+    , typing = after.typing
+    , typed = Dict.values after.typed |> String.concat
+    }
+
+
+movedBy : Main.Model -> Main.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
+movedBy before msg =
+    let
+        after =
+            Main.update msg before |> Tuple.first
+    in
+    { focused = after.focused
+    , scrollPending = after.scrollPending
+    , typing = after.typing
+    , typed = after.typed
+    }
 
 
 withCards : List Board.Card -> Main.Model

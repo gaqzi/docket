@@ -1,6 +1,6 @@
 // Browser tests of where the owner is on the board: the card with focus is
 // marked focused and its stack active, a click on the board's ground leaves it
-// so, a click on an option leaves its card focused, and the focused card is
+// so, a click on an option moves it on to the next card, and the focused card is
 // drawn in the focused line and ground over its answered or parked state. They
 // alone prove these through a real browser's focus and computed colours, in
 // the dark scheme.
@@ -118,8 +118,8 @@ test("an answered or parked card keeps its state and takes the focused outline",
   });
 
   await page.locator("#card-c1").getByRole("button", { name: "8080 (suggested)" }).click();
-  await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
   await expect(page.locator("#card-c1")).toContainText("Answered");
+  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
   await park(page, "c2").click();
   await expect(page.locator("#card-c2")).toContainText("parked");
 

@@ -1,5 +1,5 @@
 // Starts a docket server from the binary global-setup built, on the port it
-// picks, with its own log in its own temp directory.
+// picks or is given, with its own log in its own temp directory.
 
 import { expect } from "@playwright/test";
 import { ChildProcess, spawn } from "node:child_process";
@@ -48,7 +48,7 @@ function addressOf(child: ChildProcess, timeoutMs: number): Promise<string> {
 
 // Each server gets its own empty sessions directory (-sessions), so the real
 // ~/.claude/sessions never leaks in; args may override it.
-// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints.
+// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints.
 export async function startServer(
   args: string[] = [],
   log?: string,
@@ -64,6 +64,7 @@ export async function startServer(
   const sessions = join(dir, "sessions");
   mkdirSync(sessions);
   const listenArgs = args.includes("-listen") ? [] : ["-listen", "127.0.0.1"];
+  const portArgs = args.includes("-port") ? [] : ["-port", "0"];
   const child: ChildProcess = spawn(
     binary,
     [
@@ -71,8 +72,7 @@ export async function startServer(
       sessions,
       ...listenArgs,
       ...args,
-      "-port",
-      "0",
+      ...portArgs,
       "-log",
       logPath,
     ],

@@ -52,7 +52,7 @@ func budgetLine(t *testing.T, session string, seq int, tag, briefing string, ask
 
 func cardOf(t *testing.T, s *State, id string) Card {
 	t.Helper()
-	for _, sess := range s.View().Sessions {
+	for _, sess := range s.ChangedSince(0).Sessions {
 		for _, c := range sess.Cards {
 			if c.ID == id {
 				return c

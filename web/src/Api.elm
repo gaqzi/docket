@@ -53,10 +53,18 @@ sendRequest page session =
     }
 
 
-boardRequest : String -> Maybe String -> Request
-boardRequest page tag =
+{-| Reads the board: all the page shows when since is 0, otherwise what changed
+after that seq. The tag is the ETag of the last reply, for a 304.
+-}
+boardRequest : String -> Int -> Maybe String -> Request
+boardRequest page since tag =
     { method = "GET"
-    , url = "/api/board"
+    , url =
+        if since == 0 then
+            "/api/board"
+
+        else
+            "/api/board?since=" ++ String.fromInt since
     , headers = pageHeaders page ++ Maybe.withDefault [] (Maybe.map (\t -> [ ( "If-None-Match", t ) ]) tag)
     , body = Nothing
     }

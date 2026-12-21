@@ -7,14 +7,18 @@
 // rows (PieceTest.elm, MainTest.elm); using a typed answer on a real page,
 // with the new line kept in the used answer's chip, is type-answer.spec.ts;
 // the stylesheet's fallback without field-sizing is a go test
-// (internal/server/styleguide_test.go). The last step of the widening test,
+// (internal/server/styleguide_test.go). The widening test's step
 // "a key on a full board shows almost as fast as on a small one", alone
 // proves that a key typed into a shown card on a board of 364 cards (12
 // shown) reaches the next frame in at most twice the median time it takes on
 // a board of 2 cards, both pages on a CPU slowed 4 times and typed into by
-// turns.
+// turns. The step after it, "a new ask on a full board does not stall
+// typing", alone proves that on that board, with the owner typing on a CPU
+// slowed 4 times, the page runs no task over 50 ms from the poll response that
+// brings a new ask until the ask is shown, within 3 seconds of its post. What
+// a poll's reply carries is tested in internal/server/board_since_test.go.
 
-import { test, expect, Page, Locator, Browser } from "@playwright/test";
+import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwright/test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,6 +129,7 @@ test("the empty field is one line high and 20 characters wide", async ({ page })
 });
 
 test("the field widens as the owner types", async ({ page, browser, request }) => {
+  test.setTimeout(120_000);
   await focused(page);
   const empty = await measure(field(page, "c1"));
 
@@ -139,15 +144,17 @@ test("the field widens as the owner types", async ({ page, browser, request }) =
   expect(Math.abs(parkTop - fieldBox.y), "park on the field's line").toBeLessThan(fieldBox.height);
   expect(Math.abs(useTop - fieldBox.y), "Use on the field's line").toBeLessThan(fieldBox.height);
 
-  await test.step("a key on a full board shows almost as fast as on a small one", async () => {
-    const bin = mkdtempSync(join(tmpdir(), "docket-bd-"));
-    const project = mkdtempSync(join(tmpdir(), "docket-proj-"));
-    try {
-      writeFileSync(join(bin, "bd"), "#!/bin/sh\necho dk\n");
-      chmodSync(join(bin, "bd"), 0o755);
-      const full = await startServer([], undefined, { PATH: `${bin}:${process.env.PATH}` });
-      servers.push(full);
-      const shown = await buildBoardF(request, full.url, project);
+  const bin = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  const project = mkdtempSync(join(tmpdir(), "docket-proj-"));
+  try {
+    writeFileSync(join(bin, "bd"), "#!/bin/sh\necho dk\n");
+    chmodSync(join(bin, "bd"), 0o755);
+    const full = await startServer([], undefined, { PATH: `${bin}:${process.env.PATH}` });
+    servers.push(full);
+    let shown = "";
+
+    await test.step("a key on a full board shows almost as fast as on a small one", async () => {
+      shown = await buildBoardF(request, full.url, project);
       const second = await request.post(`${server.url}/api/asks`, {
         data: {
           session: "s1",
@@ -180,11 +187,17 @@ test("the field widens as the owner types", async ({ page, browser, request }) =
       await expect(field(small, "c1"), "board S's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
       await expect(field(big, shown), "board F's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
       expect(median(f), `median keydown to next frame on board F (${median(f).toFixed(1)} ms) vs board S (${median(s).toFixed(1)} ms)`).toBeLessThanOrEqual(2 * median(s));
-    } finally {
-      rmSync(bin, { recursive: true, force: true });
-      rmSync(project, { recursive: true, force: true });
-    }
-  });
+      await small.context().close();
+      await big.context().close();
+    });
+
+    await test.step("a new ask on a full board does not stall typing", async () => {
+      await newAskDoesNotStallTyping(browser, request, full.url, shown, project);
+    });
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    rmSync(project, { recursive: true, force: true });
+  }
 });
 
 test.describe("on a narrow screen", () => {
@@ -384,3 +397,94 @@ async function timedPage(browser: Browser, url: string, card: string): Promise<P
 
 const keyTimes = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).__lat);
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
+
+type Watch = { response?: number; shown?: number; tasks: { start: number; duration: number }[] };
+
+// Records, in the page's own clock, when the first board reply carrying text
+// arrives (from a listener added before the page's own, so the page's handling
+// of the reply falls after it), when the frame that first draws text is done,
+// and every long task.
+function watchFor(text: string) {
+  const watch: Watch = { tasks: [] };
+  (window as any).__watch = watch;
+  const observer = new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) watch.tasks.push({ start: e.startTime, duration: e.duration });
+  });
+  observer.observe({ type: "longtask" });
+  window.XMLHttpRequest = class extends XMLHttpRequest {
+    constructor() {
+      super();
+      this.addEventListener("load", () => {
+        if (watch.response === undefined && this.responseURL.includes("/api/board") && this.responseText.includes(text)) {
+          watch.response = performance.now();
+        }
+      });
+    }
+  };
+  let drawn = false;
+  new MutationObserver((records) => {
+    if (drawn) return;
+    drawn = records.some((r) =>
+      r.type === "characterData"
+        ? r.target.textContent!.includes(text)
+        : Array.from(r.addedNodes).some((n) => n.textContent!.includes(text)),
+    );
+    if (drawn) requestAnimationFrame(() => setTimeout(() => (watch.shown = performance.now()), 0));
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+}
+
+async function newAskDoesNotStallTyping(browser: Browser, request: APIRequestContext, url: string, shown: string, project: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.addInitScript(watchFor, "Which host?");
+  await page.goto(`${url}/`);
+  await expect(page.locator('[data-part="file-link"]').first(), "board F's text should be linked").toBeVisible();
+  const answer = field(page, shown);
+  await answer.click();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.keyboard.type("warm up", { delay: 60 });
+
+  let typing = true;
+  let keys = 0;
+  const typist = (async () => {
+    while (typing) {
+      const next = Date.now() + 60;
+      await page.keyboard.press("x");
+      keys++;
+      await page.waitForTimeout(Math.max(0, next - Date.now()));
+    }
+  })();
+  try {
+    await page.waitForTimeout(1000);
+    const posted = await request.post(`${url}/api/asks`, {
+      data: {
+        session: "f12",
+        project,
+        source: "story-12",
+        briefing: "the next step",
+        asks: [{ question: "Which host?", options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
+      },
+    });
+    expect(posted.status(), "POST /api/asks for Which host? should succeed").toBe(200);
+    await expect(page.getByText("Which host?", { exact: true }), "Which host? should be shown within 3 seconds of its post").toBeVisible({ timeout: 3000 });
+    // Long task entries arrive after the task they report.
+    await page.waitForTimeout(1000);
+  } finally {
+    typing = false;
+    await typist;
+  }
+
+  const watch: Watch = await page.evaluate(() => (window as any).__watch);
+  expect(watch.response, "the page should have received a board reply carrying Which host?").toBeDefined();
+  expect(watch.shown, "the frame drawing Which host? should be done").toBeDefined();
+  const stalls = watch.tasks
+    .filter((t) => t.start + t.duration > watch.response! && t.start < watch.shown!)
+    .map((t) => Math.round(t.duration));
+  expect(
+    stalls,
+    `tasks over 50 ms (their ms) between the reply carrying Which host? and its frame, ${Math.round(watch.shown! - watch.response!)} ms apart`,
+  ).toEqual([]);
+  await expect(answer, "the field should hold every key typed").toHaveValue("warm up" + "x".repeat(keys));
+  await context.close();
+}

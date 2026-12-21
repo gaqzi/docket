@@ -23,6 +23,10 @@ suite =
                 , ( "BoardLoaded Ok", Main.BoardLoaded Nothing (Ok Fixtures.board) )
                 , ( "BoardLoaded Ok with a tag", Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) )
                 , ( "BoardLoaded Ok with a card holding trees", Main.BoardLoaded Nothing (Ok richBoard) )
+                , ( "BoardChanged", Main.BoardChanged Nothing Fixtures.board )
+                , ( "BoardChanged with a tag", Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") Fixtures.board )
+                , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
+                , ( "BoardChanged with no card", Main.BoardChanged Nothing { seq = 7, prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
@@ -110,6 +114,15 @@ suite =
                                     |> Expect.equal (Ok (Main.BoardLoaded Nothing (Ok Fixtures.board)))
                     )
             )
+        , test "a recorded BoardChanged tag that is not a quoted 16 hex digit tag decodes to no tag" <|
+            \_ ->
+                Encode.object
+                    [ ( "type", Encode.string "BoardChanged" )
+                    , ( "board", Board.encode Fixtures.board )
+                    , ( "tag", Encode.string "*" )
+                    ]
+                    |> Decode.decodeValue Main.msgDecoder
+                    |> Expect.equal (Ok (Main.BoardChanged Nothing Fixtures.board))
         , test "BeadHovered records its anchor as an object of left and bottom" <|
             \_ ->
                 Main.encodeMsg (Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 })

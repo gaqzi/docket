@@ -1,5 +1,5 @@
-// Board F, the full board of the owner's size that answer-textarea.spec.ts
-// times.
+// Board F, the full board of the owner's size that answer-textarea.spec.ts and
+// reporter.spec.ts time and restart under.
 
 import { expect, APIRequestContext } from "@playwright/test";
 
@@ -9,7 +9,9 @@ import { expect, APIRequestContext } from "@playwright/test";
 // (sessions 12 and 13 withdraw their 26th card too). Each shown card carries
 // 6000 characters of text: 2000 in its source's briefing, 2000 in its why and
 // 2000 in one detail's body, each made of repeated bead ids and file:line
-// references, since splitting them into links is the work being timed.
+// references, since splitting them into links is the work being timed. Every
+// other card carries 1000 characters of plain why, so that the whole board,
+// sent cards included, is about 2.4 MB of JSON, as the owner's was (dk-5lb.79).
 const linkRich = (n: number) => "see dk-5lb.65 and web/src/Main.elm:12, then dk-5lb.71 in e2e/server.ts:40. ".repeat(40).slice(0, n);
 const perSession = 26;
 
@@ -26,7 +28,7 @@ export async function buildBoardF(request: APIRequestContext, base: string, proj
         question: `Which port for service ${s}-${i}?`,
         options: ["8080", "9090"],
         recommendation: "8080",
-        why: shown ? linkRich(2000) : "It is the simplest.",
+        why: shown ? linkRich(2000) : "It is the simplest. ".repeat(50),
         details: shown ? [{ title: "Why 8080", body: linkRich(2000) }] : [],
       };
     });

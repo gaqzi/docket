@@ -105,6 +105,7 @@ type alias Report =
 type Msg
     = Started
     | BoardLoaded (Maybe String) (Result Http.Error Board)
+    | BoardChanged (Maybe String) Board
     | BoardUnchanged
     | AnswerPressed String String
     | LaterPressed String
@@ -810,18 +811,34 @@ showBoard tag board model =
     )
 
 
+{-| Both replies carried a tag, and the tags are not the same.
+-}
+tagsDiffer : Maybe String -> Maybe String -> Bool
+tagsDiffer held new =
+    Maybe.map2 (/=) held new == Just True
+
+
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
-            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes then
+            -- A whole board at the page's seq can still be another log's, which
+            -- its tag shows.
+            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
                 ( { model | boardTag = tag }, Cmd.none )
 
             else
-                showBoard tag board model
+                showBoard tag board (dropMissingFocus board model)
 
         BoardLoaded _ (Err _) ->
             ( model, Cmd.none )
+
+        BoardChanged tag changes ->
+            if isStale changes model.board then
+                ( model, Cmd.none )
+
+            else
+                showBoard tag (Board.merge changes model.board) model
 
         BoardUnchanged ->
             ( model, Cmd.none )
@@ -1249,8 +1266,9 @@ withoutClosedImages model msgs =
 
 
 {-| The newest messages that fit the budget in UTF-8 bytes of their compact
-JSON array. History before the last empty board is dropped first, because that
-board draws no card; then whole messages go from the oldest end.
+JSON array. History before the message that last left the board empty is
+dropped first, because that board draws no card; then whole messages go from
+the oldest end.
 -}
 cutHistory : Int -> List Msg -> List Msg
 cutHistory budget history =
@@ -1259,38 +1277,68 @@ cutHistory budget history =
 
 fromLastEmptyBoard : List Msg -> List Msg
 fromLastEmptyBoard history =
-    case List.reverse history |> splitAtFirst isEmptyBoard of
-        Just newestFirst ->
-            List.reverse newestFirst
-
-        Nothing ->
-            history
+    List.drop (lastEmptyBoardIndex history) history
 
 
-{-| The items up to and including the first one that matches, if any does.
+{-| Where the last message that left the board empty stands, or 0 when none did.
+The messages are walked oldest first, following the board as the page drew it.
 -}
-splitAtFirst : (a -> Bool) -> List a -> Maybe (List a)
-splitAtFirst matches items =
-    case items of
-        [] ->
-            Nothing
+lastEmptyBoardIndex : List Msg -> Int
+lastEmptyBoardIndex history =
+    let
+        visit msg seen =
+            case boardDrawnBy msg seen.board of
+                Just board ->
+                    { index = seen.index + 1
+                    , board = Just board
+                    , emptyAt =
+                        if isEmptyBoard board then
+                            seen.index
 
-        item :: rest ->
-            if matches item then
-                Just [ item ]
+                        else
+                            seen.emptyAt
+                    }
 
-            else
-                splitAtFirst matches rest |> Maybe.map ((::) item)
+                Nothing ->
+                    { seen | index = seen.index + 1 }
+    in
+    (List.foldl visit { index = 0, board = Nothing, emptyAt = 0 } history).emptyAt
 
 
-isEmptyBoard : Msg -> Bool
-isEmptyBoard msg =
+{-| The board the message puts in place of the held one, if it draws one.
+Changes with no board to merge into draw none.
+-}
+boardDrawnBy : Msg -> Maybe Board -> Maybe Board
+boardDrawnBy msg held =
     case msg of
         BoardLoaded _ (Ok board) ->
-            List.all (\session -> List.all isGone session.cards) board.sessions
+            Just board
+
+        BoardChanged _ changes ->
+            held
+                |> Maybe.andThen
+                    (\board ->
+                        if isStale changes board then
+                            Nothing
+
+                        else
+                            Just (Board.merge changes board)
+                    )
 
         _ ->
-            False
+            Nothing
+
+
+{-| A changes reply below the board's seq was overtaken by a later one.
+-}
+isStale : Board -> Board -> Bool
+isStale changes board =
+    changes.seq < board.seq
+
+
+isEmptyBoard : Board -> Bool
+isEmptyBoard board =
+    List.all (\session -> List.all isGone session.cards) board.sessions
 
 
 keepWithin : Int -> List Msg -> List Msg
@@ -1532,6 +1580,9 @@ encodeMsg msg =
         BoardLoaded tag (Ok board) ->
             tagged "BoardLoaded" [ ( "board", Board.encode board ), ( "tag", encodeMaybe tag ) ]
 
+        BoardChanged tag changes ->
+            tagged "BoardChanged" [ ( "board", Board.encode changes ), ( "tag", encodeMaybe tag ) ]
+
         BoardUnchanged ->
             tagged "BoardUnchanged" []
 
@@ -1748,10 +1799,13 @@ msgDecoder =
                     "BoardLoaded" ->
                         Decode.oneOf
                             [ Decode.map2 (\tag board -> BoardLoaded tag (Ok board))
-                                (Decode.maybe (Decode.field "tag" Decode.string) |> Decode.map (Maybe.andThen validTag))
+                                recordedTagDecoder
                                 (Decode.field "board" Board.decoder)
                             , Decode.map (\_ -> BoardLoaded Nothing (Err Http.NetworkError)) (Decode.field "error" Decode.string)
                             ]
+
+                    "BoardChanged" ->
+                        Decode.map2 BoardChanged recordedTagDecoder (Decode.field "board" Board.decoder)
 
                     "BoardUnchanged" ->
                         Decode.succeed BoardUnchanged
@@ -2072,7 +2126,7 @@ requestsFor model msg =
                     [ Api.reportFetchRequest model.page id ]
 
                 Nothing ->
-                    [ Api.boardRequest model.page model.boardTag ]
+                    [ nextBoardRequest model ]
 
         AnswerPressed card answer ->
             [ Api.answerRequest model.page card answer ]
@@ -2090,7 +2144,7 @@ requestsFor model msg =
             [ Api.undoRequest model.page ]
 
         Undone (Ok _) ->
-            [ Api.boardRequest model.page model.boardTag ]
+            [ nextBoardRequest model ]
 
         Undone (Err _) ->
             []
@@ -2142,12 +2196,15 @@ requestsFor model msg =
             [ Api.sendRequest model.page session ]
 
         ActionDone (Ok ()) ->
-            [ Api.boardRequest model.page model.boardTag ]
+            [ nextBoardRequest model ]
 
         ActionDone (Err _) ->
             []
 
         BoardLoaded _ _ ->
+            []
+
+        BoardChanged _ _ ->
             []
 
         BoardUnchanged ->
@@ -2158,7 +2215,7 @@ requestsFor model msg =
 
         Tick _ ->
             if model.restoring == Nothing then
-                [ Api.boardRequest model.page model.boardTag ]
+                [ nextBoardRequest model ]
 
             else
                 []
@@ -2174,6 +2231,13 @@ requestsFor model msg =
 
         _ ->
             []
+
+
+{-| Asks for the changes since the board the page holds, or for the board.
+-}
+nextBoardRequest : Model -> Api.Request
+nextBoardRequest model =
+    Api.boardRequest model.page model.board.seq model.boardTag
 
 
 typedRequests : Model -> String -> List Api.Request
@@ -2281,16 +2345,17 @@ isLowerHex c =
     Char.isDigit c || (c >= 'a' && c <= 'f')
 
 
-{-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the board with
-the ETag it came with (header names are lowercased by elm/http).
+{-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the whole board
+(BoardLoaded) or the changes to it (BoardChanged), as the reply marks itself,
+with the ETag it came with (header names are lowercased by elm/http).
 -}
 boardResponse : Http.Response String -> Msg
 boardResponse response =
     case response of
         Http.GoodStatus_ metadata body ->
-            case Decode.decodeString Board.decoder body of
-                Ok board ->
-                    BoardLoaded (Dict.get "etag" metadata.headers |> Maybe.andThen validTag) (Ok board)
+            case Decode.decodeString boardReplyDecoder body of
+                Ok toMsg ->
+                    toMsg (Dict.get "etag" metadata.headers |> Maybe.andThen validTag)
 
                 Err e ->
                     BoardLoaded Nothing (Err (Http.BadBody (Decode.errorToString e)))
@@ -2310,6 +2375,27 @@ boardResponse response =
 
         Http.NetworkError_ ->
             BoardLoaded Nothing (Err Http.NetworkError)
+
+
+{-| The message a board reply makes once given its tag.
+-}
+boardReplyDecoder : Decoder (Maybe String -> Msg)
+boardReplyDecoder =
+    Decode.map2
+        (\whole board tag ->
+            if whole == Just True then
+                BoardLoaded tag (Ok board)
+
+            else
+                BoardChanged tag board
+        )
+        (Decode.maybe (Decode.field "whole" Decode.bool))
+        Board.decoder
+
+
+recordedTagDecoder : Decoder (Maybe String)
+recordedTagDecoder =
+    Decode.maybe (Decode.field "tag" Decode.string) |> Decode.map (Maybe.andThen validTag)
 
 
 {-| Text for a decode error built from its path and failure messages only,
@@ -2539,6 +2625,14 @@ viewReportBox reporter =
 dropWithdrawnFocus : Board -> Model -> Model
 dropWithdrawnFocus board model =
     dropFocusIf (\id -> List.any (\c -> c.id == id && c.status == Withdrawn) (cardsOf board)) model
+
+
+{-| The same when a whole board does not hold the focused card at all, as it
+leaves withdrawn cards out. Not for changes, which leave out what did not change.
+-}
+dropMissingFocus : Board -> Model -> Model
+dropMissingFocus board model =
+    dropFocusIf (\id -> not (List.any (\c -> c.id == id) (cardsOf board))) model
 
 
 {-| Clears focus, typing and the focused card's typed text when its id matches.

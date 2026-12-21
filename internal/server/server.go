@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/pprof"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -268,27 +269,80 @@ func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(web.Style)
 }
 
+// boardReply is the body of GET /api/board.
+type boardReply struct {
+	board.View
+	Units    []work.Unit `json:"units"`
+	Prefixes []string    `json:"prefixes"`
+	// Whole says the reply replaces the page's board; without it the reply
+	// holds changes to merge into it.
+	Whole bool `json:"whole,omitempty"`
+}
+
 func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
-	body, reports := s.boardBody()
+	since, err := sinceSeq(r.URL.Query())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	match := r.Header.Values("If-None-Match")
+	body, lineID, reports := s.boardBody(since, match)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
 		_, _ = io.WriteString(s.stderr, report)
+	}
+	etag, err := boardTag(lineID, body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-store")
+	if ifNoneMatchHits(match, etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(body); err != nil {
 		http.Error(w, fmt.Sprintf("encode board: %v", err), http.StatusInternalServerError)
 		return
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	etag := fmt.Sprintf(`"%x"`, sum[:8])
-	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "no-store")
-	if ifNoneMatchHits(r.Header.Values("If-None-Match"), etag) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(buf.Bytes())
+}
+
+// sinceSeq returns the seq the query's since names, nil when it has none.
+func sinceSeq(query url.Values) (*uint64, error) {
+	if !query.Has("since") {
+		return nil, nil
+	}
+	seq, err := strconv.ParseUint(query.Get("since"), 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("since must be a non-negative integer, got %q", query.Get("since"))
+	}
+	return &seq, nil
+}
+
+// boardTag is the ETag of the state a page holds after the reply: lineID, the
+// log line at the reply's seq, then the hash of the reply with no cards. A load
+// and a changes reply of one state therefore share it.
+func boardTag(lineID string, reply boardReply) (string, error) {
+	reply.Sessions, reply.Whole = []board.SessionView{}, false
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(reply); err != nil {
+		return "", fmt.Errorf("cannot encode the tag of the board at seq %d: %w", reply.Seq, err)
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	return fmt.Sprintf(`"%s%x"`, lineID, sum[:4]), nil
+}
+
+// fromOtherLog reports whether the If-None-Match values carry entity tags of
+// which none is "*" or was made at the log line lineID.
+func fromOtherLog(values []string, lineID string) bool {
+	tags := entityTags(values)
+	return len(tags) > 0 && !slices.ContainsFunc(tags, func(tag string) bool {
+		return tag == "*" || strings.HasPrefix(tag, `"`+lineID)
+	})
 }
 
 // entityTags lists the tags of the If-None-Match header values, without any
@@ -312,21 +366,14 @@ func ifNoneMatchHits(values []string, etag string) bool {
 	return slices.Contains(tags, "*") || slices.Contains(tags, etag)
 }
 
-// boardBody builds the board's response and the stderr lines the scan it ran
-// owes, for the caller to write.
-func (s *server) boardBody() (any, []string) {
+// boardBody builds the reply to a page at since (see cardsFor), the LineID of
+// its seq, and the stderr lines the scan it ran owes, for the caller to write.
+func (s *server) boardBody(since *uint64, match []string) (boardReply, string, []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
-	body := struct {
-		board.View
-		Units    []work.Unit `json:"units"`
-		Prefixes []string    `json:"prefixes"`
-	}{View: s.board.View(), Units: []work.Unit{}}
-	if body.Sessions == nil {
-		// The page's decoder takes a list, not null.
-		body.Sessions = []board.SessionView{}
-	}
+	body := boardReply{Units: []work.Unit{}}
+	body.View, body.Whole = s.cardsFor(since, match)
 	if s.sessionsDir != "" {
 		if time.Since(s.scannedAt) > unitsMaxAge {
 			start := time.Now()
@@ -341,19 +388,29 @@ func (s *server) boardBody() (any, []string) {
 		}
 		body.Units = work.Shown(s.units)
 	}
-	s.prefixes.observe(s.knownProjects(body.Sessions))
+	s.prefixes.observe(s.knownProjects(s.board.Projects()))
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
-	return body, reports
+	return body, s.board.LineID(body.Seq), reports
 }
 
-// knownProjects lists the project paths of the sessions and of the scanned
-// units that are worth a bd lookup: absolute, clean paths of existing
+// cardsFor returns the changes since the page's seq, or the shown board and
+// true when there is no seq, the board is behind it, or the page's tags show it
+// came from another log. The caller holds s.mu.
+func (s *server) cardsFor(since *uint64, match []string) (board.View, bool) {
+	if since == nil || *since > uint64(s.board.Seq()) || fromOtherLog(match, s.board.LineID(int(*since))) {
+		return s.board.Shown(), true
+	}
+	return s.board.ChangedSince(int(*since)), false
+}
+
+// knownProjects lists, of the sessions' project paths and those of the scanned
+// units, those worth a bd lookup: absolute, clean paths of existing
 // directories, and for units only trusted ones. The caller holds s.mu.
-func (s *server) knownProjects(sessions []board.SessionView) []string {
+func (s *server) knownProjects(sessionProjects []string) []string {
 	var projects []string
-	for _, sess := range sessions {
-		if isProjectDir(sess.Project) {
-			projects = append(projects, sess.Project)
+	for _, project := range sessionProjects {
+		if isProjectDir(project) {
+			projects = append(projects, project)
 		}
 	}
 	for _, u := range s.units {

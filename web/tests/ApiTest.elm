@@ -22,9 +22,9 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Just """{"answer":"8080"}"""
                         }
-        , test "the board request without a tag sends only the page id header" <|
+        , test "the board request at seq 0 without a tag sends only the page id header" <|
             \_ ->
-                Api.boardRequest "page-1" Nothing
+                Api.boardRequest "page-1" 0 Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
@@ -34,11 +34,31 @@ suite =
                         }
         , test "the board request with a tag sends it, quotes and all, as If-None-Match" <|
             \_ ->
-                Api.boardRequest "page-1" (Just "\"a1b2c3d4e5f60718\"")
+                Api.boardRequest "page-1" 0 (Just "\"a1b2c3d4e5f60718\"")
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"
                         , url = "/api/board"
+                        , headers = [ ( "Docket-Page", "page-1" ), ( "If-None-Match", "\"a1b2c3d4e5f60718\"" ) ]
+                        , body = Nothing
+                        }
+        , test "the board request at seq 1 asks for the changes since it" <|
+            \_ ->
+                Api.boardRequest "page-1" 1 Nothing
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/board?since=1"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
+        , test "a changes request with a tag sends it as If-None-Match" <|
+            \_ ->
+                Api.boardRequest "page-1" 412 (Just "\"a1b2c3d4e5f60718\"")
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/board?since=412"
                         , headers = [ ( "Docket-Page", "page-1" ), ( "If-None-Match", "\"a1b2c3d4e5f60718\"" ) ]
                         , body = Nothing
                         }
@@ -67,9 +87,9 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
-        , test "the board request gets /api/board with the page id header" <|
+        , test "the board request at seq 0 gets the whole board, with no since" <|
             \_ ->
-                Api.boardRequest "page-1" Nothing
+                Api.boardRequest "page-1" 0 Nothing
                     |> asComparable
                     |> Expect.equal
                         { method = "GET"

@@ -3,11 +3,13 @@
 package board
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"docket/internal/log"
 	"docket/internal/richtext"
@@ -163,7 +165,8 @@ type SessionView struct {
 	Cards   []Card `json:"cards"`
 }
 
-// View is the whole board; Seq is the last log seq applied.
+// View is the board, whole or a selection of its cards; Seq is the last log
+// seq applied.
 type View struct {
 	Seq      int           `json:"seq"`
 	Sessions []SessionView `json:"sessions"`
@@ -178,6 +181,8 @@ type Batch struct {
 type entry struct {
 	card    Card
 	session *session
+	// changed is the seq of the last line that changed the card.
+	changed int
 }
 
 // change is a card's status and answer from before a pick or a park, kept so
@@ -209,6 +214,8 @@ type State struct {
 	batches  map[string]*batch
 	reports  map[string]json.RawMessage
 	changes  []change
+	// lineIDs holds the LineID of each applied line, by seq.
+	lineIDs map[int]string
 	// rendered is the trees of the last asks.posted line planned, kept so that
 	// Apply of a line Check just planned does not render it again. Apply clears it.
 	rendered *renderedLine
@@ -223,7 +230,7 @@ type renderedLine struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -288,26 +295,85 @@ func (s *State) Apply(l log.Line) error {
 	if err != nil {
 		return err
 	}
+	// Set first: change marks the cards it touches with this seq.
+	s.seq = l.Seq
 	change()
 	s.rendered = nil
-	s.seq = l.Seq
+	s.lineIDs[l.Seq] = lineID(l)
 	return nil
 }
 
-// View returns the board as the page shows it.
-func (s *State) View() View {
-	v := View{Seq: s.seq}
+// Seq returns the seq of the last line applied, 0 before any.
+func (s *State) Seq() int {
+	return s.seq
+}
+
+// noLineID is the LineID where the state has applied no line.
+const noLineID = "00000000"
+
+// LineID returns 8 hex digits identifying the line applied at seq, the same
+// after a replay of the same log, or "00000000" when none was. It tells a seq
+// of this log from the same seq of another.
+func (s *State) LineID(seq int) string {
+	if id, ok := s.lineIDs[seq]; ok {
+		return id
+	}
+	return noLineID
+}
+
+// lineID derives a line's LineID from the time it was written.
+func lineID(l log.Line) string {
+	sum := sha256.Sum256([]byte(l.At.UTC().Format(time.RFC3339Nano)))
+	return fmt.Sprintf("%x", sum[:4])
+}
+
+// Shown returns the board as the page first loads it: every session, each with
+// its cards that are neither sent nor withdrawn. Its lists are never nil.
+func (s *State) Shown() View {
+	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		sv := SessionView{Session: sess.id, Project: sess.project, Cards: []Card{}}
-		for _, e := range sess.cards {
-			c := e.card
-			c.Options = slices.Clone(c.Options)
-			c.Details = append([]CardDetail{}, c.Details...)
-			sv.Cards = append(sv.Cards, c)
-		}
-		v.Sessions = append(v.Sessions, sv)
+		v.Sessions = append(v.Sessions, sess.view(func(e *entry) bool {
+			return e.card.Status != "sent" && e.card.Status != "withdrawn"
+		}))
 	}
 	return v
+}
+
+// ChangedSince returns the cards changed by a line after seq, whatever their
+// status, under their sessions; a session with none is left out. Its lists are
+// never nil.
+func (s *State) ChangedSince(seq int) View {
+	v := View{Seq: s.seq, Sessions: []SessionView{}}
+	for _, sess := range s.sessions {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 {
+			v.Sessions = append(v.Sessions, sv)
+		}
+	}
+	return v
+}
+
+// Projects returns the project directory of each session, in board order.
+func (s *State) Projects() []string {
+	projects := []string{}
+	for _, sess := range s.sessions {
+		projects = append(projects, sess.project)
+	}
+	return projects
+}
+
+// view is the session with copies of the cards that keep picks.
+func (s *session) view(keep func(*entry) bool) SessionView {
+	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}}
+	for _, e := range s.cards {
+		if !keep(e) {
+			continue
+		}
+		c := e.card
+		c.Options = slices.Clone(c.Options)
+		c.Details = append([]CardDetail{}, c.Details...)
+		sv.Cards = append(sv.Cards, c)
+	}
+	return sv
 }
 
 // NextBatch returns the session's oldest unclaimed batch.
@@ -570,7 +636,7 @@ func (s *State) post(sessionID string, d Posted, docs postedDocs) {
 		for j, det := range a.Details {
 			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.asks[i].details[j], Option: det.Option})
 		}
-		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.briefing,
+		e := &entry{session: sess, changed: s.seq, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.briefing,
 			Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.asks[i].why,
 			Details: details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
@@ -582,6 +648,7 @@ func (s *State) post(sessionID string, d Posted, docs postedDocs) {
 func (s *State) change(e *entry, status, answer string) {
 	s.changes = append(s.changes, change{card: e, status: e.card.Status, answer: e.card.Answer})
 	e.card.Status, e.card.Answer = status, answer
+	e.changed = s.seq
 }
 
 // undo restores the card of the last change to what it was before.
@@ -589,6 +656,7 @@ func (s *State) undo() {
 	last := s.changes[len(s.changes)-1]
 	s.changes = s.changes[:len(s.changes)-1]
 	last.card.card.Status, last.card.card.Answer = last.status, last.answer
+	last.card.changed = s.seq
 }
 
 func (s *State) send(sess *session, id string, cards []*entry) {
@@ -598,6 +666,7 @@ func (s *State) send(sess *session, id string, cards []*entry) {
 	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = "sent"
+		e.changed = s.seq
 	}
 }
 
@@ -606,6 +675,7 @@ func (s *State) withdraw(cards []*entry) {
 	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = "withdrawn"
+		e.changed = s.seq
 	}
 }
 

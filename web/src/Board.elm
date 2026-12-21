@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode)
+module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, merge)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -75,6 +75,64 @@ type Status
     | Answered
     | Sent
     | Withdrawn
+
+
+{-| The board with a changes reply merged in. The reply's seq, prefixes and
+units replace the board's. Its cards replace those with the same id where they
+stand; new cards go after their session's, and new sessions after the rest.
+
+What did not change stays the very same value, equal prefixes included: the
+view skips redrawing a card by comparing references, so a fresh copy would
+redraw it.
+
+-}
+merge : Board -> Board -> Board
+merge changes board =
+    { changes
+        | prefixes = keepEqual board.prefixes changes.prefixes
+        , sessions = List.foldl mergeSession board.sessions changes.sessions
+    }
+
+
+{-| The held value when the new one equals it, so that its reference stays.
+-}
+keepEqual : a -> a -> a
+keepEqual held new =
+    if held == new then
+        held
+
+    else
+        new
+
+
+mergeSession : Session -> List Session -> List Session
+mergeSession changed =
+    upsert .session (\old -> { old | cards = List.foldl mergeCard old.cards changed.cards }) changed
+
+
+mergeCard : Card -> List Card -> List Card
+mergeCard changed =
+    upsert .id (always changed) changed
+
+
+{-| Applies replace to the item with the new item's key, or appends the new item
+when none has it. The other items stay the same values.
+-}
+upsert : (a -> String) -> (a -> a) -> a -> List a -> List a
+upsert key replace new items =
+    if List.any (\item -> key item == key new) items then
+        List.map
+            (\item ->
+                if key item == key new then
+                    replace item
+
+                else
+                    item
+            )
+            items
+
+    else
+        items ++ [ new ]
 
 
 decoder : Decoder Board

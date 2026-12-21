@@ -1,7 +1,8 @@
 // Black-box budget: a poll that finds nothing new (304) is the happy path of
 // the board's conditional GET and a poll after an answer (200, new tag) is the
 // unhappy one. The unconditional request, the If-None-Match forms and the
-// shape of the tag are one rule each.
+// shape of the tag are one rule each. The tags of ?since= polls, and the tag
+// of a server on a cut log, are in board_since_test.go.
 
 package server_test
 
@@ -25,7 +26,14 @@ type boardReply struct {
 
 func (e *env) boardIfNoneMatch(match string) boardReply {
 	e.t.Helper()
-	req, err := http.NewRequest("GET", e.srv.URL+"/api/board", nil)
+	return e.getBoard("", match)
+}
+
+// getBoard is GET /api/board with the query, "" or "?...", and match, when not
+// empty, as If-None-Match.
+func (e *env) getBoard(query, match string) boardReply {
+	e.t.Helper()
+	req, err := http.NewRequest("GET", e.srv.URL+"/api/board"+query, nil)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -98,18 +106,38 @@ func TestServer_a_request_without_a_tag_gets_the_whole_board_with_a_tag_and_no_s
 	}
 }
 
-func TestServer_the_board_tag_is_a_strong_quoted_hash_of_the_body_and_equal_for_the_same_board(t *testing.T) {
+func TestServer_the_board_tag_is_16_quoted_hex_digits_ending_in_the_hash_of_the_empty_changes_reply(t *testing.T) {
 	t.Parallel()
 	e := withPortAsked(t)
 
-	first := e.boardIfNoneMatch("")
-	second := e.boardIfNoneMatch("")
+	load := e.boardIfNoneMatch("")
+	empty := e.getBoard("?since=1", "")
 
-	requireEqual(t, fmt.Sprintf(`"%x"`, sha256.Sum256([]byte(first.body)))[:17]+`"`, first.etag, "the first 16 hex digits of the body's SHA-256, quoted")
-	requireEqual(t, first.etag, second.etag, "the same tag for the same board")
-	if !regexp.MustCompile(`^"[0-9a-f]{16}"$`).MatchString(first.etag) {
-		t.Fatalf("expected a strong quoted tag of 16 hex digits, got %q", first.etag)
+	if !regexp.MustCompile(`^"[0-9a-f]{16}"$`).MatchString(load.etag) {
+		t.Fatalf("expected a strong quoted tag of 16 hex digits, got %q", load.etag)
 	}
+	sum := sha256.Sum256([]byte(empty.body))
+	requireEqual(t, fmt.Sprintf(`%x"`, sum[:4]), load.etag[9:], "the last 8 digits to be the hash of the reply with no cards, "+empty.body)
+	requireEqual(t, load.etag, empty.etag, "one tag for the load and the empty changes reply at its seq")
+}
+
+func TestServer_the_board_tag_at_seq_0_begins_with_eight_zeros(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+
+	got := e.boardIfNoneMatch("")
+
+	requireContains(t, got.etag, `"00000000`, "a tag naming no log line")
+}
+
+func TestServer_the_board_tag_is_the_same_after_a_restart_on_the_same_log(t *testing.T) {
+	t.Parallel()
+	e := withPortAsked(t)
+	first := e.boardIfNoneMatch("")
+
+	second := e.restart().boardIfNoneMatch("")
+
+	requireEqual(t, first.etag, second.etag, "the same tag for the same log")
 }
 
 func TestServer_a_poll_matches_on_star_or_on_any_tag_of_a_list_and_not_on_another_tag(t *testing.T) {

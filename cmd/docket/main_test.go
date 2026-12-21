@@ -314,10 +314,11 @@ type cardState struct {
 	ID, Status, Answer string
 }
 
-// cardStates is every card of the board, in the board's order.
+// cardStates is every card of the board, sent and withdrawn included, in the
+// board's order: the changes since seq 0.
 func cardStates(t *testing.T, base string) []cardState {
 	t.Helper()
-	res, err := http.Get(base + "/api/board")
+	res, err := http.Get(base + "/api/board?since=0")
 	if err != nil {
 		t.Fatal(err)
 	}

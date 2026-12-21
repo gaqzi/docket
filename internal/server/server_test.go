@@ -309,7 +309,9 @@ func (e *env) claim(session string) reply {
 	return e.do("POST", "/api/sessions/"+session+"/claim", "", "")
 }
 
-func (e *env) board() reply { return e.do("GET", "/api/board", "", "") }
+// board is every card of the board, sent and withdrawn included: the changes
+// since seq 0. What a page's first load holds is in board_since_test.go.
+func (e *env) board() reply { return e.do("GET", "/api/board?since=0", "", "") }
 
 const answers1 = "c1: a\n"
 

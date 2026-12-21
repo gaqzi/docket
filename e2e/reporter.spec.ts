@@ -3,7 +3,12 @@
 // focus), Escape closes the box, and its folder restores the page on a second
 // docket without a write. It alone proves a report filed and restored end to
 // end, that a real 304 poll leaves the report's history alone, and the filed
-// notice's fixed place.
+// notice's fixed place. The step "a page out of step with the server catches
+// up once", on a third docket and its restart, alone proves that a page showing
+// a full board, whose server comes back on the same address with a log one line
+// shorter and takes a new ask before the page polls again (so the server is
+// back at the page's seq), shows that ask once within 3 seconds, drops what the
+// log lost and keeps the typed text.
 //
 // Its cases are tested in:
 // - web/tests/ReporterTest.elm: which keys open the box (the key left of 1
@@ -14,19 +19,24 @@
 // - web/tests/ReportSizeTest.elm: which messages a report keeps within its
 //   budget, the cut to the last empty board among them.
 // - web/tests/ApiTest.elm: a refused filing is the server's error text.
+// - internal/server/board_since_test.go: which requests get the whole board.
 // - internal/server/server_test.go: a report over 32 MiB is refused, logging
 //   and writing nothing.
 // The report button's and box's fixed places are style-guide.spec.ts.
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, APIRequestContext, Browser, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { buildBoardF } from "./board-f";
 import { Server, startServer } from "./server";
 
 const root = resolve(__dirname, "..");
@@ -73,6 +83,7 @@ test("a report keeps what was on screen and its folder restores the page", async
   browser,
   request,
 }) => {
+  test.setTimeout(120_000);
   const first = await startServer();
   servers.push(first);
   const state = first.dir;
@@ -386,4 +397,71 @@ test("a report keeps what was on screen and its folder restores the page", async
     readFileSync(copiedLog),
     "opening the report should leave the copy's log unchanged",
   ).toEqual(before);
+
+  await test.step("a page out of step with the server catches up once", async () => {
+    await outOfStepPageCatchesUp(browser, request);
+  });
 });
+
+async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestContext) {
+  const full = await startServer();
+  servers.push(full);
+  const shown = await buildBoardF(request, full.url, "/work/shop");
+  const ask = async (session: string, question: string) => {
+    const posted = await request.post(`${full.url}/api/asks`, {
+      data: {
+        session,
+        project: "/work/shop",
+        source: "story-1",
+        briefing: "the next step",
+        asks: [{ question, options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
+      },
+    });
+    expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(200);
+  };
+  // The line the restarted server's log will not hold.
+  await ask("f13", "Which disk?");
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${full.url}/`);
+  await expect(page.getByText("Which disk?", { exact: true })).toBeVisible();
+  const answer = page.locator(`#card-${shown} textarea`);
+  await answer.click();
+  await page.keyboard.type("half an answer");
+  await expect(answer).toHaveValue("half an answer");
+
+  // No poll reaches a server until the new ask is posted, so the first one
+  // finds the restarted server back at the page's seq.
+  await page.route("**/api/board*", (route) => route.abort());
+  const cut = mkdtempSync(join(tmpdir(), "docket-cut-"));
+  try {
+    const lines = readFileSync(full.log, "utf8").split("\n").filter((l) => l !== "");
+    const log = join(cut, "log.jsonl");
+    writeFileSync(log, lines.slice(0, -1).join("\n") + "\n");
+    full.stop();
+    await expect
+      .poll(
+        () =>
+          fetch(`${full.url}/app.js`).then(
+            () => "up",
+            () => "down",
+          ),
+        { message: "the first server should free its port" },
+      )
+      .toBe("down");
+    servers.push(await startServer(["-port", new URL(full.url).port], log));
+
+    await ask("f12", "Which host?");
+    await page.unroute("**/api/board*");
+
+    const host = page.getByText("Which host?", { exact: true });
+    await expect(host, "Which host? should be shown within 3 seconds").toBeVisible({ timeout: 3000 });
+    await expect(page.getByText("Which disk?", { exact: true }), "the ask the log lost should be gone").toHaveCount(0);
+    await expect(host, "Which host? should be shown once").toHaveCount(1);
+    await expect(answer, "the typed text should be kept").toHaveValue("half an answer");
+  } finally {
+    rmSync(cut, { recursive: true, force: true });
+    await context.close();
+  }
+}

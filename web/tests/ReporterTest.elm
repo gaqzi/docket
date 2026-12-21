@@ -10,6 +10,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -325,6 +326,16 @@ suite =
                             , Main.ReportTyped "x"
                             , Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board)
                             ]
+            , test "update records a changes reply" <|
+                \_ ->
+                    fresh
+                        |> update (Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board))
+                        |> update (Main.BoardChanged (Just "\"t2\"") changes)
+                        |> Main.messages
+                        |> Expect.equal
+                            [ Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board)
+                            , Main.BoardChanged (Just "\"t2\"") changes
+                            ]
             , test "a fresh page has recorded nothing" <|
                 \_ -> Main.messages fresh |> Expect.equal []
             ]
@@ -526,10 +537,18 @@ suite =
                 \_ ->
                     Main.boardResponse Http.NetworkError_
                         |> Expect.equal (Main.BoardLoaded Nothing (Err Http.NetworkError))
-            , test "a 200 carries the board and its etag header" <|
+            , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
                         |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+            , test "a 200 not marked whole is the changes, with its etag header" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
+                        |> Expect.equal (Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") changes)
+            , test "changes whose etag is not a quoted 16 hex digit tag carry no tag" <|
+                \_ ->
+                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } changesJson)
+                        |> Expect.equal (Main.BoardChanged Nothing changes)
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
@@ -583,7 +602,7 @@ suite =
                 \_ ->
                     update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
                     let
@@ -591,7 +610,7 @@ suite =
                             update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
                         , \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "c1" "8080" ]
                         ]
                         restored
@@ -599,7 +618,15 @@ suite =
                 \_ ->
                     update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" (Just "\"a1b2c3d4e5f60718\"") ]
+                        |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"a1b2c3d4e5f60718\"") ]
+            , test "a report's changes replies are merged into its board, and the poll goes on from their seq" <|
+                \_ ->
+                    update (Main.ReportLoaded (Ok { messages = [ Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board), Main.BoardChanged (Just "\"b1b2c3d4e5f60718\"") changes ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
+                        |> Expect.all
+                            [ viewing >> Query.has [ id "card-c1" ]
+                            , viewing >> Query.has [ id "card-c2" ]
+                            , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"b1b2c3d4e5f60718\"") ]
+                            ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
                     update (Main.ReportLoaded (Err "No report r1")) restoring
@@ -613,8 +640,8 @@ suite =
                             update (Main.ReportLoaded (Err "No report r1")) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed
             ]
@@ -789,7 +816,40 @@ shopUnit =
 
 boardJson : String
 boardJson =
-    """{"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story; the docs carry on","recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We use 4747."}],"status":"open","answer":""}]}]}"""
+    """{"whole":true,"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story; the docs carry on","recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We use 4747."}],"status":"open","answer":""}]}]}"""
+
+
+{-| The reply that carries changes: one new card, at seq 2.
+-}
+changesJson : String
+changesJson =
+    """{"seq":2,"units":[],"prefixes":[],"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c2","source":"story-1","question":"Which host?","options":["a","b"],"briefing":"b","recommendation":"a","why":"w","details":[],"status":"open","answer":""}]}]}"""
+
+
+changes : Board.Board
+changes =
+    let
+        card =
+            Fixtures.card
+    in
+    { seq = 2
+    , prefixes = []
+    , units = []
+    , sessions =
+        [ Fixtures.session
+            [ { card
+                | id = "c2"
+                , question = "Which host?"
+                , options = [ "a", "b" ]
+                , briefing = "b"
+                , briefingDoc = RichText.fromText "b"
+                , recommendation = "a"
+                , why = "w"
+                , whyDoc = RichText.fromText "w"
+              }
+            ]
+        ]
+    }
 
 
 keyIn : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg

@@ -78,7 +78,7 @@ func mustNoError(t *testing.T, err error) {
 // of that tag's texts.
 func wantTrees(t *testing.T, s *State, tag string) {
 	t.Helper()
-	cards := s.View().Sessions[0].Cards
+	cards := s.ChangedSince(0).Sessions[0].Cards
 	if len(cards) != 2 {
 		t.Fatalf("expected the two asks of line %s as cards, got %d", tag, len(cards))
 	}

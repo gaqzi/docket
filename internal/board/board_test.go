@@ -85,7 +85,7 @@ func requireView(t *testing.T, want string, s *board.State, msg string) {
 	if err := json.Unmarshal([]byte(want), &w); err != nil {
 		t.Fatalf("expected the wanted view to be JSON: %v", err)
 	}
-	raw, err := json.Marshal(s.View())
+	raw, err := json.Marshal(s.ChangedSince(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func requireView(t *testing.T, want string, s *board.State, msg string) {
 	requireEqual(t, w, g, msg)
 }
 
-func TestState_View_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
+func TestState_ChangedSince_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
 	post := posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`)
 	cases := []struct {
 		name  string
@@ -126,7 +126,7 @@ func TestState_View_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
 	}
 }
 
-func TestState_View_shows_a_detail_s_option_and_omits_it_from_a_detail_without_one(t *testing.T) {
+func TestState_ChangedSince_shows_a_detail_s_option_and_omits_it_from_a_detail_without_one(t *testing.T) {
 	asks := `[{"id":"c1","question":"Which port?","options":["8080","9090","7070"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +
 		`"details":[{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},{"title":"Today","body":"We log everything at info."}]}]`
@@ -139,17 +139,17 @@ func TestState_View_shows_a_detail_s_option_and_omits_it_from_a_detail_without_o
 	requireView(t, want, apply(t, posted(1, "s1", "story-1", asks)), "a detail's option shown only on the detail that has one")
 }
 
-func TestState_View_reads_the_blocks_of_a_log_line_written_before_the_rename_as_briefing(t *testing.T) {
+func TestState_Apply_reads_the_blocks_of_a_log_line_written_before_the_rename_as_briefing(t *testing.T) {
 	legacy := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","blocks":"`+briefing+`","asks":[`+ask("c1", "Which port?")+`]}`)
 
 	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), apply(t, legacy), "a card posted with blocks shows it as briefing")
 }
 
-func TestState_View_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {
-	requireEqual(t, board.View{}, board.New().View(), "an empty view")
+func TestState_ChangedSince_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {
+	requireEqual(t, board.View{Sessions: []board.SessionView{}}, board.New().ChangedSince(0), "an empty view")
 }
 
-func TestState_View_send_takes_the_answered_cards_and_leaves_the_rest(t *testing.T) {
+func TestState_Apply_a_send_takes_the_answered_cards_and_leaves_the_rest(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`,`+ask("c3", "Q3")+`,`+ask("c4", "Q4")+`]`),
 		answered(2, "c1", "8080"),
@@ -464,7 +464,7 @@ func undone(seq int, card string) log.Line {
 	return line(seq, "p1", board.ActionUndone, `{"card":"`+card+`"}`)
 }
 
-func TestState_View_undo_restores_the_status_and_answer_the_card_had_before_its_last_pick(t *testing.T) {
+func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_its_last_pick(t *testing.T) {
 	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
 	cases := []struct {
 		name  string
@@ -519,7 +519,7 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, c.lines...)
-			before := s.View()
+			before := s.ChangedSince(0)
 
 			checked := s.Check(c.undo)
 			applied := s.Apply(c.undo)
@@ -532,7 +532,7 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 			requireEqual(t, board.Conflict, gotApplied.Kind, "Apply's refusal kind")
 			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
 			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
 		})
 	}
 }
@@ -601,7 +601,7 @@ func withdrawn(seq int, session, cards string) log.Line {
 	return line(seq, session, board.ActionWithdrawn, `{"cards":`+cards+`}`)
 }
 
-func TestState_View_a_withdrawn_card_has_status_withdrawn_whatever_it_was_before(t *testing.T) {
+func TestState_Apply_a_withdrawn_card_has_status_withdrawn_whatever_it_was_before(t *testing.T) {
 	post := posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`)
 	cases := []struct {
 		name  string
@@ -622,7 +622,7 @@ func TestState_View_a_withdrawn_card_has_status_withdrawn_whatever_it_was_before
 	}
 }
 
-func TestState_View_a_withdrawal_names_several_cards_and_leaves_the_rest(t *testing.T) {
+func TestState_Apply_a_withdrawal_names_several_cards_and_leaves_the_rest(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`,`+ask("c3", "Q3")+`]`),
 		withdrawn(2, "s1", `["c3","c1"]`),
@@ -635,7 +635,7 @@ func TestState_View_a_withdrawal_names_several_cards_and_leaves_the_rest(t *test
 	), s, "c1 and c3 withdrawn and c2 open")
 }
 
-func TestState_View_of_a_log_with_lines_before_and_after_withdrawal_replays_them_all(t *testing.T) {
+func TestState_Apply_of_a_log_with_lines_before_and_after_withdrawal_replays_them_all(t *testing.T) {
 	s := apply(t,
 		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
 		answered(2, "c1", "8080"),
@@ -680,7 +680,7 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdre
 		later(2, "c1"),
 		withdrawn(3, "s1", `["c1"]`),
 	)
-	before := s.View()
+	before := s.ChangedSince(0)
 
 	checked := s.Check(undone(4, "c1"))
 	applied := s.Apply(undone(4, "c1"))
@@ -692,7 +692,7 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdre
 	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
 	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
 	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
-	requireEqual(t, before, s.View(), "the board unchanged, seq included")
+	requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
 }
 
 func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdrew(t *testing.T) {
@@ -702,7 +702,7 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdr
 		later(3, "c2"),
 		withdrawn(4, "s1", `["c1","c2"]`),
 	)
-	before := s.View()
+	before := s.ChangedSince(0)
 
 	checked := s.Check(undone(5, "c2"))
 	applied := s.Apply(undone(5, "c2"))
@@ -714,7 +714,7 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdr
 	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
 	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
 	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
-	requireEqual(t, before, s.View(), "both cards still withdrawn, seq included")
+	requireEqual(t, before, s.ChangedSince(0), "both cards still withdrawn, seq included")
 }
 
 func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_not_withdraw(t *testing.T) {
@@ -759,7 +759,7 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, prior...)
-			before := s.View()
+			before := s.ChangedSince(0)
 
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
@@ -772,7 +772,7 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 			requireEqual(t, c.kind, gotApplied.Kind, "Apply's refusal kind")
 			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
 			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
 		})
 	}
 }
@@ -802,7 +802,7 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			lines := append([]log.Line{posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`)}, c.setup...)
 			lines = append(lines, withdrawn(len(lines)+1, "s1", `["c1"]`))
 			s := apply(t, lines...)
-			before := s.View()
+			before := s.ChangedSince(0)
 
 			checked := s.Check(c.next)
 			applied := s.Apply(c.next)
@@ -814,7 +814,7 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind")
 			requireEqual(t, "card c1 was withdrawn", gotChecked.Text, "Check's refusal text")
 			requireEqual(t, "card c1 was withdrawn", gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
 		})
 	}
 }
@@ -874,7 +874,7 @@ func TestState_NextBatch_letters_a_pick_in_its_own_cards_options(t *testing.T) {
 	requireEqual(t, board.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "each pick lettered among its own card's options")
 }
 
-func TestState_View_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_their_markdown(t *testing.T) {
+func TestState_ChangedSince_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_their_markdown(t *testing.T) {
 	post := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","briefing":"one\ntwo","asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"# Plan",`+
 		`"details":[{"title":"Today","body":"a\nb"},{"title":"Later","body":"# Next"}]}]}`)
@@ -889,17 +889,17 @@ func TestState_View_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_th
 	requireView(t, want, apply(t, post), "each longer text to come with the tree of its markdown, beside the text")
 }
 
-func TestState_View_renders_the_briefing_of_a_call_once_for_all_its_cards(t *testing.T) {
+func TestState_ChangedSince_renders_the_briefing_of_a_call_once_for_all_its_cards(t *testing.T) {
 	post := posted(1, "s1", "story-1", `[`+ask("c1", "One?")+`,`+ask("c2", "Two?")+`,`+ask("c3", "Three?")+`]`)
 
-	cards := apply(t, post).View().Sessions[0].Cards
+	cards := apply(t, post).ChangedSince(0).Sessions[0].Cards
 
 	requireEqual(t, 3, len(cards), "three cards from the one call")
 	requireEqual(t, true, &cards[0].BriefingDoc[0] == &cards[1].BriefingDoc[0] && &cards[0].BriefingDoc[0] == &cards[2].BriefingDoc[0],
 		"the cards of one call to share the one briefing tree rendered for the call")
 }
 
-func TestState_View_ignores_a_tree_the_posted_line_carries_and_serves_the_one_computed_from_the_text(t *testing.T) {
+func TestState_ChangedSince_ignores_a_tree_the_posted_line_carries_and_serves_the_one_computed_from_the_text(t *testing.T) {
 	fake := `[{"kind":"code","text":"forged"}]`
 	post := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","briefing":"`+briefing+`","briefingDoc":`+fake+`,"asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+

@@ -668,7 +668,7 @@ suite =
         , test "a completed action re-fetches the board" <|
             \_ ->
                 Main.requestsFor model (Main.ActionDone (Ok ()))
-                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "each session is a stack in the inactive state with its session name" <|
             \_ ->
                 viewOf [ session [ card ] ]
@@ -1314,17 +1314,17 @@ suite =
             [ test "before any board loaded, every board request is unconditional" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         model
             , test "once a board loaded with a tag, Started, Tick, ActionDone and Undone all send it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
-                        , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
-                        , \m -> Main.requestsFor m (Main.Undone (Ok "c1")) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Undone (Ok "c1")) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         withTaggedBoard
             , test "a later board replaces the tag" <|
@@ -1332,13 +1332,13 @@ suite =
                     Main.update (Main.BoardLoaded (Just "\"t2\"") (Ok { seq = 2, prefixes = [], units = [], sessions = [] })) withTaggedBoard
                         |> Tuple.first
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t2\"") ]
+                        |> Expect.equal [ Api.boardRequest "page-1" 2 (Just "\"t2\"") ]
             , test "a board loaded without a tag clears it" <|
                 \_ ->
                     Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = [] })) withTaggedBoard
                         |> Tuple.first
                         |> (\m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)))
-                        |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                        |> Expect.equal [ Api.boardRequest "page-1" 2 Nothing ]
             , test "a failed board request leaves the board and its tag as they were" <|
                 \_ ->
                     let
@@ -1348,7 +1348,7 @@ suite =
                     in
                     Expect.all
                         [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         failed
             , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
@@ -1361,18 +1361,89 @@ suite =
                     Expect.all
                         [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
                         , \m -> Main.requestsFor m Main.BoardUnchanged |> Expect.equal []
-                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" (Just "\"t1\"") ]
+                        , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         unchanged
             ]
+        , describe "a changes reply"
+            (List.map mergeRow mergeRows
+                ++ [ test "a new card and a new session's card are drawn, and a card that arrives sent is not" <|
+                        \_ ->
+                            changed [ session [ { card | id = "c2", status = Sent }, { card | id = "c4" } ], sessionIn "s2" "/work/shop" [ { card | id = "c5" } ] ] twoSessions
+                                |> Main.view
+                                |> Query.fromHtml
+                                |> Expect.all
+                                    [ Query.has [ id "card-c1" ]
+                                    , Query.hasNot [ id "card-c2" ]
+                                    , Query.has [ id "card-c3" ]
+                                    , Query.has [ id "card-c4" ]
+                                    , Query.has [ id "card-c5" ]
+                                    ]
+                   , test "typed text, focus and typing on a card the changes leave out are kept" <|
+                        \_ ->
+                            changed [ session [ { card | id = "c2", status = Answered, answer = "8080" } ] ] typingOnTwo
+                                |> focusAndTyped
+                                |> Expect.equal ( Just "c1", Just "c1", Dict.fromList [ ( "c1", "half an answer" ) ] )
+                   , test "a focused card that arrives withdrawn loses the focus, the typing and its typed text" <|
+                        \_ ->
+                            changed [ session [ { card | id = "c1", status = Withdrawn } ] ] typingOnTwo
+                                |> focusAndTyped
+                                |> Expect.equal ( Nothing, Nothing, Dict.empty )
+                   , test "a pending scroll to the focused card is done with" <|
+                        \_ ->
+                            twoSessions
+                                |> Main.update (Main.OptionKeyed "c1" "8080")
+                                |> Tuple.first
+                                |> changed [ session [ { card | id = "c4" } ] ]
+                                |> .scrollPending
+                                |> Expect.equal False
+                   , test "the next requests ask for the changes since its seq, with its tag" <|
+                        \_ ->
+                            Main.update (Main.BoardChanged (Just "\"t2\"") { seq = 4, prefixes = [], units = [], sessions = [] }) withTaggedBoard
+                                |> Tuple.first
+                                |> Expect.all
+                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    , \m -> Main.requestsFor m (Main.Undone (Ok "c1")) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    ]
+                   , test "it makes no request of its own" <|
+                        \_ ->
+                            Main.requestsFor withTaggedBoard (Main.BoardChanged (Just "\"t2\"") { seq = 4, prefixes = [], units = [], sessions = [] })
+                                |> Expect.equal []
+                   , test "one with a lower seq than the page's is stale and changes neither the board nor the tag" <|
+                        \_ ->
+                            Main.update (Main.BoardChanged (Just "\"t0\"") { seq = 0, prefixes = [ "bl" ], units = [], sessions = [ session [ { card | status = Sent } ] ] }) withTaggedBoard
+                                |> Tuple.first
+                                |> Expect.all
+                                    [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                                    , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                                    ]
+                   ]
+            )
+        , describe "a whole board at the page's seq, with its units and prefixes"
+            (List.map sameSeqRow
+                [ { name = "replaces the board when its tag differs", tag = Just "\"t2\"", want = [ "c9" ] }
+                , { name = "is ignored when its tag is the same", tag = Just "\"t1\"", want = [ "c1" ] }
+                , { name = "is ignored when it has no tag", tag = Nothing, want = [ "c1" ] }
+                ]
+            )
+        , test "a whole board without the focused card clears focus, typing and its typed text, and keeps other typed text" <|
+            \_ ->
+                typingOnTwo
+                    |> Main.update (Main.TypedChanged "c2" "another answer")
+                    |> Tuple.first
+                    |> loaded [ session [ { card | id = "c2" } ] ]
+                    |> focusAndTyped
+                    |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
         , test "a poll tick makes the board request with the page id" <|
             \_ ->
                 Main.requestsFor model (Main.Tick (Time.millisToPosix 0))
-                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
                 Main.requestsFor model Main.Started
-                    |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
+                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
         , test "the focused card's options carry the letters a, b, c, d in order, and an unfocused card none" <|
             \_ ->
                 viewAfter
@@ -1850,6 +1921,109 @@ withBoard : Main.Model
 withBoard =
     Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })) model
         |> Tuple.first
+
+
+twoSessionsBoard : Board.Board
+twoSessionsBoard =
+    { seq = 3
+    , prefixes = [ "dk" ]
+    , units = [ unit ]
+    , sessions =
+        [ session [ card, { card | id = "c2" } ]
+        , sessionIn "s3" "/work/blog" [ { card | id = "c3" } ]
+        ]
+    }
+
+
+twoSessions : Main.Model
+twoSessions =
+    Main.update (Main.BoardLoaded Nothing (Ok twoSessionsBoard)) model
+        |> Tuple.first
+
+
+typingOnTwo : Main.Model
+typingOnTwo =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first)
+        twoSessions
+        [ Main.FieldFocused "c1", Main.TypedChanged "c1" "half an answer" ]
+
+
+{-| The model after a changes reply at seq 4 holding these sessions.
+-}
+changed : List Board.Session -> Main.Model -> Main.Model
+changed sessions m =
+    Main.update (Main.BoardChanged Nothing { seq = 4, prefixes = [ "dk" ], units = [ unit ], sessions = sessions }) m
+        |> Tuple.first
+
+
+focusAndTyped : Main.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
+focusAndTyped m =
+    ( m.focused, m.typing, m.typed )
+
+
+type alias MergeRow =
+    { name : String
+    , changes : Board.Board
+    , want : Board.Board
+    }
+
+
+mergeRow : MergeRow -> Test
+mergeRow row =
+    test row.name <|
+        \_ ->
+            Main.update (Main.BoardChanged Nothing row.changes) twoSessions
+                |> Tuple.first
+                |> .board
+                |> Expect.equal row.want
+
+
+mergeRows : List MergeRow
+mergeRows =
+    let
+        base =
+            twoSessionsBoard
+
+        answered =
+            { card | id = "c2", status = Answered, answer = "8080" }
+
+        blog cards =
+            sessionIn "s3" "/work/blog" cards
+    in
+    [ { name = "replaces a changed card by its id, where it stands, and keeps the others"
+      , changes = { base | seq = 4, sessions = [ session [ answered ] ] }
+      , want = { base | seq = 4, sessions = [ session [ card, answered ], blog [ { card | id = "c3" } ] ] }
+      }
+    , { name = "appends a new card after its session's cards"
+      , changes = { base | seq = 4, sessions = [ blog [ { card | id = "c4" } ] ] }
+      , want = { base | seq = 4, sessions = [ session [ card, { card | id = "c2" } ], blog [ { card | id = "c3" }, { card | id = "c4" } ] ] }
+      }
+    , { name = "appends a new session after the sessions it has"
+      , changes = { base | seq = 4, sessions = [ sessionIn "s2" "/work/shop" [ { card | id = "c4" } ] ] }
+      , want = { base | seq = 4, sessions = base.sessions ++ [ sessionIn "s2" "/work/shop" [ { card | id = "c4" } ] ] }
+      }
+    , { name = "at the page's own seq replaces the units and prefixes and keeps every card"
+      , changes = { seq = 3, prefixes = [ "bl" ], units = [ { unit | unit = "dk-10" } ], sessions = [] }
+      , want = { base | prefixes = [ "bl" ], units = [ { unit | unit = "dk-10" } ] }
+      }
+    , { name = "with no units and no prefixes empties both"
+      , changes = { seq = 4, prefixes = [], units = [], sessions = [] }
+      , want = { base | seq = 4, prefixes = [], units = [] }
+      }
+    ]
+
+
+sameSeqRow : { name : String, tag : Maybe String, want : List String } -> Test
+sameSeqRow row =
+    test row.name <|
+        \_ ->
+            Main.update (Main.BoardLoaded row.tag (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c9" } ] ] })) withTaggedBoard
+                |> Tuple.first
+                |> .board
+                |> .sessions
+                |> List.concatMap .cards
+                |> List.map .id
+                |> Expect.equal row.want
 
 
 typed : String -> String -> Main.Model

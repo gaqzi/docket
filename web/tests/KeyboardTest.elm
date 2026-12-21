@@ -289,7 +289,7 @@ suite =
             , test "Ok fetches the board again" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Main.Undone (Ok "c2"))
-                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page Nothing ]
+                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page 1 Nothing ]
             , test "Err changes nothing" <|
                 \_ ->
                     Main.update (Main.Undone (Err Http.NetworkError)) (focusedOn "c1")

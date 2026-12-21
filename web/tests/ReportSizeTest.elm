@@ -354,6 +354,41 @@ cutRows =
       , history = [ b1, e1, failed, t1 ]
       , want = [ e1, failed, t1 ]
       }
+    , { name = "the cut is at the last changes reply that leaves the board empty"
+      , budget = roomy
+      , history = [ e1, t1, goneChanges, noChanges, t2 ]
+      , want = [ noChanges, t2 ]
+      }
+    , { name = "changes that send and withdraw the last cards empty the board"
+      , budget = roomy
+      , history = [ b1, t1, goneChanges, t2 ]
+      , want = [ goneChanges, t2 ]
+      }
+    , { name = "changes that leave a card drawn do not empty the board"
+      , budget = roomy
+      , history = [ twoOpen, t1, firstSentChanges, t2 ]
+      , want = [ twoOpen, t1, firstSentChanges, t2 ]
+      }
+    , { name = "changes carrying no cards keep the cards the board holds"
+      , budget = roomy
+      , history = [ b1, noChanges, t1 ]
+      , want = [ b1, noChanges, t1 ]
+      }
+    , { name = "changes carrying an open card fill an empty board"
+      , budget = roomy
+      , history = [ e1, openChanges, t1 ]
+      , want = [ e1, openChanges, t1 ]
+      }
+    , { name = "a stale changes reply does not empty the board"
+      , budget = roomy
+      , history = [ openAtSeq3, firstSentChanges, t1 ]
+      , want = [ openAtSeq3, firstSentChanges, t1 ]
+      }
+    , { name = "a changes reply counts against the budget like any message"
+      , budget = size [ goneChanges, t1 ] - 1
+      , history = [ goneChanges, t1 ]
+      , want = [ t1 ]
+      }
     , { name = "an empty history stays empty"
       , budget = roomy
       , history = []
@@ -510,6 +545,40 @@ answeredBoard =
 parkedBoard : Main.Msg
 parkedBoard =
     loaded "parked" (boardWith [ Later ])
+
+
+goneChanges : Main.Msg
+goneChanges =
+    Main.BoardChanged (Just "gone") (boardWith [ Sent, Withdrawn ])
+
+
+firstSentChanges : Main.Msg
+firstSentChanges =
+    Main.BoardChanged (Just "first-sent") (boardWith [ Sent ])
+
+
+openChanges : Main.Msg
+openChanges =
+    Main.BoardChanged (Just "open") (boardWith [ Open ])
+
+
+twoOpen : Main.Msg
+twoOpen =
+    loaded "two-open" (boardWith [ Open, Open ])
+
+
+openAtSeq3 : Main.Msg
+openAtSeq3 =
+    let
+        board =
+            boardWith [ Open ]
+    in
+    loaded "seq3" { board | seq = 3 }
+
+
+noChanges : Main.Msg
+noChanges =
+    Main.BoardChanged Nothing { seq = 2, prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg

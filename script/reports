@@ -12,8 +12,12 @@
 # --log defaults to $XDG_STATE_HOME/docket/log.jsonl, else
 # ~/.local/state/docket/log.jsonl. A relative --log is read from the caller's
 # directory.
+#
+# Enters docket's nix dev shell itself when run outside it.
 
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+. "$root/script/lib/dev-shell.sh"
+enter_dev_shell reports "$root" "$@" || exit 2
 bin=$(mktemp) || exit 2
 trap 'rm -f "$bin"' EXIT
 (cd "$root" && go build -o "$bin" ./cmd/reports) || exit 2

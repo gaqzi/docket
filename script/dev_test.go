@@ -48,6 +48,7 @@ while :; do sleep 1 & sp=$!; wait $sp; done
 
 const devStubGo = `#!/bin/sh
 echo "go $*" >> "$STATE/go.log"
+pwd -P >> "$STATE/go.pwd"
 if [ $# -ne 4 ] || [ "$1" != build ] || [ "$2" != -o ] || [ "$4" != ./cmd/docket ]; then
 	echo "stub go: unexpected arguments: $*" >&2
 	exit 3
@@ -120,6 +121,7 @@ func devRepo(t *testing.T, withElm bool) (root, state string, env []string) {
 	bin := t.TempDir()
 
 	write(t, filepath.Join(root, "script", "dev"), realFile(t, "dev"))
+	write(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
 	for _, f := range devFiles {
 		write(t, filepath.Join(root, f), "// "+f+"\n")
 	}
@@ -129,7 +131,7 @@ func devRepo(t *testing.T, withElm bool) (root, state string, env []string) {
 	write(t, filepath.Join(bin, "go"), devStubGo)
 	write(t, filepath.Join(state, "docket.tmpl"), devDocketTemplate)
 
-	env = append(cleanEnv(), "STATE="+state, "PATH="+bin+":"+os.Getenv("PATH"))
+	env = append(cleanEnv(), "FLAKE_DEV_SHELL=docket", "STATE="+state, "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, state, env
 }
 
@@ -137,13 +139,19 @@ func devRepo(t *testing.T, withElm bool) (root, state string, env []string) {
 // and stops everything it started when the test ends.
 func startDev(t *testing.T, root, state string, env []string, flags ...string) *devRun {
 	t.Helper()
+	return startDevFrom(t, root, root, state, env, flags...)
+}
+
+// startDevFrom is startDev run from the directory caller.
+func startDevFrom(t *testing.T, caller, root, state string, env []string, flags ...string) *devRun {
+	t.Helper()
 	outPath := filepath.Join(t.TempDir(), "output.log")
 	out, err := os.Create(outPath)
 	must(t, err)
 	t.Cleanup(func() { out.Close() })
 
 	cmd := exec.Command(filepath.Join(root, "script", "dev"), flags...)
-	cmd.Dir = root
+	cmd.Dir = caller
 	cmd.Env = env
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -365,6 +373,19 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 			equal(t, true, noneAfter(d.elmStamps(t), after.stamp), "expected elm to finish its run before the docket serving after the save was built")
 		})
 	}
+}
+
+func TestScriptDev_BuildsAndServesFromTheRepoWhenRunFromAnotherDirectory(t *testing.T) {
+	t.Parallel()
+	root, state, env := devRepo(t, true)
+	caller := t.TempDir()
+	d := startDevFrom(t, caller, root, state, env)
+
+	d.waitUp(t)
+
+	realRoot, err := filepath.EvalSymlinks(root)
+	must(t, err)
+	equal(t, realRoot+"\n", readFile(t, filepath.Join(state, "go.pwd")), "expected go build to run in the repo root, not the caller's directory")
 }
 
 func TestScriptDev_BuildsThePageBeforeTheFirstDocketWhenItIsMissing(t *testing.T) {

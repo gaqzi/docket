@@ -5,12 +5,15 @@
 // ignore cases for node_modules; and three of dk-5lb.41: a rebase's GIT_*
 // variables cannot reach another repo, no check sees a GIT_* variable, and
 // the script runs under git rebase --exec. Its fourth scenario, a plain run
-// unchanged, is the happy path above. The file also proves that its own write
+// unchanged, is the happy path above. The summary of dk-5lb.62 adds the
+// passing summary, a table of the failing ones, one log per run, and the log
+// that cannot be created. The file also proves that its own write
 // helper waits for writers (dk-5lb.42), which is not about script/test.
 
 package script_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -23,8 +26,33 @@ import (
 	"time"
 )
 
-// stub is a script that appends its name and arguments to $LOG.
-const stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" | sed 's/ *$//' >> \"$LOG\"\n"
+// stubHead appends the stub's name and arguments to $LOG, prints them (and
+// $NOTE when set) as the tool's output, which script/test keeps in its log.
+const stubHead = "#!/bin/sh\necho \"$(basename \"$0\") $*\" | sed 's/ *$//' >> \"$LOG\"\n" +
+	"echo \"$(basename \"$0\") $*\" | sed 's/ *$//'\n" +
+	"[ -z \"$NOTE\" ] || echo \"$NOTE\"\n" +
+	"[ -z \"$STUB_STDERR\" ] || echo \"$STUB_STDERR\" >&2\n"
+
+// stubTail fails the stub, printing a failing test, when $STUB_FAIL (a comma
+// separated list of "name" or "name firstarg") names it.
+const stubTail = "n=$(basename \"$0\")\n" +
+	"case \",$STUB_FAIL,\" in *\",$n,\"*|*\",$n $1,\"*) echo '--- FAIL: TestBoard'; exit 1;; esac\n"
+
+// stub is a script that logs like stubHead and passes unless $STUB_FAIL says so.
+const stub = stubHead + stubTail
+
+// playwrightStub is stub that first writes $PW_REPORT to the file
+// $PLAYWRIGHT_JSON_OUTPUT_FILE names, as the json reporter does: a passing
+// report when $PW_REPORT is unset, none at all when it is "none".
+const playwrightStub = stubHead +
+	"r=$PW_REPORT\n" +
+	"[ -n \"$r\" ] || r='{\"stats\":{\"expected\":1,\"unexpected\":0,\"flaky\":0,\"skipped\":0}}'\n" +
+	"[ \"$PW_REPORT\" = none ] || printf '%s' \"$r\" > \"$PLAYWRIGHT_JSON_OUTPUT_FILE\"\n" +
+	stubTail
+
+func pwReport(passed, failed, flaky, skipped int) string {
+	return fmt.Sprintf(`{"stats":{"expected":%d,"unexpected":%d,"flaky":%d,"skipped":%d}}`, passed, failed, flaky, skipped)
+}
 
 var checksAfterBootstrap = []string{
 	"fmt",
@@ -33,7 +61,7 @@ var checksAfterBootstrap = []string{
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
 	"claude plugin test mod",
-	"playwright test",
+	"playwright test --reporter=list,json",
 }
 
 // cleanEnv is os.Environ() without any GIT_* variable, which a git rebase exec
@@ -143,9 +171,10 @@ func realFile(t *testing.T, rel string) string {
 // installTools writes stub node_modules binaries under root/node_modules.
 func installTools(t *testing.T, root string) {
 	t.Helper()
-	for _, name := range []string{"elm", "elm-test", "playwright"} {
+	for _, name := range []string{"elm", "elm-test"} {
 		write(t, filepath.Join(root, "node_modules", ".bin", name), stub)
 	}
+	write(t, filepath.Join(root, "node_modules", ".bin", "playwright"), playwrightStub)
 }
 
 // newRepo makes a git repo holding the real script/test, the real
@@ -159,6 +188,7 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 
 	git(t, "-C", root, "init", "-q")
 	write(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
+	write(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
 	write(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
 	write(t, filepath.Join(root, "script", "fmt"), stub)
 	write(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
@@ -166,7 +196,7 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	write(t, filepath.Join(bin, "go"), stub)
 	write(t, filepath.Join(bin, "claude"), stub)
 
-	env = append(cleanEnv(), "LOG="+log, "PATH="+bin+":"+os.Getenv("PATH"))
+	env = append(cleanEnv(), "LOG="+log, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, log, env
 }
 
@@ -184,6 +214,94 @@ func runTest(t *testing.T, root string, env []string) (string, int) {
 		t.Fatalf("expected script/test to run, got %v", err)
 	}
 	return string(out), exitErr.ExitCode()
+}
+
+// result is what a finished run of script/test left.
+type result struct {
+	stdout, stderr string
+	code           int
+}
+
+// lines are stdout's lines.
+func (r result) lines() []string {
+	return strings.Split(strings.TrimSuffix(r.stdout, "\n"), "\n")
+}
+
+// logPath is the path the first stdout line names.
+func (r result) logPath() string {
+	path, _ := strings.CutPrefix(r.lines()[0], "script/test: full output in ")
+	return path
+}
+
+type pendingRun struct {
+	cmd            *exec.Cmd
+	stdout, stderr *bytes.Buffer
+}
+
+func startRun(t *testing.T, root string, env []string) *pendingRun {
+	t.Helper()
+	p := &pendingRun{cmd: exec.Command(filepath.Join(root, "script", "test")), stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}}
+	p.cmd.Dir = t.TempDir()
+	p.cmd.Env = env
+	p.cmd.Stdout = p.stdout
+	p.cmd.Stderr = p.stderr
+	must(t, p.cmd.Start())
+	return p
+}
+
+func (p *pendingRun) wait(t *testing.T) result {
+	t.Helper()
+	err := p.cmd.Wait()
+	r := result{stdout: p.stdout.String(), stderr: p.stderr.String()}
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		r.code = exitErr.ExitCode()
+	} else if err != nil {
+		t.Fatalf("expected script/test to run, got %v", err)
+	}
+	return r
+}
+
+func runSeparately(t *testing.T, root string, env []string) result {
+	t.Helper()
+	return startRun(t, root, env).wait(t)
+}
+
+// section is one check's part of the log: a "== name" line and the text up to
+// the next such line or the end.
+type section struct{ name, body string }
+
+func sections(t *testing.T, path string) []section {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	must(t, err)
+	var out []section
+	for _, l := range strings.Split(string(b), "\n") {
+		if name, ok := strings.CutPrefix(l, "== "); ok {
+			out = append(out, section{name: name})
+		} else if len(out) > 0 {
+			out[len(out)-1].body += l + "\n"
+		}
+	}
+	for i := range out {
+		out[i].body = strings.TrimSpace(out[i].body)
+	}
+	return out
+}
+
+// logDir is where script/test must put its logs, with symlinks resolved.
+func logDir(t *testing.T, root string) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(root)
+	must(t, err)
+	return filepath.Join(real, "tmp", "test")
+}
+
+func assertLogFile(t *testing.T, root, path string) {
+	t.Helper()
+	equal(t, logDir(t, root), filepath.Dir(path), "expected the log %q in tmp/test of the repo", path)
+	if !filepath.IsAbs(path) || !strings.HasSuffix(path, ".log") {
+		t.Fatalf("expected an absolute path ending in .log, got %q", path)
+	}
 }
 
 func calls(t *testing.T, log string) []string {
@@ -213,7 +331,9 @@ func TestScriptTest_BootstrapsAFreshWorktreeThenRunsTheChecks(t *testing.T) {
 	root, log, env := newRepo(t, "#!/bin/sh\n"+stub[len("#!/bin/sh\n"):]+
 		"env | grep '^GIT_' >> \"$SEEN\"\n"+
 		"mkdir -p node_modules/.bin\n"+
-		"for n in elm elm-test playwright; do cp script/fmt node_modules/.bin/$n; done\n")
+		"for n in elm elm-test; do cp script/fmt node_modules/.bin/$n; done\n"+
+		"cp script/playwright-stub node_modules/.bin/playwright\n")
+	write(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
 	seen := filepath.Join(t.TempDir(), "seen")
 	env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
 
@@ -242,13 +362,387 @@ func TestScriptTest_StopsWhenBootstrapFails(t *testing.T) {
 	t.Parallel()
 	root, log, env := newRepo(t, "#!/bin/sh\necho bootstrap >> \"$LOG\"\necho 'npm exploded: no network' >&2\nexit 1\n")
 
-	out, code := runTest(t, root, env)
+	got := runSeparately(t, root, env)
 
-	equal(t, 2, code, "expected script/test to exit 2 when bootstrap fails (1 means a check failed); output:\n%s", out)
-	if !strings.Contains(out, "npm exploded: no network") {
-		t.Fatalf("expected bootstrap's output to be shown; output:\n%s", out)
+	l := got.logPath()
+	assertLogFile(t, root, l)
+	want := []string{
+		"script/test: full output in " + l,
+		"script/test: node_modules is missing; running script/bootstrap",
+		"script/test: script/bootstrap failed; no checks run; full output in " + l,
+	}
+	equal(t, want, got.lines(), "expected only the summary on stdout")
+	equal(t, "", got.stderr, "expected nothing on stderr")
+	equal(t, 2, got.code, "expected exit 2 when bootstrap fails (1 means a check failed)")
+	b, err := os.ReadFile(l)
+	must(t, err)
+	if !strings.Contains(string(b), "npm exploded: no network") {
+		t.Fatalf("expected bootstrap's output in the log; log:\n%s", b)
 	}
 	equal(t, []string{"bootstrap"}, calls(t, log), "expected no check to run after bootstrap failed")
+}
+
+func TestScriptTest_SummarisesPassingChecksAndKeepsTheirOutputInTheLog(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	env = append(env, "PW_REPORT="+pwReport(41, 0, 1, 2))
+
+	got := runSeparately(t, root, env)
+
+	l := got.logPath()
+	assertLogFile(t, root, l)
+	equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
+	equal(t, "", got.stderr, "expected nothing on stderr")
+	equal(t, 0, got.code, "expected exit 0")
+	equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
+}
+
+// passingSummary is stdout of a run where every check passed and the browser
+// test reported 41 passed, 0 failed, 1 flaky, 2 skipped, with its log at l.
+func passingSummary(l string) []string {
+	return []string{
+		"script/test: full output in " + l,
+		"format: ok",
+		"elm make: ok",
+		"go vet: ok",
+		"go test: ok",
+		"elm-test: ok",
+		"mod tests: ok",
+		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
+		"script/test: all checks passed; full output in " + l,
+	}
+}
+
+// outsideTheShell makes env that of a caller outside docket's dev shell, with
+// a stub nix first on PATH whose develop runs the command in docket's shell:
+// it shifts "develop ROOT -c" away and runs the rest with FLAKE_DEV_SHELL=docket.
+func outsideTheShell(t *testing.T, env []string) []string {
+	t.Helper()
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "nix"), "#!/bin/sh\nshift 3\nexec env FLAKE_DEV_SHELL=docket \"$@\"\n")
+	var out []string
+	for _, kv := range env {
+		switch {
+		case strings.HasPrefix(kv, "FLAKE_DEV_SHELL="), strings.HasPrefix(kv, "DOCKET_DEV_SHELL_ENTERED="):
+		case strings.HasPrefix(kv, "PATH="):
+			out = append(out, "PATH="+bin+":"+strings.TrimPrefix(kv, "PATH="))
+		default:
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+func TestScriptTest_OutsideTheDevShellEntersItAndEndsWithTheSummary(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	env = outsideTheShell(t, append(env, "PW_REPORT="+pwReport(41, 0, 1, 2)))
+
+	got := runSeparately(t, root, env)
+
+	l := got.logPath()
+	assertLogFile(t, root, l)
+	equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
+	equal(t, "", got.stderr, "expected nothing on stderr")
+	equal(t, 0, got.code, "expected exit 0")
+	equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
+}
+
+func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	env = outsideTheShell(t, append(env, "PW_REPORT="+pwReport(41, 0, 1, 2), "STUB_FAIL=go test"))
+
+	got := runSeparately(t, root, env)
+
+	l := got.logPath()
+	assertLogFile(t, root, l)
+	want := []string{
+		"script/test: full output in " + l,
+		"format: ok",
+		"elm make: ok",
+		"go vet: ok",
+		"go test: FAILED",
+		"elm-test: ok",
+		"mod tests: ok",
+		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
+		"script/test: failed: go test; full output in " + l,
+	}
+	equal(t, want, got.lines(), "expected only the summary on stdout")
+	equal(t, "", got.stderr, "expected nothing on stderr")
+	equal(t, 1, got.code, "expected exit 1 for a failed check, as outside the dev shell")
+}
+
+var passingLog = []section{
+	{"format", "fmt"},
+	{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+	{"go vet", "go vet ./..."},
+	{"go test", "go test ./..."},
+	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
+	{"mod tests", "claude plugin test mod"},
+	{"browser test", "playwright test --reporter=list,json"},
+}
+
+func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		fail      string
+		report    string
+		wantLines []string
+		wantLog   []section
+		wantCode  int
+		stderr    string
+	}{
+		{
+			name:   "a check that also writes to stderr keeps it in the log",
+			fail:   "go test",
+			report: pwReport(41, 0, 0, 0),
+			stderr: "warning: noisy",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: FAILED",
+				"elm-test: ok",
+				"mod tests: ok",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"script/test: failed: go test; full output in LOG",
+			},
+			wantLog: []section{
+				{"format", "fmt\nwarning: noisy"},
+				{"elm make", "elm make src/Main.elm --optimize --output=app.js\nwarning: noisy"},
+				{"go vet", "go vet ./...\nwarning: noisy"},
+				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
+				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
+				{"mod tests", "claude plugin test mod\nwarning: noisy"},
+				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the browser test passes with a report whose counts are missing",
+			report: `{"stats":{}}`,
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"browser test: FAILED (no results)",
+				"script/test: failed: browser test; full output in LOG",
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "go test and elm-test fail, so both are named and the exit is 1",
+			fail:   "go test,elm-test",
+			report: pwReport(41, 0, 0, 0),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: FAILED",
+				"elm-test: FAILED",
+				"mod tests: ok",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"script/test: failed: go test, elm-test; full output in LOG",
+			},
+			wantLog: []section{
+				{"format", "fmt"},
+				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+				{"go vet", "go vet ./..."},
+				{"go test", "go test ./...\n--- FAIL: TestBoard"},
+				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
+				{"mod tests", "claude plugin test mod"},
+				{"browser test", "playwright test --reporter=list,json"},
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the browser test fails with counts",
+			fail:   "playwright",
+			report: pwReport(40, 1, 0, 2),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"browser test: FAILED (40 passed, 1 failed, 0 flaky, 2 skipped)",
+				"script/test: failed: browser test; full output in LOG",
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the browser test fails without a report",
+			fail:   "playwright",
+			report: "none",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"browser test: FAILED (no results)",
+				"script/test: failed: browser test; full output in LOG",
+			},
+			wantCode: 1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, _, env := newRepo(t, stub)
+			installTools(t, root)
+			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr)
+
+			got := runSeparately(t, root, env)
+
+			l := got.logPath()
+			assertLogFile(t, root, l)
+			want := []string{"script/test: full output in " + l}
+			for _, line := range c.wantLines {
+				want = append(want, strings.ReplaceAll(line, "LOG", l))
+			}
+			equal(t, want, got.lines(), "expected only the summary on stdout")
+			equal(t, "", got.stderr, "expected nothing on stderr")
+			equal(t, c.wantCode, got.code, "expected the exit status")
+			if c.wantLog != nil {
+				equal(t, c.wantLog, sections(t, l), "expected each check's output under its own == line")
+			}
+		})
+	}
+}
+
+func TestScriptTest_KeepsOneLogPerRun(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+
+	first := startRun(t, root, append(env, "NOTE=first run"))
+	second := startRun(t, root, append(env, "NOTE=second run"))
+	a, b := first.wait(t), second.wait(t)
+
+	assertOwnLogs(t, root, a, b)
+}
+
+// exclusiveMktemp is a stub mktemp that, for a log template under tmp/test,
+// emulates GNU mktemp's exclusive create from the fixed candidates aaaaaa then
+// bbbbbb in place of XXXXXX, honouring --suffix=S; any other template goes to
+// the real mktemp at $REAL_MKTEMP. A stub date fixes the time part of the name.
+const exclusiveMktemp = "#!/bin/sh\n" +
+	"suffix=\n" +
+	"for a in \"$@\"; do case \"$a\" in --suffix=*) suffix=${a#--suffix=};; *) tmpl=$a;; esac; done\n" +
+	"case \"$tmpl\" in */tmp/test/*) ;; *) exec \"$REAL_MKTEMP\" \"$@\";; esac\n" +
+	"base=${tmpl%XXXXXX}\n" +
+	"for c in aaaaaa bbbbbb; do\n" +
+	"  p=$base$c$suffix\n" +
+	"  if ( set -C; : > \"$p\" ) 2>/dev/null; then echo \"$p\"; exit 0; fi\n" +
+	"done\n" +
+	"exit 1\n"
+
+func TestScriptTest_TwoRunsInTheSameSecondKeepTwoLogs(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	realMktemp, err := exec.LookPath("mktemp")
+	must(t, err)
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "mktemp"), exclusiveMktemp)
+	write(t, filepath.Join(bin, "date"), "#!/bin/sh\necho 20260101T000000Z\n")
+	env = append(env, "REAL_MKTEMP="+realMktemp)
+	for i, kv := range env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			env[i] = "PATH=" + bin + ":" + p
+		}
+	}
+
+	a := runSeparately(t, root, append(env, "NOTE=first run"))
+	b := runSeparately(t, root, append(env, "NOTE=second run"))
+
+	assertOwnLogs(t, root, a, b)
+}
+
+// assertOwnLogs checks that a ran first and b second, that they wrote two
+// distinct logs, the only ones in tmp/test, and that each holds only its own
+// run's output (the NOTE "first run" or "second run").
+func assertOwnLogs(t *testing.T, root string, a, b result) {
+	t.Helper()
+	assertLogFile(t, root, a.logPath())
+	assertLogFile(t, root, b.logPath())
+	if a.logPath() == b.logPath() {
+		t.Fatalf("expected two runs to write two logs, both wrote %s", a.logPath())
+	}
+	entries, err := os.ReadDir(logDir(t, root))
+	must(t, err)
+	equal(t, 2, len(entries), "expected exactly the two logs to be left in tmp/test")
+	for _, c := range []struct{ path, note, other string }{
+		{a.logPath(), "first run", "second run"},
+		{b.logPath(), "second run", "first run"},
+	} {
+		got, err := os.ReadFile(c.path)
+		must(t, err)
+		if !strings.Contains(string(got), c.note) || strings.Contains(string(got), c.other) {
+			t.Fatalf("expected %s to hold only the %s output; log:\n%s", c.path, c.note, got)
+		}
+	}
+}
+
+func TestScriptTest_ExitsTwoWithoutChecksWhenItCannotCreateItsLog(t *testing.T) {
+	t.Parallel()
+	root, log, env := newRepo(t, stub)
+	installTools(t, root)
+	write(t, filepath.Join(root, "tmp"), "not a directory\n")
+
+	got := runSeparately(t, root, env)
+
+	equal(t, 2, got.code, "expected exit 2 when the log cannot be created")
+	equal(t, "", got.stdout, "expected nothing on stdout")
+	equal(t, []string(nil), calls(t, log), "expected no check to run")
+	tried := filepath.Dir(logDir(t, root))
+	if !strings.Contains(got.stderr, tried) {
+		t.Fatalf("expected stderr to name the path it tried under %s; stderr:\n%s", tried, got.stderr)
+	}
+}
+
+// logOnlyMktemp is a stub mktemp that creates the log, the one template given
+// with --suffix=.log, with the real mktemp at $REAL_MKTEMP and fails any other
+// with a message of its own on stderr.
+const logOnlyMktemp = "#!/bin/sh\n" +
+	"case \"$*\" in *--suffix=.log*) exec \"$REAL_MKTEMP\" \"$@\";; esac\n" +
+	"echo 'mktemp: failed to create file via template' >&2\n" +
+	"exit 1\n"
+
+func TestScriptTest_NamesTheFileItCannotCreateForThePlaywrightReport(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	realMktemp, err := exec.LookPath("mktemp")
+	must(t, err)
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "mktemp"), logOnlyMktemp)
+	env = append(env, "REAL_MKTEMP="+realMktemp, "TMPDIR=/nonexistent-dk62")
+	for i, kv := range env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			env[i] = "PATH=" + bin + ":" + p
+		}
+	}
+
+	got := runSeparately(t, root, env)
+
+	last := got.lines()[len(got.lines())-1]
+	if last == got.lines()[0] || !strings.HasPrefix(last, "script/test: ") || !strings.Contains(last, "tmp/test") {
+		t.Fatalf("expected a last stdout line from script/test naming the path under tmp/test it could not create; stdout:\n%s", got.stdout)
+	}
+	equal(t, "", got.stderr, "expected no unprefixed mktemp message on stderr")
+	equal(t, 2, got.code, "expected exit 2 for a failure of script/test itself")
 }
 
 func TestGitignore_IgnoresANodeModulesSymlink(t *testing.T) {

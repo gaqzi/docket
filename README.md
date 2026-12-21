@@ -15,9 +15,12 @@ answers back as one prompt.
    inside it. It installs the npm packages (the Elm tools and
    Playwright) and Chromium for the browser test.
 
-The other scripts expect the dev shell, so run them where direnv has
-loaded it, and start Claude Code sessions from there too. git, bd, dolt
-and claude are not in the flake: install them system-wide.
+`script/test`, `script/server`, `script/dev` and `script/reports` enter
+the dev shell themselves, so direnv is optional for them.
+`script/context`, `script/decisions` and `script/fmt` still need the dev
+shell, so run them where direnv has loaded it, and start Claude Code
+sessions from there too. git, bd, dolt and claude are not in the flake:
+install them system-wide.
 
 ## Run it
 
@@ -84,4 +87,6 @@ docket with `-log /tmp/r1/log.jsonl`.
 
 `script/test` runs every check: formatting, the Elm compile, `go vet`,
 `go test`, `elm-test`, the mod's tests and the browser test. It runs all
-of them and exits non-zero if any fails.
+of them and exits non-zero if any fails. It prints one line per check
+and a last line naming any failed check; the full output goes to a log
+under `tmp/test/`, whose path is the first and last line.

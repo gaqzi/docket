@@ -1,12 +1,12 @@
-// Browser tests of where the page scrolls when an answer moves focus to the
+// Browser test of where the page scrolls when an answer moves focus to the
 // next card: a card the answer pushed down is scrolled wholly into view, a
 // card taller than the window shows its top, and a card already wholly in
-// view does not move the page. Which card focus moves to, and the offset
-// rule itself, are Elm unit tests; layout and scrolling are seen only by a
-// browser. Three cases are the acceptance scenarios, a fourth and fifth show that
-// only the board change an answer causes scrolls; the option
-// key and park share the answer path of the Enter case, so they are not
-// repeated.
+// view does not move the page. Layout and scrolling are seen only by a
+// browser, so this spec alone proves them. Which card focus moves to and the
+// offset rule itself are tested in web/tests/KeyboardTest.elm, and that only
+// the board change an answer causes scrolls, not a later one or one the owner
+// did not cause, in web/tests/MainTest.elm. The option key and park share the
+// answer path of the Enter and a cases, so they are not repeated.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -109,136 +109,64 @@ test("the next card is wholly in view after the answered card grew", async ({
       { message: "c2's top and bottom edges should both be inside the window" },
     )
     .toBe(true);
-});
 
-test("a next card taller than the window shows its top", async ({
-  page,
-  request,
-}) => {
-  await openDocket(page, request, "MMMMMMM ".repeat(500));
-  expect(
-    (await edges(page, "c2")).bottom - (await edges(page, "c2")).top,
-  ).toBeGreaterThan(800);
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
+  await test.step("a next card taller than the window shows its top", async () => {
+    await openDocket(page, request, "MMMMMMM ".repeat(500));
+    expect(
+      (await edges(page, "c2")).bottom - (await edges(page, "c2")).top,
+    ).toBeGreaterThan(800);
+    await page.keyboard.press("j");
+    await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
 
-  await page.keyboard.press("a");
+    await page.keyboard.press("a");
 
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-  await expect
-    .poll(async () => (await edges(page, "c2")).top, {
-      message: "c2's top edge should be at the window's top",
-    })
-    .toBeCloseTo(0, 0);
-});
-
-test("a next card already wholly in view does not scroll the page", async ({
-  page,
-  request,
-}) => {
-  await openDocket(page, request, undefined, "MMMMMMM ".repeat(500));
-  await page.evaluate(() => {
-    const c2 = document.getElementById("card-c2")!.getBoundingClientRect();
-    window.scrollBy(0, c2.top - 20);
+    await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
+    await expect
+      .poll(async () => (await edges(page, "c2")).top, {
+        message: "c2's top edge should be at the window's top",
+      })
+      .toBeCloseTo(0, 0);
   });
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await expect
-    .poll(
-      async () => {
-        const first = await scrollY(page);
-        await page.evaluate(
-          () =>
-            new Promise<void>((done) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => done())),
-            ),
-        );
-        return first === (await scrollY(page));
-      },
-      { message: "j's own scroll should settle before a is pressed" },
-    )
-    .toBe(true);
-  const e = await edges(page, "c2");
-  expect(await scrollY(page), "the page should start scrolled").toBeGreaterThan(0);
-  expect(e.top, "c2 should start inside the window").toBeGreaterThanOrEqual(0);
-  expect(e.bottom, "c2 should start inside the window").toBeLessThanOrEqual(
-    e.window,
-  );
-  const before = await scrollY(page);
 
-  await page.keyboard.press("a");
-
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c1").locator(".answered-label")).toHaveText(
-    "Answered",
-  );
-  expect(await scrollY(page), "the scroll position should be unchanged").toBe(
-    before,
-  );
-});
-
-async function postNewAsk(
-  request: Parameters<Parameters<typeof test>[2]>[0]["request"],
-  question: string,
-) {
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session: "s1",
-      project: "/work/shop",
-      source: "story-2",
-      briefing: "another step",
-      asks: [
-        {
-          question,
-          options: ["yes", "no"],
-          recommendation: "yes",
-          why: "It is the simplest.",
+  await test.step("a next card already wholly in view does not scroll the page", async () => {
+    await openDocket(page, request, undefined, "MMMMMMM ".repeat(500));
+    await page.evaluate(() => {
+      const c2 = document.getElementById("card-c2")!.getBoundingClientRect();
+      window.scrollBy(0, c2.top - 20);
+    });
+    await page.keyboard.press("j");
+    await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
+    await expect
+      .poll(
+        async () => {
+          const first = await scrollY(page);
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done())),
+              ),
+          );
+          return first === (await scrollY(page));
         },
-      ],
-    },
+        { message: "j's own scroll should settle before a is pressed" },
+      )
+      .toBe(true);
+    const e = await edges(page, "c2");
+    expect(await scrollY(page), "the page should start scrolled").toBeGreaterThan(0);
+    expect(e.top, "c2 should start inside the window").toBeGreaterThanOrEqual(0);
+    expect(e.bottom, "c2 should start inside the window").toBeLessThanOrEqual(
+      e.window,
+    );
+    const before = await scrollY(page);
+
+    await page.keyboard.press("a");
+
+    await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
+    await expect(place(page, "c1").locator(".answered-label")).toHaveText(
+      "Answered",
+    );
+    expect(await scrollY(page), "the scroll position should be unchanged").toBe(
+      before,
+    );
   });
-  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
-}
-
-test("a board change the owner did not cause does not pull the focused card back", async ({
-  page,
-  request,
-}) => {
-  await openDocket(page, request, undefined, "MMMMMMM ".repeat(500));
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await page.evaluate(() => window.scrollTo(0, 400));
-  const before = await scrollY(page);
-  expect(before, "the page should be scrolled away").toBeGreaterThan(0);
-
-  await postNewAsk(request, "Which database?");
-
-  await expect(page.getByText("Which database?")).toBeVisible();
-  expect(await scrollY(page), "the scroll position should be unchanged").toBe(
-    before,
-  );
-});
-
-test("a board change after the answer's own does not scroll back to the focused card", async ({
-  page,
-  request,
-}) => {
-  await openDocket(page, request, undefined, "MMMMMMM ".repeat(500));
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await page.keyboard.press("a");
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c1").locator(".answered-label")).toHaveText(
-    "Answered",
-  );
-  await page.evaluate(() => window.scrollTo(0, 400));
-  const before = await scrollY(page);
-  expect(before, "the page should be scrolled away").toBeGreaterThan(0);
-
-  await postNewAsk(request, "Which database?");
-
-  await expect(page.getByText("Which database?")).toBeVisible();
-  expect(await scrollY(page), "the scroll position should be unchanged").toBe(
-    before,
-  );
 });

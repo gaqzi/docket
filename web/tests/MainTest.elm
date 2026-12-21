@@ -1774,6 +1774,31 @@ suite =
                         ]
                         ()
             ]
+        , describe "scroll rules no browser test runs"
+            [ test "a board that arrives with no scroll pending leaves none pending, and after an answer's own board the next board finds none pending" <|
+                \_ ->
+                    let
+                        nextBoard seq =
+                            Main.BoardLoaded Nothing (Ok { seq = seq, prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] })
+
+                        moved =
+                            appliedTo [ Main.CardMoved "c1" ]
+
+                        unasked =
+                            Main.update (nextBoard 2) moved |> Tuple.first
+
+                        answered =
+                            appliedTo [ Main.CardFocused "c1", Main.OptionKeyed "c1" "8080" ]
+
+                        answersOwn =
+                            Main.update (nextBoard 2) answered |> Tuple.first
+
+                        later =
+                            Main.update (nextBoard 3) answersOwn |> Tuple.first
+                    in
+                    List.map scrollPendingOf [ moved, unasked, answered, answersOwn, later ]
+                        |> Expect.equal [ Ok False, Ok False, Ok True, Ok False, Ok False ]
+            ]
         ]
 
 
@@ -2081,6 +2106,12 @@ loaded : List Board.Session -> Main.Model -> Main.Model
 loaded sessions m =
     Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = sessions })) m
         |> Tuple.first
+
+
+scrollPendingOf : Main.Model -> Result Decode.Error Bool
+scrollPendingOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "scrollPending" Decode.bool)
 
 
 keyListOf : Main.Model -> Result Decode.Error Bool

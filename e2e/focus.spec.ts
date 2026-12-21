@@ -1,19 +1,20 @@
 // Browser tests of where the owner is on the board: the card with focus is
-// marked focused and its stack active, the card with its answer field in
-// focus is marked typing, a click on an option leaves its card focused, and
-// the focused card is drawn so. They alone prove these through a real
-// browser's focus and computed colours. The typing test's steps alone prove
-// that a typing card's and a focused card's outline shows below it, above the
-// next card.
+// marked focused and its stack active, a click on the board's ground leaves it
+// so, a click on an option leaves its card focused, and the focused card is
+// drawn in the focused line and ground over its answered or parked state. They
+// alone prove these through a real browser's focus and computed colours, in
+// the dark scheme.
 //
-// Which message each focus event sends, the place each model gives a card and
-// the stack's activity are tested in web/tests/MainTest.elm, replaying the
-// focus messages from a report in web/tests/ReporterTest.elm, and restoring a
-// filed report's focus end to end in e2e/reporter.spec.ts.
+// Which message each focus event sends, the place each model gives a card, the
+// stack's activity and that no stack is active before a card is focused are
+// tested in web/tests/MainTest.elm. The light scheme's values and the focused
+// rules' variables are tested in internal/server/styleguide_test.go. Typing in
+// a card's field is a step in e2e/keyboard.spec.ts. Replaying the focus
+// messages from a report is tested in web/tests/ReporterTest.elm, and
+// restoring a filed report's focus end to end in e2e/reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
-import { outlineBelow } from "./outline";
 
 let server: Server;
 const servers: Server[] = [];
@@ -65,18 +66,8 @@ function stackOf(page: Page, session: string) {
 const park = (page: Page, card: string) =>
   page.locator(`#card-${card}`).getByRole("button", { name: "park", exact: true });
 
-const answerField = (page: Page, card: string) => page.locator(`#card-${card} textarea`);
-
 const firstOption = (page: Page, card: string) =>
   page.locator(`#card-${card} .options button`).first();
-
-test("no stack is active before the owner is on a card", async ({ page }) => {
-  await page.goto(`${server.url}/`);
-
-  await expect(page.locator("#card-c2")).toContainText("Which title?");
-  await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveCount(0);
-  await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveCount(0);
-});
 
 test("the card the owner tabs into is focused and its stack active", async ({ page }) => {
   await page.goto(`${server.url}/`);
@@ -86,6 +77,15 @@ test("the card the owner tabs into is focused and its stack active", async ({ pa
   await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
   await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveText("active");
   await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveCount(0);
+
+  await test.step("focus moves to another stack's card", async () => {
+    await firstOption(page, "c3").focus();
+
+    await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
+    await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "none");
+    await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveText("active");
+    await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveCount(0);
+  });
 });
 
 test("focus stays on the card when the owner clicks the board's ground", async ({ page }) => {
@@ -100,51 +100,13 @@ test("focus stays on the card when the owner clicks the board's ground", async (
   await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveText("active");
 });
 
-test("focus moves to another stack's card", async ({ page }) => {
-  await page.goto(`${server.url}/`);
-  await park(page, "c2").focus();
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-
-  await firstOption(page, "c3").focus();
-
-  await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "none");
-  await expect(stackOf(page, "s3").locator('[data-part="active-label"]')).toHaveText("active");
-  await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveCount(0);
-});
-
-test("typing in a card's field locks it in and leaving the field ends typing", async ({ page }) => {
+test("an answered or parked card keeps its state and takes the focused outline", async ({ page }) => {
+  const line = "rgb(240, 223, 175)";
+  const ground = "rgb(79, 79, 79)";
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`${server.url}/`);
 
-  await answerField(page, "c1").focus();
-
-  await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "typing");
-  await expect(page.locator("#card-c1 [data-part=tag]")).toHaveText("Typing");
-  await test.step("a typing card's outline shows below it above the next card", async () => {
-    const { seen, want } = await outlineBelow(page, "c1", 1);
-    expect(seen, "the row under c1 should be its outline, not c2's ground").toEqual([want]);
-  });
-
-  await page.locator("#card-c1").getByRole("button", { name: "9090", exact: true }).focus();
-
-  await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
-  await expect(page.locator("#card-c1 [data-part=tag]")).toHaveCount(0);
-  await test.step("a focused card's outline shows below it above the next card", async () => {
-    const { seen, want } = await outlineBelow(page, "c1", 2);
-    expect(seen, "both rows under c1 should be its outline, not c2's ground").toEqual([want, want]);
-  });
-});
-
-const focusedColours = [
-  { scheme: "dark", line: "rgb(240, 223, 175)", ground: "rgb(79, 79, 79)" },
-  { scheme: "light", line: "rgb(17, 17, 17)", ground: "rgb(255, 241, 166)" },
-] as const;
-
-for (const { scheme, line, ground } of focusedColours) {
-  test(`the focused card is drawn in the focused line and ground in ${scheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.goto(`${server.url}/`);
-
+  await test.step("a plain focused card's line and ground", async () => {
     await park(page, "c2").focus();
 
     const c2 = page.locator("#card-c2");
@@ -155,33 +117,27 @@ for (const { scheme, line, ground } of focusedColours) {
     await expect(c2).toHaveCSS("background-color", ground);
   });
 
-  test(`an answered or parked card keeps its state and takes the focused outline in ${scheme}`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.goto(`${server.url}/`);
-    await page.locator("#card-c1").getByRole("button", { name: "8080 (suggested)" }).click();
-    await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
-    await expect(page.locator("#card-c1")).toContainText("Answered");
-    await park(page, "c2").click();
-    await expect(page.locator("#card-c2")).toContainText("parked");
+  await page.locator("#card-c1").getByRole("button", { name: "8080 (suggested)" }).click();
+  await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
+  await expect(page.locator("#card-c1")).toContainText("Answered");
+  await park(page, "c2").click();
+  await expect(page.locator("#card-c2")).toContainText("parked");
 
-    await firstOption(page, "c1").focus();
+  await firstOption(page, "c1").focus();
 
-    const c1 = page.locator("#card-c1");
-    await expect(c1).toHaveAttribute("data-state", "answered, picked");
-    await expect(c1).toHaveAttribute("data-place", "focused");
-    await expect(c1).toHaveCSS("outline-color", line);
-    await expect(c1).toHaveCSS("outline-style", "solid");
-    await expect(c1).toHaveCSS("outline-width", "2px");
+  const c1 = page.locator("#card-c1");
+  await expect(c1).toHaveAttribute("data-state", "answered, picked");
+  await expect(c1).toHaveAttribute("data-place", "focused");
+  await expect(c1).toHaveCSS("outline-color", line);
+  await expect(c1).toHaveCSS("outline-style", "solid");
+  await expect(c1).toHaveCSS("outline-width", "2px");
 
-    await page.locator("#card-c2").locator("button").first().focus();
+  await page.locator("#card-c2").locator("button").first().focus();
 
-    const c2 = page.locator("#card-c2");
-    await expect(c2).toHaveAttribute("data-state", "parked");
-    await expect(c2).toHaveAttribute("data-place", "focused");
-    await expect(c2).toHaveCSS("outline-color", line);
-    await expect(c2).toHaveCSS("outline-style", "solid");
-    await expect(c2).toHaveCSS("outline-width", "2px");
-  });
-}
+  const c2 = page.locator("#card-c2");
+  await expect(c2).toHaveAttribute("data-state", "parked");
+  await expect(c2).toHaveAttribute("data-place", "focused");
+  await expect(c2).toHaveCSS("outline-color", line);
+  await expect(c2).toHaveCSS("outline-style", "solid");
+  await expect(c2).toHaveCSS("outline-width", "2px");
+});

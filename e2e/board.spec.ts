@@ -1,31 +1,57 @@
-// Browser tests of the board: the page's grouping of asks by project and
-// session, and its live updates. One main path: the page groups asks and an
-// ask posted while it is open appears without a reload.
-// Ordering rules, update-keeps-state and the poll's seq check are Elm unit
-// tests, so this stays one path. The 3-second bound on a new ask appearing
-// is held by the Elm unit test of the poll interval (at most 1.5 s) together
-// with the two clock tests below: with the page's clock held, no poll comes
-// at 1.4 s and the poll comes at 1.5 s. The first test uses the default
-// expect timeout.
-// A second test holds that a change still reaches a page whose polls are
-// being answered 304.
+// Browser test of the board's poll: the page asks the server for its board
+// unasked and draws what changed. One path through the real server, with the
+// page's clock held from before it loads: the page groups asks by project and
+// session, no poll comes at 1.4 s and one comes at 1.5 s, a new ask is drawn
+// under its session and counted in the tab's title without a reload, a later
+// ask still arrives after a poll answered 304, and a card being typed in that
+// is withdrawn leaves with its focus. It alone proves those through a real
+// browser and server.
+//
+// Ordering rules and that a board with the same seq changes nothing are
+// web/tests/MainTest.elm; so is that the poll interval is at most 1.5 s, which
+// with the steps here holds the 3-second bound on a new ask appearing. The
+// title's counting rules are web/tests/TitleTest.elm and MainTest.elm, which
+// also holds that the style guide's title is docket and that a board drops a
+// withdrawn card and clears its focus and typing. The request's
+// If-None-Match is web/tests/ApiTest.elm; the server's 304 and the withdraw
+// route's rules are go tests (internal/server, internal/board).
 
-import { test, expect, APIRequestContext, Page } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 
 let server: Server;
-let base: string;
 
 test.beforeAll(async () => {
   server = await startServer();
-  base = server.url;
 });
 
 test.afterAll(() => {
   server?.stop();
 });
 
-test("a new ask shows up under its session without a reload", async ({
+const clockStart = new Date("2030-01-01T00:00:00Z");
+// The held page time at which the page loads, so its poll timer starts.
+const loadedAt = clockStart.getTime() + 1000;
+
+// The page draws on animation frames, which only the held clock gives; a
+// response or an event may arrive before the page asks for its frame, so step
+// the clock until the assertion holds. The assertion passes notYet as its
+// timeout, so it gives up and lets the clock step: a timeout of 0 would wait
+// for ever.
+const notYet = { timeout: 100 };
+const drawn = (page: Page, assertion: () => Promise<void>) =>
+  expect(async () => {
+    await page.clock.runFor(16);
+    await assertion();
+  }).toPass();
+
+// Runs the held clock up to the given time after the load.
+const runUntil = async (page: Page, sinceLoad: number) => {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.runFor(loadedAt + sinceLoad - now);
+};
+
+test("the page's poll shows a new ask under its session without a reload", async ({
   page,
   request,
 }) => {
@@ -36,7 +62,7 @@ test("a new ask shows up under its session without a reload", async ({
     question: string,
     details?: { title: string; body: string }[],
   ) => {
-    const posted = await request.post(`${base}/api/asks`, {
+    const posted = await request.post(`${server.url}/api/asks`, {
       data: {
         session,
         project,
@@ -63,11 +89,33 @@ test("a new ask shows up under its session without a reload", async ({
   await post("s2", "/work/blog", "post-7", "Which title?");
   await post("s3", "/work/shop", "story-4", "Keep the flag?");
 
-  await page.goto(`${base}/`);
+  const boardRequests: string[] = [];
+  const boardStatuses: number[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/board") {
+      boardRequests.push(r.url());
+    }
+  });
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname === "/api/board") {
+      boardStatuses.push(r.status());
+    }
+  });
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(loadedAt));
+  const loaded = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/api/board",
+  );
+  await page.goto(`${server.url}/`);
+  await loaded;
   await page.evaluate(() => {
     (window as unknown as { openedOnce: boolean }).openedOnce = true;
   });
 
+  await drawn(page, () =>
+    expect(page.locator("#card-c3")).toContainText("Keep the flag?", notYet),
+  );
+  await expect(page).toHaveTitle("(3) docket");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "/work/shop",
     "/work/blog",
@@ -83,57 +131,45 @@ test("a new ask shows up under its session without a reload", async ({
   await expect(shop.locator('[data-part="session"]', { hasText: /^s2$/ })).toHaveCount(0);
   await expect(blog.locator('[data-part="session"]', { hasText: /^s2$/ })).toBeVisible();
 
+  const requestsAtLoad = boardRequests.length;
   await post("s2", "/work/blog", "post-7", "Which tags?");
 
-  await expect(page.locator("#card-c4")).toContainText("Which tags?");
-  await expect(blog.locator("#card-c4")).toBeVisible();
-  await expect(shop.locator("#card-c4")).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { openedOnce?: boolean }).openedOnce,
-    ),
-    "the page should not have reloaded",
-  ).toBe(true);
-});
+  await test.step("it has not polled at 1.4 s", async () => {
+    await runUntil(page, 1400);
 
-test("a new ask still reaches a page whose polls come back 304", async ({
-  page,
-  request,
-}) => {
-  const own = await startServer();
-  try {
-    const post = async (session: string, source: string, question: string) => {
-      const posted = await request.post(`${own.url}/api/asks`, {
-        data: {
-          session,
-          project: "/work/shop",
-          source,
-          briefing: "the next step",
-          asks: [
-            {
-              question,
-              options: ["yes", "no"],
-              recommendation: "yes",
-              why: "It is the simplest.",
-            },
-          ],
-        },
-      });
-      expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(
-        200,
-      );
-    };
-    await post("s1", "story-1", "Which port?");
+    expect(
+      boardRequests.length - requestsAtLoad,
+      "the page should make no GET /api/board request before 1.5 s pass",
+    ).toBe(0);
+    await expect(page.locator("#card-c4")).toHaveCount(0);
+  });
 
-    const boardStatuses: number[] = [];
-    page.on("response", (r) => {
-      if (new URL(r.url()).pathname === "/api/board") {
-        boardStatuses.push(r.status());
-      }
-    });
-    await page.clock.install();
-    await page.goto(`${own.url}/`);
-    await expect(page.locator("#card-c1")).toContainText("Which port?");
+  await test.step("it polls once 1.5 s pass", async () => {
+    const polled = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/api/board",
+      { timeout: 10_000 },
+    );
+    await runUntil(page, 1500);
+    await polled;
+
+    await drawn(page, () =>
+      expect(page.locator("#card-c4")).toContainText("Which tags?", notYet),
+    );
+    await expect(blog.locator("#card-c4")).toBeVisible();
+    await expect(shop.locator("#card-c4")).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { openedOnce?: boolean }).openedOnce,
+      ),
+      "the page should not have reloaded",
+    ).toBe(true);
+  });
+
+  await test.step("the tab's title counts the new ask", async () => {
+    await expect(page).toHaveTitle("(4) docket");
+  });
+
+  await test.step("a poll answered 304 still brings a later ask", async () => {
     await page.clock.runFor(1500);
     await expect
       .poll(() => boardStatuses.includes(304), {
@@ -141,10 +177,12 @@ test("a new ask still reaches a page whose polls come back 304", async ({
       })
       .toBe(true);
 
-    await post("s1", "story-1", "Which host?");
+    await post("s1", "/work/shop", "story-1", "Which host?");
     await page.clock.runFor(1500);
 
-    await expect(page.locator("#card-c2")).toContainText("Which host?");
+    await drawn(page, () =>
+      expect(page.locator("#card-c5")).toContainText("Which host?", notYet),
+    );
     const seen = boardStatuses.length;
     await page.clock.runFor(1500);
     await expect
@@ -156,97 +194,26 @@ test("a new ask still reaches a page whose polls come back 304", async ({
       boardStatuses[seen],
       "the page's next poll after the change should be answered 304",
     ).toBe(304);
-  } finally {
-    own.stop();
-  }
-});
-
-const clockStart = new Date("2030-01-01T00:00:00Z");
-
-// Servers the held-clock tests start; the hook stops them, whether or not
-// the test got past its setup.
-const held: Server[] = [];
-
-test.afterEach(() => {
-  for (const s of held.splice(0)) s.stop();
-});
-
-const openHeldBoard = async (page: Page, request: APIRequestContext) => {
-  const own = await startServer();
-  held.push(own);
-  const post = async (session: string, question: string) => {
-    const posted = await request.post(`${own.url}/api/asks`, {
-      data: {
-        session,
-        project: "/work/shop",
-        source: "story-1",
-        briefing: "the next step",
-        asks: [
-          {
-            question,
-            options: ["yes", "no"],
-            recommendation: "yes",
-            why: "It is the simplest.",
-          },
-        ],
-      },
-    });
-    expect(posted.status(), `POST /api/asks for ${question} should succeed`).toBe(
-      200,
-    );
-  };
-  await post("s1", "Which port?");
-  await post("s3", "Keep the flag?");
-  await post("s1", "Which host?");
-
-  const boardRequests: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).pathname === "/api/board") {
-      boardRequests.push(r.url());
-    }
   });
-  await page.clock.install({ time: clockStart });
-  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
-  const loaded = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/api/board",
-  );
-  await page.goto(`${own.url}/`);
-  await loaded;
-  const before = boardRequests.length;
-  await post("s2", "Which tags?");
-  return { requestsSincePost: () => boardRequests.length - before };
-};
 
-test("the page has not polled the board before 1.5 s pass", async ({
-  page,
-  request,
-}) => {
-  const { requestsSincePost } = await openHeldBoard(page, request);
-  await page.clock.runFor(1400);
+  await test.step("a card being typed in that is withdrawn leaves at the next poll and nothing stays focused", async () => {
+    await page.locator("#card-c1 textarea").focus();
+    await page.keyboard.type("80");
+    await drawn(page, () =>
+      expect(page.locator("#card-c1")).toHaveAttribute("data-place", "typing", notYet),
+    );
 
-  expect(
-    requestsSincePost(),
-    "the page should make no GET /api/board request before 1.5 s pass",
-  ).toBe(0);
-  await expect(page.locator("#card-c4")).toHaveCount(0);
-});
-
-test("the page polls the board once 1.5 s pass", async ({ page, request }) => {
-  await openHeldBoard(page, request);
-  const polled = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/api/board",
-    { timeout: 10_000 },
-  );
-  await page.clock.runFor(1500);
-  await polled;
-
-  // the page draws on animation frames, which only the held clock gives;
-  // the response may arrive before the page asks for its frame, so step
-  // the clock until the card is drawn
-  await expect(async () => {
-    await page.clock.runFor(16);
-    await expect(page.locator("#card-c4")).toContainText("Which tags?", {
-      timeout: 0,
+    const withdrawn = await request.post(`${server.url}/api/sessions/s1/withdraw`, {
+      data: { cards: ["c1"] },
     });
-  }).toPass();
+    expect(withdrawn.status(), "POST /api/sessions/s1/withdraw should succeed").toBe(200);
+    await page.clock.runFor(1500);
+
+    await drawn(page, () =>
+      expect(page.locator("#card-c1")).toHaveCount(0, notYet),
+    );
+    await expect(page.locator("#card-c5")).toContainText("Which host?");
+    await expect(page.locator('[data-place="focused"]')).toHaveCount(0);
+    await expect(page.locator('[data-place="typing"]')).toHaveCount(0);
+  });
 });

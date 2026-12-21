@@ -1,9 +1,13 @@
 // Node tests of startServer, run without a browser. Two failure paths run
 // against a shell script standing in for docket (reached through
 // DOCKET_BINARY): a docket that never prints its address, and one that exits
-// with an error. The success path runs against the real docket, built once
-// in a before hook: a record written after the start is on the first board.
-// The address line's format is a Go unit test.
+// with an error. The success paths run against the real docket, built once
+// in a before hook: a record written after the start is on the first board,
+// and two servers started at once get different addresses and both answer.
+// The address line's format, the -listen flag and the localhost and tailnet
+// defaults are go tests (internal/listen's TestAddresses, cmd/docket's
+// run_test.go); every browser test reaches a server started with
+// -listen 127.0.0.1.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -158,6 +162,29 @@ test("a record written after the start is on the first board", async () => {
     );
   } finally {
     own?.stop();
+    if (binary === undefined) delete process.env.DOCKET_BINARY;
+    else process.env.DOCKET_BINARY = binary;
+  }
+});
+
+test("two servers started at once get different addresses and both answer", async () => {
+  if (buildFailure) throw buildFailure;
+  const binary = process.env.DOCKET_BINARY;
+  process.env.DOCKET_BINARY = builtBinary;
+  const started = await Promise.allSettled([startServer(), startServer()]);
+  const servers = started.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  try {
+    assert.deepEqual(
+      started.map((s) => s.status),
+      ["fulfilled", "fulfilled"],
+      "both servers start",
+    );
+    const answers = await Promise.all(servers.map((s) => fetch(`${s.url}/api/board`)));
+
+    assert.notEqual(servers[0].url, servers[1].url);
+    assert.deepEqual(answers.map((a) => a.status), [200, 200]);
+  } finally {
+    for (const s of servers) s.stop();
     if (binary === undefined) delete process.env.DOCKET_BINARY;
     else process.env.DOCKET_BINARY = binary;
   }

@@ -8,6 +8,7 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Keys
+import Main
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import RichText
 import Test exposing (Test, describe, test)
@@ -43,6 +44,7 @@ suite =
         , keycapSuiteStacks
         , sendSuite
         , stackSuite
+        , stackCountSuite
         , boardSuite
         , lanesSuite
         , reportButtonSuite
@@ -537,6 +539,45 @@ stackSuite =
                     |> Query.find [ tag "button" ]
                     |> Query.has [ attribute (Html.Attributes.disabled True) ]
         ]
+
+
+{-| The count is worked out in Main from the session's cards, so these rows
+draw the whole page from a board.
+-}
+stackCountSuite : Test
+stackCountSuite =
+    describe "a stack's count from its cards' statuses"
+        [ test "a stack of three with one parked card reads \"0/3 answered\"" <|
+            \_ ->
+                stackOfThreeWith Board.Later
+                    |> Query.find [ part "count" ]
+                    |> Query.has [ exactText "0/3 answered" ]
+        , test "a stack of three with one sent card reads \"0/2 answered\"" <|
+            \_ ->
+                stackOfThreeWith Board.Sent
+                    |> Expect.all
+                        [ Query.find [ part "count" ] >> Query.has [ exactText "0/2 answered" ]
+                        , Query.hasNot [ id "card-c1" ]
+                        ]
+        ]
+
+
+{-| The page's one stack: c1 in the given status, c2 and c3 open.
+-}
+stackOfThreeWith : Board.Status -> Query.Single Main.Msg
+stackOfThreeWith status =
+    let
+        card =
+            Fixtures.card
+
+        sessions =
+            [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
+    in
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+        |> Tuple.first
+        |> Main.view
+        |> Query.fromHtml
+        |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "stack") ]
 
 
 boardSuite : Test

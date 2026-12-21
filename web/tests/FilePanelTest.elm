@@ -8,6 +8,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -38,33 +39,44 @@ linksInBoard =
                         , Query.has [ part "file-link", exactText "web/cart.go:3" ]
                         , Query.has [ text "README.md" ]
                         ]
-        , test "clicking a path opens it with the ask's session and the path without its line" <|
+        , test "clicking a path opens it with the ask's session, the path without its line and the line" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c1" ]
                     |> Query.find [ part "file-link" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.FileOpened "s1" "web/cart.go")
+                    |> Event.expect (Main.FileOpened "s1" "web/cart.go" (Just 3))
         , test "a path in an ask of the other session opens with that session" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
                     |> Query.find [ part "file-link" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.FileOpened "s2" "posts/a.md")
+                    |> Event.expect (Main.FileOpened "s2" "posts/a.md" Nothing)
         , test "an absolute path links only under the ask's own project" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ cardId "c2" ]
                     |> Query.findAll [ part "file-link" ]
                     |> Query.count (Expect.equal 1)
+        , test "an absolute path with a line opens with the path as written and the line" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok absoluteBoard)) Fixtures.fresh
+                    |> Tuple.first
+                    |> viewing
+                    |> Query.find [ cardId "c1" ]
+                    |> Query.find [ part "file-link" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "/work/shop/web/cart.go:3" ]
+                        , Event.simulate Event.click >> Event.expect (Main.FileOpened "s1" "/work/shop/web/cart.go" (Just 3))
+                        ]
         , test "a path in a source's briefing opens with the session" <|
             \_ ->
                 viewing withBoard
                     |> Query.find [ part "source", containing [ text "Briefing: the cart, see" ] ]
                     |> Query.find [ part "file-link", containing [ exactText "docs/a.md" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.FileOpened "s1" "docs/a.md")
+                    |> Event.expect (Main.FileOpened "s1" "docs/a.md" Nothing)
         ]
 
 
@@ -83,13 +95,21 @@ opening =
                         ]
         , test "it asks for the file with the page id, the session and the path" <|
             \_ ->
-                Main.requestsFor withBoard (Main.FileOpened "s1" "web/cart.go")
+                Main.requestsFor withBoard (Main.FileOpened "s1" "web/cart.go" Nothing)
+                    |> Expect.equal [ Api.fileRequest "page-1" "s1" "web/cart.go" ]
+        , test "the request is the same whatever line is asked" <|
+            \_ ->
+                Main.requestsFor withBoard (Main.FileOpened "s1" "web/cart.go" (Just 3))
+                    |> Expect.equal (Main.requestsFor withBoard (Main.FileOpened "s1" "web/cart.go" Nothing))
+        , test "the request for a line is still the plain file request" <|
+            \_ ->
+                Main.requestsFor withBoard (Main.FileOpened "s1" "web/cart.go" (Just 3))
                     |> Expect.equal [ Api.fileRequest "page-1" "s1" "web/cart.go" ]
         , test "opening another file replaces the panel, loading again" <|
             \_ ->
                 opened
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
-                    |> update (Main.FileOpened "s1" "docs/a.md")
+                    |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> viewing
                     |> Expect.all
                         [ Query.findAll [ piece "file-panel" ] >> Query.count (Expect.equal 1)
@@ -101,7 +121,7 @@ opening =
             \_ ->
                 withBoard
                     |> update (Main.BeadOpened "sh-12" "/work/shop")
-                    |> update (Main.FileOpened "s1" "web/cart.go")
+                    |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
                     |> viewing
                     |> Expect.all
                         [ Query.hasNot [ piece "bead-panel" ]
@@ -121,7 +141,7 @@ opening =
                 withBoard
                     |> update (Main.CardFocused "c1")
                     |> update (Main.TypedChanged "c1" "maybe")
-                    |> update (Main.FileOpened "s1" "web/cart.go")
+                    |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
                     |> Expect.all
                         [ focusOf >> Expect.equal (Just "c1")
                         , viewing >> Query.has [ cardId "c1" ]
@@ -143,8 +163,11 @@ arriving =
                         , Query.find [ part "path" ] >> Query.has [ exactText "web/cart.go" ]
                         , Query.find [ part "text" ]
                             >> Expect.all
-                                [ Query.has [ text "package cart\n\n// Carts are kept a day.\n" ]
-                                , Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                                [ Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                                , Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
+                                , Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                                , Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                                , Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
                                 ]
                         ]
         , test "an error shows its text in the panel" <|
@@ -160,7 +183,7 @@ arriving =
         , test "an answer for a path the panel does not wait for leaves the panel unchanged" <|
             \_ ->
                 opened
-                    |> update (Main.FileOpened "s1" "docs/a.md")
+                    |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
@@ -171,7 +194,7 @@ arriving =
         , test "an error for a path the panel does not wait for leaves the panel unchanged" <|
             \_ ->
                 opened
-                    |> update (Main.FileOpened "s1" "docs/a.md")
+                    |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Err "gone"))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
@@ -179,7 +202,7 @@ arriving =
         , test "an answer for the same path in another session leaves the panel loading" <|
             \_ ->
                 opened
-                    |> update (Main.FileOpened "s2" "web/cart.go")
+                    |> update (Main.FileOpened "s2" "web/cart.go" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "text of s1"))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
@@ -194,6 +217,94 @@ arriving =
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
+        , test "a line the file has marks that line alone and no other" <|
+            \_ ->
+                openedAt (Just 3)
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> viewing
+                    |> Query.find [ piece "file-panel" ]
+                    |> Query.findAll [ marked ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.index 0 >> Query.has [ lineNo 3, exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "a line past the last marks none and shows the whole text" <|
+            \_ ->
+                openedAt (Just 4)
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> viewing
+                    |> Query.find [ piece "file-panel" ]
+                    |> Expect.all
+                        [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "line 0 marks none and shows the whole text" <|
+            \_ ->
+                openedAt (Just 0)
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> viewing
+                    |> Query.find [ piece "file-panel" ]
+                    |> Expect.all
+                        [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "no line marks none" <|
+            \_ ->
+                openedAt Nothing
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> viewing
+                    |> Query.findAll [ marked ]
+                    |> Query.count (Expect.equal 0)
+        , describe "fileLineScroll"
+            [ test "a line the file has names the panel and that line" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 3)) |> Expect.equal (Just ( "file-panel", "file-line-3" ))
+            , test "the first line is named" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 1)) |> Expect.equal (Just ( "file-panel", "file-line-1" ))
+            , test "a line past the last names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 4)) |> Expect.equal Nothing
+            , test "line 0 names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 0)) |> Expect.equal Nothing
+            , test "a negative line names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just -1)) |> Expect.equal Nothing
+            , test "no line names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt Nothing) |> Expect.equal Nothing
+            , test "an error names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Err "gone") (panelAt (Just 3)) |> Expect.equal Nothing
+            , test "an answer for another session names nothing" <|
+                \_ -> Main.fileLineScroll "s2" "web/cart.go" (Ok cartText) (panelAt (Just 3)) |> Expect.equal Nothing
+            , test "an answer for another path names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "docs/a.md" (Ok cartText) (panelAt (Just 3)) |> Expect.equal Nothing
+            , test "no panel names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) Nothing |> Expect.equal Nothing
+            ]
+        , describe "inContentY"
+            [ test "it subtracts the container's top and border and adds what is scrolled" <|
+                \_ ->
+                    Main.inContentY { containerY = 72, border = 1, elementY = 300, scrolled = 40 }
+                        |> Expect.within (Expect.Absolute 0.001) 267
+            , test "with no border it is the plain offset" <|
+                \_ ->
+                    Main.inContentY { containerY = 72, border = 0, elementY = 300, scrolled = 40 }
+                        |> Expect.within (Expect.Absolute 0.001) 268
+            ]
+        , test "the arrival of a file asked with no line scrolls nowhere" <|
+            \_ ->
+                openedAt Nothing
+                    |> Main.update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> Tuple.second
+                    |> Expect.equal Cmd.none
+        , test "an error for a file asked at a line scrolls nowhere" <|
+            \_ ->
+                openedAt (Just 3)
+                    |> Main.update (Main.FileLoaded "s1" "web/cart.go" (Err "gone"))
+                    |> Tuple.second
+                    |> Expect.equal Cmd.none
         , test "an arrival sets off no request" <|
             \_ ->
                 Main.requestsFor opened (Main.FileLoaded "s1" "web/cart.go" (Ok "x")) |> Expect.equal []
@@ -249,7 +360,7 @@ escape =
             \_ ->
                 withBoard
                     |> update (Main.CardFocused "c1")
-                    |> update (Main.FileOpened "s1" "web/cart.go")
+                    |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
                     |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
                     |> update Main.EscapePressed
                     |> Expect.all
@@ -308,6 +419,30 @@ persistence =
                         [ Query.has [ state "error" ]
                         , Query.find [ part "error" ] >> Query.has [ exactText "web/cart.go is not text" ]
                         ]
+        , test "encodeModel and modelDecoder bring back the marked line of a shown panel" <|
+            \_ ->
+                roundTripView (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText)))
+                    |> Query.find [ piece "file-panel" ]
+                    |> Query.findAll [ marked ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.index 0 >> Query.has [ lineNo 3 ]
+                        ]
+        , test "a panel encoded with no line key decodes with no line marked" <|
+            \_ ->
+                Main.encodeModel (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText)))
+                    |> withoutLineKey
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.map (viewing >> Query.findAll [ marked ] >> Query.count (Expect.equal 0))
+                    |> Result.withDefault (Expect.fail "a panel without a line key did not decode")
+        , test "replaying an opening at a line and its arrival recreates the mark" <|
+            \_ ->
+                Main.restore
+                    [ Main.FileOpened "s1" "web/cart.go" (Just 3), Main.FileLoaded "s1" "web/cart.go" (Ok cartText) ]
+                    withBoard
+                    |> viewing
+                    |> Query.findAll [ marked ]
+                    |> Query.count (Expect.equal 1)
         , test "a model with no panel decodes with no panel" <|
             \_ -> roundTripView withBoard |> Query.hasNot [ piece "file-panel" ]
         , test "a model whose JSON has no file key decodes with no file panel" <|
@@ -326,7 +461,7 @@ persistence =
         , test "replaying the opening and the arrival recreates the open panel" <|
             \_ ->
                 Main.restore
-                    [ Main.FileOpened "s1" "web/cart.go", Main.FileLoaded "s1" "web/cart.go" (Ok "package cart") ]
+                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "package cart") ]
                     withBoard
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
@@ -337,7 +472,7 @@ persistence =
         , test "replaying an opening, an arrival and a close leaves no panel" <|
             \_ ->
                 Main.restore
-                    [ Main.FileOpened "s1" "web/cart.go", Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.FileClosed ]
+                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.FileClosed ]
                     withBoard
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
@@ -348,7 +483,7 @@ persistence =
                     |> update Main.EscapePressed
                     |> Main.messages
                     |> List.drop 1
-                    |> Expect.equal [ Main.FileOpened "s1" "web/cart.go", Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.EscapePressed ]
+                    |> Expect.equal [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.EscapePressed ]
         ]
 
 
@@ -376,6 +511,20 @@ linking =
     }
 
 
+absoluteBoard : Board.Board
+absoluteBoard =
+    { seq = 1
+    , prefixes = [ "sh" ]
+    , units = []
+    , sessions =
+        [ { session = "s1"
+          , project = "/work/shop"
+          , cards = [ { card | id = "c1", question = "See /work/shop/web/cart.go:3" } ]
+          }
+        ]
+    }
+
+
 card : Board.Card
 card =
     Fixtures.card
@@ -388,7 +537,47 @@ withBoard =
 
 opened : Main.Model
 opened =
-    update (Main.FileOpened "s1" "web/cart.go") withBoard
+    openedAt Nothing
+
+
+panelAt line =
+    Just { session = "s1", path = "web/cart.go", content = Piece.FileLoading, line = line }
+
+
+openedAt : Maybe Int -> Main.Model
+openedAt line =
+    update (Main.FileOpened "s1" "web/cart.go" line) withBoard
+
+
+withoutLineKey : Encode.Value -> Result Decode.Error Encode.Value
+withoutLineKey encoded =
+    encoded
+        |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+        |> Result.andThen
+            (\pairs ->
+                Decode.decodeValue (Decode.field "file" (Decode.keyValuePairs Decode.value)) encoded
+                    |> Result.map
+                        (\file ->
+                            ( "file", file |> List.filter (\( key, _ ) -> key /= "line") |> Encode.object )
+                                :: List.filter (\( key, _ ) -> key /= "file") pairs
+                                |> Encode.object
+                        )
+            )
+
+
+cartText : String
+cartText =
+    "package cart\n\n// Carts are kept a day.\n"
+
+
+marked : Test.Html.Selector.Selector
+marked =
+    attribute (Html.Attributes.attribute "data-marked" "true")
+
+
+lineNo : Int -> Test.Html.Selector.Selector
+lineNo n =
+    attribute (Html.Attributes.attribute "data-line" (String.fromInt n))
 
 
 update : Main.Msg -> Main.Model -> Main.Model

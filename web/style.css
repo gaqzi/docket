@@ -701,6 +701,11 @@ body {
   overflow-wrap: anywhere;
 }
 
+.file-text [data-marked="true"] {
+  background: var(--focused-ground);
+  box-shadow: -3px 0 0 var(--focused-line);
+}
+
 .file-panel [data-part="error"] {
   margin-top: 8px;
   color: var(--error-ink);

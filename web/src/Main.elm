@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -72,6 +72,7 @@ type alias FilePanel =
     { session : String
     , path : String
     , content : Piece.FileContent
+    , line : Maybe Int
     }
 
 
@@ -140,7 +141,7 @@ type Msg
     | BeadClosed
     | KeyListToggled
     | KeyListClosed
-    | FileOpened String String
+    | FileOpened String String (Maybe Int)
     | FileLoaded String String (Result String String)
     | FileClosed
     | EscapePressed
@@ -728,6 +729,49 @@ scrollIntoView id =
         |> Task.attempt (\_ -> NoOp)
 
 
+{-| Scrolls a scrollable element so a child of it is in view, and not at all if
+it already is. The page's own scroll is left alone.
+-}
+scrollIntoViewIn : String -> String -> Cmd Msg
+scrollIntoViewIn containerId id =
+    Task.map3 (\container box found -> ( container, box, found ))
+        (Dom.getViewportOf containerId)
+        (Dom.getElement containerId)
+        (Dom.getElement id)
+        |> Task.andThen
+            (\( container, box, found ) ->
+                let
+                    inContent =
+                        { y = inContentY { containerY = box.element.y, border = panelBorder, elementY = found.element.y, scrolled = container.viewport.y }
+                        , height = found.element.height
+                        }
+                in
+                case scrollTarget container.viewport inContent of
+                    Just y ->
+                        Dom.setViewportOf containerId container.viewport.x y
+
+                    Nothing ->
+                        Task.succeed ()
+            )
+        |> Task.attempt (\_ -> NoOp)
+
+
+{-| The width of the scrolled panel's top border, in pixels. It must match the
+top border of .file-panel in web/style.css.
+-}
+panelBorder : Float
+panelBorder =
+    1
+
+
+{-| Where an element sits within the scrolled content of its container: its
+page position less the container's top and border, plus what is scrolled away.
+-}
+inContentY : { containerY : Float, border : Float, elementY : Float, scrolled : Float } -> Float
+inContentY { containerY, border, elementY, scrolled } =
+    elementY - containerY - border + scrolled
+
+
 {-| The scroll offset that brings the element into the viewport, or Nothing
 when it is already inside. An element taller than the viewport is aligned to
 its top. The offset is rounded up to a whole pixel, which is all a browser
@@ -950,11 +994,13 @@ step msg model =
         BeadClosed ->
             ( { model | bead = Nothing }, Cmd.none )
 
-        FileOpened session path ->
-            ( { model | file = Just { session = session, path = path, content = Piece.FileLoading }, bead = Nothing }, commandsFor model msg )
+        FileOpened session path line ->
+            ( { model | file = Just { session = session, path = path, content = Piece.FileLoading, line = line }, bead = Nothing }, commandsFor model msg )
 
         FileLoaded session path result ->
-            ( { model | file = Maybe.map (withFileResult session path result) model.file }, Cmd.none )
+            ( { model | file = Maybe.map (withFileResult session path result) model.file }
+            , scrollToFileLine session path result model.file
+            )
 
         FileClosed ->
             ( { model | file = Nothing }, Cmd.none )
@@ -1032,6 +1078,42 @@ withBeadResult id result panel =
 
             Err error ->
                 { panel | content = Piece.BeadFailed error }
+
+
+{-| Brings the asked line of an arrived file into view in the panel; nothing for
+an error, an answer for another file, or a file asked with no line.
+-}
+scrollToFileLine : String -> String -> Result String String -> Maybe FilePanel -> Cmd Msg
+scrollToFileLine session path result panel =
+    case fileLineScroll session path result panel of
+        Just ( containerId, id ) ->
+            scrollIntoViewIn containerId id
+
+        Nothing ->
+            Cmd.none
+
+
+{-| The panel and line element to scroll to for an arrived file, or Nothing for
+an error, an answer for another session or path, a file asked with no line, or
+a line the file does not have.
+-}
+fileLineScroll : String -> String -> Result String String -> Maybe FilePanel -> Maybe ( String, String )
+fileLineScroll session path result panel =
+    case ( result, panel ) of
+        ( Ok body, Just open ) ->
+            case open.line of
+                Just n ->
+                    if session == open.session && path == open.path && n >= 1 && n <= List.length (Piece.fileLines body) then
+                        Just ( "file-panel", "file-line-" ++ String.fromInt n )
+
+                    else
+                        Nothing
+
+                Nothing ->
+                    Nothing
+
+        _ ->
+            Nothing
 
 
 {-| What the panel holds once a file or an error arrives; an answer for another
@@ -1192,6 +1274,7 @@ encodeFilePanel panel =
     Encode.object
         (( "session", Encode.string panel.session )
             :: ( "path", Encode.string panel.path )
+            :: ( "line", Maybe.map Encode.int panel.line |> Maybe.withDefault Encode.null )
             :: (case panel.content of
                     Piece.FileLoading ->
                         [ ( "state", Encode.string "loading" ) ]
@@ -1207,7 +1290,7 @@ encodeFilePanel panel =
 
 filePanelDecoder : Decoder FilePanel
 filePanelDecoder =
-    Decode.map3 FilePanel
+    Decode.map4 FilePanel
         (Decode.field "session" Decode.string)
         (Decode.field "path" Decode.string)
         (Decode.field "state" Decode.string
@@ -1227,6 +1310,7 @@ filePanelDecoder =
                             Decode.fail ("unknown file panel state " ++ state)
                 )
         )
+        (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
 
 
 encodeMaybe : Maybe String -> Encode.Value
@@ -1372,8 +1456,12 @@ encodeMsg msg =
         KeyListClosed ->
             tagged "KeyListClosed" []
 
-        FileOpened session path ->
-            tagged "FileOpened" [ ( "session", Encode.string session ), ( "path", Encode.string path ) ]
+        FileOpened session path line ->
+            tagged "FileOpened"
+                [ ( "session", Encode.string session )
+                , ( "path", Encode.string path )
+                , ( "line", Maybe.map Encode.int line |> Maybe.withDefault Encode.null )
+                ]
 
         FileLoaded session path (Ok text) ->
             tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "text", Encode.string text ) ]
@@ -1594,7 +1682,10 @@ msgDecoder =
                         Decode.succeed KeyListClosed
 
                     "FileOpened" ->
-                        Decode.map2 FileOpened (Decode.field "session" Decode.string) (Decode.field "path" Decode.string)
+                        Decode.map3 FileOpened
+                            (Decode.field "session" Decode.string)
+                            (Decode.field "path" Decode.string)
+                            (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
 
                     "FileLoaded" ->
                         Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "path" Decode.string)
@@ -1769,7 +1860,7 @@ requestsFor model msg =
             else
                 [ Api.beadRequest model.page id project ]
 
-        FileOpened session path ->
+        FileOpened session path _ ->
             [ Api.fileRequest model.page session path ]
 
         FileLoaded _ _ _ ->
@@ -1883,7 +1974,7 @@ send model msg request =
                 BeadHovered id _ _ ->
                     Http.expectStringResponse (BeadTitled id) Api.beadResult
 
-                FileOpened session path ->
+                FileOpened session path _ ->
                     Http.expectStringResponse (FileLoaded session path) Api.fileResult
 
                 UndoKeyed ->
@@ -2159,7 +2250,7 @@ viewFilePanel : Maybe FilePanel -> Html Msg
 viewFilePanel panel =
     case panel of
         Just open ->
-            Piece.filePanel { path = open.path, content = open.content, onClose = FileClosed }
+            Piece.filePanel { path = open.path, content = open.content, line = open.line, onClose = FileClosed }
 
         Nothing ->
             text ""

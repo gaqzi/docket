@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -7,6 +7,7 @@ import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3,
 import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
+import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Keys
 import Linkify exposing (Segment(..))
@@ -58,7 +59,7 @@ card :
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
     , project : String
-    , onFile : String -> msg
+    , onFile : String -> Maybe Int -> msg
     }
     -> Html msg
 card config =
@@ -398,7 +399,7 @@ stack :
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
     , project : String
-    , onFile : String -> msg
+    , onFile : String -> Maybe Int -> msg
     }
     -> Html msg
 stack config =
@@ -528,7 +529,7 @@ textLinks :
         , onBeadHover : String -> Anchor -> msg
         , onBeadLeave : msg
         , project : String
-        , onFile : String -> msg
+        , onFile : String -> Maybe Int -> msg
     }
     -> String
     -> List (Html msg)
@@ -556,7 +557,7 @@ textLinks config text_ =
                             [ attribute "data-part" "file-link"
                             , class "file-link"
                             , href "#"
-                            , custom "click" (Decode.succeed { message = config.onFile file.path, stopPropagation = True, preventDefault = True })
+                            , custom "click" (Decode.succeed { message = config.onFile file.path file.line, stopPropagation = True, preventDefault = True })
                             ]
                             [ text file.text ]
             )
@@ -1051,7 +1052,7 @@ unit config u =
                 ]
                 [ text (unitIcon state) ]
             , span [ attribute "data-part" "id" ]
-                (textLinks { prefixes = config.prefixes, onBead = config.onBead, onBeadHover = config.onBeadHover, onBeadLeave = config.onBeadLeave, project = "", onFile = config.onBead } u.unit)
+                (textLinks { prefixes = config.prefixes, onBead = config.onBead, onBeadHover = config.onBeadHover, onBeadLeave = config.onBeadLeave, project = "", onFile = \path _ -> config.onBead path } u.unit)
             , button
                 [ attribute "data-part" "line"
                 , type_ "button"
@@ -1172,10 +1173,11 @@ type FileContent
 {-| The panel over the board that shows a file, its path first, a close button
 always, and the file's text in one block that keeps its line breaks.
 -}
-filePanel : { path : String, content : FileContent, onClose : msg } -> Html msg
+filePanel : { path : String, content : FileContent, line : Maybe Int, onClose : msg } -> Html msg
 filePanel config =
     div
         [ class "file-panel"
+        , id "file-panel"
         , attribute "data-piece" "file-panel"
         , attribute "data-state" (fileState config.content)
         ]
@@ -1183,7 +1185,7 @@ filePanel config =
             [ span [ attribute "data-part" "path", class "file-path" ] [ text config.path ]
             , button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
             ]
-            :: viewFileContent config.content
+            :: viewFileContent config.line config.content
         )
 
 
@@ -1200,14 +1202,61 @@ fileState content =
             "error"
 
 
-viewFileContent : FileContent -> List (Html msg)
-viewFileContent content =
+viewFileContent : Maybe Int -> FileContent -> List (Html msg)
+viewFileContent line content =
     case content of
         FileLoading ->
             []
 
         FileShown body ->
-            [ div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ] [ text body ] ]
+            [ Html.Lazy.lazy2 viewFileText line body ]
 
         FileFailed error ->
             [ div [ attribute "data-part" "error", class "file-error" ] [ text error ] ]
+
+
+{-| Lazy, because a big file is one element per line and the page renders on
+every poll and keystroke while the panel is open; the file and its marked line
+change only when the panel does.
+-}
+viewFileText : Maybe Int -> String -> Html msg
+viewFileText line body =
+    div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ]
+        (List.indexedMap (viewFileLine line) (fileLines body))
+
+
+viewFileLine : Maybe Int -> Int -> String -> Html msg
+viewFileLine marked index lineText =
+    let
+        number =
+            index + 1
+    in
+    span
+        ([ attribute "data-part" "line"
+         , attribute "data-line" (String.fromInt number)
+         , id ("file-line-" ++ String.fromInt number)
+         ]
+            ++ (if marked == Just number then
+                    [ attribute "data-marked" "true", class "file-line-marked" ]
+
+                else
+                    []
+               )
+        )
+        [ text lineText ]
+
+
+{-| A file's text as its lines, each keeping the break that ended it; a final
+break ends the last line without starting another.
+-}
+fileLines : String -> List String
+fileLines body =
+    case List.reverse (String.split "\n" body) of
+        "" :: brokenLines ->
+            List.reverse (List.map (\l -> l ++ "\n") brokenLines)
+
+        last :: brokenLines ->
+            List.reverse (last :: List.map (\l -> l ++ "\n") brokenLines)
+
+        [] ->
+            []

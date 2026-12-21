@@ -299,6 +299,15 @@ suite =
                         , Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
                         , Query.has [ part "close" ]
                         ]
+        , test "the shown file sample marks one line, the third, and shows its text" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file shown" ]
+                    |> Query.findAll [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-line" "3"), exactText "// Carts are kept a day.\n" ]
+                        ]
         , test "the error file sample holds an error text and no file text" <|
             \_ ->
                 shown

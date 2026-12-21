@@ -9,11 +9,11 @@ import Piece exposing (Activity(..), Answer(..), FileContent(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, exactText, tag, text)
+import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
 
 
 type Msg
-    = OpenedFile String
+    = OpenedFile String (Maybe Int)
     | ClosedMsg
     | OtherMsg
 
@@ -24,6 +24,7 @@ suite =
         [ cardLinks
         , stackLinks
         , panelSuite
+        , fileLinesSuite
         ]
 
 
@@ -44,22 +45,36 @@ cardLinks =
                 cardWith (\c -> { c | question = "Does web/cart.go keep carts?" })
                     |> Query.find [ part "file-link" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (OpenedFile "web/cart.go")
-        , test "a link with a line shows the line and sends the path without it" <|
+                    |> Event.expect (OpenedFile "web/cart.go" Nothing)
+        , test "a link with a line shows the line and sends the path without it and the line beside it" <|
             \_ ->
                 cardWith (\c -> { c | question = "See web/cart.go:3 now" })
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "web/cart.go:3" ]
-                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go")
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go" (Just 3))
                         ]
+        , test "a line of 0 is sent as written" <|
+            \_ ->
+                cardWith (\c -> { c | question = "See web/cart.go:0 now" })
+                    |> Query.find [ part "file-link" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (OpenedFile "web/cart.go" (Just 0))
         , test "an absolute path under the card's project links and sends the path as written" <|
             \_ ->
                 cardWith (\c -> { c | question = "Read /work/shop/docs/a.md" })
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "/work/shop/docs/a.md" ]
-                        , Event.simulate Event.click >> Event.expect (OpenedFile "/work/shop/docs/a.md")
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "/work/shop/docs/a.md" Nothing)
+                        ]
+        , test "an absolute path under the card's project with a line sends the path and the line apart" <|
+            \_ ->
+                cardWith (\c -> { c | question = "See /work/shop/web/cart.go:3" })
+                    |> Query.find [ part "file-link" ]
+                    |> Expect.all
+                        [ Query.has [ exactText "/work/shop/web/cart.go:3" ]
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "/work/shop/web/cart.go" (Just 3))
                         ]
         , test "an absolute path outside the card's project stays plain text" <|
             \_ ->
@@ -87,7 +102,7 @@ cardLinks =
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "web/cart.go" ]
-                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go")
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go" Nothing)
                         ]
         , test "a path in the why links" <|
             \_ ->
@@ -97,7 +112,7 @@ cardLinks =
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "docs/a.md" ]
-                        , Event.simulate Event.click >> Event.expect (OpenedFile "docs/a.md")
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "docs/a.md" Nothing)
                         ]
         , test "a path in an option links and keeps the rest of the option" <|
             \_ ->
@@ -127,8 +142,14 @@ stackLinks =
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ tag "a", exactText "web/cart.go" ]
-                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go")
+                        , Event.simulate Event.click >> Event.expect (OpenedFile "web/cart.go" Nothing)
                         ]
+        , test "a path with a line in a briefing sends the line too" <|
+            \_ ->
+                stackWithBriefing "the cart, see web/cart.go:3"
+                    |> Query.find [ part "file-link" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (OpenedFile "web/cart.go" (Just 3))
         , test "the briefing's other words stay text" <|
             \_ ->
                 stackWithBriefing "the cart, see web/cart.go"
@@ -171,10 +192,72 @@ panelSuite =
                         , Query.findAll [ part "text" ] >> Query.count (Expect.equal 1)
                         , Query.find [ part "text" ]
                             >> Expect.all
-                                [ Query.has [ text "package cart\n\n// Carts are kept a day.\n" ]
-                                , Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                                [ Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                                , Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
                                 ]
                         , Query.hasNot [ part "error" ]
+                        ]
+        , test "shown it holds one line element per line, numbered from 1, each with its own text and break" <|
+            \_ ->
+                panel (FileShown "package cart\n\n// Carts are kept a day.\n")
+                    |> Query.find [ part "text" ]
+                    |> Query.findAll [ part "line" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 3)
+                        , Query.index 0 >> Query.has [ lineNo 1, exactText "package cart\n" ]
+                        , Query.index 1 >> Query.has [ lineNo 2, exactText "\n" ]
+                        , Query.index 2 >> Query.has [ lineNo 3, exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "with no line, no line is marked" <|
+            \_ ->
+                panel (FileShown "package cart\n\n// Carts are kept a day.\n")
+                    |> Query.findAll [ marked ]
+                    |> Query.count (Expect.equal 0)
+        , test "with a line the file has, that line alone is marked" <|
+            \_ ->
+                panelAt (Just 3) (FileShown "package cart\n\n// Carts are kept a day.\n")
+                    |> Query.findAll [ marked ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.index 0 >> Query.has [ lineNo 3, exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "a line past the last marks none and the whole text shows" <|
+            \_ ->
+                panelAt (Just 4) (FileShown "package cart\n\n// Carts are kept a day.\n")
+                    |> Expect.all
+                        [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "a line of 0 marks none and the whole text shows" <|
+            \_ ->
+                panelAt (Just 0) (FileShown "package cart\n\n// Carts are kept a day.\n")
+                    |> Expect.all
+                        [ Query.findAll [ marked ] >> Query.count (Expect.equal 0)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.count (Expect.equal 3)
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "package cart\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "\n" ]
+                        , Query.find [ part "text" ] >> Query.findAll [ part "line" ] >> Query.index 2 >> Query.has [ exactText "// Carts are kept a day.\n" ]
+                        ]
+        , test "the text block keeps its white-space with lines inside it" <|
+            \_ ->
+                panelAt (Just 1) (FileShown "a\nb")
+                    |> Query.find [ part "text" ]
+                    |> Expect.all
+                        [ Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        , Query.findAll [ part "line" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ part "line" ] >> Query.index 0 >> Query.has [ exactText "a\n" ]
+                        , Query.findAll [ part "line" ] >> Query.index 1 >> Query.has [ exactText "b" ]
+                        ]
+        , test "the line elements carry the id the page scrolls to" <|
+            \_ ->
+                panelAt (Just 2) (FileShown "a\nb\n")
+                    |> Query.findAll [ part "line" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.has [ id "file-line-1" ]
+                        , Query.index 1 >> Query.has [ id "file-line-2" ]
                         ]
         , test "the error state shows the error text and the path, and no file text" <|
             \_ ->
@@ -204,10 +287,41 @@ panelSuite =
         ]
 
 
+fileLinesSuite : Test
+fileLinesSuite =
+    describe "Piece.fileLines"
+        [ test "a final break ends the last line without starting another" <|
+            \_ ->
+                Piece.fileLines "package cart\n\n// Carts are kept a day.\n"
+                    |> Expect.equal [ "package cart\n", "\n", "// Carts are kept a day.\n" ]
+        , test "no text is no lines" <|
+            \_ -> Piece.fileLines "" |> Expect.equal []
+        , test "a last line with no break is kept as it is" <|
+            \_ -> Piece.fileLines "a\nb" |> Expect.equal [ "a\n", "b" ]
+        , test "a lone break is one empty line" <|
+            \_ -> Piece.fileLines "\n" |> Expect.equal [ "\n" ]
+        ]
+
+
 panel : FileContent -> Query.Single Msg
 panel content =
-    Piece.filePanel { path = "web/cart.go", content = content, onClose = ClosedMsg }
+    panelAt Nothing content
+
+
+panelAt : Maybe Int -> FileContent -> Query.Single Msg
+panelAt line content =
+    Piece.filePanel { path = "web/cart.go", content = content, line = line, onClose = ClosedMsg }
         |> Query.fromHtml
+
+
+lineNo : Int -> Test.Html.Selector.Selector
+lineNo n =
+    attribute (Html.Attributes.attribute "data-line" (String.fromInt n))
+
+
+marked : Test.Html.Selector.Selector
+marked =
+    attribute (Html.Attributes.attribute "data-marked" "true")
 
 
 cardWith : (Board.Card -> Board.Card) -> Query.Single Msg

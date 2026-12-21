@@ -622,7 +622,7 @@ stackIn activity name briefing answered =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -644,7 +644,7 @@ stackOfTwoSources =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -957,7 +957,7 @@ cardWithoutDetails place =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -997,7 +997,7 @@ optionDetailsCardAt place =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -1038,7 +1038,7 @@ optionDetailsOnDCardAt place =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -1078,7 +1078,7 @@ optionDetailsOnECardAt place =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -1123,7 +1123,7 @@ cardAt place details answer =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -1156,7 +1156,7 @@ optionBoxCard shown =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 
@@ -1202,7 +1202,7 @@ cardTyped typed place =
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
         , project = "/work/p"
-        , onFile = BeadMsg
+        , onFile = \path _ -> BeadMsg path
         }
         |> Query.fromHtml
 

@@ -116,6 +116,46 @@ test.describe("file view", () => {
     });
   });
 
+  test("a path with a line scrolls the marked line into the panel's view", async ({
+    page,
+  }) => {
+    const long = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join(
+      "\n",
+    );
+    writeFileSync(join(shop, "web", "long.go"), `${long}\n`);
+    git(shop, "add", "web/long.go");
+    git(shop, "commit", "-q", "-m", "long");
+    await post(server, shop, "See web/long.go:150");
+
+    await page.goto(`${server.url}/`);
+    const link = page
+      .locator("#card-c1")
+      .locator('a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
+    const panel = page.locator('[data-piece="file-panel"]');
+    await expect(link).toBeVisible();
+    await link.click();
+
+    await expect(panel).toHaveAttribute("data-state", "shown");
+    const marked = panel.locator('[data-part="line"][data-marked="true"]');
+    await expect(marked).toHaveCount(1);
+    await expect(marked).toHaveAttribute("data-line", "150");
+    await expect(marked).toHaveText("line 150\n", { useInnerText: true });
+    await expect
+      .poll(
+        async () => {
+          const line = await marked.boundingBox();
+          const box = await panel.boundingBox();
+          if (!line || !box) return "no box";
+          if (line.y < box.y + 1) return `above the panel: ${line.y} < ${box.y + 1}`;
+          if (line.y + line.height > box.y + box.height - 1)
+            return `below the panel: ${line.y + line.height} > ${box.y + box.height - 1}`;
+          return "inside";
+        },
+        { message: "the marked line should sit inside the panel's viewport" },
+      )
+      .toBe("inside");
+  });
+
   test("a path that climbs out of the project says it is outside", async ({
     page,
   }) => {

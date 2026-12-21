@@ -7,6 +7,14 @@ answers back as one prompt.
 
 All work is tracked in bd (beads), prefix `dk`.
 
+## WHO CAN REACH DOCKET
+
+Docket listens only on localhost and the owner's tailnet, and every
+caller that can reach its port is trusted. That a caller who reaches the
+port can read or post anything is not a security finding. A change that
+makes docket listen anywhere else (another interface, `-listen 0.0.0.0`,
+a public address) needs a caller check first.
+
 <!-- workflow:project-setup -->
 ## BEADS WITH DECISIONS
 

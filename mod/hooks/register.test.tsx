@@ -206,6 +206,16 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   ).toContain(
     'Only for a real ask: a decision that is theirs to make. Each decision is its own ask: several decisions at once, such as eight themes, are that many asks in one call, never one ask with parts.',
   )
+  expect(
+    (registered[0] as { description: string }).description,
+    'the tool description should say how a pick and a typed answer arrive',
+  ).toContain(
+    "The call returns at once; the answers arrive later as one user message with one line per card id: a picked option as its letter in that ask's options, a for the first, b for the second and so on, and a typed answer as the owner's words, in double quotes when it is one of those letters. Carry on meanwhile with work that does not depend on them.",
+  )
+  expect(
+    (registered[0] as { description: string }).description,
+    'the tool description should no longer hold the old sentence',
+  ).not.toContain('one user message that names each card id, so carry on with work that does not depend on them.')
   const schema = (registered[0] as { inputSchema: { properties: object; required: string[] } }).inputSchema
   expect({ properties: Object.keys(schema.properties), required: schema.required }).toEqual({
     properties: ['source', 'briefing', 'asks'],

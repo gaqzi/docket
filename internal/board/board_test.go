@@ -179,7 +179,7 @@ func TestState_NextBatch_carries_every_answer_in_the_order_the_asks_arrived(t *t
 	}
 	want := board.Batch{
 		ID:   "b1",
-		Text: "c1: 8080\nc3: no, drop it\n",
+		Text: "c1: a\nc3: no, drop it\n",
 	}
 	requireEqual(t, want, got, "one id: answer line per answered card, none for the later or open cards")
 }
@@ -232,7 +232,7 @@ func TestState_NextBatch_carries_the_latest_answer_of_a_card_answered_twice(t *t
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{ID: "b1", Text: "c1: 9090\n"}
+	want := board.Batch{ID: "b1", Text: "c1: b\n"}
 	requireEqual(t, want, got, "b1 holding the second answer of c1 only")
 }
 
@@ -251,7 +251,7 @@ func TestState_NextBatch_lists_answers_in_the_order_the_asks_arrived_across_post
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{ID: "b1", Text: "c1: pg\nc2: 8080\nc3: local\n"}
+	want := board.Batch{ID: "b1", Text: "c1: pg\nc2: a\nc3: local\n"}
 	requireEqual(t, want, got, "answer lines in the order the asks arrived, whatever the order answered")
 }
 
@@ -271,7 +271,7 @@ func TestState_NextBatch_leaves_out_the_open_and_later_cards(t *testing.T) {
 	if !ok {
 		t.Fatal("expected a batch for s1 after Send")
 	}
-	want := board.Batch{ID: "b1", Text: "c4: 8080\n"}
+	want := board.Batch{ID: "b1", Text: "c4: a\n"}
 	requireEqual(t, want, got, "only the answered card c4, nothing for the open c1, c2 or the later c3")
 }
 
@@ -290,7 +290,7 @@ func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_sin
 	if !ok {
 		t.Fatal("expected a batch for s1 after the second Send")
 	}
-	want := board.Batch{ID: "b2", Text: "c2: 9090\n"}
+	want := board.Batch{ID: "b2", Text: "c2: b\n"}
 	requireEqual(t, want, got, "b2 holding only c2")
 }
 
@@ -777,4 +777,59 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			requireEqual(t, before, s.View(), "the board unchanged, seq included")
 		})
 	}
+}
+
+func TestState_NextBatch_sends_a_pick_as_its_letter_and_a_typed_answer_as_typed_quoting_a_lone_letter(t *testing.T) {
+	cases := []struct {
+		name   string
+		answer string
+		want   string
+	}{
+		{"the first option", "8080", "c1: a\n"},
+		{"the second option", "9090", "c1: b\n"},
+		{"the third option", "7070", "c1: c\n"},
+		{"a typed answer holding an option's words", "8080 unless the proxy holds it", "c1: 8080 unless the proxy holds it\n"},
+		{"a typed answer that is no option", "6060", "c1: 6060\n"},
+		{"a typed answer that is an option's words", "9090", "c1: b\n"},
+		{"a typed first letter", "a", "c1: \"a\"\n"},
+		{"a typed second letter", "b", "c1: \"b\"\n"},
+		{"a typed last letter", "c", "c1: \"c\"\n"},
+		{"a typed letter past the last option", "d", "c1: d\n"},
+	}
+	ports := `{"id":"c1","question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[]}`
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t,
+				posted(1, "s1", "story-1", `[`+ports+`]`),
+				answered(2, "c1", c.answer),
+				sent(3, "s1", "b1"),
+			)
+
+			got, ok := s.NextBatch("s1")
+
+			if !ok {
+				t.Fatal("expected a batch for s1 after Send")
+			}
+			requireEqual(t, board.Batch{ID: "b1", Text: c.want}, got, "a pick as its letter, a typed answer unchanged unless it is one of the letters")
+		})
+	}
+}
+
+func TestState_NextBatch_letters_a_pick_in_its_own_cards_options(t *testing.T) {
+	hosts := `{"id":"c2","question":"Which host?","options":["db1","db2","db3"],` +
+		`"recommendation":"db1","why":"It is near.","details":[]}`
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`,`+hosts+`]`),
+		answered(2, "c1", "9090"),
+		answered(3, "c2", "db3"),
+		sent(4, "s1", "b1"),
+	)
+
+	got, ok := s.NextBatch("s1")
+
+	if !ok {
+		t.Fatal("expected a batch for s1 after Send")
+	}
+	requireEqual(t, board.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "each pick lettered among its own card's options")
 }

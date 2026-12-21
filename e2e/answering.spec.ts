@@ -58,7 +58,7 @@ test.describe("answer one ask", () => {
     const claimed = await request.post(`${base}/api/sessions/s1/claim`);
     expect(claimed.status(), "first claim should return the batch").toBe(200);
     expect((await claimed.json()).text).toBe(
-      "c1: 8080\n",
+      "c1: a\n",
     );
 
     const again = await request.post(`${base}/api/sessions/s1/claim`);
@@ -170,7 +170,7 @@ test.describe("answer a batch", () => {
 
     const claimed = await request.post(`${base}/api/sessions/s1/claim`);
     expect(claimed.status(), "first claim should return the batch").toBe(200);
-    expect((await claimed.json()).text).toBe("c1: 8080\nc3: no, drop it\n");
+    expect((await claimed.json()).text).toBe("c1: a\nc3: no, drop it\n");
 
     const again = await request.post(`${base}/api/sessions/s1/claim`);
     expect(again.status(), "second claim should find nothing").toBe(204);

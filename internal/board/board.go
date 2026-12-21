@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"docket/internal/log"
@@ -510,15 +511,37 @@ func (s *State) withdraw(cards []*entry) {
 }
 
 // batchText is the prompt for a batch: one "<id>: <answer>" line per answered
-// card, in the order the session's cards arrived.
+// card, in the order the session's cards arrived. An answer equal to one of the
+// card's options is sent as that option's letter, a for the first; a typed answer
+// that is one of those letters is sent in double quotes.
 func batchText(all, answered []*entry) string {
 	var text strings.Builder
 	for _, e := range all {
 		if slices.Contains(answered, e) {
-			fmt.Fprintf(&text, "%s: %s\n", e.card.ID, indentContinuations(e.card.Answer))
+			fmt.Fprintf(&text, "%s: %s\n", e.card.ID, sentAnswer(e.card))
 		}
 	}
 	return text.String()
+}
+
+// sentAnswer is the card's answer as the session receives it: the letter of
+// the option the answer equals, a for the first; else the typed words, in
+// double quotes when they are one of the options' letters.
+func sentAnswer(c Card) string {
+	if i := slices.Index(c.Options, c.Answer); i >= 0 {
+		return optionLetter(i)
+	}
+	for i := range c.Options {
+		if c.Answer == optionLetter(i) {
+			return strconv.Quote(c.Answer)
+		}
+	}
+	return indentContinuations(c.Answer)
+}
+
+// optionLetter is the letter of the option at index i: a for 0, b for 1.
+func optionLetter(i int) string {
+	return string(rune('a' + i))
 }
 
 // lineBreaks turns every line-break character into "\n".

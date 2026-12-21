@@ -53,19 +53,20 @@ again in chat.
 
 When the owner sends, the session receives one prompt: one line per
 answered card, `<id>: <answer>`, in the order the asks arrived, and
-nothing else. For example:
+nothing else. An answer is either an option pressed, sent as its letter
+in that ask's options, a for the first, or the text the owner typed, in
+double quotes when it is one of those letters. For example:
 
 ```
-c1: 8080
+c1: a
 c3: no, drop it
 ```
 
-An answer is either the label of the option pressed or the text the
-owner typed. Cards still open and cards set aside ("later") are left
-out; a card comes back in a later batch once it is answered. The spikes
-first built a longer prompt (a header, answers grouped by source with
-the question text, and a "Not answered yet" tail); dk-5lb.19 replaced it
-with the form above.
+Cards still open and cards set aside ("later") are left out; a card
+comes back in a later batch once it is answered. The spikes first built
+a longer prompt (a header, answers grouped by source with the question
+text, and a "Not answered yet" tail); dk-5lb.19 replaced it with the
+form above.
 
 ## Spike 1: the cards mod
 

@@ -311,7 +311,7 @@ func (e *env) claim(session string) reply {
 
 func (e *env) board() reply { return e.do("GET", "/api/board", "", "") }
 
-const answers1 = "c1: 8080\n"
+const answers1 = "c1: a\n"
 
 func TestServer_an_ask_comes_back_to_its_session_once_and_every_action_is_a_log_line(t *testing.T) {
 	t.Parallel()
@@ -474,7 +474,7 @@ func TestServer_a_session_only_ever_claims_its_own_batch(t *testing.T) {
 	s2again := e.claim("s2")
 	s1 := e.claim("s1")
 
-	t2, _ := json.Marshal("c2: 9090\n")
+	t2, _ := json.Marshal("c2: b\n")
 	e.requireJSON(`{"batch":"b2","text":`+string(t2)+`}`, s2, 200)
 	requireEqual(t, 204, s2again.status, "the second claim by s2 to return nothing")
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(answers1))+`}`, s1, 200)
@@ -1953,7 +1953,7 @@ func TestServer_a_card_withdrawn_after_it_was_answered_stays_out_of_the_batch_an
 	claimed := e.claim("s1")
 	posted := e.post("s1", "story-2", "Which disk?")
 
-	e.requireJSON(`{"batch":"b1","text":"c2: 9090\n"}`, claimed, 200)
+	e.requireJSON(`{"batch":"b1","text":"c2: b\n"}`, claimed, 200)
 	e.requireJSON(`{"ids":["c3"],"url":"`+docketURL+`"}`, posted, 200)
 }
 
@@ -2026,4 +2026,28 @@ func TestServer_refuses_an_answer_or_a_parking_of_a_withdrawn_card_and_changes_n
 			e.requireUnchanged(boardBefore, logBefore)
 		})
 	}
+}
+
+func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s1", "story-1", "Which host?")
+	e.answer("c1", "8080")
+	e.answer("c2", "db3, the new one")
+	e.send("s1")
+
+	claim := e.claim("s1")
+	lines := e.logged()
+
+	text := "c1: a\nc2: db3, the new one\n"
+	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
+	var answers []string
+	for _, l := range lines {
+		if l.Action == "card.answered" {
+			answers = append(answers, string(l.Data))
+		}
+	}
+	requireEqual(t, []string{`{"card":"c1","answer":"8080"}`, `{"card":"c2","answer":"db3, the new one"}`}, answers,
+		"the log's card.answered lines to keep c1's option label as its answer")
 }

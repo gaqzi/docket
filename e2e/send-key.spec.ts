@@ -114,7 +114,7 @@ test("Shift+S sends the focused card's stack only", async ({ page, request }) =>
   await expect(place(page, "c1")).toHaveCount(0);
   const claimed = await claim(request, "s1");
   expect(claimed.status(), "s1's claim should return the batch").toBe(200);
-  expect((await claimed.json()).text).toBe("c1: 8080\n");
+  expect((await claimed.json()).text).toBe("c1: a\n");
   const other = await claim(request, "s2");
   expect(other.status(), "s2 should have nothing sent").toBe(204);
   await expect(place(page, "c3")).toHaveAttribute("data-state", "answered, picked");
@@ -183,7 +183,7 @@ test("Shift+S on a parked card sends the answered cards of its stack", async ({ 
   await expect(place(page, "c1")).toHaveCount(0);
   const claimed = await claim(request, "s1");
   expect(claimed.status(), "s1's claim should return the batch").toBe(200);
-  expect((await claimed.json()).text).toBe("c1: 8080\n");
+  expect((await claimed.json()).text).toBe("c1: a\n");
   await expect(place(page, "c2")).toHaveAttribute("data-state", "parked");
 });
 
@@ -223,7 +223,7 @@ test("Shift+S on a stack of two sources sends both sources' answers", async ({ p
   await expect(size).toHaveCount(0);
   const claimed = await claim(request, "s1");
   expect(claimed.status(), "s1's claim should return the batch").toBe(200);
-  expect((await claimed.json()).text).toBe("c1: 8080\nc4: small\n");
+  expect((await claimed.json()).text).toBe("c1: a\nc4: a\n");
   expect((await claim(request, "s2")).status(), "s2 should have nothing sent").toBe(204);
 });
 

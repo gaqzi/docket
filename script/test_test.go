@@ -7,8 +7,11 @@
 // the script runs under git rebase --exec. Its fourth scenario, a plain run
 // unchanged, is the happy path above. The summary of dk-5lb.62 adds the
 // passing summary, a table of the failing ones, one log per run, and the log
-// that cannot be created. The file also proves that its own write
-// helper waits for writers (dk-5lb.42), which is not about script/test.
+// that cannot be created. The budget of dk-2wu.5 is
+// script/lib/browser-summary.test.ts's; here one row on each side of 45 s shows
+// that script/test prints its over-budget line, and names the browser test as
+// failed only over 45 s. The file also proves that its own write helper waits
+// for writers (dk-5lb.42), which is not about script/test.
 
 package script_test
 
@@ -51,12 +54,21 @@ const nodeStub = "#!/bin/sh\n[ \"$1\" = --test ] || exec \"$REAL_NODE\" \"$@\"\n
 // report when $PW_REPORT is unset, none at all when it is "none".
 const playwrightStub = stubHead +
 	"r=$PW_REPORT\n" +
-	"[ -n \"$r\" ] || r='{\"stats\":{\"expected\":1,\"unexpected\":0,\"flaky\":0,\"skipped\":0}}'\n" +
+	"[ -n \"$r\" ] || r='{\"stats\":{\"expected\":1,\"unexpected\":0,\"flaky\":0,\"skipped\":0,\"duration\":1000}}'\n" +
 	"[ \"$PW_REPORT\" = none ] || printf '%s' \"$r\" > \"$PLAYWRIGHT_JSON_OUTPUT_FILE\"\n" +
 	stubTail
 
+// pwReport is a report of a run that took 12.3 s.
 func pwReport(passed, failed, flaky, skipped int) string {
-	return fmt.Sprintf(`{"stats":{"expected":%d,"unexpected":%d,"flaky":%d,"skipped":%d}}`, passed, failed, flaky, skipped)
+	return fmt.Sprintf(`{"stats":{"expected":%d,"unexpected":%d,"flaky":%d,"skipped":%d,"duration":12345.6}}`, passed, failed, flaky, skipped)
+}
+
+// onePassingTestReport is a report of a passing run of one test that took
+// durationMs.
+func onePassingTestReport(durationMs int) string {
+	return fmt.Sprintf(`{"suites":[{"title":"board.spec.ts","file":"board.spec.ts","specs":[`+
+		`{"title":"a card","file":"board.spec.ts","line":99,"tests":[{"results":[{"duration":5116}]}]}]}],`+
+		`"stats":{"expected":1,"unexpected":0,"flaky":0,"skipped":0,"duration":%d}}`, durationMs)
 }
 
 var checksAfterBootstrap = []string{
@@ -421,7 +433,7 @@ func passingSummary(l string) []string {
 		"elm-test: ok",
 		"mod tests: ok",
 		"node test: ok",
-		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
+		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped; 12.3 s)",
 		"script/test: all checks passed; full output in " + l,
 	}
 }
@@ -481,7 +493,7 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"elm-test: ok",
 		"mod tests: ok",
 		"node test: ok",
-		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
+		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped; 12.3 s)",
 		"script/test: failed: go test; full output in " + l,
 	}
 	equal(t, want, got.lines(), "expected only the summary on stdout")
@@ -524,7 +536,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
-				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
 				"script/test: failed: go test; full output in LOG",
 			},
 			wantLog: []section{
@@ -556,6 +568,40 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name:   "the browser test passes but takes over 45 s",
+			report: onePassingTestReport(47200),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: FAILED (1 passed, 0 failed, 0 flaky, 0 skipped; 47.2 s)",
+				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s",
+				"script/test: failed: browser test; full output in LOG",
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the browser test passes over 30 s, so it is not named as failed",
+			report: onePassingTestReport(30050),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: ok (1 passed, 0 failed, 0 flaky, 0 skipped; 30.1 s)",
+				"browser test: over budget (30.1 s > 30 s); slowest: board.spec.ts:99 5.1 s",
+				"script/test: all checks passed; full output in LOG",
+			},
+			wantCode: 0,
+		},
+		{
 			name:   "go test and elm-test fail, so both are named and the exit is 1",
 			fail:   "go test,elm-test",
 			report: pwReport(41, 0, 0, 0),
@@ -567,7 +613,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm-test: FAILED",
 				"mod tests: ok",
 				"node test: ok",
-				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
 				"script/test: failed: go test, elm-test; full output in LOG",
 			},
 			wantLog: []section{
@@ -594,7 +640,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: FAILED",
-				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
 				"script/test: failed: node test; full output in LOG",
 			},
 			wantCode: 1,
@@ -611,7 +657,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
-				"browser test: FAILED (40 passed, 1 failed, 0 flaky, 2 skipped)",
+				"browser test: FAILED (40 passed, 1 failed, 0 flaky, 2 skipped; 12.3 s)",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,

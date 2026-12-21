@@ -30,7 +30,7 @@ view noop =
             [ captioned "default"
                 (Piece.board
                     { project = "docket"
-                    , stacks = [ sampleStack noop Inactive, sampleStack noop Active ]
+                    , stacks = [ ( "a", sampleStack noop Inactive ), ( "b", sampleStack noop Active ) ]
                     }
                 )
             ]
@@ -38,8 +38,8 @@ view noop =
         , div [ class "samples-wide" ]
             [ captioned "two projects"
                 (Piece.lanes
-                    [ Piece.board { project = "docket", stacks = [ sampleStack noop Active ] }
-                    , Piece.board { project = "shop", stacks = [ sampleStack noop Inactive ] }
+                    [ ( "docket", Piece.board { project = "docket", stacks = [ ( "a", sampleStack noop Active ) ] } )
+                    , ( "shop", Piece.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive ) ] } )
                     ]
                 )
             ]
@@ -129,7 +129,7 @@ sampleStack noop activity =
         , sources =
             [ { name = "story-1"
               , briefing = "Waiting on the port choice"
-              , cards = List.indexedMap (viewStackCard noop) [ Picked "9090", Open, Open ]
+              , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
               }
             ]
         , answered = 1

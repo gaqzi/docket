@@ -6,6 +6,7 @@ import File exposing (File)
 import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, label, section, span, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
+import Html.Keyed as Keyed
 import Json.Decode as Decode exposing (Decoder)
 import Keys
 import Linkify exposing (Segment(..))
@@ -388,7 +389,7 @@ sendLabel answered =
 stack :
     { session : String
     , activity : Activity
-    , sources : List { name : String, briefing : String, cards : List (Html msg) }
+    , sources : List { name : String, briefing : String, cards : List ( String, Html msg ) }
     , answered : Int
     , total : Int
     , onSend : msg
@@ -459,11 +460,14 @@ activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
 
 
-viewSource : (String -> List (Html msg)) -> { name : String, briefing : String, cards : List (Html msg) } -> Html msg
+viewSource : (String -> List (Html msg)) -> { name : String, briefing : String, cards : List ( String, Html msg ) } -> Html msg
 viewSource linked source =
-    div [ attribute "data-part" "source", class "src" ]
-        (span [] [ text source.name ]
-            :: List.indexedMap (viewBriefingLine linked) (String.lines source.briefing)
+    -- Keyed so a card keeps its DOM nodes when another is inserted before it
+    -- within the source.
+    Keyed.node "div"
+        [ attribute "data-part" "source", class "src" ]
+        (( "name", span [] [ text source.name ] )
+            :: List.indexedMap (\index line -> ( "briefing-" ++ String.fromInt index, viewBriefingLine linked index line )) (String.lines source.briefing)
             ++ source.cards
         )
 
@@ -685,21 +689,22 @@ viewBeadField part label value_ =
         value_
 
 
-{-| One project's board: its name over the stacks it is given, one under another.
+{-| One project's board: its name over the stacks it is given, one under another,
+each keyed by its session so a stack keeps its place in the page as others come and go.
 -}
-board : { project : String, stacks : List (Html msg) } -> Html msg
+board : { project : String, stacks : List ( String, Html msg ) } -> Html msg
 board config =
     div [ attribute "data-piece" "board", attribute "data-state" "default" ]
         [ h2 [ attribute "data-part" "project" ] [ text config.project ]
-        , div [ class "board-stacks" ] config.stacks
+        , Keyed.node "div" [ class "board-stacks" ] config.stacks
         ]
 
 
-{-| The projects' boards in a row that wraps: each board is one lane.
+{-| The projects' boards in a row that wraps: each board is one lane, keyed by its project.
 -}
-lanes : List (Html msg) -> Html msg
+lanes : List ( String, Html msg ) -> Html msg
 lanes boards =
-    div [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
+    Keyed.node "div" [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
 
 
 {-| The hint beside the Report button that names the key which shows the key list.

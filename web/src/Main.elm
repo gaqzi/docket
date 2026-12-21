@@ -2030,7 +2030,7 @@ viewBoard model =
             :: viewFilePanel model.file
             :: viewWork model
             :: (if model.restoring == Nothing then
-                    [ Piece.lanes (List.map (viewProject model) (shownProjects model.board.sessions)) ]
+                    [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model.board.sessions)) ]
 
                 else
                     []
@@ -2254,7 +2254,7 @@ viewProject : Model -> ( String, List Session ) -> Html Msg
 viewProject model ( project, sessions ) =
     Piece.board
         { project = project
-        , stacks = List.map (viewSession model) sessions
+        , stacks = List.map (\s -> ( s.session, viewSession model s )) sessions
         }
 
 
@@ -2291,7 +2291,7 @@ viewSession model session =
                 (\( first, members ) ->
                     { name = first.source
                     , briefing = first.briefing
-                    , cards = List.map (\c -> viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
+                    , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
                     }
                 )
                 sources

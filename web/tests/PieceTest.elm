@@ -593,7 +593,7 @@ lanesSuite =
 
 lanesIn : Query.Single Msg
 lanesIn =
-    Piece.lanes [ Html.p [] [ Html.text "lane one" ], Html.p [] [ Html.text "lane two" ] ]
+    Piece.lanes [ ( "one", Html.p [] [ Html.text "lane one" ] ), ( "two", Html.p [] [ Html.text "lane two" ] ) ]
         |> Query.fromHtml
 
 
@@ -611,7 +611,7 @@ stackIn activity name briefing answered =
         , sources =
             [ { name = name
               , briefing = briefing
-              , cards = [ Html.p [] [ Html.text "card one" ], Html.p [] [ Html.text "card two" ] ]
+              , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
               }
             ]
         , answered = answered
@@ -633,8 +633,8 @@ stackOfTwoSources =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { name = "story-2", briefing = "the README", cards = [ Html.p [] [ Html.text "card of two" ] ] }
-            , { name = "story-1", briefing = "the server", cards = [ Html.p [] [ Html.text "card of one" ] ] }
+            [ { name = "story-2", briefing = "the README", cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
+            , { name = "story-1", briefing = "the server", cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
             ]
         , answered = 0
         , total = 2
@@ -653,7 +653,7 @@ boardIn : Query.Single Msg
 boardIn =
     Piece.board
         { project = "docket"
-        , stacks = [ Html.p [] [ Html.text "stack one" ], Html.p [] [ Html.text "stack two" ] ]
+        , stacks = [ ( "one", Html.p [] [ Html.text "stack one" ] ), ( "two", Html.p [] [ Html.text "stack two" ] ) ]
         }
         |> Query.fromHtml
 

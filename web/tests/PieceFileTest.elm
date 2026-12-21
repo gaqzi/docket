@@ -245,7 +245,7 @@ stackWithBriefing briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = briefing, cards = [ Html.p [] [ Html.text "card one" ] ] } ]
+        , sources = [ { name = "story-1", briefing = briefing, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , onSend = OtherMsg

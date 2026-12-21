@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Main
 import Piece
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, style)
@@ -299,6 +300,7 @@ linking =
                 [ { card
                     | id = "c1"
                     , briefing = "the cart, see sh-7"
+                    , briefingDoc = RichText.fromText "the cart, see sh-7"
                     , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
                   }
                 ]

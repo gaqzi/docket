@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
+import RichText
 import Test exposing (Test, describe, test)
 import Time
 
@@ -21,6 +22,7 @@ suite =
                 [ ( "Started", Main.Started )
                 , ( "BoardLoaded Ok", Main.BoardLoaded Nothing (Ok Fixtures.board) )
                 , ( "BoardLoaded Ok with a tag", Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok Fixtures.board) )
+                , ( "BoardLoaded Ok with a card holding trees", Main.BoardLoaded Nothing (Ok richBoard) )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
@@ -163,6 +165,27 @@ suite =
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         ]
+
+
+richBoard : Board.Board
+richBoard =
+    let
+        card =
+            Fixtures.cardWithDetail
+    in
+    { seq = 1
+    , prefixes = []
+    , units = []
+    , sessions =
+        [ Fixtures.session
+            [ { card
+                | briefingDoc = [ RichText.Paragraph [ RichText.Strong [ RichText.Text "b" ] ] ]
+                , whyDoc = [ RichText.Heading 2 [ RichText.Text "w" ] ]
+                , details = [ { title = "Today", body = "x", bodyDoc = [ RichText.Rule ], option = Nothing } ]
+              }
+            ]
+        ]
+    }
 
 
 fullBead : Bead.Bead

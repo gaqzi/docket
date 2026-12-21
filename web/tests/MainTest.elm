@@ -11,6 +11,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -125,17 +126,19 @@ suite =
         , test "a source shows its briefing" <|
             \_ ->
                 viewOf [ session [ card ] ]
-                    |> Query.has [ text "Briefing: the server story; the docs carry on" ]
-        , test "each line of a briefing is its own element, the first prefixed Briefing: " <|
+                    |> Query.find [ dataPart "briefing" ]
+                    |> Query.has [ text "Briefing: ", text "the server story; the docs carry on" ]
+        , test "a briefing's line break is kept inside the briefing element" <|
             \_ ->
-                viewOf [ session [ { card | briefing = "The server story waits on c1; the docs carry on.\nCall: kept the default log path." } ] ]
+                viewOf [ session [ { card | briefingDoc = RichText.fromText "Where it stands.\nWhat waits on it." } ] ]
+                    |> Query.find [ dataPart "briefing" ]
                     |> Expect.all
-                        [ Query.contains [ Html.div [] [ Html.text "Briefing: The server story waits on c1; the docs carry on." ] ]
-                        , Query.contains [ Html.div [] [ Html.text "Call: kept the default log path." ] ]
+                        [ Query.has [ text "Where it stands.", text "What waits on it." ]
+                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 1)
                         ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
-                viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info.", option = Nothing } ] } ] ]
+                viewOf [ session [ { card | details = [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing } ] } ] ]
                     |> Query.find [ tag "details" ]
                     |> Expect.all
                         [ Query.has [ tag "summary", text "Today" ]
@@ -640,12 +643,12 @@ suite =
                         ]
         , test "a stack shows a source with its briefing line for each source" <|
             \_ ->
-                viewOf [ session [ card, { card | id = "c2", source = "story-2", briefing = "the README" } ] ]
+                viewOf [ session [ card, { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the README" } ] ]
                     |> Query.findAll [ dataPart "source" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
-                        , Query.index 0 >> Query.has [ text "story-1", text "Briefing: the server story; the docs carry on" ]
-                        , Query.index 1 >> Query.has [ text "story-2", text "Briefing: the README" ]
+                        , Query.index 0 >> Query.has [ text "story-1", text "Briefing: ", text "the server story; the docs carry on" ]
+                        , Query.index 1 >> Query.has [ text "story-2", text "Briefing: ", text "the README" ]
                         ]
         , test "a stack counts its answered cards over all its cards, a parked card counting as left" <|
             \_ ->
@@ -1226,7 +1229,7 @@ suite =
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
         , test "opening one detail leaves another title on the same card closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", option = Nothing }, { title = "Later", body = "b", option = Nothing } ] } ] ] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | details = [ { title = "Today", body = "a", bodyDoc = RichText.fromText "a", option = Nothing }, { title = "Later", body = "b", bodyDoc = RichText.fromText "b", option = Nothing } ] } ] ] })) model
                     |> Tuple.first
                     |> Main.update (Main.DetailToggled "c1" "Today" True)
                     |> Tuple.first
@@ -1471,7 +1474,7 @@ suite =
                                     [ { card
                                         | id = "c1"
                                         , options = [ "one", "two" ]
-                                        , details = [ { title = "Why two", body = "Because.", option = Just "two" } ]
+                                        , details = [ { title = "Why two", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "two" } ]
                                       }
                                     ]
                                 ]
@@ -1661,7 +1664,7 @@ typed cardId text =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We log everything at info.", option = Nothing } ] }
+    { card | details = [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing } ] }
 
 
 withDetail : Main.Model
@@ -1762,10 +1765,12 @@ card =
     { id = "c1"
     , source = "story-1"
     , briefing = "the server story; the docs carry on"
+    , briefingDoc = RichText.fromText "the server story; the docs carry on"
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"
     , why = "It is free on every machine."
+    , whyDoc = RichText.fromText "It is free on every machine."
     , details = []
     , status = Open
     , answer = ""

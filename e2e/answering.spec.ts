@@ -139,13 +139,15 @@ test.describe("answer a batch", () => {
     await expect(c1.getByRole("button", { name: "9090", exact: true })).toBeVisible();
     const story1 = page.locator('[data-part="source"]', { hasText: "story-1" });
     const story2 = page.locator('[data-part="source"]', { hasText: "story-2" });
-    await expect(
-      story1.getByText("Briefing: The server story waits on c1; the docs carry on.", { exact: true }),
-    ).toHaveCount(1);
-    await expect(story1.getByText("Call: kept the default log path.", { exact: true })).toHaveCount(1);
-    await expect(story1.getByText("Briefing: Call: kept the default log path.")).toHaveCount(0);
+    const briefing1 = story1.locator('[data-part="briefing"]');
+    await expect(briefing1).toHaveCount(1);
+    await expect(briefing1).toContainText(
+      "Briefing: The server story waits on c1; the docs carry on.",
+    );
+    await expect(briefing1).toContainText("Call: kept the default log path.");
+    await expect(story1).not.toContainText("Briefing: Call: kept the default log path.");
     await expect(story1).not.toContainText("Briefing: the README");
-    await expect(story2).toContainText("Briefing: the README");
+    await expect(story2.locator('[data-part="briefing"]')).toContainText("Briefing: the README");
 
     await c1.getByRole("button", { name: "8080 (suggested)" }).click();
     await expect(c1.locator(".answered-label")).toHaveText("Answered");

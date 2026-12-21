@@ -9,6 +9,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -74,7 +75,7 @@ linksInBoard =
         , test "a path in a source's briefing opens with the session" <|
             \_ ->
                 viewing withBoard
-                    |> Query.find [ part "source", containing [ text "Briefing: the cart, see" ] ]
+                    |> Query.find [ part "source", containing [ text "the cart, see" ] ]
                     |> Query.find [ part "file-link", containing [ exactText "docs/a.md" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.FileOpened "s1" "docs/a.md" Nothing)
@@ -665,13 +666,14 @@ linking =
                 [ { card
                     | id = "c1"
                     , briefing = "the cart, see docs/a.md"
+                    , briefingDoc = RichText.fromText "the cart, see docs/a.md"
                     , question = "Does web/cart.go:3 keep carts? README.md says so."
                   }
                 ]
           }
         , { session = "s2"
           , project = "/work/blog"
-          , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", question = "Read posts/a.md and /work/shop/b.md" } ]
+          , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", briefingDoc = RichText.fromText "the blog", question = "Read posts/a.md and /work/shop/b.md" } ]
           }
         ]
     }

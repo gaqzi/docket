@@ -2621,7 +2621,7 @@ viewSession model session =
             List.map
                 (\( first, members ) ->
                     { name = first.source
-                    , briefing = first.briefing
+                    , briefing = first.briefingDoc
                     , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
                     }
                 )

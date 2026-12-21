@@ -2,6 +2,7 @@ module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOn
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import RichText
 
 
 type alias Board =
@@ -48,10 +49,12 @@ type alias Card =
     { id : String
     , source : String
     , briefing : String
+    , briefingDoc : RichText.Doc
     , question : String
     , options : List String
     , recommendation : String
     , why : String
+    , whyDoc : RichText.Doc
     , details : List Detail
     , status : Status
     , answer : String
@@ -61,6 +64,7 @@ type alias Card =
 type alias Detail =
     { title : String
     , body : String
+    , bodyDoc : RichText.Doc
     , option : Maybe String
     }
 
@@ -130,17 +134,49 @@ sessionDecoder =
 
 cardDecoder : Decoder Card
 cardDecoder =
+    Decode.map2 Tuple.pair
+        (Decode.oneOf [ Decode.field "briefing" Decode.string, Decode.field "blocks" Decode.string ])
+        (Decode.field "why" Decode.string)
+        |> Decode.andThen (\( briefing, why ) -> cardWith briefing why)
+
+
+cardWith : String -> String -> Decoder Card
+cardWith briefing why =
     Decode.succeed Card
         |> andMap (Decode.field "id" Decode.string)
         |> andMap (Decode.field "source" Decode.string)
-        |> andMap (Decode.oneOf [ Decode.field "briefing" Decode.string, Decode.field "blocks" Decode.string ])
+        |> andMap (Decode.succeed briefing)
+        |> andMap (docOr "briefingDoc" briefing)
         |> andMap (Decode.field "question" Decode.string)
         |> andMap (Decode.field "options" (Decode.list Decode.string))
         |> andMap (Decode.field "recommendation" Decode.string)
-        |> andMap (Decode.field "why" Decode.string)
+        |> andMap (Decode.succeed why)
+        |> andMap (docOr "whyDoc" why)
         |> andMap (Decode.field "details" (Decode.list detailDecoder))
         |> andMap (Decode.field "status" statusDecoder)
         |> andMap (Decode.field "answer" Decode.string)
+
+
+{-| The tree under a field, or the tree of the raw text when the field is
+absent. A tree that is present but unreadable, null included, fails.
+-}
+docOr : String -> String -> Decoder RichText.Doc
+docOr name text =
+    Decode.maybe (Decode.field name Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed (RichText.fromText text)
+
+                    Just tree ->
+                        case Decode.decodeValue RichText.decoder tree of
+                            Ok doc ->
+                                Decode.succeed doc
+
+                            Err err ->
+                                Decode.fail ("the tree under " ++ name ++ " is unreadable: " ++ Decode.errorToString err)
+            )
 
 
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
@@ -150,10 +186,15 @@ andMap =
 
 detailDecoder : Decoder Detail
 detailDecoder =
-    Decode.map3 Detail
-        (Decode.field "title" Decode.string)
-        (Decode.field "body" Decode.string)
-        (Decode.maybe (Decode.field "option" Decode.string))
+    Decode.field "body" Decode.string
+        |> Decode.andThen
+            (\body ->
+                Decode.map4 Detail
+                    (Decode.field "title" Decode.string)
+                    (Decode.succeed body)
+                    (docOr "bodyDoc" body)
+                    (Decode.maybe (Decode.field "option" Decode.string))
+            )
 
 
 statusDecoder : Decoder Status
@@ -229,10 +270,12 @@ encodeCard card =
         [ ( "id", Encode.string card.id )
         , ( "source", Encode.string card.source )
         , ( "briefing", Encode.string card.briefing )
+        , ( "briefingDoc", RichText.encode card.briefingDoc )
         , ( "question", Encode.string card.question )
         , ( "options", Encode.list Encode.string card.options )
         , ( "recommendation", Encode.string card.recommendation )
         , ( "why", Encode.string card.why )
+        , ( "whyDoc", RichText.encode card.whyDoc )
         , ( "details", Encode.list encodeDetail card.details )
         , ( "status", Encode.string (statusName card.status) )
         , ( "answer", Encode.string card.answer )
@@ -244,6 +287,7 @@ encodeDetail detail =
     Encode.object
         ([ ( "title", Encode.string detail.title )
          , ( "body", Encode.string detail.body )
+         , ( "bodyDoc", RichText.encode detail.bodyDoc )
          ]
             ++ (detail.option |> Maybe.map (\o -> [ ( "option", Encode.string o ) ]) |> Maybe.withDefault [])
         )

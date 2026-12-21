@@ -62,11 +62,16 @@ func ask(id, question string) string {
 		`"details":[{"title":"Today","body":"We log everything at info."}]}`
 }
 
+// para is the tree of a text of one plain line.
+func para(text string) string {
+	return `[{"kind":"paragraph","inlines":[{"kind":"text","text":"` + text + `"}]}]`
+}
+
 // cardJSON is a card as GET /api/board shows it, with the default ask's fields.
 func cardJSON(id, source, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","question":"` + question + `",` +
-		`"options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.",` +
-		`"details":[{"title":"Today","body":"We log everything at info."}],"status":"` + status + `","answer":"` + answer + `"}`
+	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"` + question + `",` +
+		`"options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,` +
+		`"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"` + status + `","answer":"` + answer + `"}`
 }
 
 func sessionJSON(seq int, cards ...string) string {
@@ -126,10 +131,10 @@ func TestState_View_shows_a_detail_s_option_and_omits_it_from_a_detail_without_o
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +
 		`"details":[{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},{"title":"Today","body":"We log everything at info."}]}]`
 	want := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
-		`{"id":"c1","source":"story-1","briefing":"` + briefing + `","question":"Which port?","options":["8080","9090","7070"],` +
-		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[` +
-		`{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},` +
-		`{"title":"Today","body":"We log everything at info."}],"status":"open","answer":""}]}]}`
+		`{"id":"c1","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
+		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
+		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"open","answer":""}]}]}`
 
 	requireView(t, want, apply(t, posted(1, "s1", "story-1", asks)), "a detail's option shown only on the detail that has one")
 }
@@ -858,4 +863,39 @@ func TestState_NextBatch_letters_a_pick_in_its_own_cards_options(t *testing.T) {
 		t.Fatal("expected a batch for s1 after Send")
 	}
 	requireEqual(t, board.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "each pick lettered among its own card's options")
+}
+
+func TestState_View_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_their_markdown(t *testing.T) {
+	post := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","briefing":"one\ntwo","asks":[`+
+		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"# Plan",`+
+		`"details":[{"title":"Today","body":"a\nb"},{"title":"Later","body":"# Next"}]}]}`)
+	want := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
+		`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],` +
+		`"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",` +
+		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[` +
+		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]},` +
+		`{"title":"Later","body":"# Next","bodyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Next"}]}]}],` +
+		`"status":"open","answer":""}]}]}`
+
+	requireView(t, want, apply(t, post), "each longer text to come with the tree of its markdown, beside the text")
+}
+
+func TestState_View_renders_the_briefing_of_a_call_once_for_all_its_cards(t *testing.T) {
+	post := posted(1, "s1", "story-1", `[`+ask("c1", "One?")+`,`+ask("c2", "Two?")+`,`+ask("c3", "Three?")+`]`)
+
+	cards := apply(t, post).View().Sessions[0].Cards
+
+	requireEqual(t, 3, len(cards), "three cards from the one call")
+	requireEqual(t, true, &cards[0].BriefingDoc[0] == &cards[1].BriefingDoc[0] && &cards[0].BriefingDoc[0] == &cards[2].BriefingDoc[0],
+		"the cards of one call to share the one briefing tree rendered for the call")
+}
+
+func TestState_View_ignores_a_tree_the_posted_line_carries_and_serves_the_one_computed_from_the_text(t *testing.T) {
+	fake := `[{"kind":"code","text":"forged"}]`
+	post := line(1, "s1", "asks.posted", `{"project":"/work/shop","source":"story-1","briefing":"`+briefing+`","briefingDoc":`+fake+`,"asks":[`+
+		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
+		`"why":"It is free on every machine.","whyDoc":`+fake+`,`+
+		`"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+fake+`}]}]}`)
+
+	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), apply(t, post), "the trees computed from the texts, not the ones posted")
 }

@@ -5,6 +5,7 @@ import Board
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Piece exposing (Activity(..), Answer(..), Place(..))
+import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 
 
 {-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
@@ -68,6 +69,8 @@ view noop =
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
+        , h3 [] [ text "Rendered text" ]
+        , div [ class "samples" ] [ captioned "markdown" (flowing (Piece.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop } renderedSample)) ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -100,11 +103,13 @@ sampleCard =
     { id = "sample"
     , source = "story-1"
     , briefing = ""
+    , briefingDoc = []
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"
     , why = "It is free on every machine."
-    , details = [ { title = "Today", body = "We use 4747.", option = Nothing } ]
+    , whyDoc = RichText.fromText "It is free on every machine."
+    , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
     , status = Board.Open
     , answer = ""
     }
@@ -129,7 +134,7 @@ sampleStack noop activity =
         , activity = activity
         , sources =
             [ { name = "story-1"
-              , briefing = "Waiting on the port choice"
+              , briefing = RichText.fromText "Waiting on the port choice"
               , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
               }
             ]
@@ -279,6 +284,17 @@ palette =
     , "--send-ink"
     , "--disabled-ink"
     , "--error-ink"
+    , "--code-ground"
+    , "--code-ink"
+    , "--code-keyword"
+    , "--code-string"
+    , "--code-comment"
+    , "--code-number"
+    , "--code-function"
+    , "--code-type"
+    , "--code-builtin"
+    , "--code-constant"
+    , "--code-operator"
     ]
 
 
@@ -358,3 +374,63 @@ sampleWorkTree noop =
 withId : String -> Board.Unit -> Board.Unit
 withId id given =
     { given | unit = id }
+
+
+{-| One of each kind of text and block a card's longer texts can hold.
+-}
+renderedSample : RichText.Doc
+renderedSample =
+    [ Heading 1 [ Text "Plan" ]
+    , Paragraph
+        [ Text "Read "
+        , Code "go.mod"
+        , Text ", then "
+        , Emphasis [ Text "run" ]
+        , Text " it, "
+        , Strong [ Text "twice" ]
+        , Text ", and drop "
+        , Strike [ Text "the cache" ]
+        , Text ". See "
+        , Text "dk-5lb.59"
+        , Text " and "
+        , Link Web "https://example.com/spec" [ Text "the spec" ]
+        , Text ", or "
+        , Link Path "docs/spec.md" [ Text "docs/spec.md" ]
+        , Text "."
+        , Break
+        , Text "<b>raw html</b> stays as written, and an image shows only its alt text: logo"
+        ]
+    , ListBlock { ordered = False, start = 0, items = [ plainItem "read the file", plainItem "run the tests" ] }
+    , ListBlock { ordered = True, start = 1, items = [ plainItem "first", plainItem "second" ] }
+    , ListBlock
+        { ordered = False
+        , start = 0
+        , items =
+            [ { task = Just True, blocks = [ Paragraph [ Text "done" ] ] }
+            , { task = Just False, blocks = [ Paragraph [ Text "to do" ] ] }
+            ]
+        }
+    , Table
+        { align = [ AlignLeft, AlignRight ]
+        , head = [ [ Text "port" ], [ Text "use" ] ]
+        , rows = [ [ [ Text "8080" ], [ Text "default" ] ], [ [ Text "9090" ], [ Text "spare" ] ] ]
+        }
+    , Quote [ Paragraph [ Text "Every machine has it free." ] ]
+    , CodeBlock
+        { language = "go"
+        , tokens =
+            [ { class = "kd", text = "func" }
+            , { class = "", text = " " }
+            , { class = "nx", text = "main" }
+            , { class = "p", text = "()" }
+            , { class = "", text = " " }
+            , { class = "p", text = "{}" }
+            ]
+        }
+    , CodeBlock { language = "", tokens = [ { class = "", text = "plain text, no language" } ] }
+    ]
+
+
+plainItem : String -> RichText.Item
+plainItem words =
+    { task = Nothing, blocks = [ Paragraph [ Text words ] ] }

@@ -4,6 +4,7 @@ import Board exposing (Status(..))
 import Expect
 import Json.Decode as Decode
 import Json.Encode as Encode
+import RichText
 import Test exposing (Test, describe, test)
 
 
@@ -40,9 +41,11 @@ decoderSuite =
                                       , source = "story-1"
                                       , question = "Which port?"
                                       , briefing = "the server story"
+                                      , briefingDoc = RichText.fromText "the server story"
                                       , options = [ "8080", "9090" ]
                                       , recommendation = "Use 8080"
                                       , why = "It is free."
+                                      , whyDoc = RichText.fromText "It is free."
                                       , details = []
                                       , status = Open
                                       , answer = ""
@@ -94,8 +97,8 @@ decoderSuite =
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
-                            [ { title = "Today", body = "We log everything at info.", option = Nothing }
-                            , { title = "Cost", body = "None.", option = Nothing }
+                            [ { title = "Today", body = "We log everything at info.", bodyDoc = RichText.fromText "We log everything at info.", option = Nothing }
+                            , { title = "Cost", body = "None.", bodyDoc = RichText.fromText "None.", option = Nothing }
                             ]
                         )
         , test "decodes a detail's option when it has one and Nothing when it has none" <|
@@ -112,10 +115,83 @@ decoderSuite =
                     |> Result.map (.sessions >> List.concatMap .cards >> List.concatMap .details)
                     |> Expect.equal
                         (Ok
-                            [ { title = "Why 9090", body = "Free.", option = Just "9090" }
-                            , { title = "Today", body = "We use 4747.", option = Nothing }
+                            [ { title = "Why 9090", body = "Free.", bodyDoc = RichText.fromText "Free.", option = Just "9090" }
+                            , { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }
                             ]
                         )
+        , test "decodes a card's briefingDoc, whyDoc and a detail's bodyDoc as trees" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","briefing":"b *x*","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"b "},{"kind":"emphasis","inlines":[{"kind":"text","text":"x"}]}]}],"question":"Q","options":["x"],"recommendation":"x","why":"- one","whyDoc":[{"kind":"list","ordered":false,"items":[{"task":null,"blocks":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"}]}]}]}],"details":[{"title":"T","body":"`go`","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"code","text":"go"}]}]}],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc, List.map .bodyDoc c.details )))
+                    |> Expect.equal
+                        (Ok
+                            [ ( [ RichText.Paragraph [ RichText.Text "b ", RichText.Emphasis [ RichText.Text "x" ] ] ]
+                              , [ RichText.ListBlock { ordered = False, start = 0, items = [ { task = Nothing, blocks = [ RichText.Paragraph [ RichText.Text "one" ] ] } ] } ]
+                              , [ [ RichText.Paragraph [ RichText.Code "go" ] ] ]
+                              )
+                            ]
+                        )
+        , test "a card with no tree fields gets the tree of its raw texts, lines kept" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","briefing":"Where it stands.\\nWhat waits.","question":"Q","options":["x"],"recommendation":"x","why":"Because.","details":[{"title":"T","body":"One\\nTwo"}],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc, List.map .bodyDoc c.details )))
+                    |> Expect.equal
+                        (Ok
+                            [ ( RichText.fromText "Where it stands.\nWhat waits."
+                              , RichText.fromText "Because."
+                              , [ RichText.fromText "One\nTwo" ]
+                              )
+                            ]
+                        )
+        , test "a card holding the legacy blocks and no briefing gets the tree of those blocks" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","question":"Q","options":["x"],"blocks":"the server story","recommendation":"x","why":"w","details":[],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .briefingDoc)
+                    |> Expect.equal (Ok [ RichText.fromText "the server story" ])
+        , test "a card with a tree for its why only gets the fallback for the rest" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","briefing":"b","question":"Q","options":["x"],"recommendation":"x","why":"w","whyDoc":[{"kind":"rule"}],"details":[],"status":"open","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.briefingDoc, c.whyDoc )))
+                    |> Expect.equal (Ok [ ( RichText.fromText "b", [ RichText.Rule ] ) ])
+        , describe "a tree that is present but unreadable fails the board and never falls back to the raw text"
+            (List.concatMap failsOnUnreadable
+                [ ( "whyDoc", \tree -> cardBoard ("\"briefing\":\"b\",\"why\":\"w\",\"whyDoc\":" ++ tree ++ ",") plainDetail )
+                , ( "briefingDoc", \tree -> cardBoard ("\"briefing\":\"b\",\"briefingDoc\":" ++ tree ++ ",\"why\":\"w\",") plainDetail )
+                , ( "bodyDoc", \tree -> cardBoard plainTexts ("\"title\":\"T\",\"body\":\"B\",\"bodyDoc\":" ++ tree) )
+                ]
+            )
         , test "decodes the units with unit, project, title, standing and step" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2"}],"sessions":[]}"""
@@ -248,6 +324,42 @@ decoderSuite =
         ]
 
 
+failsOnUnreadable : ( String, String -> String ) -> List Test
+failsOnUnreadable ( field, boardWith ) =
+    List.map
+        (\( shape, tree ) ->
+            test (field ++ " that is " ++ shape) <|
+                \_ ->
+                    Decode.decodeString Board.decoder (boardWith tree)
+                        |> Expect.err
+        )
+        [ ( "a list holding an unknown kind", "[{\"kind\":\"nonsense\"}]" )
+        , ( "a string", "\"text\"" )
+        , ( "null", "null" )
+        ]
+
+
+{-| A board of one card: the card's leading fields (each ending in a comma), then its one detail's fields.
+-}
+cardBoard : String -> String -> String
+cardBoard cardFields detailFields =
+    "{\"seq\":1,\"units\":[],\"sessions\":[{\"session\":\"s1\",\"project\":\"p\",\"cards\":[{\"id\":\"c1\",\"source\":\"a\","
+        ++ cardFields
+        ++ "\"question\":\"Q\",\"options\":[\"x\"],\"recommendation\":\"x\",\"details\":[{"
+        ++ detailFields
+        ++ "}],\"status\":\"open\",\"answer\":\"\"}]}]}"
+
+
+plainTexts : String
+plainTexts =
+    "\"briefing\":\"b\",\"why\":\"w\","
+
+
+plainDetail : String
+plainDetail =
+    "\"title\":\"T\",\"body\":\"B\""
+
+
 encodeSuite : Test
 encodeSuite =
     describe "Board.encode"
@@ -258,11 +370,13 @@ encodeSuite =
                         { id = "c1"
                         , source = "story-1"
                         , briefing = "the server story"
+                        , briefingDoc = RichText.fromText "the server story"
                         , question = "Which port?"
                         , options = [ "8080", "9090" ]
                         , recommendation = "Use 8080"
                         , why = "It is free."
-                        , details = [ { title = "Today", body = "We use 4747.", option = Nothing } ]
+                        , whyDoc = RichText.fromText "It is free."
+                        , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
                         , status = Open
                         , answer = ""
                         }
@@ -291,11 +405,39 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { seq = 1, prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", details = [], status = Open, answer = "" } ] } ] }
+                Board.encode { seq = 1, prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
                         , String.contains "\"blocks\"" >> Expect.equal False
+                        ]
+        , test "writes a card's trees and a detail's tree, and decoder reads them back" <|
+            \_ ->
+                let
+                    c =
+                        { id = "c1"
+                        , source = "a"
+                        , briefing = "b"
+                        , briefingDoc = [ RichText.Paragraph [ RichText.Strong [ RichText.Text "b" ] ] ]
+                        , question = "Q"
+                        , options = [ "x" ]
+                        , recommendation = "x"
+                        , why = "w"
+                        , whyDoc = [ RichText.Heading 2 [ RichText.Text "w" ] ]
+                        , details = [ { title = "T", body = "B", bodyDoc = [ RichText.Rule ], option = Nothing } ]
+                        , status = Open
+                        , answer = ""
+                        }
+
+                    board =
+                        { seq = 1, prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ] } ] }
+                in
+                Board.encode board
+                    |> Expect.all
+                        [ Encode.encode 0 >> String.contains "\"briefingDoc\":[{\"kind\":\"paragraph\"" >> Expect.equal True
+                        , Encode.encode 0 >> String.contains "\"whyDoc\":[{\"kind\":\"heading\"" >> Expect.equal True
+                        , Encode.encode 0 >> String.contains "\"bodyDoc\":[{\"kind\":\"rule\"}]" >> Expect.equal True
+                        , Decode.decodeValue Board.decoder >> Expect.equal (Ok board)
                         ]
         , test "is the inverse of Board.decoder for units" <|
             \_ ->
@@ -324,13 +466,15 @@ encodeSuite =
                                     [ { id = "c1"
                                       , source = "a"
                                       , briefing = "b"
+                                      , briefingDoc = RichText.fromText "b"
                                       , question = "Q"
                                       , options = [ "x", "y" ]
                                       , recommendation = "x"
                                       , why = "w"
+                                      , whyDoc = RichText.fromText "w"
                                       , details =
-                                            [ { title = "Why y", body = "Because.", option = Just "y" }
-                                            , { title = "Today", body = "As is.", option = Nothing }
+                                            [ { title = "Why y", body = "Because.", bodyDoc = RichText.fromText "Because.", option = Just "y" }
+                                            , { title = "Today", body = "As is.", bodyDoc = RichText.fromText "As is.", option = Nothing }
                                             ]
                                       , status = Open
                                       , answer = ""
@@ -345,7 +489,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { seq = 1, prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", details = [ { title = "T", body = "B", option = Just "y" }, { title = "U", body = "C", option = Nothing } ], status = Open, answer = "" } ] } ] }
+                Board.encode { seq = 1, prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True

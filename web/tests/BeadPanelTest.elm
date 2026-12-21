@@ -8,6 +8,7 @@ import Fixtures
 import Html.Attributes
 import Json.Decode as Decode
 import Main
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -64,7 +65,7 @@ linksInBoard =
         , test "an id in a source's briefing opens with the session's project" <|
             \_ ->
                 viewing withBoard
-                    |> Query.find [ part "source", containingText "Briefing: the cart, see" ]
+                    |> Query.find [ part "briefing", containingText "the cart, see" ]
                     |> Query.find [ part "bead-link", containing [ exactText "sh-7" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "sh-7" "/work/shop")
@@ -398,14 +399,14 @@ linking =
           , cards =
                 [ { card
                     | id = "c1"
-                    , briefing = "the cart, see sh-7"
+                    , briefingDoc = RichText.fromText "the cart, see sh-7"
                     , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
                   }
                 ]
           }
         , { session = "s2"
           , project = "/work/blog"
-          , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", question = "Which title? sh-12 has a hint" } ]
+          , cards = [ { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the blog", question = "Which title? sh-12 has a hint" } ]
           }
         ]
     }

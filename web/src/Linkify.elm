@@ -22,27 +22,27 @@ the project. A path, tried first, swallows a bead id inside it.
 -}
 split : String -> List String -> String -> List Segment
 split project prefixes text =
-    scan project (List.map String.toList prefixes) [] Nothing (String.toList text)
+    scan project (List.map String.toList prefixes) [] [] Nothing (String.toList text)
 
 
-scan : String -> List (List Char) -> List Char -> Maybe Char -> List Char -> List Segment
-scan project prefixes plain before rest =
+scan : String -> List (List Char) -> List Segment -> List Char -> Maybe Char -> List Char -> List Segment
+scan project prefixes done plain before rest =
     case rest of
         [] ->
-            flush plain []
+            List.reverse (flush plain done)
 
         c :: more ->
             case pathAt project before rest of
                 Just ( segment, after ) ->
-                    flush plain (segment :: scan project prefixes [] (Just 'x') after)
+                    scan project prefixes (segment :: flush plain done) [] (Just 'x') after
 
                 Nothing ->
                     case idAt prefixes (startsBead before) rest of
                         Just ( id, after ) ->
-                            flush plain (BeadId (String.fromList id) :: scan project prefixes [] (Just 'x') after)
+                            scan project prefixes (BeadId (String.fromList id) :: flush plain done) [] (Just 'x') after
 
                         Nothing ->
-                            scan project prefixes (c :: plain) (Just c) more
+                            scan project prefixes done (c :: plain) (Just c) more
 
 
 startsBead : Maybe Char -> Bool

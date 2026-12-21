@@ -21,6 +21,17 @@
   --send-ink: #eeeeee;
   --disabled-ink: #6b6b66;
   --error-ink: #c0281c;
+  --code-ground: #3f3f3f;
+  --code-ink: #dcdccc;
+  --code-keyword: #f0dfaf;
+  --code-string: #cc9393;
+  --code-comment: #7f9f7f;
+  --code-number: #8cd0d3;
+  --code-function: #efef8f;
+  --code-type: #7cb8bb;
+  --code-builtin: #93e0e3;
+  --code-constant: #dca3a3;
+  --code-operator: #f0efd0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -47,6 +58,17 @@
     --send-ink: #3f3f3f;
     --disabled-ink: #9f9f8f;
     --error-ink: #cc9393;
+    --code-ground: #3f3f3f;
+    --code-ink: #dcdccc;
+    --code-keyword: #f0dfaf;
+    --code-string: #cc9393;
+    --code-comment: #7f9f7f;
+    --code-number: #8cd0d3;
+    --code-function: #efef8f;
+    --code-type: #7cb8bb;
+    --code-builtin: #93e0e3;
+    --code-constant: #dca3a3;
+    --code-operator: #f0efd0;
   }
 }
 
@@ -893,4 +915,236 @@ body {
     width: auto;
     max-width: none;
   }
+}
+
+/* Rendered text: the markdown of a card's longer texts. */
+.why p,
+[data-part="briefing"] p,
+.card details p,
+.option-details p {
+  margin: 0 0 6px;
+}
+
+[data-part="rich-text"] > :last-child {
+  margin-bottom: 0;
+}
+
+[data-part="briefing"] > p:first-of-type {
+  display: inline;
+}
+
+.md-heading {
+  margin: 8px 0 4px;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.md-heading[data-level="1"] {
+  font-size: 15px;
+}
+
+.md-heading[data-level="2"] {
+  font-size: 14px;
+}
+
+.md-heading[data-level="3"],
+.md-heading[data-level="4"],
+.md-heading[data-level="5"],
+.md-heading[data-level="6"] {
+  font-size: 13px;
+}
+
+[data-part="rich-text"] ul,
+[data-part="rich-text"] ol,
+[data-part="briefing"] ul,
+[data-part="briefing"] ol {
+  margin: 0 0 6px;
+  padding-left: 22px;
+}
+
+[data-part="rich-text"] li > p,
+[data-part="briefing"] li > p {
+  margin: 0;
+}
+
+[data-part="rich-text"] input[type="checkbox"] {
+  margin: 0 6px 0 0;
+}
+
+[data-part="rich-text"] blockquote,
+[data-part="briefing"] blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--rule);
+}
+
+[data-part="rich-text"] hr,
+[data-part="briefing"] hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 8px 0;
+}
+
+[data-part="rich-text"] table,
+[data-part="briefing"] table {
+  border-collapse: collapse;
+  margin: 0 0 6px;
+}
+
+[data-part="rich-text"] th,
+[data-part="rich-text"] td,
+[data-part="briefing"] th,
+[data-part="briefing"] td {
+  padding: 2px 8px;
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+
+[data-part="rich-text"] th[align="center"],
+[data-part="rich-text"] td[align="center"],
+[data-part="briefing"] th[align="center"],
+[data-part="briefing"] td[align="center"] {
+  text-align: center;
+}
+
+[data-part="rich-text"] th[align="right"],
+[data-part="rich-text"] td[align="right"],
+[data-part="briefing"] th[align="right"],
+[data-part="briefing"] td[align="right"] {
+  text-align: right;
+}
+
+[data-part="rich-text"] code,
+[data-part="briefing"] code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  background: var(--code-ground);
+  color: var(--code-ink);
+}
+
+[data-part="rich-text"] :not(pre) > code,
+[data-part="briefing"] :not(pre) > code {
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+[data-part="rich-text"] pre,
+[data-part="briefing"] pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 2px;
+  border: 1px solid var(--rule);
+  background: var(--code-ground);
+  color: var(--code-ink);
+}
+
+.path-link {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  cursor: text;
+}
+
+/* The colours of a code block: chroma's classes for its tokens, each prefixed
+   tok-, grouped by colour. Code is zenburn in both colour schemes. */
+.tok-k,
+.tok-kc,
+.tok-kd,
+.tok-kn,
+.tok-kp,
+.tok-kr,
+.tok-kt,
+.tok-gh,
+.tok-gu {
+  color: var(--code-keyword);
+  font-weight: bold;
+}
+
+.tok-nf,
+.tok-fm {
+  color: var(--code-function);
+}
+
+.tok-nc {
+  color: var(--code-type);
+}
+
+.tok-nb,
+.tok-bp {
+  color: var(--code-builtin);
+}
+
+.tok-err,
+.tok-gd,
+.tok-s,
+.tok-sa,
+.tok-sb,
+.tok-sc,
+.tok-sd,
+.tok-s1,
+.tok-s2,
+.tok-dl,
+.tok-sh,
+.tok-si,
+.tok-sr,
+.tok-ss,
+.tok-sx {
+  color: var(--code-string);
+}
+
+.tok-ne,
+.tok-nt,
+.tok-se {
+  color: var(--code-string);
+  font-weight: bold;
+}
+
+.tok-m,
+.tok-mb,
+.tok-mf,
+.tok-mh,
+.tok-mi,
+.tok-il,
+.tok-mo {
+  color: var(--code-number);
+}
+
+.tok-nd,
+.tok-no {
+  color: var(--code-constant);
+}
+
+.tok-cp,
+.tok-cpf {
+  color: var(--code-comment);
+  font-weight: bold;
+  font-style: italic;
+}
+
+.tok-c,
+.tok-ch,
+.tok-cm,
+.tok-c1,
+.tok-cs {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.tok-gi {
+  color: var(--code-comment);
+}
+
+.tok-o,
+.tok-or,
+.tok-ow {
+  color: var(--code-operator);
+}
+
+.tok-ge {
+  font-style: italic;
+}
+
+.tok-gs {
+  font-weight: bold;
 }

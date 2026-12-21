@@ -6,6 +6,7 @@ import Fixtures
 import Html
 import Html.Attributes
 import Piece exposing (Activity(..), Answer(..), FileContent(..), Place(..))
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -106,7 +107,7 @@ cardLinks =
                         ]
         , test "a path in the why links" <|
             \_ ->
-                cardWith (\c -> { c | why = "Because of docs/a.md" })
+                cardWith (\c -> { c | why = "Because of docs/a.md", whyDoc = RichText.fromText "Because of docs/a.md" })
                     |> Query.findAll [ class "why" ]
                     |> Query.index 1
                     |> Query.find [ part "file-link" ]
@@ -124,7 +125,7 @@ cardLinks =
                         ]
         , test "a path in a detail's title and body links" <|
             \_ ->
-                cardWith (\c -> { c | details = [ { title = "About web/cart.go", body = "See docs/a.md too", option = Nothing } ] })
+                cardWith (\c -> { c | details = [ { title = "About web/cart.go", body = "See docs/a.md too", bodyDoc = RichText.fromText "See docs/a.md too", option = Nothing } ] })
                     |> Expect.all
                         [ Query.findAll [ part "file-link" ] >> Query.count (Expect.equal 2)
                         , Query.has [ part "file-link", exactText "web/cart.go" ]
@@ -371,7 +372,7 @@ stackWithBriefing briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = briefing, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ { name = "story-1", briefing = RichText.fromText briefing, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , onSend = OtherMsg

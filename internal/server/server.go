@@ -477,7 +477,8 @@ func (r askRequest) firstFieldViolation() string {
 	if !sessionPattern.MatchString(r.Session) {
 		return "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
 	}
-	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200)}
+	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200),
+		lengthViolation("briefing", r.Briefing, 20000)}
 	for _, a := range r.Asks {
 		violations = append(violations, oneLineViolation("question", a.Question, 500),
 			oneLineViolation("recommendation", a.Recommendation, 500), lengthViolation("why", a.Why, 4000))

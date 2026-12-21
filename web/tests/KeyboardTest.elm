@@ -9,6 +9,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import RichText
 import Set
 import Test exposing (Test, describe, test)
 
@@ -1221,12 +1222,12 @@ withBoardOf source model =
 
 twoDetails : String -> Board.Card
 twoDetails cardId =
-    { card | id = cardId, details = [ { title = "Today", body = "We use 4747.", option = Nothing }, { title = "Later", body = "We will use 8080.", option = Nothing } ] }
+    { card | id = cardId, details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }, { title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080.", option = Nothing } ] }
 
 
 oneDetail : Board.Card -> Board.Card
 oneDetail c =
-    { c | details = [ { title = "Today", body = "We use 4747.", option = Nothing } ] }
+    { c | details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ] }
 
 
 detailed : Main.Model
@@ -1255,9 +1256,9 @@ optionDetailedCard cardId =
         | id = cardId
         , options = nineOptions
         , details =
-            [ { title = "Why o3", body = "Nothing else listens there.", option = Just "o3" }
-            , { title = "Why o1", body = "The default.", option = Just "o1" }
-            , { title = "Plain", body = "Not tied to an option.", option = Nothing }
+            [ { title = "Why o3", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "o3" }
+            , { title = "Why o1", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "o1" }
+            , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
             ]
     }
 
@@ -1275,7 +1276,7 @@ optionDetailed =
                 , { card
                     | id = "c5"
                     , options = [ "o1", "o2" ]
-                    , details = [ { title = "Why o3", body = "Not an option.", option = Just "o3" } ]
+                    , details = [ { title = "Why o3", body = "Not an option.", bodyDoc = RichText.fromText "Not an option.", option = Just "o3" } ]
                   }
                 , withOptions nineOptions "c6"
                 ]

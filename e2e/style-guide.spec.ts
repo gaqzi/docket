@@ -376,3 +376,14 @@ test("the guide shows the key list and the keys hint", async ({ page }) => {
   ]);
   await expect(page.locator('[data-part="keys-hint"]')).toBeVisible();
 });
+
+test("the guide shows rendered text with highlighted code and a web link", async ({ page }) => {
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const section = page
+    .locator("figure")
+    .filter({ has: page.locator("figcaption", { hasText: /^markdown$/ }) });
+  await expect(page.getByRole("heading", { name: "Rendered text" })).toBeVisible();
+  await expect(section.locator('pre code span[class^="tok-"]').first()).toBeVisible();
+  await expect(section.locator("a[href^='http']").first()).toBeVisible();
+});

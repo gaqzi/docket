@@ -2,6 +2,7 @@ module TitleTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
+import RichText
 import Test exposing (Test, describe, test)
 import Title
 
@@ -94,10 +95,12 @@ cardIn status =
     { id = "c1"
     , source = "story-1"
     , briefing = "the server story"
+    , briefingDoc = RichText.fromText "the server story"
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"
     , why = "It is free on every machine."
+    , whyDoc = RichText.fromText "It is free on every machine."
     , details = []
     , status = status
     , answer = ""

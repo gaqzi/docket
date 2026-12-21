@@ -1,16 +1,17 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, richText, send, stack, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
 import File exposing (File)
-import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, img, input, label, section, span, summary, text, textarea)
-import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, src, style, type_, value)
+import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
+import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Keys
 import Linkify exposing (Segment(..))
+import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -69,6 +70,9 @@ card config =
 
         linked =
             textLinks config
+
+        rich =
+            richText (linksOf config)
     in
     article
         [ id ("card-" ++ config.card.id)
@@ -83,10 +87,10 @@ card config =
         , div []
             ([ viewHeading config.answer config.place (linked config.card.question)
              , div [ class "why" ] (linked config.card.recommendation)
-             , div [ class "why" ] (linked config.card.why)
+             , div [ class "why" ] [ rich config.card.whyDoc ]
              , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details)) config.card.options)
              ]
-                ++ viewOptionDetails linked config.card.id config.card.details config.optionDetails
+                ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
                         ([ button [ onClick config.onPark ] (keycapIf focused Keys.Park ++ [ text "park" ])
@@ -96,7 +100,7 @@ card config =
                             ++ viewHints config.place (not (List.isEmpty config.card.details))
                         )
                    ]
-                ++ List.map (viewDetail linked config.details config.onToggle) config.card.details
+                ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
             )
         ]
 
@@ -311,15 +315,15 @@ viewTyped answer =
             []
 
 
-viewOptionDetails : (String -> List (Html msg)) -> String -> List Board.Detail -> Maybe String -> List (Html msg)
-viewOptionDetails linked cardId allDetails shown =
+viewOptionDetails : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> List Board.Detail -> Maybe String -> List (Html msg)
+viewOptionDetails linked rich cardId allDetails shown =
     case shown of
         Just option ->
             [ div [ id ("option-details-" ++ cardId), attribute "data-piece" "option-details", class "option-details" ]
                 (h3 [] [ text option ]
                     :: (allDetails
                             |> List.filter (\d -> d.option == Just option)
-                            |> List.map (\d -> div [] [ div [ class "detail-title" ] (linked d.title), div [] (linked d.body) ])
+                            |> List.map (\d -> div [] [ div [ class "detail-title" ] (linked d.title), rich d.bodyDoc ])
                        )
                 )
             ]
@@ -328,8 +332,8 @@ viewOptionDetails linked cardId allDetails shown =
             []
 
 
-viewDetail : (String -> List (Html msg)) -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
-viewDetail linked isOpen onToggle detail =
+viewDetail : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
+viewDetail linked rich isOpen onToggle detail =
     details
         ((if isOpen detail.title then
             [ attribute "open" "" ]
@@ -340,7 +344,7 @@ viewDetail linked isOpen onToggle detail =
             ++ [ on "toggle" (Decode.map (onToggle detail.title) (Decode.at [ "target", "open" ] Decode.bool)) ]
         )
         [ summary [] (linked detail.title)
-        , div [] (linked detail.body)
+        , rich detail.bodyDoc
         ]
 
 
@@ -390,7 +394,7 @@ sendLabel answered =
 stack :
     { session : String
     , activity : Activity
-    , sources : List { name : String, briefing : String, cards : List ( String, Html msg ) }
+    , sources : List { name : String, briefing : RichText.Doc, cards : List ( String, Html msg ) }
     , answered : Int
     , total : Int
     , onSend : msg
@@ -419,7 +423,7 @@ stack config =
                    ]
             )
          ]
-            ++ List.map (viewSource (textLinks config)) config.sources
+            ++ List.map (viewSource (linksOf config)) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
         )
 
@@ -461,28 +465,48 @@ activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
 
 
-viewSource : (String -> List (Html msg)) -> { name : String, briefing : String, cards : List ( String, Html msg ) } -> Html msg
-viewSource linked source =
+{-| What the links in a text send: the bead ids of the known prefixes and the
+file paths under the project.
+-}
+type alias Links msg =
+    { prefixes : List String
+    , onBead : String -> msg
+    , onBeadHover : String -> Anchor -> msg
+    , onBeadLeave : msg
+    , project : String
+    , onFile : String -> Maybe Int -> msg
+    }
+
+
+linksOf :
+    { a
+        | prefixes : List String
+        , onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+        , project : String
+        , onFile : String -> Maybe Int -> msg
+    }
+    -> Links msg
+linksOf config =
+    { prefixes = config.prefixes
+    , onBead = config.onBead
+    , onBeadHover = config.onBeadHover
+    , onBeadLeave = config.onBeadLeave
+    , project = config.project
+    , onFile = config.onFile
+    }
+
+
+viewSource : Links msg -> { name : String, briefing : RichText.Doc, cards : List ( String, Html msg ) } -> Html msg
+viewSource links source =
     -- Keyed so a card keeps its DOM nodes when another is inserted before it
     -- within the source.
     Keyed.node "div"
         [ attribute "data-part" "source", class "src" ]
         (( "name", span [] [ text source.name ] )
-            :: List.indexedMap (\index line -> ( "briefing-" ++ String.fromInt index, viewBriefingLine linked index line )) (String.lines source.briefing)
-            ++ source.cards
-        )
-
-
-viewBriefingLine : (String -> List (Html msg)) -> Int -> String -> Html msg
-viewBriefingLine linked index line =
-    div []
-        (linked
-            (if index == 0 then
-                "Briefing: " ++ line
-
-             else
-                line
-            )
+            :: ( "briefing", div [ attribute "data-part" "briefing" ] (text "Briefing: " :: List.map (viewBlock links) source.briefing) )
+            :: source.cards
         )
 
 
@@ -542,25 +566,43 @@ textLinks config text_ =
                         text plain
 
                     BeadId beadId ->
-                        a
-                            [ attribute "data-part" "bead-link"
-                            , class "bead-link"
-                            , href "#"
-                            , custom "click" (Decode.succeed { message = config.onBead beadId, stopPropagation = True, preventDefault = True })
-                            , on "mouseenter" (Decode.map (config.onBeadHover beadId) anchorDecoder)
-                            , on "mouseleave" (Decode.succeed config.onBeadLeave)
-                            ]
-                            [ text beadId ]
+                        beadLink config beadId [ text beadId ]
 
                     FilePath file ->
-                        a
-                            [ attribute "data-part" "file-link"
-                            , class "file-link"
-                            , href "#"
-                            , custom "click" (Decode.succeed { message = config.onFile file.path file.line, stopPropagation = True, preventDefault = True })
-                            ]
-                            [ text file.text ]
+                        fileLink config file [ text file.text ]
             )
+
+
+beadLink :
+    { a
+        | onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> String
+    -> List (Html msg)
+    -> Html msg
+beadLink config beadId children =
+    a
+        [ attribute "data-part" "bead-link"
+        , class "bead-link"
+        , href "#"
+        , custom "click" (Decode.succeed { message = config.onBead beadId, stopPropagation = True, preventDefault = True })
+        , on "mouseenter" (Decode.map (config.onBeadHover beadId) anchorDecoder)
+        , on "mouseleave" (Decode.succeed config.onBeadLeave)
+        ]
+        children
+
+
+fileLink : { a | onFile : String -> Maybe Int -> msg } -> { text : String, path : String, line : Maybe Int } -> List (Html msg) -> Html msg
+fileLink config file children =
+    a
+        [ attribute "data-part" "file-link"
+        , class "file-link"
+        , href "#"
+        , custom "click" (Decode.succeed { message = config.onFile file.path file.line, stopPropagation = True, preventDefault = True })
+        ]
+        children
 
 
 {-| What the title box holds: the title read, or why there is none.
@@ -616,6 +658,326 @@ beadTitle config =
                     []
                 , box [ style "flex-shrink" "0" ]
                 ]
+
+
+{-| A doc drawn as elements, with the bead ids of the known prefixes and the
+file paths in its text, inline code and code blocks drawn as links.
+-}
+richText : Links msg -> RichText.Doc -> Html msg
+richText links doc =
+    div [ attribute "data-part" "rich-text" ] (List.map (viewBlock links) doc)
+
+
+viewBlock : Links msg -> Block -> Html msg
+viewBlock links block =
+    case block of
+        Paragraph inlines ->
+            p [] (viewInlines links inlines)
+
+        Heading level inlines ->
+            div [ class "md-heading", attribute "data-level" (String.fromInt level) ] (viewInlines links inlines)
+
+        ListBlock list ->
+            if list.ordered then
+                ol [ start list.start ] (List.map (viewItem links) list.items)
+
+            else
+                ul [] (List.map (viewItem links) list.items)
+
+        Quote blocks ->
+            blockquote [] (List.map (viewBlock links) blocks)
+
+        CodeBlock codeBlock ->
+            pre [] [ code [] (viewTokens links codeBlock.tokens) ]
+
+        Table cells ->
+            viewTable links cells
+
+        Rule ->
+            hr [] []
+
+
+viewItem : Links msg -> RichText.Item -> Html msg
+viewItem links item =
+    li [] (viewCheckbox item.task ++ List.map (viewBlock links) item.blocks)
+
+
+viewCheckbox : Maybe Bool -> List (Html msg)
+viewCheckbox task =
+    case task of
+        Just ticked ->
+            [ input [ type_ "checkbox", disabled True, checked ticked ] [] ]
+
+        Nothing ->
+            []
+
+
+viewTable : Links msg -> { align : List Align, head : List (List Inline), rows : List (List (List Inline)) } -> Html msg
+viewTable links cells =
+    table []
+        [ thead [] [ tr [] (viewCells links th cells.align cells.head) ]
+        , tbody [] (List.map (\row -> tr [] (viewCells links td cells.align row)) cells.rows)
+        ]
+
+
+viewCells : Links msg -> (List (Attribute msg) -> List (Html msg) -> Html msg) -> List Align -> List (List Inline) -> List (Html msg)
+viewCells links cell aligns row =
+    List.indexedMap
+        (\column inlines ->
+            cell (alignAttribute (aligns |> List.drop column |> List.head |> Maybe.withDefault AlignNone)) (viewInlines links inlines)
+        )
+        row
+
+
+alignAttribute : Align -> List (Attribute msg)
+alignAttribute align =
+    case align of
+        AlignLeft ->
+            [ attribute "align" "left" ]
+
+        AlignCenter ->
+            [ attribute "align" "center" ]
+
+        AlignRight ->
+            [ attribute "align" "right" ]
+
+        AlignNone ->
+            []
+
+
+viewInlines : Links msg -> List Inline -> List (Html msg)
+viewInlines links inlines =
+    List.concatMap (viewInline links) inlines
+
+
+viewInline : Links msg -> Inline -> List (Html msg)
+viewInline links inline =
+    case inline of
+        Text plain ->
+            textLinks links plain
+
+        Code plain ->
+            [ code [] (textLinks links plain) ]
+
+        Emphasis inlines ->
+            [ em [] (viewInlines links inlines) ]
+
+        Strong inlines ->
+            [ strong [] (viewInlines links inlines) ]
+
+        Strike inlines ->
+            [ s [] (viewInlines links inlines) ]
+
+        Link kind linkTarget label ->
+            viewLink kind linkTarget (viewLabel label)
+
+        Break ->
+            [ br [] [] ]
+
+
+viewLink : LinkKind -> String -> List (Html msg) -> List (Html msg)
+viewLink kind linkTarget label =
+    case kind of
+        Web ->
+            if isHttp linkTarget then
+                [ a [ href linkTarget, target "_blank", rel "noopener noreferrer" ] label ]
+
+            else
+                label
+
+        Path ->
+            [ span [ attribute "data-part" "path-link", class "path-link", attribute "data-target" linkTarget ] label ]
+
+        Other ->
+            label
+
+
+isHttp : String -> Bool
+isHttp linkTarget =
+    let
+        lowered =
+            String.toLower (String.left 8 linkTarget)
+    in
+    String.startsWith "http://" lowered || String.startsWith "https://" lowered
+
+
+{-| The text of a link's label, with no bead ids drawn as links: a link
+cannot hold a link.
+-}
+viewLabel : List Inline -> List (Html msg)
+viewLabel inlines =
+    List.concatMap
+        (\inline ->
+            case inline of
+                Text plain ->
+                    [ text plain ]
+
+                Code plain ->
+                    [ code [] [ text plain ] ]
+
+                Emphasis inner ->
+                    [ em [] (viewLabel inner) ]
+
+                Strong inner ->
+                    [ strong [] (viewLabel inner) ]
+
+                Strike inner ->
+                    [ s [] (viewLabel inner) ]
+
+                Link _ _ inner ->
+                    viewLabel inner
+
+                Break ->
+                    [ br [] [] ]
+        )
+        inlines
+
+
+{-| The tokens of a code block, a bead id over the block's whole text drawn as
+one link around the pieces of the tokens it covers.
+-}
+viewTokens : Links msg -> List RichText.Token -> List (Html msg)
+viewTokens links tokens =
+    tokens
+        |> List.map .text
+        |> String.concat
+        |> Linkify.split links.project links.prefixes
+        |> segmentPieces tokens
+        |> List.map
+            (\( segment, pieces ) ->
+                case segment of
+                    Plain _ ->
+                        viewPieces pieces
+
+                    BeadId beadId ->
+                        [ beadLink links beadId (viewPieces pieces) ]
+
+                    FilePath file ->
+                        [ fileLink links file (viewPieces pieces) ]
+            )
+        |> List.concat
+
+
+{-| A token with its characters listed once, so cutting it costs what it cuts.
+-}
+type alias Chunk =
+    { token : RichText.Token
+    , chars : List Char
+    , size : Int
+    , whole : Bool
+    }
+
+
+toChunk : RichText.Token -> Chunk
+toChunk token =
+    let
+        chars =
+            String.toList token.text
+    in
+    { token = token, chars = chars, size = List.length chars, whole = True }
+
+
+{-| What is left of a chunk as a token: the token itself while uncut.
+-}
+wholePiece : Chunk -> RichText.Token
+wholePiece chunk =
+    if chunk.whole then
+        chunk.token
+
+    else
+        let
+            token =
+                chunk.token
+        in
+        { token | text = String.fromList chunk.chars }
+
+
+{-| The tokens, cut where each segment ends and paired with the segment they fall in.
+One pass over the characters: each is listed once and cut off once.
+-}
+segmentPieces : List RichText.Token -> List Segment -> List ( Segment, List RichText.Token )
+segmentPieces tokens segments =
+    cutSegments segments (firstSize segments) [] [] (List.map toChunk tokens)
+
+
+{-| Takes chunks into the current segment until it has its characters, then
+closes it and goes on to the next. Pieces and finished segments are kept
+in reverse. The current segment is the head of the segments.
+-}
+cutSegments :
+    List Segment
+    -> Int
+    -> List RichText.Token
+    -> List ( Segment, List RichText.Token )
+    -> List Chunk
+    -> List ( Segment, List RichText.Token )
+cutSegments segments remaining pieces done chunks =
+    case ( segments, chunks ) of
+        ( [], _ ) ->
+            List.reverse done
+
+        ( segment :: more, chunk :: rest ) ->
+            if remaining <= 0 then
+                cutSegments more (firstSize more) [] (( segment, List.reverse pieces ) :: done) chunks
+
+            else if chunk.size <= remaining then
+                cutSegments segments (remaining - chunk.size) (wholePiece chunk :: pieces) done rest
+
+            else
+                let
+                    token =
+                        chunk.token
+
+                    cut =
+                        { token | text = String.fromList (List.take remaining chunk.chars) }
+
+                    left =
+                        { chunk | chars = List.drop remaining chunk.chars, size = chunk.size - remaining, whole = False }
+                in
+                cutSegments more (firstSize more) [] (( segment, List.reverse (cut :: pieces) ) :: done) (left :: rest)
+
+        ( segment :: more, [] ) ->
+            cutSegments more (firstSize more) [] (( segment, List.reverse pieces ) :: done) []
+
+
+firstSize : List Segment -> Int
+firstSize segments =
+    case segments of
+        segment :: _ ->
+            charCount (segmentText segment)
+
+        [] ->
+            0
+
+
+segmentText : Segment -> String
+segmentText segment =
+    case segment of
+        Plain plain ->
+            plain
+
+        BeadId beadId ->
+            beadId
+
+        FilePath file ->
+            file.text
+
+
+charCount : String -> Int
+charCount =
+    String.toList >> List.length
+
+
+viewPieces : List RichText.Token -> List (Html msg)
+viewPieces =
+    List.map
+        (\token ->
+            if token.class == "" then
+                text token.text
+
+            else
+                span [ class ("tok-" ++ token.class) ] [ text token.text ]
+        )
 
 
 {-| What the bead panel holds: nothing yet, the bead, or why there is none.

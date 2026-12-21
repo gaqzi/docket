@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"docket/internal/log"
+	"docket/internal/richtext"
 )
 
 // The actions a log line can carry.
@@ -132,16 +133,27 @@ func refuse(kind Kind, format string, args ...any) error {
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
 type Card struct {
-	ID             string   `json:"id"`
-	Source         string   `json:"source"`
-	Briefing       string   `json:"briefing"`
-	Question       string   `json:"question"`
-	Options        []string `json:"options"`
-	Recommendation string   `json:"recommendation"`
-	Why            string   `json:"why"`
-	Details        []Detail `json:"details"`
-	Status         string   `json:"status"`
-	Answer         string   `json:"answer"`
+	ID             string           `json:"id"`
+	Source         string           `json:"source"`
+	Briefing       string           `json:"briefing"`
+	BriefingDoc    []richtext.Block `json:"briefingDoc"`
+	Question       string           `json:"question"`
+	Options        []string         `json:"options"`
+	Recommendation string           `json:"recommendation"`
+	Why            string           `json:"why"`
+	WhyDoc         []richtext.Block `json:"whyDoc"`
+	Details        []CardDetail     `json:"details"`
+	Status         string           `json:"status"`
+	Answer         string           `json:"answer"`
+}
+
+// CardDetail is a Detail as the page shows it: its body also parsed as
+// markdown. The parsed body is kept in memory and never written to the log.
+type CardDetail struct {
+	Title   string           `json:"title"`
+	Body    string           `json:"body"`
+	BodyDoc []richtext.Block `json:"bodyDoc"`
+	Option  string           `json:"option,omitempty"`
 }
 
 // SessionView is one session's cards.
@@ -197,6 +209,16 @@ type State struct {
 	batches  map[string]*batch
 	reports  map[string]json.RawMessage
 	changes  []change
+	// rendered is the trees of the last asks.posted line planned, kept so that
+	// Apply of a line Check just planned does not render it again. Apply clears it.
+	rendered *renderedLine
+}
+
+// renderedLine is the trees rendered for one line, found again by the line's
+// session, action and data.
+type renderedLine struct {
+	session, action, data string
+	docs                  postedDocs
 }
 
 // New returns an empty state.
@@ -267,6 +289,7 @@ func (s *State) Apply(l log.Line) error {
 		return err
 	}
 	change()
+	s.rendered = nil
 	s.seq = l.Seq
 	return nil
 }
@@ -279,7 +302,7 @@ func (s *State) View() View {
 		for _, e := range sess.cards {
 			c := e.card
 			c.Options = slices.Clone(c.Options)
-			c.Details = append([]Detail{}, c.Details...)
+			c.Details = append([]CardDetail{}, c.Details...)
 			sv.Cards = append(sv.Cards, c)
 		}
 		v.Sessions = append(v.Sessions, sv)
@@ -318,7 +341,8 @@ func (s *State) plan(l log.Line) (func(), error) {
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { s.post(l.Session, d) }, nil
+		docs := s.renderedDocs(l, d)
+		return func() { s.post(l.Session, d, docs) }, nil
 	case ActionAnswered:
 		var d Answered
 		if err := decode(l, &d); err != nil {
@@ -472,19 +496,83 @@ func decode(l log.Line, into any) error {
 	return nil
 }
 
-func (s *State) post(sessionID string, d Posted) {
+// postedDocs holds the trees rendered from the texts of one posted call.
+type postedDocs struct {
+	briefing []richtext.Block
+	asks     []askDocs
+}
+
+// askDocs holds the trees rendered from the texts of one ask.
+type askDocs struct {
+	why     []richtext.Block
+	details [][]richtext.Block
+}
+
+// markdown renders text to blocks; a test swaps it to count renders.
+var markdown = richtext.Markdown
+
+// renderedDocs returns the trees of the line: those kept from the last plan of
+// the same line, else freshly rendered and kept as the one entry.
+func (s *State) renderedDocs(l log.Line, d Posted) postedDocs {
+	if r := s.rendered; r != nil && r.session == l.Session && r.action == l.Action && r.data == string(l.Data) {
+		return r.docs
+	}
+	docs := renderPosted(d)
+	s.rendered = &renderedLine{session: l.Session, action: l.Action, data: string(l.Data), docs: docs}
+	return docs
+}
+
+// renderPosted renders the briefing once for the call and the longer texts of
+// each ask. One budget of richtext.MaxTableCells table cells is spent in order
+// on the briefing, then each ask's why and details; a text that would take the
+// total past it is shown as plain text, which costs nothing, as does a text
+// too long for richtext.Markdown to parse (see richtext.Cost).
+func renderPosted(d Posted) postedDocs {
+	spent := 0
+	render := func(text string) []richtext.Block {
+		cost := richtext.Cost(text)
+		if spent+cost > richtext.MaxTableCells {
+			return richtext.PlainText(text)
+		}
+		spent += cost
+		return markdown(text)
+	}
+	docs := postedDocs{briefing: render(postedBriefing(d))}
+	for _, a := range d.Asks {
+		ad := askDocs{why: render(a.Why)}
+		for _, det := range a.Details {
+			ad.details = append(ad.details, render(det.Body))
+		}
+		docs.asks = append(docs.asks, ad)
+	}
+	return docs
+}
+
+// postedBriefing returns the briefing of the call, from the older field when
+// the line was written before the rename.
+func postedBriefing(d Posted) string {
+	if d.Briefing == "" {
+		return d.Blocks
+	}
+	return d.Briefing
+}
+
+// post adds the cards of the call, with the trees rendered beforehand.
+func (s *State) post(sessionID string, d Posted, docs postedDocs) {
 	sess := s.session(sessionID)
 	if sess == nil {
 		sess = &session{id: sessionID, project: d.Project}
 		s.sessions = append(s.sessions, sess)
 	}
-	briefing := d.Briefing
-	if briefing == "" {
-		briefing = d.Blocks
-	}
-	for _, a := range d.Asks {
-		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, Question: a.Question, Options: a.Options,
-			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Status: "open"}}
+	briefing := postedBriefing(d)
+	for i, a := range d.Asks {
+		details := []CardDetail{}
+		for j, det := range a.Details {
+			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.asks[i].details[j], Option: det.Option})
+		}
+		e := &entry{session: sess, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.briefing,
+			Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.asks[i].why,
+			Details: details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e
 	}

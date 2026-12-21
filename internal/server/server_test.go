@@ -437,8 +437,8 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 	e = e.restart()
 
 	e.requireJSON(`{"seq":2,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","question":"Which port?","options":["8080","9090"],`+
-		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}],`+
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"question":"Which port?","options":["8080","9090"],`+
+		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":`+para("It is free on every machine.")+`,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+para("We log everything at info.")+`}],`+
 		`"status":"answered","answer":"8080"}]}],"units":[],"prefixes":[]}`,
 		e.board(), 200)
 }
@@ -770,10 +770,10 @@ func TestServer_shows_a_detail_with_the_option_it_explains_and_keeps_it_across_a
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	wantBoard := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
-		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","question":"Which port?","options":["8080","9090","7070"],` +
-		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[` +
-		`{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},` +
-		`{"title":"Today","body":"We log everything at info."}],` +
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":` + para(briefing) + `,"question":"Which port?","options":["8080","9090","7070"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
+		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
+		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
 		`"status":"open","answer":""}]}],"units":[],"prefixes":[]}`
 	e.requireJSON(wantBoard, e.board(), 200)
 	e = e.restart()
@@ -1575,6 +1575,7 @@ func TestServer_a_field_is_accepted_at_its_length_limit_and_refused_one_over(t *
 		set   func(*call, string)
 	}{
 		{"source", "source", 200, func(c *call, v string) { c.Source = v }},
+		{"briefing", "briefing", 20000, func(c *call, v string) { c.Briefing = v }},
 		{"question", "question", 500, func(c *call, v string) { c.Asks[0].Question = v }},
 		{"option", "option", 200, func(c *call, v string) { c.Asks[0].Options = []string{"8080", v} }},
 	}
@@ -1822,10 +1823,15 @@ func (e *env) undo() reply {
 	return e.do("POST", "/api/undo", "p1", "")
 }
 
+// para is the tree of a text of one plain line.
+func para(text string) string {
+	return `[{"kind":"paragraph","inlines":[{"kind":"text","text":"` + text + `"}]}]`
+}
+
 // shopCard is the card JSON for a card posted with okAsk by story-1 of the shop session.
 func shopCard(id, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","question":"` + question + `","options":["8080","9090"],` +
-		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}],` +
+	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"` + question + `","options":["8080","9090"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
 		`"status":"` + status + `","answer":"` + answer + `"}`
 }
 
@@ -2071,4 +2077,296 @@ func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed
 	}
 	requireEqual(t, []string{`{"card":"c1","answer":"8080"}`, `{"card":"c2","answer":"db3, the new one"}`}, answers,
 		"the log's card.answered lines to keep c1's option label as its answer")
+}
+
+func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_sends(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	raw := `{"session":"s1","project":"/work/shop","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"code","text":"forged"}],` +
+		`"asks":[{"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"# Plan","whyDoc":[{"kind":"code","text":"forged"}],` +
+		`"details":[{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"code","text":"forged"}]}]}]}`
+
+	posted := e.do("POST", "/api/asks", "", raw)
+
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
+	e.requireJSON(`{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
+		`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],`+
+		`"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
+		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[`+
+		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],`+
+		`"status":"open","answer":""}]}],"units":[],"prefixes":[]}`,
+		e.board(), 200)
+}
+
+func TestServer_logs_the_posted_texts_without_any_tree(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.postCall(okCall(okAsk("Which port?")))
+
+	lines := e.logged()
+
+	requireEqual(t, 1, len(lines), "one line in the log")
+	requireEqual(t, false, strings.Contains(string(lines[0].Data), "Doc"), "the asks.posted data to carry no briefingDoc, whyDoc or bodyDoc")
+}
+
+// Rendering is bounded and happens before the log line is appended: a text
+// that cannot be rendered promptly must never reach the log, and replay
+// renders through the same bounded path.
+
+const promptly = 10 * time.Second
+
+// startPromptly starts a server over the log at path, or fails the test when
+// New has not returned within limit. It never waits for a stuck server to
+// close, so a hang fails the test instead of hanging it.
+func startPromptly(t *testing.T, path string, limit time.Duration) *env {
+	t.Helper()
+	l, err := log.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := &failingLog{Log: l}
+	reports := filepath.Join(filepath.Dir(path), "reports")
+	srv := httptest.NewUnstartedServer(nil)
+	type started struct {
+		h   http.Handler
+		err error
+	}
+	done := make(chan started, 1)
+	go func() {
+		h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}})
+		done <- started{h, err}
+	}()
+	select {
+	case s := <-done:
+		if s.err != nil {
+			t.Fatalf("expected the server to start: %v", s.err)
+		}
+		srv.Config.Handler = s.h
+	case <-time.After(limit):
+		t.Fatalf("expected the server to start within %v on the log, but it was still replaying it", limit)
+	}
+	srv.Start()
+	t.Cleanup(func() { go srv.Close() })
+	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
+}
+
+// restartPromptly stops the server and starts one on the same log.
+func (e *env) restartPromptly(limit time.Duration) *env {
+	e.t.Helper()
+	go e.srv.Close()
+	return startPromptly(e.t, e.path, limit)
+}
+
+// within runs the request and fails the test when it is not answered in time.
+func (e *env) within(limit time.Duration, what string, do func() reply) reply {
+	e.t.Helper()
+	done := make(chan reply, 1)
+	go func() { done <- do() }()
+	select {
+	case r := <-done:
+		return r
+	case <-time.After(limit):
+		e.t.Fatalf("expected %s to be answered within %v", what, limit)
+		return reply{}
+	}
+}
+
+type docCard struct {
+	BriefingDoc any `json:"briefingDoc"`
+	WhyDoc      []struct {
+		Kind   string `json:"kind"`
+		Tokens []struct {
+			Text string `json:"text"`
+		} `json:"tokens"`
+	} `json:"whyDoc"`
+	Details []struct {
+		BodyDoc any `json:"bodyDoc"`
+	} `json:"details"`
+}
+
+func (e *env) cards(got reply) []docCard {
+	e.t.Helper()
+	requireEqual(e.t, 200, got.status, "GET /api/board to answer 200, body "+shorten(got.body))
+	var b struct {
+		Sessions []struct {
+			Cards []docCard `json:"cards"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &b); err != nil {
+		e.t.Fatalf("expected a JSON board: %v", err)
+	}
+	var all []docCard
+	for _, s := range b.Sessions {
+		all = append(all, s.Cards...)
+	}
+	return all
+}
+
+func shorten(s string) string {
+	if len(s) > 200 {
+		return s[:200]
+	}
+	return s
+}
+
+func jsonDepth(v any) int {
+	deepest := 0
+	switch v := v.(type) {
+	case []any:
+		for _, x := range v {
+			deepest = max(deepest, jsonDepth(x))
+		}
+	case map[string]any:
+		for _, x := range v {
+			deepest = max(deepest, jsonDepth(x))
+		}
+	default:
+		return 0
+	}
+	return deepest + 1
+}
+
+func decodeAny(t *testing.T, v any) int {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x any
+	if err := json.Unmarshal(raw, &x); err != nil {
+		t.Fatal(err)
+	}
+	return jsonDepth(x)
+}
+
+func TestServer_a_code_fence_whose_lexer_hangs_or_panics_is_answered_shown_and_survives_a_restart(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		code  string
+		fence string
+	}{
+		{"jsonata loops", "$ ~> |Account.Order|{\"x\": 1}|", "jsonata"},
+		{"yang panics", "/* matches /etc/*.conf */\nleaf x { type string; }", "yang"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
+			why := "```" + c.fence + "\n" + c.code + "\n```"
+
+			posted := e.within(promptly, "the post", func() reply {
+				return e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Why = why })))
+			})
+
+			e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
+			requireEqual(t, c.code, joinedCode(e.cards(e.within(promptly, "the board", e.board))), "the card's code tokens to join to the code")
+			again := e.restartPromptly(promptly)
+			requireEqual(t, c.code, joinedCode(again.cards(again.within(promptly, "the board", again.board))), "the card's code tokens to join to the code after a restart")
+		})
+	}
+}
+
+func joinedCode(cards []docCard) string {
+	var joined strings.Builder
+	for _, tok := range cards[0].WhyDoc[0].Tokens {
+		joined.WriteString(tok.Text)
+	}
+	return joined.String()
+}
+
+func TestServer_deeply_nested_quotes_are_accepted_and_the_board_stays_200_and_shallow(t *testing.T) {
+	t.Parallel()
+	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
+	deep := func(n int) string { return strings.Repeat(">", n) + "a" }
+	posted := e.within(promptly, "the post", func() reply {
+		return e.postCall(okCall(okAsk("Q?").with(func(a *ask) {
+			a.Why = deep(2000)
+			a.Details = []detail{{Title: "Deep", Body: deep(5200)}}
+		})).with(func(c *call) { c.Briefing = deep(5200) }))
+	})
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
+
+	first := e.cards(e.board())
+	second := e.cards(e.board())
+	again := e.restartPromptly(promptly)
+	afterRestart := again.cards(again.board())
+
+	for _, cards := range [][]docCard{first, second, afterRestart} {
+		requireEqual(t, 1, len(cards), "the card to be on the board")
+		requireEqual(t, true, decodeAny(t, cards[0].BriefingDoc) < 200, "the briefing's tree to be shallower than 200 levels")
+		requireEqual(t, true, decodeAny(t, cards[0].WhyDoc) < 200, "the why's tree to be shallower than 200 levels")
+		requireEqual(t, true, decodeAny(t, cards[0].Details[0].BodyDoc) < 200, "the detail body's tree to be shallower than 200 levels")
+	}
+}
+
+func TestServer_a_table_of_many_columns_and_rows_is_accepted_and_the_board_stays_small_and_fast(t *testing.T) {
+	t.Parallel()
+	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
+	header := "a" + strings.Repeat("|a", 2499) + "\n"
+	delimiter := "-" + strings.Repeat("|-", 2499) + "\n"
+	body := header + delimiter + strings.Repeat("a\n", 4999)
+	posted := e.within(promptly, "the post", func() reply {
+		return e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Details = []detail{{Title: "Bomb", Body: body}} })))
+	})
+	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
+	began := time.Now()
+
+	got := e.within(promptly, "the board", e.board)
+
+	requireEqual(t, 200, got.status, "GET /api/board to answer 200")
+	requireEqual(t, true, len(got.body) < 1<<20, "the board to be under 1 MB (cells bounded before parsing, not the 37.7 MB board), got "+fmt.Sprint(len(got.body))+" bytes")
+	requireEqual(t, true, time.Since(began) < 3*time.Second, "the board to be answered in under 3 seconds")
+}
+
+func TestServer_one_briefing_of_a_call_gives_every_card_the_same_tree(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	asks := []ask{okAsk("Q1?"), okAsk("Q2?"), okAsk("Q3?"), okAsk("Q4?"), okAsk("Q5?"), okAsk("Q6?"), okAsk("Q7?"), okAsk("Q8?")}
+	e.postCall(okCall(asks...))
+
+	cards := e.cards(e.board())
+
+	requireEqual(t, 8, len(cards), "eight cards on the board")
+	for _, c := range cards {
+		requireEqual(t, cards[0].BriefingDoc, c.BriefingDoc, "each card of the call to carry the same briefing tree")
+	}
+	requireEqual(t, `[{"inlines":[{"kind":"text","text":"the server story; the docs carry on"}],"kind":"paragraph"}]`,
+		mustJSONString(cards[0].BriefingDoc), "the briefing's tree")
+}
+
+func TestServer_starts_on_a_log_holding_a_300000_byte_briefing_and_shows_it_as_plain_text(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	huge := strings.Repeat("[a](http://example.com/x) ", 12000)
+	data := mustJSONString(map[string]any{"project": "/work/shop", "source": "story-1", "briefing": huge, "asks": []any{map[string]any{
+		"id": "c1", "question": "Q?", "options": []string{"8080", "9090"}, "recommendation": "Use 8080", "why": "w", "details": []any{}}}})
+	writeFile(t, path, fmt.Sprintf(`{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"asks.posted","data":%s}`+"\n", data))
+
+	e := startPromptly(t, path, 5*time.Second)
+
+	cards := e.cards(e.within(5*time.Second, "the board", e.board))
+	doc := mustJSONString(cards[0].BriefingDoc)
+	requireEqual(t, 1, len(cards), "the card on the board")
+	requireEqual(t, true, strings.HasPrefix(doc, `[{"inlines":[{"kind":"text"`), "the briefing to be a paragraph of text, got "+shorten(doc))
+	requireEqual(t, false, strings.Contains(doc, `"kind":"link"`), "the briefing to hold no link, as it is over the render bound")
+}
+
+func TestServer_a_call_of_many_small_tables_shows_the_first_as_tables_and_the_rest_as_plain_text_within_the_cell_budget(t *testing.T) {
+	t.Parallel()
+	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
+	table := "|a|b|\n|-|-|" + strings.Repeat("\n|1|2|", 23)
+	var asks []ask
+	for i := range 60 {
+		asks = append(asks, okAsk(fmt.Sprintf("Q%d?", i)).with(func(a *ask) { a.Why = table }))
+	}
+	posted := e.within(promptly, "the post", func() reply { return e.postCall(okCall(asks...)) })
+	requireEqual(t, 200, posted.status, "the post of 60 asks to answer 200")
+
+	cards := e.cards(e.within(promptly, "the board", e.board))
+
+	requireEqual(t, 60, len(cards), "sixty cards on the board")
+	for i, c := range cards {
+		requireEqual(t, i < 40, c.WhyDoc[0].Kind == "table", fmt.Sprintf("the why of card %d to be a table exactly when it is one of the first 40 (each costs 100 of 4,096 after the briefing's 1)", i+1))
+	}
 }

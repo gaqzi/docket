@@ -2,6 +2,7 @@ module Fixtures exposing (board, card, cardWithDetail, fresh, session)
 
 import Board exposing (Status(..))
 import Main
+import RichText
 
 
 fresh : Main.Model
@@ -14,10 +15,12 @@ card =
     { id = "c1"
     , source = "story-1"
     , briefing = "the server story; the docs carry on"
+    , briefingDoc = RichText.fromText "the server story; the docs carry on"
     , question = "Which port?"
     , options = [ "8080", "9090" ]
     , recommendation = "Use 8080"
     , why = "It is free on every machine."
+    , whyDoc = RichText.fromText "It is free on every machine."
     , details = []
     , status = Open
     , answer = ""
@@ -26,7 +29,7 @@ card =
 
 cardWithDetail : Board.Card
 cardWithDetail =
-    { card | details = [ { title = "Today", body = "We use 4747.", option = Nothing } ] }
+    { card | details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ] }
 
 
 session : List Board.Card -> Board.Session

@@ -96,6 +96,53 @@ suite =
                     |> Query.index 8
                     |> Query.find [ part "tag" ]
                     |> Query.has [ exactText "Start here" ]
+        , test "the Rendered text section is a heading of its own" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "h3" ]
+                    |> Query.keep (exactText "Rendered text")
+                    |> Query.count (Expect.equal 1)
+        , describe "the Rendered text section holds a sample of"
+            (List.map holds
+                [ ( "a heading", [ tag "div", class "md-heading" ] )
+                , ( "emphasis", [ tag "em" ] )
+                , ( "strong", [ tag "strong" ] )
+                , ( "a bulleted list", [ tag "ul", containing [ tag "li" ] ] )
+                , ( "a numbered list", [ tag "ol", containing [ tag "li" ] ] )
+                , ( "a task list", [ tag "li", containing [ tag "input", attribute (Html.Attributes.type_ "checkbox"), attribute (Html.Attributes.disabled True) ] ] )
+                , ( "a table", [ tag "table", containing [ tag "th" ], containing [ tag "td" ] ] )
+                , ( "a block quote", [ tag "blockquote" ] )
+                , ( "inline code", [ tag "code" ] )
+                , ( "a highlighted Go code block", [ tag "pre", containing [ tag "span", class "tok-kd" ] ] )
+                , ( "a web link opening in a new tab", [ tag "a", attribute (Html.Attributes.target "_blank"), attribute (Html.Attributes.rel "noopener noreferrer") ] )
+                , ( "a path link", [ part "path-link" ] )
+                , ( "a bead id link", [ part "bead-link" ] )
+                ]
+            )
+        , test "the Rendered text section holds two code blocks, only one of them highlighted" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ tag "pre" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.keep (containing [ tag "span" ]) >> Query.count (Expect.equal 1)
+                        ]
+        , test "raw HTML in the sample is shown as its literal text, with no b element" <|
+            \_ ->
+                shown
+                    |> Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "markdown") ]
+                    |> Expect.all
+                        [ Query.has [ text "<b>raw html</b> stays as written" ]
+                        , Query.hasNot [ tag "b" ]
+                        ]
+        , test "an image in the sample is shown as its alt text and never as an img" <|
+            \_ ->
+                shown
+                    |> Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "markdown") ]
+                    |> Expect.all
+                        [ Query.has [ text "an image shows only its alt text: logo" ]
+                        , Query.hasNot [ tag "img" ]
+                        ]
         , test "the section headings are Stack, Send, Board and Reporter" <|
             \_ ->
                 shown
@@ -115,7 +162,7 @@ suite =
                         , Query.index 9 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
                         , Query.index 10 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
                         , Query.index 9 >> Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
-                        , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Briefing: Waiting on the port choice" ]
+                        , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Briefing: ", text "Waiting on the port choice" ]
                         , Query.index 9 >> Query.hasNot [ part "active-label" ]
                         , Query.index 10 >> Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
                         , Query.index 9 >> Query.find [ piece "send" ] >> Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]
@@ -329,19 +376,20 @@ suite =
                         , Query.hasNot [ part "text" ]
                         , Query.has [ part "close" ]
                         ]
-        , test "the Key list heading follows the Keycap heading, and the Bead panel heading follows it" <|
+        , test "the Key list heading follows the Keycap heading, the Bead panel heading follows it, then Work and Rendered text come before Colours" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -8 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -7 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -6 >> Query.has [ exactText "Key list" ]
-                        , Query.index -5 >> Query.has [ exactText "On the page" ]
-                        , Query.index -4 >> Query.has [ exactText "On a card" ]
-                        , Query.index -3 >> Query.has [ exactText "Bead panel" ]
-                        , Query.index -2 >> Query.has [ exactText "Work" ]
+                        , Query.index -9 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -8 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -7 >> Query.has [ exactText "Key list" ]
+                        , Query.index -6 >> Query.has [ exactText "On the page" ]
+                        , Query.index -5 >> Query.has [ exactText "On a card" ]
+                        , Query.index -4 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -3 >> Query.has [ exactText "Work" ]
+                        , Query.index -2 >> Query.has [ exactText "Rendered text" ]
                         , Query.index -1 >> Query.has [ exactText "Colours" ]
                         ]
         , test "the keys hint sample is the keys hint piece, drawn in a guide-flow wrapper" <|
@@ -412,8 +460,8 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -8 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -7 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -9 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -8 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->
@@ -427,12 +475,12 @@ suite =
                         , Query.index 7 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)
                         , Query.index 8 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the colour list names exactly the epic's 22 variables in order" <|
+        , test "the colour list names exactly the epic's 33 variables in order" <|
             \_ ->
                 shown
                     |> Query.findAll [ part "palette-name" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 22)
+                        (Query.count (Expect.equal 33)
                             :: List.indexedMap (\i name -> Query.index i >> Query.has [ exactText name ]) paletteNames
                         )
         , test "each swatch is painted with the variable at its position in the list" <|
@@ -440,7 +488,7 @@ suite =
                 shown
                     |> Query.findAll [ class "swatch" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 22)
+                        (Query.count (Expect.equal 33)
                             :: List.indexedMap
                                 (\i name ->
                                     Query.index i
@@ -452,6 +500,15 @@ suite =
                                 paletteNames
                         )
         ]
+
+
+holds : ( String, List Test.Html.Selector.Selector ) -> Test
+holds ( name, selectors ) =
+    test name <|
+        \_ ->
+            shown
+                |> Query.findAll selectors
+                |> Query.count (Expect.atLeast 1)
 
 
 shown : Query.Single ()
@@ -527,6 +584,17 @@ paletteNames =
     , "--send-ink"
     , "--disabled-ink"
     , "--error-ink"
+    , "--code-ground"
+    , "--code-ink"
+    , "--code-keyword"
+    , "--code-string"
+    , "--code-comment"
+    , "--code-number"
+    , "--code-function"
+    , "--code-type"
+    , "--code-builtin"
+    , "--code-constant"
+    , "--code-operator"
     ]
 
 

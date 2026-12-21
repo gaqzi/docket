@@ -8,6 +8,7 @@ import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), Place(..))
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -82,7 +83,7 @@ cardLinks =
                         ]
         , test "an id in the why links" <|
             \_ ->
-                cardWith (\c -> { c | why = "Because of bl-3.1" })
+                cardWith (\c -> { c | whyDoc = RichText.fromText "Because of bl-3.1" })
                     |> Query.findAll [ class "why" ]
                     |> Query.index 1
                     |> Query.find [ part "bead-link" ]
@@ -100,7 +101,7 @@ cardLinks =
                         ]
         , test "an id in a detail's title and body links" <|
             \_ ->
-                cardWith (\c -> { c | details = [ { title = "About sh-12", body = "See bl-3.1 too", option = Nothing } ] })
+                cardWith (\c -> { c | details = [ { title = "About sh-12", body = "See bl-3.1 too", bodyDoc = RichText.fromText "See bl-3.1 too", option = Nothing } ] })
                     |> Expect.all
                         [ Query.findAll [ part "bead-link" ] >> Query.count (Expect.equal 2)
                         , Query.has [ part "bead-link", exactText "sh-12" ]
@@ -108,7 +109,7 @@ cardLinks =
                         ]
         , test "an id in a detail tied to an option links" <|
             \_ ->
-                cardWith (\c -> { c | options = [ "a", "b" ], details = [ { title = "Why a", body = "Tracked in sh-7", option = Just "a" } ] })
+                cardWith (\c -> { c | options = [ "a", "b" ], details = [ { title = "Why a", body = "Tracked in sh-7", bodyDoc = RichText.fromText "Tracked in sh-7", option = Just "a" } ] })
                     |> Query.has [ part "bead-link", exactText "sh-7" ]
         , test "the same id twice in one text is two links" <|
             \_ ->
@@ -402,7 +403,7 @@ stackWithBriefing prefixes briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = briefing, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ { name = "story-1", briefing = RichText.fromText briefing, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , onSend = OtherMsg

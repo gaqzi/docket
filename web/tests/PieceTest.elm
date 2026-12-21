@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Encode as Encode
 import Keys
 import Piece exposing (Activity(..), Answer(..), Place(..))
+import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -468,25 +469,23 @@ stackSuite =
                         [ Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
                         , Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
                         ]
-        , test "a source shows its name and Briefing: before the first line" <|
+        , test "a source shows its name and its briefing in one element that starts with Briefing: " <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting on the port choice" 1
                     |> Query.find [ part "source" ]
                     |> Expect.all
                         [ Query.has [ text "story-1" ]
-                        , Query.has [ text "Briefing: Waiting on the port choice" ]
+                        , Query.find [ part "briefing" ] >> Query.has [ text "Briefing: ", text "Waiting on the port choice" ]
+                        , Query.findAll [ part "briefing" ] >> Query.count (Expect.equal 1)
                         ]
-        , test "only the first briefing line is prefixed, each line is its own element" <|
+        , test "a briefing's lines are one paragraph with a break between them, after the label" <|
             \_ ->
                 stackIn Inactive "story-1" "First line\nSecond line" 1
-                    |> Query.find [ part "source" ]
+                    |> Query.find [ part "briefing" ]
                     |> Expect.all
-                        [ Query.has [ text "Briefing: First line" ]
-                        , Query.has [ text "Second line" ]
-                        , Query.hasNot [ text "Briefing: Second line" ]
-                        , Query.findAll [ tag "div" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ tag "div" ] >> Query.index 0 >> Query.has [ exactText "Briefing: First line" ]
-                        , Query.findAll [ tag "div" ] >> Query.index 1 >> Query.has [ exactText "Second line" ]
+                        [ Query.has [ text "Briefing: ", text "First line", text "Second line" ]
+                        , Query.findAll [ tag "p" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 1)
                         ]
         , test "nothing says blocks" <|
             \_ ->
@@ -610,7 +609,7 @@ stackIn activity name briefing answered =
         , activity = activity
         , sources =
             [ { name = name
-              , briefing = briefing
+              , briefing = RichText.fromText briefing
               , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
               }
             ]
@@ -633,8 +632,8 @@ stackOfTwoSources =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { name = "story-2", briefing = "the README", cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
-            , { name = "story-1", briefing = "the server", cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
+            [ { name = "story-2", briefing = RichText.fromText "the README", cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
+            , { name = "story-1", briefing = RichText.fromText "the server", cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
             ]
         , answered = 0
         , total = 2
@@ -973,8 +972,8 @@ optionDetailsCardAt place =
         , card =
             { base
                 | details =
-                    [ { title = "Why 8080", body = "The default.", option = Just "8080" }
-                    , { title = "Plain", body = "Not tied to an option.", option = Nothing }
+                    [ { title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
+                    , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
                     ]
             }
         , answer = Open
@@ -1014,8 +1013,8 @@ optionDetailsOnDCardAt place =
             { base
                 | options = [ "8080", "9090", "7070", "6060" ]
                 , details =
-                    [ { title = "Why 7070", body = "Nothing else listens.", option = Just "7070" }
-                    , { title = "Why 6060", body = "A round number.", option = Just "6060" }
+                    [ { title = "Why 7070", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "7070" }
+                    , { title = "Why 6060", body = "A round number.", bodyDoc = RichText.fromText "A round number.", option = Just "6060" }
                     ]
             }
         , answer = Open
@@ -1055,7 +1054,7 @@ optionDetailsOnECardAt place =
             { base
                 | options = [ "8080", "9090", "7070", "6060", "5050" ]
                 , details =
-                    [ { title = "Why 5050", body = "Nothing else listens.", option = Just "5050" }
+                    [ { title = "Why 5050", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "5050" }
                     ]
             }
         , answer = Open
@@ -1169,10 +1168,10 @@ cardWithOptionDetails =
     in
     { card
         | details =
-            [ { title = "Why 9090", body = "Nothing else listens there.", option = Just "9090" }
-            , { title = "Why 8080", body = "The default.", option = Just "8080" }
-            , { title = "Also 9090", body = "A second note.", option = Just "9090" }
-            , { title = "Plain", body = "Not tied to an option.", option = Nothing }
+            [ { title = "Why 9090", body = "Nothing else listens there.", bodyDoc = RichText.fromText "Nothing else listens there.", option = Just "9090" }
+            , { title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
+            , { title = "Also 9090", body = "A second note.", bodyDoc = RichText.fromText "A second note.", option = Just "9090" }
+            , { title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
             ]
     }
 

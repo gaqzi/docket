@@ -1085,6 +1085,22 @@ suite =
                     |> Query.findAll [ tag "details" ]
                     |> Query.index 1
                     |> Query.hasNot [ attribute (Html.Attributes.attribute "open" "") ]
+        , test "DetailsKeyed, opening and closing the details, leaves the shown option details alone" <|
+            \_ ->
+                let
+                    shown =
+                        withDetail
+                            |> Main.update (Main.OptionDetailsKeyed "c1" "9090")
+                            |> Tuple.first
+
+                    opened =
+                        Main.update (Main.DetailsKeyed "c1") shown |> Tuple.first
+
+                    closed =
+                        Main.update (Main.DetailsKeyed "c1") opened |> Tuple.first
+                in
+                [ opened.optionDetails, closed.optionDetails ]
+                    |> Expect.equal [ Dict.fromList [ ( "c1", "9090" ) ], Dict.fromList [ ( "c1", "9090" ) ] ]
         , test "the toggle event on a detail produces the message with its open state" <|
             \_ ->
                 withDetail
@@ -1168,7 +1184,7 @@ suite =
             \_ ->
                 Main.requestsFor model Main.Started
                     |> Expect.equal [ Api.boardRequest "page-1" Nothing ]
-        , test "the focused card's options carry the letters a, b, c, e in order, and an unfocused card none" <|
+        , test "the focused card's options carry the letters a, b, c, d in order, and an unfocused card none" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1194,11 +1210,11 @@ suite =
                                 [ Query.index 0 >> Query.has [ containing [ keycapOf "a" ] ]
                                 , Query.index 1 >> Query.has [ containing [ keycapOf "b" ] ]
                                 , Query.index 2 >> Query.has [ containing [ keycapOf "c" ] ]
-                                , Query.index 3 >> Query.has [ containing [ keycapOf "e" ] ]
+                                , Query.index 3 >> Query.has [ containing [ keycapOf "d" ] ]
                                 ]
                         , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the focused card's stack shows h l in its header and Shift S in its Send button, another stack shows neither" <|
+        , test "the focused card's stack shows h l in its header and S-s in its Send button, another stack shows neither" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1217,7 +1233,7 @@ suite =
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
                         [ Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
-                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
         , test "with no card focused the Start here card shows j and k, and its stack header h and l, nothing else" <|
@@ -1241,7 +1257,7 @@ suite =
                                 , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                                 ]
                         ]
-        , test "after j focuses the Start here card its stack is active with h l and Shift S" <|
+        , test "after j focuses the Start here card its stack is active with h l and S-s" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1261,10 +1277,10 @@ suite =
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ dataState "active", dataPart "active-label" ]
                         , Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
-                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or Shift S" <|
+        , test "a card being typed in shows only the Enter and Esc hints, and its stack shows no h l or S-s" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
@@ -1279,7 +1295,7 @@ suite =
                         , Query.find [ dataPiece "stack" ] >> Query.hasNot [ dataPart "stack-keys" ]
                         , Query.find [ dataPiece "send" ] >> Query.hasNot [ dataPiece "keycap" ]
                         ]
-        , test "the stack has h l and Shift S again once the field is left" <|
+        , test "the stack has h l and S-s again once the field is left" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
@@ -1289,9 +1305,9 @@ suite =
                     ]
                     |> Expect.all
                         [ Query.find [ dataPart "stack-keys" ] >> Query.has [ containing [ keycapOf "h" ] ]
-                        , Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "Shift S" ] ]
+                        , Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         ]
-        , test "the focused card's option with its own details shows Shift and its letter" <|
+        , test "the focused card's option with its own details shows S- and its letter" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1316,8 +1332,8 @@ suite =
                     |> Query.find [ class "options" ]
                     |> Query.findAll [ tag "button" ]
                     |> Expect.all
-                        [ Query.index 0 >> Query.hasNot [ containing [ keycapOf "Shift a" ] ]
-                        , Query.index 1 >> Query.has [ containing [ keycapOf "b" ], containing [ keycapOf "Shift b" ] ]
+                        [ Query.index 0 >> Query.hasNot [ containing [ keycapOf "S-a" ] ]
+                        , Query.index 1 >> Query.has [ containing [ keycapOf "b" ], containing [ keycapOf "S-b" ] ]
                         ]
         ]
 

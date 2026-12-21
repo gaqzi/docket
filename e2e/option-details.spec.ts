@@ -179,9 +179,12 @@ test("Shift+B on an option without details opens nothing", async ({ page }) => {
   await openOnFirstCard(page);
 
   await page.keyboard.press("Shift+B");
-  // d comes after Shift+B and does not touch the box, so once the details
+
+  await expect(boxes(page)).toHaveCount(0);
+
+  // Shift+D comes after Shift+B and does not touch the box, so once the details
   // are open, a box from Shift+B would have shown.
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
 
   await expect(place(page, "c1").locator("details[open]")).toHaveCount(3);
   await expect(boxes(page)).toHaveCount(0);
@@ -203,14 +206,14 @@ test("Shift+C does not pick the option, and nothing is sent", async ({
   await expect(place(page, "c1")).toHaveAttribute("data-state", "open");
 });
 
-test("a detail without an option stays in the card's details and d shows all", async ({
+test("a detail without an option stays in the card's details and Shift+D shows all", async ({
   page,
 }) => {
   await openOnFirstCard(page);
   await page.keyboard.press("Shift+C");
   await expect(box(page, "c1")).toBeVisible();
 
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
 
   await expect(place(page, "c1").locator("details[open]")).toHaveCount(3);
   await expect(

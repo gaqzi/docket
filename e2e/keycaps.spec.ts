@@ -82,7 +82,7 @@ test("the focused card shows the keys that work on it, and its stack the keys th
   );
   const hints = card(page, "c1").locator('.actions [data-part="hint"]');
   await expect(hints).toHaveCount(2);
-  await expect(hints.nth(0)).toHaveText(/^\s*d\s*details\s*$/);
+  await expect(hints.nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
   await expect(hints.nth(1)).toHaveText(/^\s*u\s*go back\s*$/);
   const moveKeys = card(page, "c1").locator('[data-part="move-keys"]');
   await expect(moveKeys.locator('[data-piece="keycap"]')).toHaveText(["j", "k"]);
@@ -98,7 +98,7 @@ test("the focused card shows the keys that work on it, and its stack the keys th
   );
   await expect(
     active.locator('[data-piece="send"] button [data-piece="keycap"]'),
-  ).toHaveText("Shift S");
+  ).toHaveText("S-s");
   await expect(keycaps(page, "c1").first()).toBeVisible();
   await expect(keycaps(page, "c1").first()).toHaveCSS("display", "inline-block");
 });
@@ -136,7 +136,7 @@ test("moving to another stack moves the stack keycaps and the Send keycap with i
   ).toHaveText(["h", "l"]);
   await expect(
     stackOf(page, "s3").locator('[data-piece="send"] [data-piece="keycap"]'),
-  ).toHaveText("Shift S");
+  ).toHaveText("S-s");
   await expect(stackOf(page, "s1").locator('[data-piece="keycap"]')).toHaveCount(0);
   await expect(stackOf(page, "s1").locator('[data-part="stack-keys"]')).toHaveCount(0);
 });
@@ -224,7 +224,7 @@ test("on first load the Start here card shows j and k and only its stack shows h
   await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(2);
 });
 
-test("an option with its own details shows Shift and its letter, and the others only their letter", async ({
+test("an option with its own details shows S- and its letter, and the others only their letter", async ({
   request,
   page,
 }) => {
@@ -258,7 +258,7 @@ test("an option with its own details shows Shift and its letter, and the others 
 
   const options = coloured.locator(".options button");
   await expect(options.nth(0).locator('[data-piece="keycap"]')).toHaveText(["a"]);
-  await expect(options.nth(1).locator('[data-piece="keycap"]')).toHaveText(["b", "Shift b"]);
+  await expect(options.nth(1).locator('[data-piece="keycap"]')).toHaveText(["b", "S-b"]);
 });
 
 test("while typing the keycaps give way to the Enter and Esc hints, and Escape brings them back", async ({
@@ -293,11 +293,11 @@ test("while typing the keycaps give way to the Enter and Esc hints, and Escape b
   ).toHaveText(["h", "l"]);
   await expect(
     active.locator('[data-piece="send"] [data-piece="keycap"]'),
-  ).toHaveText("Shift S");
+  ).toHaveText("S-s");
   await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(2);
 });
 
-test("the Send button's Shift S keycap is drawn to the right of its label", async ({ page }) => {
+test("the Send button's S-s keycap is drawn to the right of its label", async ({ page }) => {
   await focusFirstCard(page);
 
   const send = stackOf(page, "s1").locator('[data-piece="send"] button');

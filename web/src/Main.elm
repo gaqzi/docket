@@ -211,9 +211,6 @@ cardKeyDecoder model =
                     "t" ->
                         typeKeyed model
 
-                    "d" ->
-                        detailsKeyed model
-
                     "S" ->
                         sendKeyed model
 
@@ -227,7 +224,10 @@ cardKeyDecoder model =
                         heldKey "shiftKey"
                             |> Decode.andThen
                                 (\shift ->
-                                    if shift then
+                                    if shift && String.toLower key == "d" then
+                                        detailsKeyed model
+
+                                    else if shift then
                                         optionDetailsKeyed model (String.toLower key)
 
                                     else
@@ -2187,4 +2187,4 @@ answerOf card =
 -}
 optionLetters : String
 optionLetters =
-    "abcefgimn"
+    "abcdefg"

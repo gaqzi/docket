@@ -602,7 +602,7 @@ keycapSuite =
     describe "keycaps"
         [ test "a keycap is a span of class k, data-piece keycap, data-state default and aria-hidden, holding its label" <|
             \_ ->
-                Piece.keycap "Shift S"
+                Piece.keycap "S-s"
                     |> Query.fromHtml
                     |> Query.has
                         [ tag "span"
@@ -610,7 +610,7 @@ keycapSuite =
                         , attribute (Html.Attributes.attribute "data-piece" "keycap")
                         , attribute (Html.Attributes.attribute "data-state" "default")
                         , attribute (Html.Attributes.attribute "aria-hidden" "true")
-                        , exactText "Shift S"
+                        , exactText "S-s"
                         ]
         , describe "a card not in the Focused place shows no keycap"
             (List.map
@@ -658,7 +658,7 @@ keycapSuite =
                     |> Query.find [ class "options" ]
                     |> Query.findAll [ tag "button" ]
                     |> Expect.all
-                        [ Query.index 0 >> Query.children [] >> Expect.all [ Query.count (Expect.equal 3), Query.index 0 >> Query.has [ keycapLabelled "a" ], Query.index 1 >> Query.has [ keycapLabelled "Shift a" ], Query.index 2 >> Query.has [ text "8080" ] ]
+                        [ Query.index 0 >> Query.children [] >> Expect.all [ Query.count (Expect.equal 3), Query.index 0 >> Query.has [ keycapLabelled "a" ], Query.index 1 >> Query.has [ keycapLabelled "S-a" ], Query.index 2 >> Query.has [ text "8080" ] ]
                         , Query.index 1 >> Query.children [] >> Expect.all [ Query.count (Expect.equal 2), Query.index 0 >> Query.has [ keycapLabelled "b" ], Query.index 1 >> Query.has [ text "9090" ] ]
                         ]
         , test "an option with no own details gets only its letter, though the card has other details" <|
@@ -667,7 +667,27 @@ keycapSuite =
                     |> Query.find [ class "options" ]
                     |> Query.findAll [ tag "button" ]
                     |> Query.index 1
-                    |> Query.hasNot [ keycapLabelled "Shift b" ]
+                    |> Query.hasNot [ keycapLabelled "S-b" ]
+        , test "the fourth option shows only d though it has details of its own, S-d being for all the details, and the third shows S-c" <|
+            \_ ->
+                optionDetailsOnDCardAt Focused
+                    |> Query.find [ class "options" ]
+                    |> Query.findAll [ tag "button" ]
+                    |> Expect.all
+                        [ Query.index 2 >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
+                        , Query.index 2 >> Query.has [ keycapLabelled "c", keycapLabelled "S-c" ]
+                        , Query.index 3 >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
+                        , Query.index 3 >> Query.has [ keycapLabelled "d" ]
+                        ]
+        , test "the fifth option shows e and S-e when it has details of its own, only the fourth being left out" <|
+            \_ ->
+                optionDetailsOnECardAt Focused
+                    |> Query.find [ class "options" ]
+                    |> Query.findAll [ tag "button" ]
+                    |> Expect.all
+                        [ Query.index 4 >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
+                        , Query.index 4 >> Query.has [ keycapLabelled "e", keycapLabelled "S-e" ]
+                        ]
         , describe "an option's Shift keycap is only for the focused card"
             (List.map
                 (\( name, place ) ->
@@ -735,7 +755,7 @@ keycapSuite =
                     |> Query.find [ class "actions" ]
                     |> Expect.all
                         [ Query.findAll [ part "hint" ] >> Query.count (Expect.equal 2)
-                        , Query.findAll [ part "hint" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "d" ], text "details" ]
+                        , Query.findAll [ part "hint" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "S-d" ], text "details" ]
                         , Query.findAll [ part "hint" ] >> Query.index 1 >> Query.has [ containing [ keycapLabelled "u" ], text "go back" ]
                         , Query.children [] >> Query.index 2 >> Query.has [ tag "button", text "Use" ]
                         , Query.children [] >> Query.index 3 >> Query.has [ part "hint", text "details" ]
@@ -772,7 +792,7 @@ keycapSuite =
 keycapSuiteStacks : Test
 keycapSuiteStacks =
     describe "stack keycaps"
-        [ test "a stack of the card being typed in is active, labelled active, with no h l and no Shift S" <|
+        [ test "a stack of the card being typed in is active, labelled active, with no h l and no S-s" <|
             \_ ->
                 stackIn ActiveTyping "story-1" "the briefing" 1
                     |> Expect.all
@@ -794,14 +814,14 @@ keycapSuiteStacks =
                         , Query.find [ part "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "h" ] ], Query.has [ containing [ keycapLabelled "l" ] ] ]
                         , Query.find [ part "active-label" ] >> Query.hasNot [ keycapPiece ]
                         ]
-        , test "an active stack's Send button holds Shift S after its label, and keeps its text" <|
+        , test "an active stack's Send button holds S-s after its label, and keeps its text" <|
             \_ ->
                 stackIn Active "story-1" "the briefing" 1
                     |> Query.find [ piece "send" ]
                     |> Query.find [ tag "button" ]
                     |> Expect.all
                         [ Query.has [ text "Send 1 answer" ]
-                        , Query.children [] >> Query.index 0 >> Query.has [ keycapLabelled "Shift S" ]
+                        , Query.children [] >> Query.index 0 >> Query.has [ keycapLabelled "S-s" ]
                         ]
         , test "a stack starting here is inactive with no active label, and its header holds h and l" <|
             \_ ->
@@ -903,6 +923,83 @@ optionDetailsCardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , optionKeys = [ "a", "b" ]
+        , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
+        }
+        |> Query.fromHtml
+
+
+optionDetailsOnDCardAt : Place -> Query.Single Msg
+optionDetailsOnDCardAt place =
+    let
+        base =
+            Fixtures.card
+    in
+    Piece.card
+        { position = 2
+        , card =
+            { base
+                | options = [ "8080", "9090", "7070", "6060" ]
+                , details =
+                    [ { title = "Why 7070", body = "Nothing else listens.", option = Just "7070" }
+                    , { title = "Why 6060", body = "A round number.", option = Just "6060" }
+                    ]
+            }
+        , answer = Open
+        , place = place
+        , details = \_ -> False
+        , optionDetails = Nothing
+        , onPick = PickedMsg
+        , onPark = ParkedMsg
+        , onType = TypedMsg
+        , onUse = UsedMsg
+        , onEnter = EnteredMsg
+        , onToggle = ToggledMsg
+        , onFocus = FocusedMsg
+        , onFieldFocus = FieldFocusedMsg
+        , onFieldBlur = FieldBlurredMsg
+        , optionKeys = [ "a", "b", "c", "d" ]
+        , typed = ""
+        , prefixes = []
+        , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
+        }
+        |> Query.fromHtml
+
+
+optionDetailsOnECardAt : Place -> Query.Single Msg
+optionDetailsOnECardAt place =
+    let
+        base =
+            Fixtures.card
+    in
+    Piece.card
+        { position = 2
+        , card =
+            { base
+                | options = [ "8080", "9090", "7070", "6060", "5050" ]
+                , details =
+                    [ { title = "Why 5050", body = "Nothing else listens.", option = Just "5050" }
+                    ]
+            }
+        , answer = Open
+        , place = place
+        , details = \_ -> False
+        , optionDetails = Nothing
+        , onPick = PickedMsg
+        , onPark = ParkedMsg
+        , onType = TypedMsg
+        , onUse = UsedMsg
+        , onEnter = EnteredMsg
+        , onToggle = ToggledMsg
+        , onFocus = FocusedMsg
+        , onFieldFocus = FieldFocusedMsg
+        , onFieldBlur = FieldBlurredMsg
+        , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
         , prefixes = []
         , onBead = BeadMsg

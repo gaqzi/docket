@@ -1,9 +1,9 @@
 // Browser tests of picking the focused card's option by its letter: the
-// letters skip every key bound to an action (a b c e f g i m n), a pick
-// moves focus on, and a letter past the last option does nothing. Which
-// message each letter gives for a model, and the keys ignored in fields or
-// with a modifier, are Elm unit tests of cardKeyDecoder; these are the paths
-// through a real page, one per scenario of the story.
+// letters a to g pick the first seven options, a pick moves focus on, and a
+// letter past the last option does nothing. Which message each letter gives
+// for a model, and the keys ignored in fields or with a modifier, are Elm
+// unit tests of cardKeyDecoder; these are the paths through a real page, one
+// per scenario of the story.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -65,10 +65,10 @@ test("b picks the second option and moves on", async ({ page }) => {
   await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
 });
 
-test("the fourth option takes e, not d", async ({ page }) => {
+test("the fourth option takes d", async ({ page }) => {
   await openOnFirstCard(page);
 
-  await page.keyboard.press("e");
+  await page.keyboard.press("d");
 
   await expect(option(page, "c1", "6060 ✓")).toBeVisible();
 });

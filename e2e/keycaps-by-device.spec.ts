@@ -83,7 +83,7 @@ for (const width of [1280, 900, 390]) {
   test(`a computer with a mouse shows the Send keycap at ${width} pixels`, async ({ page }) => {
     await openAtWidth(page, width);
 
-    await expect(sendKeycap(page)).toHaveText("Shift S");
+    await expect(sendKeycap(page)).toHaveText("S-s");
     await expect(sendKeycap(page)).toBeVisible();
   });
 }
@@ -128,7 +128,7 @@ test("the hints are shown at 390 pixels with a mouse, focused and typing", async
   await openAtWidth(page, 390);
 
   await expect(hints(page)).toHaveCount(2);
-  await expect(hints(page).nth(0)).toHaveText(/^\s*d\s*details\s*$/);
+  await expect(hints(page).nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
   await expect(hints(page).nth(0)).toBeVisible();
   await expect(hints(page).nth(1)).toHaveText(/^\s*u\s*go back\s*$/);
   await expect(hints(page).nth(1)).toBeVisible();

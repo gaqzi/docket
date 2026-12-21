@@ -148,7 +148,7 @@ viewHints place hasDetails =
     case place of
         Focused ->
             (if hasDetails then
-                [ viewHint "d" "details" ]
+                [ viewHint "S-d" "details" ]
 
              else
                 []
@@ -270,8 +270,9 @@ viewOption answer onPick linked keyAt ownDetails index option =
         keys =
             case keyAt index of
                 Just letter ->
-                    if ownDetails option then
-                        [ keycap letter, keycap ("Shift " ++ letter) ]
+                    -- S-d opens all the details, so d gets no Shift keycap of its own.
+                    if ownDetails option && letter /= "d" then
+                        [ keycap letter, keycap ("S-" ++ letter) ]
 
                     else
                         [ keycap letter ]
@@ -370,7 +371,7 @@ viewSend keyed config =
                 "nothing answered"
             )
         ]
-        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed "Shift S" ++ [ text (sendLabel config.answered) ]) ]
+        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed "S-s" ++ [ text (sendLabel config.answered) ]) ]
 
 
 sendLabel : Int -> String

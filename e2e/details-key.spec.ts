@@ -1,5 +1,5 @@
-// Browser tests of opening the focused card's details with d: all of them
-// open, or all close when all are open. Which message d gives for a model,
+// Browser tests of opening the focused card's details with Shift+D: all of them
+// open, or all close when all are open. Which message Shift+D gives for a model,
 // the partial-open rule and the ignored contexts are Elm unit tests; these
 // are the paths through a real page, and the replay of a report.
 
@@ -52,7 +52,7 @@ const place = (page: Page, card: string) => page.locator(`#card-${card}`);
 const openDetails = (page: Page, card: string) =>
   place(page, card).locator("details[open]");
 
-test("d opens all the focused card's details and d again closes them", async ({
+test("Shift+D opens all the focused card's details and Shift+D again closes them", async ({
   page,
 }) => {
   await page.goto(`${server.url}/`);
@@ -60,32 +60,32 @@ test("d opens all the focused card's details and d again closes them", async ({
   await page.keyboard.press("j");
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
 
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
 
   await expect(openDetails(page, "c1")).toHaveCount(2);
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
 
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
 
   await expect(openDetails(page, "c1")).toHaveCount(0);
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
 });
 
-test("d does nothing with no focus or on a card without details", async ({
+test("Shift+D does nothing with no focus or on a card without details", async ({
   page,
 }) => {
   await page.goto(`${server.url}/`);
   await expect(place(page, "c2")).toContainText("Which title?");
 
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
   await page.keyboard.press("j");
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
   await page.keyboard.press("j");
   await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
   await page.keyboard.press("k");
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
 
   await expect(openDetails(page, "c1")).toHaveCount(2);
   await expect(
@@ -94,7 +94,7 @@ test("d does nothing with no focus or on a card without details", async ({
   ).toHaveCount(2);
 });
 
-test("details opened with d are replayed by a report", async ({
+test("details opened with Shift+D are replayed by a report", async ({
   page,
   browser,
   request,
@@ -103,7 +103,7 @@ test("details opened with d are replayed by a report", async ({
   await expect(place(page, "c2")).toContainText("Which title?");
   await page.keyboard.press("j");
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await page.keyboard.press("d");
+  await page.keyboard.press("Shift+D");
   await expect(openDetails(page, "c1")).toHaveCount(2);
 
   await page.keyboard.press("~");

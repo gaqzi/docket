@@ -126,7 +126,7 @@ suite =
                 decode Fixtures.fresh (keyEvent "j" "BODY" False noMods)
                     |> Result.toMaybe
                     |> Expect.equal Nothing
-        , describe "a letter picks the option at its index, letters a b c e f g i m n"
+        , describe "a letter picks the option at its index, letters a b c d e f g"
             (List.map
                 (\{ name, key, want } ->
                     test name <|
@@ -137,12 +137,10 @@ suite =
                 [ { name = "a is the first option", key = "a", want = "o1" }
                 , { name = "b is the second option", key = "b", want = "o2" }
                 , { name = "c is the third option", key = "c", want = "o3" }
-                , { name = "e is the fourth option, d being a key", key = "e", want = "o4" }
-                , { name = "f is the fifth option", key = "f", want = "o5" }
-                , { name = "g is the sixth option", key = "g", want = "o6" }
-                , { name = "i is the seventh option", key = "i", want = "o7" }
-                , { name = "m is the eighth option", key = "m", want = "o8" }
-                , { name = "n is the ninth option", key = "n", want = "o9" }
+                , { name = "d is the fourth option", key = "d", want = "o4" }
+                , { name = "e is the fifth option", key = "e", want = "o5" }
+                , { name = "f is the sixth option", key = "f", want = "o6" }
+                , { name = "g is the seventh option", key = "g", want = "o7" }
                 ]
             )
         , describe "a letter picks nothing"
@@ -155,7 +153,9 @@ suite =
                                 |> Expect.equal Nothing
                 )
                 [ { name = "past the card's last option", model = focusedOn "c1", key = "c" }
-                , { name = "when the key is not an option letter", model = focusedOn "c1", key = "d" }
+                , { name = "i, past the seventh option of a card with nine", model = focusedIn (withCards [ withOptions nineOptions "c1" ]) "c1", key = "i" }
+                , { name = "m, past the seventh option of a card with nine", model = focusedIn (withCards [ withOptions nineOptions "c1" ]) "c1", key = "m" }
+                , { name = "n, past the seventh option of a card with nine", model = focusedIn (withCards [ withOptions nineOptions "c1" ]) "c1", key = "n" }
                 , { name = "when the key is not a letter", model = focusedOn "c1", key = "1" }
                 , { name = "when the focused card is not shown", model = focusedOn "c3", key = "a" }
                 , { name = "when nothing is focused", model = boarded, key = "a" }
@@ -408,38 +408,46 @@ suite =
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Nothing, Nothing ))
             ]
-        , describe "d opens the focused card's details"
+        , describe "Shift+D opens the focused card's details"
             [ test "gives DetailsKeyed for a focused card with details" <|
                 \_ ->
-                    press (focusedIn detailed "c1") "d"
+                    pressShifted (focusedIn detailed "c1") "D"
                         |> Expect.equal (Ok (Main.DetailsKeyed "c1"))
             , test "gives DetailsKeyed for a parked focused card with details" <|
                 \_ ->
-                    press (focusedIn detailed "c2") "d"
+                    pressShifted (focusedIn detailed "c2") "D"
                         |> Expect.equal (Ok (Main.DetailsKeyed "c2"))
             , test "gives DetailsKeyed for an answered focused card with details" <|
                 \_ ->
-                    press (focusedIn detailed "c4") "d"
+                    pressShifted (focusedIn detailed "c4") "D"
                         |> Expect.equal (Ok (Main.DetailsKeyed "c4"))
             , test "gives DetailsKeyed for a focused card in a session of two sources" <|
                 \_ ->
-                    press (focusedIn detailedTwoSources "c3") "d"
+                    pressShifted (focusedIn detailedTwoSources "c3") "D"
                         |> Expect.equal (Ok (Main.DetailsKeyed "c3"))
             , test "does nothing when nothing is focused" <|
                 \_ ->
-                    press detailed "d"
+                    pressShifted detailed "D"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing on a focused card without details" <|
                 \_ ->
-                    press (focusedIn detailed "c5") "d"
+                    pressShifted (focusedIn detailed "c5") "D"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
             , test "does nothing on a focused card that is not shown" <|
                 \_ ->
-                    press (focusedIn detailed "c3") "d"
+                    pressShifted (focusedIn detailed "c3") "D"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
+            , test "gives DetailsKeyed for a lower case d with Shift held, as under Caps Lock" <|
+                \_ ->
+                    pressShifted (focusedIn detailed "c1") "d"
+                        |> Expect.equal (Ok (Main.DetailsKeyed "c1"))
+            , test "plain d gives no DetailsKeyed" <|
+                \_ ->
+                    press (focusedIn detailed "c1") "d"
+                        |> Expect.notEqual (Ok (Main.DetailsKeyed "c1"))
             , describe "is ignored"
                 (List.map
                     (\{ name, event } ->
@@ -449,13 +457,13 @@ suite =
                                     |> Result.toMaybe
                                     |> Expect.equal Nothing
                     )
-                    [ { name = "in an input", event = keyEvent "d" "INPUT" False noMods }
-                    , { name = "in a textarea", event = keyEvent "d" "TEXTAREA" False noMods }
-                    , { name = "in a select", event = keyEvent "d" "SELECT" False noMods }
-                    , { name = "in a content-editable element", event = keyEvent "d" "DIV" True noMods }
-                    , { name = "with Ctrl held", event = keyEvent "d" "BODY" False { noMods | ctrl = True } }
-                    , { name = "with Alt held", event = keyEvent "d" "BODY" False { noMods | alt = True } }
-                    , { name = "with Meta held", event = keyEvent "d" "BODY" False { noMods | meta = True } }
+                    [ { name = "in an input", event = keyEvent "D" "INPUT" False shifted }
+                    , { name = "in a textarea", event = keyEvent "D" "TEXTAREA" False shifted }
+                    , { name = "in a select", event = keyEvent "D" "SELECT" False shifted }
+                    , { name = "in a content-editable element", event = keyEvent "D" "DIV" True shifted }
+                    , { name = "with Ctrl held", event = keyEvent "D" "BODY" False { shifted | ctrl = True } }
+                    , { name = "with Alt held", event = keyEvent "D" "BODY" False { shifted | alt = True } }
+                    , { name = "with Meta held", event = keyEvent "D" "BODY" False { shifted | meta = True } }
                     ]
                 )
             ]
@@ -522,10 +530,12 @@ suite =
                 )
                 [ { name = "Shift+B when no detail is for the second option", model = optionDetailed, focus = "c1", key = "B" }
                 , { name = "Shift+E when the only details are for other options", model = optionDetailed, focus = "c1", key = "E" }
+                , { name = "Shift+I, past the seventh option", model = optionDetailed, focus = "c1", key = "I" }
+                , { name = "Shift+M, past the seventh option", model = optionDetailed, focus = "c1", key = "M" }
+                , { name = "Shift+N, past the seventh option", model = optionDetailed, focus = "c1", key = "N" }
                 , { name = "Shift+C on a card with details none of which names an option", model = detailed, focus = "c1", key = "C" }
                 , { name = "Shift+C past the card's last option, though a detail names it", model = optionDetailed, focus = "c5", key = "C" }
                 , { name = "Shift+C on a card with no details", model = optionDetailed, focus = "c6", key = "C" }
-                , { name = "Shift+D, a key and no option's", model = optionDetailed, focus = "c1", key = "D" }
                 , { name = "Shift+1, not a letter", model = optionDetailed, focus = "c1", key = "1" }
                 , { name = "Shift+C when the focused card is not shown", model = optionDetailed, focus = "c3", key = "C" }
                 ]
@@ -619,7 +629,7 @@ suite =
                         |> .open
                         |> Expect.equal (Set.fromList [ ( "c1", "Plain" ) ])
             ]
-        , describe "d still opens all of a card's details, option details included"
+        , describe "Shift+D opens all of a card's details, option details included"
             [ test "DetailsKeyed opens the details of every option and the plain ones" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c1") (focusedIn optionDetailed "c1")
@@ -975,7 +985,7 @@ suite =
                 [ { name = "an option letter", model = focusedIn optionDetailed "c1", key = "a", mods = noMods, want = Main.OptionKeyed "c1" "o1" }
                 , { name = "Shift and an option letter", model = focusedIn optionDetailed "c1", key = "C", mods = shifted, want = Main.OptionDetailsKeyed "c1" "o3" }
                 , { name = "p", model = focusedOn "c1", key = "p", mods = noMods, want = Main.ParkKeyed "c1" }
-                , { name = "d", model = focusedIn detailed "c1", key = "d", mods = noMods, want = Main.DetailsKeyed "c1" }
+                , { name = "Shift+D", model = focusedIn detailed "c1", key = "D", mods = shifted, want = Main.DetailsKeyed "c1" }
                 , { name = "u", model = focusedOn "c1", key = "u", mods = noMods, want = Main.UndoKeyed }
                 , { name = "Shift+S", model = focusedOn "c1", key = "S", mods = shifted, want = Main.SendKeyed "s1" }
                 ]

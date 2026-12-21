@@ -756,7 +756,7 @@ unitStanding u =
     else if u.standing == "done" then
         ( "ready to land", "ready to land" )
 
-    else if u.standing == "blocked" && u.waitingOn == "human" then
+    else if Board.blockedOnOwner u then
         ( "blocked on you", "blocked on you" )
 
     else if u.standing == "blocked" && u.until /= "" then

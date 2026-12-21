@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), Unit, decoder, encode)
+module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -26,6 +26,13 @@ type alias Unit =
     , land : String
     , leftovers : List String
     }
+
+
+{-| A live unit that is blocked and waiting on the owner.
+-}
+blockedOnOwner : Unit -> Bool
+blockedOnOwner u =
+    not u.stopped && u.standing == "blocked" && u.waitingOn == "human"
 
 
 type alias Session =

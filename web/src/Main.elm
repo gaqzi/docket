@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -18,6 +18,7 @@ import Piece
 import Set exposing (Set)
 import Task
 import Time
+import Title
 
 
 type alias Model =
@@ -112,10 +113,10 @@ type Msg
 
 main : Program { page : String, report : Maybe String, view : String } Model Msg
 main =
-    Browser.element
+    Browser.document
         { init = init
         , update = update
-        , view = view
+        , view = document
         , subscriptions = subscriptions
         }
 
@@ -1667,6 +1668,18 @@ reportResult id response =
 
         Http.NetworkError_ ->
             Err ("Cannot load report " ++ id ++ ": cannot reach the server")
+
+
+document : Model -> Browser.Document Msg
+document model =
+    { title =
+        if model.screen == "style-guide" then
+            "docket"
+
+        else
+            Title.fromBoard model.board
+    , body = [ view model ]
+    }
 
 
 view : Model -> Html Msg

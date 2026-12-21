@@ -38,6 +38,21 @@ suite =
                             >> Query.find [ tag "h2" ]
                             >> Query.has [ exactText "docket" ]
                         ]
+        , test "the board screen's document title is the title made from its board" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" } ] ] })) model
+                    |> Tuple.first
+                    |> Main.document
+                    |> .title
+                    |> Expect.equal "(2) docket"
+        , test "the style-guide screen's document title is docket whatever the board holds" <|
+            \_ ->
+                Main.init { page = "page-1", report = Nothing, view = "style-guide" }
+                    |> Tuple.first
+                    |> (\m -> { m | board = { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] } })
+                    |> Main.document
+                    |> .title
+                    |> Expect.equal "docket"
         , test "the board view draws no style-guide figure" <|
             \_ ->
                 viewOf [ session [ card ] ]

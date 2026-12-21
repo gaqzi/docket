@@ -190,6 +190,103 @@ test.describe("on a narrow screen", () => {
   });
 });
 
+const longAnswer =
+  "port 8080 unless the proxy already holds it, in which case take 9090 and tell me which one you picked so I can update the firewall rules on both hosts before the old service is retired next week, and please also note it in the runbook so the next person who sets up the proxy knows which port to expect";
+
+// The field's content box and the width of 100 "0" characters in its font.
+async function contentAndHundred(l: Locator): Promise<{ content: number; hundred: number }> {
+  return l.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const probe = document.createElement("span");
+    probe.style.font = cs.font;
+    probe.style.letterSpacing = cs.letterSpacing;
+    probe.style.position = "absolute";
+    probe.style.whiteSpace = "pre";
+    probe.textContent = "0".repeat(100);
+    document.body.appendChild(probe);
+    const hundred = probe.getBoundingClientRect().width;
+    probe.remove();
+    const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] as const;
+    return { content: el.getBoundingClientRect().width - edges.reduce((n, k) => n + parseFloat(cs[k]), 0), hundred };
+  });
+}
+
+async function scrollsSideways(page: Page): Promise<{ field: boolean; page: boolean }> {
+  const f = await field(page, "c1").evaluate((el) => el.scrollWidth !== el.clientWidth);
+  const p = await page.evaluate(() => document.documentElement.scrollWidth !== document.documentElement.clientWidth);
+  return { field: f, page: p };
+}
+
+async function parkAndUseOnFieldsLine(page: Page) {
+  const fieldBox = (await field(page, "c1").boundingBox())!;
+  for (const name of ["park", "Use"]) {
+    const b = (await card(page, "c1").getByRole("button", { name, exact: true }).boundingBox())!;
+    expect(b.y, `${name} starts within the field's vertical band`).toBeLessThan(fieldBox.y + fieldBox.height);
+    expect(b.y + b.height, `${name} ends within the field's vertical band`).toBeGreaterThan(fieldBox.y);
+  }
+}
+
+test.describe("in a wide window", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("the field stops at 100 characters and wraps, without scrolling sideways", async ({ page }) => {
+    await focused(page);
+    const empty = await measure(field(page, "c1"));
+
+    await page.keyboard.type(longAnswer);
+
+    const w = await contentAndHundred(field(page, "c1"));
+    const box = await measure(field(page, "c1"));
+    expect(Math.abs(w.content - w.hundred), `content box ${w.content} should be 100ch (${w.hundred}) within 1px`).toBeLessThanOrEqual(1);
+    expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
+    expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+  });
+
+  for (const [count, wraps] of [[100, false], [101, true]] as const) {
+    test(`${count} characters with no space are ${wraps ? "more than one line" : "one line"} high`, async ({ page }) => {
+      await focused(page);
+      const empty = await measure(field(page, "c1"));
+
+      await page.keyboard.type("0".repeat(count));
+
+      const box = await measure(field(page, "c1"));
+      expect(box.height > empty.height * 1.5, `${count} characters wrap: ${wraps}`).toBe(wraps);
+      expect((await scrollsSideways(page)).field, "the field does not scroll sideways").toBe(false);
+    });
+  }
+});
+
+test.describe("in a 900 pixel window", () => {
+  test.use({ viewport: { width: 900, height: 800 } });
+
+  test("the field stops at the free space beside park and Use", async ({ page }) => {
+    await focused(page);
+
+    await page.keyboard.type(longAnswer);
+
+    const box = await measure(field(page, "c1"));
+    const space = await rowFreeSpace(page);
+    const w = await contentAndHundred(field(page, "c1"));
+    expect(box.width, "the field is as wide as the free space beside park and Use").toBeCloseTo(space.free, 0);
+    expect(w.content, "the content box is less than 100ch wide").toBeLessThan(w.hundred);
+    await parkAndUseOnFieldsLine(page);
+    expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+  });
+
+  test("a word longer than a line breaks instead of scrolling", async ({ page }) => {
+    await focused(page);
+    const empty = await measure(field(page, "c1"));
+
+    await page.keyboard.type(
+      "https://example.com/a/very/long/path/that/keeps/going/without/any/space/in/it/at/all/so/it/cannot/wrap/at/a/word/boundary/anywhere",
+    );
+
+    const box = await measure(field(page, "c1"));
+    expect(box.height, "more than one line high").toBeGreaterThan(empty.height * 1.5);
+    expect(await scrollsSideways(page), "neither the field nor the page scrolls sideways").toEqual({ field: false, page: false });
+  });
+});
+
 test("past eight lines the field stops growing and scrolls", async ({ page }) => {
   await focused(page);
   const eight = Array.from({ length: 8 }, (_, i) => `line ${i}`);

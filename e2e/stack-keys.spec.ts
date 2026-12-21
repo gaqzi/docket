@@ -1,7 +1,8 @@
-// Browser tests of moving between stacks by key: l to the next session's
-// first card, h to the previous one's, clamped at the ends. Which card each
-// key gives for a model, and the keys ignored in fields or with a modifier,
-// are Elm unit tests of cardKeyDecoder; these are the paths through a real page.
+// Browser test of moving between stacks by key: only a browser shows that l and
+// h move the focus from one session's stack to another's through a real page.
+// Which card each key gives for a model (the ends, sent cards, a session with
+// two sources, nothing focused) and the keys ignored in fields or with a
+// modifier are tested in web/tests/KeyboardTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -54,71 +55,20 @@ async function openOnSecondCard(page: Page) {
   await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
 }
 
-test("l moves to the next stack's first card", async ({ page }) => {
+test("l and h move between stacks", async ({ page }) => {
   await openOnSecondCard(page);
 
-  await page.keyboard.press("l");
+  await test.step("l", async () => {
+    await page.keyboard.press("l");
 
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "none");
-});
-
-test("h moves back to the previous stack's first card", async ({ page }) => {
-  await openOnSecondCard(page);
-  await page.keyboard.press("l");
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("h");
-
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "none");
-});
-
-test("l on the last stack stays put", async ({ page }) => {
-  await openOnSecondCard(page);
-  await page.keyboard.press("l");
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("l");
-  await page.keyboard.press("t");
-
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "typing");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "none");
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "none");
-});
-
-test("h on the first stack leaves focus on the focused card", async ({ page }) => {
-  await openOnSecondCard(page);
-
-  await page.keyboard.press("h");
-  await page.keyboard.press("t");
-
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "typing");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "none");
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "none");
-});
-
-test("a session with two sources is one stack for l and h", async ({ page, request }) => {
-  const posted = await request.post(`${server.url}/api/asks`, {
-    data: {
-      session: "s1",
-      project: "/work/shop",
-      source: "story-2",
-      briefing: "the next step",
-      asks: [{ question: "Which colour?", options: ["red", "blue"], recommendation: "red", why: "It is the simplest." }],
-    },
+    await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
+    await expect(place(page, "c2")).toHaveAttribute("data-place", "none");
   });
-  expect(posted.status(), "POST /api/asks for s1's second source should succeed").toBe(200);
-  await page.goto(`${server.url}/`);
-  await expect(page.locator("#card-c4")).toContainText("Which colour?");
-  for (let i = 0; i < 4; i++) await page.keyboard.press("j");
-  await expect(place(page, "c4")).toHaveAttribute("data-place", "focused");
 
-  await page.keyboard.press("l");
+  await test.step("h", async () => {
+    await page.keyboard.press("h");
 
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("h");
-
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
+    await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
+    await expect(place(page, "c3")).toHaveAttribute("data-place", "none");
+  });
 });

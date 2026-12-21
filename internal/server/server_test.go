@@ -1868,6 +1868,19 @@ func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_
 	requireEqual(t, line{4, "p9", "card.undone", map[string]string{"card": "c1"}}, line{last.Seq, last.Session, last.Action, data}, "the line the undo logged")
 }
 
+func TestServer_undo_under_another_page_id_restores_the_pick(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	picked := e.do("POST", "/api/cards/c1/answer", "picking-page", `{"answer":"8080"}`)
+	e.requireJSON(`{}`, picked, 200)
+
+	got := e.do("POST", "/api/undo", "reloaded-page", "")
+
+	e.requireJSON(`{"card":"c1"}`, got, 200)
+	e.requireJSON(boardOf(3, shopCard("c1", "Which port?", "open", "")), e.board(), 200)
+}
+
 func TestServer_undo_with_nothing_to_undo_answers_409_and_logs_nothing(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)

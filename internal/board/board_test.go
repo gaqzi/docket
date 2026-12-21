@@ -485,6 +485,15 @@ func TestState_View_undo_restores_the_status_and_answer_the_card_had_before_its_
 			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"a pick after a send can be undone and the sent card stays sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1"), answered(4, "c2", "9090"), undone(5, "c2")},
 			sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"undoing a typed answer reopens the card", []log.Line{two, answered(2, "c1", "Ledger"), undone(3, "c1")},
+			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"across two sources of one session the latest change is undone", []log.Line{
+			posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
+			posted(2, "s1", "story-2", `[`+ask("c2", "Q2")+`]`),
+			answered(3, "c1", "8080"),
+			answered(4, "c2", "9090"),
+			undone(5, "c2"),
+		}, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-2", "Q2", "open", ""))},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

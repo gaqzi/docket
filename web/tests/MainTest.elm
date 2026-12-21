@@ -1672,6 +1672,47 @@ suite =
                         ]
                         ()
             ]
+        , describe "key rules no browser test runs"
+            [ test "with the key list open, typing and leaving the field leaves the list open and the card focused" <|
+                \_ ->
+                    appliedTo [ Main.KeyListToggled, Main.TypeKeyed "c1", Main.TypingLeft "c1" ]
+                        |> Expect.all
+                            [ keyListOf >> Expect.equal (Ok True)
+                            , focusOf >> Expect.equal (Just "c1")
+                            , typingOf >> Expect.equal Nothing
+                            ]
+            , test "picking by letter leaves the key list open" <|
+                \_ ->
+                    appliedTo [ Main.KeyListToggled, Main.CardFocused "c1", Main.OptionKeyed "c1" "9090" ]
+                        |> keyListOf
+                        |> Expect.equal (Ok True)
+            , test "a focused card with eight options shows keycap g on the seventh, none on the eighth, and a click picks the eighth" <|
+                \_ ->
+                    viewAfter
+                        [ Main.BoardLoaded Nothing
+                            (Ok
+                                { seq = 1
+                                , prefixes = []
+                                , units = []
+                                , sessions = [ session [ { card | options = [ "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8" ] } ] ]
+                                }
+                            )
+                        , Main.CardFocused "c1"
+                        ]
+                        |> Query.find [ id "card-c1" ]
+                        |> Query.find [ class "options" ]
+                        |> Query.findAll [ tag "button" ]
+                        |> Expect.all
+                            [ Query.index 6 >> Query.has [ containing [ keycapOf "g" ] ]
+                            , Query.index 7 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
+                            , Query.index 7 >> Event.simulate Event.click >> Event.expect (Main.AnswerPressed "c1" "o8")
+                            ]
+            , test "restoring a DetailsKeyed message opens the card's details, as a report replay does" <|
+                \_ ->
+                    Main.restore [ Main.DetailsKeyed "c1" ] withDetail
+                        |> detailsOf
+                        |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
+            ]
         ]
 
 

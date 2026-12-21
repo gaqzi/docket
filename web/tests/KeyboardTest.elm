@@ -1022,7 +1022,45 @@ suite =
                     Main.requestsFor (focusedOn "c1") (Main.CardMoved "c2")
                         |> Expect.equal []
             ]
+        , describe "key rules no browser test runs"
+            [ test "b on a focused answered card picks its second option again" <|
+                \_ ->
+                    press answeredWithNine "b"
+                        |> Expect.equal (Ok (Main.OptionKeyed "c1" "o2"))
+            , test "a re-pick by letter makes the answer request" <|
+                \_ ->
+                    Main.requestsFor answeredWithNine (Main.OptionKeyed "c1" "o2")
+                        |> Expect.equal [ Api.answerRequest answeredWithNine.page "c1" "o2" ]
+            , test "CardMoved leaves an open option details box on the card focus left" <|
+                \_ ->
+                    Main.update (Main.CardMoved "c2") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
+                        |> Tuple.first
+                        |> .optionDetails
+                        |> Expect.equal (Dict.fromList [ ( "c1", "o3" ) ])
+            , test "with the key list open, j still moves to the next card" <|
+                \_ ->
+                    press (keyListOpen (focusedOn "c1")) "j"
+                        |> Expect.equal (Ok (Main.CardMoved "c2"))
+            , test "with the key list open, b still picks the second option" <|
+                \_ ->
+                    press (keyListOpen (focusedOn "c1")) "b"
+                        |> Expect.equal (Ok (Main.OptionKeyed "c1" "9090"))
+            , test "Enter on a blank typed answer makes no request" <|
+                \_ ->
+                    Main.requestsFor (typedIn "c1" "   ") (Main.TypedKeyed "c1")
+                        |> Expect.equal []
+            ]
         ]
+
+
+keyListOpen : Main.Model -> Main.Model
+keyListOpen model =
+    Main.update Main.KeyListToggled model |> Tuple.first
+
+
+answeredWithNine : Main.Model
+answeredWithNine =
+    focusedIn (withCards [ { card | options = nineOptions, status = Answered, answer = "o1" } ]) "c1"
 
 
 type alias Mods =

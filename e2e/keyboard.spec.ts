@@ -1,7 +1,10 @@
-// Browser tests of moving between cards by key: j to the next card, k to the
-// previous, in the stack of the card the owner is on. Which card each key
-// gives for a model, and the keys ignored in fields or with a modifier, are
-// Elm unit tests of cardKeyDecoder; these are the paths through a real page.
+// Browser tests of the keys through a real page. Only a browser shows that a
+// keydown moves the focus between cards, that the card moved to is scrolled
+// into view, and that a key typed in a card's field stays text there.
+// Which card j and k give for a model (the ends of a stack, parked, sent and
+// answered cards, nothing focused) and the keys ignored in fields or with a
+// modifier are tested in web/tests/KeyboardTest.elm and, for ?,
+// web/tests/ReporterTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -12,33 +15,21 @@ const servers: Server[] = [];
 test.beforeEach(async ({ request }) => {
   server = await startServer();
   servers.push(server);
-  const post = async (
-    session: string,
-    source: string,
-    asks: { question: string; options: string[] }[],
-  ) => {
-    const posted = await request.post(`${server.url}/api/asks`, {
-      data: {
-        session,
-        project: "/work/shop",
-        source,
-        briefing: "the next step",
-        asks: asks.map(({ question, options }) => ({
-          question,
-          options,
-          recommendation: options[0],
-          why: "It is the simplest.",
-        })),
-      },
-    });
-    expect(posted.status(), `POST /api/asks for ${session} should succeed`).toBe(200);
-  };
-  await post("s1", "story-1", [
-    { question: "Which port?", options: ["8080", "9090"] },
-    { question: "Which title?", options: ["yes", "no"] },
-    { question: "Keep the flag?", options: ["yes", "no"] },
-  ]);
-  await post("s2", "post-7", [{ question: "Ship it?", options: ["yes", "no"] }]);
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/shop",
+      source: "story-1",
+      briefing: "the next step",
+      asks: ["Which port?", "Which title?", "Keep the flag?"].map((question) => ({
+        question,
+        options: ["yes", "no"],
+        recommendation: "yes",
+        why: "It is the simplest.",
+      })),
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
 });
 
 test.afterEach(() => {
@@ -47,21 +38,10 @@ test.afterEach(() => {
 
 const place = (page: Page, card: string) => page.locator(`#card-${card}`);
 
-const park = (page: Page, card: string) =>
-  page.locator(`#card-${card}`).getByRole("button", { name: "park", exact: true });
-
 async function open(page: Page) {
   await page.goto(`${server.url}/`);
-  await expect(page.locator("#card-c4")).toContainText("Ship it?");
+  await expect(page.locator("#card-c3")).toContainText("Keep the flag?");
 }
-
-test("j with nothing focused starts at Start here", async ({ page }) => {
-  await open(page);
-
-  await page.keyboard.press("j");
-
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-});
 
 test("j moves to the next card, k back", async ({ page }) => {
   await open(page);
@@ -76,74 +56,54 @@ test("j moves to the next card, k back", async ({ page }) => {
   await page.keyboard.press("k");
 
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
+
+  await test.step("the card j moves to is scrolled into view", async () => {
+    await page.setViewportSize({ width: 1000, height: 300 });
+    await expect(place(page, "c3")).not.toBeInViewport();
+
+    await page.keyboard.press("j");
+    await page.keyboard.press("j");
+
+    await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
+    await expect(place(page, "c3")).toBeInViewport();
+  });
 });
 
-test("k moves to the previous card", async ({ page }) => {
+test("keys typed in a card's field are text", async ({ page, request }) => {
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/(send|undo)$/.test(r.url())) requests.push(r.url());
+  });
   await open(page);
+  // With c1 answered, u would undo it and S would send it, and from c2 both
+  // j and k have a card to move to.
   await page.keyboard.press("j");
-  await page.keyboard.press("j");
+  await page.keyboard.press("a");
+  await expect(place(page, "c1")).toHaveAttribute("data-state", "answered, picked");
   await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
+  await page.keyboard.press("t");
+  await expect(place(page, "c2")).toHaveAttribute("data-place", "typing");
+  const field = place(page, "c2").getByRole("textbox");
 
-  await page.keyboard.press("k");
+  const typed = async (keys: string, value: string) => {
+    await page.keyboard.type(keys);
+    await expect(field).toHaveValue(value);
+    await expect(place(page, "c2")).toHaveAttribute("data-place", "typing");
+  };
 
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "none");
-});
+  await test.step("j", () => typed("jk", "jk"));
+  await test.step("S", () => typed("S", "jkS"));
+  await test.step("u", () => typed("u", "jkSu"));
+  await test.step("?", async () => {
+    await typed("?", "jkSu?");
+    await expect(page.locator('[data-piece="key-list"]')).toHaveCount(0);
+  });
 
-test("j reaches a parked card", async ({ page }) => {
-  await open(page);
-  await park(page, "c2").click();
-  await expect(place(page, "c2")).toContainText("parked");
-  await open(page);
-  await expect(place(page, "c2")).toContainText("parked");
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("j");
-
-  await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
-});
-
-test("k on the first card stays put", async ({ page }) => {
-  await open(page);
-  await page.keyboard.press("j");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("k");
-
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
-});
-
-test("j on a stack's last card stays put", async ({ page }) => {
-  await open(page);
-  for (let i = 0; i < 3; i++) await page.keyboard.press("j");
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-
-  await page.keyboard.press("j");
-
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c4")).toHaveAttribute("data-place", "none");
-});
-
-test("the card j moves to is scrolled into view", async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 300 });
-  await open(page);
-  await page.keyboard.press("j");
-  await page.keyboard.press("j");
-  await page.keyboard.press("j");
-
-  await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-  await expect(place(page, "c3")).toBeInViewport();
-});
-
-test("j typed in a card's answer field goes into the field", async ({ page }) => {
-  await open(page);
-  const field = page.locator("#card-c1 textarea");
-  await field.focus();
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "typing");
-
-  await page.keyboard.type("jk");
-
-  await expect(field).toHaveValue("jk");
-  await expect(place(page, "c1")).toHaveAttribute("data-place", "typing");
+  // Enter answers c2, which comes after any request a typed key would have sent.
+  await page.keyboard.press("Enter");
+  await expect(place(page, "c2")).toHaveAttribute("data-state", "answered, typed");
+  expect(requests, "no send and no undo should reach the server").toEqual([]);
+  const claimed = await request.post(`${server.url}/api/sessions/s1/claim`);
+  expect(claimed.status(), "s1 should have nothing sent").toBe(204);
+  await expect(place(page, "c1")).toHaveAttribute("data-state", "answered, picked");
 });

@@ -1,8 +1,12 @@
 // Browser tests of the report box's drop area, the dashed area that takes
-// files by drop or by click. A drop and the file chooser are seen only by a
-// browser, so both scenarios are here: a click opens the chooser, and a
-// dropped file is listed and filed with the report. The area's look and
-// the style guide's states are asserted in style-guide.spec.ts.
+// files by drop or by click. A drop, the file chooser and the Tab order are
+// seen only by a browser, so they alone prove that a click, and Tab then
+// Enter from the report text, open the chooser, and that a dropped file is
+// listed below the area and filed with the report.
+//
+// Its cases are tested in web/tests/ReporterTest.elm (the box's controls and
+// filing), internal/server/server_test.go (the attachments a report takes
+// and refuses) and e2e/style-guide.spec.ts (the area's look and states).
 
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -37,6 +41,23 @@ test("clicking the drop area opens the file chooser", async ({ page }) => {
   await area.click();
 
   expect(await chooser, "a click should open the file chooser").toBeTruthy();
+
+  await test.step("Tab from the report text and Enter open it", async () => {
+    await page.locator("#report-text").focus();
+    // Registered first: Playwright switches chooser interception on by a
+    // message it does not wait on, so it needs a round trip (Tab, the focus
+    // check) before Enter is pressed.
+    const again = page.waitForEvent("filechooser", { timeout: 10_000 });
+
+    await page.keyboard.press("Tab");
+
+    await expect(
+      page.locator("#report-files"),
+      "Tab from the report text should land on the file input",
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(await again, "Enter should open the file chooser").toBeTruthy();
+  });
 });
 
 test("a file dropped on the drop area is filed with the report", async ({
@@ -78,28 +99,4 @@ test("a file dropped on the drop area is filed with the report", async ({
     "report.filed",
   );
   expect(last.data.attachments).toEqual(["screen.png"]);
-});
-
-test("Tab from the report text reaches the file input and Enter opens the chooser", async ({
-  page,
-}) => {
-  const server = await startServer();
-  servers.push(server);
-  await page.goto(`${server.url}/`);
-  await page.keyboard.press("~");
-  await expect(page.locator("#report-box")).toBeVisible();
-  await page.locator("#report-text").focus();
-  // Registered first: Playwright switches chooser interception on by a
-  // message it does not wait on, so it needs a round trip (Tab, the focus
-  // check) before Enter is pressed.
-  const chooser = page.waitForEvent("filechooser", { timeout: 10_000 });
-
-  await page.keyboard.press("Tab");
-
-  await expect(
-    page.locator("#report-files"),
-    "Tab from the report text should land on the file input",
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-  expect(await chooser, "Enter should open the file chooser").toBeTruthy();
 });

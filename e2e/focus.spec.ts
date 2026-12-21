@@ -1,15 +1,17 @@
 // Browser tests of where the owner is on the board: the card with focus is
 // marked focused and its stack active, the card with its answer field in
 // focus is marked typing, a click on an option leaves its card focused, and
-// a filed report restores the focus. Which message each focus event sends,
-// the place each model gives a card and the stack's activity are Elm unit
-// tests; these are the paths through a real browser's focus. The typing
-// test's steps alone prove that a typing card's and a focused card's outline
-// shows below it, above the next card.
+// the focused card is drawn so. They alone prove these through a real
+// browser's focus and computed colours. The typing test's steps alone prove
+// that a typing card's and a focused card's outline shows below it, above the
+// next card.
+//
+// Which message each focus event sends, the place each model gives a card and
+// the stack's activity are tested in web/tests/MainTest.elm, replaying the
+// focus messages from a report in web/tests/ReporterTest.elm, and restoring a
+// filed report's focus end to end in e2e/reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { Server, startServer } from "./server";
 import { outlineBelow } from "./outline";
 
@@ -131,43 +133,6 @@ test("typing in a card's field locks it in and leaving the field ends typing", a
     const { seen, want } = await outlineBelow(page, "c1", 2);
     expect(seen, "both rows under c1 should be its outline, not c2's ground").toEqual([want, want]);
   });
-});
-
-test("a filed report restores the focus", async ({ page, browser, request }) => {
-  await page.goto(`${server.url}/`);
-  await park(page, "c2").focus();
-  await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-  await page.keyboard.press("~");
-  await expect(page.locator("#report-text")).toBeFocused();
-  await page.keyboard.type("where I was");
-  await page.locator("#report-text").press("Enter");
-  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
-
-  const answered = await request.post(`${server.url}/api/cards/c1/answer`, {
-    headers: { "Docket-Page": "reader" },
-    data: { answer: "8080" },
-  });
-  expect(answered.status(), "answering c1 after filing should succeed").toBe(200);
-
-  const folder = join(server.dir, "reports", "r1");
-  const replay = join(server.dir, "replay");
-  cpSync(folder, join(replay, "reports", "r1"), { recursive: true });
-  const copiedLog = join(replay, "log.jsonl");
-  const seq = Number(readFileSync(join(folder, "seq"), "utf8"));
-  const logLines = readFileSync(join(server.dir, "log.jsonl"), "utf8")
-    .split("\n")
-    .filter((l) => l !== "");
-  writeFileSync(copiedLog, logLines.slice(0, seq).join("\n") + "\n");
-  const second = await startServer([], copiedLog);
-  servers.push(second);
-  const agent = await (await browser.newContext()).newPage();
-  await agent.goto(`${second.url}/?report=r1`);
-
-  await expect(agent.locator("#card-c2")).toHaveAttribute("data-place", "focused");
-  await expect(stackOf(agent, "s1").locator('[data-part="active-label"]')).toHaveText("active");
-  await expect(agent.locator("#card-c3")).toHaveAttribute("data-place", "none");
-  expect(readFileSync(join(folder, "page.json"), "utf8")).toContain("CardFocused");
-  expect(readFileSync(copiedLog, "utf8")).toBe(logLines.slice(0, seq).join("\n") + "\n");
 });
 
 const focusedColours = [

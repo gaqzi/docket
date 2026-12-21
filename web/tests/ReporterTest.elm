@@ -1,6 +1,7 @@
 module ReporterTest exposing (suite)
 
 import Api
+import Board
 import Dict
 import Expect
 import Fixtures exposing (cardWithDetail, fresh)
@@ -181,14 +182,17 @@ suite =
                             [ Query.hasNot [ id "report-box" ]
                             , Query.find [ id "report-notice" ] >> Query.has [ exactText "Filed r1" ]
                             ]
-            , test "ReportSent Err keeps the box open and shows the error text in it" <|
+            , test "ReportSent Err keeps the box open with the typed text and shows the error text in it" <|
                 \_ ->
                     update Main.ReportOpened fresh
+                        |> update (Main.ReportTyped "too big")
                         |> update (Main.ReportSent (Err "attachments over 32 MiB"))
                         |> viewing
                         |> Query.find [ id "report-box" ]
-                        |> Query.find [ id "report-error" ]
-                        |> Query.has [ text "attachments over 32 MiB" ]
+                        |> Expect.all
+                            [ Query.find [ id "report-error" ] >> Query.has [ text "attachments over 32 MiB" ]
+                            , Query.find [ id "report-text" ] >> Query.has [ attribute (Html.Attributes.value "too big") ]
+                            ]
             , test "there is no notice until something sets one" <|
                 \_ -> viewing fresh |> Query.hasNot [ id "report-notice" ]
             ]
@@ -614,6 +618,42 @@ suite =
                         ]
                         failed
             ]
+        , describe "cases no browser test runs"
+            [ test "a report whose BoardLoaded has no tag field restores c1 as Answered with no notice" <|
+                \_ ->
+                    let
+                        loaded =
+                            Main.reportResult "r1" (Http.GoodStatus_ metadata200 untaggedReportJson)
+                    in
+                    update (Main.ReportLoaded loaded) restoring
+                        |> viewing
+                        |> Expect.all
+                            [ Query.find [ id "card-c1" ] >> Query.has [ text "Which port?" ]
+                            , Query.find [ id "card-c1" ] >> Query.has [ text "Answered" ]
+                            , Query.hasNot [ id "report-notice" ]
+                            ]
+            , test "a project folded while every card was sent is still folded when a report with a later card restores" <|
+                \_ ->
+                    let
+                        live =
+                            fresh
+                                |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
+                                |> update (Main.ProjectToggled "shop")
+                                |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ sentCard, openCard ])))
+
+                        loaded =
+                            Main.encodePage live { x = 0, y = 0 }
+                                |> Decode.decodeValue Main.reportDecoder
+                                |> Result.mapError Decode.errorToString
+                    in
+                    update (Main.ReportLoaded loaded) restoring
+                        |> viewing
+                        |> Expect.all
+                            [ Query.has [ id "card-c2" ]
+                            , Query.find [ attribute (Html.Attributes.attribute "data-piece" "work-project") ]
+                                >> Query.has [ attribute (Html.Attributes.attribute "data-state" "folded") ]
+                            ]
+            ]
         ]
 
 
@@ -698,6 +738,53 @@ metadata404 =
 metadata200 : Http.Metadata
 metadata200 =
     { url = "/api/reports/r1", statusCode = 200, statusText = "OK", headers = Dict.empty }
+
+
+untaggedReportJson : String
+untaggedReportJson =
+    """{"id":"r1","messages":[{"type":"Started"},{"type":"BoardLoaded","board":{"seq":1,"units":[],"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the report story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"answered","answer":"8080"}]}]}},{"type":"Tick","millis":1000},{"type":"Tick","millis":2500}],"scroll":{"x":0,"y":0}}"""
+
+
+sentCard : Board.Card
+sentCard =
+    let
+        card =
+            Fixtures.card
+    in
+    { card | status = Board.Sent, answer = "8080" }
+
+
+openCard : Board.Card
+openCard =
+    let
+        card =
+            Fixtures.card
+    in
+    { card | id = "c2" }
+
+
+shopBoard : Int -> List Board.Card -> Board.Board
+shopBoard seq cards =
+    { seq = seq, prefixes = [], units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
+
+
+shopUnit : Board.Unit
+shopUnit =
+    { unit = "sh-1"
+    , project = "shop"
+    , title = "Checkout"
+    , standing = "working"
+    , step = ""
+    , waitingOn = ""
+    , until = ""
+    , why = ""
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    , session = ""
+    , sessionName = ""
+    }
 
 
 boardJson : String

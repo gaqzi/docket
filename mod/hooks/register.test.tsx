@@ -107,7 +107,7 @@ test('an ask call posts the asks with the session and project and returns the ca
   // The post leaves the mod as a request, not as anything it returns, so
   // the request the fake recorded is read back as part of the outcome.
   expect({ result, posted: seen.find(one => one.url === `${BASE}api/asks`)?.body }).toEqual({
-    result: `Queued c1. The owner answers on the docket at ${BASE}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
+    result: 'Queued c1. Answers arrive as one message.',
     posted: {
       session: 's1',
       project: '/work/shop',
@@ -140,7 +140,7 @@ test('an ask call of two asks returns every card id', async ($, on) => {
   const result = answer(await $.tool.call(call({ asks: [ASK, ASK] })))
 
   expect(result).toEqual(
-    `Queued c1, c2. The owner answers on the docket at ${BASE}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
+    'Queued c1, c2. Answers arrive as one message.',
   )
 })
 
@@ -298,7 +298,7 @@ test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
   const result = answer(await $.tool.call(call()))
 
   expect({ result, posted: seen.map(one => one.url) }).toEqual({
-    result: `Queued c1. The owner answers on the docket at ${other}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
+    result: 'Queued c1. Answers arrive as one message.',
     posted: [`${other}api/asks`],
   })
 })
@@ -452,7 +452,7 @@ test('the unreachable denial names DOCKET_URL with a trailing slash', async ($, 
 // The switch: off in a new session, turned by /docket, held for the session.
 
 const ON_PROMPT =
-  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat. With no task yet, wait for one. I will only see what\'s on the docket.'
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
 const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
 const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
 const USAGE = 'Usage: /docket [on|off]'

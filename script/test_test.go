@@ -183,9 +183,10 @@ func installTools(t *testing.T, root string) {
 	write(t, filepath.Join(root, "node_modules", ".bin", "playwright"), playwrightStub)
 }
 
-// newRepo makes a git repo holding the real script/test, the real
-// .gitignore, a stub script/fmt and stub go, claude and node on PATH. bootstrap
-// is the body of the stub script/bootstrap. It returns the repo and the log.
+// newRepo makes a git repo holding the real script/test and its script/lib
+// files, the real .gitignore, a stub script/fmt and stub go, claude and node on
+// PATH. bootstrap is the body of the stub script/bootstrap. It returns the repo
+// and the log.
 func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	t.Helper()
 	root = t.TempDir()
@@ -195,6 +196,7 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	git(t, "-C", root, "init", "-q")
 	write(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
 	write(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
+	write(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
 	write(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
 	write(t, filepath.Join(root, "script", "fmt"), stub)
 	write(t, filepath.Join(root, "script", "bootstrap"), bootstrap)

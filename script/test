@@ -16,7 +16,8 @@
 # Stdout is only the summary: the path of the log, one "<check>: ok" or
 # "<check>: FAILED" line per check (the browser test's with its passed,
 # failed, flaky and skipped counts, or "(no results)" when Playwright's
-# JSON report is missing or unreadable, which counts as a failure), and a
+# JSON report is missing or unreadable, which counts as a failure;
+# script/lib/browser-summary.ts words that line), and a
 # last line naming the failed checks. Everything the checks print goes to
 # the log, a new file tmp/test/<UTC time>.<unique>.log per run, under a
 # "== <check>" line per check; logs are never removed. If the log cannot
@@ -56,13 +57,18 @@ fi
 
 failed=
 
-# report NAME STATUS [SUFFIX] prints the check's summary line.
+# mark_failed NAME adds the check to those the last line names.
+mark_failed() {
+	failed="${failed:+$failed, }$1"
+}
+
+# report NAME STATUS prints the check's summary line.
 report() {
 	if [ "$2" -eq 0 ]; then
-		echo "$1: ok$3"
+		echo "$1: ok"
 	else
-		echo "$1: FAILED$3"
-		failed="${failed:+$failed, }$1"
+		echo "$1: FAILED"
+		mark_failed "$1"
 	fi
 }
 
@@ -78,8 +84,9 @@ in_web() {
 	(cd web && "$@")
 }
 
-# browser_check runs Playwright with its JSON reporter and summarises the
-# counts in that report; no readable report fails the check.
+# browser_check runs Playwright with its JSON reporter and prints the summary
+# script/lib/browser-summary.ts makes of that report; no summary fails the
+# check.
 browser_check() {
 	echo "== browser test" >>"$log"
 	pwreport=$(mktemp "$logdir/playwright.XXXXXX" 2>/dev/null) || {
@@ -87,20 +94,15 @@ browser_check() {
 		exit 2
 	}
 	PLAYWRIGHT_JSON_OUTPUT_FILE=$pwreport node_modules/.bin/playwright test --reporter=list,json >>"$log" 2>&1
-	status=$?
-	counts=$(node -e '
-const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).stats;
-const n = [s.expected, s.unexpected, s.flaky, s.skipped];
-if (!n.every(Number.isInteger)) process.exit(1);
-console.log(n.join(" "));
-' "$pwreport" 2>/dev/null) || counts=
+	summary=$(node script/lib/browser-summary.ts "$pwreport" $? 2>>"$log")
+	summarised=$?
 	rm -f "$pwreport"
-	if [ -z "$counts" ]; then
-		report "browser test" 1 " (no results)"
-		return
+	if [ -z "$summary" ]; then
+		summary="browser test: FAILED (no results)"
+		summarised=1
 	fi
-	set -- $counts
-	report "browser test" "$status" " ($1 passed, $2 failed, $3 flaky, $4 skipped)"
+	echo "$summary"
+	[ "$summarised" -eq 0 ] || mark_failed "browser test"
 }
 
 check "format" env CI=1 script/fmt

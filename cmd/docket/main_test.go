@@ -232,7 +232,10 @@ func waitFor(ok func() bool, within time.Duration) bool {
 	return ok()
 }
 
-func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t *testing.T) {
+// startDocket starts the binary on a free port with the log at logFile and
+// returns its base URL once GET /api/board is served.
+func startDocket(t *testing.T, logFile string) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -241,8 +244,8 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 	l.Close()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", filepath.Join(t.TempDir(), "log.jsonl"))
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", logFile)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +264,11 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 	if !waitFor(served, 5*time.Second) {
 		t.Fatal("expected the binary to serve GET /api/board")
 	}
+	return base
+}
+
+func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t *testing.T) {
+	base := startDocket(t, filepath.Join(t.TempDir(), "log.jsonl"))
 
 	res, err := http.Get(base + "/metrics")
 	if err != nil {

@@ -87,6 +87,28 @@ async function call(
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }
 
+// Posts a tool's body to the docket and turns the reply into the tool's result:
+// the docket's own error when it refuses, a start-it hint when it is down.
+async function relay(
+  $: EngineInterface,
+  tool: string,
+  path: string,
+  body: () => Promise<unknown>,
+  succeeded: (body: unknown) => string,
+): Promise<{ result: string } | { deny: string }> {
+  try {
+    const posted = await call($, path, await body())
+    if (posted.status !== 200) {
+      const message = posted.body?.error
+      return { deny: typeof message === 'string' ? message : `The docket refused the call: ${posted.status}.` }
+    }
+
+    return { result: succeeded(posted.body) }
+  } catch {
+    return { deny: `docket is not running at ${await base($)}. Start it with \`docket\`, then call ${tool} again.` }
+  }
+}
+
 let timer: { cancel: () => void } | undefined
 let busy = false
 
@@ -153,26 +175,24 @@ export const register: Register = on => {
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const input = e as unknown as { source?: unknown; briefing?: unknown; asks?: unknown }
-    try {
-      const posted = await call($, 'api/asks', {
+
+    return relay(
+      $,
+      'ask',
+      'api/asks',
+      async () => ({
         session: await $.session.id(),
         project: await $.session.root(),
         source: input.source,
         briefing: input.briefing,
         asks: input.asks,
-      })
-      if (posted.status !== 200) {
-        const message = posted.body?.error
-        return { deny: typeof message === 'string' ? message : `The docket refused the call: ${posted.status}.` }
-      }
-      watch($)
-      const { ids, url } = posted.body as { ids: string[]; url: string }
+      }),
+      body => {
+        const { ids, url } = body as { ids: string[]; url: string }
+        watch($)
 
-      return {
-        result: `Queued ${ids.join(', ')}. The owner answers on the docket at ${url}; the answers arrive as one user message naming each id. Do not ask these again in chat.`,
-      }
-    } catch {
-      return { deny: `docket is not running at ${await base($)}. Start it with \`docket\`, then call ask again.` }
-    }
+        return `Queued ${ids.join(', ')}. The owner answers on the docket at ${url}; the answers arrive as one user message naming each id. Do not ask these again in chat.`
+      },
+    )
   })
 }

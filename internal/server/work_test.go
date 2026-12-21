@@ -1,3 +1,6 @@
+// TestBoard_carries_the_fields_a_units_standing_adds pins the JSON names the
+// page reads them by, a row per standing.
+//
 // Black-box budget: the dispatcher's working record is the happy path of the
 // work boundary. The unhappy path, a record whose first line is not version 1,
 // is the second. Parsing, ordering and globbing are rules of internal/work.
@@ -14,6 +17,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -516,5 +520,47 @@ func TestBoard_carries_session_and_sessionName_as_empty_strings_for_a_record_nam
 		"stopped": true, "session": "", "sessionName": ""}}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected session and sessionName present as empty strings\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestBoard_carries_the_fields_a_units_standing_adds(t *testing.T) {
+	tests := []struct {
+		name   string
+		record string
+		want   map[string]any
+	}{
+		{
+			name:   "a blocked unit says what it waits on, until when and why",
+			record: "standing: blocked\nwaiting on: 2026-12-18T14:30:00+01:00\nwhy: usage pause\n",
+			want: map[string]any{"standing": "blocked", "waitingOn": "2026-12-18T14:30:00+01:00", "until": "14:30",
+				"why": "usage pause"},
+		},
+		{
+			name:   "a landed unit lists its leftovers that are not on main",
+			record: "standing: landed\nleftover: dk-9-x on main\nleftover: dk-9-y not on main\n",
+			want:   map[string]any{"standing": "landed", "leftovers": []any{"dk-9-y not on main"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sessions, cwd := t.TempDir(), t.TempDir()
+			liveSession(t, sessions, cwd)
+			writeRecord(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+				unitRecord("dk-9", "/p/docket", "title: T\nstep: s\n"+tt.record))
+			srv := startWithSessions(t, sessions)
+			want := map[string]any{"unit": "dk-9", "project": "docket", "title": "T", "step": "s",
+				"session": "s-live", "sessionName": ""}
+			maps.Copy(want, tt.want)
+
+			raw := boardUnits(t, srv)
+
+			var got []map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+			}
+			if !reflect.DeepEqual([]map[string]any{want}, got) {
+				t.Fatalf("expected the unit with its standing's fields\nwant %#v\ngot  %#v", want, got)
+			}
+		})
 	}
 }

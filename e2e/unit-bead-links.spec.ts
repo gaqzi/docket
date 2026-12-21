@@ -1,9 +1,10 @@
-// Browser test of a unit's bead id in the Work section: clicking the id opens
-// the unit's bead in the panel and leaves the unit's details hidden. Black-box:
-// that one scenario, through the real binary with a stand-in bd on PATH. Clicking
-// the title or the icon, the plain-text id of no known prefix, the hover title,
-// the click that does not reach the fold and the lookup's project are Elm unit
-// tests.
+// Browser test of a unit's bead id in the Work section. It alone proves that a
+// real click on the id goes through `bd show` to the bead panel, through the
+// real binary with a stand-in bd on PATH, and stops before the line's toggle.
+// Tested elsewhere: a click on the title or the icon is a step of work.spec.ts's
+// line test. The plain-text id of no known prefix and the message each click
+// sends are web/tests/PieceUnitTest.elm; the lookup's project is
+// web/tests/MainTest.elm.
 
 import { test, expect } from "@playwright/test";
 import {
@@ -78,19 +79,19 @@ test.describe("a unit's bead id", () => {
     );
     const records = join(docket, ".dispatch/links/work-status");
     mkdirSync(records, { recursive: true });
-    const record = (title: string) =>
+    writeFileSync(
+      join(records, "dk-1"),
       [
         "version: 1",
         `project: ${docket}`,
-        `title: ${title}`,
+        "title: Show every key",
         "standing: working",
         "step: building",
         "session: s-1a2b3c4d5e",
         `session pid: ${process.pid}`,
         "",
-      ].join("\n");
-    writeFileSync(join(records, "dk-1"), record("Show every key"));
-    writeFileSync(join(records, "worker-review"), record("Review the diff"));
+      ].join("\n"),
+    );
   });
 
   test.afterAll(() => {
@@ -116,31 +117,5 @@ test.describe("a unit's bead id", () => {
       "Show every key",
     );
     await expect(unit.locator('[data-part="details"]')).toHaveCount(0);
-  });
-
-  test("clicking a unit's title shows its details and leaves the bead panel closed", async ({
-    page,
-  }) => {
-    await page.goto(`${server.url}/`);
-    const unit = page.locator('#work [data-piece="unit"]', {
-      has: page.locator('[data-part="id"]', { hasText: /^dk-1$/ }),
-    });
-    const panel = page.locator('[data-piece="bead-panel"]');
-
-    await unit.locator('[data-part="title"]').click();
-
-    await expect(unit.locator('[data-part="details"]')).toBeVisible();
-    await expect(panel).toHaveCount(0);
-  });
-
-  test("clicking a unit's icon shows its details", async ({ page }) => {
-    await page.goto(`${server.url}/`);
-    const unit = page.locator('#work [data-piece="unit"]', {
-      has: page.locator('[data-part="id"]', { hasText: /^dk-1$/ }),
-    });
-
-    await unit.locator('[data-part="icon"]').click();
-
-    await expect(unit.locator('[data-part="details"]')).toBeVisible();
   });
 });

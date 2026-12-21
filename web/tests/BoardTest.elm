@@ -224,6 +224,11 @@ decoderSuite =
                 Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-3","project":"docket","title":"T","standing":"done","step":"s","branch":"dk-3-thing","land":"Land dk-3 on main?"}],"sessions":[]}"""
                     |> Result.map (.units >> List.map (\u -> ( u.branch, u.land )))
                     |> Expect.equal (Ok [ ( "dk-3-thing", "Land dk-3 on main?" ) ])
+        , test "decodes a unit's leftovers" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-4","project":"docket","title":"T","standing":"landed","step":"s","leftovers":["dk-4-x not on main"]}],"sessions":[]}"""
+                    |> Result.map (.units >> List.map .leftovers)
+                    |> Expect.equal (Ok [ [ "dk-4-x not on main" ] ])
         , test "is the inverse of Board.decoder for a unit with a branch and land question" <|
             \_ ->
                 let

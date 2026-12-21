@@ -8,6 +8,7 @@ import Html.Attributes
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Layout
 import Main
 import Set
 import Test exposing (Test, describe, test)
@@ -263,6 +264,7 @@ everyField =
     { withBead
         | page = "page-9"
         , board = boardWith [ Open ]
+        , layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
         , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
         , open = Set.fromList [ ( "c1", "Today" ) ]
         , openUnits = Set.fromList [ ( "/work/shop", "dk-9" ) ]

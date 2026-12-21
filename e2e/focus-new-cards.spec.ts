@@ -1,6 +1,6 @@
 // Browser test of typing while new cards arrive: the answer field the owner
 // types in keeps the focus and its words, whichever way the new card lands,
-// above it in its stack, as a new stack in its lane, in a new lane, or in a
+// below it in its stack, as a new stack in its lane, in a new lane, or in a
 // lane coming back for a project that posted before. The four landings are
 // the four rows of one outline. Each row also says where the new card landed
 // and that the elements of the card being typed in were kept, not rebuilt: the
@@ -65,9 +65,9 @@ const rows: {
     lands: async (page: Page) => {
       await expect(
         stackOf(page, "c3").locator('[data-part="source"]').filter({ hasText: "build" }).locator("#card-c4"),
-        "c4 should be in the build source group of c3's stack",
+        "c4 should be in a new build source group at the end of c3's stack",
       ).toHaveCount(1);
-      expect(await precedes(page, "card-c4", "card-c3"), "c4 should sit above c3").toBe(true);
+      expect(await precedes(page, "card-c3", "card-c4"), "c4 should sit below c3, in a new build group at the stack's end").toBe(true);
     },
   },
   {
@@ -196,7 +196,7 @@ test("a card from an earlier session of the same lane leaves the cursor in the f
 
   await expect(boardOf(page, "c2").locator("#card-c3"), "c3 should be in c2's lane").toHaveCount(1);
   await expect(stackOf(page, "c2").locator("#card-c3"), "c3 should be in a stack of its own").toHaveCount(0);
-  expect(await precedes(page, "card-c3", "card-c2"), "c3's stack should sit above c2's").toBe(true);
+  expect(await precedes(page, "card-c2", "card-c3"), "c3's stack should sit below c2's").toBe(true);
   const kept = await page.evaluate(() => {
     const card = document.getElementById("card-c2")!;
     return [card, card.closest('[data-piece="stack"]')!].map((element) => (element as any).__kept);

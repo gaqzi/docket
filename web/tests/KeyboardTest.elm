@@ -1217,7 +1217,7 @@ typedOf cardId model =
 
 withBoardOf : Main.Model -> Main.Model -> Main.Model
 withBoardOf source model =
-    { model | board = source.board }
+    { model | board = source.board, layout = source.layout }
 
 
 twoDetails : String -> Board.Card

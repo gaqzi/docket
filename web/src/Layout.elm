@@ -1,0 +1,209 @@
+module Layout exposing (Layout, decoder, empty, encode, update)
+
+{-| The order the page keeps: project, then session id, then source groups
+(the source and the ids of its cards). It is held in memory only. A lane,
+stack, group or card that appears goes after every one of its kind already
+shown, so the card the owner is answering does not move.
+-}
+
+import Board exposing (Status(..))
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
+
+
+type alias Layout =
+    List ( String, List ( String, List ( String, List String ) ) )
+
+
+empty : Layout
+empty =
+    []
+
+
+{-| The layout as the report keeps it, so a restored page draws the order the owner saw.
+-}
+encode : Layout -> Encode.Value
+encode layout =
+    Encode.list
+        (\( project, stacks ) ->
+            Encode.object
+                [ ( "project", Encode.string project )
+                , ( "stacks"
+                  , Encode.list
+                        (\( session, groupList ) ->
+                            Encode.object
+                                [ ( "session", Encode.string session )
+                                , ( "groups"
+                                  , Encode.list
+                                        (\( source, ids ) ->
+                                            Encode.object
+                                                [ ( "source", Encode.string source )
+                                                , ( "ids", Encode.list Encode.string ids )
+                                                ]
+                                        )
+                                        groupList
+                                  )
+                                ]
+                        )
+                        stacks
+                  )
+                ]
+        )
+        layout
+
+
+decoder : Decoder Layout
+decoder =
+    Decode.list
+        (Decode.map2 Tuple.pair
+            (Decode.field "project" Decode.string)
+            (Decode.field "stacks"
+                (Decode.list
+                    (Decode.map2 Tuple.pair
+                        (Decode.field "session" Decode.string)
+                        (Decode.field "groups"
+                            (Decode.list
+                                (Decode.map2 Tuple.pair
+                                    (Decode.field "source" Decode.string)
+                                    (Decode.field "ids" (Decode.list Decode.string))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+
+
+{-| Brings the layout up to the sessions: what has no unsent card is dropped,
+what is new is added after what stays, in the board's order.
+-}
+update : List Board.Session -> Layout -> Layout
+update sessions layout =
+    let
+        live =
+            List.filterMap
+                (\s ->
+                    case List.filter (\c -> c.status /= Sent && c.status /= Withdrawn) s.cards of
+                        [] ->
+                            Nothing
+
+                        cards ->
+                            Just ( s, cards )
+                )
+                sessions
+
+        projects =
+            shownFirst (List.map Tuple.first layout)
+                (unique (List.map .project sessions)
+                    |> List.filter (\project -> List.any (\( s, _ ) -> s.project == project) live)
+                )
+    in
+    List.map
+        (\project ->
+            ( project
+            , lane (Maybe.withDefault [] (lookup project layout))
+                (List.filter (\( s, _ ) -> s.project == project) live)
+            )
+        )
+        projects
+
+
+lane : List ( String, List ( String, List String ) ) -> List ( Board.Session, List Board.Card ) -> List ( String, List ( String, List String ) )
+lane stacks members =
+    shownFirst (List.map Tuple.first stacks) (List.map (\( s, _ ) -> s.session) members)
+        |> List.filterMap
+            (\id ->
+                members
+                    |> List.filter (\( s, _ ) -> s.session == id)
+                    |> List.head
+                    |> Maybe.map (\( _, cards ) -> ( id, groups (Maybe.withDefault [] (lookup id stacks)) cards ))
+            )
+
+
+{-| The shown groups without the cards that went, then the new cards: grouped
+by source in order of first appearance, each group placed in turn against the
+stack as it stands, joining the last group when that has its source and
+otherwise opening a group at the end.
+-}
+groups : List ( String, List String ) -> List Board.Card -> List ( String, List String )
+groups shown cards =
+    let
+        kept =
+            shown
+                |> List.map (\( source, ids ) -> ( source, List.filter (\id -> List.any (\c -> c.id == id) cards) ids ))
+                |> List.filter (\( _, ids ) -> not (List.isEmpty ids))
+
+        placed =
+            List.concatMap Tuple.second kept
+    in
+    bySource (List.filter (\c -> not (List.member c.id placed)) cards)
+        |> List.foldl place kept
+
+
+place : ( String, List String ) -> List ( String, List String ) -> List ( String, List String )
+place ( source, ids ) stack =
+    case List.reverse stack of
+        ( lastSource, lastIds ) :: before ->
+            if lastSource == source then
+                List.reverse (( source, lastIds ++ ids ) :: before)
+
+            else
+                stack ++ [ ( source, ids ) ]
+
+        [] ->
+            [ ( source, ids ) ]
+
+
+bySource : List Board.Card -> List ( String, List String )
+bySource cards =
+    List.foldl
+        (\c found ->
+            if List.any (\( source, _ ) -> source == c.source) found then
+                List.map
+                    (\( source, ids ) ->
+                        if source == c.source then
+                            ( source, ids ++ [ c.id ] )
+
+                        else
+                            ( source, ids )
+                    )
+                    found
+
+            else
+                found ++ [ ( c.source, [ c.id ] ) ]
+        )
+        []
+        cards
+
+
+{-| The names already shown that are still present, then the new ones.
+-}
+shownFirst : List String -> List String -> List String
+shownFirst shown present =
+    let
+        kept =
+            List.filter (\name -> List.member name present) shown
+    in
+    kept ++ List.filter (\name -> not (List.member name kept)) present
+
+
+unique : List String -> List String
+unique =
+    List.foldl
+        (\name found ->
+            if List.member name found then
+                found
+
+            else
+                found ++ [ name ]
+        )
+        []
+
+
+lookup : String -> List ( String, a ) -> Maybe a
+lookup key pairs =
+    pairs
+        |> List.filter (\( k, _ ) -> k == key)
+        |> List.head
+        |> Maybe.map Tuple.second

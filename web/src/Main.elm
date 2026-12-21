@@ -16,6 +16,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
+import Layout exposing (Layout)
 import Piece
 import Set exposing (Set)
 import Task
@@ -28,6 +29,7 @@ type alias Model =
     { page : String
     , screen : String
     , board : Board
+    , layout : Layout
     , boardTag : Maybe String
     , typed : Dict String String
     , open : Set ( String, String )
@@ -350,7 +352,7 @@ answeredSessionOf model id =
 
 shownCards : Session -> List Card
 shownCards session =
-    shownSources session |> List.concatMap Tuple.second
+    List.filter (\c -> not (isGone c)) session.cards
 
 
 {-| Opens or closes the focused card's details; fails when nothing is focused
@@ -422,9 +424,7 @@ optionsOf model id =
 -}
 shownCard : Model -> String -> Maybe Board.Card
 shownCard model id =
-    shownProjects model.board.sessions
-        |> List.concatMap Tuple.second
-        |> List.concatMap (shownSources >> List.concatMap Tuple.second)
+    shownCardsInOrder model
         |> List.filter (\c -> c.id == id)
         |> List.head
 
@@ -497,9 +497,9 @@ heldKey field =
 -}
 stacks : Model -> List (List String)
 stacks model =
-    shownProjects model.board.sessions
+    shownProjects model
         |> List.concatMap Tuple.second
-        |> List.map (shownSources >> List.concatMap Tuple.second >> List.map .id)
+        |> List.map (Tuple.second >> List.concatMap (Tuple.second >> List.map .id))
         |> List.filter (not << List.isEmpty)
 
 
@@ -609,6 +609,7 @@ init flags =
             { page = flags.page
             , screen = flags.view
             , board = { seq = 0, prefixes = [], sessions = [], units = [] }
+            , layout = Layout.empty
             , boardTag = Nothing
             , typed = Dict.empty
             , open = Set.empty
@@ -803,7 +804,7 @@ step msg model =
                 ( { model | boardTag = tag }, Cmd.none )
 
             else
-                ( dropWithdrawnFocus board { model | board = board, boardTag = tag, scrollPending = False }
+                ( dropWithdrawnFocus board { model | board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
                 , if model.scrollPending then
                     Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
 
@@ -1278,7 +1279,7 @@ isEmptyBoard : Msg -> Bool
 isEmptyBoard msg =
     case msg of
         BoardLoaded _ (Ok board) ->
-            shownProjects board.sessions == []
+            List.all (\session -> List.all isGone session.cards) board.sessions
 
         _ ->
             False
@@ -1335,9 +1336,21 @@ encodeModel model =
          ]
             ++ encodeOpenUnits model.openUnits
             ++ encodeFoldedProjects model.foldedProjects
+            ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
         )
+
+
+{-| The order the page keeps; nothing when none, as a page saved before it.
+-}
+encodeLayout : Layout -> List ( String, Encode.Value )
+encodeLayout layout =
+    if List.isEmpty layout then
+        []
+
+    else
+        [ ( "layout", Layout.encode layout ) ]
 
 
 {-| The folded projects; nothing when none is, as a page saved before folding.
@@ -1930,10 +1943,11 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout ->
             { page = page
             , screen = "board"
             , board = board
+            , layout = Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
             , boardTag = Nothing
             , typed = typed
             , open = open
@@ -1983,6 +1997,8 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "beadTitles" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
         |> andMap (Decode.oneOf [ Decode.field "beadHover" (Decode.nullable beadHoverDecoder), Decode.succeed Nothing ])
+        -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
+        |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -2361,7 +2377,7 @@ viewBoard model =
             :: viewFilePanel model.file
             :: viewWork model
             :: (if model.restoring == Nothing then
-                    [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model.board.sessions)) ]
+                    [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
 
                 else
                     []
@@ -2526,75 +2542,61 @@ dropWithdrawnFocus board model =
             model
 
 
-withUnsent : List ( String, List Session ) -> List ( String, List Session )
-withUnsent groups =
-    groups
-        |> List.map (\( project, sessions ) -> ( project, List.filter hasUnsent sessions ))
-        |> List.filter (\( _, sessions ) -> not (List.isEmpty sessions))
-
-
 isGone : Card -> Bool
 isGone card =
     card.status == Sent || card.status == Withdrawn
 
 
-hasUnsent : Session -> Bool
-hasUnsent session =
-    List.any (\c -> not (isGone c)) session.cards
-
-
-{-| The projects the page draws: sessions with an unsent card, grouped by project.
+{-| The projects the page draws, in the layout's order: each with its sessions
+and their source groups, a group led by its first card.
 -}
-shownProjects : List Session -> List ( String, List Session )
-shownProjects sessions =
-    withUnsent (byProject sessions)
+shownProjects : Model -> List ( String, List ( Session, List ( Card, List Card ) ) )
+shownProjects model =
+    model.layout
+        |> List.map
+            (\( project, lane ) ->
+                ( project, List.filterMap (shownStack model.board.sessions project) lane )
+            )
 
 
-{-| The sources the page draws for a session: its unsent cards, grouped by source.
+shownStack : List Session -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
+shownStack sessions project ( id, groups ) =
+    sessions
+        |> List.filter (\s -> s.session == id && s.project == project)
+        |> List.head
+        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
+
+
+shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
+shownGroup session ( _, ids ) =
+    case List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards)) ids of
+        first :: rest ->
+            Just ( first, first :: rest )
+
+        [] ->
+            Nothing
+
+
+{-| The cards the page draws, in page order.
 -}
-shownSources : Session -> List ( Card, List Card )
-shownSources session =
-    bySource (List.filter (\c -> not (isGone c)) session.cards)
+shownCardsInOrder : Model -> List Card
+shownCardsInOrder model =
+    shownProjects model
+        |> List.concatMap Tuple.second
+        |> List.concatMap (Tuple.second >> List.concatMap Tuple.second)
 
 
-{-| Sessions grouped by project, projects in order of first appearance.
--}
-byProject : List Session -> List ( String, List Session )
-byProject sessions =
-    List.foldl
-        (\s groups ->
-            if List.any (\( project, _ ) -> project == s.project) groups then
-                List.map
-                    (\( project, members ) ->
-                        if project == s.project then
-                            ( project, members ++ [ s ] )
-
-                        else
-                            ( project, members )
-                    )
-                    groups
-
-            else
-                groups ++ [ ( s.project, [ s ] ) ]
-        )
-        []
-        sessions
-
-
-viewProject : Model -> ( String, List Session ) -> Html Msg
-viewProject model ( project, sessions ) =
+viewProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> Html Msg
+viewProject model ( project, members ) =
     Piece.board
         { project = project
-        , stacks = List.map (\s -> ( s.session, viewSession model s )) sessions
+        , stacks = List.map (\( s, sources ) -> ( s.session, viewSession model s sources )) members
         }
 
 
-viewSession : Model -> Session -> Html Msg
-viewSession model session =
+viewSession : Model -> Session -> List ( Card, List Card ) -> Html Msg
+viewSession model session sources =
     let
-        sources =
-            shownSources session
-
         shown =
             List.concatMap Tuple.second sources
 
@@ -2636,30 +2638,6 @@ viewSession model session =
         , project = session.project
         , onFile = FileOpened session.session
         }
-
-
-{-| Cards grouped by source, sources in order of first appearance.
--}
-bySource : List Card -> List ( Card, List Card )
-bySource cards =
-    List.foldl
-        (\c groups ->
-            if List.any (\( first, _ ) -> first.source == c.source) groups then
-                List.map
-                    (\( first, members ) ->
-                        if first.source == c.source then
-                            ( first, members ++ [ c ] )
-
-                        else
-                            ( first, members )
-                    )
-                    groups
-
-            else
-                groups ++ [ ( c, [ c ] ) ]
-        )
-        []
-        cards
 
 
 viewCard : Model -> Session -> Int -> Card -> Html Msg
@@ -2712,9 +2690,7 @@ placeOf model card =
 -}
 startHere : Model -> Maybe String
 startHere model =
-    shownProjects model.board.sessions
-        |> List.concatMap Tuple.second
-        |> List.concatMap (shownSources >> List.concatMap Tuple.second)
+    shownCardsInOrder model
         |> List.filter (\c -> c.status == Open)
         |> List.head
         |> Maybe.map .id

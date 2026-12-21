@@ -291,6 +291,28 @@ suite =
                         , positionOf "c3" "3"
                         , positionOf "c5" "1"
                         ]
+        , test "a card that arrived later and sorts first in the board still counts after the cards kept shown" <|
+            \_ ->
+                shownThen
+                    [ session [ { card | id = "c3", source = "build" } ] ]
+                    [ session [ { card | id = "c1", source = "a" }, { card | id = "c3", source = "build" } ] ]
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ positionOf "c3" "1"
+                        , positionOf "c1" "2"
+                        ]
+        , test "a model kept in a report comes back with the order it was drawn in, not today's" <|
+            \_ ->
+                let
+                    kept =
+                        shownThen
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                            [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                in
+                Decode.decodeValue Main.modelDecoder (Main.encodeModel kept)
+                    |> Result.map (\restored -> List.map Tuple.first restored.layout)
+                    |> Expect.equal (Ok [ "/work/shop", "/work/till" ])
         , test "the park button on a card sends LaterPressed" <|
             \_ ->
                 viewOf [ session [ card ] ]
@@ -425,6 +447,20 @@ suite =
                             ]
                             |> placesOf [ "c1", "c2", "c3" ]
                             |> Expect.equal [ Piece.NoPlace, Piece.NoPlace, Piece.StartHere ]
+                , test "a lane that comes ahead in the board but after the shown lane does not take the start" <|
+                    \_ ->
+                        shownThen
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                            [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
+                            |> placesOf [ "c1", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
+                , test "a source group that comes ahead in the board but after the shown group does not take the start" <|
+                    \_ ->
+                        shownThen
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c3", source = "b" } ] ]
+                            [ sessionIn "s1" "/work/shop" [ { card | id = "c1", source = "a" }, { card | id = "c3", source = "b" } ] ]
+                            |> placesOf [ "c1", "c3" ]
+                            |> Expect.equal [ Piece.NoPlace, Piece.StartHere ]
                 , test "exactly one card on the page shows the Start here tag" <|
                     \_ ->
                         focusView [] threeCards
@@ -1884,6 +1920,17 @@ stackOfSession name view =
 startBoard : List Board.Card -> Main.Model
 startBoard cards =
     startBoardOf [ sessionIn "s1" "/work/shop" cards ]
+
+
+shownThen : List Board.Session -> List Board.Session -> Main.Model
+shownThen first later =
+    List.foldl
+        (\( seq, sessions ) m ->
+            Main.update (Main.BoardLoaded Nothing (Ok { seq = seq, prefixes = [], sessions = sessions, units = [] })) m
+                |> Tuple.first
+        )
+        model
+        [ ( 1, first ), ( 2, later ) ]
 
 
 startBoardOf : List Board.Session -> Main.Model

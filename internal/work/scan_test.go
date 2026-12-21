@@ -744,3 +744,56 @@ func TestScan_lists_two_units_when_one_unit_name_has_two_project_paths(t *testin
 		t.Fatalf("expected one unit per project path\nwant %#v\ngot  %#v", want, got)
 	}
 }
+
+func TestScan_names_a_units_session_by_the_name_of_the_session_file_that_holds_its_id(t *testing.T) {
+	pid := os.Getpid()
+	cases := []struct {
+		name        string
+		fileBody    string
+		sessionLine string
+		want        work.Unit
+	}{
+		{
+			name:        "the file's own session id",
+			fileBody:    `"sessionId":"s-1","name":"Docket main"`,
+			sessionLine: "session: s-1\n",
+			want:        work.Unit{Session: "s-1", SessionName: "Docket main"},
+		},
+		{
+			name:        "a former session id of the file",
+			fileBody:    `"sessionId":"s-3","name":"Docket main","formerNames":[{"sessionId":"s-2"}]`,
+			sessionLine: "session: s-2\n",
+			want:        work.Unit{Session: "s-2", SessionName: "Docket main"},
+		},
+		{
+			name:        "no file holds the session id",
+			fileBody:    `"sessionId":"s-1","name":"Docket main"`,
+			sessionLine: "session: s-9\n",
+			want:        work.Unit{Session: "s-9", SessionName: ""},
+		},
+		{
+			name:        "the record names no session, though a file has an empty id",
+			fileBody:    `"sessionId":"","name":"Docket main"`,
+			sessionLine: "",
+			want:        work.Unit{Session: "", SessionName: ""},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sessions, cwd := t.TempDir(), t.TempDir()
+			sessionFile(t, sessions, pid, `{"pid":`+strconv.Itoa(pid)+`,`+tc.fileBody+`,"cwd":"`+cwd+`"}`)
+			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+				"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n"+tc.sessionLine)
+
+			got := work.Scan(sessions)
+
+			if len(got) != 1 {
+				t.Fatalf("expected one unit, got %#v", got)
+			}
+			if tc.want.Session != got[0].Session || tc.want.SessionName != got[0].SessionName {
+				t.Fatalf("expected session %q named %q\ngot session %q named %q",
+					tc.want.Session, tc.want.SessionName, got[0].Session, got[0].SessionName)
+			}
+		})
+	}
+}

@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work)
+module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
 
 import Bead exposing (Bead)
 import Board
@@ -707,30 +707,98 @@ notice message =
         [ text message ]
 
 
-{-| The work section: a heading, then the given unit pieces.
+{-| The work section: a heading, then the given project pieces.
 -}
-work : { units : List (Html msg) } -> Html msg
+work : { projects : List (Html msg) } -> Html msg
 work config =
     section [ id "work", attribute "data-piece" "work", attribute "data-state" "default" ]
-        (h2 [] [ text "Work" ] :: config.units)
+        (h2 [] [ text "Work" ] :: config.projects)
 
 
-{-| One unit of work, drawn from its board record. Its state and standing label
-say how the owner should read it; the branch and land question show only when set.
+{-| One project in the work section: its name, then the given session pieces.
 -}
-unit : Board.Unit -> Html msg
-unit u =
+workProject : { name : String, sessions : List (Html msg) } -> Html msg
+workProject config =
+    div [ class "work-project", attribute "data-piece" "work-project" ]
+        (unitPart "name" config.name :: config.sessions)
+
+
+{-| One session under a project: its label, how many asks wait on the owner
+(shown only above zero), then the given unit pieces.
+-}
+workSession : { label : String, waiting : Int, units : List (Html msg) } -> Html msg
+workSession config =
+    div [ class "work-session", attribute "data-piece" "work-session" ]
+        (div [ class "session-line" ]
+            (unitPart "label" config.label
+                :: (if config.waiting == 0 then
+                        []
+
+                    else
+                        [ unitPart "waiting" (waitingText config.waiting) ]
+                   )
+            )
+            :: config.units
+        )
+
+
+waitingText : Int -> String
+waitingText count =
+    if count == 1 then
+        "1 ask waiting"
+
+    else
+        String.fromInt count ++ " asks waiting"
+
+
+{-| One unit of work, drawn from its board record: a button line holding its
+icon, id and title, and, when open, its details. The state and the icon's
+accessible name say how the owner should read it.
+-}
+unit : { open : Bool, onToggle : msg } -> Board.Unit -> Html msg
+unit config u =
     let
         ( state, label ) =
             unitStanding u
     in
     div
         [ class "unit", attribute "data-piece" "unit", attribute "data-state" state ]
-        ([ unitPart "id" u.unit
-         , unitPart "project" u.project
-         , unitPart "title" u.title
-         , unitPart "standing" label
-         ]
+        (button
+            [ class "unit-line"
+            , attribute "data-part" "line"
+            , type_ "button"
+            , attribute "aria-expanded"
+                (if config.open then
+                    "true"
+
+                 else
+                    "false"
+                )
+            , onClick config.onToggle
+            ]
+            [ span
+                [ attribute "data-part" "icon"
+                , attribute "role" "img"
+                , attribute "aria-label" label
+                , Html.Attributes.title label
+                ]
+                [ text (unitIcon state) ]
+            , span [ attribute "data-part" "id" ] [ text u.unit ]
+            , span [ attribute "data-part" "title" ] [ text u.title ]
+            ]
+            :: (if config.open then
+                    [ unitDetails u label ]
+
+                else
+                    []
+               )
+        )
+
+
+unitDetails : Board.Unit -> String -> Html msg
+unitDetails u label =
+    div [ attribute "data-part" "details" ]
+        ([ unitPart "standing" label ]
             ++ (if u.stopped then
                     [ unitPart "was" (Tuple.second (unitStanding { u | stopped = False })) ]
 
@@ -746,6 +814,34 @@ unit u =
                 ]
             ++ List.map (unitPart "leftover") u.leftovers
         )
+
+
+unitIcon : String -> String
+unitIcon state =
+    case state of
+        "working" ->
+            "▶"
+
+        "blocked on you" ->
+            "!"
+
+        "blocked until" ->
+            "◷"
+
+        "blocked" ->
+            "‖"
+
+        "ready to land" ->
+            "✓"
+
+        "landed" ->
+            "○"
+
+        "stopped" ->
+            "■"
+
+        _ ->
+            "?"
 
 
 unitStanding : Board.Unit -> ( String, String )

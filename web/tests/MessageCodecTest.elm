@@ -33,6 +33,7 @@ suite =
                 , ( "Tick", Main.Tick (Time.millisToPosix 1234567) )
                 , ( "DetailToggled open", Main.DetailToggled "c1" "Today" True )
                 , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
+                , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ReportOpened", Main.ReportOpened )
                 , ( "ReportClosed", Main.ReportClosed )
                 , ( "ReportTyped", Main.ReportTyped "too small" )

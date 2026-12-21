@@ -123,7 +123,7 @@ decoderSuite =
                         (Ok
                             { seq = 2
                             , prefixes = []
-                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ]
+                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                             , sessions = []
                             }
                         )
@@ -134,7 +134,7 @@ decoderSuite =
                         (Ok
                             { seq = 2
                             , prefixes = []
-                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "", leftovers = [] } ]
+                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                             , sessions = []
                             }
                         )
@@ -154,7 +154,30 @@ decoderSuite =
                     board =
                         { seq = 2
                         , prefixes = []
-                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [] } ]
+                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [], session = "", sessionName = "" } ]
+                        , sessions = []
+                        }
+                in
+                Board.encode board
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok board)
+        , test "decodes a unit's session and sessionName" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-1","project":"docket","title":"T","standing":"working","step":"s","session":"s-1a2b3c4d5e","sessionName":"Docket dispatch"}],"sessions":[]}"""
+                    |> Result.map (.units >> List.map (\u -> ( u.session, u.sessionName )))
+                    |> Expect.equal (Ok [ ( "s-1a2b3c4d5e", "Docket dispatch" ) ])
+        , test "a unit without session and sessionName decodes with both empty" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-1","project":"docket","title":"T","standing":"working","step":"s"}],"sessions":[]}"""
+                    |> Result.map (.units >> List.map (\u -> ( u.session, u.sessionName )))
+                    |> Expect.equal (Ok [ ( "", "" ) ])
+        , test "is the inverse of Board.decoder for a unit with a session and its name" <|
+            \_ ->
+                let
+                    board =
+                        { seq = 2
+                        , prefixes = []
+                        , units = [ { unit = "dk-1", project = "docket", title = "T", standing = "working", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } ]
                         , sessions = []
                         }
                 in
@@ -266,7 +289,7 @@ encodeSuite =
                     board =
                         { seq = 2
                         , prefixes = []
-                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ]
+                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                         , sessions = []
                         }
                 in

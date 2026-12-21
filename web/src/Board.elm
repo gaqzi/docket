@@ -25,6 +25,8 @@ type alias Unit =
     , branch : String
     , land : String
     , leftovers : List String
+    , session : String
+    , sessionName : String
     }
 
 
@@ -89,15 +91,17 @@ decoder =
 
 unitDecoder : Decoder Unit
 unitDecoder =
-    Decode.map5 (\withStopped stopped branch land leftovers -> withStopped stopped branch land leftovers)
+    Decode.map7 (\withStopped stopped branch land leftovers session sessionName -> withStopped stopped branch land leftovers session sessionName)
         unitFieldsDecoder
         (Decode.oneOf [ Decode.field "stopped" Decode.bool, Decode.succeed False ])
         (optionalString "branch")
         (optionalString "land")
         (Decode.oneOf [ Decode.field "leftovers" (Decode.list Decode.string), Decode.succeed [] ])
+        (optionalString "session")
+        (optionalString "sessionName")
 
 
-unitFieldsDecoder : Decoder (Bool -> String -> String -> List String -> Unit)
+unitFieldsDecoder : Decoder (Bool -> String -> String -> List String -> String -> String -> Unit)
 unitFieldsDecoder =
     Decode.map8 Unit
         (Decode.field "unit" Decode.string)
@@ -201,6 +205,8 @@ encodeUnit unit =
         , ( "branch", Encode.string unit.branch )
         , ( "land", Encode.string unit.land )
         , ( "leftovers", Encode.list Encode.string unit.leftovers )
+        , ( "session", Encode.string unit.session )
+        , ( "sessionName", Encode.string unit.sessionName )
         ]
 
 

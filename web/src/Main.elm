@@ -19,6 +19,7 @@ import Set exposing (Set)
 import Task
 import Time
 import Title
+import WorkTree
 
 
 type alias Model =
@@ -28,6 +29,7 @@ type alias Model =
     , boardTag : Maybe String
     , typed : Dict String String
     , open : Set ( String, String )
+    , openUnits : Set ( String, String )
     , optionDetails : Dict String String
     , focused : Maybe String
     , typing : Maybe String
@@ -83,6 +85,7 @@ type Msg
     | ActionDone (Result Http.Error ())
     | Tick Time.Posix
     | DetailToggled String String Bool
+    | UnitToggled String String
     | CardFocused String
     | CardMoved String
     | OptionKeyed String String
@@ -566,6 +569,7 @@ init flags =
             , boardTag = Nothing
             , typed = Dict.empty
             , open = Set.empty
+            , openUnits = Set.empty
             , optionDetails = Dict.empty
             , focused = Nothing
             , typing = Nothing
@@ -811,6 +815,13 @@ step msg model =
             else
                 ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )
 
+        UnitToggled project unit ->
+            if Set.member ( project, unit ) model.openUnits then
+                ( { model | openUnits = Set.remove ( project, unit ) model.openUnits }, Cmd.none )
+
+            else
+                ( { model | openUnits = Set.insert ( project, unit ) model.openUnits }, Cmd.none )
+
         TypedChanged card text ->
             ( { model | typed = Dict.insert card text model.typed }, Cmd.none )
 
@@ -977,19 +988,37 @@ encodeScroll scroll =
 encodeModel : Model -> Encode.Value
 encodeModel model =
     Encode.object
-        [ ( "page", Encode.string model.page )
-        , ( "board", Board.encode model.board )
-        , ( "typed", Encode.dict identity Encode.string model.typed )
-        , ( "open"
-          , Encode.list
+        ([ ( "page", Encode.string model.page )
+         , ( "board", Board.encode model.board )
+         , ( "typed", Encode.dict identity Encode.string model.typed )
+         , ( "open"
+           , Encode.list
                 (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
                 (Set.toList model.open)
+           )
+         , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
+         , ( "focused", encodeMaybe model.focused )
+         , ( "typing", encodeMaybe model.typing )
+         , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
+         , ( "scrollPending", Encode.bool model.scrollPending )
+         ]
+            ++ encodeOpenUnits model.openUnits
+        )
+
+
+{-| The units opened in the work tree; nothing when none is, as a page saved before them.
+-}
+encodeOpenUnits : Set ( String, String ) -> List ( String, Encode.Value )
+encodeOpenUnits openUnits =
+    if Set.isEmpty openUnits then
+        []
+
+    else
+        [ ( "openUnits"
+          , Encode.list
+                (\( project, unit ) -> Encode.object [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ])
+                (Set.toList openUnits)
           )
-        , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
-        , ( "focused", encodeMaybe model.focused )
-        , ( "typing", encodeMaybe model.typing )
-        , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
-        , ( "scrollPending", Encode.bool model.scrollPending )
         ]
 
 
@@ -1090,6 +1119,9 @@ encodeMsg msg =
 
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+
+        UnitToggled project unit ->
+            tagged "UnitToggled" [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ]
 
         CardMoved card ->
             tagged "CardMoved" [ ( "card", Encode.string card ) ]
@@ -1265,6 +1297,9 @@ msgDecoder =
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "UnitToggled" ->
+                        Decode.map2 UnitToggled (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)
+
                     "CardFocused" ->
                         Decode.map CardFocused (Decode.field "card" Decode.string)
 
@@ -1370,13 +1405,14 @@ resultDecoder =
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open optionDetails focused typing bead scrollPending ->
+        (\page board typed open openUnits optionDetails focused typing bead scrollPending ->
             { page = page
             , screen = "board"
             , board = board
             , boardTag = Nothing
             , typed = typed
             , open = open
+            , openUnits = openUnits
             , optionDetails = optionDetails
             , focused = focused
             , typing = typing
@@ -1396,6 +1432,15 @@ modelDecoder =
                 (Decode.map Set.fromList
                     (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
                 )
+            )
+        |> andMap
+            (Decode.oneOf
+                [ Decode.field "openUnits"
+                    (Decode.map Set.fromList
+                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)))
+                    )
+                , Decode.succeed Set.empty
+                ]
             )
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
@@ -1510,6 +1555,9 @@ requestsFor model msg =
                 []
 
         DetailToggled _ _ _ ->
+            []
+
+        UnitToggled _ _ ->
             []
 
         _ ->
@@ -1696,7 +1744,7 @@ viewBoard model =
     div []
         (viewReporter model
             :: viewBeadPanel model.bead
-            :: viewWork model.board.units
+            :: viewWork model
             :: (if model.restoring == Nothing then
                     List.map (viewProject model) (shownProjects model.board.sessions)
 
@@ -1706,13 +1754,39 @@ viewBoard model =
         )
 
 
-viewWork : List Unit -> Html Msg
-viewWork units =
-    if List.isEmpty units then
+viewWork : Model -> Html Msg
+viewWork model =
+    if List.isEmpty model.board.units then
         text ""
 
     else
-        Piece.work { units = List.map Piece.unit units }
+        Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build model.board) }
+
+
+viewWorkProject : Model -> WorkTree.Project -> Html Msg
+viewWorkProject model project =
+    Piece.workProject
+        { name = project.name
+        , sessions = List.map (viewWorkSession model project.name) project.sessions
+        }
+
+
+viewWorkSession : Model -> String -> WorkTree.SessionNode -> Html Msg
+viewWorkSession model projectName node =
+    Piece.workSession
+        { label = node.label
+        , waiting = node.waiting
+        , units =
+            List.map
+                (\u ->
+                    Piece.unit
+                        { open = Set.member ( projectName, u.unit ) model.openUnits
+                        , onToggle = UnitToggled projectName u.unit
+                        }
+                        u
+                )
+                node.units
+        }
 
 
 viewReporter : Model -> Html Msg

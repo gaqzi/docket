@@ -118,4 +118,6 @@ blockedOnYou =
     , branch = ""
     , land = ""
     , leftovers = []
+    , session = ""
+    , sessionName = ""
     }

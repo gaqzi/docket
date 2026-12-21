@@ -45,7 +45,7 @@ func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_th
 	if err := json.NewDecoder(res.Body).Decode(&board); err != nil {
 		t.Fatal(err)
 	}
-	want := []map[string]string{{"unit": "worker-scan", "project": "docket", "title": "Scan sessions", "standing": "working", "step": "reading"}}
+	want := []map[string]string{{"unit": "worker-scan", "project": "docket", "title": "Scan sessions", "standing": "working", "step": "reading", "session": "s-live", "sessionName": ""}}
 	if !reflect.DeepEqual(want, board.Units) {
 		t.Fatalf("expected the unit found through -sessions\nwant %#v\ngot  %#v", want, board.Units)
 	}

@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 29)
+                        [ Query.count (Expect.atLeast 22)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -39,13 +39,6 @@ suite =
                         , sample 19 "keycap"
                         , sample 20 "bead shown"
                         , sample 21 "bead error"
-                        , sample 22 "working"
-                        , sample 23 "blocked"
-                        , sample 24 "blocked on you"
-                        , sample 25 "blocked until"
-                        , sample 26 "stopped"
-                        , sample 27 "ready to land"
-                        , sample 28 "landed"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -256,22 +249,41 @@ suite =
                         , Query.index -2 >> Query.has [ exactText "Work" ]
                         , Query.index -1 >> Query.has [ exactText "Colours" ]
                         ]
-        , test "each Work sample holds one unit piece whose data-state is its caption" <|
+        , test "the Work section shows a project holding a session holding unit lines" <|
             \_ ->
-                figures
+                shown
                     |> Expect.all
-                        (List.indexedMap
-                            (\i name -> Query.index (22 + i) >> Query.find [ piece "unit" ] >> Query.has [ state name ])
-                            [ "working", "blocked", "blocked on you", "blocked until", "stopped", "ready to land", "landed" ]
-                        )
-        , test "the Work samples' standing labels read as the page words them, the blocked until one waiting until 14:30" <|
+                        [ Query.findAll [ piece "work-project" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ piece "work-session" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ piece "unit" ] >> Query.count (Expect.atLeast 8)
+                        ]
+        , test "the Work section has a unit line for each standing in the icon table" <|
             \_ ->
-                figures
+                shown
                     |> Expect.all
-                        (List.indexedMap
-                            (\i label -> Query.index (22 + i) >> Query.find [ part "standing" ] >> Query.has [ exactText label ])
-                            [ "working", "blocked", "blocked on you", "blocked until 14:30", "stopped", "ready to land", "landed" ]
+                        (List.map
+                            (\name -> Query.findAll [ piece "unit", state name ] >> Query.count (Expect.atLeast 1))
+                            [ "working", "blocked", "blocked on you", "blocked until", "stopped", "ready to land", "landed", "other" ]
                         )
+        , test "the Work section's icons are the icon table's glyphs, each named by its standing label" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        (List.map
+                            (\( icon, label ) ->
+                                Query.findAll [ part "icon", attribute (Html.Attributes.attribute "aria-label" label) ]
+                                    >> Query.keep (exactText icon)
+                                    >> Query.count (Expect.atLeast 1)
+                            )
+                            [ ( "▶", "working" ), ( "‖", "blocked" ), ( "!", "blocked on you" ), ( "◷", "blocked until 14:30" ), ( "■", "stopped" ), ( "✓", "ready to land" ), ( "○", "landed" ), ( "?", "paused" ) ]
+                        )
+        , test "exactly one Work unit line is opened, showing its details" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.findAll [ piece "unit", containing [ attribute (Html.Attributes.attribute "aria-expanded" "true") ] ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ part "details" ] >> Query.count (Expect.equal 1)
+                        ]
         , test "the Work heading is an h3 before Colours" <|
             \_ ->
                 shown

@@ -35,9 +35,13 @@ type Unit struct {
 	// Leftovers are the "<path or branch> not on main" leftovers of a landed
 	// unit; the unit stays listed while it has any.
 	Leftovers []string `json:"leftovers,omitempty"`
-	// Session, ProjectPath and State come from the record and stay off the
-	// page: the docket uses them to log a status line for the unit.
-	Session     string `json:"-"`
+	// Session is the id of the session the record names, empty when it names
+	// none; SessionName is the name of the session file that holds that id,
+	// empty when no file does.
+	Session     string `json:"session"`
+	SessionName string `json:"sessionName"`
+	// ProjectPath and State come from the record and stay off the page: the
+	// docket uses them to log a status line for the unit.
 	ProjectPath string `json:"-"`
 	State       string `json:"-"`
 }
@@ -82,6 +86,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 	var found []Located
 	seen := map[string]bool{}
 	cwds := []string{}
+	var sessionFiles [][]byte
 	entries, _ := os.ReadDir(sessionsDir)
 	for _, e := range entries {
 		file := filepath.Join(sessionsDir, e.Name())
@@ -93,6 +98,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			continue
 		}
 		stats.SessionFiles++
+		sessionFiles = append(sessionFiles, data)
 		if cwd, err := cwdOf(data); err == nil {
 			cwds = append(cwds, cwd)
 		}
@@ -120,6 +126,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 				continue
 			}
 			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
+			unit.SessionName = sessionNameOf(sessionFiles, record.Session)
 			found = append(found, Located{Unit: unit, Path: path, NoColon: record.NoColon, Modified: info.ModTime()})
 		}
 	}
@@ -355,4 +362,24 @@ func holdsSession(data []byte, id string) bool {
 	}) bool {
 		return f.SessionID == id
 	})
+}
+
+// sessionNameOf returns the name of the first session file that holds id, or
+// "" when id is empty or no file holds it.
+func sessionNameOf(files [][]byte, id string) string {
+	if id == "" {
+		return ""
+	}
+	for _, data := range files {
+		if !holdsSession(data, id) {
+			continue
+		}
+		var s struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(data, &s) == nil {
+			return s.Name
+		}
+	}
+	return ""
 }

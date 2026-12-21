@@ -476,3 +476,45 @@ func TestBoard_lists_one_unit_name_of_two_projects_as_two_units(t *testing.T) {
 		t.Fatalf("expected dk-1 of each project\nwant %#v\ngot  %#v", want, got)
 	}
 }
+
+func TestBoard_carries_a_units_session_id_and_the_name_of_its_session_file(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	pid := strconv.Itoa(os.Getpid())
+	writeRecord(t, filepath.Join(sessions, pid+".json"),
+		`{"pid":`+pid+`,"sessionId":"s-live","name":"Docket main","cwd":"`+cwd+`"}`)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n"+liveRecord)
+	srv := startWithSessions(t, sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []map[string]any{{"unit": "dk-9", "project": "docket", "title": "T", "standing": "working", "step": "s",
+		"session": "s-live", "sessionName": "Docket main"}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the unit to carry session and sessionName\nwant %#v\ngot  %#v", want, got)
+	}
+}
+
+func TestBoard_carries_session_and_sessionName_as_empty_strings_for_a_record_naming_no_session(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
+		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n")
+	srv := startWithSessions(t, sessions)
+
+	raw := boardUnits(t, srv)
+
+	var got []map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
+	}
+	want := []map[string]any{{"unit": "dk-9", "project": "docket", "title": "T", "standing": "working", "step": "s",
+		"stopped": true, "session": "", "sessionName": ""}}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected session and sessionName present as empty strings\nwant %#v\ngot  %#v", want, got)
+	}
+}

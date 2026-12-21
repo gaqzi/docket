@@ -2,6 +2,7 @@ module MainTest exposing (suite)
 
 import Api
 import Board exposing (Status(..))
+import Dict
 import Expect
 import Html
 import Html.Attributes
@@ -618,7 +619,7 @@ suite =
                         [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Query.has [ exactText "1/3 answered" ]
                         , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Query.has [ exactText "0/1 answered" ]
                         ]
-        , test "the board's Work section is the work piece holding one unit piece per unit, in the board's order" <|
+        , test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
                 Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ workUnit "dk-1", workUnit "dk-2" ], sessions = [] })) model
                     |> Tuple.first
@@ -627,10 +628,147 @@ suite =
                     |> Query.find [ dataPiece "work" ]
                     |> Expect.all
                         [ Query.has [ dataState "default", id "work" ]
+                        , Query.findAll [ dataPiece "work-project" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "/work/p" ]
+                        , Query.find [ dataPiece "work-session" ] >> Query.find [ dataPart "label" ] >> Query.has [ exactText "no session" ]
                         , Query.findAll [ dataPiece "unit" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ dataPiece "unit" ] >> Query.index 0 >> Query.has [ dataState "working", text "dk-1" ]
                         , Query.findAll [ dataPiece "unit" ] >> Query.index 1 >> Query.has [ text "dk-2" ]
                         ]
+        , test "the Work section groups units by project, then by the session their record names, labelled by its name" <|
+            \_ ->
+                Main.update
+                    (Main.BoardLoaded Nothing
+                        (Ok
+                            { seq = 1
+                            , prefixes = []
+                            , units =
+                                [ unitOf "dk-1" "docket" "s-1a2b3c4d5e" "Docket dispatch"
+                                , unitOf "dk-2" "docket" "s-9f8e7d6c5b" ""
+                                , unitOf "dk-3" "blog" "s-1a2b3c4d5e" "Docket dispatch"
+                                ]
+                            , sessions = []
+                            }
+                        )
+                    )
+                    model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ id "work" ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPiece "work-project" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPiece "work-project" ] >> Query.index 0 >> Query.find [ dataPart "name" ] >> Query.has [ exactText "blog" ]
+                        , Query.findAll [ dataPiece "work-project" ] >> Query.index 1 >> Query.find [ dataPart "name" ] >> Query.has [ exactText "docket" ]
+                        , Query.findAll [ dataPiece "work-project" ] >> Query.index 1 >> Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ dataPiece "work-session" ] >> Query.index 1 >> Query.find [ dataPart "label" ] >> Query.has [ exactText "Docket dispatch" ]
+                        , Query.findAll [ dataPiece "work-session" ] >> Query.index 2 >> Query.find [ dataPart "label" ] >> Query.has [ exactText "s-9f8e7d" ]
+                        ]
+        , test "a session's line says how many of its open and parked asks wait on the owner" <|
+            \_ ->
+                Main.update
+                    (Main.BoardLoaded Nothing
+                        (Ok
+                            { seq = 1
+                            , prefixes = []
+                            , units = [ unitOf "dk-1" "/work/p" "s1" "Docket dispatch" ]
+                            , sessions =
+                                [ session [ card, { card | id = "c2", status = Later }, { card | id = "c3", status = Answered, answer = "8080" } ] ]
+                            }
+                        )
+                    )
+                    model
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.find [ dataPiece "work-session" ]
+                    |> Query.find [ dataPart "waiting" ]
+                    |> Query.has [ exactText "2 asks waiting" ]
+        , test "clicking a unit's line sends UnitToggled with its project and unit" <|
+            \_ ->
+                closedWorkOf unit
+                    |> Query.find [ dataPiece "unit" ]
+                    |> Query.find [ dataPart "line" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.UnitToggled "docket" "dk-9")
+        , test "a unit's details are hidden until its line is toggled, and hidden again by a second toggle" <|
+            \_ ->
+                let
+                    toggled =
+                        Main.UnitToggled "docket" "dk-9"
+
+                    detailsCount m =
+                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 0)
+
+                    openCount m =
+                        Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 1)
+
+                    withUnit =
+                        Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
+                in
+                Expect.all
+                    [ detailsCount
+                    , \m -> Main.update toggled m |> Tuple.first |> openCount
+                    , \m -> Main.update toggled m |> Tuple.first |> Main.update toggled |> Tuple.first |> detailsCount
+                    ]
+                    withUnit
+        , test "toggling one unit leaves another's details hidden" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit, { unit | unit = "dk-10" } ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.UnitToggled "docket" "dk-9")
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Query.findAll [ dataPart "details" ]
+                    |> Query.count (Expect.equal 1)
+        , test "toggling a unit issues no request" <|
+            \_ ->
+                Main.requestsFor model (Main.UnitToggled "docket" "dk-9")
+                    |> Expect.equal []
+        , test "a unit opened stays open when a later board is polled in" <|
+            \_ ->
+                let
+                    first =
+                        { unit | unit = "dk-1", step = "reading" }
+
+                    second =
+                        { unit | unit = "dk-2", step = "writing" }
+                in
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ first, second ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.UnitToggled "docket" "dk-2")
+                    |> Tuple.first
+                    |> Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [ { first | step = "styling the view" }, second ], sessions = [] }))
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "details" ] >> Query.has [ dataPart "step", exactText "writing" ]
+                        , Query.hasNot [ text "styling the view" ]
+                        ]
+        , test "the open units survive encodeModel and modelDecoder" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.update (Main.UnitToggled "docket" "dk-9")
+                    |> Tuple.first
+                    |> Main.encodeModel
+                    |> Decode.decodeValue Main.modelDecoder
+                    |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1))
+                    |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "a saved model without openUnits decodes with every unit closed" <|
+            \_ ->
+                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [] })) model
+                    |> Tuple.first
+                    |> Main.encodeModel
+                    |> Decode.decodeValue (Decode.dict Decode.value)
+                    |> Result.map (Dict.remove "openUnits" >> Encode.dict identity identity)
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
+                    |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a sent card leaves a stack's count" <|
             \_ ->
                 viewOf
@@ -747,26 +885,18 @@ suite =
                     |> Query.hasNot [ id "work" ]
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
-                    |> Query.find [ id "work" ]
+                workOf unit
                     |> Expect.all
                         [ Query.find [ tag "h2" ] >> Query.has [ exactText "Work" ]
                         , Query.has [ text "dk-9" ]
                         , Query.has [ text "docket" ]
-                        , Query.has [ text "working" ]
                         , Query.has [ text "Style guide" ]
+                        , Query.has [ text "working" ]
                         , Query.has [ text "review round 2" ]
                         ]
         , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ { unit = "worker-scan", project = "docket", title = "Scan sessions", standing = "working", step = "reading", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [] } ], sessions = [ session [ card ] ] })) model
-                    |> Tuple.first
-                    |> Main.view
-                    |> Query.fromHtml
-                    |> Query.find [ id "work" ]
+                workOf { unit | unit = "worker-scan", title = "Scan sessions", step = "reading" }
                     |> Expect.all
                         [ Query.has [ text "worker-scan" ]
                         , Query.has [ text "working" ]
@@ -786,34 +916,39 @@ suite =
                         [ Query.has [ text "blocked until 14:30" ]
                         , Query.has [ text "usage pause" ]
                         ]
-        , test "a stopped unit shows stopped beside its standing" <|
+        , test "a stopped unit shows stopped with the standing it was" <|
             \_ ->
                 workOf { unit | stopped = True }
-                    |> Query.find [ class "unit" ]
+                    |> Query.find [ dataPiece "unit" ]
                     |> Expect.all
-                        [ Query.has [ text "working" ]
-                        , Query.has [ text "stopped" ]
+                        [ Query.find [ dataPart "standing" ] >> Query.has [ exactText "stopped" ]
+                        , Query.find [ dataPart "was" ] >> Query.has [ exactText "working" ]
                         ]
-        , test "a stopped unit blocked on the owner keeps blocked on you beside stopped" <|
+        , test "a stopped unit blocked on the owner is stopped and was blocked on you" <|
             \_ ->
                 workOf { unit | standing = "blocked", waitingOn = "human", stopped = True }
-                    |> Query.find [ class "unit" ]
+                    |> Query.find [ dataPiece "unit" ]
                     |> Expect.all
-                        [ Query.has [ text "blocked on you" ]
-                        , Query.has [ text "stopped" ]
+                        [ Query.has [ dataState "stopped" ]
+                        , Query.find [ dataPart "was" ] >> Query.has [ exactText "blocked on you" ]
                         ]
-        , test "a stopped unit blocked on a time keeps blocked until that time beside stopped" <|
+        , test "a stopped unit blocked on a time was blocked until that time" <|
             \_ ->
                 workOf { unit | standing = "blocked", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", stopped = True }
-                    |> Query.find [ class "unit" ]
+                    |> Query.find [ dataPiece "unit" ]
                     |> Expect.all
-                        [ Query.has [ text "blocked until 14:30" ]
-                        , Query.has [ text "stopped" ]
+                        [ Query.find [ dataPart "standing" ] >> Query.has [ exactText "stopped" ]
+                        , Query.find [ dataPart "was" ] >> Query.has [ exactText "blocked until 14:30" ]
                         ]
+        , test "a stopped plain blocked unit was blocked" <|
+            \_ ->
+                workOf { unit | standing = "blocked", stopped = True }
+                    |> Query.find [ dataPart "was" ]
+                    |> Query.has [ exactText "blocked" ]
         , test "a done unit shows ready to land with its branch and land question" <|
             \_ ->
                 workOf { unit | standing = "done", branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [] }
-                    |> Query.find [ class "unit" ]
+                    |> Query.find [ dataPiece "unit" ]
                     |> Expect.all
                         [ Query.has [ text "ready to land" ]
                         , Query.has [ text "dk-3-thing" ]
@@ -822,7 +957,7 @@ suite =
         , test "a landed unit shows its leftovers" <|
             \_ ->
                 workOf { unit | standing = "landed", leftovers = [ "dk-4-x not on main" ] }
-                    |> Query.find [ class "unit" ]
+                    |> Query.find [ dataPiece "unit" ]
                     |> Expect.all
                         [ Query.has [ text "landed" ]
                         , Query.has [ text "dk-4-x not on main" ]
@@ -1204,6 +1339,8 @@ workUnit unitId =
     , branch = ""
     , land = ""
     , leftovers = []
+    , session = ""
+    , sessionName = ""
     }
 
 
@@ -1215,9 +1352,31 @@ viewOf sessions =
         |> Query.fromHtml
 
 
+unitOf : String -> String -> String -> String -> Board.Unit
+unitOf id project sessionId name =
+    let
+        u =
+            workUnit id
+    in
+    { u | project = project, session = sessionId, sessionName = name }
+
+
+closedWorkOf : Board.Unit -> Query.Single Main.Msg
+closedWorkOf u =
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ u ], sessions = [] })) model
+        |> Tuple.first
+        |> Main.view
+        |> Query.fromHtml
+        |> Query.find [ id "work" ]
+
+
+{-| The Work section with the unit's line clicked open.
+-}
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
     Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [ u ], sessions = [] })) model
+        |> Tuple.first
+        |> Main.update (Main.UnitToggled u.project u.unit)
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -1238,6 +1397,8 @@ unit =
     , branch = ""
     , land = ""
     , leftovers = []
+    , session = ""
+    , sessionName = ""
     }
 
 

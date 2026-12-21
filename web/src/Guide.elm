@@ -50,15 +50,7 @@ view noop =
             , captioned "bead error" (flowing (Piece.beadPanel { id = "sh-99", content = Piece.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
             ]
         , h3 [] [ text "Work" ]
-        , div [ class "samples" ]
-            [ captioned "working" (flowing (Piece.unit (sampleUnit "working" "" "" False)))
-            , captioned "blocked" (flowing (Piece.unit (sampleUnit "blocked" "" "" False)))
-            , captioned "blocked on you" (flowing (Piece.unit (sampleUnit "blocked" "human" "" False)))
-            , captioned "blocked until" (flowing (Piece.unit (sampleUnit "blocked" "" "14:30" False)))
-            , captioned "stopped" (flowing (Piece.unit (sampleUnit "working" "" "" True)))
-            , captioned "ready to land" (flowing (Piece.unit (sampleUnit "done" "" "" False)))
-            , captioned "landed" (flowing (Piece.unit (sampleUnit "landed" "" "" False)))
-            ]
+        , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         ]
@@ -166,6 +158,8 @@ sampleUnit standing waitingOn until stopped =
 
         else
             []
+    , session = "s-1a2b3c4d5e"
+    , sessionName = "Shop dispatch"
     }
 
 
@@ -261,3 +255,42 @@ palette =
     , "--disabled-ink"
     , "--error-ink"
     ]
+
+
+sampleWorkTree : msg -> Html msg
+sampleWorkTree noop =
+    let
+        line open given =
+            Piece.unit { open = open, onToggle = noop } given
+    in
+    div [ class "guide-work" ]
+        [ Piece.workProject
+            { name = "shop"
+            , sessions =
+                [ Piece.workSession
+                    { label = "Shop dispatch"
+                    , waiting = 2
+                    , units =
+                        [ line True (sampleUnit "done" "" "" False)
+                        , line False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
+                        , line False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
+                        , line False (withId "dk-15" (sampleUnit "blocked" "" "" False))
+                        , line False (withId "dk-16" (sampleUnit "working" "" "" False))
+                        , line False (withId "dk-17" (sampleUnit "landed" "" "" False))
+                        , line False (withId "dk-18" (sampleUnit "working" "" "" True))
+                        , line False (withId "dk-19" (sampleUnit "paused" "" "" False))
+                        ]
+                    }
+                , Piece.workSession
+                    { label = "no session"
+                    , waiting = 0
+                    , units = []
+                    }
+                ]
+            }
+        ]
+
+
+withId : String -> Board.Unit -> Board.Unit
+withId id given =
+    { given | unit = id }

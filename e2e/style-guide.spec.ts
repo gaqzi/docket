@@ -241,65 +241,55 @@ test("the guide shows the keycap as a bordered inline-block", async ({ page }) =
   await expect(keycap).toHaveCSS("border-top-style", "solid");
 });
 
-test("the guide marks the unit standings in the palette", async ({
-  page,
-}) => {
+test("the guide marks the unit standings in the palette", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
 
   await page.goto(`${server.url}/_internal/style-guide/`);
 
-  const unit = (name: string) =>
-    page
-      .locator("figure")
-      .filter({ has: page.locator("figcaption", { hasText: new RegExp(`^${name}$`) }) })
-      .locator(`[data-piece="unit"][data-state="${name}"]`);
+  const tree = page
+    .locator("figure")
+    .filter({ has: page.locator("figcaption", { hasText: /^tree$/ }) });
+  const unit = (state: string) =>
+    tree.locator(`[data-piece="unit"][data-state="${state}"]`).first();
+  const line = (state: string) => unit(state).locator('[data-part="line"]');
   const ink = "rgb(220, 220, 204)";
   const muted = "rgb(159, 159, 143)";
-  const ground = "rgb(63, 63, 63)";
-  const rule = "rgb(95, 95, 95)";
+  const highlight = "rgb(140, 208, 211)";
+  const onHighlight = "rgb(43, 43, 43)";
+  const transparent = "rgba(0, 0, 0, 0)";
 
-  const waiting = unit("blocked on you");
+  const waiting = line("blocked on you");
   await expect(waiting).toBeVisible();
-  await expect(waiting).toHaveCSS("background-color", ground);
-  await expect(waiting).toHaveCSS("border-top-width", "1px");
-  await expect(waiting).toHaveCSS("border-top-style", "solid");
-  await expect(waiting).toHaveCSS("border-top-color", rule);
-  await expect(waiting).toHaveCSS("color", ink);
-  const waitingLabel = waiting.locator('[data-part="standing"]');
-  await expect(waitingLabel).toHaveText("blocked on you");
-  await expect(waitingLabel).toHaveCSS("background-color", "rgb(140, 208, 211)");
-  await expect(waitingLabel).toHaveCSS("color", "rgb(43, 43, 43)");
-  await expect(waitingLabel).toHaveCSS("font-weight", "700");
+  await expect(waiting).toHaveCSS("background-color", highlight);
+  await expect(waiting).toHaveCSS("color", onHighlight);
+  await expect(waiting).toHaveCSS("font-weight", "700");
 
-  const stopped = unit("stopped");
-  await expect(stopped).toBeVisible();
-  await expect(stopped).toHaveCSS("background-color", ground);
-  await expect(stopped).toHaveCSS("border-top-color", rule);
-  await expect(stopped).toHaveCSS("color", muted);
-  const stoppedLabel = stopped.locator('[data-part="standing"]');
-  await expect(stoppedLabel).toHaveText("stopped");
-  await expect(stoppedLabel).toHaveCSS("color", muted);
-  await expect(stopped.locator('[data-part="title"]')).toHaveCSS("color", muted);
-
-  const working = unit("working");
-  await expect(working.locator('[data-part="standing"]')).toHaveCSS("color", ink);
-  await expect(working.locator('[data-part="standing"]')).toHaveCSS(
-    "background-color",
-    "rgba(0, 0, 0, 0)",
-  );
-
-  const ready = unit("ready to land").locator('[data-part="standing"]');
-  await expect(ready).toHaveCSS("background-color", "rgb(140, 208, 211)");
-  await expect(ready).toHaveCSS("color", "rgb(43, 43, 43)");
+  const ready = line("ready to land");
+  await expect(ready).toHaveCSS("background-color", highlight);
+  await expect(ready).toHaveCSS("color", onHighlight);
   await expect(ready).toHaveCSS("font-weight", "700");
 
-  const landed = unit("landed");
-  await expect(landed).toHaveCSS("background-color", ground);
+  const stopped = line("stopped");
+  await expect(stopped).toBeVisible();
+  await expect(stopped).toHaveCSS("color", muted);
+  await expect(stopped).toHaveCSS("background-color", transparent);
+  await expect(stopped.locator('[data-part="title"]')).toHaveCSS("color", muted);
+
+  const landed = line("landed");
+  await expect(landed).toBeVisible();
   await expect(landed).toHaveCSS("color", muted);
-  await expect(landed.locator('[data-part="standing"]')).toHaveCSS("color", muted);
+  await expect(landed).toHaveCSS("background-color", transparent);
   await expect(landed.locator('[data-part="title"]')).toHaveCSS("color", muted);
 
-  const until = unit("blocked until").locator('[data-part="standing"]');
-  await expect(until).toHaveCSS("color", ink);
-  await expect(until).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const working = line("working");
+  await expect(working).toBeVisible();
+  await expect(working).toHaveCSS("color", ink);
+  await expect(working).toHaveCSS("background-color", transparent);
+
+  const opened = unit("ready to land");
+  await expect(opened.locator('[data-part="line"]')).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(opened.locator('[data-part="details"]')).toBeVisible();
 });

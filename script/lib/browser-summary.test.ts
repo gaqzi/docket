@@ -143,6 +143,13 @@ const budgetCases = [
     exitStatus: 1,
   },
   {
+    name: "an interrupted run fails though no test in the report did",
+    stats: { ...fourPassed, duration: 1000 },
+    playwright: 130,
+    lines: ["browser test: FAILED (4 passed, 0 failed, 0 flaky, 0 skipped; 1.0 s)"],
+    exitStatus: 1,
+  },
+  {
     name: "a failed run over 30 s also has the over-budget line",
     stats: { ...oneFailed, duration: 33000 },
     playwright: 1,
@@ -190,6 +197,14 @@ const slowestCases: { name: string; specs: Spec[]; slowest: string }[] = [
       { file: "board.spec.ts", line: 99, results: [5116] },
     ],
     slowest: "board.spec.ts:99 5.1 s, lanes.spec.ts:20 0.1 s",
+  },
+  {
+    name: "a test that never ran counts no time",
+    specs: [
+      { file: "board.spec.ts", line: 99, results: [5116] },
+      { file: "lanes.spec.ts", line: 20, results: [] },
+    ],
+    slowest: "board.spec.ts:99 5.1 s, lanes.spec.ts:20 0.0 s",
   },
 ];
 

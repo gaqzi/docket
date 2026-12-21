@@ -119,7 +119,8 @@ test("the guide shows the reporter's pieces in the palette and in the page's flo
   const button = figure("Report button").locator(
     '[data-piece="report-button"][data-state="default"]',
   );
-  await expect(button).toHaveCSS("background-color", none);
+  await expect(button).toHaveCSS("background-color", ground);
+  await expect(button).toHaveCSS("opacity", "1");
   await expect(button).toHaveCSS("border-top-width", "1px");
   await expect(button).toHaveCSS("border-top-style", "solid");
   await expect(button).toHaveCSS("border-top-color", rule);
@@ -292,4 +293,45 @@ test("the guide marks the unit standings in the palette", async ({ page }) => {
     "true",
   );
   await expect(opened.locator('[data-part="details"]')).toBeVisible();
+});
+
+test("the report button is opaque and the same on the board and in the guide, in both schemes", async ({
+  page,
+}) => {
+  for (const { scheme, background, rule, ink } of [
+    {
+      scheme: "light",
+      background: "rgb(246, 246, 244)",
+      rule: "rgb(216, 216, 212)",
+      ink: "rgb(17, 17, 17)",
+    },
+    {
+      scheme: "dark",
+      background: "rgb(63, 63, 63)",
+      rule: "rgb(95, 95, 95)",
+      ink: "rgb(220, 220, 204)",
+    },
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+
+    await page.goto(`${server.url}/`);
+    const board = page.locator("#report-button");
+    await expect(board).toHaveCSS("background-color", background);
+    await expect(board).toHaveCSS("opacity", "1");
+    await expect(board).toHaveCSS("border-top-width", "1px");
+    await expect(board).toHaveCSS("border-top-style", "solid");
+    await expect(board).toHaveCSS("border-top-color", rule);
+    await expect(board).toHaveCSS("color", ink);
+    await expect(board).toHaveCSS("position", "fixed");
+    await expect(board).toHaveCSS("top", "8px");
+    await expect(board).toHaveCSS("right", "8px");
+
+    await page.goto(`${server.url}/_internal/style-guide/`);
+    const sample = page
+      .locator("figure")
+      .filter({ has: page.locator("figcaption", { hasText: /^Report button$/ }) })
+      .locator('[data-piece="report-button"][data-state="default"]');
+    await expect(sample).toHaveCSS("background-color", background);
+    await expect(sample).toHaveCSS("opacity", "1");
+  }
 });

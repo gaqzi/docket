@@ -150,3 +150,41 @@ test("the board's parked card looks as the guide's parked card does", async ({
 
   expect(board, "c2's text colour, background and tag border colour").toEqual(guide);
 });
+
+test("the report button stays on top of dimmed options and chip names scrolled under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 160, height: 250 });
+  await page.goto(`${server.url}/`);
+  await page
+    .locator("#card-c1")
+    .getByRole("button", { name: "8080 (suggested)" })
+    .click();
+  await expect(page.locator("#card-c1")).toContainText("Answered");
+  const c3 = page.locator("#card-c3");
+  await c3.getByRole("textbox").fill("no, drop it");
+  await c3.getByRole("textbox").press("Enter");
+  await expect(c3.locator(".chip-name")).toBeVisible();
+
+  for (const target of [".option-dimmed", ".chip-name"]) {
+    const topmost = await page.evaluate((selector) => {
+      const button = document.getElementById("report-button")!;
+      const element = document.querySelector(selector)!;
+      window.scrollBy(0, element.getBoundingClientRect().top - button.getBoundingClientRect().top);
+      const b = button.getBoundingClientRect();
+      const e = element.getBoundingClientRect();
+      const left = Math.max(b.left, e.left);
+      const right = Math.min(b.right, e.right);
+      const top = Math.max(b.top, e.top);
+      const bottom = Math.min(b.bottom, e.bottom);
+      if (left >= right || top >= bottom) {
+        return { overlap: false, isButton: false };
+      }
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      return { overlap: true, isButton: !!hit && button.contains(hit) };
+    }, target);
+
+    expect(topmost.overlap, `${target} should be scrolled under the report button's box`).toBe(true);
+    expect(topmost.isButton, `the report button should be the topmost element over ${target}`).toBe(true);
+  }
+});

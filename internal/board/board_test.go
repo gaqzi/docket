@@ -556,3 +556,225 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 	}
 	requireEqual(t, board.Conflict, got.Kind, "the refusal kind of undoing the sent card")
 }
+
+func withdrawn(seq int, session, cards string) log.Line {
+	return line(seq, session, board.ActionWithdrawn, `{"cards":`+cards+`}`)
+}
+
+func TestState_View_a_withdrawn_card_has_status_withdrawn_whatever_it_was_before(t *testing.T) {
+	post := posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`)
+	cases := []struct {
+		name  string
+		lines []log.Line
+		want  string
+	}{
+		{"an open card", []log.Line{post, withdrawn(2, "s1", `["c1"]`)},
+			sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "withdrawn", ""))},
+		{"a parked card", []log.Line{post, later(2, "c1"), withdrawn(3, "s1", `["c1"]`)},
+			sessionJSON(3, cardJSON("c1", "story-1", "Which port?", "withdrawn", ""))},
+		{"an answered card keeps its answer", []log.Line{post, answered(2, "c1", "8080"), withdrawn(3, "s1", `["c1"]`)},
+			sessionJSON(3, cardJSON("c1", "story-1", "Which port?", "withdrawn", "8080"))},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			requireView(t, c.want, apply(t, c.lines...), c.name)
+		})
+	}
+}
+
+func TestState_View_a_withdrawal_names_several_cards_and_leaves_the_rest(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`,`+ask("c3", "Q3")+`]`),
+		withdrawn(2, "s1", `["c3","c1"]`),
+	)
+
+	requireView(t, sessionJSON(2,
+		cardJSON("c1", "story-1", "Q1", "withdrawn", ""),
+		cardJSON("c2", "story-1", "Q2", "open", ""),
+		cardJSON("c3", "story-1", "Q3", "withdrawn", ""),
+	), s, "c1 and c3 withdrawn and c2 open")
+}
+
+func TestState_View_of_a_log_with_lines_before_and_after_withdrawal_replays_them_all(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
+		answered(2, "c1", "8080"),
+		withdrawn(3, "s1", `["c2"]`),
+	)
+
+	requireView(t, sessionJSON(3,
+		cardJSON("c1", "story-1", "Q1", "answered", "8080"),
+		cardJSON("c2", "story-1", "Q2", "withdrawn", ""),
+	), s, "c1 answered and c2 withdrawn")
+}
+
+func TestState_NextCardIDs_counts_a_withdrawn_card_so_its_id_is_not_reused(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
+		withdrawn(2, "s1", `["c1"]`),
+	)
+
+	requireEqual(t, []string{"c2", "c3"}, s.NextCardIDs(2), "ids after the withdrawn c1")
+}
+
+func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
+		answered(2, "c1", "8080"),
+		answered(3, "c2", "db1"),
+		withdrawn(4, "s1", `["c1"]`),
+		sent(5, "s1", "b1"),
+	)
+
+	got, ok := s.NextBatch("s1")
+
+	if !ok {
+		t.Fatal("expected a batch for s1 after Send")
+	}
+	requireEqual(t, board.Batch{ID: "b1", Text: "c2: db1\n"}, got, "only c2, nothing for the withdrawn c1")
+}
+
+func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdrew(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`),
+		later(2, "c1"),
+		withdrawn(3, "s1", `["c1"]`),
+	)
+	before := s.View()
+
+	checked := s.Check(undone(4, "c1"))
+	applied := s.Apply(undone(4, "c1"))
+
+	var gotChecked, gotApplied *board.Refusal
+	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+		t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+	}
+	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
+	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
+	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
+	requireEqual(t, before, s.View(), "the board unchanged, seq included")
+}
+
+func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdrew(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
+		later(2, "c1"),
+		later(3, "c2"),
+		withdrawn(4, "s1", `["c1","c2"]`),
+	)
+	before := s.View()
+
+	checked := s.Check(undone(5, "c2"))
+	applied := s.Apply(undone(5, "c2"))
+
+	var gotChecked, gotApplied *board.Refusal
+	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+		t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+	}
+	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
+	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
+	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
+	requireEqual(t, before, s.View(), "both cards still withdrawn, seq included")
+}
+
+func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_not_withdraw(t *testing.T) {
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`),
+		answered(2, "c2", "9090"),
+		later(3, "c1"),
+		withdrawn(4, "s1", `["c1"]`),
+	)
+
+	if err := s.Apply(undone(5, "c2")); err != nil {
+		t.Fatalf("expected undoing the pick of c2 to apply after c1 was withdrawn: %v", err)
+	}
+
+	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "withdrawn", ""), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still withdrawn")
+}
+
+func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_nothing(t *testing.T) {
+	prior := []log.Line{
+		posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`,`+ask("c3", "Q3")+`]`),
+		posted(2, "s2", "story-2", `[`+ask("c4", "Q4")+`]`),
+		answered(3, "c1", "8080"),
+		sent(4, "s1", "b1"),
+		withdrawn(5, "s1", `["c3"]`),
+	}
+	cases := []struct {
+		name string
+		line log.Line
+		kind board.Kind
+		text string
+	}{
+		{"a card of another session", withdrawn(6, "s1", `["c4"]`), board.Conflict, "card c4 was posted by another session"},
+		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "card c1 was already sent"},
+		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), board.Conflict, "card c3 was already withdrawn"},
+		{"an unknown card", withdrawn(6, "s1", `["c9"]`), board.NotFound, "unknown card c9"},
+		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), board.Invalid, "card c2 is named twice"},
+		{"no cards", withdrawn(6, "s1", `[]`), board.Invalid, "withdraw needs at least one card"},
+		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), board.Conflict, "card c4 was posted by another session"},
+		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), board.NotFound, "unknown card c9"},
+		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), board.Conflict, "card c4 was posted by another session"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, prior...)
+			before := s.View()
+
+			checked := s.Check(c.line)
+			applied := s.Apply(c.line)
+
+			var gotChecked, gotApplied *board.Refusal
+			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+			}
+			requireEqual(t, c.kind, gotChecked.Kind, "Check's refusal kind")
+			requireEqual(t, c.kind, gotApplied.Kind, "Apply's refusal kind")
+			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
+			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
+			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+		})
+	}
+}
+
+func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
+	raw, err := json.Marshal(board.Withdrawn{Cards: []string{"c1", "c2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	requireEqual(t, `{"cards":["c1","c2"]}`, string(raw), "the data of the line")
+	requireEqual(t, "cards.withdrawn", board.ActionWithdrawn, "the action of the line")
+}
+
+func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_changes_nothing(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup []log.Line
+		next  log.Line
+	}{
+		{"an answer", nil, answered(3, "c1", "8080")},
+		{"a parking", nil, later(3, "c1")},
+		{"an answer to a card that was answered before it was withdrawn", []log.Line{answered(2, "c1", "8080")}, answered(4, "c1", "9090")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			lines := append([]log.Line{posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`]`)}, c.setup...)
+			lines = append(lines, withdrawn(len(lines)+1, "s1", `["c1"]`))
+			s := apply(t, lines...)
+			before := s.View()
+
+			checked := s.Check(c.next)
+			applied := s.Apply(c.next)
+
+			var gotChecked, gotApplied *board.Refusal
+			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
+			}
+			requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind")
+			requireEqual(t, "card c1 was withdrawn", gotChecked.Text, "Check's refusal text")
+			requireEqual(t, "card c1 was withdrawn", gotApplied.Text, "Apply's refusal text")
+			requireEqual(t, before, s.View(), "the board unchanged, seq included")
+		})
+	}
+}

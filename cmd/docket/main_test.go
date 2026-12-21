@@ -3,6 +3,7 @@ package main_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +50,7 @@ func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-port", "0", "-log", logFile)
+	cmd := exec.CommandContext(ctx, bin, "-port", "0", "-log", logFile, "-sessions", t.TempDir())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
@@ -245,7 +247,7 @@ func startDocket(t *testing.T, logFile string) string {
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", logFile)
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", logFile, "-sessions", t.TempDir())
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -283,5 +285,150 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 	want := `docket_http_request_seconds_count{route="GET /api/board",code="200"} 1`
 	if !strings.Contains(string(body), want+"\n") {
 		t.Fatalf("expected GET /metrics to hold %q, got status %d\n%s", want, res.StatusCode, body)
+	}
+}
+
+// Withdraw, through the binary over HTTP. The other withdraw cases are in
+// internal/server and internal/board.
+
+const (
+	askC1 = `{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}`
+	askC2 = `{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}`
+	askC3 = `{"id":"c3","question":"Which disk?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}`
+)
+
+func postedLine(seq int, session, asks string) string {
+	return fmt.Sprintf(`{"seq":%d,"at":"2026-12-17T10:00:00Z","session":%q,"action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story","asks":[%s]}}`, seq, session, asks) + "\n"
+}
+
+func writeLog(t *testing.T, lines ...string) string {
+	t.Helper()
+	logFile := filepath.Join(t.TempDir(), "log.jsonl")
+	if err := os.WriteFile(logFile, []byte(strings.Join(lines, "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return logFile
+}
+
+type cardState struct {
+	ID, Status, Answer string
+}
+
+// cardStates is every card of the board, in the board's order.
+func cardStates(t *testing.T, base string) []cardState {
+	t.Helper()
+	res, err := http.Get(base + "/api/board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var b struct {
+		Sessions []struct {
+			Cards []struct {
+				ID     string `json:"id"`
+				Status string `json:"status"`
+				Answer string `json:"answer"`
+			} `json:"cards"`
+		} `json:"sessions"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&b); err != nil {
+		t.Fatal(err)
+	}
+	var got []cardState
+	for _, s := range b.Sessions {
+		for _, c := range s.Cards {
+			got = append(got, cardState{c.ID, c.Status, c.Answer})
+		}
+	}
+	return got
+}
+
+func postWithdraw(t *testing.T, base, session, cards string) (int, string) {
+	t.Helper()
+	res, err := http.Post(base+"/api/sessions/"+session+"/withdraw", "application/json", strings.NewReader(`{"cards":`+cards+`}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(body)
+}
+
+// readLogLines is the log's lines as written.
+func readLogLines(t *testing.T, logFile string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+}
+
+func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdrawn(t *testing.T) {
+	logFile := writeLog(t, postedLine(1, "s1", askC1+","+askC2))
+	base := startDocket(t, logFile)
+
+	status, body := postWithdraw(t, base, "s1", `["c1"]`)
+
+	if status != 200 || strings.TrimSpace(body) != `{"withdrawn":["c1"]}` {
+		t.Fatalf("expected 200 with the withdrawn c1, got %d %q", status, body)
+	}
+	wantCards := []cardState{{"c1", "withdrawn", ""}, {"c2", "open", ""}}
+	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
+		t.Fatalf("expected c1 withdrawn and c2 open\nwant %+v\ngot  %+v", wantCards, got)
+	}
+	lines := readLogLines(t, logFile)
+	if len(lines) != 2 {
+		t.Fatalf("expected one line added by the withdrawal, got %d lines", len(lines))
+	}
+	var last struct {
+		Seq     int                 `json:"seq"`
+		Session string              `json:"session"`
+		Action  string              `json:"action"`
+		Data    map[string][]string `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &last); err != nil {
+		t.Fatalf("expected a JSON line, got %q", lines[1])
+	}
+	want := "2 s1 cards.withdrawn [c1]"
+	if got := fmt.Sprint(last.Seq, " ", last.Session, " ", last.Action, " ", last.Data["cards"]); got != want {
+		t.Fatalf("expected the logged line %q, got %q", want, got)
+	}
+}
+
+func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_changes(t *testing.T) {
+	logFile := writeLog(t, postedLine(1, "s1", askC1), postedLine(2, "s2", askC3))
+	base := startDocket(t, logFile)
+	linesBefore := readLogLines(t, logFile)
+
+	status, body := postWithdraw(t, base, "s1", `["c1","c3"]`)
+
+	if status != 409 || !strings.Contains(body, "card c3 was posted by another session") {
+		t.Fatalf("expected 409 naming c3 as another session's, got %d %q", status, body)
+	}
+	wantCards := []cardState{{"c1", "open", ""}, {"c3", "open", ""}}
+	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
+		t.Fatalf("expected both cards still open\nwant %+v\ngot  %+v", wantCards, got)
+	}
+	if got := readLogLines(t, logFile); !reflect.DeepEqual(linesBefore, got) {
+		t.Fatalf("expected no line appended\nwant %q\ngot  %q", linesBefore, got)
+	}
+}
+
+func TestDocket_starts_on_a_log_holding_lines_from_before_withdrawal_and_a_withdrawal(t *testing.T) {
+	logFile := writeLog(t,
+		postedLine(1, "s1", askC1+","+askC2),
+		`{"seq":2,"at":"2026-12-17T10:00:01Z","session":"p1","action":"card.answered","data":{"card":"c1","answer":"8080"}}`+"\n",
+		`{"seq":3,"at":"2026-12-17T10:00:02Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}`+"\n",
+	)
+
+	base := startDocket(t, logFile)
+
+	wantCards := []cardState{{"c1", "answered", "8080"}, {"c2", "withdrawn", ""}}
+	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
+		t.Fatalf("expected c1 answered and c2 withdrawn\nwant %+v\ngot  %+v", wantCards, got)
 	}
 }

@@ -711,7 +711,7 @@ step msg model =
                 ( { model | boardTag = tag }, Cmd.none )
 
             else
-                ( { model | board = board, boardTag = tag, scrollPending = False }
+                ( dropWithdrawnFocus board { model | board = board, boardTag = tag, scrollPending = False }
                 , if model.scrollPending then
                     Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
 
@@ -1824,6 +1824,22 @@ viewReportBox reporter =
         }
 
 
+{-| Clears focus, typing and typed text when the focused card is now withdrawn.
+-}
+dropWithdrawnFocus : Board -> Model -> Model
+dropWithdrawnFocus board model =
+    case model.focused of
+        Just id ->
+            if List.any (\s -> List.any (\c -> c.id == id && c.status == Withdrawn) s.cards) board.sessions then
+                { model | focused = Nothing, typing = Nothing, typed = Dict.remove id model.typed }
+
+            else
+                model
+
+        Nothing ->
+            model
+
+
 withUnsent : List ( String, List Session ) -> List ( String, List Session )
 withUnsent groups =
     groups
@@ -1831,9 +1847,14 @@ withUnsent groups =
         |> List.filter (\( _, sessions ) -> not (List.isEmpty sessions))
 
 
+isGone : Card -> Bool
+isGone card =
+    card.status == Sent || card.status == Withdrawn
+
+
 hasUnsent : Session -> Bool
 hasUnsent session =
-    List.any (\c -> c.status /= Sent) session.cards
+    List.any (\c -> not (isGone c)) session.cards
 
 
 {-| The projects the page draws: sessions with an unsent card, grouped by project.
@@ -1847,7 +1868,7 @@ shownProjects sessions =
 -}
 shownSources : Session -> List ( Card, List Card )
 shownSources session =
-    bySource (List.filter (\c -> c.status /= Sent) session.cards)
+    bySource (List.filter (\c -> not (isGone c)) session.cards)
 
 
 {-| Sessions grouped by project, projects in order of first appearance.

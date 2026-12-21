@@ -1920,3 +1920,110 @@ func TestServer_undo_after_a_send_takes_back_the_pick_of_another_session_then_an
 	e.requireRefused(second, 409, "nothing to undo")
 	e.requireUnchanged(boardBefore, logBefore)
 }
+
+// Withdraw: POST /api/sessions/{session}/withdraw takes a session's own cards
+// off the docket, as one cards.withdrawn line.
+
+func (e *env) withdraw(session, cards string) reply {
+	e.t.Helper()
+	return e.do("POST", "/api/sessions/"+session+"/withdraw", "", `{"cards":`+cards+`}`)
+}
+
+func TestServer_a_withdrawal_answers_the_cards_in_the_order_given(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s1", "story-1", "Which host?")
+
+	got := e.withdraw("s1", `["c2","c1"]`)
+
+	e.requireJSON(`{"withdrawn":["c2","c1"]}`, got, 200)
+}
+
+func TestServer_a_card_withdrawn_after_it_was_answered_stays_out_of_the_batch_and_its_id_is_not_reused(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	e.post("s1", "story-1", "Which host?")
+	e.answer("c1", "8080")
+	e.answer("c2", "9090")
+	e.withdraw("s1", `["c1"]`)
+
+	e.send("s1")
+	claimed := e.claim("s1")
+	posted := e.post("s1", "story-2", "Which disk?")
+
+	e.requireJSON(`{"batch":"b1","text":"c2: 9090\n"}`, claimed, 200)
+	e.requireJSON(`{"ids":["c3"],"url":"`+docketURL+`"}`, posted, 200)
+}
+
+func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		cards  string
+		status int
+		text   string
+	}{
+		{"an unknown card", `["c9"]`, 404, "unknown card c9"},
+		{"a sent card", `["c1"]`, 409, "card c1 was already sent"},
+		{"a card already withdrawn", `["c2"]`, 409, "card c2 was already withdrawn"},
+		{"a card named twice", `["c3","c3"]`, 400, "card c3 is named twice"},
+		{"no cards", `[]`, 400, "withdraw needs at least one card"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := fresh(t)
+			e.post("s1", "story-1", "Which port?")
+			e.post("s1", "story-1", "Which host?")
+			e.post("s1", "story-1", "Which disk?")
+			e.answer("c1", "8080")
+			e.send("s1")
+			e.withdraw("s1", `["c2"]`)
+			boardBefore, logBefore := e.board(), e.logged()
+
+			got := e.withdraw("s1", c.cards)
+
+			e.requireRefused(got, c.status, c.text)
+			e.requireUnchanged(boardBefore, logBefore)
+		})
+	}
+}
+
+func TestServer_a_withdrawal_that_cannot_be_logged_fails_and_changes_nothing(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.post("s1", "story-1", "Which port?")
+	boardBefore, logBefore := e.board(), e.logged()
+	e.log.fail = true
+
+	got := e.withdraw("s1", `["c1"]`)
+
+	requireEqual(t, 500, got.status, "the status of a withdrawal that could not be logged")
+	e.log.fail = false
+	e.requireUnchanged(boardBefore, logBefore)
+}
+
+func TestServer_refuses_an_answer_or_a_parking_of_a_withdrawn_card_and_changes_nothing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		act  func(e *env) reply
+	}{
+		{"an answer", func(e *env) reply { return e.answer("c1", "8080") }},
+		{"a parking", func(e *env) reply { return e.later("c1") }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := fresh(t)
+			e.post("s1", "story-1", "Which port?")
+			e.withdraw("s1", `["c1"]`)
+			boardBefore, logBefore := e.board(), e.logged()
+
+			got := c.act(e)
+
+			e.requireRefused(got, 409, "card c1 was withdrawn")
+			e.requireUnchanged(boardBefore, logBefore)
+		})
+	}
+}

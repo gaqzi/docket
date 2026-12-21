@@ -8,6 +8,7 @@ import { expect, mock, test } from 'claude-code/testing'
 // unrouted request fails, so every call the mod makes is one the test set up.
 
 const TOOL = 'mcp__docket__ask' as const
+const WITHDRAW = 'mcp__docket__withdraw' as const
 const BASE = 'http://127.0.0.1:4747/'
 const POLL_MS = 3000
 const ANSWERS = 'c1: 8080\n'
@@ -66,6 +67,8 @@ function serve(
     switch (`${method} ${e.url.slice(base.length)}`) {
       case 'POST api/asks':
         return reply(200, { ids: state.ids, url: base })
+      case 'POST api/sessions/s1/withdraw':
+        return reply(200, { withdrawn: (body as { cards: string[] }).cards })
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
         if (failure === 'throw') throw new Error('connection refused')
@@ -155,7 +158,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
 
   const text = { type: 'string' }
-  expect(registered).toMatchObject([
+  expect(registered.filter(spec => (spec as { name: string }).name === 'ask')).toMatchObject([
     {
       description: expect.stringContaining(
         'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to.',
@@ -208,6 +211,72 @@ test('the tool is registered with the ask fields of the spikes, required as the 
     properties: ['source', 'briefing', 'asks'],
     required: ['source', 'briefing', 'asks'],
   })
+})
+
+test('the withdraw tool is registered with its cards field and its description', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on, docket(), [])
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+  on('command.register', () => ({ value: { command: 'docket' } }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const withdraw = registered.find(spec => (spec as { name: string }).name === 'withdraw') as
+    | { description: string; inputSchema: unknown }
+    | undefined
+  expect({ description: withdraw?.description, inputSchema: withdraw?.inputSchema }).toEqual({
+    description:
+      "Withdraws asks this session put on the docket that it no longer needs answered, such as asks made stale by a fix or a change of plan. cards: the card ids, as the ask tool returned them. Only this session's cards that the owner has not yet sent can be withdrawn; a call withdraws all of them or none. The owner no longer sees them, and their answers never arrive.",
+    inputSchema: {
+      type: 'object',
+      properties: { cards: { type: 'array', items: { type: 'string' }, minItems: 1 } },
+      required: ['cards'],
+    },
+  })
+})
+
+test("the withdraw tool posts the session's cards and returns what was withdrawn", async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen)
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c1', 'c2'] }))
+
+  expect({ result, posted: seen.find(one => one.url === `${BASE}api/sessions/s1/withdraw`)?.body }).toEqual({
+    result: 'Withdrew c1, c2. The owner no longer sees them, and their answers never arrive.',
+    posted: { cards: ['c1', 'c2'] },
+  })
+})
+
+test('the withdraw tool denies the call with the docket message when the docket refuses it', async ($, on) => {
+  const message = 'card c3 was posted by another session'
+  serve(on, docket(), [], {}, BASE, url =>
+    url === `${BASE}api/sessions/s1/withdraw` ? reply(409, { error: message }) : undefined,
+  )
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c3'] }))
+
+  expect(result).toEqual(message)
+})
+
+test('the withdraw tool is denied telling how to start the docket when it is unreachable', async ($, on) => {
+  serve(on, docket(), [], {}, BASE, () => {
+    throw new Error('connection refused')
+  })
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c1'] }))
+
+  expect(result).toEqual(
+    'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call withdraw again.',
+  )
 })
 
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
@@ -444,6 +513,25 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
     offer: WITHDRAWN,
     prompts: [],
     invalidated: [TOOL_OFFER],
+  })
+})
+
+test('the withdraw tool is offered exactly when the ask tool is', async ($, on) => {
+  const { clock } = await session($, on)
+  const withdrawOffer = () =>
+    $.tool.offer({ tool: WITHDRAW, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
+  const off = { ask: await offered($), withdraw: await withdrawOffer() }
+  await run($, 'on')
+  await clock.settle()
+  const turnedOn = { ask: await offered($), withdraw: await withdrawOffer() }
+  await run($, 'off')
+  await clock.settle()
+  const turnedOff = { ask: await offered($), withdraw: await withdrawOffer() }
+
+  expect({ off, turnedOn, turnedOff }).toEqual({
+    off: { ask: WITHDRAWN, withdraw: WITHDRAWN },
+    turnedOn: { ask: OFFERED, withdraw: OFFERED },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN },
   })
 })
 

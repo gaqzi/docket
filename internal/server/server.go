@@ -137,6 +137,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
+	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
@@ -621,6 +622,25 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"batch": sent.Batch})
+}
+
+func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
+	var req board.Withdrawn
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.record(r.PathValue("session"), board.ActionWithdrawn, req); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"withdrawn": req.Cards})
 }
 
 func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {

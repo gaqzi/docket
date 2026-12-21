@@ -70,6 +70,7 @@ type Status
     | Later
     | Answered
     | Sent
+    | Withdrawn
 
 
 decoder : Decoder Board
@@ -173,6 +174,9 @@ statusDecoder =
                     "sent" ->
                         Decode.succeed Sent
 
+                    "withdrawn" ->
+                        Decode.succeed Withdrawn
+
                     _ ->
                         Decode.fail ("unknown card status " ++ s)
             )
@@ -259,3 +263,6 @@ statusName status =
 
         Sent ->
             "sent"
+
+        Withdrawn ->
+            "withdrawn"

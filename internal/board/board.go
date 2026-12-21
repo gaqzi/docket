@@ -18,6 +18,7 @@ const (
 	ActionLater       = "card.later"
 	ActionUndone      = "card.undone"
 	ActionSent        = "session.sent"
+	ActionWithdrawn   = "cards.withdrawn"
 	ActionClaimed     = "batch.claimed"
 	ActionReportFiled = "report.filed"
 	ActionStatus      = "status"
@@ -73,6 +74,11 @@ type Sent struct {
 	Batch   string `json:"batch"`
 }
 
+// Withdrawn is the data of a cards.withdrawn line.
+type Withdrawn struct {
+	Cards []string `json:"cards"`
+}
+
 // Claimed is the data of a batch.claimed line.
 type Claimed struct {
 	Batch string `json:"batch"`
@@ -121,8 +127,8 @@ func refuse(kind Kind, format string, args ...any) error {
 	return &Refusal{Kind: kind, Text: fmt.Sprintf(format, args...)}
 }
 
-// Card is one ask as the page shows it. Status is "open", "answered", "later"
-// or "sent"; Answer is empty unless the card is answered or sent.
+// Card is one ask as the page shows it. Status is "open", "answered", "later",
+// "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
 type Card struct {
 	ID             string   `json:"id"`
 	Source         string   `json:"source"`
@@ -356,6 +362,16 @@ func (s *State) plan(l log.Line) (func(), error) {
 			return nil, refuse(Conflict, "nothing to send")
 		}
 		return func() { s.send(sess, d.Batch, answered) }, nil
+	case ActionWithdrawn:
+		var d Withdrawn
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		withdrawing, err := s.withdrawable(l.Session, d.Cards)
+		if err != nil {
+			return nil, err
+		}
+		return func() { s.withdraw(withdrawing) }, nil
 	case ActionClaimed:
 		var d Claimed
 		if err := decode(l, &d); err != nil {
@@ -396,7 +412,34 @@ func (s *State) plan(l log.Line) (func(), error) {
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }
 
-// unsentCard returns the card, or the refusal for one that is unknown or sent.
+// withdrawable returns the cards named, or the refusal for the first one that
+// is unknown, named twice, another session's, sent or withdrawn.
+func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
+	if len(ids) == 0 {
+		return nil, refuse(Invalid, "withdraw needs at least one card")
+	}
+	var cards []*entry
+	for _, id := range ids {
+		e, ok := s.cards[id]
+		switch {
+		case !ok:
+			return nil, refuse(NotFound, "unknown card %s", id)
+		case slices.Contains(cards, e):
+			return nil, refuse(Invalid, "card %s is named twice", id)
+		case e.session.id != session:
+			return nil, refuse(Conflict, "card %s was posted by another session", id)
+		case e.card.Status == "sent":
+			return nil, refuse(Conflict, "card %s was already sent", id)
+		case e.card.Status == "withdrawn":
+			return nil, refuse(Conflict, "card %s was already withdrawn", id)
+		}
+		cards = append(cards, e)
+	}
+	return cards, nil
+}
+
+// unsentCard returns the card, or the refusal for one that is unknown, sent or
+// withdrawn.
 func (s *State) unsentCard(id string) (*entry, error) {
 	e, ok := s.cards[id]
 	switch {
@@ -404,6 +447,8 @@ func (s *State) unsentCard(id string) (*entry, error) {
 		return nil, refuse(NotFound, "unknown card %s", id)
 	case e.card.Status == "sent":
 		return nil, refuse(Conflict, "card %s already sent", id)
+	case e.card.Status == "withdrawn":
+		return nil, refuse(Conflict, "card %s was withdrawn", id)
 	}
 	return e, nil
 }
@@ -453,6 +498,14 @@ func (s *State) send(sess *session, id string, cards []*entry) {
 	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = "sent"
+	}
+}
+
+// withdraw marks the cards withdrawn and forgets their undo entries.
+func (s *State) withdraw(cards []*entry) {
+	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
+	for _, e := range cards {
+		e.card.Status = "withdrawn"
 	}
 }
 

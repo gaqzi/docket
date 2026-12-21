@@ -5,6 +5,7 @@ import type { EngineInterface, Register } from 'claude-code'
 // sent and submits each batch as one prompt.
 
 const TOOL = 'mcp__docket__ask'
+const WITHDRAW = 'mcp__docket__withdraw'
 const POLL_MS = 3000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
@@ -51,6 +52,18 @@ const SPEC = {
       },
     },
     required: ['source', 'briefing', 'asks'],
+  },
+  isDeferred: false,
+} as const
+
+const WITHDRAW_SPEC = {
+  name: 'withdraw',
+  description:
+    "Withdraws asks this session put on the docket that it no longer needs answered, such as asks made stale by a fix or a change of plan. cards: the card ids, as the ask tool returned them. Only this session's cards that the owner has not yet sent can be withdrawn; a call withdraws all of them or none. The owner no longer sees them, and their answers never arrive.",
+  inputSchema: {
+    type: 'object',
+    properties: { cards: { type: 'array', items: text, minItems: 1 } },
+    required: ['cards'],
   },
   isDeferred: false,
 } as const
@@ -147,6 +160,7 @@ async function isOn($: EngineInterface): Promise<boolean> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register(SPEC)
+    await $.tool.register(WITHDRAW_SPEC)
     watch($)
     await $.command.register({
       name: 'docket',
@@ -157,7 +171,9 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('tool.offer', { tool: TOOL }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
+  for (const tool of [TOOL, WITHDRAW]) {
+    on('tool.offer', { tool }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
+  }
 
   on('command.run', { command: 'docket' }, async ($, e) => {
     const was = await isOn($)
@@ -193,6 +209,18 @@ export const register: Register = on => {
 
         return `Queued ${ids.join(', ')}. The owner answers on the docket at ${url}; the answers arrive as one user message naming each id. Do not ask these again in chat.`
       },
+    )
+  })
+
+  on('tool.call', { tool: WITHDRAW }, async ($, e) => {
+    const { cards } = e as unknown as { cards: string[] }
+
+    return relay(
+      $,
+      'withdraw',
+      `api/sessions/${encodeURIComponent(await $.session.id())}/withdraw`,
+      async () => ({ cards }),
+      () => `Withdrew ${cards.join(', ')}. The owner no longer sees them, and their answers never arrive.`,
     )
   })
 }

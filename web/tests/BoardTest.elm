@@ -206,6 +206,19 @@ decoderSuite =
                 Decode.decodeString Board.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
                     |> Expect.equal (Ok [ ( Answered, "x" ), ( Sent, "y" ) ])
+        , test "decodes the status withdrawn" <|
+            \_ ->
+                let
+                    json =
+                        """
+                        {"seq":7,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c1","source":"a","briefing":"b","question":"Q","options":["x"],"recommendation":"x","why":"w","details":[],"status":"withdrawn","answer":""}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .status)
+                    |> Expect.equal (Ok [ Withdrawn ])
         , test "decodes the status later with no answer" <|
             \_ ->
                 let
@@ -266,6 +279,7 @@ encodeSuite =
                                     , { c | id = "c2", status = Later }
                                     , { c | id = "c3", status = Answered, answer = "9090" }
                                     , { c | id = "c4", status = Sent, answer = "x", details = [] }
+                                    , { c | id = "c5", status = Withdrawn }
                                     ]
                               }
                             , { session = "s2", project = "/work/q", cards = [] }

@@ -194,6 +194,47 @@ suite =
                         [ Query.hasNot [ id "card-c1" ]
                         , Query.has [ id "card-c2" ]
                         ]
+        , test "a withdrawn card is not shown" <|
+            \_ ->
+                viewOf [ session [ { card | status = Withdrawn }, { card | id = "c2" } ] ]
+                    |> Expect.all
+                        [ Query.hasNot [ id "card-c1" ]
+                        , Query.has [ id "card-c2" ]
+                        ]
+        , test "a project whose sessions hold only withdrawn cards is not listed" <|
+            \_ ->
+                viewOf
+                    [ sessionIn "s1" "/work/shop" [ { card | id = "c1", status = Withdrawn } ]
+                    , sessionIn "s2" "/work/blog" [ { card | id = "c2" } ]
+                    ]
+                    |> Expect.all
+                        [ Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 1)
+                        , Query.hasNot [ text "/work/shop" ]
+                        , Query.has [ text "/work/blog" ]
+                        ]
+        , test "a withdrawn card leaves a stack's count" <|
+            \_ ->
+                viewOf [ session [ { card | status = Withdrawn }, { card | id = "c2" }, { card | id = "c3" } ] ]
+                    |> Query.find [ dataPart "count" ]
+                    |> Query.has [ exactText "0/2 answered" ]
+        , test "a board that brings the focused card withdrawn clears focus, typing and its typed text" <|
+            \_ ->
+                typingInC1
+                    |> loaded [ session [ { card | status = Withdrawn }, { card | id = "c2" } ] ]
+                    |> Expect.all
+                        [ .focused >> Expect.equal Nothing
+                        , .typing >> Expect.equal Nothing
+                        , .typed >> Dict.get "c1" >> Expect.equal Nothing
+                        ]
+        , test "a board that withdraws another card leaves focus, typing and typed text" <|
+            \_ ->
+                typingInC1
+                    |> loaded [ session [ card, { card | id = "c2", status = Withdrawn } ] ]
+                    |> Expect.all
+                        [ .focused >> Expect.equal (Just "c1")
+                        , .typing >> Expect.equal (Just "c1")
+                        , .typed >> Dict.get "c1" >> Expect.equal (Just "80")
+                        ]
         , test "an answered card shows the Answered label and not the text answered: " <|
             \_ ->
                 viewOf [ session [ { card | status = Answered, answer = "9090" } ] ]
@@ -1559,3 +1600,16 @@ viewAfter msgs =
     List.foldl (\msg acc -> Main.update msg acc |> Tuple.first) model msgs
         |> Main.view
         |> Query.fromHtml
+
+
+typingInC1 : Main.Model
+typingInC1 =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first)
+        withBoard
+        [ Main.FieldFocused "c1", Main.TypedChanged "c1" "80" ]
+
+
+loaded : List Board.Session -> Main.Model -> Main.Model
+loaded sessions m =
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = sessions })) m
+        |> Tuple.first

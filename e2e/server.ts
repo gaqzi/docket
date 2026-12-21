@@ -86,11 +86,14 @@ export async function startServer(
   let url: string;
   try {
     url = await addressOf(child, addressTimeoutMs);
+    // Polls /app.js, not /api/board: a board request runs a unit scan
+    // and caches it for unitsMaxAge, so a test's first board would miss
+    // records written after the start.
     await expect
       .poll(
         async () => {
           try {
-            return (await fetch(`${url}/api/board`)).status;
+            return (await fetch(`${url}/app.js`)).status;
           } catch {
             return 0;
           }

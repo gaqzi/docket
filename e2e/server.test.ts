@@ -1,15 +1,16 @@
-// Node tests of startServer's failure paths, against a shell script standing
-// in for docket (reached through DOCKET_BINARY), so no Go binary and no
-// browser is needed. The success path is exercised by every browser test and
-// by the two-servers test in server-start.spec.ts; the address line's format
-// is a Go unit test. Two tests: a docket that never prints its address, and
-// one that exits with an error.
+// Node tests of startServer, run without a browser. Two failure paths run
+// against a shell script standing in for docket (reached through
+// DOCKET_BINARY): a docket that never prints its address, and one that exits
+// with an error. The success path runs against the real docket, built once
+// in a before hook: a record written after the start is on the first board.
+// The address line's format is a Go unit test.
 
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { startServer } from "./server.ts";
 
 // Runs body with DOCKET_BINARY set to a script with the given text and TMPDIR
@@ -90,4 +91,74 @@ test("a docket that cannot start fails the start with its own error", async () =
       assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
     },
   );
+});
+
+// The real docket, built once for the tests that need it.
+let builtDir = "";
+let builtBinary = "";
+// Why the build failed, if it did: the test that needs the binary throws it,
+// so the stand-in tests, which do not need it, still run.
+let buildFailure: Error | undefined;
+
+before(() => {
+  const root = resolve(import.meta.dirname, "..");
+  builtDir = mkdtempSync(join(tmpdir(), "docket-e2e-bin-"));
+  builtBinary = join(builtDir, "docket");
+  if (!existsSync(join(root, "web", "app.js"))) {
+    buildFailure = new Error(
+      "web/app.js is missing: build the page first (script/test does)",
+    );
+    return;
+  }
+  try {
+    execFileSync("go", ["build", "-o", builtBinary, "./cmd/docket"], { cwd: root });
+  } catch (err) {
+    buildFailure = err as Error;
+  }
+});
+
+after(() => {
+  rmSync(builtDir, { recursive: true, force: true });
+});
+
+test("a record written after the start is on the first board", async () => {
+  if (buildFailure) throw buildFailure;
+  const binary = process.env.DOCKET_BINARY;
+  process.env.DOCKET_BINARY = builtBinary;
+  let own: Awaited<ReturnType<typeof startServer>> | undefined;
+  try {
+    own = await startServer();
+    const cwd = join(own.dir, "p", "docket");
+    writeFileSync(
+      join(own.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s-1a2b3c4d5e", name: "Docket dispatch", cwd }),
+    );
+    const records = join(cwd, ".dispatch/tree/work-status");
+    mkdirSync(records, { recursive: true });
+    writeFileSync(
+      join(records, "dk-1"),
+      [
+        "version: 1",
+        "project: /p/docket",
+        "title: Style guide",
+        "standing: working",
+        "step: writing the view",
+        "session: s-1a2b3c4d5e",
+        `session pid: ${process.pid}`,
+        "",
+      ].join("\n"),
+    );
+
+    const board = (await (await fetch(`${own.url}/api/board`)).json()) as { units?: { unit: string }[] };
+
+    assert.deepEqual(
+      (board.units ?? []).map((u) => u.unit),
+      ["dk-1"],
+      "the first board read after the record was written lists dk-1",
+    );
+  } finally {
+    own?.stop();
+    if (binary === undefined) delete process.env.DOCKET_BINARY;
+    else process.env.DOCKET_BINARY = binary;
+  }
 });

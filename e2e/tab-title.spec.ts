@@ -28,11 +28,13 @@ const ask = (question: string, options: string[]) => ({
 test("the title follows a new ask on the next poll", async ({ page, request }) => {
   const first = await request.post(`${server.url}/api/asks`, { data: ask("Which port?", ["8080", "9090"]) });
   expect(first.status(), "POST /api/asks should succeed for c1").toBe(200);
+  await page.clock.install();
   await page.goto(`${server.url}/`);
   await expect(page).toHaveTitle("(1) docket");
 
   const second = await request.post(`${server.url}/api/asks`, { data: ask("Which host?", ["db1", "db2"]) });
   expect(second.status(), "POST /api/asks should succeed for c2").toBe(200);
+  await page.clock.runFor(1500);
 
   await expect(page, "the title should count both asks after the next poll").toHaveTitle("(2) docket");
 });

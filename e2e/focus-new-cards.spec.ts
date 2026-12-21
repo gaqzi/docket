@@ -131,6 +131,7 @@ for (const { poster, project, source, before, lands } of rows) {
     expect(sent.status(), "sending s9's stack should succeed").toBe(200);
     await post(request, "s1", "/work/shop", "build", "Which port?"); // c2
     await post(request, "s1", "/work/shop", "deploy", "Which host?"); // c3
+    await page.clock.install();
     await page.goto(`${server.url}/`);
     await expect(page.locator("#card-c3")).toContainText("Which host?");
     await page.locator("#card-c3 textarea").click();
@@ -145,6 +146,7 @@ for (const { poster, project, source, before, lands } of rows) {
 
     await before?.(page);
     await post(request, poster, project, source, "Which branch?"); // c4
+    await page.clock.runFor(1500);
     await expect(page.locator("#card-c4")).toContainText("Which branch?");
 
     await lands(page);
@@ -179,6 +181,7 @@ test("a card from an earlier session of the same lane leaves the cursor in the f
   });
   expect(sent.status(), "sending s0's stack should succeed").toBe(200);
   await post(request, "s1", "/work/shop", "deploy", "Which host?"); // c2
+  await page.clock.install();
   await page.goto(`${server.url}/`);
   await expect(page.locator("#card-c2")).toContainText("Which host?");
   await page.locator("#card-c2 textarea").click();
@@ -192,6 +195,7 @@ test("a card from an earlier session of the same lane leaves the cursor in the f
   });
 
   await post(request, "s0", "/work/shop", "build", "Which branch?"); // c3
+  await page.clock.runFor(1500);
   await expect(page.locator("#card-c3")).toContainText("Which branch?");
 
   await expect(boardOf(page, "c2").locator("#card-c3"), "c3 should be in c2's lane").toHaveCount(1);

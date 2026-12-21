@@ -147,7 +147,12 @@ test("a next card already wholly in view does not scroll the page", async ({
     .poll(
       async () => {
         const first = await scrollY(page);
-        await page.waitForTimeout(100);
+        await page.evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            ),
+        );
         return first === (await scrollY(page));
       },
       { message: "j's own scroll should settle before a is pressed" },

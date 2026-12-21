@@ -131,8 +131,10 @@ test("a new ask still reaches a page whose polls come back 304", async ({
         boardStatuses.push(r.status());
       }
     });
+    await page.clock.install();
     await page.goto(`${own.url}/`);
     await expect(page.locator("#card-c1")).toContainText("Which port?");
+    await page.clock.runFor(1500);
     await expect
       .poll(() => boardStatuses.includes(304), {
         message: "a poll with nothing new should be answered 304",
@@ -140,11 +142,11 @@ test("a new ask still reaches a page whose polls come back 304", async ({
       .toBe(true);
 
     await post("s1", "story-1", "Which host?");
+    await page.clock.runFor(1500);
 
-    await expect(page.locator("#card-c2")).toContainText("Which host?", {
-      timeout: 3000,
-    });
+    await expect(page.locator("#card-c2")).toContainText("Which host?");
     const seen = boardStatuses.length;
+    await page.clock.runFor(1500);
     await expect
       .poll(() => boardStatuses.length > seen, {
         message: "the page should poll again after the change",

@@ -40,6 +40,7 @@ test.afterEach(() => {
 });
 
 test("the focused card leaves when it is withdrawn", async ({ page, request }) => {
+  await page.clock.install();
   await page.goto(`${server.url}/`);
   await page.locator("#card-c1 textarea").focus();
   await page.keyboard.type("80");
@@ -49,6 +50,7 @@ test("the focused card leaves when it is withdrawn", async ({ page, request }) =
     data: { cards: ["c1"] },
   });
   expect(withdrawn.status(), "POST /api/sessions/s1/withdraw should succeed").toBe(200);
+  await page.clock.runFor(1500);
 
   await expect(page.locator("#card-c1")).toHaveCount(0);
   await expect(page.locator("#card-c2")).toContainText("Which title?");

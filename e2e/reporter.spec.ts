@@ -113,6 +113,7 @@ test("a report keeps what was on screen and its folder restores the page", async
     if (id) pageIds.add(id);
   });
 
+  await page.clock.install();
   await page.goto(`${first.url}/`);
   const card = page.locator("#card-c1");
   await expect(card).toContainText("Which port?");
@@ -262,6 +263,7 @@ test("a report keeps what was on screen and its folder restores the page", async
       requests.push(reportLoaded);
     }
   });
+  await agent.clock.install();
   await agent.goto(`${second.url}/?report=r1`);
 
   const restored = agent.locator("#card-c1");
@@ -303,10 +305,10 @@ test("a report keeps what was on screen and its folder restores the page", async
     })
     .toBe(scrolledTo);
 
+  await agent.clock.runFor(1500);
   await expect
     .poll(() => requests.filter((r) => r === "GET /api/board").length, {
       message: "the restored page should poll the board again",
-      timeout: 5000,
     })
     .toBeGreaterThan(0);
   expect(
@@ -408,14 +410,17 @@ test("a page idle across 304 polls files a report with one BoardLoaded and no Ti
       unchanged++;
     }
   });
+  await page.clock.install();
   await page.goto(`${server.url}/`);
   await expect(page.locator("#card-c1")).toContainText("Which port?");
-  await expect
-    .poll(() => unchanged, {
-      message: "the page should have had 3 polls answered 304",
-      timeout: 10000,
-    })
-    .toBeGreaterThanOrEqual(3);
+  for (let polls = 1; polls <= 3; polls++) {
+    await page.clock.runFor(1500);
+    await expect
+      .poll(() => unchanged, {
+        message: `the page should have had ${polls} polls answered 304`,
+      })
+      .toBeGreaterThanOrEqual(polls);
+  }
 
   await page.mouse.click(1, 1);
   await page.keyboard.press("~");

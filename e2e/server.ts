@@ -17,13 +17,16 @@ export type Server = {
 
 // Resolves with the address docket prints on stderr as
 // "docket on http://<addr>/". Rejects if the child closes first (after its
-// stderr is drained), naming what it printed, or after 10 s.
-function addressOf(child: ChildProcess): Promise<string> {
+// stderr is drained), naming what it printed, or after timeoutMs.
+function addressOf(child: ChildProcess, timeoutMs: number): Promise<string> {
   return new Promise((done, fail) => {
     let printed = "";
     const timer = setTimeout(
-      () => fail(new Error("docket did not print its address within 10s")),
-      10_000,
+      () =>
+        fail(
+          new Error(`docket did not print its address within ${timeoutMs}ms`),
+        ),
+      timeoutMs,
     );
     child.stderr?.on("data", (chunk: Buffer) => {
       process.stderr.write(chunk);
@@ -45,11 +48,12 @@ function addressOf(child: ChildProcess): Promise<string> {
 
 // Each server gets its own empty sessions directory (-sessions), so the real
 // ~/.claude/sessions never leaks in; args may override it.
-// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl; env is added to the server's environment.
+// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints.
 export async function startServer(
   args: string[] = [],
   log?: string,
   env: NodeJS.ProcessEnv = {},
+  addressTimeoutMs = 10_000,
 ): Promise<Server> {
   const binary = process.env.DOCKET_BINARY;
   if (!binary)
@@ -81,7 +85,7 @@ export async function startServer(
 
   let url: string;
   try {
-    url = await addressOf(child);
+    url = await addressOf(child, addressTimeoutMs);
     await expect
       .poll(
         async () => {

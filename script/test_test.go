@@ -41,6 +41,11 @@ const stubTail = "n=$(basename \"$0\")\n" +
 // stub is a script that logs like stubHead and passes unless $STUB_FAIL says so.
 const stub = stubHead + stubTail
 
+// nodeStub stands in for the node tests (node --test) and hands every other
+// call, such as the one that reads the browser report, to the real node at
+// $REAL_NODE.
+const nodeStub = "#!/bin/sh\n[ \"$1\" = --test ] || exec \"$REAL_NODE\" \"$@\"\n" + stubHead + stubTail
+
 // playwrightStub is stub that first writes $PW_REPORT to the file
 // $PLAYWRIGHT_JSON_OUTPUT_FILE names, as the json reporter does: a passing
 // report when $PW_REPORT is unset, none at all when it is "none".
@@ -61,6 +66,7 @@ var checksAfterBootstrap = []string{
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
 	"claude plugin test mod",
+	"node --test e2e/*.test.ts script/lib/*.test.ts",
 	"playwright test --reporter=list,json",
 }
 
@@ -178,7 +184,7 @@ func installTools(t *testing.T, root string) {
 }
 
 // newRepo makes a git repo holding the real script/test, the real
-// .gitignore, a stub script/fmt and stub go and claude on PATH. bootstrap
+// .gitignore, a stub script/fmt and stub go, claude and node on PATH. bootstrap
 // is the body of the stub script/bootstrap. It returns the repo and the log.
 func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	t.Helper()
@@ -195,8 +201,11 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	must(t, os.MkdirAll(filepath.Join(root, "web"), 0o755))
 	write(t, filepath.Join(bin, "go"), stub)
 	write(t, filepath.Join(bin, "claude"), stub)
+	write(t, filepath.Join(bin, "node"), nodeStub)
+	realNode, err := exec.LookPath("node")
+	must(t, err)
 
-	env = append(cleanEnv(), "LOG="+log, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
+	env = append(cleanEnv(), "LOG="+log, "REAL_NODE="+realNode, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, log, env
 }
 
@@ -409,6 +418,7 @@ func passingSummary(l string) []string {
 		"go test: ok",
 		"elm-test: ok",
 		"mod tests: ok",
+		"node test: ok",
 		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
 		"script/test: all checks passed; full output in " + l,
 	}
@@ -468,6 +478,7 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"go test: FAILED",
 		"elm-test: ok",
 		"mod tests: ok",
+		"node test: ok",
 		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped)",
 		"script/test: failed: go test; full output in " + l,
 	}
@@ -483,6 +494,7 @@ var passingLog = []section{
 	{"go test", "go test ./..."},
 	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
 	{"mod tests", "claude plugin test mod"},
+	{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
 	{"browser test", "playwright test --reporter=list,json"},
 }
 
@@ -509,6 +521,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go test: FAILED",
 				"elm-test: ok",
 				"mod tests: ok",
+				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
 				"script/test: failed: go test; full output in LOG",
 			},
@@ -519,6 +532,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
 				{"mod tests", "claude plugin test mod\nwarning: noisy"},
+				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts\nwarning: noisy"},
 				{"browser test", "playwright test --reporter=list,json\nwarning: noisy"},
 			},
 			wantCode: 1,
@@ -533,6 +547,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go test: ok",
 				"elm-test: ok",
 				"mod tests: ok",
+				"node test: ok",
 				"browser test: FAILED (no results)",
 				"script/test: failed: browser test; full output in LOG",
 			},
@@ -549,6 +564,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go test: FAILED",
 				"elm-test: FAILED",
 				"mod tests: ok",
+				"node test: ok",
 				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
 				"script/test: failed: go test, elm-test; full output in LOG",
 			},
@@ -559,7 +575,25 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				{"go test", "go test ./...\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
 				{"mod tests", "claude plugin test mod"},
+				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
 				{"browser test", "playwright test --reporter=list,json"},
+			},
+			wantCode: 1,
+		},
+		{
+			name:   "the node test fails",
+			fail:   "node",
+			report: pwReport(41, 0, 0, 0),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: FAILED",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped)",
+				"script/test: failed: node test; full output in LOG",
 			},
 			wantCode: 1,
 		},
@@ -574,6 +608,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go test: ok",
 				"elm-test: ok",
 				"mod tests: ok",
+				"node test: ok",
 				"browser test: FAILED (40 passed, 1 failed, 0 flaky, 2 skipped)",
 				"script/test: failed: browser test; full output in LOG",
 			},
@@ -590,6 +625,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go test: ok",
 				"elm-test: ok",
 				"mod tests: ok",
+				"node test: ok",
 				"browser test: FAILED (no results)",
 				"script/test: failed: browser test; full output in LOG",
 			},

@@ -82,6 +82,7 @@ filePaths =
                 , ( "a line after the path is part of the link's text, not of its path", "web/cart.go:3 holds it", [ file "web/cart.go:3" "web/cart.go" (Just 3), Plain " holds it" ] )
                 , ( "a path in backticks", "`./docs/a.md`", [ Plain "`", file "./docs/a.md" "./docs/a.md" Nothing, Plain "`" ] )
                 , ( "an absolute path under the card's project", "/work/shop/docs/a.md", [ file "/work/shop/docs/a.md" "/work/shop/docs/a.md" Nothing ] )
+                , ( "a path that climbs out of the project", "../secret.txt", [ file "../secret.txt" "../secret.txt" Nothing ] )
                 , ( "a path in the tmp folder", "tmp/story.md", [ file "tmp/story.md" "tmp/story.md" Nothing ] )
                 , ( "a bead id inside a path is part of the path, not a bead link", "docs/dk-5lb.2.md", [ file "docs/dk-5lb.2.md" "docs/dk-5lb.2.md" Nothing ] )
                 , ( "hyphens and underscores belong to a path", "web/my-file_v2.go", [ file "web/my-file_v2.go" "web/my-file_v2.go" Nothing ] )

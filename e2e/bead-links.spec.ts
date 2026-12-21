@@ -1,15 +1,19 @@
-// Browser tests of bead links: an id in an ask opens its bead in a panel, and
-// pointing at one shows its title. Panel: two paths through the real binary
-// with a stand-in bd on PATH, a known id opens its bead and an id bd cannot
-// find says so. Title: pointing at a known id shows its title below the link
-// and moving off hides it; pointing at an unknown id near the right window
-// edge shows the error below the link, inside the window. Other projects,
-// unknown prefixes, ids in every text of an ask, the 404 and 502 replies,
-// Escape, the kept titles, the failed lookups asked again and a title that
-// arrives after the pointer left are Go and Elm unit tests. The first test's
-// last step, "a bead link still opens after typing in another card", alone
-// proves that after the owner types in c2, c1's why still shows a bead id as a link that
-// opens its bead and c2's field still holds the typing.
+// Browser tests of bead links through a real page, server and a stand-in bd on
+// PATH. Only a browser shows that pointing at an id puts its title box below the
+// link and moving off takes it away, and that a long error near the window's
+// right edge is kept inside it, wrapped and drawn over the text around it. The
+// click run also proves the pieces together: a known id opens its bead and one
+// bd cannot find says so in the panel.
+// Which texts of an ask hold bead links, other projects' and unknown prefixes
+// are tested in web/tests/LinkifyTest.elm, web/tests/PieceBeadTest.elm,
+// web/tests/PieceRichTextTest.elm and internal/server/beads_test.go. The 404
+// and 502 replies are tested in internal/server/beads_test.go and
+// web/tests/BeadTest.elm. Escape and the panel's states are tested in
+// web/tests/BeadPanelTest.elm, and kept titles, failed lookups asked again and
+// a title that arrives after the pointer left in web/tests/BeadHoverTest.elm.
+// The first test's last step, "a bead link still opens after typing in another
+// card", alone proves that after the owner types in c2, c1's why still shows a
+// bead id as a link that opens its bead and c2's field still holds the typing.
 
 import { test, expect } from "@playwright/test";
 import {
@@ -251,56 +255,53 @@ test.describe("bead titles on hover", () => {
     await page.mouse.move(0, 0);
 
     await expect(box).toHaveCount(0);
-  });
 
-  test("a bead bd cannot find says why in the box, kept inside the window's right edge", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 700, height: 600 });
-    await page.goto(`${base}/`);
-    await page.addStyleTag({
-      content: 'a[data-part="bead-link"] { margin-left: calc(100vw - 260px); }',
-    });
-    const sh99 = link(page, "sh-99");
-    const box = page.locator('[data-piece="bead-title"]');
-    await expect(sh99).toBeVisible();
-    const linkBox = (await sh99.boundingBox())!;
-    expect(
-      linkBox.x + 320,
-      "the link should be near enough to the right edge that a 320px box would not fit",
-    ).toBeGreaterThan(700);
+    await test.step("a bead bd cannot find says why, inside the window's right edge", async () => {
+      await page.setViewportSize({ width: 700, height: 600 });
+      await page.goto(`${base}/`);
+      await page.addStyleTag({
+        content: 'a[data-part="bead-link"] { margin-left: calc(100vw - 260px); }',
+      });
+      const sh99 = link(page, "sh-99");
+      await expect(sh99).toBeVisible();
+      const linkBox = (await sh99.boundingBox())!;
+      expect(
+        linkBox.x + 320,
+        "the link should be near enough to the right edge that a 320px box would not fit",
+      ).toBeGreaterThan(700);
 
-    await sh99.hover();
+      await sh99.hover();
 
-    await expect(box).toHaveAttribute("data-state", "error");
-    await expect(box).toHaveText(`sh-99 was not found in ${shop}`);
-    const boxBox = (await box.boundingBox())!;
-    const linkNow = (await sh99.boundingBox())!;
-    expect(Math.abs(boxBox.y - (linkNow.y + linkNow.height))).toBeLessThanOrEqual(1);
-    expect(Math.abs(boxBox.x + boxBox.width - 700)).toBeLessThanOrEqual(1);
-    expect(boxBox.x).toBeLessThan(linkNow.x);
-    expect(
-      Math.abs(boxBox.width - 320),
-      "a text longer than a line is as wide as the box may be",
-    ).toBeLessThanOrEqual(1);
-    const lines = await box.evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return new Set(
-        Array.from(range.getClientRects()).map((r) => Math.round(r.top)),
-      ).size;
+      await expect(box).toHaveAttribute("data-state", "error");
+      await expect(box).toHaveText(`sh-99 was not found in ${shop}`);
+      const boxBox = (await box.boundingBox())!;
+      const linkNow = (await sh99.boundingBox())!;
+      expect(Math.abs(boxBox.y - (linkNow.y + linkNow.height))).toBeLessThanOrEqual(1);
+      expect(Math.abs(boxBox.x + boxBox.width - 700)).toBeLessThanOrEqual(1);
+      expect(boxBox.x).toBeLessThan(linkNow.x);
+      expect(
+        Math.abs(boxBox.width - 320),
+        "a text longer than a line is as wide as the box may be",
+      ).toBeLessThanOrEqual(1);
+      const lines = await box.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set(
+          Array.from(range.getClientRects()).map((r) => Math.round(r.top)),
+        ).size;
+      });
+      expect(lines, "the text wraps onto more than one line").toBeGreaterThan(1);
+      const onTop = await box.evaluate((el) => {
+        el.style.pointerEvents = "auto"; // elementFromPoint skips pointer-events: none
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          r.x + r.width / 2,
+          r.y + r.height / 2,
+        );
+        return hit !== null && el.contains(hit);
+      });
+      expect(onTop, "the box is drawn over the text around it").toBe(true);
+      await expect(page.locator('[data-piece="bead-panel"]')).toHaveCount(0);
     });
-    expect(lines, "the text wraps onto more than one line").toBeGreaterThan(1);
-    const onTop = await box.evaluate((el) => {
-      el.style.pointerEvents = "auto"; // elementFromPoint skips pointer-events: none
-      const r = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(
-        r.x + r.width / 2,
-        r.y + r.height / 2,
-      );
-      return hit !== null && el.contains(hit);
-    });
-    expect(onTop, "the box is drawn over the text around it").toBe(true);
-    await expect(page.locator('[data-piece="bead-panel"]')).toHaveCount(0);
   });
 });

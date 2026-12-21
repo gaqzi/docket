@@ -192,6 +192,7 @@ arriving =
                     |> Expect.all
                         [ Query.has [ state "error" ]
                         , Query.find [ part "error" ] >> Query.has [ exactText "web/cart.go was not found in /work/shop" ]
+                        , Query.hasNot [ part "text" ]
                         ]
         , test "an answer for a path the panel does not wait for leaves the panel unchanged" <|
             \_ ->

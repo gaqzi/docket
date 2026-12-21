@@ -1,12 +1,17 @@
-// Browser tests of the file view: a path in a card opens the file's text in a
-// panel. Two paths through the real binary with real git on a temporary work
-// tree: a relative path opens the file and is logged, and a path that climbs
-// out of the project says so. The link rules, every other refusal, the areas
-// and the size limits are Go and Elm unit tests. The last step of the line
-// test, "a file link still opens at its line after typing in another card",
-// alone proves that after the owner types in c2, c1's path with a line is still
-// a link that opens the file with that line marked and c2's field holds the
-// typing.
+// Browser tests of the file view through a real page, server and real git on a
+// temporary work tree. Only a browser shows that the panel keeps the file's
+// white space and scrolls the marked line into its view. The same run proves the
+// pieces together: a path in a card opens the file's text, and the opening is
+// logged under the page's id.
+// Which texts are file links is tested in web/tests/LinkifyTest.elm and
+// web/tests/PieceFileTest.elm; the panel's states, errors and marked line in
+// web/tests/FilePanelTest.elm; an error answer in web/tests/ApiTest.elm. A path
+// outside the project, every other refusal, the areas and the size limits are
+// tested in internal/server/files_test.go and its files_*_test.go neighbours.
+// The last step, "a file link still opens at its line after typing in another
+// card", alone proves that after the owner types in c2, c1's path with a line
+// is still a link that opens the file with that line marked and c2's field
+// holds the typing.
 
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -68,7 +73,6 @@ test.describe("file view", () => {
       join(shop, "web", "cart.go"),
       "package cart\n\n// Carts are kept a day.\n",
     );
-    writeFileSync(join(tmp, "secret.txt"), "hidden\n");
     git(shop, "add", "web/cart.go");
     git(shop, "commit", "-q", "-m", "cart");
     server = await startServer();
@@ -82,7 +86,12 @@ test.describe("file view", () => {
   test("a relative path in a card opens the file, and is logged", async ({
     page,
   }) => {
-    await post(server, shop, "Does web/cart.go keep carts a day?");
+    await post(
+      server,
+      shop,
+      "Does web/cart.go keep carts a day? See web/long.go:150",
+      "see web/long.go:150",
+    );
     const pageIds = new Set<string>();
     page.on("request", (r) => {
       const id = r.headers()["docket-page"];
@@ -118,46 +127,43 @@ test.describe("file view", () => {
       action: "file.opened",
       data: { session: "s1", project: shop, path: "web/cart.go", status: 200 },
     });
-  });
 
-  test("a path with a line scrolls the marked line into the panel's view", async ({
-    page,
-  }) => {
-    const long = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join(
-      "\n",
-    );
-    writeFileSync(join(shop, "web", "long.go"), `${long}\n`);
-    git(shop, "add", "web/long.go");
-    git(shop, "commit", "-q", "-m", "long");
-    await post(server, shop, "See web/long.go:150", "see web/long.go:150");
+    await test.step("a path with a line scrolls the marked line into the panel's view", async () => {
+      const long = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join(
+        "\n",
+      );
+      writeFileSync(join(shop, "web", "long.go"), `${long}\n`);
+      git(shop, "add", "web/long.go");
+      git(shop, "commit", "-q", "-m", "long");
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      const longLink = page
+        .locator('#card-c1 [data-part="question"]')
+        .locator('a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
+      await expect(longLink).toBeVisible();
+      await longLink.click();
 
-    await page.goto(`${server.url}/`);
-    const link = page
-      .locator('#card-c1 [data-part="question"]')
-      .locator('a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
-    const panel = page.locator('[data-piece="file-panel"]');
-    await expect(link).toBeVisible();
-    await link.click();
-
-    await expect(panel).toHaveAttribute("data-state", "shown");
-    const marked = panel.locator('[data-part="line"][data-marked="true"]');
-    await expect(marked).toHaveCount(1);
-    await expect(marked).toHaveAttribute("data-line", "150");
-    await expect(marked).toHaveText("line 150\n", { useInnerText: true });
-    await expect
-      .poll(
-        async () => {
-          const line = await marked.boundingBox();
-          const box = await panel.boundingBox();
-          if (!line || !box) return "no box";
-          if (line.y < box.y + 1) return `above the panel: ${line.y} < ${box.y + 1}`;
-          if (line.y + line.height > box.y + box.height - 1)
-            return `below the panel: ${line.y + line.height} > ${box.y + box.height - 1}`;
-          return "inside";
-        },
-        { message: "the marked line should sit inside the panel's viewport" },
-      )
-      .toBe("inside");
+      await expect(panel).toHaveAttribute("data-state", "shown");
+      const marked = panel.locator('[data-part="line"][data-marked="true"]');
+      await expect(marked).toHaveCount(1);
+      await expect(marked).toHaveAttribute("data-line", "150");
+      await expect(marked).toHaveText("line 150\n", { useInnerText: true });
+      await expect
+        .poll(
+          async () => {
+            const line = await marked.boundingBox();
+            const box = await panel.boundingBox();
+            if (!line || !box) return "no box";
+            if (line.y < box.y + 1)
+              return `above the panel: ${line.y} < ${box.y + 1}`;
+            if (line.y + line.height > box.y + box.height - 1)
+              return `below the panel: ${line.y + line.height} > ${box.y + box.height - 1}`;
+            return "inside";
+          },
+          { message: "the marked line should sit inside the panel's viewport" },
+        )
+        .toBe("inside");
+    });
 
     await test.step("a file link still opens at its line after typing in another card", async () => {
       await post(server, shop, "How big?");
@@ -174,27 +180,7 @@ test.describe("file view", () => {
       await whyLink.click();
       await expect(panel).toHaveAttribute("data-state", "shown");
       await expect(panel.locator('[data-part="path"]')).toHaveText("web/long.go");
-      await expect(marked).toHaveAttribute("data-line", "150");
+      await expect(panel.locator('[data-part="line"][data-marked="true"]')).toHaveAttribute("data-line", "150");
     });
-  });
-
-  test("a path that climbs out of the project says it is outside", async ({
-    page,
-  }) => {
-    await post(server, shop, "Is ../secret.txt read?");
-
-    await page.goto(`${server.url}/`);
-    const link = page
-      .locator("#card-c1")
-      .locator('a[data-part="file-link"]', { hasText: /^\.\.\/secret\.txt$/ });
-    const panel = page.locator('[data-piece="file-panel"]');
-    await expect(link).toBeVisible();
-    await link.click();
-
-    await expect(panel).toHaveAttribute("data-state", "error");
-    await expect(panel.locator('[data-part="error"]')).toHaveText(
-      `../secret.txt is outside ${shop}`,
-    );
-    await expect(panel.locator('[data-part="text"]')).toHaveCount(0);
   });
 });

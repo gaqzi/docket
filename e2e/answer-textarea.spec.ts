@@ -3,9 +3,17 @@
 // grows taller past the widest it may be, stops at eight lines and scrolls,
 // and takes Shift+Enter as a new line and Enter as use. That the field is a
 // textarea and which message Enter and Shift+Enter give are Elm unit tests
-// of Piece.card; these are the paths through a real page.
+// of Piece.card; these are the paths through a real page. The last step of
+// the widening test, "a key on a full board shows almost as fast as on a small
+// one", alone proves that a key typed into a shown card on a board of 364
+// cards (12 shown) reaches the next frame in at most twice the median time it
+// takes on a board of 2 cards, both pages on a CPU slowed 4 times and typed
+// into by turns.
 
-import { test, expect, Page, Locator } from "@playwright/test";
+import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwright/test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -111,7 +119,7 @@ test("the empty field is one line high and 20 characters wide, with or without i
   expect(without.width, "20 characters wide without placeholder").toBeCloseTo(twenty, 0);
 });
 
-test("the field widens as the owner types and stays one line beside park and Use", async ({ page }) => {
+test("the field widens as the owner types and stays one line beside park and Use", async ({ page, browser, request }) => {
   await focused(page);
   const empty = await measure(field(page, "c1"));
 
@@ -125,6 +133,53 @@ test("the field widens as the owner types and stays one line beside park and Use
   const fieldBox = (await field(page, "c1").boundingBox())!;
   expect(Math.abs(parkTop - fieldBox.y), "park on the field's line").toBeLessThan(fieldBox.height);
   expect(Math.abs(useTop - fieldBox.y), "Use on the field's line").toBeLessThan(fieldBox.height);
+
+  await test.step("a key on a full board shows almost as fast as on a small one", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "docket-bd-"));
+    const project = mkdtempSync(join(tmpdir(), "docket-proj-"));
+    try {
+      writeFileSync(join(bin, "bd"), "#!/bin/sh\necho dk\n");
+      chmodSync(join(bin, "bd"), 0o755);
+      const full = await startServer([], undefined, { PATH: `${bin}:${process.env.PATH}` });
+      servers.push(full);
+      const shown = await buildBoardF(request, full.url, project);
+      const second = await request.post(`${server.url}/api/asks`, {
+        data: {
+          session: "s1",
+          project: "/work/shop",
+          source: "story-1",
+          briefing: "the next step",
+          asks: [{ question: "Which host?", options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
+        },
+      });
+      expect(second.status(), "POST /api/asks for board S's second card should succeed").toBe(200);
+
+      const small = await timedPage(browser, server.url, "c1");
+      const big = await timedPage(browser, full.url, shown);
+      await expect(big.locator('[data-part="file-link"]').first(), "board F's text should be linked").toBeVisible();
+      for (const p of [small, big]) {
+        const cdp = await p.context().newCDPSession(p);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await p.keyboard.type("warm up", { delay: 30 });
+        await p.evaluate(() => ((window as any).__lat = []));
+      }
+
+      for (let i = 0; i < 200; i++) {
+        await (i % 2 === 0 ? small : big).keyboard.press("x");
+        await small.waitForTimeout(30);
+      }
+
+      const s = await keyTimes(small);
+      const f = await keyTimes(big);
+      expect([s.length, f.length], "each page should time its 100 keys").toEqual([100, 100]);
+      await expect(field(small, "c1"), "board S's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
+      await expect(field(big, shown), "board F's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
+      expect(median(f), `median keydown to next frame on board F (${median(f).toFixed(1)} ms) vs board S (${median(s).toFixed(1)} ms)`).toBeLessThanOrEqual(2 * median(s));
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 });
 
 test.describe("on a narrow screen", () => {
@@ -355,3 +410,68 @@ test("without field-sizing the field gets the widest width and a usable height",
   expect(rule!.grow, "the fallback lets the field grow to the free space").toBe("1");
   expect(rule!.minHeight + rule!.height, "the fallback gives the field a height").not.toBe("");
 });
+
+// Board F, built through the API: 14 sessions of 26 cards each, 364 cards.
+// Every session sends 13 answered cards and withdraws 12; sessions 0 to 11
+// keep one card open, so 352 cards are sent or withdrawn and 12 are shown
+// (sessions 12 and 13 withdraw their 26th card too). Each shown card carries
+// 6000 characters of text: 2000 in its source's briefing, 2000 in its why and
+// 2000 in one detail's body, each made of repeated bead ids and file:line
+// references, since splitting them into links is the work being timed.
+const linkRich = (n: number) => "see dk-5lb.65 and web/src/Main.elm:12, then dk-5lb.71 in e2e/server.ts:40. ".repeat(40).slice(0, n);
+const perSession = 26;
+
+async function buildBoardF(request: APIRequestContext, base: string, project: string): Promise<string> {
+  const call = async (path: string, data: unknown) => {
+    const r = await request.post(`${base}${path}`, { headers: { "Docket-Page": "builder" }, data });
+    expect(r.status(), `POST ${path} should succeed`).toBe(200);
+  };
+  const shownIds: string[] = [];
+  for (let s = 0; s < 14; s++) {
+    const asks = Array.from({ length: perSession }, (_, i) => {
+      const shown = s < 12 && i === perSession - 1;
+      return {
+        question: `Which port for service ${s}-${i}?`,
+        options: ["8080", "9090"],
+        recommendation: "8080",
+        why: shown ? linkRich(2000) : "It is the simplest.",
+        details: shown ? [{ title: "Why 8080", body: linkRich(2000) }] : [],
+      };
+    });
+    await call("/api/asks", { session: `f${s}`, project, source: `story-${s}`, briefing: linkRich(2000), asks });
+    if (s < 12) shownIds.push(`c${s * perSession + perSession}`);
+  }
+  await Promise.all(
+    Array.from({ length: 14 }, async (_, s) => {
+      const first = s * perSession + 1;
+      const sent = Array.from({ length: 13 }, (_, i) => first + i);
+      const withdrawn = Array.from({ length: s < 12 ? 12 : 13 }, (_, i) => first + 13 + i);
+      await Promise.all(sent.map((n) => call(`/api/cards/c${n}/answer`, { answer: "8080" })));
+      await call(`/api/sessions/f${s}/send`, {});
+      await call(`/api/sessions/f${s}/withdraw`, { cards: withdrawn.map((n) => `c${n}`) });
+    }),
+  );
+  return shownIds[0];
+}
+
+async function timedPage(browser: Browser, url: string, card: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.addInitScript(() => {
+    (window as any).__lat = [];
+    document.addEventListener(
+      "keydown",
+      () => {
+        const t0 = performance.now();
+        requestAnimationFrame(() => setTimeout(() => (window as any).__lat.push(performance.now() - t0), 0));
+      },
+      true,
+    );
+  });
+  await page.goto(`${url}/`);
+  await expect(field(page, card)).toBeVisible();
+  await field(page, card).click();
+  return page;
+}
+
+const keyTimes = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).__lat);
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];

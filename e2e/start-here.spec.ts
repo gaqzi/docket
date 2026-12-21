@@ -1,10 +1,12 @@
 // Browser tests of the "Start here" mark: the first open card on the page
 // carries it until the owner is on a card. Which card is first in display
 // order and when the mark goes are Elm unit tests of placeOf; these are the
-// four paths through a real page.
+// four paths through a real page. The mark-goes test's first step alone
+// proves that the mark's outline shows below the card, above the next card.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
+import { outlineBelow } from "./outline";
 
 let server: Server;
 const servers: Server[] = [];
@@ -72,6 +74,10 @@ test("the first open card is where to start", async ({ page }) => {
 test("the mark goes once the owner is on a card", async ({ page }) => {
   await page.goto(`${server.url}/`);
   await expect(tag(page, "c1")).toHaveText("Start here");
+  await test.step("the start-here outline shows below the card above the next card", async () => {
+    const { seen, want } = await outlineBelow(page, "c1", 2);
+    expect(seen, "both rows under c1 should be its outline, not c2's ground").toEqual([want, want]);
+  });
 
   await firstOption(page, "c1").focus();
 

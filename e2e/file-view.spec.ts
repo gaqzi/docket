@@ -2,7 +2,11 @@
 // panel. Two paths through the real binary with real git on a temporary work
 // tree: a relative path opens the file and is logged, and a path that climbs
 // out of the project says so. The link rules, every other refusal, the areas
-// and the size limits are Go and Elm unit tests.
+// and the size limits are Go and Elm unit tests. The last step of the line
+// test, "a file link still opens at its line after typing in another card",
+// alone proves that after the owner types in c2, c1's path with a line is still
+// a link that opens the file with that line marked and c2's field holds the
+// typing.
 
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -24,7 +28,7 @@ const git = (cwd: string, ...args: string[]) =>
     stdio: "ignore",
   });
 
-async function post(server: Server, project: string, question: string) {
+async function post(server: Server, project: string, question: string, why = "It is quick.") {
   writeFileSync(
     join(server.sessions, "4242.json"),
     JSON.stringify({ pid: 4242, sessionId: "s1", cwd: project }),
@@ -42,7 +46,7 @@ async function post(server: Server, project: string, question: string) {
           question,
           options: ["Yes", "No"],
           recommendation: "Yes",
-          why: "It is quick.",
+          why,
         },
       ],
     }),
@@ -125,11 +129,11 @@ test.describe("file view", () => {
     writeFileSync(join(shop, "web", "long.go"), `${long}\n`);
     git(shop, "add", "web/long.go");
     git(shop, "commit", "-q", "-m", "long");
-    await post(server, shop, "See web/long.go:150");
+    await post(server, shop, "See web/long.go:150", "see web/long.go:150");
 
     await page.goto(`${server.url}/`);
     const link = page
-      .locator("#card-c1")
+      .locator('#card-c1 [data-part="question"]')
       .locator('a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
     const panel = page.locator('[data-piece="file-panel"]');
     await expect(link).toBeVisible();
@@ -154,6 +158,24 @@ test.describe("file view", () => {
         { message: "the marked line should sit inside the panel's viewport" },
       )
       .toBe("inside");
+
+    await test.step("a file link still opens at its line after typing in another card", async () => {
+      await post(server, shop, "How big?");
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      const field = page.locator("#card-c2 textarea");
+      await expect(field).toBeVisible();
+      await field.click();
+      await page.keyboard.type("abc");
+
+      await expect(field, "c2's field should hold the typing").toHaveValue("abc");
+      const whyLink = page.locator("#card-c1").locator('[data-part="rich-text"] a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
+      await expect(whyLink, "web/long.go:150 in c1's why should still be a file link").toBeVisible();
+      await whyLink.click();
+      await expect(panel).toHaveAttribute("data-state", "shown");
+      await expect(panel.locator('[data-part="path"]')).toHaveText("web/long.go");
+      await expect(marked).toHaveAttribute("data-line", "150");
+    });
   });
 
   test("a path that climbs out of the project says it is outside", async ({

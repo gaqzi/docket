@@ -6,7 +6,10 @@
 // edge shows the error below the link, inside the window. Other projects,
 // unknown prefixes, ids in every text of an ask, the 404 and 502 replies,
 // Escape, the kept titles, the failed lookups asked again and a title that
-// arrives after the pointer left are Go and Elm unit tests.
+// arrives after the pointer left are Go and Elm unit tests. The first test's
+// last step, "a bead link still opens after typing in another card", alone
+// proves that after the owner types in c2, c1's why still shows a bead id as a link that
+// opens its bead and c2's field still holds the typing.
 
 import { test, expect } from "@playwright/test";
 import {
@@ -96,7 +99,7 @@ test.describe("bead links", () => {
             question: "Does sh-12 need the flag?",
             options: ["Yes", "No"],
             recommendation: "Yes",
-            why: "It is quick.",
+            why: "see sh-12",
           },
           {
             question: "Is sh-99 still open?",
@@ -112,7 +115,7 @@ test.describe("bead links", () => {
     await page.goto(`${base}/`);
     const link = (card: string, id: string) =>
       page
-        .locator(`#card-${card}`)
+        .locator(`#card-${card} [data-part="question"]`)
         .locator('a[data-part="bead-link"]', {
           hasText: new RegExp(`^${id}$`),
         });
@@ -140,6 +143,22 @@ test.describe("bead links", () => {
     await link("c2", "sh-99").click();
     await expect(panel).toHaveAttribute("data-state", "error");
     await expect(panel).toContainText(`sh-99 was not found in ${shop}`);
+
+    await test.step("a bead link still opens after typing in another card", async () => {
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      const field = page.locator("#card-c2 textarea");
+      await field.click();
+      await page.keyboard.type("abc");
+
+      await expect(field, "c2's field should hold the typing").toHaveValue("abc");
+      const whyLink = page.locator('#card-c1 [data-part="rich-text"] a[data-part="bead-link"]', { hasText: /^sh-12$/ });
+      await expect(whyLink, "sh-12 in c1's why should still be a bead link").toBeVisible();
+      await whyLink.click();
+      await expect(panel).toHaveAttribute("data-state", "shown");
+      await expect(panel.locator('[data-part="id"]')).toHaveText("sh-12");
+      await expect(panel.locator('[data-part="title"]')).toHaveText("Ship the cart");
+    });
   });
 });
 

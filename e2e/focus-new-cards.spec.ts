@@ -8,6 +8,10 @@
 // a key. The card ids are the ones the server gives in
 // post order, so the story's c9, c1, c2 and c3 are c1, c2, c3 and c4 here.
 // Lanes may come in any order, so no row says where a lane stands among lanes.
+// The last step of the earlier-session test, "an answered card is redrawn while
+// the owner types in another", alone proves that when c3 is answered through
+// the API, c3 shows the answer it was given and c2's field still holds what
+// the owner typed.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -210,4 +214,16 @@ test("a card from an earlier session of the same lane leaves the cursor in the f
   await expect(page.locator("#card-c2 textarea")).toBeFocused();
   await expect(page.locator("#card-c2 textarea")).toHaveValue("use the old host");
   await expect(page.locator("#card-c3 textarea")).toHaveValue("");
+
+  await test.step("an answered card is redrawn while the owner types in another", async () => {
+    const answered3 = await request.post(`${server.url}/api/cards/c3/answer`, {
+      headers: { "Docket-Page": "reader" },
+      data: { answer: "yes" },
+    });
+    expect(answered3.status(), "answering c3 should succeed").toBe(200);
+
+    await expect(page.locator("#card-c3"), "c3 should be answered with a pick").toHaveAttribute("data-state", "answered, picked");
+    await expect(page.locator("#card-c3 .option-picked"), "c3 should show yes as its picked answer").toHaveText("yes (suggested) ✓");
+    await expect(page.locator("#card-c2 textarea"), "c2's field should hold what was typed").toHaveValue("use the old host");
+  });
 });

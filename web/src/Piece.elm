@@ -72,7 +72,7 @@ card config =
             textLinks config
 
         rich =
-            richText (linksOf config)
+            lazyRichText (linksOf config)
     in
     article
         [ id ("card-" ++ config.card.id)
@@ -505,9 +505,73 @@ viewSource links source =
     Keyed.node "div"
         [ attribute "data-part" "source", class "src" ]
         (( "name", span [] [ text source.name ] )
-            :: ( "briefing", div [ attribute "data-part" "briefing" ] (text "Briefing: " :: List.map (viewBlock links) source.briefing) )
+            :: ( "briefing", lazyBriefing links source.briefing )
             :: source.cards
         )
+
+
+{-| What a link in a briefing asks for, before it is turned into the page's message.
+-}
+type LinkEvent
+    = OpenBead String
+    | HoverBead String Anchor
+    | LeaveBead
+    | OpenFile String (Maybe Int)
+
+
+{-| A doc drawn lazily, from values that stay the same while the owner types.
+-}
+lazyRichText : Links msg -> RichText.Doc -> Html msg
+lazyRichText links doc =
+    Html.map (fromLinkEvent links) (Html.Lazy.lazy3 richTextEvents doc links.prefixes links.project)
+
+
+{-| A briefing's blocks after "Briefing: ", drawn lazily like `lazyRichText`.
+-}
+lazyBriefing : Links msg -> RichText.Doc -> Html msg
+lazyBriefing links doc =
+    Html.map (fromLinkEvent links) (Html.Lazy.lazy3 briefingEvents doc links.prefixes links.project)
+
+
+{-| The page's message for a link event. Links make `LinkEvent`s inside the lazy
+parts, because the page's message functions are new each draw and would defeat them.
+-}
+fromLinkEvent : Links msg -> LinkEvent -> msg
+fromLinkEvent links event =
+    case event of
+        OpenBead beadId ->
+            links.onBead beadId
+
+        HoverBead beadId anchor ->
+            links.onBeadHover beadId anchor
+
+        LeaveBead ->
+            links.onBeadLeave
+
+        OpenFile path line ->
+            links.onFile path line
+
+
+eventLinks : List String -> String -> Links LinkEvent
+eventLinks prefixes project =
+    { prefixes = prefixes
+    , onBead = OpenBead
+    , onBeadHover = HoverBead
+    , onBeadLeave = LeaveBead
+    , project = project
+    , onFile = OpenFile
+    }
+
+
+richTextEvents : RichText.Doc -> List String -> String -> Html LinkEvent
+richTextEvents doc prefixes project =
+    richText (eventLinks prefixes project) doc
+
+
+briefingEvents : RichText.Doc -> List String -> String -> Html LinkEvent
+briefingEvents doc prefixes project =
+    div [ attribute "data-part" "briefing" ]
+        (text "Briefing: " :: List.map (viewBlock (eventLinks prefixes project)) doc)
 
 
 {-| Where a bead link sits on the page: its left edge and its bottom edge, in

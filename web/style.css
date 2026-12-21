@@ -142,7 +142,12 @@ body {
   border: 1px solid var(--rule);
 }
 
+/* Containment keeps a card's layout from reaching the others; without it the
+   typing step in e2e/answer-textarea.spec.ts stays over its 2x limit. It also
+   lets the next card paint over this card's outline, which is why the focused
+   and typing cards below are raised with position and z-index. */
 .card {
+  contain: layout style;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 0 10px;
@@ -298,6 +303,8 @@ body {
 
 .card[data-place="focused"],
 .card[data-place="start here"] {
+  position: relative;
+  z-index: 1;
   background: var(--focused-ground);
   color: var(--focused-ink);
   outline: 2px solid var(--focused-line);
@@ -316,6 +323,8 @@ body {
 }
 
 .card[data-place="typing"] {
+  position: relative;
+  z-index: 1;
   background: var(--card-ground);
   outline: 1px solid var(--typing-card-line);
 }

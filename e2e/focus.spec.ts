@@ -3,12 +3,14 @@
 // focus is marked typing, and a filed report restores the focus. Which
 // message each focus event sends, the place each model gives a card and the
 // stack's activity are Elm unit tests; these are the paths through a real
-// browser's focus.
+// browser's focus. The typing test's steps alone prove that a typing card's
+// and a focused card's outline shows below it, above the next card.
 
 import { test, expect, Page } from "@playwright/test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { outlineBelow } from "./outline";
 
 let server: Server;
 const servers: Server[] = [];
@@ -115,11 +117,19 @@ test("typing in a card's field locks it in and leaving the field ends typing", a
 
   await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "typing");
   await expect(page.locator("#card-c1 [data-part=tag]")).toHaveText("Typing");
+  await test.step("a typing card's outline shows below it above the next card", async () => {
+    const { seen, want } = await outlineBelow(page, "c1", 1);
+    expect(seen, "the row under c1 should be its outline, not c2's ground").toEqual([want]);
+  });
 
   await page.locator("#card-c1").getByRole("button", { name: "9090", exact: true }).focus();
 
   await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
   await expect(page.locator("#card-c1 [data-part=tag]")).toHaveCount(0);
+  await test.step("a focused card's outline shows below it above the next card", async () => {
+    const { seen, want } = await outlineBelow(page, "c1", 2);
+    expect(seen, "both rows under c1 should be its outline, not c2's ground").toEqual([want, want]);
+  });
 });
 
 test("a filed report restores the focus", async ({ page, browser, request }) => {

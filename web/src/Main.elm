@@ -12,6 +12,7 @@ import File exposing (File)
 import Guide
 import Html exposing (Html, div, h2, h3, section, text)
 import Html.Attributes exposing (class, id)
+import Html.Lazy
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -2642,13 +2643,28 @@ viewSession model session sources =
 
 viewCard : Model -> Session -> Int -> Card -> Html Msg
 viewCard model session position card =
+    -- Lazy, with arguments that stay the same values across keystrokes in
+    -- another card, so typing redraws only the card typed in.
+    Html.Lazy.lazy8 cardView
+        session
+        position
+        card
+        (placeOf model card)
+        (Maybe.withDefault "" (Dict.get card.id model.typed))
+        model.open
+        model.optionDetails
+        model.board.prefixes
+
+
+cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+cardView session position card place typed open optionDetails prefixes =
     Piece.card
         { position = position
         , card = card
         , answer = answerOf card
-        , place = placeOf model card
-        , details = \title -> Set.member ( card.id, title ) model.open
-        , optionDetails = Dict.get card.id model.optionDetails
+        , place = place
+        , details = \title -> Set.member ( card.id, title ) open
+        , optionDetails = Dict.get card.id optionDetails
         , onPick = AnswerPressed card.id
         , onPark = LaterPressed card.id
         , onType = TypedChanged card.id
@@ -2659,8 +2675,8 @@ viewCard model session position card =
         , onFieldFocus = FieldFocused card.id
         , onFieldBlur = FieldBlurred card.id
         , optionKeys = Keys.optionKeys
-        , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
-        , prefixes = model.board.prefixes
+        , typed = typed
+        , prefixes = prefixes
         , onBead = \id -> BeadOpened id session.project
         , onBeadHover = \id anchor -> BeadHovered id session.project anchor
         , onBeadLeave = BeadHoverEnded

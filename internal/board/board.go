@@ -23,6 +23,7 @@ const (
 	ActionClaimed     = "batch.claimed"
 	ActionReportFiled = "report.filed"
 	ActionStatus      = "status"
+	ActionFileOpened  = "file.opened"
 )
 
 // Posted is the data of an asks.posted line.
@@ -242,6 +243,16 @@ func (s *State) Knows(id string) bool {
 	return s.session(id) != nil
 }
 
+// Project returns the project directory of the session, and whether the
+// session has posted any ask.
+func (s *State) Project(id string) (string, bool) {
+	sess := s.session(id)
+	if sess == nil {
+		return "", false
+	}
+	return sess.project, true
+}
+
 // Check reports the Refusal Apply would give the line, changing nothing.
 func (s *State) Check(l log.Line) error {
 	_, err := s.plan(l)
@@ -403,7 +414,7 @@ func (s *State) plan(l log.Line) (func(), error) {
 		}
 		data := slices.Clone(l.Data)
 		return func() { s.reports[d.ID] = data }, nil
-	case ActionStatus:
+	case ActionStatus, ActionFileOpened:
 		var d map[string]any
 		if err := decode(l, &d); err != nil {
 			return nil, err

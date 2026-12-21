@@ -111,6 +111,42 @@ suite =
                 Api.beadRequest "page-1" "a/../b?" "/w w/p&q=1#x"
                     |> .url
                     |> Expect.equal "/api/beads/a%2F..%2Fb%3F?project=%2Fw%20w%2Fp%26q%3D1%23x"
+        , test "the file request gets /api/files?session=<id>&path=<path> with the page id header and no body" <|
+            \_ ->
+                Api.fileRequest "page-1" "s1" "web/cart.go"
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/files?session=s1&path=web%2Fcart.go"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
+        , test "the file request percent-encodes the session and the path so each stays one piece" <|
+            \_ ->
+                Api.fileRequest "page-1" "s 1&x" "../a b/c?d#e.go"
+                    |> .url
+                    |> Expect.equal "/api/files?session=s%201%26x&path=..%2Fa%20b%2Fc%3Fd%23e.go"
+        , test "a served file is the text field of the body" <|
+            \_ ->
+                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"web/cart.go","kind":"text","text":"package cart\\n\\n// Carts.\\n"}""")
+                    |> Expect.equal (Ok "package cart\n\n// Carts.\n")
+        , test "a refused file is the server's error text" <|
+            \_ ->
+                Api.fileResult (Http.BadStatus_ { metadata | statusCode = 403 } """{"error":"web/out.txt is a link, and docket does not follow links"}""")
+                    |> Expect.equal (Err "web/out.txt is a link, and docket does not follow links")
+        , test "a refused file without an error field names the status" <|
+            \_ ->
+                Api.fileResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
+                    |> Expect.equal (Err "The server refused the file (status 500)")
+        , test "a file answer without a text field is an Err" <|
+            \_ ->
+                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"a.go"}""")
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
+        , test "a file request that cannot reach the server is an Err" <|
+            \_ ->
+                Api.fileResult Http.NetworkError_
+                    |> Expect.equal (Err "Cannot reach the server")
         , test "a refused filing is the server's error text" <|
             \_ ->
                 Api.filedResult (Http.BadStatus_ { metadata | statusCode = 400 } """{"error":"attachments over 32 MiB"}""")

@@ -43,6 +43,7 @@ type alias Model =
     , beadTitles : Dict String String
     , beadsAsked : Set String
     , beadHover : Maybe BeadHover
+    , file : Maybe FilePanel
     , scrollPending : Bool
     , keyList : Bool
     }
@@ -62,6 +63,15 @@ type alias BeadHover =
     { id : String
     , anchor : Piece.Anchor
     , error : Maybe String
+    }
+
+
+{-| The open file panel: the session and path asked for and what is known of it.
+-}
+type alias FilePanel =
+    { session : String
+    , path : String
+    , content : Piece.FileContent
     }
 
 
@@ -130,6 +140,9 @@ type Msg
     | BeadClosed
     | KeyListToggled
     | KeyListClosed
+    | FileOpened String String
+    | FileLoaded String String (Result String String)
+    | FileClosed
     | EscapePressed
     | ReportDraggedOver
     | NoOp
@@ -609,6 +622,7 @@ init flags =
             , beadTitles = Dict.empty
             , beadsAsked = Set.empty
             , beadHover = Nothing
+            , file = Nothing
             , scrollPending = False
             , keyList = False
             }
@@ -902,10 +916,10 @@ step msg model =
                 ( { model | keyList = False }, Cmd.none )
 
             else
-                ( { model | bead = Nothing }, Cmd.none )
+                ( { model | bead = Nothing, file = Nothing }, Cmd.none )
 
         BeadOpened id _ ->
-            ( { model | bead = Just { id = id, content = Piece.BeadLoading } }, commandsFor model msg )
+            ( { model | bead = Just { id = id, content = Piece.BeadLoading }, file = Nothing }, commandsFor model msg )
 
         BeadLoaded id result ->
             ( { model | bead = Maybe.map (withBeadResult id result) model.bead }, Cmd.none )
@@ -935,6 +949,15 @@ step msg model =
 
         BeadClosed ->
             ( { model | bead = Nothing }, Cmd.none )
+
+        FileOpened session path ->
+            ( { model | file = Just { session = session, path = path, content = Piece.FileLoading }, bead = Nothing }, commandsFor model msg )
+
+        FileLoaded session path result ->
+            ( { model | file = Maybe.map (withFileResult session path result) model.file }, Cmd.none )
+
+        FileClosed ->
+            ( { model | file = Nothing }, Cmd.none )
 
         ReportTyped typed ->
             ( withReporter (\r -> { r | text = typed }) model, Cmd.none )
@@ -1011,6 +1034,23 @@ withBeadResult id result panel =
                 { panel | content = Piece.BeadFailed error }
 
 
+{-| What the panel holds once a file or an error arrives; an answer for another
+session or path than the one the panel waits for is left out.
+-}
+withFileResult : String -> String -> Result String String -> FilePanel -> FilePanel
+withFileResult session path result panel =
+    if session /= panel.session || path /= panel.path then
+        panel
+
+    else
+        case result of
+            Ok text ->
+                { panel | content = Piece.FileShown text }
+
+            Err error ->
+                { panel | content = Piece.FileFailed error }
+
+
 {-| Whether the open box holds text or a file worth filing.
 -}
 hasReport : Model -> Bool
@@ -1071,6 +1111,7 @@ encodeModel model =
          , ( "focused", encodeMaybe model.focused )
          , ( "typing", encodeMaybe model.typing )
          , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
+         , ( "file", Maybe.map encodeFilePanel model.file |> Maybe.withDefault Encode.null )
          , ( "scrollPending", Encode.bool model.scrollPending )
          , ( "keyList", Encode.bool model.keyList )
          ]
@@ -1142,6 +1183,48 @@ beadPanelDecoder =
 
                         _ ->
                             Decode.fail ("unknown bead panel state " ++ state)
+                )
+        )
+
+
+encodeFilePanel : FilePanel -> Encode.Value
+encodeFilePanel panel =
+    Encode.object
+        (( "session", Encode.string panel.session )
+            :: ( "path", Encode.string panel.path )
+            :: (case panel.content of
+                    Piece.FileLoading ->
+                        [ ( "state", Encode.string "loading" ) ]
+
+                    Piece.FileShown text ->
+                        [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
+
+                    Piece.FileFailed error ->
+                        [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
+               )
+        )
+
+
+filePanelDecoder : Decoder FilePanel
+filePanelDecoder =
+    Decode.map3 FilePanel
+        (Decode.field "session" Decode.string)
+        (Decode.field "path" Decode.string)
+        (Decode.field "state" Decode.string
+            |> Decode.andThen
+                (\state ->
+                    case state of
+                        "loading" ->
+                            Decode.succeed Piece.FileLoading
+
+                        "shown" ->
+                            Decode.map Piece.FileShown (Decode.field "text" Decode.string)
+
+                        "error" ->
+                            Decode.map Piece.FileFailed (Decode.field "error" Decode.string)
+
+                        _ ->
+                            Decode.fail ("unknown file panel state " ++ state)
                 )
         )
 
@@ -1288,6 +1371,18 @@ encodeMsg msg =
 
         KeyListClosed ->
             tagged "KeyListClosed" []
+
+        FileOpened session path ->
+            tagged "FileOpened" [ ( "session", Encode.string session ), ( "path", Encode.string path ) ]
+
+        FileLoaded session path (Ok text) ->
+            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "text", Encode.string text ) ]
+
+        FileLoaded session path (Err error) ->
+            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "error", Encode.string error ) ]
+
+        FileClosed ->
+            tagged "FileClosed" []
 
         EscapePressed ->
             tagged "EscapePressed" []
@@ -1498,6 +1593,22 @@ msgDecoder =
                     "KeyListClosed" ->
                         Decode.succeed KeyListClosed
 
+                    "FileOpened" ->
+                        Decode.map2 FileOpened (Decode.field "session" Decode.string) (Decode.field "path" Decode.string)
+
+                    "FileLoaded" ->
+                        Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "path" Decode.string)
+                            |> Decode.andThen
+                                (\( session, path ) ->
+                                    Decode.oneOf
+                                        [ Decode.map (FileLoaded session path << Ok) (Decode.field "text" Decode.string)
+                                        , Decode.map (FileLoaded session path << Err) (Decode.field "error" Decode.string)
+                                        ]
+                                )
+
+                    "FileClosed" ->
+                        Decode.succeed FileClosed
+
                     "EscapePressed" ->
                         Decode.succeed EscapePressed
 
@@ -1542,7 +1653,7 @@ resultDecoder =
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead scrollPending keyList ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList ->
             { page = page
             , screen = "board"
             , board = board
@@ -1562,6 +1673,7 @@ modelDecoder =
             , beadTitles = Dict.empty
             , beadsAsked = Set.empty
             , beadHover = Nothing
+            , file = file
             , scrollPending = scrollPending
             , keyList = keyList
             }
@@ -1589,6 +1701,7 @@ modelDecoder =
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "file" (Decode.nullable filePanelDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
 
@@ -1655,6 +1768,15 @@ requestsFor model msg =
 
             else
                 [ Api.beadRequest model.page id project ]
+
+        FileOpened session path ->
+            [ Api.fileRequest model.page session path ]
+
+        FileLoaded _ _ _ ->
+            []
+
+        FileClosed ->
+            []
 
         DetailsKeyed _ ->
             []
@@ -1760,6 +1882,9 @@ send model msg request =
 
                 BeadHovered id _ _ ->
                     Http.expectStringResponse (BeadTitled id) Api.beadResult
+
+                FileOpened session path ->
+                    Http.expectStringResponse (FileLoaded session path) Api.fileResult
 
                 UndoKeyed ->
                     Http.expectJson Undone (Decode.field "card" Decode.string)
@@ -1902,6 +2027,7 @@ viewBoard model =
         (viewReporter model
             :: viewBeadPanel model.bead
             :: viewBeadTitle model
+            :: viewFilePanel model.file
             :: viewWork model
             :: (if model.restoring == Nothing then
                     [ Piece.lanes (List.map (viewProject model) (shownProjects model.board.sessions)) ]
@@ -2020,6 +2146,16 @@ viewBeadPanel panel =
     case panel of
         Just open ->
             Piece.beadPanel { id = open.id, content = open.content, onClose = BeadClosed }
+
+        Nothing ->
+            text ""
+
+
+viewFilePanel : Maybe FilePanel -> Html Msg
+viewFilePanel panel =
+    case panel of
+        Just open ->
+            Piece.filePanel { path = open.path, content = open.content, onClose = FileClosed }
 
         Nothing ->
             text ""
@@ -2151,7 +2287,7 @@ viewSession model session =
                 (\( first, members ) ->
                     { name = first.source
                     , briefing = first.briefing
-                    , cards = List.map (\c -> viewCard model session.project (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
+                    , cards = List.map (\c -> viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c) members
                     }
                 )
                 sources
@@ -2162,6 +2298,8 @@ viewSession model session =
         , onBead = \id -> BeadOpened id session.project
         , onBeadHover = \id anchor -> BeadHovered id session.project anchor
         , onBeadLeave = BeadHoverEnded
+        , project = session.project
+        , onFile = FileOpened session.session
         }
 
 
@@ -2189,8 +2327,8 @@ bySource cards =
         cards
 
 
-viewCard : Model -> String -> Int -> Card -> Html Msg
-viewCard model project position card =
+viewCard : Model -> Session -> Int -> Card -> Html Msg
+viewCard model session position card =
     Piece.card
         { position = position
         , card = card
@@ -2210,9 +2348,11 @@ viewCard model project position card =
         , optionKeys = Keys.optionKeys
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         , prefixes = model.board.prefixes
-        , onBead = \id -> BeadOpened id project
-        , onBeadHover = \id anchor -> BeadHovered id project anchor
+        , onBead = \id -> BeadOpened id session.project
+        , onBeadHover = \id anchor -> BeadHovered id session.project anchor
         , onBeadLeave = BeadHoverEnded
+        , project = session.project
+        , onFile = FileOpened session.session
         }
 
 

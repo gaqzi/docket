@@ -429,6 +429,32 @@ func TestState_Apply_of_a_status_line_leaves_the_board_as_it_was_except_for_seq(
 	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the status line")
 }
 
+func TestState_Apply_of_a_file_opened_line_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
+	opened := line(2, "p1", board.ActionFileOpened, `{"session":"s1","project":"/work/shop","path":"web/cart.go","status":200}`)
+	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`))
+
+	checked := s.Check(opened)
+	applied := s.Apply(opened)
+
+	requireEqual(t, nil, checked, "Check to accept the file.opened line")
+	requireEqual(t, nil, applied, "Apply to accept the file.opened line")
+	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the file.opened line")
+}
+
+func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testing.T) {
+	s := board.New()
+	unknown := line(1, "p1", "file.closed", `{"session":"s1","project":"/work/shop","path":"web/cart.go","status":200}`)
+
+	checked := s.Check(unknown)
+	applied := s.Apply(unknown)
+
+	var gotChecked, gotApplied *board.Refusal
+	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
+		t.Fatalf("expected Check and Apply to refuse an unknown action with a Refusal, got %v and %v", checked, applied)
+	}
+	requireEqual(t, board.Invalid, gotApplied.Kind, "the unknown action to be Invalid")
+}
+
 func undone(seq int, card string) log.Line {
 	return line(seq, "p1", board.ActionUndone, `{"card":"`+card+`"}`)
 }

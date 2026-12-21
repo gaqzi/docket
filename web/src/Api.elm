@@ -1,4 +1,4 @@
-module Api exposing (Request, answerRequest, beadRequest, beadResult, boardRequest, fileReport, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
+module Api exposing (Request, answerRequest, beadRequest, beadResult, boardRequest, fileReport, fileRequest, fileResult, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
 
 import Bead exposing (Bead)
 import File exposing (File)
@@ -81,6 +81,17 @@ beadRequest page id project =
     }
 
 
+{-| Reads a file of the session's project, by the path as the card wrote it.
+-}
+fileRequest : String -> String -> String -> Request
+fileRequest page session path =
+    { method = "GET"
+    , url = "/api/files?session=" ++ Url.percentEncode session ++ "&path=" ++ Url.percentEncode path
+    , headers = pageHeaders page
+    , body = Nothing
+    }
+
+
 {-| Files a report as a multipart POST: Ok the new report's id, Err the
 server's error text.
 -}
@@ -145,6 +156,33 @@ beadResult response =
 
                 Err _ ->
                     Err ("The server refused the bead (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
+
+
+{-| Reads the server's answer to a file request: Ok the file's text, Err the error text.
+-}
+fileResult : Http.Response String -> Result String String
+fileResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString (Decode.field "text" Decode.string) body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata body ->
+            case Decode.decodeString (Decode.field "error" Decode.string) body of
+                Ok text ->
+                    Err text
+
+                Err _ ->
+                    Err ("The server refused the file (status " ++ String.fromInt metadata.statusCode ++ ")")
 
         Http.BadUrl_ url ->
             Err ("Bad url " ++ url)

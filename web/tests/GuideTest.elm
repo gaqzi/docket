@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.atLeast 27)
+                        [ Query.count (Expect.atLeast 29)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -44,6 +44,8 @@ suite =
                         , sample 24 "bead error"
                         , sample 25 "bead title"
                         , sample 26 "bead title error"
+                        , sample 27 "file shown"
+                        , sample 28 "file error"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -281,6 +283,32 @@ suite =
                         [ Query.index 25 >> Query.hasNot [ class "bead-title-place" ]
                         , Query.index 26 >> Query.hasNot [ class "bead-title-place" ]
                         ]
+        , test "the file panel samples are file-panel pieces, one shown as text and one as an error" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.find [ sampleNamed "file shown" ] >> Query.find [ piece "file-panel" ] >> Query.has [ state "shown" ]
+                        , Query.find [ sampleNamed "file error" ] >> Query.find [ piece "file-panel" ] >> Query.has [ state "error" ]
+                        ]
+        , test "the shown file sample holds a path, its text and a close button" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file shown" ]
+                    |> Expect.all
+                        [ Query.has [ part "path" ]
+                        , Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.style "white-space" "pre-wrap") ]
+                        , Query.has [ part "close" ]
+                        ]
+        , test "the error file sample holds an error text and no file text" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file error" ]
+                    |> Expect.all
+                        [ Query.has [ part "path" ]
+                        , Query.has [ part "error" ]
+                        , Query.hasNot [ part "text" ]
+                        , Query.has [ part "close" ]
+                        ]
         , test "the Key list heading follows the Keycap heading, and the Bead panel heading follows it" <|
             \_ ->
                 shown
@@ -490,3 +518,8 @@ cardStates =
             , Query.index 1 >> Query.has [ state "open" ]
             , Query.index 2 >> Query.has [ state "open" ]
             ]
+
+
+sampleNamed : String -> Test.Html.Selector.Selector
+sampleNamed name =
+    attribute (Html.Attributes.attribute "data-sample" name)

@@ -1,0 +1,138 @@
+// Browser tests of the file view: a path in a card opens the file's text in a
+// panel. Two paths through the real binary with real git on a temporary work
+// tree: a relative path opens the file and is logged, and a path that climbs
+// out of the project says so. The link rules, every other refusal, the areas
+// and the size limits are Go and Elm unit tests.
+
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Server, startServer } from "./server";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+    cwd,
+    stdio: "ignore",
+  });
+
+async function post(server: Server, project: string, question: string) {
+  writeFileSync(
+    join(server.sessions, "4242.json"),
+    JSON.stringify({ pid: 4242, sessionId: "s1", cwd: project }),
+  );
+  const posted = await fetch(`${server.url}/api/asks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session: "s1",
+      project,
+      source: "story-1",
+      briefing: "the cart story",
+      asks: [
+        {
+          question,
+          options: ["Yes", "No"],
+          recommendation: "Yes",
+          why: "It is quick.",
+        },
+      ],
+    }),
+  });
+  expect(posted.status, "POST /api/asks should succeed").toBe(200);
+}
+
+test.describe("file view", () => {
+  let server: Server;
+  let tmp: string;
+  let shop: string;
+
+  test.beforeEach(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), "docket-file-")));
+    shop = join(tmp, "shop");
+    mkdirSync(join(shop, "web"), { recursive: true });
+    git(shop, "init", "-q");
+    writeFileSync(
+      join(shop, "web", "cart.go"),
+      "package cart\n\n// Carts are kept a day.\n",
+    );
+    writeFileSync(join(tmp, "secret.txt"), "hidden\n");
+    git(shop, "add", "web/cart.go");
+    git(shop, "commit", "-q", "-m", "cart");
+    server = await startServer();
+  });
+
+  test.afterEach(() => {
+    server?.stop();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  test("a relative path in a card opens the file, and is logged", async ({
+    page,
+  }) => {
+    await post(server, shop, "Does web/cart.go keep carts a day?");
+    const pageIds = new Set<string>();
+    page.on("request", (r) => {
+      const id = r.headers()["docket-page"];
+      if (id) pageIds.add(id);
+    });
+
+    await page.goto(`${server.url}/`);
+    const link = page
+      .locator("#card-c1")
+      .locator('a[data-part="file-link"]', { hasText: /^web\/cart\.go$/ });
+    const panel = page.locator('[data-piece="file-panel"]');
+    await expect(link).toBeVisible();
+    await link.click();
+
+    await expect(panel).toHaveAttribute("data-state", "shown");
+    await expect(panel.locator('[data-part="path"]')).toHaveText("web/cart.go");
+    const text = panel.locator('[data-part="text"]');
+    await expect(text).toHaveText("package cart\n\n// Carts are kept a day.\n", {
+      useInnerText: true,
+    });
+    await expect(text).toHaveCSS("white-space", /pre/);
+
+    expect(pageIds.size, "the page should use one page id").toBe(1);
+    const lines = readFileSync(server.log, "utf8")
+      .split("\n")
+      .filter((l) => l !== "");
+    const last = JSON.parse(lines[lines.length - 1]);
+    expect(
+      { session: last.session, action: last.action, data: last.data },
+      "the log's last line should record the file opening",
+    ).toEqual({
+      session: [...pageIds][0],
+      action: "file.opened",
+      data: { session: "s1", project: shop, path: "web/cart.go", status: 200 },
+    });
+  });
+
+  test("a path that climbs out of the project says it is outside", async ({
+    page,
+  }) => {
+    await post(server, shop, "Is ../secret.txt read?");
+
+    await page.goto(`${server.url}/`);
+    const link = page
+      .locator("#card-c1")
+      .locator('a[data-part="file-link"]', { hasText: /^\.\.\/secret\.txt$/ });
+    const panel = page.locator('[data-piece="file-panel"]');
+    await expect(link).toBeVisible();
+    await link.click();
+
+    await expect(panel).toHaveAttribute("data-state", "error");
+    await expect(panel.locator('[data-part="error"]')).toHaveText(
+      `../secret.txt is outside ${shop}`,
+    );
+    await expect(panel.locator('[data-part="text"]')).toHaveCount(0);
+  });
+});

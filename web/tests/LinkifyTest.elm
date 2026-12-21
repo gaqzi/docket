@@ -57,7 +57,7 @@ suite =
             )
         , test "an unknown id beside a known one leaves only the known one a link" <|
             \_ ->
-                Linkify.split [ "sh", "bl" ] "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
+                Linkify.split "" [ "sh", "bl" ] "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
                     |> Expect.equal
                         [ Plain "Does "
                         , BeadId "sh-12"
@@ -65,10 +65,83 @@ suite =
                         , BeadId "bl-3.1"
                         , Plain ", or does x-12 cover it?"
                         ]
+        , filePaths
         ]
+
+
+filePaths : Test
+filePaths =
+    describe "file paths"
+        [ describe "a path with a slash and an extension links"
+            (List.map pathSplits
+                [ ( "a relative path with a full stop after it", "see web/cart.go.", [ Plain "see ", file "web/cart.go" "web/cart.go" Nothing, Plain "." ] )
+                , ( "an extension of a letter and a digit", "a/b.x1", [ file "a/b.x1" "a/b.x1" Nothing ] )
+                , ( "several full stops after the path stay outside", "web/cart.go...", [ file "web/cart.go" "web/cart.go" Nothing, Plain "..." ] )
+                , ( "one full stop after the path stays outside", "web/cart.go.", [ file "web/cart.go" "web/cart.go" Nothing, Plain "." ] )
+                , ( "a full stop after the line stays outside", "web/cart.go:3.", [ file "web/cart.go:3" "web/cart.go" (Just 3), Plain "." ] )
+                , ( "a line after the path is part of the link's text, not of its path", "web/cart.go:3 holds it", [ file "web/cart.go:3" "web/cart.go" (Just 3), Plain " holds it" ] )
+                , ( "a path in backticks", "`./docs/a.md`", [ Plain "`", file "./docs/a.md" "./docs/a.md" Nothing, Plain "`" ] )
+                , ( "an absolute path under the card's project", "/work/shop/docs/a.md", [ file "/work/shop/docs/a.md" "/work/shop/docs/a.md" Nothing ] )
+                , ( "a path in the tmp folder", "tmp/story.md", [ file "tmp/story.md" "tmp/story.md" Nothing ] )
+                , ( "a bead id inside a path is part of the path, not a bead link", "docs/dk-5lb.2.md", [ file "docs/dk-5lb.2.md" "docs/dk-5lb.2.md" Nothing ] )
+                , ( "hyphens and underscores belong to a path", "web/my-file_v2.go", [ file "web/my-file_v2.go" "web/my-file_v2.go" Nothing ] )
+                , ( "a path after a line break", "a\nweb/cart.go", [ Plain "a\n", file "web/cart.go" "web/cart.go" Nothing ] )
+                ]
+            )
+        , describe "a stretch that is not a path stays text"
+            (List.map pathSplits
+                [ ( "a file with no slash", "README.md", [ Plain "README.md" ] )
+                , ( "a path with no extension", "script/test", [ Plain "script/test" ] )
+                , ( "two words around a slash", "and/or", [ Plain "and/or" ] )
+                , ( "numbers with a dot", "1.5 or 2.0", [ Plain "1.5 or 2.0" ] )
+                , ( "a url", "https://example.com/a.js", [ Plain "https://example.com/a.js" ] )
+                , ( "an absolute path outside the card's project", "/etc/hosts.conf", [ Plain "/etc/hosts.conf" ] )
+                , ( "an absolute path in the scratchpad", "/tmp/claude-1000/a.md", [ Plain "/tmp/claude-1000/a.md" ] )
+                , ( "an empty segment", "a//b.md", [ Plain "a//b.md" ] )
+                , ( "a path ending in a slash", "web/cart/", [ Plain "web/cart/" ] )
+                , ( "a last segment whose dot is followed by nothing", "web/cart.", [ Plain "web/cart." ] )
+                , ( "an extension that is only a hyphen", "web/cart.-", [ Plain "web/cart.-" ] )
+                , ( "an extension that starts with an underscore", "web/a._b", [ Plain "web/a._b" ] )
+                , ( "an extension that starts with a hyphen", "a/b.-x", [ Plain "a/b.-x" ] )
+                , ( "a path ending in a file name and a slash", "web/cart.go/", [ Plain "web/cart.go/" ] )
+                , ( "a path glued to a colon before it", "see:web/cart.go", [ Plain "see:web/cart.go" ] )
+                , ( "a path that starts with the project's name but not the project's folder", "/work/shopping/a.md", [ Plain "/work/shopping/a.md" ] )
+                ]
+            )
+        , describe "the line"
+            (List.map pathSplits
+                [ ( "a further colon and digits are not part of the link", "web/cart.go:3:4", [ file "web/cart.go:3" "web/cart.go" (Just 3), Plain ":4" ] )
+                , ( "a colon with no digits is not part of the link", "web/cart.go: done", [ file "web/cart.go" "web/cart.go" Nothing, Plain ": done" ] )
+                , ( "a line of several digits", "web/cart.go:120", [ file "web/cart.go:120" "web/cart.go" (Just 120) ] )
+                ]
+            )
+        , test "an absolute path links only under the project it is given" <|
+            \_ ->
+                Linkify.split "/work/other" [] "/work/shop/docs/a.md"
+                    |> Expect.equal [ Plain "/work/shop/docs/a.md" ]
+        , test "a bead id elsewhere in the same text still links beside a path" <|
+            \_ ->
+                Linkify.split "/work/shop" [ "dk" ] "see docs/dk-5lb.2.md and dk-5lb.3"
+                    |> Expect.equal [ Plain "see ", file "docs/dk-5lb.2.md" "docs/dk-5lb.2.md" Nothing, Plain " and ", BeadId "dk-5lb.3" ]
+        , test "a bead id before a path and the path each link" <|
+            \_ ->
+                Linkify.split "/work/shop" [ "dk" ] "dk-5lb.3 changed web/cart.go"
+                    |> Expect.equal [ BeadId "dk-5lb.3", Plain " changed ", file "web/cart.go" "web/cart.go" Nothing ]
+        ]
+
+
+file : String -> String -> Maybe Int -> Segment
+file text path line =
+    FilePath { text = text, path = path, line = line }
+
+
+pathSplits : ( String, String, List Segment ) -> Test
+pathSplits ( name, text, want ) =
+    test name <|
+        \_ -> Linkify.split "/work/shop" [ "dk" ] text |> Expect.equal want
 
 
 splits : ( String, ( List String, String ), List Segment ) -> Test
 splits ( name, ( prefixes, text ), want ) =
     test name <|
-        \_ -> Linkify.split prefixes text |> Expect.equal want
+        \_ -> Linkify.split "" prefixes text |> Expect.equal want

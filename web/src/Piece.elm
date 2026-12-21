@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, card, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -56,6 +56,8 @@ card :
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
+    , project : String
+    , onFile : String -> msg
     }
     -> Html msg
 card config =
@@ -64,7 +66,7 @@ card config =
             config.place == Focused
 
         linked =
-            beadLinks config.prefixes config.onBead config.onBeadHover config.onBeadLeave
+            textLinks config
     in
     article
         [ id ("card-" ++ config.card.id)
@@ -394,6 +396,8 @@ stack :
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
+    , project : String
+    , onFile : String -> msg
     }
     -> Html msg
 stack config =
@@ -413,7 +417,7 @@ stack config =
                    ]
             )
          ]
-            ++ List.map (viewSource (beadLinks config.prefixes config.onBead config.onBeadHover config.onBeadLeave)) config.sources
+            ++ List.map (viewSource (textLinks config)) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
         )
 
@@ -510,11 +514,22 @@ offsetSum =
         )
 
 
-{-| A text with the bead ids of the known prefixes drawn as links that send the id.
+{-| A text with the bead ids of the known prefixes drawn as links that send the id
+and tell when the pointer is on them, and the file paths as links that send the path.
 -}
-beadLinks : List String -> (String -> msg) -> (String -> Anchor -> msg) -> msg -> String -> List (Html msg)
-beadLinks prefixes onBead onHover onLeave text_ =
-    Linkify.split prefixes text_
+textLinks :
+    { a
+        | prefixes : List String
+        , onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+        , project : String
+        , onFile : String -> msg
+    }
+    -> String
+    -> List (Html msg)
+textLinks config text_ =
+    Linkify.split config.project config.prefixes text_
         |> List.map
             (\segment ->
                 case segment of
@@ -526,11 +541,20 @@ beadLinks prefixes onBead onHover onLeave text_ =
                             [ attribute "data-part" "bead-link"
                             , class "bead-link"
                             , href "#"
-                            , custom "click" (Decode.succeed { message = onBead beadId, stopPropagation = True, preventDefault = True })
-                            , on "mouseenter" (Decode.map (onHover beadId) anchorDecoder)
-                            , on "mouseleave" (Decode.succeed onLeave)
+                            , custom "click" (Decode.succeed { message = config.onBead beadId, stopPropagation = True, preventDefault = True })
+                            , on "mouseenter" (Decode.map (config.onBeadHover beadId) anchorDecoder)
+                            , on "mouseleave" (Decode.succeed config.onBeadLeave)
                             ]
                             [ text beadId ]
+
+                    FilePath file ->
+                        a
+                            [ attribute "data-part" "file-link"
+                            , class "file-link"
+                            , href "#"
+                            , custom "click" (Decode.succeed { message = config.onFile file.path, stopPropagation = True, preventDefault = True })
+                            ]
+                            [ text file.text ]
             )
 
 
@@ -1118,3 +1142,55 @@ unitPartIfPresent name value =
 
     else
         Just (unitPart name value)
+
+
+{-| What the file panel holds: nothing yet, the file's text, or why there is none.
+-}
+type FileContent
+    = FileLoading
+    | FileShown String
+    | FileFailed String
+
+
+{-| The panel over the board that shows a file, its path first, a close button
+always, and the file's text in one block that keeps its line breaks.
+-}
+filePanel : { path : String, content : FileContent, onClose : msg } -> Html msg
+filePanel config =
+    div
+        [ class "file-panel"
+        , attribute "data-piece" "file-panel"
+        , attribute "data-state" (fileState config.content)
+        ]
+        (div [ class "file-head" ]
+            [ span [ attribute "data-part" "path", class "file-path" ] [ text config.path ]
+            , button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+            ]
+            :: viewFileContent config.content
+        )
+
+
+fileState : FileContent -> String
+fileState content =
+    case content of
+        FileLoading ->
+            "loading"
+
+        FileShown _ ->
+            "shown"
+
+        FileFailed _ ->
+            "error"
+
+
+viewFileContent : FileContent -> List (Html msg)
+viewFileContent content =
+    case content of
+        FileLoading ->
+            []
+
+        FileShown body ->
+            [ div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ] [ text body ] ]
+
+        FileFailed error ->
+            [ div [ attribute "data-part" "error", class "file-error" ] [ text error ] ]

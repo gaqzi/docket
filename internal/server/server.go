@@ -4,6 +4,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -58,6 +59,11 @@ type Options struct {
 	Bd string
 	// BdTimeout limits each bd run; zero means 5 seconds.
 	BdTimeout time.Duration
+	// Git is the git program that shows which files a project holds; blank
+	// means "git" on PATH.
+	Git string
+	// GitTimeout limits each git run; zero means 5 seconds.
+	GitTimeout time.Duration
 }
 
 // unitsMaxAge is how old the last scan may be before a request rescans.
@@ -78,6 +84,10 @@ type server struct {
 	prefixes *prefixBook
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
+	// reads limits the file reads in flight.
+	reads      chan struct{}
+	git        string
+	gitTimeout time.Duration
 
 	sessionsDir string
 	units       []work.Unit
@@ -106,7 +116,7 @@ func New(opts Options) (http.Handler, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns),
+	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
@@ -130,6 +140,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /style.css", serveStyle)
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
+	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
 	mux.HandleFunc("POST /api/asks", s.postAsks)

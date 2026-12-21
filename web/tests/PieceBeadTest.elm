@@ -391,6 +391,8 @@ cardWithPrefixes prefixes change =
         , onBead = OpenedBead
         , onBeadHover = \id anchor -> HoveredBead id anchor
         , onBeadLeave = LeftBead
+        , project = "/work/p"
+        , onFile = OpenedBead
         }
         |> Query.fromHtml
 
@@ -408,6 +410,8 @@ stackWithBriefing prefixes briefing =
         , onBead = OpenedBead
         , onBeadHover = \id anchor -> HoveredBead id anchor
         , onBeadLeave = LeftBead
+        , project = "/work/p"
+        , onFile = OpenedBead
         }
         |> Query.fromHtml
 

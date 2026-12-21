@@ -1,38 +1,155 @@
 module Linkify exposing (Segment(..), split)
 
-{-| Finds the bead ids of the known prefixes in a text.
+{-| Finds the file paths and the bead ids of the known prefixes in a text.
 -}
 
 
-{-| A stretch of text: plain, or one bead id.
+{-| A stretch of text: plain, one bead id, or one file path. A file path holds
+the text as written (with its line, if any), the path without the line, and
+the line.
 -}
 type Segment
     = Plain String
     | BeadId String
+    | FilePath { text : String, path : String, line : Maybe Int }
 
 
-{-| Splits a text into plain stretches and the ids that start with one of the
-prefixes. An id is a prefix, "-", letters and digits, then any number of "."
-and digits, bounded by characters that are not letters, digits or "-".
+{-| Splits a text into plain stretches, file paths and the ids that start with
+one of the prefixes. An id is a prefix, "-", letters and digits, then any
+number of "." and digits, bounded by characters that are not letters, digits
+or "-". A path has a "/" and an extension; an absolute one links only under
+the project. A path, tried first, swallows a bead id inside it.
 -}
-split : List String -> String -> List Segment
-split prefixes text =
-    scan (List.map String.toList prefixes) [] True (String.toList text)
+split : String -> List String -> String -> List Segment
+split project prefixes text =
+    scan project (List.map String.toList prefixes) [] Nothing (String.toList text)
 
 
-scan : List (List Char) -> List Char -> Bool -> List Char -> List Segment
-scan prefixes plain atBoundary rest =
+scan : String -> List (List Char) -> List Char -> Maybe Char -> List Char -> List Segment
+scan project prefixes plain before rest =
     case rest of
         [] ->
             flush plain []
 
         c :: more ->
-            case idAt prefixes atBoundary rest of
-                Just ( id, after ) ->
-                    flush plain (BeadId (String.fromList id) :: scan prefixes [] False after)
+            case pathAt project before rest of
+                Just ( segment, after ) ->
+                    flush plain (segment :: scan project prefixes [] (Just 'x') after)
 
                 Nothing ->
-                    scan prefixes (c :: plain) (isBoundary c) more
+                    case idAt prefixes (startsBead before) rest of
+                        Just ( id, after ) ->
+                            flush plain (BeadId (String.fromList id) :: scan project prefixes [] (Just 'x') after)
+
+                        Nothing ->
+                            scan project prefixes (c :: plain) (Just c) more
+
+
+startsBead : Maybe Char -> Bool
+startsBead before =
+    Maybe.withDefault True (Maybe.map isBoundary before)
+
+
+{-| A path starts where the character before is neither part of a path nor a
+colon, so "see:web/a.go" and the tail of a url are not paths.
+-}
+pathAt : String -> Maybe Char -> List Char -> Maybe ( Segment, List Char )
+pathAt project before rest =
+    if Maybe.withDefault True (Maybe.map (\c -> not (isPathChar c) && c /= ':') before) then
+        let
+            path =
+                String.fromList (trimDots (Tuple.first (spanWhile isPathChar rest)))
+        in
+        if isFilePath project path then
+            Just (withLine path (List.drop (String.length path) rest))
+
+        else
+            Nothing
+
+    else
+        Nothing
+
+
+withLine : String -> List Char -> ( Segment, List Char )
+withLine path after =
+    case after of
+        ':' :: more ->
+            case spanWhile Char.isDigit more of
+                ( [], _ ) ->
+                    ( FilePath { text = path, path = path, line = Nothing }, after )
+
+                ( digits, rest ) ->
+                    let
+                        number =
+                            String.fromList digits
+                    in
+                    ( FilePath { text = path ++ ":" ++ number, path = path, line = String.toInt number }, rest )
+
+        _ ->
+            ( FilePath { text = path, path = path, line = Nothing }, after )
+
+
+trimDots : List Char -> List Char
+trimDots token =
+    token |> List.reverse |> dropWhile ((==) '.') |> List.reverse
+
+
+dropWhile : (Char -> Bool) -> List Char -> List Char
+dropWhile drop chars =
+    case chars of
+        c :: more ->
+            if drop c then
+                dropWhile drop more
+
+            else
+                chars
+
+        [] ->
+            []
+
+
+{-| A path has a "/" and no empty part, and ends in a name with an extension.
+An absolute path must be under the project.
+-}
+isFilePath : String -> String -> Bool
+isFilePath project path =
+    let
+        absolute =
+            String.startsWith "/" path
+
+        parts =
+            String.split "/"
+                (String.dropLeft
+                    (if absolute then
+                        1
+
+                     else
+                        0
+                    )
+                    path
+                )
+    in
+    (not absolute || (project /= "" && String.startsWith (project ++ "/") path))
+        && List.length parts
+        >= 2
+        && not (List.any String.isEmpty parts)
+        && hasExtension (List.reverse parts |> List.head |> Maybe.withDefault "")
+
+
+hasExtension : String -> Bool
+hasExtension name =
+    case List.reverse (String.split "." name) of
+        extension :: _ :: _ ->
+            String.left 1 extension
+                |> String.any Char.isAlphaNum
+
+        _ ->
+            False
+
+
+isPathChar : Char -> Bool
+isPathChar c =
+    Char.isAlphaNum c || c == '-' || c == '_' || c == '.' || c == '/'
 
 
 flush : List Char -> List Segment -> List Segment

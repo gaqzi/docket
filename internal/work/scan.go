@@ -364,6 +364,32 @@ func holdsSession(data []byte, id string) bool {
 	})
 }
 
+// SessionRunsIn reports whether a session file in sessionsDir holds session id
+// with a working directory equal to project, after cleaning both. An ancestor
+// or a descendant does not match. An empty argument, a missing directory and
+// unreadable or invalid files give false.
+func SessionRunsIn(sessionsDir, id, project string) bool {
+	if sessionsDir == "" || id == "" || project == "" {
+		return false
+	}
+	entries, _ := os.ReadDir(sessionsDir)
+	for _, e := range entries {
+		path := filepath.Join(sessionsDir, e.Name())
+		if filepath.Ext(path) != ".json" {
+			continue
+		}
+		data, err := readSmallFile(path)
+		if err != nil || !holdsSession(data, id) {
+			continue
+		}
+		cwd, err := cwdOf(data)
+		if err == nil && filepath.Clean(cwd) == filepath.Clean(project) {
+			return true
+		}
+	}
+	return false
+}
+
 // sessionNameOf returns the name of the first session file that holds id, or
 // "" when id is empty or no file holds it.
 func sessionNameOf(files [][]byte, id string) string {

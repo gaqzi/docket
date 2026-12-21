@@ -1,0 +1,847 @@
+// Black-box budget: a file read from a card's project is the happy path of the
+// file boundary, and a path outside the project (403, and no git run) is the
+// unhappy path. Each further rule is one test or one table: the refusals that
+// need only a file system and git are rows of one table, the shown files are
+// rows of another, and the rest are the order of the checks, the git argument
+// lists, a project that is not a work tree, a project that is not a directory,
+// the log lines of every answer, a log that cannot be written, a failing git
+// (502), a slow git (502) and a busy server (503). The path and area rules are
+// in files_plan_test.go.
+//
+// git is a stand-in shell script that appends each call to a log and then runs
+// the real git; markers in the directory it runs in make it fail (".gitfail"
+// holds the stderr text), outlast the git time limit (".gitslow") or wait
+// until ".release" exists (".gitblock").
+
+package server_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"docket/internal/log"
+	"docket/internal/server"
+)
+
+const standInGit = `#!/bin/sh
+echo "$PWD|$*" >> 'LOG'
+if [ -f "$PWD/.gitfail" ]; then cat "$PWD/.gitfail" >&2; exit 1; fi
+if [ -f "$PWD/.gitslow" ]; then exec sleep 3; fi
+if [ -f "$PWD/.gitblock" ]; then
+  i=0
+  while [ ! -f "$PWD/.release" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+fi
+exec 'REAL' "$@"
+`
+
+const cartText = "package cart\n\n// Carts are kept a day.\n"
+
+// fileEnv is a server with the stand-in git and the log of its calls.
+type fileEnv struct {
+	*env
+	root   string
+	gitLog string
+	stderr *syncBuffer
+	// sessions is the server's sessions directory; pids numbers the files in it.
+	sessions string
+	pids     atomic.Int64
+}
+
+func startFiles(t *testing.T) *fileEnv {
+	t.Helper()
+	return startFilesWithTimeout(t, 5*time.Second)
+}
+
+func startFilesWithTimeout(t *testing.T, timeout time.Duration) *fileEnv {
+	t.Helper()
+	return startFilesWrapped(t, timeout, nil)
+}
+
+// startFilesWrapped starts the server behind wrap, when it is not nil.
+func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler) *fileEnv {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	gitLog := filepath.Join(root, "git.log")
+	script := strings.Replace(standInGit, `'LOG'`, `'`+gitLog+`'`, 1)
+	script = strings.Replace(script, `'REAL'`, `'`+real+`'`, 1)
+	git := filepath.Join(root, "git")
+	if err := os.WriteFile(git, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gitLog, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sessions := filepath.Join(root, "sessions")
+	if err := os.MkdirAll(sessions, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := log.Open(filepath.Join(root, "log.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl := &failingLog{Log: l}
+	stderr := &syncBuffer{}
+	srv := httptest.NewUnstartedServer(nil)
+	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(root, "reports"), Build: reportBuild,
+		Addresses: []string{srv.Listener.Addr().String()}, Git: git, GitTimeout: timeout, SessionsDir: sessions, Stderr: stderr})
+	if err != nil {
+		t.Fatalf("expected the server to start: %v", err)
+	}
+	srv.Config.Handler = h
+	if wrap != nil {
+		srv.Config.Handler = wrap(h)
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, gitLog: gitLog, stderr: stderr, sessions: sessions}
+}
+
+// project makes a git work tree under the test's root.
+func (f *fileEnv) project(name string) string {
+	f.t.Helper()
+	dir := filepath.Join(f.root, "projects", name)
+	f.gitInit(dir)
+	return dir
+}
+
+// plainProject makes a directory that is not a git work tree.
+func (f *fileEnv) plainProject(name string) string {
+	f.t.Helper()
+	dir := filepath.Join(f.root, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	return dir
+}
+
+func (f *fileEnv) gitInit(dir string) {
+	f.t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	cmd := exec.Command("git", "init", "-q", dir)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		f.t.Fatalf("expected git init to work: %v %s", err, out)
+	}
+}
+
+// put writes a file of the directory, making its folders.
+func (f *fileEnv) put(dir, rel, content string) {
+	f.t.Helper()
+	path := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// link makes a symlink of the directory at rel pointing at target.
+func (f *fileEnv) link(dir, rel, target string) {
+	f.t.Helper()
+	path := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// ask puts a session of the project on the board, and a session file that
+// names it running in the project.
+func (f *fileEnv) ask(session, project string) {
+	f.t.Helper()
+	f.askWithoutFile(session, project)
+	f.sessionFile(`{"sessionId":` + jsonString(f.t, session) + `,"cwd":` + jsonString(f.t, project) + `}`)
+}
+
+// askWithoutFile puts a session of the project on the board and writes no
+// session file.
+func (f *fileEnv) askWithoutFile(session, project string) {
+	f.t.Helper()
+	got := f.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project, c.Source = session, project, "src" }))
+	if got.status != 200 {
+		f.t.Fatalf("expected the ask to be posted, got %d %s", got.status, got.body)
+	}
+}
+
+// sessionFile writes a session file with the body, under a new pid's name.
+func (f *fileEnv) sessionFile(body string) {
+	f.t.Helper()
+	pid := f.pids.Add(1)
+	path := filepath.Join(f.sessions, strconv.FormatInt(pid, 10)+".json")
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// open reads the file as the page p1 does.
+func (f *fileEnv) open(session, path string) reply {
+	f.t.Helper()
+	return f.do("GET", filesURL(session, path), "p1", "")
+}
+
+func filesURL(session, path string) string {
+	return "/api/files?session=" + url.QueryEscape(session) + "&path=" + url.QueryEscape(path)
+}
+
+// openLater reads the file on another goroutine and gives its status.
+func (f *fileEnv) openLater(session, path string) <-chan int {
+	status := make(chan int, 1)
+	req, err := http.NewRequest("GET", f.srv.URL+filesURL(session, path), nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	req.Header.Set("Docket-Page", "p1")
+	go func() {
+		res, err := f.srv.Client().Do(req)
+		if err != nil {
+			status <- -1
+			return
+		}
+		res.Body.Close()
+		status <- res.StatusCode
+	}()
+	return status
+}
+
+// gitCalls lists the stand-in's calls, each "<dir>|<arguments>".
+func (f *fileEnv) gitCalls() []string {
+	f.t.Helper()
+	raw, err := os.ReadFile(f.gitLog)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+}
+
+func (f *fileEnv) requireError(got reply, status int, want string) {
+	f.t.Helper()
+	var body struct {
+		Error string `json:"error"`
+	}
+	if got.status != status || json.Unmarshal([]byte(got.body), &body) != nil || body.Error != want {
+		f.t.Fatalf("expected status %d with the error %q, got %d %q", status, want, got.status, got.body)
+	}
+}
+
+type openedData struct {
+	Session string `json:"session"`
+	Project string `json:"project"`
+	Path    string `json:"path"`
+	Status  int    `json:"status"`
+	// GitError is the first line of git's stderr, when git failed with some.
+	GitError string `json:"git_error,omitempty"`
+}
+
+type openedLine struct {
+	Session string
+	Data    openedData
+}
+
+// opened lists the file.opened lines of the log.
+func (f *fileEnv) opened() []openedLine {
+	f.t.Helper()
+	var out []openedLine
+	for _, l := range f.logged() {
+		if l.Action != "file.opened" {
+			continue
+		}
+		var d openedData
+		if err := json.Unmarshal(l.Data, &d); err != nil {
+			f.t.Fatalf("expected file.opened data to be JSON, got %s", l.Data)
+		}
+		out = append(out, openedLine{Session: l.Session, Data: d})
+	}
+	return out
+}
+
+func (f *fileEnv) actions() []string {
+	f.t.Helper()
+	var out []string
+	for _, l := range f.logged() {
+		out = append(out, l.Action)
+	}
+	return out
+}
+
+const (
+	gitPrefix = "-c core.fsmonitor=false "
+	gitShow   = "ls-files --cached --others --exclude-standard -z -- "
+)
+
+func TestFiles_a_file_of_the_projects_git_is_read_with_its_path_kept_as_asked_and_logged(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.ask("s1", shop)
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":"package cart\n\n// Carts are kept a day.\n"}`, got, 200)
+	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 200}}}, f.opened(), "one file.opened line of the page")
+	requireEqual(t, []string{shop + "|" + gitPrefix + "rev-parse --show-toplevel", shop + "|" + gitPrefix + "--literal-pathspecs " + gitShow + "web/cart.go"}, f.gitCalls(), "git asked with argument lists, in the project")
+}
+
+func TestFiles_a_path_outside_the_project_is_refused_and_runs_no_git(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(filepath.Dir(shop), "secret.txt", "secret")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "../secret.txt")
+
+	f.requireError(got, 403, "../secret.txt is outside "+shop)
+	requireEqual(t, []string(nil), f.gitCalls(), "no git run")
+	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "../secret.txt", Status: 403}}}, f.opened(), "the refusal logged")
+}
+
+func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_message(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		setup  func(f *fileEnv, project string)
+		path   string
+		status int
+		want   string
+	}{
+		{"an absolute path elsewhere", func(f *fileEnv, p string) {}, "/etc/hosts", 403, "/etc/hosts is outside {project}"},
+		{"a link", func(f *fileEnv, p string) {
+			f.put(p, "config/.env", "KEY=1")
+			f.link(p, "web/out.txt", "../config/.env")
+		}, "web/out.txt", 403, "web/out.txt is a link, and docket does not follow links"},
+		{"a link as a middle part", func(f *fileEnv, p string) {
+			f.put(p, "real/a.txt", "a")
+			f.link(p, "linkdir", "real")
+		}, "linkdir/a.txt", 403, "linkdir/a.txt is a link, and docket does not follow links"},
+		{"a link under tmp to a file git ignores", func(f *fileEnv, p string) {
+			f.put(p, "config/.env", "KEY=1")
+			f.link(p, "tmp/out.txt", "../config/.env")
+		}, "tmp/out.txt", 403, "tmp/out.txt is a link, and docket does not follow links"},
+		{"a missing file", func(f *fileEnv, p string) {}, "web/gone.go", 404, "web/gone.go was not found in {project}"},
+		{"a directory", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "web", 404, "web was not found in {project}"},
+		{"a dotted part under tmp", func(f *fileEnv, p string) { f.put(p, "tmp/.cache/a.txt", "a") }, "tmp/.cache/a.txt", 403, "tmp/.cache/a.txt has a part starting with a dot"},
+		{"a file git ignores", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", "config/.env\n")
+			f.put(p, "config/.env", "KEY=1")
+		}, "config/.env", 403, "config/.env is not a file git shows in {project}"},
+		{"a file inside .git", func(f *fileEnv, p string) { f.put(p, ".git/notes.txt", "notes") }, ".git/notes.txt", 403, ".git/notes.txt is not a file git shows in {project}"},
+		{"a file the worktree's git ignores", func(f *fileEnv, p string) {
+			f.gitInit(filepath.Join(p, ".claude/worktrees/w"))
+			f.put(p, ".claude/worktrees/w/.gitignore", ".env\n")
+			f.put(p, ".claude/worktrees/w/.env", "KEY=1")
+		}, ".claude/worktrees/w/.env", 403, ".claude/worktrees/w/.env is not a file git shows in {project}/.claude/worktrees/w"},
+		{"a worktree that is a plain folder", func(f *fileEnv, p string) { f.put(p, ".claude/worktrees/v/a.md", "A") }, ".claude/worktrees/v/a.md", 403, "{project}/.claude/worktrees/v is not a git work tree"},
+		{"a file of 2 MiB", func(f *fileEnv, p string) { f.put(p, "logs/huge.log", strings.Repeat("a", 2097152)) }, "logs/huge.log", 413, "logs/huge.log is 2097152 bytes, over the 1048576 bytes docket shows"},
+		{"an ignored file of 2 MiB is not shown before it is too large", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", "logs/\n")
+			f.put(p, "logs/huge.log", strings.Repeat("a", 2097152))
+		}, "logs/huge.log", 403, "logs/huge.log is not a file git shows in {project}"},
+		{"an ignored file that is not text is not shown before it is refused as binary", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", "bin/\n")
+			f.put(p, "bin/tool.bin", "\x7fELF\x02\x01\x01\x00\x00\x00")
+		}, "bin/tool.bin", 403, "bin/tool.bin is not a file git shows in {project}"},
+		{"a missing file under a dotted tmp part", func(f *fileEnv, p string) { f.put(p, "tmp/.cache/a.txt", "a") }, "tmp/.cache/gone.txt", 404, "tmp/.cache/gone.txt was not found in {project}"},
+		{"a link under a dotted tmp part", func(f *fileEnv, p string) {
+			f.put(p, "web/cart.go", cartText)
+			f.link(p, "tmp/.cache/x", "../../web/cart.go")
+		}, "tmp/.cache/x", 403, "tmp/.cache/x is a link, and docket does not follow links"},
+		{"a file one byte over the cap", func(f *fileEnv, p string) { f.put(p, "logs/big.log", strings.Repeat("a", 1048577)) }, "logs/big.log", 413, "logs/big.log is 1048577 bytes, over the 1048576 bytes docket shows"},
+		{"a file holding a NUL", func(f *fileEnv, p string) { f.put(p, "notes/nul.txt", "a\x00b") }, "notes/nul.txt", 415, "notes/nul.txt is not text"},
+		{"a file that is not UTF-8", func(f *fileEnv, p string) { f.put(p, "notes/bad.txt", "ab\xff\xfecd") }, "notes/bad.txt", 415, "notes/bad.txt is not text"},
+		{"an executable", func(f *fileEnv, p string) { f.put(p, "bin/tool.bin", "\x7fELF\x02\x01\x01\x00\x00\x00") }, "bin/tool.bin", 415, "bin/tool.bin is not text"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			c.setup(f, shop)
+			f.ask("s1", shop)
+			path := strings.ReplaceAll(c.path, "{project}", shop)
+
+			got := f.open("s1", path)
+
+			f.requireError(got, c.status, strings.ReplaceAll(c.want, "{project}", shop))
+			requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: path, Status: c.status}}}, f.opened(), "the refusal logged with its status")
+		})
+	}
+}
+
+func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_and_from_a_worktree_and_a_path_under_the_project_is_kept_as_asked(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		setup func(f *fileEnv, project string)
+		path  string
+		want  string
+	}{
+		{"a file under tmp that the project ignores", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", "tmp/\n.claude/\n")
+			f.put(p, "tmp/story.md", "Story")
+		}, "tmp/story.md", "Story"},
+		{"an untracked file of a worktree that the project ignores", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", "tmp/\n.claude/\n")
+			f.gitInit(filepath.Join(p, ".claude/worktrees/w"))
+			f.put(p, ".claude/worktrees/w/web/new.go", "package new")
+		}, ".claude/worktrees/w/web/new.go", "package new"},
+		{"an absolute path under the project", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "{project}/web/cart.go", cartText},
+		{"an SVG of valid UTF-8", func(f *fileEnv, p string) {
+			f.put(p, "img/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Logó</title></svg>\n")
+		}, "img/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Logó</title></svg>\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			c.setup(f, shop)
+			f.ask("s1", shop)
+			path := strings.ReplaceAll(c.path, "{project}", shop)
+
+			got := f.open("s1", path)
+
+			want, err := json.Marshal(map[string]string{"path": path, "kind": "text", "text": c.want})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.requireJSON(string(want), got, 200)
+		})
+	}
+}
+
+func TestFiles_a_file_of_exactly_the_cap_is_shown(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "logs/full.log", strings.Repeat("a", 1048576))
+	f.ask("s1", shop)
+
+	got := f.open("s1", "logs/full.log")
+
+	var body struct {
+		Path string `json:"path"`
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	}
+	if got.status != 200 || json.Unmarshal([]byte(got.body), &body) != nil {
+		t.Fatalf("expected status 200 with a JSON body, got %d (%d bytes)", got.status, len(got.body))
+	}
+	requireEqual(t, 1048576, len(body.Text), "the whole file's text")
+}
+
+func TestFiles_a_file_that_grows_past_the_cap_after_it_is_looked_at_is_refused(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "logs/grows.log", strings.Repeat("a", 1000))
+	f.ask("s1", shop)
+	server.OnFileStat("logs/grows.log", func() {
+		file, err := os.OpenFile(filepath.Join(shop, "logs/grows.log"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer file.Close()
+		if _, err := file.WriteString(strings.Repeat("a", 2097152)); err != nil {
+			t.Error(err)
+		}
+	})
+
+	got := f.open("s1", "logs/grows.log")
+
+	f.requireError(got, 413, "logs/grows.log is 1048577 bytes, over the 1048576 bytes docket shows")
+}
+
+func TestFiles_a_worktree_file_is_asked_of_the_worktrees_git_with_the_path_below_it(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	w := filepath.Join(shop, ".claude/worktrees/w")
+	f.gitInit(w)
+	f.put(w, "web/new.go", "package new")
+	f.ask("s1", shop)
+
+	got := f.open("s1", ".claude/worktrees/w/web/new.go")
+
+	requireEqual(t, 200, got.status, "the worktree file to be shown")
+	requireEqual(t, true, slices.Contains(f.gitCalls(), w+"|"+gitPrefix+"--literal-pathspecs "+gitShow+"web/new.go"), "git asked in the worktree for the path below it")
+}
+
+func TestFiles_a_request_is_refused_before_any_git_runs_when_its_form_session_path_or_file_is_wrong(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "real/a.txt", "a")
+	f.link(shop, "linkdir", "real")
+	f.put(shop, "tmp/.cache/a.txt", "a")
+	f.put(shop, "web/cart.go", cartText)
+	f.gitInit(filepath.Join(shop, ".claude/worktrees/w"))
+	f.ask("s1", shop)
+
+	noPage := f.do("GET", filesURL("s1", "web/cart.go"), "", "")
+	empty := f.open("s1", "")
+	badPathUnknownSession := f.open("s9", "")
+	unknown := f.open("s9", "web/cart.go")
+	outside := f.open("s1", "../x")
+	missing := f.open("s1", "web/gone.go")
+	link := f.open("s1", "linkdir/a.txt")
+	directory := f.open("s1", "web")
+	dotted := f.open("s1", "tmp/.cache/a.txt")
+	worktreeMissing := f.open("s1", ".claude/worktrees/w/none.go")
+
+	f.requireError(noPage, 400, "missing Docket-Page header")
+	f.requireError(empty, 400, "path is not a file path")
+	f.requireError(badPathUnknownSession, 400, "path is not a file path")
+	f.requireError(unknown, 404, "s9 is not a session on the docket")
+	f.requireError(outside, 403, "../x is outside "+shop)
+	f.requireError(missing, 404, "web/gone.go was not found in "+shop)
+	f.requireError(link, 403, "linkdir/a.txt is a link, and docket does not follow links")
+	f.requireError(directory, 404, "web was not found in "+shop)
+	f.requireError(dotted, 403, "tmp/.cache/a.txt has a part starting with a dot")
+	f.requireError(worktreeMissing, 404, ".claude/worktrees/w/none.go was not found in "+shop)
+	requireEqual(t, []string(nil), f.gitCalls(), "no git run before the area step")
+}
+
+func TestFiles_only_a_request_that_names_a_session_on_the_board_is_logged(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.ask("s1", shop)
+
+	f.do("GET", filesURL("s1", "web/cart.go"), "", "")
+	f.open("s1", "")
+	f.open("s1", "a\x00b")
+	f.open("s9", "web/cart.go")
+
+	requireEqual(t, []string{"asks.posted"}, f.actions(), "no file.opened line for a 400 or an unknown session")
+}
+
+func TestFiles_a_project_that_is_not_a_work_tree_shows_nothing_outside_its_tmp_folder(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	notes := f.plainProject("notes")
+	f.put(notes, "plans/a.md", "Plan A")
+	f.put(notes, "tmp/b.md", "Plan B")
+	f.ask("s2", notes)
+
+	plain := f.open("s2", "plans/a.md")
+	tmp := f.open("s2", "tmp/b.md")
+
+	f.requireError(plain, 403, notes+" is not a git work tree")
+	f.requireJSON(`{"path":"tmp/b.md","kind":"text","text":"Plan B"}`, tmp, 200)
+}
+
+func TestFiles_a_project_that_is_not_a_directory_is_refused_and_logged(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	gone := filepath.Join(f.root, "projects", "gone")
+	f.ask("s1", gone)
+
+	got := f.open("s1", "web/cart.go")
+
+	requireEqual(t, 403, got.status, "a project that is no directory to be refused with 403")
+	requireEqual(t, true, strings.Contains(got.body, gone), "the refusal to name the project")
+	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: gone, Path: "web/cart.go", Status: 403}}}, f.opened(), "the refusal logged")
+	requireEqual(t, []string(nil), f.gitCalls(), "no git run")
+}
+
+func TestFiles_a_log_that_cannot_be_written_answers_500_and_not_the_file(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.ask("s1", shop)
+	f.log.fail = true
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireError(got, 500, "cannot write the log")
+	requireEqual(t, true, strings.Contains(f.stderr.String(), "disk full"), "the cause on the stderr option")
+}
+
+func TestFiles_a_git_failure_answers_502_without_its_stderr_and_logs_the_first_line_of_it(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, ".gitfail", "fatal: boom\nsecond line\n")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireError(got, 502, "git could not list the files in "+shop)
+	requireEqual(t, false, strings.Contains(got.body, "boom"), "the response to hold nothing of git's stderr")
+	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 502, GitError: "fatal: boom"}}}, f.opened(), "the failure logged with git's first stderr line")
+}
+
+func TestFiles_a_git_failure_without_stderr_answers_the_same_502_and_is_written_to_the_servers_stderr(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, ".gitfail", "")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireError(got, 502, "git could not list the files in "+shop)
+	requireEqual(t, true, strings.Contains(f.stderr.String(), "git"), "the failure on the stderr option")
+}
+
+func TestFiles_a_git_that_outlasts_its_time_limit_answers_502(t *testing.T) {
+	t.Parallel()
+	f := startFilesWithTimeout(t, 300*time.Millisecond)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, ".gitslow", "")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireError(got, 502, "git did not answer in time")
+}
+
+func TestFiles_a_fifth_read_is_refused_with_503_after_the_checks_that_precede_the_slot(t *testing.T) {
+	t.Parallel()
+	f := startFilesWithTimeout(t, 10*time.Second)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, ".gitblock", "")
+	f.ask("s1", shop)
+	var reads []<-chan int
+	for range 4 {
+		reads = append(reads, f.openLater("s1", "web/cart.go"))
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(f.gitCalls()) < 4 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	outside := f.open("s1", "../x")
+	busy := f.open("s1", "web/cart.go")
+	f.put(shop, ".release", "")
+
+	f.requireError(outside, 403, "../x is outside "+shop)
+	f.requireError(busy, 503, "too many files are being read, try again")
+	for _, read := range reads {
+		requireEqual(t, 200, <-read, "a read that held a slot to be answered")
+	}
+	statuses := map[int]int{}
+	for _, l := range f.opened() {
+		statuses[l.Data.Status]++
+	}
+	requireEqual(t, map[int]int{200: 4, 403: 1, 503: 1}, statuses, "each answer logged with its status, the 503 too")
+}
+
+func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	l, err := log.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted := json.RawMessage(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)
+	for _, a := range []struct {
+		session, action string
+		data            any
+	}{
+		{"s1", "asks.posted", posted},
+		{"p1", "file.opened", map[string]any{"session": "s1", "project": "/work/shop", "path": "web/cart.go", "status": 200}},
+		{"p1", "card.answered", map[string]string{"card": "c1", "answer": "8080"}},
+	} {
+		if _, err := l.Append(a.session, a.action, a.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	e := start(t, path)
+
+	e.requireJSON(`{"seq":3,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","question":"Which port?","options":["8080","9090"],`+
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}],`+
+		`"status":"answered","answer":"8080"}]}],"units":[],"prefixes":[]}`,
+		e.board(), 200)
+}
+
+func TestFiles_a_file_git_does_not_list_is_refused_and_a_dotted_path_git_lists_is_shown(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, ".gitignore", "build/\n")
+	f.put(shop, "build/out.txt", "out")
+	f.put(shop, ".github/ci.yml", "on: push\n")
+	f.ask("s1", shop)
+
+	ignored := f.open("s1", "build/out.txt")
+	dotted := f.open("s1", ".github/ci.yml")
+
+	f.requireError(ignored, 403, "build/out.txt is not a file git shows in "+shop)
+	f.requireJSON(`{"path":".github/ci.yml","kind":"text","text":"on: push\n"}`, dotted, 200)
+}
+
+func TestFiles_a_named_pipe_under_tmp_is_refused_at_once_as_not_text(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	pipe := filepath.Join(shop, "tmp", "pipe.txt")
+	if err := os.MkdirAll(filepath.Dir(pipe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Frees a server that opened the pipe, so that the server can close.
+		if w, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+			w.Close()
+		}
+	})
+	f.ask("s1", shop)
+	client := &http.Client{Timeout: 3 * time.Second}
+	req, err := http.NewRequest("GET", f.srv.URL+filesURL("s1", "tmp/pipe.txt"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Docket-Page", "p1")
+
+	res, err := client.Do(req)
+
+	if err != nil {
+		t.Fatalf("expected the pipe to be refused at once, got %v", err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	f.requireError(reply{status: res.StatusCode, body: string(body)}, 415, "tmp/pipe.txt is not text")
+}
+
+func TestFiles_a_project_inside_a_work_tree_shows_its_own_files(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	parent := f.project("parent")
+	sub := filepath.Join(parent, "sub")
+	f.put(sub, "web/a.go", "package a")
+	f.ask("s1", sub)
+
+	got := f.open("s1", "web/a.go")
+
+	f.requireJSON(`{"path":"web/a.go","kind":"text","text":"package a"}`, got, 200)
+}
+
+func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_tree(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	w := filepath.Join(shop, ".claude/worktrees/w")
+	f.gitInit(w)
+	f.put(w, "web/new.go", "package new")
+	alias := filepath.Join(f.root, "alias")
+	if err := os.Symlink(filepath.Join(f.root, "projects"), alias); err != nil {
+		t.Fatal(err)
+	}
+	viaLink := filepath.Join(alias, "shop")
+	f.ask("s1", viaLink)
+
+	got := f.open("s1", ".claude/worktrees/w/web/new.go")
+
+	f.requireJSON(`{"path":".claude/worktrees/w/web/new.go","kind":"text","text":"package new"}`, got, 200)
+}
+
+// gateWriter holds back the answer until release is closed, telling entered
+// when it starts to answer.
+type gateWriter struct {
+	http.ResponseWriter
+	entered chan<- struct{}
+	release <-chan struct{}
+	once    sync.Once
+}
+
+func (g *gateWriter) gate() {
+	g.once.Do(func() { g.entered <- struct{}{} })
+	<-g.release
+}
+
+func (g *gateWriter) WriteHeader(status int) {
+	g.gate()
+	g.ResponseWriter.WriteHeader(status)
+}
+
+func (g *gateWriter) Write(b []byte) (int, error) {
+	g.gate()
+	return g.ResponseWriter.Write(b)
+}
+
+func TestFiles_a_read_holds_its_slot_until_its_answer_is_written(t *testing.T) {
+	t.Parallel()
+	entered := make(chan struct{}, 4)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	open := func() { releaseOnce.Do(func() { close(release) }) }
+	f := startFilesWrapped(t, 5*time.Second, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/files" && r.URL.Query().Get("path") == "web/cart.go" {
+				w = &gateWriter{ResponseWriter: w, entered: entered, release: release}
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	t.Cleanup(open)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.ask("s1", shop)
+	var reads []<-chan int
+	for range 4 {
+		reads = append(reads, f.openLater("s1", "web/cart.go"))
+	}
+	for range 4 {
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("expected four reads to reach the writing of their answers")
+		}
+	}
+
+	busy := f.open("s1", "web/other.go")
+	open()
+
+	f.requireError(busy, 503, "too many files are being read, try again")
+	for _, read := range reads {
+		requireEqual(t, 200, <-read, "a read that held a slot to be answered")
+	}
+}

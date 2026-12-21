@@ -411,7 +411,7 @@ suite =
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"scrollPending":false,"keyList":false}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
             , test "holds no bead panel until one is opened" <|
                 \_ ->
                     fresh

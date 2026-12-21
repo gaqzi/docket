@@ -62,6 +62,8 @@ view noop =
             , captioned "bead error" (flowing (Piece.beadPanel { id = "sh-99", content = Piece.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
             , captioned "bead title" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleShown sampleBead.title }))
             , captioned "bead title error" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleFailed "sh-99 was not found in /work/shop" }))
+            , captioned "file shown" (flowing (Piece.filePanel { path = "web/cart.go", content = Piece.FileShown "package cart\n\n// Carts are kept a day.\n", onClose = noop }))
+            , captioned "file error" (flowing (Piece.filePanel { path = "web/gone.go", content = Piece.FileFailed "web/gone.go was not found in /work/shop", onClose = noop }))
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
@@ -137,6 +139,8 @@ sampleStack noop activity =
         , onBead = \_ -> noop
         , onBeadHover = \_ _ -> noop
         , onBeadLeave = noop
+        , project = "/work/shop"
+        , onFile = \_ -> noop
         }
 
 
@@ -232,6 +236,8 @@ viewSampleCard noop position answer place detailsOpen =
         , onBead = \_ -> noop
         , onBeadHover = \_ _ -> noop
         , onBeadLeave = noop
+        , project = "/work/shop"
+        , onFile = \_ -> noop
         }
 
 

@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.atLeast 22)
+                        [ Query.count (Expect.atLeast 24)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -39,6 +39,8 @@ suite =
                         , sample 19 "keycap"
                         , sample 20 "bead shown"
                         , sample 21 "bead error"
+                        , sample 22 "bead title"
+                        , sample 23 "bead title error"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -236,6 +238,20 @@ suite =
                         [ Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
                         , Query.hasNot [ part "title" ]
                         , Query.has [ part "close" ]
+                        ]
+        , test "the bead title samples are bead-title pieces in the title and error states, holding only the text" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 22 >> Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
+                        , Query.index 23 >> Query.find [ piece "bead-title" ] >> Query.has [ state "error", exactText "sh-99 was not found in /work/shop" ]
+                        ]
+        , test "the bead title samples are drawn in the page's flow, not placed at an anchor" <|
+            \_ ->
+                figures
+                    |> Expect.all
+                        [ Query.index 22 >> Query.hasNot [ class "bead-title-place" ]
+                        , Query.index 23 >> Query.hasNot [ class "bead-title-place" ]
                         ]
         , test "the Bead panel heading follows the Keycap heading and comes before Colours" <|
             \_ ->

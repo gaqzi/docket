@@ -38,6 +38,9 @@ type alias Model =
     , notice : Maybe String
     , reporter : Maybe Reporter
     , bead : Maybe BeadPanel
+    , beadTitles : Dict String String
+    , beadsAsked : Set String
+    , beadHover : Maybe BeadHover
     , scrollPending : Bool
     }
 
@@ -47,6 +50,15 @@ type alias Model =
 type alias BeadPanel =
     { id : String
     , content : Piece.BeadContent
+    }
+
+
+{-| The bead link the pointer is on: its id, where it sits, and why no title came.
+-}
+type alias BeadHover =
+    { id : String
+    , anchor : Piece.Anchor
+    , error : Maybe String
     }
 
 
@@ -108,6 +120,9 @@ type Msg
     | ReportLoaded (Result String Report)
     | BeadOpened String String
     | BeadLoaded String (Result String Bead)
+    | BeadHovered String String Piece.Anchor
+    | BeadHoverEnded
+    | BeadTitled String (Result String Bead)
     | BeadClosed
     | EscapePressed
     | ReportDraggedOver
@@ -578,6 +593,9 @@ init flags =
             , notice = Nothing
             , reporter = Nothing
             , bead = Nothing
+            , beadTitles = Dict.empty
+            , beadsAsked = Set.empty
+            , beadHover = Nothing
             , scrollPending = False
             }
     in
@@ -861,6 +879,29 @@ step msg model =
 
         BeadLoaded id result ->
             ( { model | bead = Maybe.map (withBeadResult id result) model.bead }, Cmd.none )
+
+        BeadHovered id _ anchor ->
+            let
+                asking =
+                    not (List.isEmpty (requestsFor model msg))
+            in
+            ( { model
+                | beadHover = Just { id = id, anchor = anchor, error = Nothing }
+                , beadsAsked =
+                    if asking then
+                        Set.insert id model.beadsAsked
+
+                    else
+                        model.beadsAsked
+              }
+            , commandsFor model msg
+            )
+
+        BeadHoverEnded ->
+            ( { model | beadHover = Nothing }, Cmd.none )
+
+        BeadTitled id result ->
+            ( keepBeadTitle id result { model | beadsAsked = Set.remove id model.beadsAsked }, Cmd.none )
 
         BeadClosed ->
             ( { model | bead = Nothing }, Cmd.none )
@@ -1177,6 +1218,22 @@ encodeMsg msg =
         BeadLoaded id (Err error) ->
             tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
 
+        BeadHovered id project anchor ->
+            tagged "BeadHovered"
+                [ ( "id", Encode.string id )
+                , ( "project", Encode.string project )
+                , ( "anchor", Encode.object [ ( "left", Encode.float anchor.left ), ( "bottom", Encode.float anchor.bottom ) ] )
+                ]
+
+        BeadHoverEnded ->
+            tagged "BeadHoverEnded" []
+
+        BeadTitled id (Ok bead) ->
+            tagged "BeadTitled" [ ( "id", Encode.string id ), ( "bead", Bead.encode bead ) ]
+
+        BeadTitled id (Err error) ->
+            tagged "BeadTitled" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
+
         BeadClosed ->
             tagged "BeadClosed" []
 
@@ -1358,6 +1415,25 @@ msgDecoder =
                                         ]
                                 )
 
+                    "BeadHovered" ->
+                        Decode.map3 BeadHovered
+                            (Decode.field "id" Decode.string)
+                            (Decode.field "project" Decode.string)
+                            (Decode.field "anchor" (Decode.map2 Piece.Anchor (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
+
+                    "BeadHoverEnded" ->
+                        Decode.succeed BeadHoverEnded
+
+                    "BeadTitled" ->
+                        Decode.field "id" Decode.string
+                            |> Decode.andThen
+                                (\id ->
+                                    Decode.oneOf
+                                        [ Decode.map (BeadTitled id << Ok) (Decode.field "bead" Bead.decoder)
+                                        , Decode.map (BeadTitled id << Err) (Decode.field "error" Decode.string)
+                                        ]
+                                )
+
                     "BeadClosed" ->
                         Decode.succeed BeadClosed
 
@@ -1421,6 +1497,9 @@ modelDecoder =
             , notice = Nothing
             , reporter = Nothing
             , bead = bead
+            , beadTitles = Dict.empty
+            , beadsAsked = Set.empty
+            , beadHover = Nothing
             , scrollPending = scrollPending
             }
         )
@@ -1504,6 +1583,13 @@ requestsFor model msg =
 
         BeadOpened id project ->
             [ Api.beadRequest model.page id project ]
+
+        BeadHovered id project _ ->
+            if Dict.member id model.beadTitles || Set.member id model.beadsAsked then
+                []
+
+            else
+                [ Api.beadRequest model.page id project ]
 
         DetailsKeyed _ ->
             []
@@ -1603,6 +1689,9 @@ send model msg request =
 
                 BeadOpened id _ ->
                     Http.expectStringResponse (BeadLoaded id) Api.beadResult
+
+                BeadHovered id _ _ ->
+                    Http.expectStringResponse (BeadTitled id) Api.beadResult
 
                 UndoKeyed ->
                     Http.expectJson Undone (Decode.field "card" Decode.string)
@@ -1744,6 +1833,7 @@ viewBoard model =
     div []
         (viewReporter model
             :: viewBeadPanel model.bead
+            :: viewBeadTitle model
             :: viewWork model
             :: (if model.restoring == Nothing then
                     List.map (viewProject model) (shownProjects model.board.sessions)
@@ -1798,6 +1888,49 @@ viewReporter model =
                 , Maybe.map viewReportBox model.reporter
                 ]
         )
+
+
+viewBeadTitle : Model -> Html Msg
+viewBeadTitle model =
+    case model.beadHover of
+        Just hover ->
+            case ( hover.error, Dict.get hover.id model.beadTitles ) of
+                ( Just error, _ ) ->
+                    Piece.beadTitle { anchor = Just hover.anchor, content = Piece.TitleFailed error }
+
+                ( Nothing, Just title ) ->
+                    Piece.beadTitle { anchor = Just hover.anchor, content = Piece.TitleShown title }
+
+                ( Nothing, Nothing ) ->
+                    text ""
+
+        Nothing ->
+            text ""
+
+
+{-| Keeps the title of a bead read, or notes why the pointed-at link has none.
+-}
+keepBeadTitle : String -> Result String Bead -> Model -> Model
+keepBeadTitle id result model =
+    case result of
+        Ok bead ->
+            if bead.id == id then
+                { model | beadTitles = Dict.insert id bead.title model.beadTitles }
+
+            else
+                model
+
+        Err error ->
+            { model | beadHover = Maybe.map (failHover id error) model.beadHover }
+
+
+failHover : String -> String -> BeadHover -> BeadHover
+failHover id error hover =
+    if hover.id == id then
+        { hover | error = Just error }
+
+    else
+        hover
 
 
 viewBeadPanel : Maybe BeadPanel -> Html Msg
@@ -1945,6 +2078,8 @@ viewSession model session =
         , onSend = SendPressed session.session
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id session.project
+        , onBeadHover = \id anchor -> BeadHovered id session.project anchor
+        , onBeadLeave = BeadHoverEnded
         }
 
 
@@ -1994,6 +2129,8 @@ viewCard model project position card =
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id project
+        , onBeadHover = \id anchor -> BeadHovered id project anchor
+        , onBeadLeave = BeadHoverEnded
         }
 
 

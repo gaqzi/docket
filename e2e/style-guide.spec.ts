@@ -335,3 +335,29 @@ test("the report button is opaque and the same on the board and in the guide, in
     await expect(sample).toHaveCSS("opacity", "1");
   }
 });
+
+test("the guide shows the bead title box in the palette, in the page's flow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  const figure = (name: string) =>
+    page
+      .locator("figure")
+      .filter({ has: page.locator("figcaption", { hasText: new RegExp(`^${name}$`) }) });
+  for (const [caption, state, text] of [
+    ["bead title", "title", "Ship the cart"],
+    ["bead title error", "error", "sh-99 was not found in /work/shop"],
+  ]) {
+    const box = figure(caption).locator(`[data-piece="bead-title"][data-state="${state}"]`);
+    await expect(box).toHaveText(text);
+    await expect(box).toHaveCSS("background-color", "rgb(63, 63, 63)");
+    await expect(box).toHaveCSS("border-top-width", "1px");
+    await expect(box).toHaveCSS("border-top-style", "solid");
+    await expect(box).toHaveCSS("border-top-color", "rgb(95, 95, 95)");
+    await expect(box).toHaveCSS("color", "rgb(220, 220, 204)");
+    await expect(box).toHaveCSS("position", "static");
+  }
+});

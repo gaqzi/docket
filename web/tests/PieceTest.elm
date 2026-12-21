@@ -557,6 +557,8 @@ stackIn activity name briefing answered =
         , onSend = SentMsg
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -575,6 +577,8 @@ stackOfTwoSources =
         , onSend = SentMsg
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -864,6 +868,8 @@ cardWithoutDetails place =
         , typed = ""
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -900,6 +906,8 @@ optionDetailsCardAt place =
         , typed = ""
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -941,6 +949,8 @@ cardAt place details answer =
         , typed = ""
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -970,6 +980,8 @@ optionBoxCard shown =
         , typed = ""
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 
@@ -1012,6 +1024,8 @@ cardTyped typed place =
         , typed = typed
         , prefixes = []
         , onBead = BeadMsg
+        , onBeadHover = \id _ -> BeadMsg id
+        , onBeadLeave = BeadMsg ""
         }
         |> Query.fromHtml
 

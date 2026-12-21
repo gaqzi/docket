@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..), beadPanel, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keycap, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
 
 import Bead exposing (Bead)
 import Board
@@ -6,7 +6,7 @@ import File exposing (File)
 import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, label, section, span, summary, text, textarea)
 import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
-import Json.Decode as Decode
+import Json.Decode as Decode exposing (Decoder)
 import Linkify exposing (Segment(..))
 
 
@@ -53,6 +53,8 @@ card :
     , typed : String
     , prefixes : List String
     , onBead : String -> msg
+    , onBeadHover : String -> Anchor -> msg
+    , onBeadLeave : msg
     }
     -> Html msg
 card config =
@@ -61,7 +63,7 @@ card config =
             config.place == Focused
 
         linked =
-            beadLinks config.prefixes config.onBead
+            beadLinks config.prefixes config.onBead config.onBeadHover config.onBeadLeave
     in
     article
         [ id ("card-" ++ config.card.id)
@@ -391,6 +393,8 @@ stack :
     , onSend : msg
     , prefixes : List String
     , onBead : String -> msg
+    , onBeadHover : String -> Anchor -> msg
+    , onBeadLeave : msg
     }
     -> Html msg
 stack config =
@@ -411,7 +415,7 @@ stack config =
                    ]
             )
          ]
-            ++ List.map (viewSource (beadLinks config.prefixes config.onBead)) config.sources
+            ++ List.map (viewSource (beadLinks config.prefixes config.onBead config.onBeadHover config.onBeadLeave)) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
         )
 
@@ -491,10 +495,43 @@ viewBriefingLine linked index line =
         )
 
 
+{-| Where a bead link sits on the page: its left edge and its bottom edge, in
+pixels from the page's top left.
+-}
+type alias Anchor =
+    { left : Float
+    , bottom : Float
+    }
+
+
+{-| Reads the anchor from an event's target by summing the offsets up its offset parents.
+-}
+anchorDecoder : Decoder Anchor
+anchorDecoder =
+    Decode.field "target"
+        (Decode.map2 (\( left, top ) height -> { left = left, bottom = top + height })
+            offsetSum
+            (Decode.field "offsetHeight" Decode.float)
+        )
+
+
+offsetSum : Decoder ( Float, Float )
+offsetSum =
+    Decode.map3
+        (\left top parent -> ( left + Tuple.first parent, top + Tuple.second parent ))
+        (Decode.field "offsetLeft" Decode.float)
+        (Decode.field "offsetTop" Decode.float)
+        (Decode.oneOf
+            [ Decode.field "offsetParent" (Decode.lazy (\_ -> offsetSum))
+            , Decode.succeed ( 0, 0 )
+            ]
+        )
+
+
 {-| A text with the bead ids of the known prefixes drawn as links that send the id.
 -}
-beadLinks : List String -> (String -> msg) -> String -> List (Html msg)
-beadLinks prefixes onBead text_ =
+beadLinks : List String -> (String -> msg) -> (String -> Anchor -> msg) -> msg -> String -> List (Html msg)
+beadLinks prefixes onBead onHover onLeave text_ =
     Linkify.split prefixes text_
         |> List.map
             (\segment ->
@@ -508,9 +545,66 @@ beadLinks prefixes onBead text_ =
                             , class "bead-link"
                             , href "#"
                             , custom "click" (Decode.succeed { message = onBead beadId, stopPropagation = True, preventDefault = True })
+                            , on "mouseenter" (Decode.map (onHover beadId) anchorDecoder)
+                            , on "mouseleave" (Decode.succeed onLeave)
                             ]
                             [ text beadId ]
             )
+
+
+{-| What the title box holds: the title read, or why there is none.
+-}
+type BeadTitle
+    = TitleShown String
+    | TitleFailed String
+
+
+{-| The box that shows a bead's title while the pointer is on its link. With an
+anchor it is placed under the link; with none it is drawn where it is put.
+-}
+beadTitle : { anchor : Maybe Anchor, content : BeadTitle } -> Html msg
+beadTitle config =
+    let
+        ( state, words ) =
+            case config.content of
+                TitleShown title ->
+                    ( "title", title )
+
+                TitleFailed error ->
+                    ( "error", error )
+
+        box extra =
+            div
+                ([ class "bead-title-box"
+                 , attribute "data-piece" "bead-title"
+                 , attribute "data-state" state
+                 ]
+                    ++ extra
+                )
+                [ text words ]
+    in
+    case config.anchor of
+        Nothing ->
+            box []
+
+        Just anchor ->
+            div
+                [ class "bead-title-place"
+                , style "position" "absolute"
+                , style "top" (String.fromFloat anchor.bottom ++ "px")
+                , style "left" "0"
+                , style "right" "0"
+                , style "display" "flex"
+                , style "pointer-events" "none"
+                ]
+                [ div
+                    [ style "flex-basis" (String.fromFloat anchor.left ++ "px")
+                    , style "flex-shrink" "1"
+                    , style "flex-grow" "0"
+                    ]
+                    []
+                , box [ style "flex-shrink" "0" ]
+                ]
 
 
 {-| What the bead panel holds: nothing yet, the bead, or why there is none.

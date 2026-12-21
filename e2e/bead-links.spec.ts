@@ -1,8 +1,12 @@
-// Browser tests of bead links: an id in an ask opens its bead in a panel.
-// Two paths through the real binary with a stand-in bd on PATH: a known id
-// opens its bead, and an id bd cannot find says so. Other projects, unknown
-// prefixes, ids in every text of an ask, the 404 and 502 replies and Escape
-// are Go and Elm unit tests.
+// Browser tests of bead links: an id in an ask opens its bead in a panel, and
+// pointing at one shows its title. Panel: two paths through the real binary
+// with a stand-in bd on PATH, a known id opens its bead and an id bd cannot
+// find says so. Title: pointing at a known id shows its title below the link
+// and moving off hides it; pointing at an unknown id near the right window
+// edge shows the error below the link, inside the window. Other projects,
+// unknown prefixes, ids in every text of an ask, the 404 and 502 replies,
+// Escape, the kept titles, the failed lookups asked again and a title that
+// arrives after the pointer left are Go and Elm unit tests.
 
 import { test, expect } from "@playwright/test";
 import {
@@ -136,5 +140,148 @@ test.describe("bead links", () => {
     await link("c2", "sh-99").click();
     await expect(panel).toHaveAttribute("data-state", "error");
     await expect(panel).toContainText(`sh-99 was not found in ${shop}`);
+  });
+});
+
+test.describe("bead titles on hover", () => {
+  let server: Server;
+  let tmp: string;
+  let shop: string;
+  let base: string;
+
+  test.beforeAll(async () => {
+    tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
+    const bin = join(tmp, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "bd"), standIn);
+    chmodSync(join(bin, "bd"), 0o755);
+
+    shop = join(tmp, "shop");
+    mkdirSync(join(shop, ".fixture"), { recursive: true });
+    writeFileSync(join(shop, ".fixture", "prefix"), "sh\n");
+    writeFileSync(
+      join(shop, ".fixture", "sh-12.json"),
+      JSON.stringify([
+        {
+          id: "sh-12",
+          title: "Ship the cart",
+          status: "open",
+          description: "Carts are kept a day.",
+          design: "",
+          acceptance_criteria: "",
+          notes: "",
+        },
+      ]),
+    );
+
+    server = await startServer([], undefined, {
+      PATH: `${bin}:${process.env.PATH}`,
+    });
+    base = server.url;
+
+    const posted = await fetch(`${base}/api/asks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session: "s1",
+        project: shop,
+        source: "story-1",
+        briefing: "the cart story",
+        asks: [
+          {
+            question: "Build sh-12 or sh-99 first?",
+            options: ["sh-12", "sh-99"],
+            recommendation: "sh-12",
+            why: "It is quick.",
+          },
+        ],
+      }),
+    });
+    expect(posted.status, "POST /api/asks should succeed").toBe(200);
+  });
+
+  test.afterAll(() => {
+    server?.stop();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const link = (page: import("@playwright/test").Page, id: string) =>
+    page
+      .locator('[data-part="question"]')
+      .locator('a[data-part="bead-link"]', { hasText: new RegExp(`^${id}$`) });
+
+  test("pointing at a bead link shows its title below the link, and moving off hides it", async ({
+    page,
+  }) => {
+    await page.goto(`${base}/`);
+    const sh12 = link(page, "sh-12");
+    const box = page.locator('[data-piece="bead-title"]');
+    await expect(sh12).toBeVisible();
+
+    await sh12.hover();
+
+    await expect(box).toHaveAttribute("data-state", "title");
+    await expect(box).toHaveText("Ship the cart");
+    const linkBox = (await sh12.boundingBox())!;
+    const boxBox = (await box.boundingBox())!;
+    expect(Math.abs(boxBox.y - (linkBox.y + linkBox.height))).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxBox.x - linkBox.x)).toBeLessThanOrEqual(1);
+    expect(boxBox.width).toBeLessThanOrEqual(320);
+    await expect(page.locator('[data-piece="bead-panel"]')).toHaveCount(0);
+
+    await page.mouse.move(0, 0);
+
+    await expect(box).toHaveCount(0);
+  });
+
+  test("a bead bd cannot find says why in the box, kept inside the window's right edge", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 700, height: 600 });
+    await page.goto(`${base}/`);
+    await page.addStyleTag({
+      content: 'a[data-part="bead-link"] { margin-left: calc(100vw - 260px); }',
+    });
+    const sh99 = link(page, "sh-99");
+    const box = page.locator('[data-piece="bead-title"]');
+    await expect(sh99).toBeVisible();
+    const linkBox = (await sh99.boundingBox())!;
+    expect(
+      linkBox.x + 320,
+      "the link should be near enough to the right edge that a 320px box would not fit",
+    ).toBeGreaterThan(700);
+
+    await sh99.hover();
+
+    await expect(box).toHaveAttribute("data-state", "error");
+    await expect(box).toHaveText(`sh-99 was not found in ${shop}`);
+    const boxBox = (await box.boundingBox())!;
+    const linkNow = (await sh99.boundingBox())!;
+    expect(Math.abs(boxBox.y - (linkNow.y + linkNow.height))).toBeLessThanOrEqual(1);
+    expect(Math.abs(boxBox.x + boxBox.width - 700)).toBeLessThanOrEqual(1);
+    expect(boxBox.x).toBeLessThan(linkNow.x);
+    expect(
+      Math.abs(boxBox.width - 320),
+      "a text longer than a line is as wide as the box may be",
+    ).toBeLessThanOrEqual(1);
+    const lines = await box.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set(
+        Array.from(range.getClientRects()).map((r) => Math.round(r.top)),
+      ).size;
+    });
+    expect(lines, "the text wraps onto more than one line").toBeGreaterThan(1);
+    const onTop = await box.evaluate((el) => {
+      el.style.pointerEvents = "auto"; // elementFromPoint skips pointer-events: none
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        r.x + r.width / 2,
+        r.y + r.height / 2,
+      );
+      return hit !== null && el.contains(hit);
+    });
+    expect(onTop, "the box is drawn over the text around it").toBe(true);
+    await expect(page.locator('[data-piece="bead-panel"]')).toHaveCount(0);
   });
 });

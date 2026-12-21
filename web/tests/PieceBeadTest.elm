@@ -6,15 +6,18 @@ import Expect
 import Fixtures
 import Html
 import Html.Attributes
-import Piece exposing (Activity(..), Answer(..), BeadContent(..), Place(..))
+import Json.Encode as Encode
+import Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, class, exactText, tag, text)
+import Test.Html.Selector exposing (attribute, class, exactText, style, tag, text)
 
 
 type Msg
     = OpenedBead String
+    | HoveredBead String Piece.Anchor
+    | LeftBead
     | ClosedMsg
     | OtherMsg
 
@@ -25,6 +28,8 @@ suite =
         [ cardLinks
         , stackLinks
         , panelSuite
+        , hoverSuite
+        , titleSuite
         ]
 
 
@@ -237,6 +242,108 @@ panelSuite =
         ]
 
 
+hoverSuite : Test
+hoverSuite =
+    describe "hovering a bead link"
+        [ test "entering the link sends the id and the anchor summed up the offset parents" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseenter" (enterEvent 10 20 16 (offsetParent 100 200 (offsetParent 1000 2000 Encode.null))))
+                    |> Event.expect (HoveredBead "sh-12" { left = 1110, bottom = 2236 })
+        , test "a link with no offset parent anchors on its own offsets" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseenter" (enterEvent 7 30 18 Encode.null))
+                    |> Event.expect (HoveredBead "sh-12" { left = 7, bottom = 48 })
+        , test "leaving the link sends onBeadLeave" <|
+            \_ ->
+                cardWith (\c -> { c | question = "Does sh-12 need the flag?" })
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseleave" (Encode.object []))
+                    |> Event.expect LeftBead
+        , test "a link in a source's briefing sends the hover with its id" <|
+            \_ ->
+                stackWithBriefing [ "sh" ] "the cart, see sh-12"
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseenter" (enterEvent 5 6 7 Encode.null))
+                    |> Event.expect (HoveredBead "sh-12" { left = 5, bottom = 13 })
+        , test "a link in a source's briefing sends onBeadLeave on leaving" <|
+            \_ ->
+                stackWithBriefing [ "sh" ] "the cart, see sh-12"
+                    |> Query.find [ part "bead-link" ]
+                    |> Event.simulate (Event.custom "mouseleave" (Encode.object []))
+                    |> Event.expect LeftBead
+        ]
+
+
+enterEvent : Int -> Int -> Int -> Encode.Value -> Encode.Value
+enterEvent left top height parent =
+    Encode.object
+        [ ( "target"
+          , Encode.object
+                [ ( "offsetLeft", Encode.int left )
+                , ( "offsetTop", Encode.int top )
+                , ( "offsetHeight", Encode.int height )
+                , ( "offsetParent", parent )
+                ]
+          )
+        ]
+
+
+offsetParent : Int -> Int -> Encode.Value -> Encode.Value
+offsetParent left top parent =
+    Encode.object
+        [ ( "offsetLeft", Encode.int left )
+        , ( "offsetTop", Encode.int top )
+        , ( "offsetParent", parent )
+        ]
+
+
+titleSuite : Test
+titleSuite =
+    describe "Piece.beadTitle"
+        [ test "a shown title is the bead-title piece in the title state holding only the text" <|
+            \_ ->
+                titleBox Nothing (TitleShown "Ship the cart")
+                    |> Query.has [ piece "bead-title", state "title", exactText "Ship the cart" ]
+        , test "a failed title is the bead-title piece in the error state holding only the text" <|
+            \_ ->
+                titleBox Nothing (TitleFailed "sh-99 was not found in /work/shop")
+                    |> Query.has [ piece "bead-title", state "error", exactText "sh-99 was not found in /work/shop" ]
+        , test "with no anchor only the box is drawn, with no positioning wrapper" <|
+            \_ ->
+                titleBox Nothing (TitleShown "Ship the cart")
+                    |> Expect.all
+                        [ Query.hasNot [ class "bead-title-place" ]
+                        , Query.has [ piece "bead-title" ]
+                        ]
+        , test "with an anchor the box sits in a wrapper placed at the link's bottom" <|
+            \_ ->
+                titleBox (Just { left = 110, bottom = 236 }) (TitleShown "Ship the cart")
+                    |> Expect.all
+                        [ Query.has [ class "bead-title-place", style "position" "absolute", style "top" "236px", style "pointer-events" "none" ]
+                        , Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
+                        ]
+        , test "with an anchor a spacer as wide as the link's left edge, which can shrink, comes before the box, which cannot" <|
+            \_ ->
+                titleBox (Just { left = 110, bottom = 236 }) (TitleShown "Ship the cart")
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ style "flex-basis" "110px", style "flex-shrink" "1" ]
+                        , Query.index 1 >> Query.has [ piece "bead-title", style "flex-shrink" "0" ]
+                        ]
+        ]
+
+
+titleBox : Maybe Piece.Anchor -> BeadTitle -> Query.Single Msg
+titleBox anchor content =
+    Piece.beadTitle { anchor = anchor, content = content }
+        |> Query.fromHtml
+
+
 full : Bead
 full =
     { id = "sh-12"
@@ -282,6 +389,8 @@ cardWithPrefixes prefixes change =
         , typed = ""
         , prefixes = prefixes
         , onBead = OpenedBead
+        , onBeadHover = \id anchor -> HoveredBead id anchor
+        , onBeadLeave = LeftBead
         }
         |> Query.fromHtml
 
@@ -297,6 +406,8 @@ stackWithBriefing prefixes briefing =
         , onSend = OtherMsg
         , prefixes = prefixes
         , onBead = OpenedBead
+        , onBeadHover = \id anchor -> HoveredBead id anchor
+        , onBeadLeave = LeftBead
         }
         |> Query.fromHtml
 

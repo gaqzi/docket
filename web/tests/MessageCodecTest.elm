@@ -62,6 +62,10 @@ suite =
                 , ( "BeadLoaded Ok with every field", Main.BeadLoaded "sh-12" (Ok fullBead) )
                 , ( "BeadLoaded Ok with only a title and status", Main.BeadLoaded "sh-12" (Ok { fullBead | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing }) )
                 , ( "BeadLoaded Err", Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop") )
+                , ( "BeadHovered", Main.BeadHovered "sh-12" "/work/shop" { left = 110.5, bottom = 236 } )
+                , ( "BeadHoverEnded", Main.BeadHoverEnded )
+                , ( "BeadTitled Ok", Main.BeadTitled "sh-12" (Ok fullBead) )
+                , ( "BeadTitled Err", Main.BeadTitled "sh-99" (Err "sh-99 was not found in /work/shop") )
                 , ( "BeadClosed", Main.BeadClosed )
                 , ( "EscapePressed", Main.EscapePressed )
                 , ( "NoOp", Main.NoOp )
@@ -94,6 +98,11 @@ suite =
                                     |> Expect.equal (Ok (Main.BoardLoaded Nothing (Ok Fixtures.board)))
                     )
             )
+        , test "BeadHovered records its anchor as an object of left and bottom" <|
+            \_ ->
+                Main.encodeMsg (Main.BeadHovered "sh-12" "/work/shop" { left = 110, bottom = 236 })
+                    |> Decode.decodeValue (Decode.field "anchor" (Decode.map2 Tuple.pair (Decode.field "left" Decode.float) (Decode.field "bottom" Decode.float)))
+                    |> Expect.equal (Ok ( 110, 236 ))
         , test "BoardUnchanged is tagged by its type alone" <|
             \_ ->
                 Main.encodeMsg Main.BoardUnchanged

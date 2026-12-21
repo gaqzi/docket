@@ -10,6 +10,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-1t5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 | dk-ep5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 | dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | docket |
+| dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | docket |
 
 ## Accepted
 
@@ -86,6 +87,94 @@ A restart after an update must not lose history or fail to start. Refusing an un
 #### How it was decided
 
 Decided by the owner on 2026-12-20 in a majordomo session: 'Record as worded' (docket card c63).
+
+### dk-gzc: Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser
+
+Areas: docket
+
+\## Context
+
+dk-qf3 made the page one Elm application, and its Rationale says "The
+page's rules are tested with elm-test, below the browser, which keeps the
+browser tests to one main path per story." That sentence sits in
+Rationale, worded as a consequence, and script/context hands briefs the
+decision's title only, so no story or test-writer was steered by it.
+Every browser spec checked was written after dk-qf3, and black-box lines
+asked for the opposite, such as dk-5lb.43's "every scenario, through
+GET / in Chromium". By 2026-12-21 the suite held 231 browser tests
+taking 70.9 s. An audit of each test found 86 that re-prove a rule an
+Elm or Go test already pins, 15 rules no Elm test pins yet, 6 that
+belong in Go, 2 harness tests that open no page, and 55 that are one
+case of another test, leaving about 68 that need a browser.
+
+dk-qf3's "one main path per story" also counts per story, not per
+interaction: a story with no new interaction needs no browser test, and
+one adding two needs two.
+
+\## Decision
+
+\- A rule of the page is tested in elm-test: update and the key decoders
+  as a model and a message in and a model or message out, and the view
+  through Test.Html.Query. Each visual state is pinned in an Elm view
+  test.
+\- A rule of the server is tested in go test.
+\- The browser tests cover each interaction on the page once, end to end
+  in a real browser, plus what only a browser shows: focus, scroll,
+  layout and computed CSS, and persistence across a reload or a restart.
+\- Every behaviour the page offers keeps one browser test or step that
+  runs it end to end, even where elm-test or go test pins its rules.
+\- A story adds a browser test only for an interaction the page did not
+  have before; a story that changes the rules, cases or view states of
+  an existing interaction adds elm-test or go test rows, not a browser
+  test.
+\- A browser test is cut when it is a second browser test of an
+  interaction already run end to end.
+\- A bug that escaped to the page gets a test where it lived: a browser
+  test or step when it was in the wiring between page and server or in
+  what only a browser shows, otherwise the elm-test or go test row that
+  would have caught it.
+\- Cases of one interaction that need the browser share one test, each
+  case a named test.step.
+\- Each spec's header says what it alone proves and where its cases are
+  tested.
+
+\## Rationale
+
+\- Update and view are pure, so a page rule is a literal in and a
+  literal out: 1381 elm-test tests run in 0.7 s, while one browser test
+  costs 0.1 to 3 s and a server.
+\- A browser test that re-proves an Elm or Go rule repeats work for no
+  benefit; the owner: "this is about making sure we only use what we
+  need".
+\- Unit tests run on something not real, so each behaviour still runs
+  once in the browser; the owner: "unit layers don't test them all
+  together, so they might work alone but not together".
+\- Only a real browser shows the wiring between page and server and the
+  DOM's runtime behaviour, so each of those keeps one browser test.
+\- A named step keeps each case's name in a failure, so fewer tests do
+  not mean vaguer failures.
+\- Stating the rule as a decision, not a consequence in dk-qf3's
+  Rationale, puts it in front of the stories and test-writers that
+  read decisions.
+\- It is the owner's pick.
+
+\## Alternatives Considered
+
+\- **Keep dk-qf3's Rationale sentence as the only rule:** it was in force
+  while the suite grew to 231 tests, because nothing that writes tests
+  reads it.
+\- **One browser test per visual state, interaction path and persistence
+  rule (the test-design skill's wording today):** it sends every view
+  state to the browser, though Elm tests read a view state as a value.
+\- **A time or count budget alone:** it limits how big the suite gets,
+  not which tests belong in it, so a new key's cases still land in the
+  browser until the budget trips.
+\- **Plain merges into fewer tests:** a failure no longer says which case
+  broke.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-21 in a majordomo session: draft approved with edits (one browser test per new interaction; an escaped bug's test goes where it lived).
 
 ## To decide
 

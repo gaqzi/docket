@@ -5,10 +5,23 @@ in each session. Sessions put their asks on the docket through a tool,
 the owner works through them on the page, and each session gets its
 answers back as one prompt.
 
+## Development setup
+
+1. Install Nix (https://nixos.org/download) with flakes enabled.
+2. Install direnv, hook it into your shell, and run `direnv allow` in
+   the repo, so `.envrc` loads the flake's dev shell (`flake.nix`): Go,
+   Node.js, Python, uv and the utilities the scripts call.
+3. Run `script/bootstrap`. Outside the dev shell it re-runs itself
+   inside it. It installs the npm packages (the Elm tools and
+   Playwright) and Chromium for the browser test.
+
+The other scripts expect the dev shell, so run them where direnv has
+loaded it, and start Claude Code sessions from there too. git, bd, dolt
+and claude are not in the flake: install them system-wide.
+
 ## Run it
 
-Install the toolchain and dependencies once with `script/bootstrap`.
-Then:
+After the development setup:
 
 1. Start docket: `go run ./cmd/docket`. By default it listens on
    127.0.0.1 (port 4747) and prints one

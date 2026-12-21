@@ -13,3 +13,6 @@ web/app.js
 web/elm-stuff/
 e2e/test-results/
 test-results/
+
+# direnv cache of the flake dev shell
+.direnv/

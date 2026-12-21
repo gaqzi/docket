@@ -1,0 +1,62 @@
+{
+  description = "docket development shell";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" "aarch64-darwin" ];
+      forEachSystem = nixpkgs.lib.genAttrs systems;
+    in
+    {
+      devShells = forEachSystem (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          # Update on purpose: the newest stable minor nixpkgs has.
+          python = pkgs.python315;
+          go = pkgs.go_1_27;
+          nodejs = pkgs.nodejs_26;
+          # The libraries the Chromium that Playwright downloads (npx
+          # playwright install) links against. NixOS has none of them in
+          # a system path; nix-ld, enabled on the host, loads them from
+          # NIX_LD_LIBRARY_PATH. List the missing ones after a Playwright
+          # bump with: ldd ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | grep 'not found'
+          chromiumLibraries = with pkgs; [
+            glib nspr nss atk at-spi2-atk at-spi2-core dbus expat alsa-lib
+            systemd libgbm libxkbcommon libx11 libxcb libxcomposite
+            libxdamage libxext libxfixes libxrandr
+          ];
+        in
+        {
+          # Every tool the scripts and tests call, named even when stdenv
+          # already provides it. The Elm tools and Playwright with its
+          # Chromium come from npm (package-lock.json). Not here, installed
+          # system-wide: git, bd, dolt and claude (see README, Development
+          # setup).
+          default = pkgs.mkShell {
+            packages = [
+              go
+              nodejs
+              python
+              pkgs.uv
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.gnused
+              pkgs.gawk
+              pkgs.gnugrep
+              pkgs.findutils
+              pkgs.diffutils
+            ];
+            # script/bootstrap re-runs itself through nix develop until it sees
+            # this; without it, bootstrap never stops.
+            FLAKE_DEV_SHELL = "docket";
+            UV_PYTHON = "${python}/bin/python3";
+            UV_PYTHON_DOWNLOADS = "never";
+            # Prepended, so the host's own nix-ld libraries stay usable.
+            shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+              export NIX_LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath chromiumLibraries}''${NIX_LD_LIBRARY_PATH:+:$NIX_LD_LIBRARY_PATH}
+            '';
+          };
+        });
+    };
+}

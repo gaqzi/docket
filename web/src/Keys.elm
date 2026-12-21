@@ -1,4 +1,4 @@
-module Keys exposing (Action(..), Row, Scope(..), Shown(..), event, keyOf, lookup, name, table)
+module Keys exposing (Action(..), Row, Scope(..), Shown(..), event, keyOf, lookup, name, optionKeys, table)
 
 {-| The one table of the keys the page takes, read by the key decoders and by
 the labels that show a key. A key is named in the S- and C- form: "j", "S-d",
@@ -33,6 +33,7 @@ type Action
     | GoBack
     | Send
     | OpenReport
+    | ToggleKeyList
     | Close
     | PickOption Int
     | OptionDetails Int
@@ -65,6 +66,7 @@ table =
     , single Page "u" "go back" GoBack
     , single Page "S-s" "send" Send
     , single Page "~" "report" OpenReport
+    , single Page "?" "keys" ToggleKeyList
     , single Page "Esc" "close" Close
     , { keys = [ "a", "b", "c", "d", "e", "f", "g" ]
       , shown = Range
@@ -120,6 +122,15 @@ placeOf key keys =
         |> List.filter (\( _, candidate ) -> candidate == key)
         |> List.head
         |> Maybe.map Tuple.first
+
+
+{-| The keys that pick an option, in the order of the options.
+-}
+optionKeys : List String
+optionKeys =
+    table
+        |> List.filter (\row -> row.action 0 == PickOption 0)
+        |> List.concatMap .keys
 
 
 {-| The first key declared for an action; nothing when no key does it.

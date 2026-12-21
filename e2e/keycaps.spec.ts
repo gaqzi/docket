@@ -62,7 +62,7 @@ async function focusFirstCard(page: Page) {
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
 }
 
-test("the focused card shows the keys that work on it, and its stack the keys that move and send", async ({
+test("the focused card shows the keys that work on it, and its stack the Send key, with no move keys and no go back hint", async ({
   page,
 }) => {
   await focusFirstCard(page);
@@ -81,18 +81,14 @@ test("the focused card shows the keys that work on it, and its stack the keys th
     "Or type an answer (t)",
   );
   const hints = card(page, "c1").locator('.actions [data-part="hint"]');
-  await expect(hints).toHaveCount(2);
+  await expect(hints).toHaveCount(1);
   await expect(hints.nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
-  await expect(hints.nth(1)).toHaveText(/^\s*u\s*go back\s*$/);
-  const moveKeys = card(page, "c1").locator('[data-part="move-keys"]');
-  await expect(moveKeys.locator('[data-piece="keycap"]')).toHaveText(["j", "k"]);
+  await expect(card(page, "c1")).not.toContainText("go back");
+  await expect(card(page, "c1").locator('[data-part="move-keys"]')).toHaveCount(0);
   await expect(card(page, "c1").locator(".position")).toHaveText("1");
 
   const active = stackOf(page, "s1");
-  await expect(active.locator('[data-part="stack-keys"] [data-piece="keycap"]')).toHaveText([
-    "h",
-    "l",
-  ]);
+  await expect(active.locator('[data-part="stack-keys"]')).toHaveCount(0);
   await expect(active.locator('[data-piece="send"] button')).toContainText(
     "Send 0 answers",
   );
@@ -105,7 +101,7 @@ test("the focused card shows the keys that work on it, and its stack the keys th
 
 test("the keycaps follow the focus and the card left shows none", async ({ page }) => {
   await focusFirstCard(page);
-  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(2);
+  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(1);
 
   await page.keyboard.press("j");
 
@@ -117,12 +113,10 @@ test("the keycaps follow the focus and the card left shows none", async ({ page 
     "Or type an answer",
   );
   await expect(option(page, "c2", 0).locator('[data-piece="keycap"]')).toHaveText("a");
-  await expect(card(page, "c2").locator('[data-part="hint"]')).toHaveText([
-    /^\s*u\s*go back\s*$/,
-  ]);
+  await expect(card(page, "c2").locator('[data-part="hint"]')).toHaveCount(0);
 });
 
-test("moving to another stack moves the stack keycaps and the Send keycap with it", async ({
+test("moving to another stack moves the Send keycap with it, and no stack shows h or l", async ({
   page,
 }) => {
   await focusFirstCard(page);
@@ -131,9 +125,7 @@ test("moving to another stack moves the stack keycaps and the Send keycap with i
   await page.keyboard.press("l");
 
   await expect(card(page, "c4")).toHaveAttribute("data-place", "focused");
-  await expect(
-    stackOf(page, "s3").locator('[data-part="stack-keys"] [data-piece="keycap"]'),
-  ).toHaveText(["h", "l"]);
+  await expect(stackOf(page, "s3").locator('[data-part="stack-keys"]')).toHaveCount(0);
   await expect(
     stackOf(page, "s3").locator('[data-piece="send"] [data-piece="keycap"]'),
   ).toHaveText("S-s");
@@ -151,10 +143,10 @@ test("a picked card that is focused still shows its keycaps", async ({ page }) =
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
   await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveText("a");
   await expect(option(page, "c1", 1).locator('[data-piece="keycap"]')).toHaveText("b");
-  await expect(card(page, "c1").locator('[data-part="hint"]').last()).toContainText("go back");
+  await expect(card(page, "c1")).not.toContainText("go back");
 });
 
-test("a stack of two sources shows one set of stack keycaps and one Send keycap", async ({
+test("a stack of two sources shows no stack keycaps and one Send keycap", async ({
   page,
 }) => {
   await focusFirstCard(page);
@@ -162,7 +154,7 @@ test("a stack of two sources shows one set of stack keycaps and one Send keycap"
 
   const active = stackOf(page, "s1");
 
-  await expect(active.locator('[data-part="stack-keys"]')).toHaveCount(1);
+  await expect(active.locator('[data-part="stack-keys"]')).toHaveCount(0);
   await expect(active.locator('[data-piece="send"] [data-piece="keycap"]')).toHaveCount(1);
   await expect(card(page, "c3")).toHaveAttribute("data-place", "none");
   await expect(keycaps(page, "c3")).toHaveCount(0);
@@ -192,26 +184,23 @@ test("no key bar is fixed to the foot of the page", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("on first load the Start here card shows j and k and only its stack shows h and l, and j gives it the full set", async ({
+test("on first load the Start here card and its stack show no j, k, h or l keycap, and j gives the card its keys", async ({
   page,
 }) => {
   await page.goto(`${server.url}/`);
   await expect(card(page, "c4")).toContainText("Keep the flag?");
 
   await expect(card(page, "c1")).toHaveAttribute("data-place", "start here");
-  await expect(
-    card(page, "c1").locator('[data-part="move-keys"] [data-piece="keycap"]'),
-  ).toHaveText(["j", "k"]);
-  await expect(keycaps(page, "c1")).toHaveCount(2);
+  await expect(card(page, "c1").locator('[data-part="move-keys"]')).toHaveCount(0);
+  await expect(keycaps(page, "c1")).toHaveCount(0);
   const starting = stackOf(page, "s1");
   await expect(starting).toHaveAttribute("data-state", "inactive");
   await expect(starting.locator('[data-part="active-label"]')).toHaveCount(0);
-  await expect(
-    starting.locator('[data-part="stack-keys"] [data-piece="keycap"]'),
-  ).toHaveText(["h", "l"]);
+  await expect(starting.locator('[data-part="stack-keys"]')).toHaveCount(0);
   await expect(starting.locator('[data-piece="send"] [data-piece="keycap"]')).toHaveCount(0);
   await expect(stackOf(page, "s3").locator('[data-piece="keycap"]')).toHaveCount(0);
-  await expect(page.locator('[data-piece="keycap"]')).toHaveCount(4);
+  await expect(page.locator('[data-piece="keycap"]')).toHaveCount(1);
+  await expect(page.locator('[data-part="keys-hint"] [data-piece="keycap"]')).toHaveText("?");
   await expect(card(page, "c1").locator("textarea")).toHaveAttribute(
     "placeholder",
     "Or type an answer",
@@ -221,7 +210,7 @@ test("on first load the Start here card shows j and k and only its stack shows h
 
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
   await expect(option(page, "c1", 0).locator('[data-piece="keycap"]')).toHaveText(["a"]);
-  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(2);
+  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(1);
 });
 
 test("an option with its own details shows S- and its letter, and the others only their letter", async ({
@@ -288,13 +277,11 @@ test("while typing the keycaps give way to the Enter and Esc hints, and Escape b
   await page.keyboard.press("Escape");
 
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
-  await expect(
-    active.locator('[data-part="stack-keys"] [data-piece="keycap"]'),
-  ).toHaveText(["h", "l"]);
+  await expect(active.locator('[data-part="stack-keys"]')).toHaveCount(0);
   await expect(
     active.locator('[data-piece="send"] [data-piece="keycap"]'),
   ).toHaveText("S-s");
-  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(2);
+  await expect(card(page, "c1").locator('[data-part="hint"]')).toHaveCount(1);
 });
 
 test("the Send button's S-s keycap is drawn to the right of its label", async ({ page }) => {
@@ -316,32 +303,4 @@ test("the Send button's S-s keycap is drawn to the right of its label", async ({
   expect(capBox.x + capBox.width, "the keycap is inside the button").toBeLessThanOrEqual(
     sendBox.x + sendBox.width + 0.5,
   );
-});
-
-test("the focused card's j and k keycaps sit inside the gutter, clear of the card's content", async ({
-  page,
-}) => {
-  await focusFirstCard(page);
-
-  const gutter = card(page, "c1").locator(".gutter");
-  const gutterBox = (await gutter.boundingBox())!;
-  const contentBox = (await card(page, "c1").locator(":scope > div").boundingBox())!;
-  const caps = card(page, "c1").locator('[data-part="move-keys"] [data-piece="keycap"]');
-  await expect(caps).toHaveCount(2);
-
-  for (let i = 0; i < 2; i++) {
-    const box = (await caps.nth(i).boundingBox())!;
-    expect(box.x, `keycap ${i} starts inside the gutter`).toBeGreaterThanOrEqual(gutterBox.x - 0.5);
-    expect(box.x + box.width, `keycap ${i} ends inside the gutter`).toBeLessThanOrEqual(
-      gutterBox.x + gutterBox.width + 0.5,
-    );
-    expect(box.x + box.width, `keycap ${i} ends before the card's content`).toBeLessThanOrEqual(
-      contentBox.x + 0.5,
-    );
-  }
-  const overflow = await gutter.evaluate((el) => ({
-    scroll: el.scrollWidth,
-    client: el.clientWidth,
-  }));
-  expect(overflow.scroll, "the gutter does not overflow").toBeLessThanOrEqual(overflow.client);
 });

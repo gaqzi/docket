@@ -127,11 +127,9 @@ test("a touch screen hides the option's key, though it stays in the page, and th
 test("the hints are shown at 390 pixels with a mouse, focused and typing", async ({ page }) => {
   await openAtWidth(page, 390);
 
-  await expect(hints(page)).toHaveCount(2);
+  await expect(hints(page)).toHaveCount(1);
   await expect(hints(page).nth(0)).toHaveText(/^\s*S-d\s*details\s*$/);
   await expect(hints(page).nth(0)).toBeVisible();
-  await expect(hints(page).nth(1)).toHaveText(/^\s*u\s*go back\s*$/);
-  await expect(hints(page).nth(1)).toBeVisible();
 
   await page.keyboard.press("t");
 
@@ -148,7 +146,7 @@ test("no hint is shown at 1280 pixels on a touch screen, focused or typing, thou
 }) => {
   const { page, context } = await openOnTouchScreen(browser, 1280);
 
-  await expect(hints(page)).toHaveCount(2);
+  await expect(hints(page)).toHaveCount(1);
   await expect(hints(page).locator("visible=true")).toHaveCount(0);
 
   await page.keyboard.press("t");
@@ -156,6 +154,14 @@ test("no hint is shown at 1280 pixels on a touch screen, focused or typing, thou
   await expect(card(page, "c1")).toHaveAttribute("data-place", "typing");
   await expect(hints(page)).toHaveCount(2);
   await expect(hints(page).locator("visible=true")).toHaveCount(0);
+
+  await context.close();
+});
+
+test("a touch screen with no mouse does not show the keys hint", async ({ browser }) => {
+  const { page, context } = await openOnTouchScreen(browser, 1280);
+
+  await expect(page.locator('[data-part="keys-hint"]')).not.toBeVisible();
 
   await context.close();
 });

@@ -26,6 +26,7 @@ test.beforeEach(async ({ request }) => {
           options: ["8080", "9090"],
           recommendation: "8080",
           why: "It is the simplest.",
+          details: [{ title: "Why 8080", body: "Nothing else holds it." }],
         },
       ],
     },

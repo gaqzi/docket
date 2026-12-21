@@ -27,6 +27,8 @@ suite =
                 , { name = "Alt gives nothing", event = pressWith "j" { noMods | alt = True }, want = Nothing }
                 , { name = "? typed with Shift is ?", event = pressWith "?" { noMods | shift = True }, want = Just "?" }
                 , { name = "? typed without Shift is ?", event = press "?", want = Just "?" }
+                , { name = "Ctrl with ? is C-?", event = pressWith "?" { noMods | shift = True, ctrl = True }, want = Just "C-?" }
+                , { name = "Alt with ? gives nothing", event = pressWith "?" { noMods | shift = True, alt = True }, want = Nothing }
                 , { name = "~ is ~", event = press "~", want = Just "~" }
                 , { name = "the section sign on the backquote code is ~", event = recordCode "§" "Backquote" noMods, want = Just "~" }
                 , { name = "a backquote on the backquote code is ~", event = recordCode "`" "Backquote" noMods, want = Just "~" }
@@ -75,7 +77,7 @@ suite =
                                     |> Expect.equal Nothing
                         ]
                     )
-                    [ "x", "i", "S-x", "C-j" ]
+                    [ "x", "i", "S-x", "C-j", "C-?" ]
                 )
             , test "gives nothing for a card key on the page" <|
                 \_ ->
@@ -101,6 +103,7 @@ suite =
                     , { name = "Esc on a card leaves", scope = Card, key = "Esc", want = Leave }
                     , { name = "S-s on the page sends", scope = Page, key = "S-s", want = Send }
                     , { name = "~ on the page opens the report", scope = Page, key = "~", want = OpenReport }
+                    , { name = "? on the page toggles the key list", scope = Page, key = "?", want = ToggleKeyList }
                     , { name = "Enter on a card uses", scope = Card, key = "Enter", want = Use }
                     ]
                 )
@@ -117,6 +120,7 @@ suite =
                             , { scope = Page, keys = [ "u" ], shown = Each, meaning = "go back" }
                             , { scope = Page, keys = [ "S-s" ], shown = Each, meaning = "send" }
                             , { scope = Page, keys = [ "~" ], shown = Each, meaning = "report" }
+                            , { scope = Page, keys = [ "?" ], shown = Each, meaning = "keys" }
                             , { scope = Page, keys = [ "Esc" ], shown = Each, meaning = "close" }
                             , { scope = Card, keys = [ "a", "b", "c", "d", "e", "f", "g" ], shown = Range, meaning = "pick an option" }
                             , { scope = Card, keys = [ "S-a", "S-b", "S-c", "S-e", "S-f", "S-g" ], shown = Each, meaning = "that option's details" }
@@ -132,6 +136,22 @@ suite =
                         |> List.filter (\row -> List.isEmpty row.keys)
                         |> List.length
                         |> Expect.equal 0
+            ]
+        , describe "optionKeys"
+            [ test "are the seven letters a to g" <|
+                \_ ->
+                    Keys.optionKeys
+                        |> Expect.equal [ "a", "b", "c", "d", "e", "f", "g" ]
+            , describe "each is the key of picking the option at its place"
+                (List.indexedMap
+                    (\place key ->
+                        test ("Card " ++ key ++ " picks option " ++ String.fromInt place) <|
+                            \_ ->
+                                Keys.lookup Card key
+                                    |> Expect.equal (Just (PickOption place))
+                    )
+                    Keys.optionKeys
+                )
             ]
         , describe "keyOf"
             (List.map
@@ -151,6 +171,7 @@ suite =
                 , { name = "leave is Esc", action = Leave, want = Just "Esc" }
                 , { name = "type an answer is t", action = TypeAnswer, want = Just "t" }
                 , { name = "park is p", action = Park, want = Just "p" }
+                , { name = "toggle the key list is ?", action = ToggleKeyList, want = Just "?" }
                 ]
             )
         , describe "event"

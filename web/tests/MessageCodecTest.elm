@@ -68,6 +68,8 @@ suite =
                 , ( "BeadTitled Err", Main.BeadTitled "sh-99" (Err "sh-99 was not found in /work/shop") )
                 , ( "BeadClosed", Main.BeadClosed )
                 , ( "EscapePressed", Main.EscapePressed )
+                , ( "KeyListToggled", Main.KeyListToggled )
+                , ( "KeyListClosed", Main.KeyListClosed )
                 , ( "NoOp", Main.NoOp )
                 ]
             )

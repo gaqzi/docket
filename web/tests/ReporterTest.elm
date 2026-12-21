@@ -245,6 +245,36 @@ suite =
                 \_ -> keyWith "§" "Backquote" "BODY" False { noMods | ctrl = True, alt = True } |> Expect.equal (Ok Main.ReportOpened)
             , test "opens on the Backquote key with Shift, Ctrl, Alt and Meta all held" <|
                 \_ -> keyWith "§" "Backquote" "BODY" False { shift = True, ctrl = True, alt = True, meta = True } |> Expect.equal (Ok Main.ReportOpened)
+            , test "? outside a field decodes to KeyListToggled" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | shift = True } False) |> Expect.equal (Ok Main.KeyListToggled)
+            , test "? typed without Shift decodes to KeyListToggled" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok Main.KeyListToggled)
+            , test "? in an INPUT fails" <|
+                \_ -> keyIn fresh (keyJson "?" "INPUT" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? in a TEXTAREA fails" <|
+                \_ -> keyIn fresh (keyJson "?" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? in a content-editable element fails" <|
+                \_ -> keyIn fresh (keyJson "?" "DIV" True noMods False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? with Ctrl held fails" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | ctrl = True } False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? with Meta held fails" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | meta = True } False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? with Alt held fails" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False { noMods | alt = True } False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? on an auto-repeat fails, so holding it opens the list once" <|
+                \_ -> keyIn fresh (keyJson "?" "BODY" False noMods True) |> Result.toMaybe |> Expect.equal Nothing
+            , test "? decodes on a board with a focused card" <|
+                \_ -> keyIn focusedBoard (keyJson "?" "BODY" False noMods False) |> Expect.equal (Ok Main.KeyListToggled)
+            , test "Escape with no typing decodes to EscapePressed" <|
+                \_ -> keyIn focusedBoard (keyJson "Escape" "BODY" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
+            , test "Escape while an answer field has the cursor fails, since the card's Escape only leaves the field" <|
+                \_ -> keyIn typingBoard (keyJson "Escape" "TEXTAREA" False noMods False) |> Result.toMaybe |> Expect.equal Nothing
+            , test "Escape in the reporter's text field decodes to EscapePressed even with an answer field's typing set" <|
+                \_ -> keyIn typingWithReporter (keyJson "Escape" "TEXTAREA" False noMods False) |> Expect.equal (Ok Main.EscapePressed)
+            , test "~ keeps opening the reporter on a board with a typing-free focused card" <|
+                \_ -> keyIn focusedBoard (keyJson "~" "BODY" False noMods False) |> Expect.equal (Ok Main.ReportOpened)
+            , test "the Backquote key keeps opening the reporter on a board with a focused card" <|
+                \_ -> keyIn focusedBoard (keyJsonCode "§" "Backquote" "BODY" False noMods) |> Expect.equal (Ok Main.ReportOpened)
             ]
         , describe "messages"
             [ test "update records every message, the reporter's and failed polls included, oldest first" <|
@@ -373,7 +403,7 @@ suite =
                             , String.contains "maybe 80" >> Expect.equal True
                             , String.contains "Today" >> Expect.equal True
                             ]
-            , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel and the scroll flag" <|
+            , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel, the scroll flag and the key list" <|
                 \_ ->
                     fresh
                         |> update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [] }))
@@ -381,7 +411,7 @@ suite =
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"scrollPending":false}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"scrollPending":false,"keyList":false}"""
             , test "holds no bead panel until one is opened" <|
                 \_ ->
                     fresh
@@ -617,7 +647,7 @@ keydown k shift =
 
 key : String -> String -> Bool -> Result Decode.Error Main.Msg
 key k tagName editable =
-    Decode.decodeValue Main.keyDecoder
+    Decode.decodeValue (Main.keyDecoder fresh)
         (Encode.object
             [ ( "key", Encode.string k )
             , ( "target"
@@ -641,7 +671,7 @@ noMods =
 
 keyWith : String -> String -> String -> Bool -> Mods -> Result Decode.Error Main.Msg
 keyWith k code tagName editable mods =
-    Decode.decodeValue Main.keyDecoder
+    Decode.decodeValue (Main.keyDecoder fresh)
         (Encode.object
             [ ( "key", Encode.string k )
             , ( "code", Encode.string code )
@@ -672,3 +702,61 @@ metadata200 =
 boardJson : String
 boardJson =
     """{"seq":1,"sessions":[{"session":"s1","project":"/work/p","cards":[{"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"blocks":"the server story; the docs carry on","recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We use 4747."}],"status":"open","answer":""}]}]}"""
+
+
+keyIn : Main.Model -> Encode.Value -> Result Decode.Error Main.Msg
+keyIn m json =
+    Decode.decodeValue (Main.keyDecoder m) json
+
+
+keyJson : String -> String -> Bool -> Mods -> Bool -> Encode.Value
+keyJson k tagName editable mods isRepeat =
+    Encode.object
+        [ ( "key", Encode.string k )
+        , ( "shiftKey", Encode.bool mods.shift )
+        , ( "ctrlKey", Encode.bool mods.ctrl )
+        , ( "altKey", Encode.bool mods.alt )
+        , ( "metaKey", Encode.bool mods.meta )
+        , ( "repeat", Encode.bool isRepeat )
+        , ( "target"
+          , Encode.object
+                [ ( "tagName", Encode.string tagName )
+                , ( "isContentEditable", Encode.bool editable )
+                ]
+          )
+        ]
+
+
+keyJsonCode : String -> String -> String -> Bool -> Mods -> Encode.Value
+keyJsonCode k code tagName editable mods =
+    Encode.object
+        [ ( "key", Encode.string k )
+        , ( "code", Encode.string code )
+        , ( "shiftKey", Encode.bool mods.shift )
+        , ( "ctrlKey", Encode.bool mods.ctrl )
+        , ( "altKey", Encode.bool mods.alt )
+        , ( "metaKey", Encode.bool mods.meta )
+        , ( "target"
+          , Encode.object
+                [ ( "tagName", Encode.string tagName )
+                , ( "isContentEditable", Encode.bool editable )
+                ]
+          )
+        ]
+
+
+focusedBoard : Main.Model
+focusedBoard =
+    fresh
+        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
+        |> update (Main.CardFocused "c1")
+
+
+typingBoard : Main.Model
+typingBoard =
+    focusedBoard |> update (Main.FieldFocused "c1")
+
+
+typingWithReporter : Main.Model
+typingWithReporter =
+    typingBoard |> update Main.ReportOpened

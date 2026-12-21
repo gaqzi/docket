@@ -1215,7 +1215,7 @@ suite =
                                 ]
                         , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the focused card's stack shows h l in its header and S-s in its Send button, another stack shows neither" <|
+        , test "the focused card's stack shows S-s in its Send button and no h l in its header, another stack shows no keycap" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1233,32 +1233,33 @@ suite =
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
-                        [ Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                        [ Query.index 0 >> Query.hasNot [ dataPart "stack-keys" ]
                         , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "with no card focused the Start here card shows j and k, and its stack header h and l, nothing else" <|
+        , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint does" <|
             \_ ->
                 viewOf
                     [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
                     , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 4)
-                        , Query.find [ id "card-c1" ] >> Query.find [ dataPart "move-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "j" ] ], Query.has [ containing [ keycapOf "k" ] ] ]
-                        , Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
+                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPart "keys-hint" ] >> Query.has [ containing [ keycapOf "?" ] ]
+                        , Query.find [ id "card-c1" ] >> Query.hasNot [ dataPart "move-keys" ]
+                        , Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         , Query.findAll [ dataPiece "stack" ]
                             >> Expect.all
                                 [ Query.index 0 >> Query.has [ dataState "inactive" ]
                                 , Query.index 0 >> Query.hasNot [ dataPart "active-label" ]
-                                , Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                                , Query.index 0 >> Query.hasNot [ dataPart "stack-keys" ]
                                 , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.hasNot [ dataPiece "keycap" ]
                                 , Query.index 1 >> Query.has [ dataState "inactive" ]
                                 , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                                 ]
                         ]
-        , test "after j focuses the Start here card its stack is active with h l and S-s" <|
+        , test "after j focuses the Start here card its stack is active with S-s and no h l" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing
@@ -1277,7 +1278,7 @@ suite =
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
                         [ Query.index 0 >> Query.has [ dataState "active", dataPart "active-label" ]
-                        , Query.index 0 >> Query.find [ dataPart "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapOf "h" ] ], Query.has [ containing [ keycapOf "l" ] ] ]
+                        , Query.index 0 >> Query.hasNot [ dataPart "stack-keys" ]
                         , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
@@ -1296,7 +1297,7 @@ suite =
                         , Query.find [ dataPiece "stack" ] >> Query.hasNot [ dataPart "stack-keys" ]
                         , Query.find [ dataPiece "send" ] >> Query.hasNot [ dataPiece "keycap" ]
                         ]
-        , test "the stack has h l and S-s again once the field is left" <|
+        , test "the stack has S-s again, and still no h l, once the field is left" <|
             \_ ->
                 viewAfter
                     [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | id = "c1" } ] ] })
@@ -1305,7 +1306,7 @@ suite =
                     , Main.TypingLeft "c1"
                     ]
                     |> Expect.all
-                        [ Query.find [ dataPart "stack-keys" ] >> Query.has [ containing [ keycapOf "h" ] ]
+                        [ Query.hasNot [ dataPart "stack-keys" ]
                         , Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         ]
         , test "the focused card's option with its own details shows S- and its letter" <|
@@ -1336,6 +1337,153 @@ suite =
                         [ Query.index 0 >> Query.hasNot [ containing [ keycapOf "S-a" ] ]
                         , Query.index 1 >> Query.has [ containing [ keycapOf "b" ], containing [ keycapOf "S-b" ] ]
                         ]
+        , describe "the key list and the keys hint"
+            [ test "the page starts with the key list closed and no key-list piece" <|
+                \_ ->
+                    Expect.all
+                        [ \m -> keyListOf m |> Expect.equal (Ok False)
+                        , \m -> Main.view m |> Query.fromHtml |> Query.hasNot [ dataPiece "key-list" ]
+                        ]
+                        model
+            , test "KeyListToggled opens the list, and a second one closes it" <|
+                \_ ->
+                    Expect.all
+                        [ \m -> keyListOf (Main.update Main.KeyListToggled m |> Tuple.first) |> Expect.equal (Ok True)
+                        , \m -> keyListOf (appliedTo2 [ Main.KeyListToggled, Main.KeyListToggled ] m) |> Expect.equal (Ok False)
+                        ]
+                        model
+            , test "KeyListClosed closes an open list and leaves a closed one closed" <|
+                \_ ->
+                    Expect.all
+                        [ \m -> keyListOf (appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        , \m -> keyListOf (appliedTo2 [ Main.KeyListClosed ] m) |> Expect.equal (Ok False)
+                        ]
+                        model
+            , test "an open list draws the key-list piece" <|
+                \_ ->
+                    viewAfter [ Main.KeyListToggled ]
+                        |> Query.has [ dataPiece "key-list" ]
+            , test "the Close button of the list produces KeyListClosed" <|
+                \_ ->
+                    viewAfter [ Main.KeyListToggled ]
+                        |> Query.find [ dataPiece "key-list" ]
+                        |> Query.find [ dataPart "close" ]
+                        |> Event.simulate Event.click
+                        |> Event.expect Main.KeyListClosed
+            , test "an open list stays open when the card keys act" <|
+                \_ ->
+                    appliedTo [ Main.KeyListToggled, Main.CardFocused "c1", Main.CardMoved "c1" ]
+                        |> keyListOf
+                        |> Expect.equal (Ok True)
+            , test "an open list is encoded as keyList true and a closed one as false" <|
+                \_ ->
+                    Expect.all
+                        [ \_ -> keyListOf (appliedTo [ Main.KeyListToggled ]) |> Expect.equal (Ok True)
+                        , \_ -> keyListOf withBoard |> Expect.equal (Ok False)
+                        ]
+                        ()
+            , test "encodeModel and modelDecoder bring back an open list" <|
+                \_ ->
+                    appliedTo [ Main.KeyListToggled ]
+                        |> Main.encodeModel
+                        |> Decode.decodeValue Main.modelDecoder
+                        |> Result.map keyListOf
+                        |> Expect.equal (Ok (Ok True))
+            , test "a page saved without keyList decodes to a closed list" <|
+                \_ ->
+                    Main.encodeModel (appliedTo [ Main.KeyListToggled ])
+                        |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+                        |> Result.map (List.filter (\( name, _ ) -> name /= "keyList") >> Encode.object)
+                        |> Result.withDefault Encode.null
+                        |> Decode.decodeValue Main.modelDecoder
+                        |> Result.map keyListOf
+                        |> Expect.equal (Ok (Ok False))
+            , test "the messages survive restore, so a report snapshot shows the open list" <|
+                \_ ->
+                    let
+                        live =
+                            appliedTo [ Main.KeyListToggled ]
+                    in
+                    Main.restore (Main.messages live) withBoard
+                        |> Main.encodeModel
+                        |> Expect.equal (Main.encodeModel live)
+            , test "update records KeyListToggled and KeyListClosed in order" <|
+                \_ ->
+                    appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] model
+                        |> Main.messages
+                        |> Expect.equal [ Main.KeyListToggled, Main.KeyListClosed ]
+            , test "one Escape closes the report box and leaves the key list and the bead panel" <|
+                \_ ->
+                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed ]
+                        |> Expect.all
+                            [ keyListOf >> Expect.equal (Ok True)
+                            , beadOpenOf >> Expect.equal (Ok True)
+                            , \m -> Main.view m |> Query.fromHtml |> Query.hasNot [ id "report-box" ]
+                            ]
+            , test "a second Escape closes the key list and leaves the bead panel" <|
+                \_ ->
+                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed, Main.EscapePressed ]
+                        |> Expect.all
+                            [ keyListOf >> Expect.equal (Ok False)
+                            , beadOpenOf >> Expect.equal (Ok True)
+                            ]
+            , test "a third Escape closes the bead panel" <|
+                \_ ->
+                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed, Main.EscapePressed, Main.EscapePressed ]
+                        |> Expect.all
+                            [ keyListOf >> Expect.equal (Ok False)
+                            , beadOpenOf >> Expect.equal (Ok False)
+                            ]
+            , test "Escape closes the key list before the bead panel when no report box is open" <|
+                \_ ->
+                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.EscapePressed ]
+                        |> Expect.all
+                            [ keyListOf >> Expect.equal (Ok False)
+                            , beadOpenOf >> Expect.equal (Ok True)
+                            ]
+            , test "the keys hint shows with nothing focused, with the keycap ? and the text keys" <|
+                \_ ->
+                    viewOf [ session [ card ] ]
+                        |> Query.find [ dataPart "keys-hint" ]
+                        |> Expect.all
+                            [ Query.has [ containing [ keycapOf "?" ] ]
+                            , Query.has [ text "keys" ]
+                            ]
+            , test "the keys hint shows with a card focused" <|
+                \_ ->
+                    viewAfter
+                        [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })
+                        , Main.CardFocused "c1"
+                        ]
+                        |> Query.has [ dataPart "keys-hint" ]
+            , test "the keys hint is gone while typing in an answer field, and back once the field is left" <|
+                \_ ->
+                    Expect.all
+                        [ \_ ->
+                            viewAfter
+                                [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })
+                                , Main.CardFocused "c1"
+                                , Main.FieldFocused "c1"
+                                ]
+                                |> Query.hasNot [ dataPart "keys-hint" ]
+                        , \_ ->
+                            viewAfter
+                                [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] })
+                                , Main.CardFocused "c1"
+                                , Main.FieldFocused "c1"
+                                , Main.TypingLeft "c1"
+                                ]
+                                |> Query.has [ dataPart "keys-hint" ]
+                        ]
+                        ()
+            , test "the keys hint is gone while the report box is open, and back once it is closed" <|
+                \_ ->
+                    Expect.all
+                        [ \_ -> viewAfter [ Main.ReportOpened ] |> Query.hasNot [ dataPart "keys-hint" ]
+                        , \_ -> viewAfter [ Main.ReportOpened, Main.ReportClosed ] |> Query.has [ dataPart "keys-hint" ]
+                        ]
+                        ()
+            ]
         ]
 
 
@@ -1630,3 +1778,20 @@ loaded : List Board.Session -> Main.Model -> Main.Model
 loaded sessions m =
     Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = sessions })) m
         |> Tuple.first
+
+
+keyListOf : Main.Model -> Result Decode.Error Bool
+keyListOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "keyList" Decode.bool)
+
+
+beadOpenOf : Main.Model -> Result Decode.Error Bool
+beadOpenOf m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.field "bead" (Decode.oneOf [ Decode.null False, Decode.succeed True ]))
+
+
+appliedTo2 : List Main.Msg -> Main.Model -> Main.Model
+appliedTo2 msgs start =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) start msgs

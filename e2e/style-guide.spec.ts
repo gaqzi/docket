@@ -365,3 +365,14 @@ test("the guide shows the bead title box in the palette, in the page's flow", as
     await expect(box).toHaveCSS("position", "static");
   }
 });
+
+test("the guide shows the key list and the keys hint", async ({ page }) => {
+  await page.goto(`${server.url}/_internal/style-guide/`);
+
+  await expect(page.locator('[data-piece="key-list"]')).toBeVisible();
+  await expect(page.locator('[data-piece="key-list"] [data-part="group"] h3')).toHaveText([
+    "On the page",
+    "On a card",
+  ]);
+  await expect(page.locator('[data-part="keys-hint"]')).toBeVisible();
+});

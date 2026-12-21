@@ -46,6 +46,7 @@ view noop =
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))
+            , captioned "keys hint" (flowing Piece.keysHint)
             , captioned "empty" (flowing (sampleReportBox noop "" Nothing))
             , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" Nothing))
             , captioned "with error" (flowing (sampleReportBox noop "The Send button is hidden" (Just "Cannot reach the server")))
@@ -53,6 +54,8 @@ view noop =
             ]
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Piece.keycap "a") ]
+        , h3 [] [ text "Key list" ]
+        , div [ class "samples" ] [ captioned "key list" (flowing (Piece.keyList { onClose = noop })) ]
         , h3 [] [ text "Bead panel" ]
         , div [ class "samples" ]
             [ captioned "bead shown" (flowing (Piece.beadPanel { id = "sh-12", content = Piece.BeadShown sampleBead, onClose = noop }))

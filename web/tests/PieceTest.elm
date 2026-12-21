@@ -7,6 +7,7 @@ import Fixtures
 import Html
 import Html.Attributes
 import Json.Encode as Encode
+import Keys
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -30,6 +31,7 @@ type Msg
     | FieldFocusedMsg
     | FieldBlurredMsg
     | BeadMsg String
+    | KeyListClosedMsg
 
 
 suite : Test
@@ -45,6 +47,8 @@ suite =
         , reportButtonSuite
         , reportBoxSuite
         , noticeSuite
+        , keyListSuite
+        , keysHintSuite
         ]
 
 
@@ -700,12 +704,12 @@ keycapSuite =
                         , Query.find [ class "actions" ] >> Query.children [] >> Query.index 4 >> Query.has [ part "hint", containing [ keycapLabelled "Esc" ], text "leave" ]
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
                         ]
-        , test "a start here card shows only the move keys j and k in its gutter" <|
+        , test "a start here card shows no keycap and no move keys" <|
             \_ ->
                 cardPlaced StartHere
                     |> Expect.all
-                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
-                        , Query.find [ class "gutter" ] >> Query.find [ part "move-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "j" ] ], Query.has [ containing [ keycapLabelled "k" ] ] ]
+                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
+                        , Query.hasNot [ part "move-keys" ]
                         , Query.hasNot [ part "hint" ]
                         , Query.find [ class "options" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
@@ -807,33 +811,33 @@ keycapSuite =
                 cardPlaced Focused
                     |> Query.find [ tag "textarea" ]
                     |> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer (t)") ]
-        , test "a focused card's actions row ends with a details hint and a go back hint after the Use button" <|
+        , test "a focused card's actions row ends with a details hint after the Use button, and has no go back hint" <|
             \_ ->
                 cardAt Focused (\_ -> False) Open
                     |> Query.find [ class "actions" ]
                     |> Expect.all
-                        [ Query.findAll [ part "hint" ] >> Query.count (Expect.equal 2)
+                        [ Query.findAll [ part "hint" ] >> Query.count (Expect.equal 1)
                         , Query.findAll [ part "hint" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "S-d" ], text "details" ]
-                        , Query.findAll [ part "hint" ] >> Query.index 1 >> Query.has [ containing [ keycapLabelled "u" ], text "go back" ]
                         , Query.children [] >> Query.index 2 >> Query.has [ tag "button", text "Use" ]
                         , Query.children [] >> Query.index 3 >> Query.has [ part "hint", text "details" ]
-                        , Query.children [] >> Query.index 4 >> Query.has [ part "hint", text "go back" ]
+                        , Query.children [] >> Query.count (Expect.equal 4)
+                        , Query.hasNot [ text "go back" ]
                         ]
-        , test "a focused card with no details has the go back hint and no details hint" <|
+        , test "a focused card with no details has no hint at all" <|
             \_ ->
                 cardWithoutDetails Focused
                     |> Query.find [ class "actions" ]
                     |> Expect.all
-                        [ Query.findAll [ part "hint" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ part "hint" ] >> Query.has [ containing [ keycapLabelled "u" ], text "go back" ]
+                        [ Query.hasNot [ part "hint" ]
+                        , Query.hasNot [ text "go back" ]
                         , Query.hasNot [ text "details" ]
                         ]
-        , test "a focused card's position sits in a gutter with the keycaps j and k, the position span holding only the number" <|
+        , test "a focused card's position holds only the number, and the card has no move keys" <|
             \_ ->
                 cardPlaced Focused
                     |> Expect.all
                         [ Query.find [ class "position" ] >> Query.has [ exactText "2" ]
-                        , Query.find [ part "move-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "j" ] ], Query.has [ containing [ keycapLabelled "k" ] ] ]
+                        , Query.hasNot [ part "move-keys" ]
                         , Query.find [ class "position" ] >> Query.hasNot [ keycapPiece ]
                         ]
         , test "the keycaps are all aria-hidden so the buttons keep their names" <|
@@ -841,7 +845,7 @@ keycapSuite =
                 cardPlaced Focused
                     |> Query.findAll [ keycapPiece ]
                     |> Expect.all
-                        [ Query.count (Expect.equal 7)
+                        [ Query.count (Expect.equal 4)
                         , Query.each (Query.has [ attribute (Html.Attributes.attribute "aria-hidden" "true") ])
                         ]
         ]
@@ -861,16 +865,16 @@ keycapSuiteStacks =
                         , Query.find [ piece "send" ] >> Query.hasNot [ keycapPiece ]
                         , Query.find [ piece "send" ] >> Query.has [ text "Send 1 answer" ]
                         ]
-        , test "an active stack's header holds h and l beside the active label, after it" <|
+        , test "an active stack's header holds the active label and no stack keys or keycaps" <|
             \_ ->
                 stackIn Active "story-1" "the briefing" 1
                     |> Query.find [ class "shead" ]
                     |> Query.find [ tag "h3" ]
                     |> Expect.all
                         [ Query.children [] >> Query.index 1 >> Query.has [ part "active-label", exactText "active" ]
-                        , Query.children [] >> Query.index 2 >> Query.has [ part "stack-keys" ]
-                        , Query.find [ part "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "h" ] ], Query.has [ containing [ keycapLabelled "l" ] ] ]
-                        , Query.find [ part "active-label" ] >> Query.hasNot [ keycapPiece ]
+                        , Query.children [] >> Query.count (Expect.equal 2)
+                        , Query.hasNot [ part "stack-keys" ]
+                        , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         ]
         , test "an active stack's Send button holds S-s after its label, and keeps its text" <|
             \_ ->
@@ -881,14 +885,14 @@ keycapSuiteStacks =
                         [ Query.has [ text "Send 1 answer" ]
                         , Query.children [] >> Query.index 0 >> Query.has [ keycapLabelled "S-s" ]
                         ]
-        , test "a stack starting here is inactive with no active label, and its header holds h and l" <|
+        , test "a stack starting here is inactive with no active label, and its header holds no stack keys" <|
             \_ ->
                 stackIn StartingHere "story-1" "the briefing" 1
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-state" "inactive") ]
                         , Query.hasNot [ part "active-label" ]
-                        , Query.find [ class "shead" ] >> Query.find [ part "stack-keys" ] >> Expect.all [ Query.has [ containing [ keycapLabelled "h" ] ], Query.has [ containing [ keycapLabelled "l" ] ] ]
-                        , Query.find [ part "stack-keys" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
+                        , Query.find [ class "shead" ] >> Query.hasNot [ part "stack-keys" ]
+                        , Query.find [ class "shead" ] >> Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
                         ]
         , test "a stack starting here has no keycap in its Send button, which keeps its text" <|
             \_ ->
@@ -1465,3 +1469,161 @@ keydown : String -> Bool -> ( String, Encode.Value )
 keydown k shift =
     Event.custom "keydown"
         (Encode.object [ ( "key", Encode.string k ), ( "shiftKey", Encode.bool shift ) ])
+
+
+keyListSuite : Test
+keyListSuite =
+    describe "Piece.keyList"
+        [ test "it is the key-list piece in the default state" <|
+            \_ ->
+                keyList
+                    |> Query.has
+                        [ attribute (Html.Attributes.attribute "data-piece" "key-list")
+                        , attribute (Html.Attributes.attribute "data-state" "default")
+                        ]
+        , test "it has two groups, On the page first and On a card second, each headed by an h3" <|
+            \_ ->
+                keyList
+                    |> Query.findAll [ part "group" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On the page" ]
+                        , Query.index 1 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On a card" ]
+                        ]
+        , test "the first group holds the page's rows and the second a card's, in the table's order" <|
+            \_ ->
+                keyList
+                    |> Query.findAll [ part "group" ]
+                    |> Expect.all
+                        [ Query.index 0 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
+                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
+                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next card" ]
+                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
+                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
+                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
+                        , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 6 >> Query.has [ containing [ keycapLabelled "Esc" ], text "leave" ]
+                        ]
+        , test "it draws one row for every row of Keys.table, so a row added to the table shows with no other change" <|
+            \_ ->
+                keyList
+                    |> Query.findAll [ part "row" ]
+                    |> Query.count (Expect.equal (List.length Keys.table))
+        , describe "each row of Keys.table, in order, holds the keycaps and the meaning the table gives"
+            (List.indexedMap
+                (\place row ->
+                    test (scopeLabel row.scope ++ " row " ++ row.meaning) <|
+                        \_ ->
+                            keyList
+                                |> Query.findAll [ part "row" ]
+                                |> Query.index place
+                                |> Expect.all
+                                    [ Query.has [ text row.meaning ]
+                                    , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal (shownCount row))
+                                    , Expect.all (List.indexedMap (\i label -> Query.findAll [ keycapPiece ] >> Query.index i >> Query.has [ exactText label ]) (shownKeys row))
+                                    ]
+                )
+                Keys.table
+            )
+        , test "the row of j reads j, then next card" <|
+            \_ ->
+                rowAt 0
+                    |> Expect.all
+                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
+                        , Query.has [ containing [ keycapLabelled "j" ], text "next card" ]
+                        ]
+        , test "the pick row reads a to g pick an option, two keycaps with to between" <|
+            \_ ->
+                rowAt 9
+                    |> Expect.all
+                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 2)
+                        , Query.findAll [ keycapPiece ] >> Query.index 0 >> Query.has [ exactText "a" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 1 >> Query.has [ exactText "g" ]
+                        , Query.has [ text "to", text "pick an option" ]
+                        , Query.hasNot [ containing [ keycapLabelled "d" ] ]
+                        ]
+        , test "the option details row has six keycaps, S-a to S-g without S-d, and reads that option's details" <|
+            \_ ->
+                rowAt 10
+                    |> Expect.all
+                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 6)
+                        , Query.findAll [ keycapPiece ] >> Query.index 0 >> Query.has [ exactText "S-a" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 1 >> Query.has [ exactText "S-b" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 2 >> Query.has [ exactText "S-c" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 3 >> Query.has [ exactText "S-e" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 4 >> Query.has [ exactText "S-f" ]
+                        , Query.findAll [ keycapPiece ] >> Query.index 5 >> Query.has [ exactText "S-g" ]
+                        , Query.has [ text ",", text "that option's details" ]
+                        ]
+        , test "its keycaps are the keycap piece, one per key shown across the whole list" <|
+            \_ ->
+                keyList
+                    |> Query.findAll [ keycapPiece ]
+                    |> Query.count (Expect.equal (List.sum (List.map shownCount Keys.table)))
+        , test "its Close button reads Close and sends onClose" <|
+            \_ ->
+                keyList
+                    |> Query.find [ part "close" ]
+                    |> Expect.all
+                        [ Query.has [ tag "button", exactText "Close" ]
+                        , Event.simulate Event.click >> Event.expect KeyListClosedMsg
+                        ]
+        ]
+
+
+keysHintSuite : Test
+keysHintSuite =
+    describe "Piece.keysHint"
+        [ test "it is a hint holding the keycap ? and the text keys" <|
+            \_ ->
+                Piece.keysHint
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.has [ part "keys-hint", class "hint" ]
+                        , Query.has [ containing [ keycapLabelled "?" ] ]
+                        , Query.has [ text "keys" ]
+                        , Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
+                        ]
+        ]
+
+
+keyList : Query.Single Msg
+keyList =
+    Piece.keyList { onClose = KeyListClosedMsg }
+        |> Query.fromHtml
+
+
+rowAt : Int -> Query.Single Msg
+rowAt place =
+    keyList
+        |> Query.findAll [ part "row" ]
+        |> Query.index place
+
+
+rowsOf : Keys.Scope -> List Keys.Row
+rowsOf scope =
+    List.filter (\row -> row.scope == scope) Keys.table
+
+
+shownKeys : Keys.Row -> List String
+shownKeys row =
+    case row.shown of
+        Keys.Each ->
+            row.keys
+
+        Keys.Range ->
+            List.take 1 row.keys ++ List.drop (List.length row.keys - 1) row.keys
+
+
+shownCount : Keys.Row -> Int
+shownCount row =
+    List.length (shownKeys row)
+
+
+scopeLabel : Keys.Scope -> String
+scopeLabel scope =
+    case scope of
+        Keys.Page ->
+            "page"
+
+        Keys.Card ->
+            "card"

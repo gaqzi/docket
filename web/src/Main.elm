@@ -43,6 +43,7 @@ type alias Model =
     , beadsAsked : Set String
     , beadHover : Maybe BeadHover
     , scrollPending : Bool
+    , keyList : Bool
     }
 
 
@@ -125,6 +126,8 @@ type Msg
     | BeadHoverEnded
     | BeadTitled String (Result String Bead)
     | BeadClosed
+    | KeyListToggled
+    | KeyListClosed
     | EscapePressed
     | ReportDraggedOver
     | NoOp
@@ -155,17 +158,19 @@ subscriptions model =
     else
         Sub.batch
             [ Time.every pollInterval Tick
-            , Browser.Events.onKeyDown keyDecoder
+            , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             ]
 
 
 {-| Opens the reporter on the key left of 1 (code Backquote, whatever the
-layout) or on a typed ~, outside a field; Escape asks to close what is open. An event
-without a code still decodes by its key.
+layout) or on a typed ~, and toggles the key list on ?, outside a field and, for
+?, not on a held key; Escape asks to close what is open, except while an answer
+field has the cursor and no report box is open, when the card's Escape only
+leaves the field. An event without a code still decodes by its key.
 -}
-keyDecoder : Decoder Msg
-keyDecoder =
+keyDecoder : Model -> Decoder Msg
+keyDecoder model =
     Keys.event
         |> Decode.andThen
             (\named ->
@@ -173,11 +178,18 @@ keyDecoder =
                     Just Keys.OpenReport ->
                         outsideFields |> Decode.map (\() -> ReportOpened)
 
+                    Just Keys.ToggleKeyList ->
+                        keyedOnce |> Decode.map (\() -> KeyListToggled)
+
                     Just Keys.Close ->
-                        Decode.succeed EscapePressed
+                        if model.typing /= Nothing && model.reporter == Nothing then
+                            Decode.fail "the card's Escape leaves the field"
+
+                        else
+                            Decode.succeed EscapePressed
 
                     _ ->
-                        Decode.fail "not a reporter key"
+                        Decode.fail "not a page key"
             )
 
 
@@ -245,6 +257,9 @@ actionKeyed model action =
             optionKeyed model index
 
         Keys.OpenReport ->
+            Decode.fail "keyDecoder takes this key"
+
+        Keys.ToggleKeyList ->
             Decode.fail "keyDecoder takes this key"
 
         Keys.Close ->
@@ -592,6 +607,7 @@ init flags =
             , beadsAsked = Set.empty
             , beadHover = Nothing
             , scrollPending = False
+            , keyList = False
             }
     in
     if model.screen == "style-guide" then
@@ -862,9 +878,18 @@ step msg model =
         ReportClosed ->
             ( { model | reporter = Nothing }, Cmd.none )
 
+        KeyListToggled ->
+            ( { model | keyList = not model.keyList }, Cmd.none )
+
+        KeyListClosed ->
+            ( { model | keyList = False }, Cmd.none )
+
         EscapePressed ->
             if model.reporter /= Nothing then
                 ( { model | reporter = Nothing }, Cmd.none )
+
+            else if model.keyList then
+                ( { model | keyList = False }, Cmd.none )
 
             else
                 ( { model | bead = Nothing }, Cmd.none )
@@ -1037,6 +1062,7 @@ encodeModel model =
          , ( "typing", encodeMaybe model.typing )
          , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
          , ( "scrollPending", Encode.bool model.scrollPending )
+         , ( "keyList", Encode.bool model.keyList )
          ]
             ++ encodeOpenUnits model.openUnits
         )
@@ -1231,6 +1257,12 @@ encodeMsg msg =
 
         BeadClosed ->
             tagged "BeadClosed" []
+
+        KeyListToggled ->
+            tagged "KeyListToggled" []
+
+        KeyListClosed ->
+            tagged "KeyListClosed" []
 
         EscapePressed ->
             tagged "EscapePressed" []
@@ -1432,6 +1464,12 @@ msgDecoder =
                     "BeadClosed" ->
                         Decode.succeed BeadClosed
 
+                    "KeyListToggled" ->
+                        Decode.succeed KeyListToggled
+
+                    "KeyListClosed" ->
+                        Decode.succeed KeyListClosed
+
                     "EscapePressed" ->
                         Decode.succeed EscapePressed
 
@@ -1476,7 +1514,7 @@ resultDecoder =
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits optionDetails focused typing bead scrollPending ->
+        (\page board typed open openUnits optionDetails focused typing bead scrollPending keyList ->
             { page = page
             , screen = "board"
             , board = board
@@ -1496,6 +1534,7 @@ modelDecoder =
             , beadsAsked = Set.empty
             , beadHover = Nothing
             , scrollPending = scrollPending
+            , keyList = keyList
             }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -1521,6 +1560,7 @@ modelDecoder =
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "bead" (Decode.nullable beadPanelDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
 
 
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
@@ -1879,8 +1919,18 @@ viewReporter model =
     div []
         (Piece.reportButton { onOpen = ReportOpened }
             :: List.filterMap identity
-                [ Maybe.map Piece.notice model.notice
+                [ if model.typing == Nothing && model.reporter == Nothing then
+                    Just Piece.keysHint
+
+                  else
+                    Nothing
+                , Maybe.map Piece.notice model.notice
                 , Maybe.map viewReportBox model.reporter
+                , if model.keyList then
+                    Just (Piece.keyList { onClose = KeyListClosed })
+
+                  else
+                    Nothing
                 ]
         )
 
@@ -2120,7 +2170,7 @@ viewCard model project position card =
         , onFocus = CardFocused card.id
         , onFieldFocus = FieldFocused card.id
         , onFieldBlur = FieldBlurred card.id
-        , optionKeys = List.filterMap (\index -> Keys.keyOf (Keys.PickOption index)) (List.range 0 6)
+        , optionKeys = Keys.optionKeys
         , typed = Maybe.withDefault "" (Dict.get card.id model.typed)
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id project

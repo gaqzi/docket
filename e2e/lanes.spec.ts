@@ -125,8 +125,8 @@ async function showHints(page: Page) {
   await page.keyboard.press("Escape");
   await expect(
     page.locator('#card-c1 .actions [data-part="hint"]'),
-    "the d and u hints should show after Escape",
-  ).toHaveCount(2);
+    "the d hint should show after Escape",
+  ).toHaveCount(1);
 }
 
 async function twoProjects(page: Page, details: { title: string; body: string }[] = []) {
@@ -214,7 +214,6 @@ test("two lanes at their narrowest keep a card's action row on one line", async 
     await box(page.locator("#card-c1 .actions button", { hasText: "park" })),
     await box(page.locator("#card-c1 .actions button", { hasText: /^Use$/ })),
     await box(hints.nth(0)),
-    await box(hints.nth(1)),
   ]) {
     expect(b.top, "park, Use and the hints should share the field's line").toBeLessThan(field.bottom);
     expect(b.bottom, "park, Use and the hints should share the field's line").toBeGreaterThan(

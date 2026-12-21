@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keycap, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), Place(..), beadPanel, beadTitle, board, card, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, send, stack, unit, work, workProject, workSession)
 
 import Bead exposing (Bead)
 import Board
@@ -75,14 +75,7 @@ card config =
         , on "focusin" (Decode.succeed config.onFocus)
         ]
         [ span [ class "gutter" ]
-            (span [ class "position" ] [ text (String.fromInt config.position) ]
-                :: (if config.place == Focused || config.place == StartHere then
-                        [ span [ attribute "data-part" "move-keys", class "move-keys" ] (keycapOf Keys.NextCard ++ keycapOf Keys.PreviousCard) ]
-
-                    else
-                        []
-                   )
-            )
+            [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
             ([ viewHeading config.answer config.place (linked config.card.question)
              , div [ class "why" ] (linked config.card.recommendation)
@@ -155,13 +148,11 @@ viewHints : Place -> Bool -> List (Html msg)
 viewHints place hasDetails =
     case place of
         Focused ->
-            (if hasDetails then
+            if hasDetails then
                 [ viewHint Keys.Details "details" ]
 
-             else
+            else
                 []
-            )
-                ++ [ viewHint Keys.GoBack "go back" ]
 
         Typing _ ->
             [ viewHint Keys.Use "use", viewHint Keys.Leave "leave" ]
@@ -415,7 +406,6 @@ stack config =
             ([ h3 []
                 (span [ attribute "data-part" "session" ] [ text config.session ]
                     :: viewActiveLabel config.activity
-                    ++ viewStackKeys config.activity
                 )
              ]
                 ++ [ span [ attribute "data-part" "count", class "count" ]
@@ -463,22 +453,6 @@ viewActiveLabel activity =
 activeLabel : Html msg
 activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
-
-
-viewStackKeys : Activity -> List (Html msg)
-viewStackKeys activity =
-    case activity of
-        Active ->
-            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] (keycapOf Keys.PreviousStack ++ keycapOf Keys.NextStack) ]
-
-        StartingHere ->
-            [ span [ attribute "data-part" "stack-keys", class "stack-keys" ] (keycapOf Keys.PreviousStack ++ keycapOf Keys.NextStack) ]
-
-        ActiveTyping ->
-            []
-
-        Inactive ->
-            []
 
 
 viewSource : (String -> List (Html msg)) -> { name : String, briefing : String, cards : List (Html msg) } -> Html msg
@@ -702,6 +676,68 @@ board config =
 lanes : List (Html msg) -> Html msg
 lanes boards =
     div [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
+
+
+{-| The hint beside the Report button that names the key which shows the key list.
+-}
+keysHint : Html msg
+keysHint =
+    span [ attribute "data-part" "keys-hint", class "hint" ]
+        (keycapOf Keys.ToggleKeyList ++ [ text (meaningOf Keys.ToggleKeyList) ])
+
+
+meaningOf : Keys.Action -> String
+meaningOf action =
+    Keys.table
+        |> List.filter (\row -> Keys.keyOf action == List.head row.keys)
+        |> List.head
+        |> Maybe.map .meaning
+        |> Maybe.withDefault ""
+
+
+{-| The panel that lists every key the page takes, the page's keys then a card's,
+with a Close button.
+-}
+keyList : { onClose : msg } -> Html msg
+keyList config =
+    div
+        [ class "key-list"
+        , attribute "data-piece" "key-list"
+        , attribute "data-state" "default"
+        ]
+        [ div [ class "key-list-head" ] [ button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ] ]
+        , keyGroup "On the page" Keys.Page
+        , keyGroup "On a card" Keys.Card
+        ]
+
+
+keyGroup : String -> Keys.Scope -> Html msg
+keyGroup heading scope =
+    div [ attribute "data-part" "group" ]
+        (h3 [] [ text heading ]
+            :: (Keys.table |> List.filter (\row -> row.scope == scope) |> List.map keyRow)
+        )
+
+
+keyRow : Keys.Row -> Html msg
+keyRow row =
+    div [ attribute "data-part" "row" ]
+        (keyRowCaps row ++ [ text (" " ++ row.meaning) ])
+
+
+keyRowCaps : Keys.Row -> List (Html msg)
+keyRowCaps row =
+    case ( row.shown, row.keys ) of
+        ( Keys.Range, first :: rest ) ->
+            [ keycap first
+            , text "to"
+            , keycap (List.foldl (\key _ -> key) first rest)
+            ]
+
+        _ ->
+            row.keys
+                |> List.map keycap
+                |> List.intersperse (text ", ")
 
 
 {-| The button that opens the report box.

@@ -12,7 +12,7 @@ import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, containing, exactText, text)
+import Test.Html.Selector exposing (attribute, containing, exactText, tag, text)
 
 
 suite : Test
@@ -24,6 +24,7 @@ suite =
         , closing
         , escape
         , persistence
+        , reportPage
         ]
 
 
@@ -108,7 +109,7 @@ opening =
         , test "opening another file replaces the panel, loading again" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")))
                     |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
                     |> viewing
                     |> Expect.all
@@ -152,10 +153,21 @@ opening =
 arriving : Test
 arriving =
     describe "FileLoaded"
-        [ test "the text shows in the panel with its line breaks kept" <|
+        [ test "an image shows in the panel as an img drawn from a data URL of its type" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart\n\n// Carts are kept a day.\n"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileImage "image/webp" "UklGRg==")))
+                    |> viewing
+                    |> Query.find [ piece "file-panel" ]
+                    |> Expect.all
+                        [ Query.has [ state "shown" ]
+                        , Query.find [ part "image" ] >> Query.has [ tag "img", attribute (Html.Attributes.src "data:image/webp;base64,UklGRg==") ]
+                        , Query.hasNot [ part "text" ]
+                        ]
+        , test "the text shows in the panel with its line breaks kept" <|
+            \_ ->
+                opened
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n\n// Carts are kept a day.\n")))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
@@ -184,7 +196,7 @@ arriving =
             \_ ->
                 opened
                     |> update (Main.FileOpened "s1" "docs/a.md" Nothing)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
@@ -203,7 +215,7 @@ arriving =
             \_ ->
                 opened
                     |> update (Main.FileOpened "s2" "web/cart.go" Nothing)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "text of s1"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "text of s1")))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
@@ -214,13 +226,13 @@ arriving =
             \_ ->
                 opened
                     |> update Main.FileClosed
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")))
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
         , test "a line the file has marks that line alone and no other" <|
             \_ ->
                 openedAt (Just 3)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Query.findAll [ marked ]
@@ -231,7 +243,7 @@ arriving =
         , test "a line past the last marks none and shows the whole text" <|
             \_ ->
                 openedAt (Just 4)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
@@ -244,7 +256,7 @@ arriving =
         , test "line 0 marks none and shows the whole text" <|
             \_ ->
                 openedAt (Just 0)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
@@ -257,31 +269,33 @@ arriving =
         , test "no line marks none" <|
             \_ ->
                 openedAt Nothing
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> viewing
                     |> Query.findAll [ marked ]
                     |> Query.count (Expect.equal 0)
         , describe "fileLineScroll"
             [ test "a line the file has names the panel and that line" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 3)) |> Expect.equal (Just ( "file-panel", "file-line-3" ))
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just 3)) |> Expect.equal (Just ( "file-panel", "file-line-3" ))
             , test "the first line is named" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 1)) |> Expect.equal (Just ( "file-panel", "file-line-1" ))
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just 1)) |> Expect.equal (Just ( "file-panel", "file-line-1" ))
             , test "a line past the last names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 4)) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just 4)) |> Expect.equal Nothing
             , test "line 0 names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just 0)) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just 0)) |> Expect.equal Nothing
             , test "a negative line names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt (Just -1)) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just -1)) |> Expect.equal Nothing
             , test "no line names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) (panelAt Nothing) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt Nothing) |> Expect.equal Nothing
             , test "an error names nothing" <|
                 \_ -> Main.fileLineScroll "s1" "web/cart.go" (Err "gone") (panelAt (Just 3)) |> Expect.equal Nothing
+            , test "an image names nothing" <|
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo=")) (panelAt (Just 1)) |> Expect.equal Nothing
             , test "an answer for another session names nothing" <|
-                \_ -> Main.fileLineScroll "s2" "web/cart.go" (Ok cartText) (panelAt (Just 3)) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s2" "web/cart.go" (Ok (Piece.FileShown cartText)) (panelAt (Just 3)) |> Expect.equal Nothing
             , test "an answer for another path names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "docs/a.md" (Ok cartText) (panelAt (Just 3)) |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "docs/a.md" (Ok (Piece.FileShown cartText)) (panelAt (Just 3)) |> Expect.equal Nothing
             , test "no panel names nothing" <|
-                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok cartText) Nothing |> Expect.equal Nothing
+                \_ -> Main.fileLineScroll "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) Nothing |> Expect.equal Nothing
             ]
         , describe "inContentY"
             [ test "it subtracts the container's top and border and adds what is scrolled" <|
@@ -296,7 +310,7 @@ arriving =
         , test "the arrival of a file asked with no line scrolls nowhere" <|
             \_ ->
                 openedAt Nothing
-                    |> Main.update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText))
+                    |> Main.update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)))
                     |> Tuple.second
                     |> Expect.equal Cmd.none
         , test "an error for a file asked at a line scrolls nowhere" <|
@@ -307,7 +321,7 @@ arriving =
                     |> Expect.equal Cmd.none
         , test "an arrival sets off no request" <|
             \_ ->
-                Main.requestsFor opened (Main.FileLoaded "s1" "web/cart.go" (Ok "x")) |> Expect.equal []
+                Main.requestsFor opened (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x"))) |> Expect.equal []
         ]
 
 
@@ -319,7 +333,7 @@ closing =
         , test "it removes a shown panel" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.FileClosed
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
@@ -333,7 +347,7 @@ closing =
         , test "the close button sends FileClosed" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
                     |> Query.find [ part "close" ]
@@ -350,7 +364,7 @@ escape =
         [ test "it closes the file panel when shown" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.EscapePressed
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
@@ -361,7 +375,7 @@ escape =
                 withBoard
                     |> update (Main.CardFocused "c1")
                     |> update (Main.FileOpened "s1" "web/cart.go" Nothing)
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.EscapePressed
                     |> Expect.all
                         [ focusOf >> Expect.equal (Just "c1")
@@ -370,7 +384,7 @@ escape =
         , test "with the report box and the panel both open, it closes the report box first" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.ReportOpened
                     |> update Main.EscapePressed
                     |> viewing
@@ -405,11 +419,30 @@ persistence =
                         ]
         , test "encodeModel and modelDecoder bring back a shown panel with its text" <|
             \_ ->
-                roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "package cart\n")))
+                roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n"))))
                     |> Query.find [ piece "file-panel" ]
                     |> Expect.all
                         [ Query.has [ state "shown" ]
                         , Query.find [ part "text" ] >> Query.has [ text "package cart\n" ]
+                        ]
+        , test "encodeModel and modelDecoder bring back a shown panel with its image" <|
+            \_ ->
+                roundTripView (opened |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo="))))
+                    |> Query.find [ piece "file-panel" ]
+                    |> Expect.all
+                        [ Query.has [ state "shown" ]
+                        , Query.find [ part "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
+                        ]
+        , test "replaying the opening and the arrival of an image recreates the image" <|
+            \_ ->
+                Main.restore
+                    [ Main.FileOpened "s1" "web/shot.png" Nothing, Main.FileLoaded "s1" "web/shot.png" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo=")) ]
+                    withBoard
+                    |> viewing
+                    |> Query.find [ piece "file-panel" ]
+                    |> Expect.all
+                        [ Query.has [ state "shown" ]
+                        , Query.find [ part "image" ] >> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
                         ]
         , test "encodeModel and modelDecoder bring back an error panel with its text" <|
             \_ ->
@@ -421,7 +454,7 @@ persistence =
                         ]
         , test "encodeModel and modelDecoder bring back the marked line of a shown panel" <|
             \_ ->
-                roundTripView (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText)))
+                roundTripView (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText))))
                     |> Query.find [ piece "file-panel" ]
                     |> Query.findAll [ marked ]
                     |> Expect.all
@@ -430,7 +463,7 @@ persistence =
                         ]
         , test "a panel encoded with no line key decodes with no line marked" <|
             \_ ->
-                Main.encodeModel (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok cartText)))
+                Main.encodeModel (openedAt (Just 3) |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText))))
                     |> withoutLineKey
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
                     |> Result.map (viewing >> Query.findAll [ marked ] >> Query.count (Expect.equal 0))
@@ -438,11 +471,35 @@ persistence =
         , test "replaying an opening at a line and its arrival recreates the mark" <|
             \_ ->
                 Main.restore
-                    [ Main.FileOpened "s1" "web/cart.go" (Just 3), Main.FileLoaded "s1" "web/cart.go" (Ok cartText) ]
+                    [ Main.FileOpened "s1" "web/cart.go" (Just 3), Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown cartText)) ]
                     withBoard
                     |> viewing
                     |> Query.findAll [ marked ]
                     |> Query.count (Expect.equal 1)
+        , test "a model saved before images existed, whose shown panel keeps its text as text, still restores" <|
+            \_ ->
+                Main.encodeModel opened
+                    |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+                    |> Result.map
+                        (List.map
+                            (\( key, value ) ->
+                                if key == "file" then
+                                    ( key, Encode.object [ ( "session", Encode.string "s1" ), ( "path", Encode.string "web/cart.go" ), ( "state", Encode.string "shown" ), ( "text", Encode.string "package cart\n" ) ] )
+
+                                else
+                                    ( key, value )
+                            )
+                            >> Encode.object
+                        )
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.map (viewing >> Query.find [ piece "file-panel" ])
+                    |> Result.map
+                        (Expect.all
+                            [ Query.has [ state "shown" ]
+                            , Query.find [ part "text" ] >> Query.has [ text "package cart\n" ]
+                            ]
+                        )
+                    |> Result.withDefault (Expect.fail "a model with the old shown panel did not decode")
         , test "a model with no panel decodes with no panel" <|
             \_ -> roundTripView withBoard |> Query.hasNot [ piece "file-panel" ]
         , test "a model whose JSON has no file key decodes with no file panel" <|
@@ -461,7 +518,7 @@ persistence =
         , test "replaying the opening and the arrival recreates the open panel" <|
             \_ ->
                 Main.restore
-                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "package cart") ]
+                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart")) ]
                     withBoard
                     |> viewing
                     |> Query.find [ piece "file-panel" ]
@@ -472,19 +529,128 @@ persistence =
         , test "replaying an opening, an arrival and a close leaves no panel" <|
             \_ ->
                 Main.restore
-                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.FileClosed ]
+                    [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")), Main.FileClosed ]
                     withBoard
                     |> viewing
                     |> Query.hasNot [ piece "file-panel" ]
         , test "the messages of an opening are kept in the history" <|
             \_ ->
                 opened
-                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok "x"))
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")))
                     |> update Main.EscapePressed
                     |> Main.messages
                     |> List.drop 1
-                    |> Expect.equal [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok "x"), Main.EscapePressed ]
+                    |> Expect.equal [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "x")), Main.EscapePressed ]
         ]
+
+
+reportPage : Test
+reportPage =
+    describe "an image in the report page"
+        [ test "only the image still open is carried, and a report restores it" <|
+            \_ ->
+                withBoard
+                    |> viewedImage "web/a.png" "AAAA"
+                    |> closeThen (viewedImage "web/b.png" "BBBB")
+                    |> pageOf
+                    |> Expect.all
+                        [ \p -> Expect.equal True (String.contains "BBBB" p.text)
+                        , \p -> Expect.equal False (String.contains "AAAA" p.text)
+                        , \p -> Expect.equal (Just (Piece.FileImage "image/png" "")) (loadedOf "web/a.png" p.messages)
+                        , \p ->
+                            Main.restore p.messages withBoard
+                                |> viewing
+                                |> Query.find [ piece "file-panel" ]
+                                |> Query.find [ part "image" ]
+                                |> Query.has [ attribute (Html.Attributes.src "data:image/png;base64,BBBB") ]
+                        ]
+        , test "a closed image leaves no data in the page and no panel on restore" <|
+            \_ ->
+                withBoard
+                    |> viewedImage "web/a.png" "AAAA"
+                    |> update Main.FileClosed
+                    |> pageOf
+                    |> Expect.all
+                        [ \p -> Expect.equal False (String.contains "AAAA" p.text)
+                        , \p -> Expect.equal (Just (Piece.FileImage "image/png" "")) (loadedOf "web/a.png" p.messages)
+                        , \p -> Main.restore p.messages withBoard |> viewing |> Query.hasNot [ piece "file-panel" ]
+                        ]
+        , test "each further closed view of the same image adds under a kilobyte" <|
+            \_ ->
+                let
+                    sizeAfter views =
+                        List.foldl (\_ m -> viewedClosed (String.repeat 100000 "A") m) withBoard (List.range 1 views)
+                            |> pageOf
+                            |> .text
+                            |> String.length
+                in
+                Expect.lessThan (19 * 1024) (sizeAfter 20 - sizeAfter 1)
+        , test "a text file in the history is carried as it was" <|
+            \_ ->
+                opened
+                    |> update (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n")))
+                    |> closeThen (viewedImage "web/b.png" "BBBB")
+                    |> pageOf
+                    |> .messages
+                    |> List.filter ((==) (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n"))))
+                    |> List.length
+                    |> Expect.equal 1
+        , test "a page saved with the stripped image message decodes" <|
+            \_ ->
+                Main.encodeMsg (Main.FileLoaded "s1" "web/a.png" (Ok (Piece.FileImage "image/png" "")))
+                    |> Decode.decodeValue Main.msgDecoder
+                    |> Expect.equal (Ok (Main.FileLoaded "s1" "web/a.png" (Ok (Piece.FileImage "image/png" ""))))
+        ]
+
+
+viewedImage : String -> String -> Main.Model -> Main.Model
+viewedImage path data m =
+    m
+        |> update (Main.FileOpened "s1" path Nothing)
+        |> update (Main.FileLoaded "s1" path (Ok (Piece.FileImage "image/png" data)))
+
+
+viewedClosed : String -> Main.Model -> Main.Model
+viewedClosed data m =
+    viewedImage "web/a.png" data m |> update Main.FileClosed
+
+
+closeThen : (Main.Model -> Main.Model) -> Main.Model -> Main.Model
+closeThen next m =
+    update Main.FileClosed m |> next
+
+
+pageOf : Main.Model -> { text : String, messages : List Main.Msg }
+pageOf m =
+    let
+        page =
+            Main.encodePage m { x = 0, y = 0 }
+    in
+    { text = Encode.encode 0 page
+    , messages =
+        Decode.decodeValue Main.reportDecoder page
+            |> Result.map .messages
+            |> Result.withDefault []
+    }
+
+
+loadedOf : String -> List Main.Msg -> Maybe Piece.FileContent
+loadedOf path msgs =
+    msgs
+        |> List.filterMap
+            (\msg ->
+                case msg of
+                    Main.FileLoaded _ p (Ok content) ->
+                        if p == path then
+                            Just content
+
+                        else
+                            Nothing
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
 
 
 linking : Board.Board

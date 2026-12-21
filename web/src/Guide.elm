@@ -64,6 +64,7 @@ view noop =
             , captioned "bead title error" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleFailed "sh-99 was not found in /work/shop" }))
             , captioned "file shown" (flowing (Piece.filePanel { path = "web/cart.go", content = Piece.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
             , captioned "file error" (flowing (Piece.filePanel { path = "web/gone.go", content = Piece.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
+            , captioned "file image" (flowing (Piece.filePanel { path = "img/cart.png", content = Piece.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]

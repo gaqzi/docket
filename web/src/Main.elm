@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -142,7 +142,7 @@ type Msg
     | KeyListToggled
     | KeyListClosed
     | FileOpened String String (Maybe Int)
-    | FileLoaded String String (Result String String)
+    | FileLoaded String String (Result String Piece.FileContent)
     | FileClosed
     | EscapePressed
     | ReportDraggedOver
@@ -1083,7 +1083,7 @@ withBeadResult id result panel =
 {-| Brings the asked line of an arrived file into view in the panel; nothing for
 an error, an answer for another file, or a file asked with no line.
 -}
-scrollToFileLine : String -> String -> Result String String -> Maybe FilePanel -> Cmd Msg
+scrollToFileLine : String -> String -> Result String Piece.FileContent -> Maybe FilePanel -> Cmd Msg
 scrollToFileLine session path result panel =
     case fileLineScroll session path result panel of
         Just ( containerId, id ) ->
@@ -1094,13 +1094,13 @@ scrollToFileLine session path result panel =
 
 
 {-| The panel and line element to scroll to for an arrived file, or Nothing for
-an error, an answer for another session or path, a file asked with no line, or
-a line the file does not have.
+an error, an image, an answer for another session or path, a file asked with no
+line, or a line the file does not have.
 -}
-fileLineScroll : String -> String -> Result String String -> Maybe FilePanel -> Maybe ( String, String )
+fileLineScroll : String -> String -> Result String Piece.FileContent -> Maybe FilePanel -> Maybe ( String, String )
 fileLineScroll session path result panel =
     case ( result, panel ) of
-        ( Ok body, Just open ) ->
+        ( Ok (Piece.FileShown body), Just open ) ->
             case open.line of
                 Just n ->
                     if session == open.session && path == open.path && n >= 1 && n <= List.length (Piece.fileLines body) then
@@ -1119,15 +1119,15 @@ fileLineScroll session path result panel =
 {-| What the panel holds once a file or an error arrives; an answer for another
 session or path than the one the panel waits for is left out.
 -}
-withFileResult : String -> String -> Result String String -> FilePanel -> FilePanel
+withFileResult : String -> String -> Result String Piece.FileContent -> FilePanel -> FilePanel
 withFileResult session path result panel =
     if session /= panel.session || path /= panel.path then
         panel
 
     else
         case result of
-            Ok text ->
-                { panel | content = Piece.FileShown text }
+            Ok content ->
+                { panel | content = content }
 
             Err error ->
                 { panel | content = Piece.FileFailed error }
@@ -1166,9 +1166,52 @@ encodePage : Model -> Scroll -> Encode.Value
 encodePage model scroll =
     Encode.object
         [ ( "model", encodeModel model )
-        , ( "messages", Encode.list encodeMsg (messages model) )
+        , ( "messages", Encode.list encodeMsg (withoutClosedImages model (messages model)) )
         , ( "scroll", encodeScroll scroll )
         ]
+
+
+{-| Blanks the data of every loaded image, except the last load when the open
+file panel holds that same image, so the report carries one image at most.
+-}
+withoutClosedImages : Model -> List Msg -> List Msg
+withoutClosedImages model msgs =
+    let
+        lastLoad =
+            List.foldl
+                (\msg ( index, found ) ->
+                    case msg of
+                        FileLoaded _ _ _ ->
+                            ( index + 1, Just index )
+
+                        _ ->
+                            ( index + 1, found )
+                )
+                ( 0, Nothing )
+                msgs
+                |> Tuple.second
+
+        stillOpen session path content =
+            case model.file of
+                Just panel ->
+                    panel.session == session && panel.path == path && panel.content == content
+
+                Nothing ->
+                    False
+
+        blank index msg =
+            case msg of
+                FileLoaded session path (Ok ((Piece.FileImage mime _) as content)) ->
+                    if lastLoad == Just index && stillOpen session path content then
+                        msg
+
+                    else
+                        FileLoaded session path (Ok (Piece.FileImage mime ""))
+
+                _ ->
+                    msg
+    in
+    List.indexedMap blank msgs
 
 
 encodeScroll : Scroll -> Encode.Value
@@ -1275,17 +1318,24 @@ encodeFilePanel panel =
         (( "session", Encode.string panel.session )
             :: ( "path", Encode.string panel.path )
             :: ( "line", Maybe.map Encode.int panel.line |> Maybe.withDefault Encode.null )
-            :: (case panel.content of
-                    Piece.FileLoading ->
-                        [ ( "state", Encode.string "loading" ) ]
-
-                    Piece.FileShown text ->
-                        [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
-
-                    Piece.FileFailed error ->
-                        [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
-               )
+            :: encodeFileContent panel.content
         )
+
+
+encodeFileContent : Piece.FileContent -> List ( String, Encode.Value )
+encodeFileContent content =
+    case content of
+        Piece.FileLoading ->
+            [ ( "state", Encode.string "loading" ) ]
+
+        Piece.FileShown text ->
+            [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
+
+        Piece.FileImage mime data ->
+            [ ( "state", Encode.string "image" ), ( "type", Encode.string mime ), ( "data", Encode.string data ) ]
+
+        Piece.FileFailed error ->
+            [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
 
 
 filePanelDecoder : Decoder FilePanel
@@ -1293,24 +1343,31 @@ filePanelDecoder =
     Decode.map4 FilePanel
         (Decode.field "session" Decode.string)
         (Decode.field "path" Decode.string)
-        (Decode.field "state" Decode.string
-            |> Decode.andThen
-                (\state ->
-                    case state of
-                        "loading" ->
-                            Decode.succeed Piece.FileLoading
-
-                        "shown" ->
-                            Decode.map Piece.FileShown (Decode.field "text" Decode.string)
-
-                        "error" ->
-                            Decode.map Piece.FileFailed (Decode.field "error" Decode.string)
-
-                        _ ->
-                            Decode.fail ("unknown file panel state " ++ state)
-                )
-        )
+        fileContentDecoder
         (Decode.oneOf [ Decode.field "line" (Decode.nullable Decode.int), Decode.succeed Nothing ])
+
+
+fileContentDecoder : Decoder Piece.FileContent
+fileContentDecoder =
+    Decode.field "state" Decode.string
+        |> Decode.andThen
+            (\state ->
+                case state of
+                    "loading" ->
+                        Decode.succeed Piece.FileLoading
+
+                    "shown" ->
+                        Decode.map Piece.FileShown (Decode.field "text" Decode.string)
+
+                    "image" ->
+                        Decode.map2 Piece.FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
+
+                    "error" ->
+                        Decode.map Piece.FileFailed (Decode.field "error" Decode.string)
+
+                    _ ->
+                        Decode.fail ("unknown file panel state " ++ state)
+            )
 
 
 encodeMaybe : Maybe String -> Encode.Value
@@ -1463,8 +1520,8 @@ encodeMsg msg =
                 , ( "line", Maybe.map Encode.int line |> Maybe.withDefault Encode.null )
                 ]
 
-        FileLoaded session path (Ok text) ->
-            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "text", Encode.string text ) ]
+        FileLoaded session path (Ok content) ->
+            tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "content", Encode.object (encodeFileContent content) ) ]
 
         FileLoaded session path (Err error) ->
             tagged "FileLoaded" [ ( "session", Encode.string session ), ( "path", Encode.string path ), ( "error", Encode.string error ) ]
@@ -1692,8 +1749,11 @@ msgDecoder =
                             |> Decode.andThen
                                 (\( session, path ) ->
                                     Decode.oneOf
-                                        [ Decode.map (FileLoaded session path << Ok) (Decode.field "text" Decode.string)
+                                        [ Decode.map (FileLoaded session path << Ok) (Decode.field "content" fileContentDecoder)
                                         , Decode.map (FileLoaded session path << Err) (Decode.field "error" Decode.string)
+
+                                        -- Messages recorded before images carried a bare "text" field.
+                                        , Decode.map (FileLoaded session path << Ok << Piece.FileShown) (Decode.field "text" Decode.string)
                                         ]
                                 )
 

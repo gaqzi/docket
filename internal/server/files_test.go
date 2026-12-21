@@ -16,6 +16,7 @@
 package server_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -382,9 +383,40 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 			f.link(p, "tmp/.cache/x", "../../web/cart.go")
 		}, "tmp/.cache/x", 403, "tmp/.cache/x is a link, and docket does not follow links"},
 		{"a file one byte over the cap", func(f *fileEnv, p string) { f.put(p, "logs/big.log", strings.Repeat("a", 1048577)) }, "logs/big.log", 413, "logs/big.log is 1048577 bytes, over the 1048576 bytes docket shows"},
-		{"a file holding a NUL", func(f *fileEnv, p string) { f.put(p, "notes/nul.txt", "a\x00b") }, "notes/nul.txt", 415, "notes/nul.txt is not text"},
-		{"a file that is not UTF-8", func(f *fileEnv, p string) { f.put(p, "notes/bad.txt", "ab\xff\xfecd") }, "notes/bad.txt", 415, "notes/bad.txt is not text"},
-		{"an executable", func(f *fileEnv, p string) { f.put(p, "bin/tool.bin", "\x7fELF\x02\x01\x01\x00\x00\x00") }, "bin/tool.bin", 415, "bin/tool.bin is not text"},
+		{"a file holding a NUL", func(f *fileEnv, p string) { f.put(p, "notes/nul.txt", "a\x00b") }, "notes/nul.txt", 415, "notes/nul.txt is not text or an image docket shows"},
+		{"a file that is not UTF-8", func(f *fileEnv, p string) { f.put(p, "notes/bad.txt", "ab\xff\xfecd") }, "notes/bad.txt", 415, "notes/bad.txt is not text or an image docket shows"},
+		{"an executable", func(f *fileEnv, p string) { f.put(p, "bin/tool.bin", "\x7fELF\x02\x01\x01\x00\x00\x00") }, "bin/tool.bin", 415, "bin/tool.bin is not text or an image docket shows"},
+		{"a BMP image", func(f *fileEnv, p string) {
+			f.put(p, "img/shot.bmp", "BM\x1e\x00\x00\x00\x00\x00\x00\x00\x1a\x00\x00\x00")
+		}, "img/shot.bmp", 415, "img/shot.bmp is not text or an image docket shows"},
+		{"a PNG one byte over the cap", func(f *fileEnv, p string) {
+			f.put(p, "img/big.png", pngBytes+strings.Repeat("a", 1048577-len(pngBytes)))
+		}, "img/big.png", 413, "img/big.png is 1048577 bytes, over the 1048576 bytes docket shows"},
+		{"a PNG of 40000001 pixels", func(f *fileEnv, p string) { f.put(p, "img/wide.png", pngSized(40000001, 1)) }, "img/wide.png", 413, "img/wide.png is 40000001 by 1 pixels, over the 40 megapixel limit docket shows"},
+		{"a PNG of 42 megapixels", func(f *fileEnv, p string) { f.put(p, "img/huge.png", pngSized(7000, 6000)) }, "img/huge.png", 413, "img/huge.png is 7000 by 6000 pixels, over the 40 megapixel limit docket shows"},
+		{"a PNG of 23000 by 23000 pixels named like text", func(f *fileEnv, p string) { f.put(p, "img/huge.txt", pngSized(23000, 23000)) }, "img/huge.txt", 413, "img/huge.txt is 23000 by 23000 pixels, over the 40 megapixel limit docket shows"},
+		{"a JPEG of 42 megapixels", func(f *fileEnv, p string) { f.put(p, "img/huge.jpg", jpegSized(7000, 6000)) }, "img/huge.jpg", 413, "img/huge.jpg is 7000 by 6000 pixels, over the 40 megapixel limit docket shows"},
+		{"a GIF of 42 megapixels", func(f *fileEnv, p string) { f.put(p, "img/huge.gif", gifSized(7000, 6000)) }, "img/huge.gif", 413, "img/huge.gif is 7000 by 6000 pixels, over the 40 megapixel limit docket shows"},
+		{"a lossy WebP of 40008000 pixels", func(f *fileEnv, p string) { f.put(p, "img/huge.webp", webpLossy(8000, 5001)) }, "img/huge.webp", 413, "img/huge.webp is 8000 by 5001 pixels, over the 40 megapixel limit docket shows"},
+		{"a lossless WebP of 40008000 pixels", func(f *fileEnv, p string) { f.put(p, "img/huge.webp", webpLossless(8000, 5001)) }, "img/huge.webp", 413, "img/huge.webp is 8000 by 5001 pixels, over the 40 megapixel limit docket shows"},
+		{"an extended WebP of 40008000 pixels", func(f *fileEnv, p string) { f.put(p, "img/huge.webp", webpExtended(8000, 5001)) }, "img/huge.webp", 413, "img/huge.webp is 8000 by 5001 pixels, over the 40 megapixel limit docket shows"},
+		{"an extended WebP at its widest 24-bit side", func(f *fileEnv, p string) { f.put(p, "img/wide.webp", webpExtended(16777216, 3)) }, "img/wide.webp", 413, "img/wide.webp is 16777216 by 3 pixels, over the 40 megapixel limit docket shows"},
+		{"a PNG cut off inside its header", func(f *fileEnv, p string) { f.put(p, "img/cut.png", pngSized(1, 1)[:20]) }, "img/cut.png", 415, "img/cut.png is not text or an image docket shows"},
+		{"a PNG holding only its signature", func(f *fileEnv, p string) { f.put(p, "img/sig.png", "\x89PNG\r\n\x1a\n") }, "img/sig.png", 415, "img/sig.png is not text or an image docket shows"},
+		{"a JPEG holding only its start", func(f *fileEnv, p string) { f.put(p, "img/cut.jpg", "\xff\xd8\xff") }, "img/cut.jpg", 415, "img/cut.jpg is not text or an image docket shows"},
+		{"a GIF holding only its signature", func(f *fileEnv, p string) { f.put(p, "img/cut.gif", "GIF89a\x01\x00") }, "img/cut.gif", 415, "img/cut.gif is not text or an image docket shows"},
+		{"a WebP cut off inside its RIFF header", func(f *fileEnv, p string) {
+			f.put(p, "img/cut.webp", "RIFF\x1a\x00\x00\x00WEBPVP8 \x0e\x00\x00\x00\x30\x01")
+		}, "img/cut.webp", 415, "img/cut.webp is not text or an image docket shows"},
+		{"a lossy WebP with a bad start code", func(f *fileEnv, p string) {
+			f.put(p, "img/bad.webp", "RIFF\x16\x00\x00\x00WEBPVP8 \x0a\x00\x00\x00\x30\x01\x00\x9d\x01\x2b\x01\x00\x01\x00")
+		}, "img/bad.webp", 415, "img/bad.webp is not text or an image docket shows"},
+		{"a lossless WebP with a bad signature", func(f *fileEnv, p string) {
+			f.put(p, "img/bad.webp", "RIFF\x11\x00\x00\x00WEBPVP8L\x05\x00\x00\x00\x2e\x00\x00\x00\x00")
+		}, "img/bad.webp", 415, "img/bad.webp is not text or an image docket shows"},
+		{"an extended WebP cut off inside its size", func(f *fileEnv, p string) {
+			f.put(p, "img/cut.webp", "RIFF\x16\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\x07\x00")
+		}, "img/cut.webp", 415, "img/cut.webp is not text or an image docket shows"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -421,6 +453,7 @@ func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_and_from_a_worktree_an
 			f.put(p, ".claude/worktrees/w/web/new.go", "package new")
 		}, ".claude/worktrees/w/web/new.go", "package new"},
 		{"an absolute path under the project", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "{project}/web/cart.go", cartText},
+		{"a text file named like an image", func(f *fileEnv, p string) { f.put(p, "img/notes.png", "just words\n") }, "img/notes.png", "just words\n"},
 		{"an SVG of valid UTF-8", func(f *fileEnv, p string) {
 			f.put(p, "img/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Logó</title></svg>\n")
 		}, "img/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Logó</title></svg>\n"},
@@ -441,6 +474,70 @@ func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_and_from_a_worktree_an
 				t.Fatal(err)
 			}
 			f.requireJSON(string(want), got, 200)
+		})
+	}
+}
+
+// The 1 by 1 images the shown cases use; each has a header that decodes.
+var (
+	pngBytes  = pngSized(1, 1)
+	jpegBytes = jpegSized(1, 1)
+	gifBytes  = gifSized(1, 1)
+	webpBytes = webpLossy(1, 1)
+)
+
+func TestFiles_an_image_is_answered_as_base64_with_the_type_read_from_its_content(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		path    string
+		content string
+		mime    string
+	}{
+		{"a PNG", "img/shot.png", pngBytes, "image/png"},
+		{"a JPEG", "img/shot.jpg", jpegBytes, "image/jpeg"},
+		{"a GIF", "img/shot.gif", gifBytes, "image/gif"},
+		{"a WebP", "img/shot.webp", webpBytes, "image/webp"},
+		{"a PNG named like text", "img/shot.txt", pngBytes, "image/png"},
+		{"a lossless WebP", "img/lossless.webp", webpLossless(1, 1), "image/webp"},
+		{"an extended WebP", "img/extended.webp", webpExtended(1, 1), "image/webp"},
+		{"a PNG of exactly 40000000 pixels", "img/wide.png", pngSized(40000000, 1), "image/png"},
+		{"a JPEG of exactly 40000000 pixels", "img/full.jpg", jpegSized(8000, 5000), "image/jpeg"},
+		{"a GIF of exactly 40000000 pixels", "img/full.gif", gifSized(8000, 5000), "image/gif"},
+		{"a lossy WebP of exactly 40000000 pixels", "img/full.webp", webpLossy(8000, 5000), "image/webp"},
+		{"a lossless WebP of exactly 40000000 pixels", "img/full-lossless.webp", webpLossless(8000, 5000), "image/webp"},
+		{"an extended WebP of exactly 40000000 pixels", "img/full-extended.webp", webpExtended(8000, 5000), "image/webp"},
+		{"a lossy WebP at its largest 14-bit side", "img/tall.webp", webpLossy(16383, 1), "image/webp"},
+		{"an extended WebP at its widest 24-bit side", "img/wide.webp", webpExtended(16777216, 2), "image/webp"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			f.put(shop, c.path, c.content)
+			f.ask("s1", shop)
+
+			got := f.open("s1", c.path)
+
+			var body struct {
+				Path string `json:"path"`
+				Kind string `json:"kind"`
+				Type string `json:"type"`
+				Data string `json:"data"`
+			}
+			if got.status != 200 || json.Unmarshal([]byte(got.body), &body) != nil {
+				t.Fatalf("expected status 200 with a JSON body, got %d %q", got.status, got.body)
+			}
+			data, err := base64.StdEncoding.DecodeString(body.Data)
+			if err != nil {
+				t.Fatalf("expected data to be base64, got %q", body.Data)
+			}
+			requireEqual(t, c.path, body.Path, "the path as asked")
+			requireEqual(t, "image", body.Kind, "the image kind")
+			requireEqual(t, c.mime, body.Type, "the type read from the content")
+			requireEqual(t, c.content, string(data), "the file's bytes")
+			requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: c.path, Status: 200}}}, f.opened(), "the image logged as a shown file")
 		})
 	}
 }
@@ -748,7 +845,7 @@ func TestFiles_a_named_pipe_under_tmp_is_refused_at_once_as_not_text(t *testing.
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
-	f.requireError(reply{status: res.StatusCode, body: string(body)}, 415, "tmp/pipe.txt is not text")
+	f.requireError(reply{status: res.StatusCode, body: string(body)}, 415, "tmp/pipe.txt is not text or an image docket shows")
 }
 
 func TestFiles_a_project_inside_a_work_tree_shows_its_own_files(t *testing.T) {

@@ -3,8 +3,8 @@ module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTi
 import Bead exposing (Bead)
 import Board
 import File exposing (File)
-import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, input, label, section, span, summary, text, textarea)
-import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, style, type_, value)
+import Html exposing (Attribute, Html, a, article, button, details, div, h2, h3, img, input, label, section, span, summary, text, textarea)
+import Html.Attributes exposing (attribute, class, cols, disabled, href, id, multiple, placeholder, rows, src, style, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
 import Html.Lazy
@@ -1162,11 +1162,12 @@ unitPartIfPresent name value =
         Just (unitPart name value)
 
 
-{-| What the file panel holds: nothing yet, the file's text, or why there is none.
+{-| What the file panel holds: nothing yet, the file's text, an image as its type and base64 data, or why there is none.
 -}
 type FileContent
     = FileLoading
     | FileShown String
+    | FileImage String String
     | FileFailed String
 
 
@@ -1198,6 +1199,9 @@ fileState content =
         FileShown _ ->
             "shown"
 
+        FileImage _ _ ->
+            "shown"
+
         FileFailed _ ->
             "error"
 
@@ -1210,6 +1214,9 @@ viewFileContent line content =
 
         FileShown body ->
             [ Html.Lazy.lazy2 viewFileText line body ]
+
+        FileImage mime data ->
+            [ img [ attribute "data-part" "image", class "file-image", src ("data:" ++ mime ++ ";base64," ++ data) ] [] ]
 
         FileFailed error ->
             [ div [ attribute "data-part" "error", class "file-error" ] [ text error ] ]

@@ -5,6 +5,7 @@ import File exposing (File)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Piece
 import Url
 
 
@@ -169,11 +170,11 @@ beadResult response =
 
 {-| Reads the server's answer to a file request: Ok the file's text, Err the error text.
 -}
-fileResult : Http.Response String -> Result String String
+fileResult : Http.Response String -> Result String Piece.FileContent
 fileResult response =
     case response of
         Http.GoodStatus_ _ body ->
-            Decode.decodeString (Decode.field "text" Decode.string) body
+            Decode.decodeString fileContentDecoder body
                 |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
 
         Http.BadStatus_ metadata body ->
@@ -197,3 +198,20 @@ fileResult response =
 pageHeaders : String -> List ( String, String )
 pageHeaders page =
     [ ( "Docket-Page", page ) ]
+
+
+fileContentDecoder : Decode.Decoder Piece.FileContent
+fileContentDecoder =
+    Decode.field "kind" Decode.string
+        |> Decode.andThen
+            (\kind ->
+                case kind of
+                    "text" ->
+                        Decode.map Piece.FileShown (Decode.field "text" Decode.string)
+
+                    "image" ->
+                        Decode.map2 Piece.FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
+
+                    _ ->
+                        Decode.fail ("unknown file kind " ++ kind)
+            )

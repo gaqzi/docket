@@ -5,6 +5,7 @@ import Dict
 import Expect
 import Http
 import Json.Encode as Encode
+import Piece
 import Test exposing (Test, describe, test)
 
 
@@ -129,7 +130,16 @@ suite =
         , test "a served file is the text field of the body" <|
             \_ ->
                 Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"web/cart.go","kind":"text","text":"package cart\\n\\n// Carts.\\n"}""")
-                    |> Expect.equal (Ok "package cart\n\n// Carts.\n")
+                    |> Expect.equal (Ok (Piece.FileShown "package cart\n\n// Carts.\n"))
+        , test "a served image is its type and base64 data" <|
+            \_ ->
+                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png","data":"iVBORw0KGgo="}""")
+                    |> Expect.equal (Ok (Piece.FileImage "image/png" "iVBORw0KGgo="))
+        , test "an image answer without data is an Err" <|
+            \_ ->
+                Api.fileResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"path":"img/shot.png","kind":"image","type":"image/png"}""")
+                    |> Result.toMaybe
+                    |> Expect.equal Nothing
         , test "a refused file is the server's error text" <|
             \_ ->
                 Api.fileResult (Http.BadStatus_ { metadata | statusCode = 403 } """{"error":"web/out.txt is a link, and docket does not follow links"}""")

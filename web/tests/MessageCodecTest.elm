@@ -8,6 +8,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Piece
 import Test exposing (Test, describe, test)
 import Time
 
@@ -70,7 +71,8 @@ suite =
                 , ( "BeadClosed", Main.BeadClosed )
                 , ( "FileOpened", Main.FileOpened "s1" "web/cart.go" Nothing )
                 , ( "FileOpened at a line", Main.FileOpened "s1" "web/cart.go" (Just 3) )
-                , ( "FileLoaded Ok", Main.FileLoaded "s1" "web/cart.go" (Ok "package cart\n\n// Carts.\n") )
+                , ( "FileLoaded Ok", Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n\n// Carts.\n")) )
+                , ( "FileLoaded Ok with an image", Main.FileLoaded "s1" "img/shot.png" (Ok (Piece.FileImage "image/png" "iVBORw0KGgo=")) )
                 , ( "FileLoaded Err", Main.FileLoaded "s1" "web/gone.go" (Err "web/gone.go was not found in /work/shop") )
                 , ( "FileClosed", Main.FileClosed )
                 , ( "EscapePressed", Main.EscapePressed )
@@ -139,6 +141,22 @@ suite =
                 Main.encodeMsg (Main.OptionDetailsKeyed "c1" "7070")
                     |> Encode.encode 0
                     |> Expect.equal """{"type":"OptionDetailsKeyed","card":"c1","option":"7070"}"""
+        , test "a FileLoaded recorded before images existed, with its text as text, decodes to a shown file" <|
+            \_ ->
+                Decode.decodeString Main.msgDecoder
+                    """{"type":"FileLoaded","session":"s1","path":"web/cart.go","text":"package cart\\n"}"""
+                    |> Expect.equal (Ok (Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart\n"))))
+        , test "a report holding a FileLoaded recorded before images existed and another message decodes whole" <|
+            \_ ->
+                Decode.decodeString Main.reportDecoder
+                    """{"id":"r1","messages":[{"type":"FileLoaded","session":"s1","path":"web/cart.go","text":"package cart"},{"type":"FileClosed"}],"scroll":{"x":0,"y":0}}"""
+                    |> Result.map .messages
+                    |> Expect.equal
+                        (Ok
+                            [ Main.FileLoaded "s1" "web/cart.go" (Ok (Piece.FileShown "package cart"))
+                            , Main.FileClosed
+                            ]
+                        )
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])

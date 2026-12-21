@@ -259,6 +259,18 @@ panelSuite =
                         [ Query.index 0 >> Query.has [ id "file-line-1" ]
                         , Query.index 1 >> Query.has [ id "file-line-2" ]
                         ]
+        , test "shown with an image it holds one img of the type's data URL and no text" <|
+            \_ ->
+                panel (FileImage "image/png" "iVBORw0KGgo=")
+                    |> Expect.all
+                        [ Query.has [ state "shown" ]
+                        , Query.findAll [ part "image" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ part "image" ] >> Query.has [ tag "img", attribute (Html.Attributes.src "data:image/png;base64,iVBORw0KGgo=") ]
+                        , Query.find [ part "path" ] >> Query.has [ exactText "web/cart.go" ]
+                        , Query.has [ part "close" ]
+                        , Query.hasNot [ part "text" ]
+                        , Query.hasNot [ part "error" ]
+                        ]
         , test "the error state shows the error text and the path, and no file text" <|
             \_ ->
                 panel (FileFailed "web/gone.go was not found in /work/shop")
@@ -270,7 +282,7 @@ panelSuite =
                         ]
         , test "the close button sends onClose in every state" <|
             \_ ->
-                [ FileLoading, FileShown "x", FileFailed "no" ]
+                [ FileLoading, FileShown "x", FileImage "image/gif" "R0lGOA==", FileFailed "no" ]
                     |> List.map
                         (\content ->
                             panel content
@@ -278,7 +290,7 @@ panelSuite =
                                 |> Event.simulate Event.click
                                 |> Event.toResult
                         )
-                    |> Expect.equal [ Ok ClosedMsg, Ok ClosedMsg, Ok ClosedMsg ]
+                    |> Expect.equal [ Ok ClosedMsg, Ok ClosedMsg, Ok ClosedMsg, Ok ClosedMsg ]
         , test "the close control is a button" <|
             \_ ->
                 panel (FileShown "x")

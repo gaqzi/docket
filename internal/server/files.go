@@ -3,8 +3,13 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"io/fs"
 	"net/http"
@@ -27,6 +32,8 @@ const (
 	maxFileReads = 4
 	// maxFileBytes is the largest file docket shows.
 	maxFileBytes = 1 << 20
+	// maxImagePixels is the most pixels, width times height, of an image docket shows.
+	maxImagePixels = 40_000_000
 	// maxPathBytes is PATH_MAX on Linux.
 	maxPathBytes = 4096
 	// fileWriteTimeout limits how long writing a file answer may take.
@@ -402,12 +409,13 @@ var afterStat = func(name string) {}
 // beforeOpen runs in readText just before the open; it exists for tests.
 var beforeOpen = func(rel string) {}
 
-// readText opens the file name in dir and answers with its text, refusing a
-// file that is too large or not text, or that is no longer the file Lstat saw.
+// readText opens the file name in dir and answers with its text, or with its
+// base64 data when it is a PNG, JPEG, GIF or WebP image, refusing a
+// file that is too large or neither, or that is no longer the file Lstat saw.
 // rel is the path below the project, for the test hooks.
 func readText(dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswer {
 	if !seen.Mode().IsRegular() {
-		return deny(http.StatusUnsupportedMediaType, "%s is not text", asked)
+		return deny(http.StatusUnsupportedMediaType, "%s is not text or an image docket shows", asked)
 	}
 	beforeOpen(rel)
 	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
@@ -425,7 +433,7 @@ func readText(dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswe
 		return deny(http.StatusInternalServerError, "cannot look at %s: %v", asked, err)
 	}
 	if !info.Mode().IsRegular() {
-		return deny(http.StatusUnsupportedMediaType, "%s is not text", asked)
+		return deny(http.StatusUnsupportedMediaType, "%s is not text or an image docket shows", asked)
 	}
 	if !os.SameFile(seen, info) {
 		return changed(asked)
@@ -454,9 +462,35 @@ func readText(dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswe
 		return tooLarge(int64(len(data)))
 	}
 	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return deny(http.StatusUnsupportedMediaType, "%s is not text", asked)
+		return imageAnswer(data, asked)
 	}
 	return fileAnswer{status: http.StatusOK, body: map[string]string{"path": asked, "kind": "text", "text": string(data)}}
+}
+
+// imageAnswer answers with the base64 data of data when it is a PNG, JPEG, GIF
+// or WebP image, and refuses it otherwise.
+func imageAnswer(data []byte, asked string) fileAnswer {
+	mime := http.DetectContentType(data)
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		var w, h int
+		var err error
+		if mime == "image/webp" {
+			w, h, err = webpSize(data)
+		} else {
+			var config image.Config
+			config, _, err = image.DecodeConfig(bytes.NewReader(data))
+			w, h = config.Width, config.Height
+		}
+		if err != nil {
+			return deny(http.StatusUnsupportedMediaType, "%s is not text or an image docket shows", asked)
+		}
+		if int64(w)*int64(h) > maxImagePixels {
+			return deny(http.StatusRequestEntityTooLarge, "%s is %d by %d pixels, over the 40 megapixel limit docket shows", asked, w, h)
+		}
+		return fileAnswer{status: http.StatusOK, body: map[string]string{"path": asked, "kind": "image", "type": mime, "data": base64.StdEncoding.EncodeToString(data)}}
+	}
+	return deny(http.StatusUnsupportedMediaType, "%s is not text or an image docket shows", asked)
 }
 
 // gitError is a failed git run holding git's stderr.

@@ -308,6 +308,17 @@ suite =
                         [ Query.count (Expect.equal 1)
                         , Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-line" "3"), exactText "// Carts are kept a day.\n" ]
                         ]
+        , test "the image file sample is a shown file-panel piece holding an image" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file image" ]
+                    |> Expect.all
+                        [ Query.find [ piece "file-panel" ] >> Query.has [ state "shown" ]
+                        , Query.find [ part "image" ] >> Query.has [ tag "img" ]
+                        , Query.has [ part "path" ]
+                        , Query.hasNot [ part "text" ]
+                        , Query.has [ part "close" ]
+                        ]
         , test "the error file sample holds an error text and no file text" <|
             \_ ->
                 shown

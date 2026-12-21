@@ -157,8 +157,9 @@ body {
   margin-top: 6px;
 }
 
-/* The row never wraps: the answer field shrinks to what park, Use and the
-   hints leave, so it never pushes them to another line. */
+/* Above the phone width the row never wraps: the answer field shrinks to
+   what park, Use and the hints leave, so it never pushes them to another
+   line. The phone block at the end of this file lets it wrap. */
 .actions {
   display: flex;
   flex-wrap: nowrap;
@@ -623,4 +624,29 @@ body {
 [data-piece="unit"][data-state="landed"],
 [data-piece="unit"][data-state="landed"] [data-part] {
   color: var(--ink-muted);
+}
+
+/* 600px is a phone. The answer field is reordered first because park comes
+   before it in the DOM, so wrapping alone would leave park above it. */
+@media (max-width: 600px) {
+  .card {
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .actions > textarea {
+    order: -1;
+    flex: 1 1 100%;
+  }
+
+  .report-box,
+  .bead-panel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
 }

@@ -2,8 +2,8 @@
 // trackpad, whatever the window's width, and not on a touch screen with no
 // mouse, where the owner taps. A media query is seen only by a browser, so
 // these run in Chromium, a mouse context (Playwright's default) and a touch
-// context (hasTouch, without isMobile, which would lay the
-// page out at 980 px). Which keycaps each piece draws is covered
+// context (hasTouch, without isMobile, which the viewport tag would make lay
+// the page out at the device's width). Which keycaps each piece draws is covered
 // in keycaps.spec.ts and the Elm tests; here only the device and width change.
 
 import { test, expect, Browser, Page } from "@playwright/test";

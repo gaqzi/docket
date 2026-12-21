@@ -1714,7 +1714,40 @@ suite =
                         |> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
             ]
         , describe "view rules no browser test runs"
-            [ test "a picked card that is focused keeps keycaps a and b and shows no go back" <|
+            [ test "a card of an earlier source drawn below the cards shown shows its own briefing above it" <|
+                \_ ->
+                    let
+                        briefed cardId source briefing =
+                            { card | id = cardId, source = source, briefing = briefing, briefingDoc = RichText.fromText briefing }
+
+                        build =
+                            briefed "c1" "build" "Before the port."
+
+                        deploy =
+                            briefed "c2" "deploy" "Before the host."
+
+                        laterBuild =
+                            briefed "c3" "build" "Before the branch."
+
+                        briefingThenCard briefing cardId =
+                            Query.children []
+                                >> Expect.all
+                                    [ Query.index 1 >> Query.has [ dataPart "briefing", containing [ text briefing ] ]
+                                    , Query.index 2 >> Query.has [ id cardId ]
+                                    ]
+                    in
+                    shownThen
+                        [ session [ build, deploy ] ]
+                        [ session [ build, laterBuild, deploy ] ]
+                        |> Main.view
+                        |> Query.fromHtml
+                        |> Query.findAll [ dataPart "source" ]
+                        |> Expect.all
+                            [ Query.count (Expect.equal 3)
+                            , Query.index 0 >> briefingThenCard "Before the port." "card-c1"
+                            , Query.index 2 >> briefingThenCard "Before the branch." "card-c3"
+                            ]
+            , test "a picked card that is focused keeps keycaps a and b and shows no go back" <|
                 \_ ->
                     viewAfter
                         [ Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] })

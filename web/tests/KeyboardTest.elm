@@ -1061,6 +1061,41 @@ suite =
                     , { name = "l from a project's last stack goes to the next project", focus = "c3", want = "c2" }
                     ]
                 )
+            , describe "l and j walk what arrived while the page was open in the order shown"
+                [ test "l from the shown lane's last card goes to the lane that arrived, though the board lists that lane first" <|
+                    \_ ->
+                        let
+                            shop =
+                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ] }
+
+                            cafe =
+                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ] }
+
+                            arrived =
+                                arrivedAfter [ shop ] [ cafe, shop ]
+                        in
+                        press (focusedIn arrived "c2") "l"
+                            |> Expect.equal (Ok (Main.CardMoved "c3"))
+                , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
+                    \_ ->
+                        let
+                            build =
+                                { card | id = "c1", source = "build" }
+
+                            deploy =
+                                { card | id = "c2", source = "deploy" }
+
+                            laterBuild =
+                                { card | id = "c3", source = "build" }
+
+                            arrived =
+                                arrivedAfter
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ] } ]
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ] } ]
+                        in
+                        press (focusedIn arrived "c2") "j"
+                            |> Expect.equal (Ok (Main.CardMoved "c3"))
+                ]
             ]
         ]
 
@@ -1210,6 +1245,12 @@ withCards cards =
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
     Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+        |> Tuple.first
+
+
+arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
+arrivedAfter first later_ =
+    Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = later_ })) (withSessions first)
         |> Tuple.first
 
 

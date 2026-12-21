@@ -1,11 +1,12 @@
 // Browser tests of the order the open page keeps: a lane, stack or card that
 // appears while the page is open goes after every one of its kind already
-// shown, so the card the owner is answering does not move. Each test opens
-// the same background: s2 of /work/till and s5 of /work/shop are answered
-// and sent, then s1 of /work/shop has two cards of two sources. The three
-// that stay black-box are the first lane, the stack and the card scenario;
-// the other three (a lane after every lane, l and j in shown order) are here
-// because the story names them, and the order itself is also an Elm unit test.
+// shown, so the card the owner is answering does not move. This alone proves
+// that a real page, polling, lays each arrival out there on screen. The test
+// opens with s2 of /work/till and s5 of /work/shop answered and sent, and s1
+// of /work/shop holding two cards of two sources. The order's rules are tested
+// in web/tests/LayoutTest.elm, l and j walking it in
+// web/tests/KeyboardTest.elm, and a later group's own briefing in
+// web/tests/MainTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -62,13 +63,6 @@ const lane = (page: Page, project: string) =>
     }),
   });
 
-// Puts the owner on a card whatever order the page shows: into its field, then Escape.
-async function focusCard(page: Page, card: string) {
-  await page.locator(`#card-${card} textarea`).click();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(`#card-${card}`)).toHaveAttribute("data-place", "focused");
-}
-
 async function shown(page: Page, card: string, question: string) {
   await expect(page.locator(`#card-${card}`)).toContainText(question);
 }
@@ -122,73 +116,43 @@ async function sourcesTopToBottom(stack: Locator): Promise<string[]> {
   );
 }
 
-test("a lane that comes back opens right of the lane shown", async ({ page }) => {
+test("what arrives while the page is open goes after what is shown", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
 
-  await post(page, "s2", "/work/till", "Which subtitle?", "copy"); // c5
-  await shown(page, "c5", "Which subtitle?");
+  await test.step("a lane that comes back opens right of the lane shown", async () => {
+    await post(page, "s2", "/work/till", "Which subtitle?", "copy"); // c5
+    await shown(page, "c5", "Which subtitle?");
 
-  expect(await lanesLeftToRight(page)).toEqual(["/work/shop", "/work/till"]);
-});
+    expect(await lanesLeftToRight(page)).toEqual(["/work/shop", "/work/till"]);
+  });
 
-test("a lane that comes back opens after every lane shown", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 900 });
-  await post(page, "s4", "/work/cafe", "Keep the flag?", "flags"); // c5
-  await shown(page, "c5", "Keep the flag?");
+  // The board lists s2 of /work/till first, as the first session posted, so
+  // only the shown order puts its lane after /work/shop and /work/cafe.
+  await test.step("after every lane shown", async () => {
+    await sendStack(page, "s2", "c5");
+    await expect(lane(page, "/work/till")).toHaveCount(0);
+    await post(page, "s4", "/work/cafe", "Keep the flag?", "flags"); // c6
+    await shown(page, "c6", "Keep the flag?");
 
-  await post(page, "s2", "/work/till", "Which subtitle?", "copy"); // c6
-  await shown(page, "c6", "Which subtitle?");
+    await post(page, "s2", "/work/till", "Which heading?", "copy"); // c7
+    await shown(page, "c7", "Which heading?");
 
-  expect(await lanesLeftToRight(page)).toEqual(["/work/shop", "/work/cafe", "/work/till"]);
-});
+    expect(await lanesLeftToRight(page)).toEqual(["/work/shop", "/work/cafe", "/work/till"]);
+  });
 
-test("l walks the lanes in the order they are shown", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 900 });
-  await post(page, "s2", "/work/till", "Which subtitle?", "copy"); // c5
-  await shown(page, "c5", "Which subtitle?");
-  await focusCard(page, "c3");
+  await test.step("a stack opens below every stack shown in its lane", async () => {
+    await post(page, "s5", "/work/shop", "Which tag now?", "release"); // c8
+    await shown(page, "c8", "Which tag now?");
 
-  await page.keyboard.press("l");
+    expect(await stacksTopToBottom(lane(page, "/work/shop"))).toEqual(["s1", "s5"]);
+  });
 
-  await expect(page.locator("#card-c5")).toHaveAttribute("data-place", "focused");
-});
+  await test.step("a card of an earlier source opens below every card shown in its stack", async () => {
+    await post(page, "s1", "/work/shop", "Which branch?", "build"); // c9
+    await shown(page, "c9", "Which branch?");
 
-test("a stack that comes back opens below every stack shown in its lane", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 900 });
-
-  await post(page, "s5", "/work/shop", "Which tag now?", "release"); // c5
-  await shown(page, "c5", "Which tag now?");
-
-  expect(await stacksTopToBottom(lane(page, "/work/shop"))).toEqual(["s1", "s5"]);
-});
-
-test("a card of an earlier source opens below every card shown in its stack", async ({ page }) => {
-  await post(page, "s1", "/work/shop", "Which branch?", "build"); // c5
-  await shown(page, "c5", "Which branch?");
-
-  const s1 = stackOf(page, "s1");
-  expect(await cardsTopToBottom(s1)).toEqual(["c3", "c4", "c5"]);
-  expect(await sourcesTopToBottom(s1)).toEqual(["build", "deploy", "build"]);
-});
-
-test("j walks a stack's cards in the order they are shown", async ({ page }) => {
-  await post(page, "s1", "/work/shop", "Which branch?", "build"); // c5
-  await shown(page, "c5", "Which branch?");
-  await focusCard(page, "c4");
-
-  await page.keyboard.press("j");
-
-  await expect(page.locator("#card-c5")).toHaveAttribute("data-place", "focused");
-});
-
-test("a card of an earlier source starts its own group under its own briefing", async ({ page }) => {
-  await post(page, "s1", "/work/shop", "Which branch?", "build"); // c5
-  await shown(page, "c5", "Which branch?");
-
-  const groups = stackOf(page, "s1").locator('[data-part="source"]');
-  await expect(groups).toHaveCount(3);
-  await expect(groups.nth(0)).toContainText("the build step: Which port?");
-  await expect(groups.nth(0).locator("#card-c3")).toHaveCount(1);
-  await expect(groups.nth(2)).toContainText("the build step: Which branch?");
-  await expect(groups.nth(2).locator("#card-c5")).toHaveCount(1);
+    const s1 = stackOf(page, "s1");
+    expect(await cardsTopToBottom(s1)).toEqual(["c3", "c4", "c9"]);
+    expect(await sourcesTopToBottom(s1)).toEqual(["build", "deploy", "build"]);
+  });
 });

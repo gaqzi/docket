@@ -1913,6 +1913,78 @@ suite =
                     List.map scrollPendingOf [ moved, unasked, answered, answersOwn, later ]
                         |> Expect.equal [ Ok False, Ok False, Ok True, Ok False, Ok False ]
             ]
+        , describe "the summary line"
+            [ test "the page shows the heading Docket and counts the mockup board's cards over both stacks" <|
+                \_ ->
+                    pageOf (summaryLoaded mockupSessions)
+                        |> Expect.all
+                            [ Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
+                            , Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                            , summaryReads "2 stacks: 2 open, 2 answered, 1 parked"
+                            ]
+            , test "one stack is counted in the singular" <|
+                \_ ->
+                    pageOf (summaryLoaded [ sessionIn "invoice-flow" "/home/ba/workspace/shop" [ { card | id = "c1", source = "shop-42" } ] ])
+                        |> summaryReads "1 stack: 1 open, 0 answered, 0 parked"
+            , test "an empty board still shows the summary" <|
+                \_ ->
+                    pageOf (summaryLoaded [])
+                        |> summaryReads "0 stacks: 0 open, 0 answered, 0 parked"
+            , test "a sent card leaves the count once the board reloads with the changes" <|
+                \_ ->
+                    summaryLoaded mockupSessions
+                        |> appliedTo2
+                            [ Main.SendPressed "orm-post"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , Main.BoardChanged Nothing
+                                { undo = Nothing
+                                , seq = 2
+                                , prefixes = [ "shop" ]
+                                , units = []
+                                , sessions = [ sessionIn "orm-post" "/home/ba/workspace/blog" [ { ormTyped | status = Sent } ] ]
+                                }
+                            ]
+                        |> pageOf
+                        |> summaryReads "2 stacks: 2 open, 1 answered, 1 parked"
+            , describe "it counts only the cards the stacks show"
+                (List.map
+                    (\( name, sessions ) ->
+                        test name <|
+                            \_ ->
+                                pageOf (summaryLoaded sessions)
+                                    |> summaryReads "1 stack: 1 open, 0 answered, 0 parked"
+                    )
+                    [ ( "sent and withdrawn cards in a shown stack count nowhere"
+                      , [ session [ card, { card | id = "c2", status = Sent }, { card | id = "c3", status = Withdrawn } ] ]
+                      )
+                    , ( "a stack whose cards are all sent or withdrawn is not counted"
+                      , [ session [ card ]
+                        , sessionIn "s2" "/work/p" [ { card | id = "c2", status = Sent }, { card | id = "c3", status = Withdrawn } ]
+                        ]
+                      )
+                    ]
+                )
+            , test "the heading and the summary sit above the Work section and the lanes" <|
+                \_ ->
+                    Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
+                        |> Tuple.first
+                        |> pageOf
+                        |> Query.children []
+                        |> Expect.all
+                            [ Query.index -3 >> Query.has [ dataPiece "masthead" ]
+                            , Query.index -2 >> Query.has [ dataPiece "work" ]
+                            , Query.index -1 >> Query.has [ dataPiece "lanes" ]
+                            ]
+            , test "while a report restores the heading stays and no summary is shown" <|
+                \_ ->
+                    Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }
+                        |> Tuple.first
+                        |> pageOf
+                        |> Expect.all
+                            [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                            , Query.findAll [ dataPart "summary" ] >> Query.count (Expect.equal 0)
+                            ]
+            ]
         ]
 
 
@@ -2175,6 +2247,56 @@ session cards =
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
     { session = id, project = project, cards = cards }
+
+
+pageOf : Main.Model -> Query.Single Main.Msg
+pageOf m =
+    Main.view m
+        |> Query.fromHtml
+
+
+summaryLoaded : List Board.Session -> Main.Model
+summaryLoaded sessions =
+    Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [ "shop" ], units = [], sessions = sessions })) model
+        |> Tuple.first
+
+
+summaryReads : String -> Query.Single Main.Msg -> Expect.Expectation
+summaryReads line view =
+    view
+        |> Query.find [ dataPiece "masthead" ]
+        |> Query.find [ dataPart "summary" ]
+        |> Query.has [ exactText line ]
+
+
+{-| The epic's mockup board: two stacks, five cards.
+-}
+mockupSessions : List Board.Session
+mockupSessions =
+    [ sessionIn "invoice-flow"
+        "/home/ba/workspace/shop"
+        [ { card | id = "c1", source = "shop-42", options = [ "Round each line", "Round the total" ], status = Answered, answer = "Round each line" }
+        , { card | id = "c2", source = "shop-42" }
+        , { card | id = "c3", source = "shop-42" }
+        ]
+    , sessionIn "orm-post"
+        "/home/ba/workspace/blog"
+        [ ormTyped
+        , { card
+            | id = "c5"
+            , source = "Draft: Why I stopped using an ORM"
+            , question = "Include the benchmark chart, or link to the gist?"
+            , options = [ "chart", "gist" ]
+            , recommendation = "chart"
+            , status = Later
+          }
+        ]
+    ]
+
+
+ormTyped : Board.Card
+ormTyped =
+    { card | id = "c4", source = "Draft: Why I stopped using an ORM", status = Answered, answer = "Five years of hand-written SQL" }
 
 
 positionOf : String -> String -> Query.Single Main.Msg -> Expect.Expectation

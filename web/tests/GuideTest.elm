@@ -16,7 +16,7 @@ suite =
                 shown
                     |> Query.findAll [ tag "figure" ]
                     |> Expect.all
-                        [ Query.count (Expect.atLeast 29)
+                        [ Query.count (Expect.atLeast 30)
                         , sample 0 "open"
                         , sample 1 "answered, picked"
                         , sample 2 "answered, typed"
@@ -32,20 +32,21 @@ suite =
                         , sample 12 "nothing answered"
                         , sample 13 "default"
                         , sample 14 "two projects"
-                        , sample 15 "Report button"
-                        , sample 16 "keys hint"
-                        , sample 17 "empty"
-                        , sample 18 "with text"
-                        , sample 19 "not filed"
-                        , sample 20 "Filed r1"
-                        , sample 21 "keycap"
-                        , sample 22 "key list"
-                        , sample 23 "bead shown"
-                        , sample 24 "bead error"
-                        , sample 25 "bead title"
-                        , sample 26 "bead title error"
-                        , sample 27 "file shown"
-                        , sample 28 "file error"
+                        , sample 15 "masthead"
+                        , sample 16 "Report button"
+                        , sample 17 "keys hint"
+                        , sample 18 "empty"
+                        , sample 19 "with text"
+                        , sample 20 "not filed"
+                        , sample 21 "Filed r1"
+                        , sample 22 "keycap"
+                        , sample 23 "key list"
+                        , sample 24 "bead shown"
+                        , sample 25 "bead error"
+                        , sample 26 "bead title"
+                        , sample 27 "bead title error"
+                        , sample 28 "file shown"
+                        , sample 29 "file error"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -191,7 +192,7 @@ suite =
                         , Query.findAll [ piece "stack" ] >> Query.index 0 >> Query.has [ state "inactive" ]
                         , Query.findAll [ piece "stack" ] >> Query.index 1 >> Query.has [ state "active" ]
                         ]
-        , test "the Lanes heading follows the Board heading, and its sample holds two boards" <|
+        , test "the Lanes heading follows the Board heading and Masthead follows it, and its sample holds two boards" <|
             \_ ->
                 Expect.all
                     [ \_ ->
@@ -201,7 +202,8 @@ suite =
                                 [ Query.keep (exactText "Lanes") >> Query.count (Expect.equal 1)
                                 , Query.index 3 >> Query.has [ exactText "Board" ]
                                 , Query.index 4 >> Query.has [ exactText "Lanes" ]
-                                , Query.index 5 >> Query.has [ exactText "Reporter" ]
+                                , Query.index 5 >> Query.has [ exactText "Masthead" ]
+                                , Query.index 6 >> Query.has [ exactText "Reporter" ]
                                 ]
                     , \_ ->
                         figures
@@ -216,10 +218,17 @@ suite =
                                 ]
                     ]
                     ()
-        , test "the report button sample is the report-button piece in the default state" <|
+        , test "the masthead sample is the masthead piece with a summary of sample counts" <|
             \_ ->
                 figures
                     |> Query.index 15
+                    |> Query.find [ piece "masthead" ]
+                    |> Query.find [ part "summary" ]
+                    |> Query.has [ exactText "2 stacks: 2 open, 2 answered, 1 parked" ]
+        , test "the report button sample is the report-button piece in the default state" <|
+            \_ ->
+                figures
+                    |> Query.index 16
                     |> Query.find [ piece "report-button" ]
                     |> Expect.all
                         [ Query.has [ state "default" ]
@@ -230,28 +239,28 @@ suite =
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 17 >> Query.find [ piece "report-box" ] >> Query.has [ state "empty" ]
-                        , Query.index 18 >> Query.find [ piece "report-box" ] >> Query.has [ state "with text" ]
-                        , Query.index 19 >> Query.find [ piece "report-box" ] >> Query.has [ piece "unsent-reports" ]
+                        [ Query.index 18 >> Query.find [ piece "report-box" ] >> Query.has [ state "empty" ]
+                        , Query.index 19 >> Query.find [ piece "report-box" ] >> Query.has [ state "with text" ]
+                        , Query.index 20 >> Query.find [ piece "report-box" ] >> Query.has [ piece "unsent-reports" ]
                         ]
         , test "the empty sample has no text, the with text sample holds the sample text" <|
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 17 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "") ]
-                        , Query.index 18 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
+                        [ Query.index 18 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "") ]
+                        , Query.index 19 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
                         ]
         , test "only the not filed sample lists unsent reports, one waiting and one refused" <|
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 17 >> Query.hasNot [ piece "unsent-reports" ]
-                        , Query.index 18 >> Query.hasNot [ piece "unsent-reports" ]
-                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.count (Expect.equal 2)
-                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 0 >> Query.find [ part "state" ] >> Query.has [ exactText "Waiting for a connection" ]
-                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.find [ part "state" ] >> Query.has [ text "Not filed: " ]
-                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "put-back" ]
-                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "discard" ]
+                        [ Query.index 18 >> Query.hasNot [ piece "unsent-reports" ]
+                        , Query.index 19 >> Query.hasNot [ piece "unsent-reports" ]
+                        , Query.index 20 >> Query.findAll [ part "report" ] >> Query.count (Expect.equal 2)
+                        , Query.index 20 >> Query.findAll [ part "report" ] >> Query.index 0 >> Query.find [ part "state" ] >> Query.has [ exactText "Waiting for a connection" ]
+                        , Query.index 20 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.find [ part "state" ] >> Query.has [ text "Not filed: " ]
+                        , Query.index 20 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "put-back" ]
+                        , Query.index 20 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "discard" ]
                         ]
         , test "each report box sample holds the file input, File and Cancel" <|
             \_ ->
@@ -264,12 +273,12 @@ suite =
                                 , Query.index i >> Query.find [ part "cancel" ] >> Query.has [ exactText "Cancel" ]
                                 ]
                             )
-                            [ 17, 18, 19 ]
+                            [ 18, 19, 20 ]
                         )
         , test "the notice sample is the notice piece holding Filed r1" <|
             \_ ->
                 figures
-                    |> Query.index 20
+                    |> Query.index 21
                     |> Query.find [ piece "notice" ]
                     |> Expect.all
                         [ Query.has [ state "default" ]
@@ -281,12 +290,12 @@ suite =
                     |> Expect.all
                         (List.map
                             (\( i, name ) -> Query.index i >> Query.find [ class "guide-flow" ] >> Query.has [ piece name ])
-                            [ ( 15, "report-button" ), ( 17, "report-box" ), ( 18, "report-box" ), ( 19, "report-box" ), ( 20, "notice" ) ]
+                            [ ( 16, "report-button" ), ( 18, "report-box" ), ( 19, "report-box" ), ( 20, "report-box" ), ( 21, "notice" ) ]
                         )
         , test "the keycap sample is the keycap piece holding a" <|
             \_ ->
                 figures
-                    |> Query.index 21
+                    |> Query.index 22
                     |> Query.find [ piece "keycap" ]
                     |> Expect.all
                         [ Query.has [ state "default", exactText "a" ]
@@ -296,13 +305,13 @@ suite =
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 23 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "shown" ]
-                        , Query.index 24 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "error" ]
+                        [ Query.index 24 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "shown" ]
+                        , Query.index 25 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "error" ]
                         ]
         , test "the shown bead sample holds a title, a status and a description" <|
             \_ ->
                 figures
-                    |> Query.index 23
+                    |> Query.index 24
                     |> Expect.all
                         [ Query.has [ part "id" ]
                         , Query.has [ part "title" ]
@@ -313,7 +322,7 @@ suite =
         , test "the error bead sample holds the sample error and no bead fields" <|
             \_ ->
                 figures
-                    |> Query.index 24
+                    |> Query.index 25
                     |> Expect.all
                         [ Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
                         , Query.hasNot [ part "title" ]
@@ -323,15 +332,15 @@ suite =
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 25 >> Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
-                        , Query.index 26 >> Query.find [ piece "bead-title" ] >> Query.has [ state "error", exactText "sh-99 was not found in /work/shop" ]
+                        [ Query.index 26 >> Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
+                        , Query.index 27 >> Query.find [ piece "bead-title" ] >> Query.has [ state "error", exactText "sh-99 was not found in /work/shop" ]
                         ]
         , test "the bead title samples are drawn in the page's flow, not placed at an anchor" <|
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 25 >> Query.hasNot [ class "bead-title-place" ]
-                        , Query.index 26 >> Query.hasNot [ class "bead-title-place" ]
+                        [ Query.index 26 >> Query.hasNot [ class "bead-title-place" ]
+                        , Query.index 27 >> Query.hasNot [ class "bead-title-place" ]
                         ]
         , test "the file panel samples are file-panel pieces, one shown as text and one as an error" <|
             \_ ->
@@ -398,13 +407,13 @@ suite =
         , test "the keys hint sample is the keys hint piece, drawn in a guide-flow wrapper" <|
             \_ ->
                 figures
-                    |> Query.index 16
+                    |> Query.index 17
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ part "keys-hint" ]
         , test "the key list sample is the key-list piece, drawn in a guide-flow wrapper" <|
             \_ ->
                 figures
-                    |> Query.index 22
+                    |> Query.index 23
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ piece "key-list" ]
         , test "the Work section shows a project holding a session holding unit lines" <|

@@ -1,8 +1,8 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
-import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
+import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
 import Html.Keyed as Keyed
@@ -1225,6 +1225,40 @@ lanes boards =
     Keyed.node "div" [ attribute "data-piece" "lanes", attribute "data-state" "default" ] boards
 
 
+{-| The page's heading, over a line that counts the stacks and their open,
+answered and parked cards. With no counts it is the heading alone.
+-}
+masthead : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Html msg
+masthead counts =
+    div [ attribute "data-piece" "masthead", attribute "data-state" "default" ]
+        (h1 [] [ text "Docket" ]
+            :: (case counts of
+                    Just shown ->
+                        [ p [ attribute "data-part" "summary" ] [ text (summaryLine shown) ] ]
+
+                    Nothing ->
+                        []
+               )
+        )
+
+
+summaryLine : { stacks : Int, open : Int, answered : Int, parked : Int } -> String
+summaryLine counts =
+    String.fromInt counts.stacks
+        ++ (if counts.stacks == 1 then
+                " stack: "
+
+            else
+                " stacks: "
+           )
+        ++ String.fromInt counts.open
+        ++ " open, "
+        ++ String.fromInt counts.answered
+        ++ " answered, "
+        ++ String.fromInt counts.parked
+        ++ " parked"
+
+
 {-| The hint beside the Report button that names the key which shows the key list.
 -}
 keysHint : Html msg
@@ -1432,8 +1466,8 @@ onPlainEnter msg =
         )
 
 
-{-| The line at the top of the page about the changes on their way to docket and
-whether docket can be reached.
+{-| The line at the bottom of the window about the changes on their way to docket
+and whether docket can be reached.
 -}
 syncLine : String -> Html msg
 syncLine message =

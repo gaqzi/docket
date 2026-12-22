@@ -5,14 +5,16 @@
 // and that the send button's spinner is drawn while it sends. The second is a
 // reload while a pick cannot be sent: it alone proves that the page keeps the
 // pick in the browser's storage, shows and sends it after the reload, and takes
-// it out of storage once it lands.
+// it out of storage once it lands. It ends with no connection at all: only a
+// browser shows that the sync line then covers nothing the owner reads or
+// presses.
 //
 // The waits, the line's and the button's texts, refusals, Undo, the order of
 // queued changes, what is written to storage and what a page does with what it
 // finds there are elm-test (web/tests); a resend's reply, two tabs sending one
 // stored change and the board's "undo" are go tests (internal/server).
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
 
@@ -142,6 +144,28 @@ test("a pick whose reply is lost is marked, sent again and applied once", async 
   });
 });
 
+// The names of the elements the sync line's box intersects, of those given: a
+// heading or summary by the box of its text, a button by its own.
+const coveredByLine = (page: Page, targets: Record<string, Locator>) =>
+  Promise.all(
+    Object.entries(targets).map(async ([name, target]) => {
+      const covered = await target.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const own = element.tagName === "BUTTON" ? element : range;
+        const targetBox = own.getBoundingClientRect();
+        const lineBox = document.querySelector('[data-piece="sync"]')!.getBoundingClientRect();
+        return (
+          targetBox.left < lineBox.right &&
+          lineBox.left < targetBox.right &&
+          targetBox.top < lineBox.bottom &&
+          lineBox.top < targetBox.bottom
+        );
+      });
+      return covered ? [name] : [];
+    }),
+  ).then((names) => names.flat());
+
 // The changes the page keeps in its storage for after a reload.
 const unsentIn = (page: Page) =>
   page.evaluate(() =>
@@ -150,6 +174,7 @@ const unsentIn = (page: Page) =>
 
 test("a pick that cannot be sent is kept across a reload and lands once", async ({
   page,
+  request,
 }) => {
   let failing = true;
   await page.route("**/api/cards/c1/answer", (route) =>
@@ -177,4 +202,58 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
   await expect
     .poll(() => unsentIn(page), { message: "the pick should leave storage" })
     .toEqual([]);
+
+  await test.step("the longest sync line covers no heading, summary or button", async () => {
+    const ask = { options: ["yes", "no"], recommendation: "yes", why: "It is the simplest." };
+    const posted = await request.post(`${server.url}/api/asks`, {
+      data: {
+        session: "s2",
+        project: "/work/shop",
+        source: "story-2",
+        briefing: "the step after",
+        asks: ["Which name?", "Which colour?", "Which size?"].map((question) => ({ question, ...ask })),
+      },
+    });
+    expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+    await expect(page.locator("#card-c5")).toBeVisible();
+    await page.route("**/api/**", (route) => route.abort());
+    await page.locator("#card-c2").getByRole("button", { name: "yes (suggested)" }).click();
+    const sync = page.locator('[data-piece="sync"]');
+    await expect(sync).toContainText("waits to send");
+    await expect(sync).toContainText("the board may be out of date", { timeout: 10_000 });
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      expect
+        .soft(
+          await coveredByLine(page, {
+            heading: page.locator('[data-piece="masthead"] h1'),
+            summary: page.locator('[data-piece="masthead"] [data-part="summary"]'),
+            "Report button": page.locator("#report-button"),
+          }),
+          `covered at the top of the page, ${viewport.width} px wide`,
+        )
+        .toEqual([]);
+
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+      expect(
+        await page.evaluate(() => window.scrollY),
+        `the page should scroll, ${viewport.width} px wide`,
+      ).toBeGreaterThan(0);
+      expect
+        .soft(
+          await coveredByLine(page, {
+            "last Send button": page.locator('[data-piece="send"] button').last(),
+          }),
+          `covered at the end of the page, ${viewport.width} px wide`,
+        )
+        .toEqual([]);
+    }
+  });
 });

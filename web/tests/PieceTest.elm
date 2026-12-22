@@ -47,6 +47,7 @@ suite =
         , stackCountSuite
         , boardSuite
         , lanesSuite
+        , mastheadSuite
         , reportButtonSuite
         , reportBoxSuite
         , noticeSuite
@@ -669,6 +670,47 @@ lanesSuite =
 lanesIn : Query.Single Msg
 lanesIn =
     Piece.lanes [ ( "one", Html.p [] [ Html.text "lane one" ] ), ( "two", Html.p [] [ Html.text "lane two" ] ) ]
+        |> Query.fromHtml
+
+
+mastheadSuite : Test
+mastheadSuite =
+    describe "Piece.masthead"
+        [ test "it is data-piece masthead with the heading Docket" <|
+            \_ ->
+                mastheadIn (Just { stacks = 2, open = 2, answered = 2, parked = 1 })
+                    |> Expect.all
+                        [ Query.has [ attribute (Html.Attributes.attribute "data-piece" "masthead") ]
+                        , Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                        ]
+        , describe "the summary reads"
+            (List.map
+                (\( counts, line ) ->
+                    test line <|
+                        \_ ->
+                            mastheadIn (Just counts)
+                                |> Query.find [ part "summary" ]
+                                |> Query.has [ exactText line ]
+                )
+                [ ( { stacks = 0, open = 0, answered = 0, parked = 0 }, "0 stacks: 0 open, 0 answered, 0 parked" )
+                , ( { stacks = 1, open = 1, answered = 0, parked = 0 }, "1 stack: 1 open, 0 answered, 0 parked" )
+                , ( { stacks = 2, open = 4, answered = 5, parked = 6 }, "2 stacks: 4 open, 5 answered, 6 parked" )
+                ]
+            )
+        , test "with no counts it shows the heading and no summary" <|
+            \_ ->
+                mastheadIn Nothing
+                    |> Expect.all
+                        [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                        , Query.findAll [ part "summary" ] >> Query.count (Expect.equal 0)
+                        ]
+        ]
+
+
+mastheadIn : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Query.Single Msg
+mastheadIn counts =
+    Piece.masthead counts
         |> Query.fromHtml
 
 

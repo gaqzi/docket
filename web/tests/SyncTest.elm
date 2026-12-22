@@ -1,7 +1,7 @@
 module SyncTest exposing (suite)
 
 {-| The queue of the owner's changes, driven through the page: what is sent and
-when, what a card shows meanwhile, and the line at the top of the page.
+when, what a card shows meanwhile, and the line at the bottom left of the window.
 -}
 
 import Api
@@ -89,7 +89,7 @@ suite =
                 [ start, apply [ pick "c1" ] start ]
                     |> List.map (\m -> Main.requestsFor m Main.RetryTicked)
                     |> Expect.equal [ [], [] ]
-        , describe "the line at the top of the page"
+        , describe "the line at the bottom left of the window"
             (List.map
                 (\{ name, msgs, want } ->
                     test name <|

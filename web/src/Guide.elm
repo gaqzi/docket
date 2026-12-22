@@ -44,6 +44,9 @@ view noop =
                     ]
                 )
             ]
+        , h3 [] [ text "Masthead" ]
+        , div [ class "samples" ]
+            [ captioned "masthead" (Piece.masthead (Just { stacks = 2, open = 2, answered = 2, parked = 1 })) ]
         , h3 [] [ text "Reporter" ]
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))

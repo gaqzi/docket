@@ -3477,6 +3477,7 @@ viewBoard model =
             :: viewBeadTitle model
             :: viewFilePanel model.file
             :: viewSync model.sync model.connection
+            :: Piece.masthead (mastheadCounts model)
             :: viewWork model
             :: (if model.restoring == Nothing then
                     [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
@@ -3499,6 +3500,36 @@ viewSync queue connection =
 
         sentences ->
             Piece.syncLine (String.join " " sentences)
+
+
+{-| The counts under the page's heading, none while a report restores.
+-}
+mastheadCounts : Model -> Maybe { stacks : Int, open : Int, answered : Int, parked : Int }
+mastheadCounts model =
+    if model.restoring == Nothing then
+        Just (countShown (drawnBoard model).sessions)
+
+    else
+        Nothing
+
+
+{-| The stacks with a shown card, and their shown cards by status.
+-}
+countShown : List Session -> { stacks : Int, open : Int, answered : Int, parked : Int }
+countShown sessions =
+    let
+        counted =
+            List.map (\s -> List.filter (not << isGone) s.cards) sessions
+                |> List.filter (not << List.isEmpty)
+
+        withStatus status =
+            List.length (List.filter (\c -> c.status == status) (List.concat counted))
+    in
+    { stacks = List.length counted
+    , open = withStatus Open
+    , answered = withStatus Answered
+    , parked = withStatus Later
+    }
 
 
 viewWork : Model -> Html Msg

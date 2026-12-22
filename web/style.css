@@ -476,6 +476,24 @@ body {
   }
 }
 
+/* The right padding keeps the heading and the summary clear of the fixed
+   Report button at phone width. */
+[data-piece="masthead"] {
+  padding: 8px 88px 0 8px;
+}
+
+[data-piece="masthead"] h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+[data-piece="masthead"] [data-part="summary"] {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
 .report-button {
   font: inherit;
   background: var(--card-ground);
@@ -588,9 +606,17 @@ body {
   color: var(--error-ink);
 }
 
+/* The sync line sits at the bottom, clear of the heading and the Report
+   button. The page always keeps room for its longest form at phone width,
+   85px and the 8px under it, so that at the end of the page it covers nothing
+   and no card moves when it comes or goes. */
+body {
+  padding-bottom: 94px;
+}
+
 .sync-line {
   position: fixed;
-  top: 8px;
+  bottom: 8px;
   left: 8px;
   max-width: calc(100% - 120px);
   z-index: 20;

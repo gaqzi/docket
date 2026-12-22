@@ -257,13 +257,6 @@ cardSuite =
                     cardIn Parked
                         |> Query.find [ part "question" ]
                         |> Query.has [ class "question-parked" ]
-            , test "the options, field and buttons stay" <|
-                \_ ->
-                    cardIn Parked
-                        |> Expect.all
-                            [ Query.find [ class "options" ] >> Query.findAll [ tag "button" ] >> optionsRead
-                            , actionsRead
-                            ]
             ]
         , describe "place"
             [ test "a focused card is open, data-place focused and has no tag" <|

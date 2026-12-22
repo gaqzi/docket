@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -45,6 +45,7 @@ type alias Model =
     , optionDetails : Dict String String
     , focused : Maybe String
     , typing : Maybe String
+    , held : Set String
     , history : List Msg
     , restoring : Maybe String
     , notice : Maybe String
@@ -182,6 +183,8 @@ type Msg
     | FileClosed
     | EscapePressed
     | ReportDraggedOver
+    | PressStarted
+    | PressEnded
     | NoOp
 
 
@@ -218,7 +221,106 @@ subscriptions model =
 
               else
                 Sub.none
+            , pressSubscriptions model
             ]
+
+
+{-| The mouse events that can change which cards are held: the start of a press,
+and its end.
+-}
+pressesHeard : Model -> { start : Bool, release : Bool }
+pressesHeard model =
+    { start = focusedIsParked model
+    , release = not (Set.isEmpty model.held)
+    }
+
+
+{-| Heard only while a press can matter, so a report does not fill with every
+click. A drag or a context menu takes the mouseup, so a move with no button down
+ends the press too.
+-}
+pressSubscriptions : Model -> Sub Msg
+pressSubscriptions model =
+    let
+        heard =
+            pressesHeard model
+    in
+    Sub.batch
+        [ if heard.start then
+            Browser.Events.onMouseDown pressDecoder
+
+          else
+            Sub.none
+        , if heard.release then
+            Sub.batch
+                [ Browser.Events.onMouseUp (Decode.succeed PressEnded)
+                , Browser.Events.onMouseMove strayMoveDecoder
+                ]
+
+          else
+            Sub.none
+        ]
+
+
+{-| Starts a press for the primary button only, as no other button clicks.
+-}
+pressDecoder : Decoder Msg
+pressDecoder =
+    Decode.field "button" Decode.int
+        |> Decode.andThen
+            (\button ->
+                if button == 0 then
+                    Decode.succeed PressStarted
+
+                else
+                    Decode.fail "not the primary button"
+            )
+
+
+{-| Ends the press on a mouse move with no button down; fails while one is down.
+-}
+strayMoveDecoder : Decoder Msg
+strayMoveDecoder =
+    Decode.field "buttons" Decode.int
+        |> Decode.andThen
+            (\buttons ->
+                if buttons == 0 then
+                    Decode.succeed PressEnded
+
+                else
+                    Decode.fail "a button is down"
+            )
+
+
+focusedIsParked : Model -> Bool
+focusedIsParked model =
+    model.focused
+        |> Maybe.map (isParked model)
+        |> Maybe.withDefault False
+
+
+isParked : Model -> String -> Bool
+isParked model id =
+    shownCard model id
+        |> Maybe.map (\card -> answerOf (drawnCard model card) == Piece.Parked)
+        |> Maybe.withDefault False
+
+
+{-| The cards a press keeps open: the focused one if it is parked, as it folds
+when the press takes the focus from it.
+-}
+heldByPress : Model -> Set String
+heldByPress model =
+    case model.focused of
+        Just focused ->
+            if isParked model focused then
+                Set.singleton focused
+
+            else
+                Set.empty
+
+        Nothing ->
+            Set.empty
 
 
 {-| Opens the reporter on the key left of 1 (code Backquote, whatever the
@@ -672,6 +774,7 @@ init flags =
             , optionDetails = Dict.empty
             , focused = Nothing
             , typing = Nothing
+            , held = Set.empty
             , history = []
             , restoring = flags.report
             , notice = Nothing
@@ -1241,6 +1344,12 @@ step msg model =
 
         CardFocused card ->
             ( { model | focused = Just card, typing = typingAfterFocus card model.typing }, Cmd.none )
+
+        PressStarted ->
+            ( { model | held = heldByPress model }, Cmd.none )
+
+        PressEnded ->
+            ( { model | held = Set.empty }, Cmd.none )
 
         CardMoved card ->
             let
@@ -2353,6 +2462,7 @@ encodeModelWithBoard board model =
                , ( "scrollPending", Encode.bool model.scrollPending )
                , ( "keyList", Encode.bool model.keyList )
                ]
+            ++ encodeCardSet "held" model.held
             ++ encodeOpenUnits model.openUnits
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeFoldedProjects model.foldedProjects
@@ -2443,6 +2553,25 @@ encodeOpenBriefings openBriefings =
                 (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
                 (Set.toList openBriefings)
           )
+        ]
+
+
+{-| A set of card ids; nothing when it is empty, as a page saved before it.
+-}
+encodeCardSet : String -> Set String -> List ( String, Encode.Value )
+encodeCardSet key cards =
+    if Set.isEmpty cards then
+        []
+
+    else
+        [ ( key, Encode.set Encode.string cards ) ]
+
+
+cardSetDecoder : String -> Decoder (Set String)
+cardSetDecoder key =
+    Decode.oneOf
+        [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string))
+        , Decode.succeed Set.empty
         ]
 
 
@@ -2788,6 +2917,12 @@ encodeMsg msg =
         ReportLoaded result ->
             tagged "ReportLoaded" (encodeResult (Result.map (\_ -> "") result))
 
+        PressStarted ->
+            tagged "PressStarted" []
+
+        PressEnded ->
+            tagged "PressEnded" []
+
         NoOp ->
             tagged "NoOp" []
 
@@ -3128,6 +3263,12 @@ msgDecoder =
                             (ReportLoaded << Result.map (\_ -> { messages = [], scroll = { x = 0, y = 0 }, model = Nothing }))
                             resultDecoder
 
+                    "PressStarted" ->
+                        Decode.succeed PressStarted
+
+                    "PressEnded" ->
+                        Decode.succeed PressEnded
+
                     "NoOp" ->
                         Decode.succeed NoOp
 
@@ -3150,7 +3291,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings held ->
             markCards
                 { page = page
                 , screen = "board"
@@ -3165,6 +3306,7 @@ modelDecoder =
                 , optionDetails = optionDetails
                 , focused = focused
                 , typing = typing
+                , held = held
                 , history = []
                 , restoring = Nothing
                 , notice = Nothing
@@ -3227,6 +3369,7 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
+        |> andMap (cardSetDecoder "held")
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4180,7 +4323,8 @@ cardConfig session position card place typed open optionDetails prefixes =
     }
 
 
-{-| Where the owner's attention is on a card: typing in it, on it, or elsewhere.
+{-| Where the owner's attention is on a card: typing in it, on it, held open by
+a press, or elsewhere.
 -}
 placeOf : Model -> Card -> Piece.Place
 placeOf model card =
@@ -4189,6 +4333,9 @@ placeOf model card =
 
     else if model.focused == Just card.id then
         Piece.Focused
+
+    else if Set.member card.id model.held && answerOf (drawnCard model card) == Piece.Parked then
+        Piece.Held
 
     else if model.focused == Nothing && startHere model == Just card.id then
         Piece.StartHere

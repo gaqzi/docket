@@ -7,6 +7,8 @@
 // by tapping. Which keycaps and hints each piece draws are elm-test rows
 // (PieceTest.elm, MainTest.elm); the keys themselves are elm-test rows
 // (KeyboardTest.elm) and run in type-answer.spec.ts and pick-by-letter.spec.ts.
+// The same media query picks which "Set aside" line a folded parked card shows,
+// the mouse's or the touch screen's; its words are rows in ParkedFoldTest.elm.
 
 import { test, expect, Browser, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -80,6 +82,16 @@ async function openOnTouchScreen(browser: Browser, width: number) {
   return { page, context };
 }
 
+// The only card stays focused when parked; a reload leaves it folded.
+async function reloadParked(page: Page) {
+  await expect(card(page, "c1")).toHaveAttribute("data-state", "parked");
+  await page.reload();
+  await expect(card(page, "c1").locator(".options")).toHaveCount(0);
+}
+
+const mouseLine = (page: Page) => card(page, "c1").locator(".hint");
+const touchLine = (page: Page) => card(page, "c1").locator(".hint-touch");
+
 const keycaps = (page: Page) => page.locator('[data-piece="keycap"]');
 const sendKeycap = (page: Page) =>
   page.locator('[data-piece="send"] button [data-piece="keycap"]');
@@ -117,6 +129,15 @@ test("a mouse shows the keycaps at 390", async ({ page }) => {
     await expect(hints(page).nth(0)).toBeVisible();
     await expect(hints(page).nth(1)).toHaveText(/^\s*Esc\s*leave\s*$/);
     await expect(hints(page).nth(1)).toBeVisible();
+  });
+
+  await test.step("a folded card's line says to click", async () => {
+    await card(page, "c1").getByRole("button", { name: "park" }).click();
+    await reloadParked(page);
+
+    await expect(mouseLine(page)).toBeVisible();
+    await expect(touchLine(page)).toHaveCount(1);
+    await expect(touchLine(page)).toBeHidden();
   });
 });
 
@@ -158,6 +179,15 @@ test("a touch screen hides the keycaps at 1280", async ({ browser }) => {
 
     await expect(page.locator('[data-part="keys-hint"]')).toHaveCount(1);
     await expect(page.locator('[data-part="keys-hint"]')).not.toBeVisible();
+  });
+
+  await test.step("a folded card's line says to tap", async () => {
+    await card(page, "c1").getByRole("button", { name: "park" }).tap();
+    await reloadParked(page);
+
+    await expect(touchLine(page)).toBeVisible();
+    await expect(mouseLine(page)).toHaveCount(1);
+    await expect(mouseLine(page)).toBeHidden();
   });
 
   await context.close();

@@ -688,12 +688,17 @@ body {
   margin-left: 8px;
 }
 
-.hint {
+.hint,
+.hint-touch {
   display: inline-flex;
   align-items: center;
   color: var(--ink-muted);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.hint-touch {
+  display: none;
 }
 
 /* Keycaps show where there is a mouse or trackpad, whatever the width;
@@ -702,6 +707,10 @@ body {
   .k,
   .hint {
     display: none;
+  }
+
+  .hint-touch {
+    display: inline-flex;
   }
 }
 

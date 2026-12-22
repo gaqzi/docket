@@ -23,14 +23,15 @@ type Answer
     | Parked
 
 
-{-| Where the owner's attention is on a card: nowhere, on it, typing in it, or
-the card to start with.
+{-| Where the owner's attention is on a card: nowhere, on it, typing in it, the
+card to start with, or kept open by a press that is not yet released.
 -}
 type Place
     = NoPlace
     | Focused
     | Typing String
     | StartHere
+    | Held
 
 
 {-| The DOM ids of every button that picks, parks or uses on the card.
@@ -91,6 +92,8 @@ type alias CardConfig msg =
 {-| One card, drawn from the state and the messages it is given, never the model.
 `details` says whether a detail, by its title, is shown open.
 `optionDetails` is the option whose details show in a box under the options.
+A parked card the owner is not on folds to its question, and a click on it sends
+`onFocus`.
 -}
 card : CardConfig msg -> Html msg
 card =
@@ -129,25 +132,60 @@ where it is.
 -}
 cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
 cardWith locked marks config =
+    let
+        folded =
+            isFolded config.answer config.place
+
+        content =
+            if folded then
+                viewSetAside
+
+            else
+                viewBody locked config
+    in
     article
-        [ id ("card-" ++ config.card.id)
-        , class "card"
-        , attribute "data-piece" "card"
-        , attribute "data-state" (stateName config.answer)
-        , attribute "data-place" (placeName config.place)
-        , on "focusin" (Decode.succeed config.onFocus)
-        ]
+        ([ id ("card-" ++ config.card.id)
+         , class "card"
+         , attribute "data-piece" "card"
+         , attribute "data-state" (stateName config.answer)
+         , attribute "data-place" (placeName config.place)
+         , on "focusin" (Decode.succeed config.onFocus)
+         ]
+            -- Folded, it has no control to take focus, bar a link in its question.
+            ++ (if folded then
+                    [ onClick config.onFocus ]
+
+                else
+                    []
+               )
+        )
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
             (viewHeading config.answer config.place (textLinks config config.card.question)
-                :: viewBody locked config
+                :: content
                 ++ marks
             )
         ]
 
 
-{-| What a card shows under its question.
+{-| Typing is a place of its own, so a parked card typed in keeps its field.
+-}
+isFolded : Answer -> Place -> Bool
+isFolded answer place =
+    answer == Parked && (place == NoPlace || place == StartHere)
+
+
+{-| Both lines are drawn; the stylesheet shows the one for the owner's device.
+-}
+viewSetAside : List (Html msg)
+viewSetAside =
+    [ span [ class "hint" ] [ text "Set aside. Click it to answer or leave it." ]
+    , span [ class "hint-touch" ] [ text "Set aside. Tap it to answer or leave it." ]
+    ]
+
+
+{-| What a card shows unfolded, under its question.
 -}
 viewBody : Bool -> CardConfig msg -> List (Html msg)
 viewBody locked config =
@@ -277,6 +315,9 @@ placeName place =
 
         StartHere ->
             "start here"
+
+        Held ->
+            "none"
 
 
 fieldText : { a | place : Place, typed : String } -> String

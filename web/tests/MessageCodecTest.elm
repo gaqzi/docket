@@ -98,6 +98,8 @@ suite =
                 , ( "EscapePressed", Main.EscapePressed )
                 , ( "KeyListToggled", Main.KeyListToggled )
                 , ( "KeyListClosed", Main.KeyListClosed )
+                , ( "PressStarted", Main.PressStarted )
+                , ( "PressEnded", Main.PressEnded )
                 , ( "NoOp", Main.NoOp )
                 ]
             )

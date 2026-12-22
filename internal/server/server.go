@@ -277,6 +277,8 @@ type boardReply struct {
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
 	Whole bool `json:"whole,omitempty"`
+	// Undo is the card an undo would take back, blank when there is none.
+	Undo string `json:"undo,omitempty"`
 }
 
 func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
@@ -374,6 +376,7 @@ func (s *server) boardBody(since *uint64, match []string) (boardReply, string, [
 	var reports []string
 	body := boardReply{Units: []work.Unit{}}
 	body.View, body.Whole = s.cardsFor(since, match)
+	body.Undo, _ = s.board.LastChange()
 	if s.sessionsDir != "" {
 		if time.Since(s.scannedAt) > unitsMaxAge {
 			start := time.Now()
@@ -789,6 +792,8 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 		s.writeFailure(w, err)
 		return
 	}
+	// The page keeps the change on its card until its board reaches this seq.
+	w.Header().Set("Docket-Seq", strconv.Itoa(line.Seq))
 	writeJSON(w, http.StatusOK, reply)
 }
 

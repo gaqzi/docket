@@ -10,6 +10,7 @@ import Json.Encode as Encode
 import Main
 import Piece
 import RichText
+import Sync
 import Test exposing (Test, describe, test)
 import Time
 
@@ -26,7 +27,7 @@ suite =
                 , ( "BoardChanged", Main.BoardChanged Nothing Fixtures.board )
                 , ( "BoardChanged with a tag", Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") Fixtures.board )
                 , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
-                , ( "BoardChanged with no card", Main.BoardChanged Nothing { seq = 7, prefixes = [ "dk" ], units = [], sessions = [] } )
+                , ( "BoardChanged with no card", Main.BoardChanged Nothing { undo = Nothing, seq = 7, prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
@@ -58,8 +59,10 @@ suite =
                 , ( "ParkKeyed", Main.ParkKeyed "c1" )
                 , ( "UndoKeyed", Main.UndoKeyed )
                 , ( "SendKeyed", Main.SendKeyed "s1" )
-                , ( "Undone Ok", Main.Undone (Ok "c1") )
-                , ( "Undone Err", Main.Undone (Err Http.NetworkError) )
+                , ( "ChangeReplied Landed", Main.ChangeReplied "page-1:1" (Sync.Landed 4) )
+                , ( "ChangeReplied Refused", Main.ChangeReplied "page-1:2" (Sync.Refused "card c1 was withdrawn") )
+                , ( "ChangeReplied Failed", Main.ChangeReplied "page-1:3" Sync.Failed )
+                , ( "RetryTicked", Main.RetryTicked )
                 , ( "DetailsKeyed", Main.DetailsKeyed "c1" )
                 , ( "OptionDetailsKeyed", Main.OptionDetailsKeyed "c1" "7070" )
                 , ( "TypeKeyed", Main.TypeKeyed "c1" )
@@ -172,6 +175,16 @@ suite =
                             , Main.FileClosed
                             ]
                         )
+        , describe "an Undone recorded before Undo joined the queue decodes to NoOp"
+            ([ ( "of a card", """{"type":"Undone","card":"c1"}""" ), ( "of an error", """{"type":"Undone","error":"network error"}""" ) ]
+                |> List.map
+                    (\( name, recorded ) ->
+                        test name <|
+                            \_ ->
+                                Decode.decodeString Main.msgDecoder recorded
+                                    |> Expect.equal (Ok Main.NoOp)
+                    )
+            )
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])
@@ -186,7 +199,8 @@ richBoard =
         card =
             Fixtures.cardWithDetail
     in
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = []
     , units = []
     , sessions =

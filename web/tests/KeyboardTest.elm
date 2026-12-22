@@ -5,7 +5,6 @@ import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures
-import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
@@ -228,11 +227,11 @@ suite =
             , test "makes the request for putting the card off" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Main.ParkKeyed "c1")
-                        |> Expect.equal [ Api.laterRequest (focusedOn "c1").page "c1" ]
+                        |> Expect.equal [ Api.laterRequest (focusedOn "c1").page "page-1:1" "c1" ]
             , test "makes the request for putting an answered card off" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c4") (Main.ParkKeyed "c4")
-                        |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "c4" ]
+                        |> Expect.equal [ Api.laterRequest (focusedOn "c4").page "page-1:1" "c4" ]
             ]
         , describe "u undoes the last change"
             [ test "gives UndoKeyed for a focused card" <|
@@ -262,44 +261,22 @@ suite =
                 )
             ]
         , describe "UndoKeyed"
-            [ test "makes the request for undoing" <|
+            [ test "makes the request for undoing the board's last change" <|
                 \_ ->
-                    Main.requestsFor (focusedOn "c1") Main.UndoKeyed
-                        |> Expect.equal [ Api.undoRequest (focusedOn "c1").page ]
-            , test "keeps the focus where it is" <|
+                    Main.requestsFor (undoable "c2" (focusedOn "c1")) Main.UndoKeyed
+                        |> Expect.equal [ Api.undoRequest "page-1" "page-1:1" "c2" ]
+            , test "keeps the focus where it is with nothing to undo" <|
                 \_ ->
                     Main.update Main.UndoKeyed (focusedOn "c2")
                         |> Tuple.first
                         |> focusedCard
                         |> Expect.equal (Ok (Just "c2"))
-            ]
-        , describe "Undone"
-            [ test "Ok focuses the card that was undone" <|
+            , test "focuses the card undone and ends typing" <|
                 \_ ->
-                    Main.update (Main.Undone (Ok "c2")) (focusedOn "c1")
-                        |> Tuple.first
-                        |> focusedCard
-                        |> Expect.equal (Ok (Just "c2"))
-            , test "Ok ends typing like CardMoved" <|
-                \_ ->
-                    Main.update (Main.Undone (Ok "c2")) (typingIn "c1")
+                    Main.update Main.UndoKeyed (undoable "c2" (typingIn "c1"))
                         |> Tuple.first
                         |> focusAndTyping
                         |> Expect.equal (Ok ( Just "c2", Nothing ))
-            , test "Ok fetches the board again" <|
-                \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.Undone (Ok "c2"))
-                        |> Expect.equal [ Api.boardRequest (focusedOn "c1").page 1 Nothing ]
-            , test "Err changes nothing" <|
-                \_ ->
-                    Main.update (Main.Undone (Err Http.NetworkError)) (focusedOn "c1")
-                        |> Tuple.first
-                        |> focusedCard
-                        |> Expect.equal (Ok (Just "c1"))
-            , test "Err makes no request" <|
-                \_ ->
-                    Main.requestsFor (focusedOn "c1") (Main.Undone (Err Http.NetworkError))
-                        |> Expect.equal []
             ]
         , describe "Shift+S sends the focused card's stack"
             [ test "gives SendKeyed with the session of a focused card whose stack has an answered card" <|
@@ -739,17 +716,17 @@ suite =
                 [ { name = "an option on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
                   , msg = Main.AnswerPressed "c1" "Round each line"
-                  , want = { sent = [ Api.answerRequest "page-1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Round each line" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "park on the focused card moves focus to the next card"
                   , before = focusedIn threeOpen "c1"
                   , msg = Main.LaterPressed "c1"
-                  , want = { sent = [ Api.laterRequest "page-1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Api.laterRequest "page-1" "page-1:1" "c1" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with typed text moves focus to the next card and empties the field"
                   , before = typedOnThreeOpen "c1" "Five years of hand-written SQL"
                   , msg = Main.TypedUsed "c1"
-                  , want = { sent = [ Api.answerRequest "page-1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
+                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" "Five years of hand-written SQL" ], focused = Just "c2", typing = Nothing, typed = "" }
                   }
                 , { name = "Use with an empty field leaves focus where it is"
                   , before = typedOnThreeOpen "c1" ""
@@ -764,12 +741,12 @@ suite =
                 , { name = "an option on the stack's last card keeps focus there"
                   , before = focusedIn threeOpen "c3"
                   , msg = Main.AnswerPressed "c3" "Retry 3 times, then flag"
-                  , want = { sent = [ Api.answerRequest "page-1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c3" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 , { name = "an option on a card that is not focused moves on from the card clicked"
                   , before = focusedIn threeOpen "c1"
                   , msg = Main.AnswerPressed "c2" "Retry 3 times, then flag"
-                  , want = { sent = [ Api.answerRequest "page-1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
+                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Retry 3 times, then flag" ], focused = Just "c3", typing = Nothing, typed = "" }
                   }
                 ]
             )
@@ -962,7 +939,7 @@ suite =
             , test "makes the answer request for the typed text" <|
                 \_ ->
                     Main.requestsFor (typedIn "c1" "Ledger") (Main.TypedKeyed "c1")
-                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
+                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "TypedUsed"
             [ test "clears the typed text" <|
@@ -974,7 +951,7 @@ suite =
             , test "makes the answer request for the typed text" <|
                 \_ ->
                     Main.requestsFor (typedIn "c1" "Ledger") (Main.TypedUsed "c1")
-                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "c1" "Ledger" ]
+                        |> Expect.equal [ Api.answerRequest (typedIn "c1" "Ledger").page "page-1:1" "c1" "Ledger" ]
             ]
         , describe "l and h land on the first shown card of the next or previous stack"
             (List.map
@@ -1099,7 +1076,7 @@ suite =
             , test "a re-pick by letter makes the answer request" <|
                 \_ ->
                     Main.requestsFor answeredWithNine (Main.OptionKeyed "c1" "o2")
-                        |> Expect.equal [ Api.answerRequest answeredWithNine.page "c1" "o2" ]
+                        |> Expect.equal [ Api.answerRequest answeredWithNine.page "page-1:1" "c1" "o2" ]
             , test "CardMoved leaves an open option details box on the card focus left" <|
                 \_ ->
                     Main.update (Main.CardMoved "c2") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
@@ -1345,6 +1322,17 @@ movedBy before msg =
     }
 
 
+{-| The page with a board whose last change was on this card.
+-}
+undoable : String -> Main.Model -> Main.Model
+undoable cardId model =
+    let
+        board =
+            model.board
+    in
+    { model | board = { board | undo = Just cardId } }
+
+
 withCards : List Board.Card -> Main.Model
 withCards cards =
     withSessions [ { session = "s1", project = "/work/p", cards = cards } ]
@@ -1352,13 +1340,13 @@ withCards cards =
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
         |> Tuple.first
 
 
 arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
 arrivedAfter first later_ =
-    Main.update (Main.BoardLoaded Nothing (Ok { seq = 2, prefixes = [], units = [], sessions = later_ })) (withSessions first)
+    Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 2, prefixes = [], units = [], sessions = later_ })) (withSessions first)
         |> Tuple.first
 
 

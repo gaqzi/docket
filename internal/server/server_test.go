@@ -441,7 +441,7 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 	e.requireJSON(`{"seq":2,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
 		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"question":"Which port?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":`+para("It is free on every machine.")+`,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+para("We log everything at info.")+`}],`+
-		`"status":"answered","answer":"8080"}]}],"units":[],"prefixes":[]}`,
+		`"status":"answered","answer":"8080"}]}],"units":[],"prefixes":[],"undo":"c1"}`,
 		e.board(), 200)
 }
 
@@ -1837,6 +1837,11 @@ func shopCard(id, question, status, answer string) string {
 		`"status":"` + status + `","answer":"` + answer + `"}`
 }
 
+// withUndo is the board JSON naming the card whose pick an undo would take back.
+func withUndo(board, card string) string {
+	return strings.TrimSuffix(board, "}") + `,"undo":"` + card + `"}`
+}
+
 // boardOf is the board JSON for one session holding the cards, at the seq.
 func boardOf(seq int, cards ...string) string {
 	return fmt.Sprintf(`{"seq":%d,"sessions":[{"session":"s1","project":"/work/shop","cards":[%s]}],"units":[],"prefixes":[]}`, seq, strings.Join(cards, ","))
@@ -1853,7 +1858,7 @@ func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_
 	got := e.do("POST", "/api/undo", "p9", "")
 
 	e.requireJSON(`{"card":"c1"}`, got, 200)
-	e.requireJSON(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), e.board(), 200)
+	e.requireJSON(withUndo(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), "c1"), e.board(), 200)
 	logs := e.logged()
 	requireEqual(t, before+1, len(logs), "one line added by the undo")
 	last := logs[len(logs)-1]
@@ -1906,7 +1911,7 @@ func TestServer_undo_still_works_after_the_server_restarts_on_the_same_log(t *te
 	got := e.undo()
 
 	e.requireJSON(`{"card":"c1"}`, got, 200)
-	e.requireJSON(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), e.board(), 200)
+	e.requireJSON(withUndo(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), "c1"), e.board(), 200)
 }
 
 func TestServer_undo_without_a_page_id_answers_400_and_logs_nothing(t *testing.T) {

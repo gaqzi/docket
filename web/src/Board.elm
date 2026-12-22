@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, merge)
+module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -10,6 +10,7 @@ type alias Board =
     , prefixes : List String
     , units : List Unit
     , sessions : List Session
+    , undo : Maybe String -- the card of the change an undo would take back
     }
 
 
@@ -77,7 +78,7 @@ type Status
     | Withdrawn
 
 
-{-| The board with a changes reply merged in. The reply's seq, prefixes and
+{-| The board with a changes reply merged in. The reply's seq, prefixes, undo and
 units replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest.
 
@@ -137,7 +138,7 @@ upsert key replace new items =
 
 decoder : Decoder Board
 decoder =
-    Decode.map4 Board
+    Decode.map5 Board
         (Decode.field "seq" Decode.int)
         (Decode.oneOf
             [ Decode.field "prefixes" (Decode.list Decode.string)
@@ -150,6 +151,7 @@ decoder =
             ]
         )
         (Decode.field "sessions" (Decode.list sessionDecoder))
+        (Decode.maybe (Decode.field "undo" Decode.string))
 
 
 unitDecoder : Decoder Unit
@@ -286,11 +288,13 @@ statusDecoder =
 encode : Board -> Encode.Value
 encode board =
     Encode.object
-        [ ( "seq", Encode.int board.seq )
-        , ( "prefixes", Encode.list Encode.string board.prefixes )
-        , ( "sessions", Encode.list encodeSession board.sessions )
-        , ( "units", Encode.list encodeUnit board.units )
-        ]
+        ([ ( "seq", Encode.int board.seq )
+         , ( "prefixes", Encode.list Encode.string board.prefixes )
+         , ( "sessions", Encode.list encodeSession board.sessions )
+         , ( "units", Encode.list encodeUnit board.units )
+         ]
+            ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
+        )
 
 
 encodeUnit : Unit -> Encode.Value
@@ -335,7 +339,7 @@ encodeCard card =
         , ( "why", Encode.string card.why )
         , ( "whyDoc", RichText.encode card.whyDoc )
         , ( "details", Encode.list encodeDetail card.details )
-        , ( "status", Encode.string (statusName card.status) )
+        , ( "status", encodeStatus card.status )
         , ( "answer", Encode.string card.answer )
         ]
 
@@ -349,6 +353,11 @@ encodeDetail detail =
          ]
             ++ (detail.option |> Maybe.map (\o -> [ ( "option", Encode.string o ) ]) |> Maybe.withDefault [])
         )
+
+
+encodeStatus : Status -> Encode.Value
+encodeStatus =
+    statusName >> Encode.string
 
 
 statusName : Status -> String

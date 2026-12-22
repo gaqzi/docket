@@ -515,6 +515,30 @@ body {
   color: var(--error-ink);
 }
 
+.sync-line {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 120px);
+  z-index: 20;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+}
+
+.card .unsent,
+.card .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.card .refused {
+  color: var(--error-ink);
+}
+
 .guide-flow .report-button,
 .guide-flow .report-notice,
 .guide-flow .report-box {

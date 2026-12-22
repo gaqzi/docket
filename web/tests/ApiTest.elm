@@ -6,6 +6,7 @@ import Expect
 import Http
 import Json.Encode as Encode
 import Piece
+import Sync
 import Test exposing (Test, describe, test)
 
 
@@ -14,14 +15,61 @@ suite =
     describe "Api request builders"
         [ test "the answer request posts {answer} to the card with the page id header" <|
             \_ ->
-                Api.answerRequest "page-1" "c1" "8080"
+                Api.answerRequest "page-1" "page-1:1" "c1" "8080"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
                         , url = "/api/cards/c1/answer"
-                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , headers = [ ( "Docket-Change", "page-1:1" ), ( "Docket-Page", "page-1" ) ]
                         , body = Just """{"answer":"8080"}"""
                         }
+        , test "the undo request names its card, with the page and change ids" <|
+            \_ ->
+                Api.undoRequest "page-1" "page-1:3" "c3"
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "POST"
+                        , url = "/api/undo"
+                        , headers = [ ( "Docket-Change", "page-1:3" ), ( "Docket-Page", "page-1" ) ]
+                        , body = Just """{"card":"c3"}"""
+                        }
+        , test "an attempt at a change times out after 10 s, other requests do not" <|
+            \_ ->
+                [ Api.answerRequest "page-1" "page-1:1" "c1" "8080"
+                , Api.laterRequest "page-1" "page-1:2" "c1"
+                , Api.undoRequest "page-1" "page-1:3" "c1"
+                , Api.sendRequest "page-1" "s1"
+                , Api.boardRequest "page-1" 0 Nothing
+                ]
+                    |> List.map .timeout
+                    |> Expect.equal [ Just 10000, Just 10000, Just 10000, Nothing, Nothing ]
+        , describe "a reply to a change"
+            (List.map
+                (\{ name, response, want } ->
+                    test name <|
+                        \_ ->
+                            Api.changeResult response
+                                |> Expect.equal want
+                )
+                [ { name = "a success is landed at its Docket-Seq", response = Http.GoodStatus_ { metadata | statusCode = 200, headers = Dict.fromList [ ( "docket-seq", "7" ) ] } "{}", want = Sync.Landed 7 }
+                , { name = "a success without the header is landed at 0", response = Http.GoodStatus_ { metadata | statusCode = 200 } "{}", want = Sync.Landed 0 }
+                , { name = "a 409 is refused with the server's text", response = Http.BadStatus_ { metadata | statusCode = 409 } """{"error":"card c1 was withdrawn"}""", want = Sync.Refused "card c1 was withdrawn" }
+                , { name = "a 408 failed", response = Http.BadStatus_ { metadata | statusCode = 408 } "", want = Sync.Failed }
+                , { name = "a 429 failed", response = Http.BadStatus_ { metadata | statusCode = 429 } """{"error":"slow down"}""", want = Sync.Failed }
+                , { name = "a 500 failed", response = Http.BadStatus_ { metadata | statusCode = 500 } """{"error":"disk full"}""", want = Sync.Failed }
+                , { name = "a 503 failed", response = Http.BadStatus_ { metadata | statusCode = 503 } "", want = Sync.Failed }
+                , { name = "a timeout failed", response = Http.Timeout_, want = Sync.Failed }
+                , { name = "a network error failed", response = Http.NetworkError_, want = Sync.Failed }
+                ]
+            )
+        , test "a refusal without an error text names the status" <|
+            \_ ->
+                case Api.changeResult (Http.BadStatus_ { metadata | statusCode = 404 } "oops") of
+                    Sync.Refused why ->
+                        why |> String.contains "404" |> Expect.equal True
+
+                    _ ->
+                        Expect.fail "a 404 should be refused"
         , test "the board request at seq 0 without a tag sends only the page id header" <|
             \_ ->
                 Api.boardRequest "page-1" 0 Nothing
@@ -79,12 +127,12 @@ suite =
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/send"
         , test "the later request posts to the card with the page id header and no body" <|
             \_ ->
-                Api.laterRequest "page-1" "c2"
+                Api.laterRequest "page-1" "page-1:2" "c2"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
                         , url = "/api/cards/c2/later"
-                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , headers = [ ( "Docket-Change", "page-1:2" ), ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
         , test "the board request at seq 0 gets the whole board, with no since" <|
@@ -203,7 +251,7 @@ asComparable :
 asComparable r =
     { method = r.method
     , url = r.url
-    , headers = r.headers
+    , headers = List.sort r.headers
     , body = Maybe.map (Encode.encode 0) r.body
     }
 

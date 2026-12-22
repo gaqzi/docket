@@ -657,7 +657,8 @@ loadedOf path msgs =
 
 linking : Board.Board
 linking =
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = [ "sh" ]
     , units = []
     , sessions =
@@ -682,7 +683,8 @@ linking =
 
 absoluteBoard : Board.Board
 absoluteBoard =
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = [ "sh" ]
     , units = []
     , sessions =

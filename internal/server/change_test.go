@@ -642,3 +642,48 @@ func requireErrorPrefix(t *testing.T, err error, prefix string) {
 		t.Fatalf("expected an error beginning %q, got %v", prefix, err)
 	}
 }
+
+// changeSeq sends the change r, requires it to succeed and returns the reply's
+// Docket-Seq.
+func (e *env) changeSeq(r request) string {
+	e.t.Helper()
+	res, err := e.srv.Client().Do(e.newRequest(r, strings.NewReader(r.body)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		e.t.Fatalf("expected the change %s to succeed, got %d", r.path, res.StatusCode)
+	}
+	return res.Header.Get("Docket-Seq")
+}
+
+// Another change is logged before the resend, so the resend's seq has to come
+// from the first one's own line.
+func TestServer_a_change_reply_carries_the_seq_of_its_log_line_on_a_resend_too(t *testing.T) {
+	answered := []request{answerRequest("c1", "yes")}
+	tests := []struct {
+		name  string
+		state []request
+		send  request
+		want  string
+	}{
+		{"an answer", nil, answerRequest("c1", "yes"), "3"},
+		{"a later", nil, laterRequest("c1"), "3"},
+		{"an undo", answered, undoRequest(""), "4"},
+		{"a send", answered, sendRequest("s1"), "4"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := twoCards(t)
+			e.given(tt.state...)
+
+			first := e.changeSeq(changed("p1:4", tt.send))
+			e.given(answerRequest("c2", "yes"))
+			resent := e.changeSeq(changed("p1:4", tt.send))
+
+			requireEqual(t, []string{tt.want, tt.want}, []string{first, resent}, "Docket-Seq of the first reply and of the resend")
+		})
+	}
+}

@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notice, reportBox, reportButton, richText, send, stack, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -59,11 +59,9 @@ optionButtonId cardId index =
     "option-" ++ cardId ++ "-" ++ String.fromInt index
 
 
-{-| One card, drawn from the state and the messages it is given, never the model.
-`details` says whether a detail, by its title, is shown open.
-`optionDetails` is the option whose details show in a box under the options.
+{-| What one card is drawn from.
 -}
-card :
+type alias CardConfig msg =
     { position : Int
     , card : Board.Card
     , answer : Answer
@@ -88,8 +86,39 @@ card :
     , project : String
     , onFile : String -> Maybe Int -> msg
     }
-    -> Html msg
-card config =
+
+
+{-| One card, drawn from the state and the messages it is given, never the model.
+`details` says whether a detail, by its title, is shown open.
+`optionDetails` is the option whose details show in a box under the options.
+-}
+card : CardConfig msg -> Html msg
+card =
+    cardWith []
+
+
+{-| A card with marks about its changes: not sent yet, and why the last one was
+not applied. It takes what `card` takes.
+-}
+notedCard : { note | unsent : Bool, refused : Maybe String } -> CardConfig msg -> Html msg
+notedCard note =
+    cardWith
+        (List.filterMap identity
+            [ if note.unsent then
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text "Not sent yet" ])
+
+              else
+                Nothing
+            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) note.refused
+            ]
+        )
+
+
+{-| The marks come last, so that their coming and going leaves the card's field
+where it is.
+-}
+cardWith : List (Html msg) -> CardConfig msg -> Html msg
+cardWith marks config =
     let
         focused =
             config.place == Focused
@@ -127,6 +156,7 @@ card config =
                         )
                    ]
                 ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
+                ++ marks
             )
         ]
 
@@ -1319,6 +1349,19 @@ onPlainEnter msg =
                         Decode.fail "not a plain Enter"
                 )
         )
+
+
+{-| The line at the top of the page about the changes on their way to docket.
+-}
+syncLine : String -> Html msg
+syncLine message =
+    div
+        [ class "sync-line"
+        , attribute "data-piece" "sync"
+        , attribute "data-state" "default"
+        , attribute "role" "status"
+        ]
+        [ text message ]
 
 
 {-| The line that says a report was filed.

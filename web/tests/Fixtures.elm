@@ -39,4 +39,4 @@ session cards =
 
 board : Board.Board
 board =
-    { seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+    { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }

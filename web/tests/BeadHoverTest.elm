@@ -290,7 +290,8 @@ titled =
 
 linking : Board.Board
 linking =
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = [ "bl", "sh" ]
     , units = []
     , sessions =

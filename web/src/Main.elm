@@ -20,6 +20,7 @@ import Keys
 import Layout exposing (Layout)
 import Piece
 import Set exposing (Set)
+import Sync
 import Task
 import Time
 import Title
@@ -50,6 +51,8 @@ type alias Model =
     , file : Maybe FilePanel
     , scrollPending : Bool
     , keyList : Bool
+    , sync : Sync.Queue
+    , marks : Dict String Sync.Mark
     }
 
 
@@ -124,7 +127,8 @@ type Msg
     | OptionKeyed String String
     | ParkKeyed String
     | UndoKeyed
-    | Undone (Result Http.Error String)
+    | ChangeReplied String Sync.Reply
+    | RetryTicked
     | DetailsKeyed String
     | OptionDetailsKeyed String String
     | TypeKeyed String
@@ -182,6 +186,11 @@ subscriptions model =
             [ Time.every pollInterval Tick
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
+            , if Sync.counting model.sync then
+                Time.every 1000 (\_ -> RetryTicked)
+
+              else
+                Sub.none
             ]
 
 
@@ -610,7 +619,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, prefixes = [], sessions = [], units = [] }
+            , board = { seq = 0, prefixes = [], sessions = [], units = [], undo = Nothing }
             , layout = Layout.empty
             , boardTag = Nothing
             , typed = Dict.empty
@@ -631,6 +640,8 @@ init flags =
             , file = Nothing
             , scrollPending = False
             , keyList = False
+            , sync = Sync.empty
+            , marks = Dict.empty
             }
     in
     if model.screen == "style-guide" then
@@ -658,20 +669,108 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     let
         ( next, cmd ) =
-            step msg model
+            step msg (discardRestored msg model)
+
+        marked =
+            markCards next
     in
     ( if isRecorded msg then
-        { next | history = msg :: next.history }
+        { marked | history = msg :: marked.history }
 
       else
-        next
+        marked
     , cmd
     )
 
 
+{-| The model the message acts on: the owner's change to a page restored from a
+report first discards the saved changes, so that cards show the board's state.
+-}
+discardRestored : Msg -> Model -> Model
+discardRestored msg model =
+    let
+        discarded () =
+            markCards { model | sync = Sync.discardRestored model.sync }
+    in
+    case msg of
+        AnswerPressed _ _ ->
+            discarded ()
+
+        OptionKeyed _ _ ->
+            discarded ()
+
+        LaterPressed _ ->
+            discarded ()
+
+        ParkKeyed _ ->
+            discarded ()
+
+        UndoKeyed ->
+            discarded ()
+
+        TypedUsed card ->
+            if typedAnswer model card == Nothing then
+                model
+
+            else
+                discarded ()
+
+        TypedKeyed card ->
+            if typedAnswer model card == Nothing then
+                model
+
+            else
+                discarded ()
+
+        _ ->
+            model
+
+
+{-| Draws up the marks of the model's queue over its board. A mark that did not
+change stays the very same value, so that typing does not redraw its card.
+-}
+markCards : Model -> Model
+markCards model =
+    let
+        keepHeld id mark =
+            case Dict.get id model.marks of
+                Just held ->
+                    if held == mark then
+                        held
+
+                    else
+                        mark
+
+                Nothing ->
+                    mark
+    in
+    { model | marks = Dict.map keepHeld (Sync.marks (cardsOf model.board) model.sync) }
+
+
+{-| The card as the page draws it, with the owner's changes laid over it.
+-}
+drawnCard : Model -> Card -> Card
+drawnCard model card =
+    Dict.get card.id model.marks
+        |> Maybe.map .card
+        |> Maybe.withDefault card
+
+
+{-| The board as the page draws it.
+-}
+drawnBoard : Model -> Board
+drawnBoard model =
+    let
+        board =
+            model.board
+    in
+    { board | sessions = List.map (\s -> { s | cards = List.map (drawnCard model) s.cards }) board.sessions }
+
+
 {-| Polling and dragging traffic is left out of the history: a tick, an
 unchanged board or a dragover (the browser repeats it all the while a drag
-sits over the drop area) changes nothing a report needs to replay.
+sits over the drop area) changes nothing a report needs to replay. A second of a retry wait is left
+out too.
 -}
 isRecorded : Msg -> Bool
 isRecorded msg =
@@ -683,6 +782,9 @@ isRecorded msg =
             False
 
         ReportDraggedOver ->
+            False
+
+        RetryTicked ->
             False
 
         _ ->
@@ -724,7 +826,7 @@ sendAndMoveOn msg card model =
         ( moved, scroll ) =
             moveOn card model
     in
-    ( moved, Cmd.batch [ commandsFor model msg, scroll, blurButtons card model ] )
+    ( { moved | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, scroll, blurButtons card model ] )
 
 
 blurButtons : String -> Model -> Cmd Msg
@@ -843,7 +945,7 @@ scrollTarget viewport element =
 -}
 showBoard : Maybe String -> Board -> Model -> ( Model, Cmd Msg )
 showBoard tag board model =
-    ( dropWithdrawnFocus board { model | board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
+    ( dropWithdrawnFocus board { model | sync = Sync.boardShown board.seq (boardCardIds board) model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
     , if model.scrollPending then
         Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
 
@@ -859,17 +961,28 @@ tagsDiffer held new =
     Maybe.map2 (/=) held new == Just True
 
 
+{-| The ids of the cards still on the board.
+-}
+boardCardIds : Board -> List String
+boardCardIds board =
+    cardsOf board |> List.filter (not << isGone) |> List.map .id
+
+
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
+            let
+                held =
+                    { model | sync = Sync.dropLanded model.sync }
+            in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
             if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
-                ( { model | boardTag = tag }, Cmd.none )
+                ( { held | boardTag = tag }, Cmd.none )
 
             else
-                showBoard tag board (dropMissingFocus board model)
+                showBoard tag board (dropMissingFocus board held)
 
         BoardLoaded _ (Err _) ->
             ( model, Cmd.none )
@@ -910,20 +1023,30 @@ step msg model =
             sendAndMoveOn msg card model
 
         UndoKeyed ->
-            ( model, commandsFor model msg )
+            case undoOf model of
+                Just ( card, ( queue, _ ) ) ->
+                    let
+                        ( moved, scroll ) =
+                            step (CardMoved card) model
+                    in
+                    ( { moved | sync = queue }, Cmd.batch [ commandsFor model msg, scroll ] )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        ChangeReplied id reply ->
+            case Sync.reply id reply model.board.seq model.sync of
+                Just ( queue, replied, _ ) ->
+                    ( keepRefusedTyping reply replied { model | sync = queue }, commandsFor model msg )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        RetryTicked ->
+            ( { model | sync = queuedBy model msg }, commandsFor model msg )
 
         SendKeyed _ ->
             ( { model | focused = Nothing, typing = Nothing }, commandsFor model msg )
-
-        Undone (Ok card) ->
-            let
-                ( moved, scroll ) =
-                    step (CardMoved card) model
-            in
-            ( moved, Cmd.batch [ commandsFor model msg, scroll ] )
-
-        Undone (Err _) ->
-            ( model, Cmd.none )
 
         DetailsKeyed card ->
             let
@@ -1116,6 +1239,124 @@ step msg model =
             ( model, commandsFor model msg )
 
 
+{-| A refused typed answer goes back in its field, unless the owner has typed
+there since.
+-}
+keepRefusedTyping : Sync.Reply -> Sync.Change -> Model -> Model
+keepRefusedTyping reply replied model =
+    case ( reply, replied.action ) of
+        ( Sync.Refused _, Sync.Typed answer ) ->
+            if String.trim (Maybe.withDefault "" (Dict.get replied.card model.typed)) == "" then
+                { model | typed = Dict.insert replied.card answer model.typed }
+
+            else
+                model
+
+        _ ->
+            model
+
+
+{-| The queue after a message that changes it by itself or by the owner's hand,
+and the change to send now, if any; Nothing for every other message.
+-}
+changeOf : Model -> Msg -> Maybe ( Sync.Queue, Maybe Sync.Change )
+changeOf model msg =
+    case msg of
+        AnswerPressed card answer ->
+            Just (changeCard model card (Sync.Pick answer))
+
+        OptionKeyed card option ->
+            Just (changeCard model card (Sync.Pick option))
+
+        LaterPressed card ->
+            Just (changeCard model card Sync.Park)
+
+        ParkKeyed card ->
+            Just (changeCard model card Sync.Park)
+
+        TypedUsed card ->
+            typedChange model card
+
+        TypedKeyed card ->
+            typedChange model card
+
+        UndoKeyed ->
+            Maybe.map Tuple.second (undoOf model)
+
+        RetryTicked ->
+            Just (Sync.tick model.sync)
+
+        _ ->
+            Nothing
+
+
+changeCard : Model -> String -> Sync.Action -> ( Sync.Queue, Maybe Sync.Change )
+changeCard model card action =
+    Sync.change model.page card action (shownOn model card) model.sync
+
+
+typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+typedChange model card =
+    typedAnswer model card
+        |> Maybe.map (Sync.Typed >> changeCard model card)
+
+
+{-| What is typed for the card; a blank answer is none, and changes nothing.
+-}
+typedAnswer : Model -> String -> Maybe String
+typedAnswer model card =
+    Dict.get card model.typed
+        |> Maybe.andThen
+            (\answer ->
+                if String.trim answer == "" then
+                    Nothing
+
+                else
+                    Just answer
+            )
+
+
+undoOf : Model -> Maybe ( String, ( Sync.Queue, Maybe Sync.Change ) )
+undoOf model =
+    Sync.undo model.page model.board.undo (shownOn model) model.sync
+
+
+{-| What the card shows of its state; open when the board does not hold it.
+-}
+shownOn : Model -> String -> Sync.Shown
+shownOn model id =
+    cardsOf model.board
+        |> List.filter (\c -> c.id == id)
+        |> List.head
+        |> Maybe.map (drawnCard model >> (\c -> { status = c.status, answer = c.answer }))
+        |> Maybe.withDefault { status = Open, answer = "" }
+
+
+queuedBy : Model -> Msg -> Sync.Queue
+queuedBy model msg =
+    changeOf model msg
+        |> Maybe.map Tuple.first
+        |> Maybe.withDefault model.sync
+
+
+{-| The request that makes one attempt at the change.
+-}
+changeRequest : String -> Sync.Change -> Api.Request
+changeRequest page change =
+    case change.action of
+        Sync.Pick answer ->
+            Api.answerRequest page change.id change.card answer
+
+        Sync.Typed answer ->
+            Api.answerRequest page change.id change.card answer
+
+        Sync.Park ->
+            Api.laterRequest page change.id change.card
+
+        Sync.TakeBack _ ->
+            Api.undoRequest page change.id change.card
+
+
 {-| What the panel holds once a bead or an error arrives; a bead that is not
 the one the panel waits for, and an error of another id, are left out.
 -}
@@ -1221,6 +1462,7 @@ restoreReport report model =
         Just saved ->
             { saved
                 | page = model.page
+                , sync = Sync.restored model.sync saved.sync
                 , screen = model.screen
                 , boardTag = model.boardTag
                 , beadsAsked = model.beadsAsked
@@ -1231,7 +1473,11 @@ restoreReport report model =
             }
 
         Nothing ->
-            restore report.messages model
+            let
+                replayed =
+                    restore report.messages model
+            in
+            { replayed | sync = Sync.restored model.sync replayed.sync }
 
 
 withReporter : (Reporter -> Reporter) -> Model -> Model
@@ -1424,7 +1670,17 @@ encodeModel model =
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
+            ++ encodeSync model.sync
         )
+
+
+{-| The queue; nothing when it holds nothing, as a page saved before it.
+-}
+encodeSync : Sync.Queue -> List ( String, Encode.Value )
+encodeSync queue =
+    Sync.encode queue
+        |> Maybe.map (\value -> [ ( "sync", value ) ])
+        |> Maybe.withDefault []
 
 
 {-| The order the page keeps; nothing when none, as a page saved before it.
@@ -1672,11 +1928,11 @@ encodeMsg msg =
         UndoKeyed ->
             tagged "UndoKeyed" []
 
-        Undone (Ok card) ->
-            tagged "Undone" [ ( "card", Encode.string card ) ]
+        ChangeReplied id reply ->
+            tagged "ChangeReplied" (( "change", Encode.string id ) :: encodeReply reply)
 
-        Undone (Err error) ->
-            tagged "Undone" [ ( "error", Encode.string (httpErrorText error) ) ]
+        RetryTicked ->
+            tagged "RetryTicked" []
 
         DetailsKeyed card ->
             tagged "DetailsKeyed" [ ( "card", Encode.string card ) ]
@@ -1778,6 +2034,28 @@ encodeMsg msg =
 
         NoOp ->
             tagged "NoOp" []
+
+
+encodeReply : Sync.Reply -> List ( String, Encode.Value )
+encodeReply reply =
+    case reply of
+        Sync.Landed seq ->
+            [ ( "seq", Encode.int seq ) ]
+
+        Sync.Refused why ->
+            [ ( "refused", Encode.string why ) ]
+
+        Sync.Failed ->
+            []
+
+
+replyDecoder : Decoder Sync.Reply
+replyDecoder =
+    Decode.oneOf
+        [ Decode.map Sync.Landed (Decode.field "seq" Decode.int)
+        , Decode.map Sync.Refused (Decode.field "refused" Decode.string)
+        , Decode.succeed Sync.Failed
+        ]
 
 
 encodeResult : Result String String -> List ( String, Encode.Value )
@@ -1893,11 +2171,15 @@ msgDecoder =
                     "UndoKeyed" ->
                         Decode.succeed UndoKeyed
 
+                    "ChangeReplied" ->
+                        Decode.map2 ChangeReplied (Decode.field "change" Decode.string) replyDecoder
+
+                    "RetryTicked" ->
+                        Decode.succeed RetryTicked
+
+                    -- Recorded before Undo joined the queue.
                     "Undone" ->
-                        Decode.oneOf
-                            [ Decode.map (Undone << Ok) (Decode.field "card" Decode.string)
-                            , Decode.map (\_ -> Undone (Err Http.NetworkError)) (Decode.field "error" Decode.string)
-                            ]
+                        Decode.succeed NoOp
 
                     "DetailsKeyed" ->
                         Decode.map DetailsKeyed (Decode.field "card" Decode.string)
@@ -2034,31 +2316,34 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout ->
-            { page = page
-            , screen = "board"
-            , board = board
-            , layout = Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
-            , boardTag = Nothing
-            , typed = typed
-            , open = open
-            , openUnits = openUnits
-            , foldedProjects = foldedProjects
-            , optionDetails = optionDetails
-            , focused = focused
-            , typing = typing
-            , history = []
-            , restoring = Nothing
-            , notice = Nothing
-            , reporter = Nothing
-            , bead = bead
-            , beadTitles = beadTitles
-            , beadsAsked = Set.empty
-            , beadHover = beadHover
-            , file = file
-            , scrollPending = scrollPending
-            , keyList = keyList
-            }
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue ->
+            markCards
+                { page = page
+                , screen = "board"
+                , board = board
+                , layout = Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
+                , boardTag = Nothing
+                , typed = typed
+                , open = open
+                , openUnits = openUnits
+                , foldedProjects = foldedProjects
+                , optionDetails = optionDetails
+                , focused = focused
+                , typing = typing
+                , history = []
+                , restoring = Nothing
+                , notice = Nothing
+                , reporter = Nothing
+                , bead = bead
+                , beadTitles = beadTitles
+                , beadsAsked = Set.empty
+                , beadHover = beadHover
+                , file = file
+                , scrollPending = scrollPending
+                , keyList = keyList
+                , sync = queue
+                , marks = Dict.empty
+                }
         )
         |> andMap (Decode.field "page" Decode.string)
         |> andMap (Decode.field "board" Board.decoder)
@@ -2090,6 +2375,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "beadHover" (Decode.nullable beadHoverDecoder), Decode.succeed Nothing ])
         -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -2157,26 +2443,36 @@ requestsFor model msg =
                 Nothing ->
                     [ nextBoardRequest model ]
 
-        AnswerPressed card answer ->
-            [ Api.answerRequest model.page card answer ]
+        AnswerPressed _ _ ->
+            changeRequests model msg
 
-        OptionKeyed card option ->
-            [ Api.answerRequest model.page card option ]
+        OptionKeyed _ _ ->
+            changeRequests model msg
 
-        LaterPressed card ->
-            [ Api.laterRequest model.page card ]
+        LaterPressed _ ->
+            changeRequests model msg
 
-        ParkKeyed card ->
-            [ Api.laterRequest model.page card ]
+        ParkKeyed _ ->
+            changeRequests model msg
 
         UndoKeyed ->
-            [ Api.undoRequest model.page ]
+            changeRequests model msg
 
-        Undone (Ok _) ->
-            [ nextBoardRequest model ]
+        RetryTicked ->
+            changeRequests model msg
 
-        Undone (Err _) ->
-            []
+        ChangeReplied id reply ->
+            case Sync.reply id reply model.board.seq model.sync of
+                Just ( _, _, next ) ->
+                    if reply == Sync.Failed then
+                        []
+
+                    else
+                        List.filterMap (Maybe.map (changeRequest model.page)) [ next ]
+                            ++ [ nextBoardRequest model ]
+
+                Nothing ->
+                    []
 
         BeadOpened id project ->
             [ Api.beadRequest model.page id project ]
@@ -2212,11 +2508,11 @@ requestsFor model msg =
         TypedChanged _ _ ->
             []
 
-        TypedUsed card ->
-            typedRequests model card
+        TypedUsed _ ->
+            changeRequests model msg
 
-        TypedKeyed card ->
-            typedRequests model card
+        TypedKeyed _ ->
+            changeRequests model msg
 
         SendPressed session ->
             [ Api.sendRequest model.page session ]
@@ -2269,18 +2565,12 @@ nextBoardRequest model =
     Api.boardRequest model.page model.board.seq model.boardTag
 
 
-typedRequests : Model -> String -> List Api.Request
-typedRequests model card =
-    case Maybe.map String.trim (Dict.get card model.typed) of
-        Just answer ->
-            if answer == "" then
-                []
-
-            else
-                [ Api.answerRequest model.page card (Maybe.withDefault answer (Dict.get card model.typed)) ]
-
-        Nothing ->
-            []
+changeRequests : Model -> Msg -> List Api.Request
+changeRequests model msg =
+    changeOf (discardRestored msg model) msg
+        |> Maybe.andThen Tuple.second
+        |> Maybe.map (changeRequest model.page >> List.singleton)
+        |> Maybe.withDefault []
 
 
 commandsFor : Model -> Msg -> Cmd Msg
@@ -2293,7 +2583,7 @@ commandsFor model msg =
 send : Model -> Msg -> Api.Request -> Cmd Msg
 send model msg request =
     let
-        expect =
+        expectOfMsg =
             case msg of
                 Started ->
                     case model.restoring of
@@ -2315,10 +2605,7 @@ send model msg request =
                 FileOpened session path _ ->
                     Http.expectStringResponse (FileLoaded session path) Api.fileResult
 
-                UndoKeyed ->
-                    Http.expectJson Undone (Decode.field "card" Decode.string)
-
-                Undone _ ->
+                ChangeReplied _ _ ->
                     expectBoard
 
                 Tick _ ->
@@ -2326,6 +2613,14 @@ send model msg request =
 
                 _ ->
                     Http.expectWhatever ActionDone
+
+        -- A change's request names it, whichever message sent it.
+        expect =
+            request.headers
+                |> List.filter (Tuple.first >> (==) "Docket-Change")
+                |> List.head
+                |> Maybe.map (Tuple.second >> expectChange)
+                |> Maybe.withDefault expectOfMsg
     in
     Http.request
         { method = request.method
@@ -2333,9 +2628,14 @@ send model msg request =
         , url = request.url
         , body = Maybe.withDefault Http.emptyBody (Maybe.map Http.jsonBody request.body)
         , expect = expect
-        , timeout = Nothing
+        , timeout = request.timeout
         , tracker = Nothing
         }
+
+
+expectChange : String -> Http.Expect Msg
+expectChange id =
+    Http.expectStringResponse (Result.withDefault Sync.Failed >> ChangeReplied id) (Api.changeResult >> Ok)
 
 
 expectBoard : Http.Expect Msg
@@ -2477,7 +2777,7 @@ document model =
             "docket"
 
         else
-            Title.fromBoard model.board
+            Title.fromBoard (drawnBoard model)
     , body = [ view model ]
     }
 
@@ -2498,6 +2798,7 @@ viewBoard model =
             :: viewBeadPanel model.bead
             :: viewBeadTitle model
             :: viewFilePanel model.file
+            :: viewSync model.sync
             :: viewWork model
             :: (if model.restoring == Nothing then
                     [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
@@ -2508,13 +2809,23 @@ viewBoard model =
         )
 
 
+{-| An empty node when there is nothing to send, so that the line's coming and
+going leaves the rest of the page in place.
+-}
+viewSync : Sync.Queue -> Html Msg
+viewSync queue =
+    Sync.line queue
+        |> Maybe.map Piece.syncLine
+        |> Maybe.withDefault (text "")
+
+
 viewWork : Model -> Html Msg
 viewWork model =
     if List.isEmpty model.board.units then
         text ""
 
     else
-        Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build model.board) }
+        Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build (drawnBoard model)) }
 
 
 viewWorkProject : Model -> WorkTree.Project -> Html Msg
@@ -2787,44 +3098,66 @@ viewCard : Model -> Session -> Int -> Card -> Html Msg
 viewCard model session position card =
     -- Lazy, with arguments that stay the same values across keystrokes in
     -- another card, so typing redraws only the card typed in.
-    Html.Lazy.lazy8 cardView
-        session
-        position
-        card
-        (placeOf model card)
-        (Maybe.withDefault "" (Dict.get card.id model.typed))
-        model.open
-        model.optionDetails
-        model.board.prefixes
+    let
+        place =
+            placeOf model card
+
+        typed =
+            Maybe.withDefault "" (Dict.get card.id model.typed)
+    in
+    case Dict.get card.id model.marks of
+        Just mark ->
+            Html.Lazy.lazy8 markedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+
+        Nothing ->
+            Html.Lazy.lazy8 cardView session position card place typed model.open model.optionDetails model.board.prefixes
 
 
 cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
 cardView session position card place typed open optionDetails prefixes =
-    Piece.card
-        { position = position
-        , card = card
-        , answer = answerOf card
-        , place = place
-        , details = \title -> Set.member ( card.id, title ) open
-        , optionDetails = Dict.get card.id optionDetails
-        , onPick = AnswerPressed card.id
-        , onPark = LaterPressed card.id
-        , onType = TypedChanged card.id
-        , onUse = TypedUsed card.id
-        , onEnter = TypedKeyed card.id
-        , onToggle = DetailToggled card.id
-        , onFocus = CardFocused card.id
-        , onFieldFocus = FieldFocused card.id
-        , onFieldBlur = FieldBlurred card.id
-        , optionKeys = Keys.optionKeys
-        , typed = typed
-        , prefixes = prefixes
-        , onBead = \id -> BeadOpened id session.project
-        , onBeadHover = \id anchor -> BeadHovered id session.project anchor
-        , onBeadLeave = BeadHoverEnded
-        , project = session.project
-        , onFile = FileOpened session.session
-        }
+    Piece.card (cardConfig session position card place typed open optionDetails prefixes)
+
+
+markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+markedCardView session position mark place typed open optionDetails prefixes =
+    Piece.notedCard mark (cardConfig session position mark.card place typed open optionDetails prefixes)
+
+
+cardConfig :
+    Session
+    -> Int
+    -> Card
+    -> Piece.Place
+    -> String
+    -> Set ( String, String )
+    -> Dict String String
+    -> List String
+    -> Piece.CardConfig Msg
+cardConfig session position card place typed open optionDetails prefixes =
+    { position = position
+    , card = card
+    , answer = answerOf card
+    , place = place
+    , details = \title -> Set.member ( card.id, title ) open
+    , optionDetails = Dict.get card.id optionDetails
+    , onPick = AnswerPressed card.id
+    , onPark = LaterPressed card.id
+    , onType = TypedChanged card.id
+    , onUse = TypedUsed card.id
+    , onEnter = TypedKeyed card.id
+    , onToggle = DetailToggled card.id
+    , onFocus = CardFocused card.id
+    , onFieldFocus = FieldFocused card.id
+    , onFieldBlur = FieldBlurred card.id
+    , optionKeys = Keys.optionKeys
+    , typed = typed
+    , prefixes = prefixes
+    , onBead = \id -> BeadOpened id session.project
+    , onBeadHover = \id anchor -> BeadHovered id session.project anchor
+    , onBeadLeave = BeadHoverEnded
+    , project = session.project
+    , onFile = FileOpened session.session
+    }
 
 
 {-| Where the owner's attention is on a card: typing in it, on it, or elsewhere.
@@ -2849,7 +3182,7 @@ placeOf model card =
 startHere : Model -> Maybe String
 startHere model =
     shownCardsInOrder model
-        |> List.filter (\c -> c.status == Open)
+        |> List.filter (\c -> (drawnCard model c).status == Open)
         |> List.head
         |> Maybe.map .id
 

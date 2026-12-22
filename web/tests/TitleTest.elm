@@ -83,7 +83,8 @@ blockedSuite =
 
 boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = []
     , units = units
     , sessions = [ { session = "s1", project = "/work/p", cards = cards } ]

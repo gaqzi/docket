@@ -200,7 +200,7 @@ func TestServer_a_changes_reply_after_an_answer_carries_that_card_alone(t *testi
 	got := e.getBoard("?since=3", "")
 
 	e.requireJSON(`{"seq":4,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		shopCard("c1", "Which port?", "answered", "8080")+`]}],"units":[],"prefixes":[]}`,
+		shopCard("c1", "Which port?", "answered", "8080")+`]}],"units":[],"prefixes":[],"undo":"c1"}`,
 		reply{status: got.status, body: got.body}, 200)
 }
 

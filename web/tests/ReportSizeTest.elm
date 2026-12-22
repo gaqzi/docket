@@ -288,7 +288,8 @@ titledOnScreen =
             Fixtures.card
 
         linking =
-            { seq = 1
+            { undo = Nothing
+            , seq = 1
             , prefixes = [ "sh" ]
             , units = []
             , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ] } ]
@@ -488,7 +489,8 @@ accented =
 
 boardWith : List Status -> Board.Board
 boardWith statuses =
-    { seq = 1
+    { undo = Nothing
+    , seq = 1
     , prefixes = []
     , units = []
     , sessions =
@@ -534,7 +536,7 @@ e2 =
 
 bare : Main.Msg
 bare =
-    loaded "bare" { seq = 2, prefixes = [], units = [], sessions = [] }
+    loaded "bare" { undo = Nothing, seq = 2, prefixes = [], units = [], sessions = [] }
 
 
 answeredBoard : Main.Msg
@@ -578,7 +580,7 @@ openAtSeq3 =
 
 noChanges : Main.Msg
 noChanges =
-    Main.BoardChanged Nothing { seq = 2, prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { undo = Nothing, seq = 2, prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg

@@ -321,4 +321,27 @@ test("the report button is opaque and the same on the board and in the guide", a
     await expect(box).toHaveCSS("right", "8px");
     await expect(box).toHaveCSS("width", "320px");
   });
+
+  await test.step("the keys hint and the report button do not overlap", async () => {
+    for (const width of [1280, 390]) {
+      await test.step(`${width} wide`, async () => {
+        await page.setViewportSize({ width, height: 720 });
+        await page.goto(`${server.url}/`);
+        const hint = page.locator('[data-part="keys-hint"]');
+        const button = page.locator("#report-button");
+        await expect(hint).toBeVisible();
+        await expect(button).toBeVisible();
+
+        const a = (await hint.boundingBox())!;
+        const b = (await button.boundingBox())!;
+        const overlaps =
+          a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height;
+
+        expect(overlaps, `hint ${JSON.stringify(a)} overlaps button ${JSON.stringify(b)}`).toBe(false);
+      });
+    }
+  });
 });

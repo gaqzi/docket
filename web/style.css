@@ -493,6 +493,13 @@ body {
   padding: 8px 88px 0 8px;
 }
 
+/* The Report button is wider where it shows its keycap. */
+@media (hover: hover) and (pointer: fine) {
+  [data-piece="masthead"] {
+    padding-right: 112px;
+  }
+}
+
 [data-piece="masthead"] h1 {
   margin: 0;
   font-size: 22px;
@@ -516,12 +523,19 @@ body {
   top: 8px;
   right: 8px;
   z-index: 20;
+  display: inline-flex;
+  align-items: center;
+}
+
+.report-button .k {
+  margin-right: 0;
+  margin-left: 8px;
 }
 
 .report-button ~ [data-part="keys-hint"] {
   position: fixed;
   top: 12px;
-  right: 80px;
+  right: 118px;
   z-index: 20;
 }
 

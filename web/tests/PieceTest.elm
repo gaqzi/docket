@@ -1364,6 +1364,15 @@ reportButtonSuite =
                 reportButton
                     |> Event.simulate Event.click
                     |> Event.expect OpenedMsg
+        , test "the label is followed by the ~ keycap, of class k" <|
+            \_ ->
+                reportButton
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ text "Report" ]
+                        , Query.index 1 >> Query.has [ keycapLabelled "~", class "k" ]
+                        ]
         ]
 
 

@@ -1615,7 +1615,7 @@ reportButton config =
         , attribute "data-state" "default"
         , onClick config.onOpen
         ]
-        [ text "Report" ]
+        (text "Report" :: keycapOf Keys.OpenReport)
 
 
 {-| The report box: a text area, a drop area over a file input with the chosen

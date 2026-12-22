@@ -85,6 +85,16 @@ suite =
                 viewOf [ session [ card ] ]
                     |> Query.find [ id "report-button" ]
                     |> Query.has [ dataPiece "report-button" ]
+        , test "on the mockup board the Report button reads Report, then the ~ keycap of class k" <|
+            \_ ->
+                pageOf (summaryLoaded mockupSessions)
+                    |> Query.find [ id "report-button" ]
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 2)
+                        , Query.index 0 >> Query.has [ text "Report" ]
+                        , Query.index 1 >> Query.has [ keycapOf "~", class "k" ]
+                        ]
         , test "the report box is the reporter piece, empty then with text" <|
             \_ ->
                 Expect.all
@@ -1509,15 +1519,16 @@ suite =
                         , Query.index 0 >> Query.find [ dataPiece "send" ] >> Query.has [ containing [ keycapOf "S-s" ] ]
                         , Query.index 1 >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint does" <|
+        , test "with no card focused the Start here card and its stack header show no keycap, only the keys hint and the Report button do" <|
             \_ ->
                 viewOf
                     [ sessionIn "s1" "/work/p" [ { card | id = "c1" }, { card | id = "c2" } ]
                     , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 1)
+                        [ Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
                         , Query.find [ dataPart "keys-hint" ] >> Query.has [ containing [ keycapOf "?" ] ]
+                        , Query.find [ id "report-button" ] >> Query.has [ containing [ keycapOf "~" ] ]
                         , Query.find [ id "card-c1" ] >> Query.hasNot [ dataPart "move-keys" ]
                         , Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                         , Query.find [ id "card-c2" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)

@@ -1,14 +1,18 @@
-// Browser test of a pick and then a Send on a patchy connection: the server
-// takes each and its reply is lost. It alone proves that the page's failed
-// request, its wait and its resend reach the real server, which applies the
-// pick and the send once, that the card's mark and the sync line go when the
-// resend lands, and that the send button's spinner is drawn while it sends.
+// Browser tests of changes on a patchy connection. The first is a pick and then
+// a Send whose replies are lost: it alone proves that the page's failed request,
+// its wait and its resend reach the real server, which applies the pick and the
+// send once, that the card's mark and the sync line go when the resend lands,
+// and that the send button's spinner is drawn while it sends. The second is a
+// reload while a pick cannot be sent: it alone proves that the page keeps the
+// pick in the browser's storage, shows and sends it after the reload, and takes
+// it out of storage once it lands.
 //
-// The waits, the line's and the button's texts, refusals, Undo and the order of
-// queued changes are elm-test (web/tests); a resend's reply and the board's
-// "undo" are go tests (internal/server).
+// The waits, the line's and the button's texts, refusals, Undo, the order of
+// queued changes, what is written to storage and what a page does with what it
+// finds there are elm-test (web/tests); a resend's reply, two tabs sending one
+// stored change and the board's "undo" are go tests (internal/server).
 
-import { test, expect } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
 
@@ -136,4 +140,41 @@ test("a pick whose reply is lost is marked, sent again and applied once", async 
       "one session.sent line for s1",
     ).toEqual(["s1"]);
   });
+});
+
+// The changes the page keeps in its storage for after a reload.
+const unsentIn = (page: Page) =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("docket.unsent") ?? "[]"),
+  );
+
+test("a pick that cannot be sent is kept across a reload and lands once", async ({
+  page,
+}) => {
+  let failing = true;
+  await page.route("**/api/cards/c1/answer", (route) =>
+    failing ? route.abort() : route.continue(),
+  );
+  await page.goto(`${server.url}/`);
+  const card = page.locator("#card-c1");
+  const unsent = card.locator('[data-part="unsent"]');
+  await card.getByRole("button", { name: "8080 (suggested)" }).click();
+  await expect(unsent).toHaveText("Not sent yet");
+
+  await page.reload();
+
+  await expect(card).toHaveAttribute("data-state", "answered, picked");
+  await expect(unsent).toHaveText("Not sent yet");
+  expect(await unsentIn(page), "the pick is still stored").toHaveLength(1);
+  expect(answeredInLog(), "nothing has reached the server").toEqual([]);
+
+  failing = false;
+
+  // The wait before the next attempt may have grown to several seconds.
+  await expect(unsent).toHaveCount(0, { timeout: 15_000 });
+  await expect(card).toHaveAttribute("data-state", "answered, picked");
+  expect(answeredInLog(), "one card.answered line for c1").toEqual(["c1"]);
+  await expect
+    .poll(() => unsentIn(page), { message: "the pick should leave storage" })
+    .toEqual([]);
 });

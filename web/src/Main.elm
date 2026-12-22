@@ -19,6 +19,7 @@ import Json.Encode as Encode
 import Keys
 import Layout exposing (Layout)
 import Piece
+import Ports
 import Set exposing (Set)
 import Sync
 import Task
@@ -105,6 +106,17 @@ type alias Report =
     }
 
 
+{-| What the page's shell starts it with: unsent is what storage holds of the
+changes not yet sent.
+-}
+type alias Flags =
+    { page : String
+    , report : Maybe String
+    , view : String
+    , unsent : Maybe String
+    }
+
+
 type Msg
     = Started
     | BoardLoaded (Maybe String) (Result Http.Error Board)
@@ -158,7 +170,7 @@ type Msg
     | NoOp
 
 
-main : Program { page : String, report : Maybe String, view : String } Model Msg
+main : Program Flags Model Msg
 main =
     Browser.document
         { init = init
@@ -627,7 +639,7 @@ outsideFields =
             )
 
 
-init : { page : String, report : Maybe String, view : String } -> ( Model, Cmd Msg )
+init : Flags -> ( Model, Cmd Msg )
 init flags =
     let
         model =
@@ -654,7 +666,7 @@ init flags =
             , file = Nothing
             , scrollPending = False
             , keyList = False
-            , sync = Sync.empty
+            , sync = initialQueue flags
             , marks = Dict.empty
             }
     in
@@ -663,6 +675,18 @@ init flags =
 
     else
         ( model, commandsFor model Started )
+
+
+{-| The stored changes, on the board's page; restoring a report triggers
+nothing, so it leaves them in storage.
+-}
+initialQueue : Flags -> Sync.Queue
+initialQueue flags =
+    if flags.report == Nothing && flags.view == "board" then
+        Sync.fromStorage (Maybe.withDefault "" flags.unsent)
+
+    else
+        Sync.empty
 
 
 {-| Every message since the page loaded, oldest first.
@@ -693,8 +717,20 @@ update msg model =
 
       else
         marked
-    , cmd
+    , storingFirst (Sync.writes model.sync marked.sync) cmd
     )
+
+
+{-| The command with the writes to storage ahead of it; with none, the command
+itself.
+-}
+storingFirst : List Encode.Value -> Cmd Msg -> Cmd Msg
+storingFirst writes cmd =
+    if List.isEmpty writes then
+        cmd
+
+    else
+        Cmd.batch (List.map Ports.storeUnsent writes ++ [ cmd ])
 
 
 {-| The model the message acts on: the owner's change to a page restored from a
@@ -983,13 +1019,28 @@ scrollTarget viewport element =
 -}
 showBoard : Maybe String -> Board -> Model -> ( Model, Cmd Msg )
 showBoard tag board model =
-    ( dropWithdrawnFocus board { model | sync = Sync.boardShown board model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
+    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False })
     , if model.scrollPending then
         Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
 
       else
         Cmd.none
     )
+
+
+{-| Places the refusals of stored changes on the board the page holds, and says
+in the page notice why those it does not show were not applied.
+-}
+noteHeldRefusals : Model -> Model
+noteHeldRefusals model =
+    let
+        ( queue, gone ) =
+            Sync.placeRefusals model.board model.sync
+
+        add why notice =
+            Just (Maybe.withDefault "" (Maybe.map (\said -> said ++ " · ") notice) ++ "Not applied: " ++ why)
+    in
+    { model | sync = queue, notice = List.foldl add model.notice gone }
 
 
 {-| Both replies carried a tag, and the tags are not the same.
@@ -1010,7 +1061,7 @@ step msg model =
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
             if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
-                ( { held | boardTag = tag }, Cmd.none )
+                ( noteHeldRefusals { held | boardTag = tag }, Cmd.none )
 
             else
                 showBoard tag board (dropMissingFocus board held)
@@ -1070,7 +1121,18 @@ step msg model =
         ChangeReplied id reply ->
             case Sync.reply id reply model.board model.sync of
                 Just ( queue, replied, _ ) ->
-                    ( keepRefusedTyping reply replied { model | sync = queue }, commandsFor model msg )
+                    let
+                        answered =
+                            keepRefusedTyping reply replied { model | sync = queue }
+                    in
+                    -- Before the first board nothing says what is on it.
+                    ( if model.board.seq > 0 then
+                        noteHeldRefusals answered
+
+                      else
+                        answered
+                    , commandsFor model msg
+                    )
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -2489,7 +2551,8 @@ requestsFor model msg =
                     [ Api.reportFetchRequest model.page id ]
 
                 Nothing ->
-                    [ nextBoardRequest model ]
+                    List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
+                        ++ [ nextBoardRequest model ]
 
         AnswerPressed _ _ ->
             changeRequests model msg

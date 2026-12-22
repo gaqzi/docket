@@ -1,7 +1,8 @@
 // A change the page sends with a Docket-Change header is applied once, however
 // often it is resent. The one black-box case is the resend of an answer whose
 // first reply was lost; the header's values, each endpoint, restarts, refusals,
-// copies arriving at once and the log's format are one rule each.
+// copies arriving at once, two tabs sending one stored change and the log's
+// format are one rule each.
 
 package server_test
 
@@ -120,6 +121,21 @@ func TestServer_an_answer_resent_after_its_reply_was_lost_is_applied_once(t *tes
 	requireEqual(t, 3, len(lines), "two asks and one answered line")
 	e.requireJSON(`{"card":"c1"}`, undone, 200)
 	e.requireRefused(undoneAgain, 409, "nothing to undo")
+}
+
+func TestServer_a_stored_change_sent_by_two_tabs_is_logged_once(t *testing.T) {
+	t.Parallel()
+	e := twoCards(t)
+	first := changed("p1:1", answerRequest("c1", "yes"))
+	first.headers["Docket-Page"] = "p2"
+	second := changed("p1:1", answerRequest("c1", "yes"))
+	second.headers["Docket-Page"] = "p3"
+
+	got := []reply{e.exec(first), e.exec(second)}
+
+	e.requireEachJSON(`{}`, got, 200)
+	requireEqual(t, 3, len(e.logged()), "two asks and one answered line")
+	requireEqual(t, []map[string]any{{"card": "c1", "answer": "yes", "change": "p1:1", "format": "change"}}, e.loggedData("p1:1"), "the one card.answered line for c1")
 }
 
 func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logged_once(t *testing.T) {

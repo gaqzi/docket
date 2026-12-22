@@ -215,7 +215,40 @@ const shell = `<!DOCTYPE html>
 <div id="app"></div>
 <script src="/app.js"></script>
 <script>
-Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s"}});
+// The page's changes not yet sent, kept for a reload. Each write reads the key
+// again and touches only its own entry, so that two tabs never drop each
+// other's. Storage that is blocked or full leaves the page working.
+const unsentKey = "docket.unsent";
+function readUnsent() {
+  try {
+    return localStorage.getItem(unsentKey);
+  } catch (err) {
+    console.warn("cannot read " + unsentKey, err);
+    return null;
+  }
+}
+function writeUnsent(write) {
+  let held;
+  try {
+    held = JSON.parse(readUnsent());
+  } catch (err) {
+    console.warn("replacing unreadable " + unsentKey, err);
+  }
+  if (!Array.isArray(held)) held = [];
+  const id = write.remove || (write.add || write.replace).id;
+  const at = held.findIndex((change) => change && change.id === id);
+  if (write.add) held.push(write.add);
+  else if (at < 0) return;
+  else if (write.replace) held[at] = write.replace;
+  else held.splice(at, 1);
+  try {
+    localStorage.setItem(unsentKey, JSON.stringify(held));
+  } catch (err) {
+    console.warn("cannot write " + unsentKey, err);
+  }
+}
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s", unsent: readUnsent()}});
+app.ports.storeUnsent.subscribe(writeUnsent);
 </script>
 </body>
 </html>

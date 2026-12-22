@@ -1,14 +1,17 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, line, marks, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, undo)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, undo, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
-meanwhile. Every function here is pure; the page sends what they return.
+meanwhile. The pending ones are also kept in the page's storage, so that a
+reloaded page sends them. Every function here is pure; the page sends and stores
+what they return.
 -}
 
 import Board exposing (Board, Card, Status(..))
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Set exposing (Set)
 
 
 {-| How an attempt at a change ended: taken at a log seq (0 when docket named
@@ -79,11 +82,20 @@ type alias LandedChange =
     }
 
 
+{-| A refusal of a stored change that waits for a board to say where it shows.
+-}
+type alias HeldRefusal =
+    { change : Change
+    , why : String
+    }
+
+
 {-| pending is oldest first; landed holds the changes docket took that the
 board does not show yet; past is every pick and park made since load whose take
 back docket has not yet settled, newest first; sendRefusals holds by session
-why its last Send was refused. A paused queue was restored from a
-report and never sends its changes.
+why its last Send was refused; stored names the pending changes an earlier load
+of the page left in storage, and held their refusals not yet placed, oldest
+first. A paused queue was restored from a report and never sends its changes.
 -}
 type Queue
     = Queue
@@ -93,6 +105,8 @@ type Queue
         , past : List Change
         , refusals : Dict String String
         , sendRefusals : Dict String String
+        , stored : Set String
+        , held : List HeldRefusal
         , phase : Phase
         , failures : Int
         , paused : Bool
@@ -108,10 +122,98 @@ empty =
         , past = []
         , refusals = Dict.empty
         , sendRefusals = Dict.empty
+        , stored = Set.empty
+        , held = []
         , phase = Out
         , failures = 0
         , paused = False
         }
+
+
+{-| The queue of a page that finds this in storage: the changes of a JSON array,
+oldest first, pending under their stored ids. An entry that is no change is
+skipped, and a value that is no array holds none.
+-}
+fromStorage : String -> Queue
+fromStorage text =
+    let
+        changes =
+            Decode.decodeString (Decode.list Decode.value) text
+                |> Result.withDefault []
+                |> List.filterMap (Decode.decodeValue changeDecoder >> Result.toMaybe)
+
+        (Queue fresh) =
+            empty
+    in
+    Queue
+        { fresh
+            | pending = changes
+            , past = List.reverse (List.filter isOwnChange changes)
+            , stored = Set.fromList (List.map .id changes)
+        }
+
+
+{-| Whether the change is a pick or a park, which a take back can return from.
+-}
+isOwnChange : Change -> Bool
+isOwnChange c =
+    isPick c || c.action == Park
+
+
+{-| What to write to storage when the queue goes from the first to the second:
+`{"remove": id}` for a change no longer pending, `{"add": change}` for a new one
+and `{"replace": change}` for one that changed. A paused queue never writes, and
+counts as empty when the queue goes on from it.
+-}
+writes : Queue -> Queue -> List Encode.Value
+writes (Queue before) (Queue after) =
+    if after.paused then
+        []
+
+    else
+        let
+            byId changes =
+                Dict.fromList (List.map (\c -> ( c.id, c )) changes)
+
+            old =
+                if before.paused then
+                    Dict.empty
+
+                else
+                    byId before.pending
+
+            new =
+                byId after.pending
+
+            removed =
+                Dict.keys (Dict.diff old new)
+                    |> List.map (\id -> Encode.object [ ( "remove", Encode.string id ) ])
+
+            written c =
+                case Dict.get c.id old of
+                    Nothing ->
+                        Just (Encode.object [ ( "add", encodeChange c ) ])
+
+                    Just held ->
+                        if held == c then
+                            Nothing
+
+                        else
+                            Just (Encode.object [ ( "replace", encodeChange c ) ])
+        in
+        removed ++ List.filterMap written after.pending
+
+
+{-| The pending change to send without a new one being made: the head, unless it
+waits to be sent again or the queue is paused.
+-}
+toSend : Queue -> Maybe Change
+toSend (Queue queue) =
+    if queue.paused || queue.phase /= Out then
+        Nothing
+
+    else
+        List.head queue.pending
 
 
 {-| The seconds to wait after the nth failed attempt: 1, 2, 4, 8, then 10.
@@ -339,6 +441,7 @@ remove newest (Queue queue) =
             { queue
                 | pending = pending
                 , past = without newest.id queue.past
+                , stored = Set.remove newest.id queue.stored
                 , refusals = Dict.remove newest.card queue.refusals
             }
     in
@@ -385,7 +488,8 @@ without id =
 
 {-| Applies the reply to the attempt at the change with this id, on a page that
 shows `board`. A refusal drops the Sends it leaves with no card; a refused
-Send's reason is kept only while the board holds its stack. Nothing when that
+Send's reason is kept only while the board holds its stack; a stored change's
+refusal is held for placeRefusals. Nothing when that
 change is not the one out; otherwise the queue, the change replied to and the
 next change to send, if any.
 -}
@@ -437,21 +541,62 @@ reply id outcome board (Queue queue) =
                                         )
 
                             refused =
-                                case head.action of
-                                    Send send ->
-                                        if List.member send.session (stacksOn board) then
-                                            { queue | past = past, sendRefusals = Dict.insert send.session why queue.sendRefusals }
+                                if Set.member head.id queue.stored then
+                                    Queue { queue | past = past, held = queue.held ++ [ { change = head, why = why } ] }
 
-                                        else
-                                            { queue | past = past }
-
-                                    _ ->
-                                        { queue | past = past, refusals = Dict.insert head.card why queue.refusals }
+                                else
+                                    showRefusal board why head (Queue { queue | past = past })
                         in
-                        Just (moveTo later head (Queue refused))
+                        Just (moveTo later head refused)
 
         [] ->
             Nothing
+
+
+{-| Keeps why the change was refused: on its card, or for a Send by its stack,
+while the board holds that stack.
+-}
+showRefusal : Board -> String -> Change -> Queue -> Queue
+showRefusal board why refused (Queue queue) =
+    case refused.action of
+        Send send ->
+            if List.member send.session (stacksOn board) then
+                Queue { queue | sendRefusals = Dict.insert send.session why queue.sendRefusals }
+
+            else
+                Queue queue
+
+        _ ->
+            Queue { queue | refusals = Dict.insert refused.card why queue.refusals }
+
+
+{-| Places the held refusals on this board: one whose card or stack it shows is
+kept there. Returns the queue and the reasons of the others, oldest first.
+-}
+placeRefusals : Board -> Queue -> ( Queue, List String )
+placeRefusals board (Queue queue) =
+    let
+        ( shown, gone ) =
+            List.partition (.change >> isOnBoard board) queue.held
+    in
+    ( List.foldl (\h -> showRefusal board h.why h.change) (Queue { queue | held = [] }) shown
+    , List.map .why gone
+    )
+
+
+isOnBoard : Board -> Change -> Bool
+isOnBoard board c =
+    case c.action of
+        Send send ->
+            List.member send.session (stacksOn board)
+
+        _ ->
+            List.member c.card (liveCardIds board)
+
+
+liveCardIds : Board -> List String
+liveCardIds board =
+    List.concatMap liveCards board.sessions |> List.map .id
 
 
 {-| A change made after a refused one on the same card, no longer showing the
@@ -555,7 +700,17 @@ moveTo rest done (Queue queue) =
                 _ ->
                     queue.past
     in
-    ( Queue { queue | pending = rest, past = past, phase = Out, failures = 0 }, done, List.head rest )
+    ( Queue
+        { queue
+            | pending = rest
+            , past = past
+            , stored = Set.intersect queue.stored (Set.fromList (List.map .id rest))
+            , phase = Out
+            , failures = 0
+        }
+    , done
+    , List.head rest
+    )
 
 
 {-| Counts down one second; returns the head to send again when the wait ends.
@@ -600,7 +755,7 @@ boardShown : Board -> Queue -> Queue
 boardShown board (Queue queue) =
     let
         cards =
-            List.concatMap liveCards board.sessions |> List.map .id
+            liveCardIds board
 
         stacks =
             stacksOn board
@@ -776,24 +931,49 @@ encode (Queue queue) =
     else
         Just
             (Encode.object
-                [ ( "made", Encode.int queue.made )
-                , ( "pending", Encode.list encodeChange queue.pending )
-                , ( "landed", Encode.list encodeLanded queue.landed )
-                , ( "past", Encode.list encodeChange queue.past )
-                , ( "refusals", Encode.dict identity Encode.string queue.refusals )
-                , ( "sendRefusals", Encode.dict identity Encode.string queue.sendRefusals )
-                , ( "wait"
-                  , case queue.phase of
+                ([ ( "made", Encode.int queue.made )
+                 , ( "pending", Encode.list encodeChange queue.pending )
+                 , ( "landed", Encode.list encodeLanded queue.landed )
+                 , ( "past", Encode.list encodeChange queue.past )
+                 , ( "refusals", Encode.dict identity Encode.string queue.refusals )
+                 , ( "sendRefusals", Encode.dict identity Encode.string queue.sendRefusals )
+                 , ( "wait"
+                   , case queue.phase of
                         Out ->
                             Encode.int 0
 
                         Waiting seconds ->
                             Encode.int seconds
-                  )
-                , ( "failures", Encode.int queue.failures )
-                , ( "paused", Encode.bool queue.paused )
-                ]
+                   )
+                 , ( "failures", Encode.int queue.failures )
+                 , ( "paused", Encode.bool queue.paused )
+                 ]
+                    ++ encodeStored queue.stored queue.held
+                )
             )
+
+
+{-| What a queue keeps of stored changes; nothing for a page that found none.
+-}
+encodeStored : Set String -> List HeldRefusal -> List ( String, Encode.Value )
+encodeStored stored held =
+    List.filterMap identity
+        [ if Set.isEmpty stored then
+            Nothing
+
+          else
+            Just ( "stored", Encode.set Encode.string stored )
+        , if List.isEmpty held then
+            Nothing
+
+          else
+            Just ( "held", Encode.list encodeHeld held )
+        ]
+
+
+encodeHeld : HeldRefusal -> Encode.Value
+encodeHeld held =
+    Encode.object [ ( "change", encodeChange held.change ), ( "why", Encode.string held.why ) ]
 
 
 encodeLanded : LandedChange -> Encode.Value
@@ -839,12 +1019,13 @@ encodeShown shown =
     Encode.object [ ( "status", Board.encodeStatus shown.status ), ( "answer", Encode.string shown.answer ) ]
 
 
-{-| Reads back what encode wrote, also before it wrote send refusals.
+{-| Reads back what encode wrote, also before it wrote send refusals or stored
+changes.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused sendRefusals ->
+        (\made pending landed past refusals wait failures paused sendRefusals stored held ->
             Queue
                 { made = made
                 , pending = pending
@@ -852,6 +1033,8 @@ decoder =
                 , past = past
                 , refusals = refusals
                 , sendRefusals = sendRefusals
+                , stored = stored
+                , held = held
                 , phase =
                     if wait == 0 then
                         Out
@@ -871,6 +1054,15 @@ decoder =
         (Decode.field "failures" Decode.int)
         (Decode.field "paused" Decode.bool)
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "sendRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "stored" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "held" (Decode.list heldDecoder), Decode.succeed [] ])
+
+
+heldDecoder : Decoder HeldRefusal
+heldDecoder =
+    Decode.map2 HeldRefusal
+        (Decode.field "change" changeDecoder)
+        (Decode.field "why" Decode.string)
 
 
 changeDecoder : Decoder Change

@@ -7,7 +7,7 @@ import RichText
 
 fresh : Main.Model
 fresh =
-    Main.init { page = "page-1", report = Nothing, view = "board" } |> Tuple.first
+    Main.init { page = "page-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
 
 
 card : Board.Card

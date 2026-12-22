@@ -313,6 +313,9 @@ suite =
                   , saved = apply [ pick "c1", landed 1 2, changes 2 [ answered "c1" "8080" ] ] start
                   }
                 , { name = "restored from a report", saved = restored }
+                , { name = "with stored changes pending"
+                  , saved = reloaded (stored [ storedPick 1 "c1" "8080" ]) |> apply [ whole 1 [ open "c1", open "c2" ], pick "c2" ]
+                  }
                 , { name = "with a Send waiting to be sent again", saved = apply [ send, failed 1 ] twoAnswered }
                 , { name = "with a landed Send", saved = apply [ send, landed 1 2 ] twoAnswered }
                 , { name = "with a refused Send", saved = apply [ send, refused 1 "nothing to send" ] twoAnswered }
@@ -407,6 +410,7 @@ suite =
                         |> sendRefusals [ "Not sent: nothing to send" ]
             ]
         , sendSuite
+        , storageSuite
         ]
 
 
@@ -776,6 +780,396 @@ sendSuite =
         ]
 
 
+{-| The queue kept across a reload: what each step writes to the page's storage,
+and what a page that finds it there does. The page of the earlier load is
+page-1, the reloaded one page-2.
+-}
+storageSuite : Test
+storageSuite =
+    describe "the changes not yet sent are kept across a reload"
+        [ describe "what a step writes to storage"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            writesOf row.msg row.page
+                                |> Expect.equal row.want
+                )
+                [ { name = "a pick is added", page = start, msg = pick "c1", want = [ "add page-1:1" ] }
+                , { name = "a pick queued behind another is added", page = apply [ pick "c1" ] start, msg = pick "c2", want = [ "add page-1:2" ] }
+                , { name = "a Send is added", page = twoAnswered, msg = send, want = [ "add page-1:1" ] }
+                , { name = "an Undo of a change that is out is added", page = apply [ pick "c1" ] start, msg = Main.UndoKeyed, want = [ "add page-1:2" ] }
+                , { name = "a change that landed is removed", page = apply [ pick "c1" ] start, msg = landed 1 2, want = [ "remove page-1:1" ] }
+                , { name = "a refused change is removed", page = apply [ pick "c1" ] start, msg = refused 1 "card c1 was withdrawn", want = [ "remove page-1:1" ] }
+                , { name = "a failed attempt writes nothing", page = apply [ pick "c1" ] start, msg = failed 1, want = [] }
+                , { name = "a resend writes nothing", page = apply [ pick "c1", failed 1 ] start, msg = Main.RetryTicked, want = [] }
+                , { name = "Undo removes a queued change", page = apply [ pick "c1", pick "c2" ] start, msg = Main.UndoKeyed, want = [ "remove page-1:2" ] }
+                , { name = "Undo removes a change waiting to be sent again", page = apply [ pick "c1", failed 1 ] start, msg = Main.UndoKeyed, want = [ "remove page-1:1" ] }
+                , { name = "a refusal removes the Undo it drops too"
+                  , page = apply [ pick "c1", Main.UndoKeyed ] start
+                  , msg = refused 1 "card c1 was withdrawn"
+                  , want = [ "remove page-1:1", "remove page-1:2" ]
+                  }
+                , { name = "a refusal removes the Send it leaves with no card"
+                  , page = apply [ pick "c1", send ] start
+                  , msg = refused 1 "card c1 was withdrawn"
+                  , want = [ "remove page-1:1", "remove page-1:2" ]
+                  }
+                , { name = "a refusal replaces the Send that loses its card"
+                  , page = apply [ pick "c1", pick "c2", send ] start
+                  , msg = refused 1 "card c1 was withdrawn"
+                  , want = [ "remove page-1:1", "replace page-1:3" ]
+                  }
+                , { name = "a tick on a restored report writes nothing", page = restored, msg = Main.RetryTicked, want = [] }
+                , { name = "Undo on a restored report removes none of its saved changes", page = restored, msg = Main.UndoKeyed, want = [] }
+                , { name = "a pick on a restored report adds only itself", page = restored, msg = pick "c2", want = [ "add page-1:1" ] }
+                ]
+            )
+        , test "restoring a report writes nothing" <|
+            \_ ->
+                Sync.writes Fixtures.fresh.sync restored.sync
+                    |> Expect.equal []
+        , test "a pick made before a reload is shown as not sent after it" <|
+            \_ ->
+                reloadAfter [ pick "c1", failed 1 ] start
+                    |> apply [ whole 1 [ open "c1", open "c2" ], failed 1 ]
+                    |> Expect.all
+                        [ cardShows "c1" "answered, picked" 1
+                        , pickedOption "c1" "8080 (suggested) ✓"
+                        , \m -> Main.requestsFor m Main.RetryTicked |> Expect.equal [ resent 1 "c1" "8080" ]
+                        ]
+        , test "a pick kept across a reload loses its mark and leaves storage once it lands" <|
+            \_ ->
+                reloadAfter [ pick "c1", failed 1 ] start
+                    |> apply [ whole 1 [ open "c1", open "c2" ] ]
+                    |> Expect.all
+                        [ writesOf (landed 1 2) >> Expect.equal [ "remove page-1:1" ]
+                        , apply [ landed 1 2 ] >> cardShows "c1" "answered, picked" 0
+                        , apply [ landed 1 2 ] >> syncLine Nothing
+                        ]
+        , test "a typed answer and a Later come back as they were" <|
+            \_ ->
+                reloadAfter [ Main.TypedChanged "c1" "keep it", Main.TypedUsed "c1", Main.LaterPressed "c2" ] start
+                    |> apply [ whole 1 [ open "c1", open "c2" ] ]
+                    |> Expect.all
+                        [ cardShows "c1" "answered, typed" 1
+                        , cardShows "c2" "parked" 1
+                        , syncLine (Just "Sending 2 changes…")
+                        ]
+        , test "a Send that lost a refused pick's card comes back without it" <|
+            \_ ->
+                reloadAfter [ pick "c1", pick "c2", send, refused 1 "card c1 was withdrawn" ] start
+                    |> apply [ whole 1 [ open "c1", open "c2" ] ]
+                    |> Expect.all
+                        [ sendShows (sending "Sending 1 answer…")
+                        , unsentText "c1" Nothing
+                        , unsentText "c2" (Just "Sending")
+                        ]
+        , describe "on load, the page sends the oldest stored change with its stored id and fetches the board"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            Main.requestsFor (reloaded row.unsent) Main.Started
+                                |> Expect.equal row.want
+                )
+                [ { name = "one of two stored", unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ], want = [ resent 1 "c1" "8080", firstBoard ] }
+                , { name = "with nothing stored", unsent = Nothing, want = [ firstBoard ] }
+                , { name = "with an empty list stored", unsent = stored [], want = [ firstBoard ] }
+                , { name = "with text that is not JSON stored", unsent = Just "[{", want = [ firstBoard ] }
+                , { name = "with a value that is not a list stored", unsent = Just "{\"id\":\"page-1:1\"}", want = [ firstBoard ] }
+                , { name = "skipping entries that are no change"
+                  , unsent = stored [ Encode.object [ ( "id", Encode.string "page-1:9" ) ], Encode.int 7, storedPick 1 "c1" "8080" ]
+                  , want = [ resent 1 "c1" "8080", firstBoard ]
+                  }
+                ]
+            )
+        , test "stored changes are sent first, in order, and new ones queue behind them with the new page's ids" <|
+            \_ ->
+                reloaded (stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ])
+                    |> requestsAlong [ whole 1 [ open "c1", open "c2", open "c3" ], pick "c3", landed 1 2, landed 2 3 ]
+                    |> Expect.equal
+                        [ []
+                        , []
+                        , [ resent 2 "c2" "8080", Api.boardRequest "page-2" 1 Nothing ]
+                        , [ Api.answerRequest "page-2" "page-2:1" "c3" "8080", Api.boardRequest "page-2" 1 Nothing ]
+                        ]
+        , test "a stored Send shows as sending and locks its cards" <|
+            \_ ->
+                reloaded (stored [ storedSend 1 [ "c1", "c2" ] ])
+                    |> apply [ whole 1 [ answered "c1" "8080", answered "c2" "9090", open "c3" ] ]
+                    |> Expect.all
+                        [ sendShows (sending "Sending 2 answers…")
+                        , unsentText "c1" (Just "Sending")
+                        , controls Locked "c1"
+                        , controls Locked "c2"
+                        , controls Enabled "c3"
+                        ]
+        , test "Undo removes a stored change that is still queued" <|
+            \_ ->
+                reloaded (stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ])
+                    |> apply [ whole 1 [ open "c1", open "c2" ] ]
+                    |> Expect.all
+                        [ writesOf Main.UndoKeyed >> Expect.equal [ "remove page-1:2" ]
+                        , apply [ Main.UndoKeyed ] >> cardShows "c2" "open" 0
+                        , apply [ Main.UndoKeyed ] >> syncLine (Just "Sending 1 change…")
+                        ]
+        , test "Undo takes back a stored change that is out" <|
+            \_ ->
+                reloaded (stored [ storedPick 1 "c1" "8080" ])
+                    |> apply [ whole 1 [ open "c1", open "c2" ] ]
+                    |> Expect.all
+                        [ apply [ Main.UndoKeyed ] >> cardShows "c1" "open" 1
+                        , requestsAlong [ Main.UndoKeyed, landed 1 2 ]
+                            >> Expect.equal [ [], [ Api.undoRequest "page-2" "page-2:1" "c1", Api.boardRequest "page-2" 1 Nothing ] ]
+                        ]
+        , test "a page restoring a report ignores the stored changes, also when the report fails to load" <|
+            \_ ->
+                Main.init { page = "page-2", report = Just "r1", view = "board", unsent = stored [ storedPick 1 "c1" "8080" ] }
+                    |> Tuple.first
+                    |> Expect.all
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
+                        , syncLine Nothing
+                        , apply [ Main.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Main.Started) >> Expect.equal [ firstBoard ]
+                        ]
+        , describe "a stored change that is refused"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            reloaded row.unsent
+                                |> apply row.msgs
+                                |> .notice
+                                |> Expect.equal row.want
+                )
+                [ { name = "after the board, its card gone, says why in the page notice"
+                  , unsent = stored [ storedPick 1 "c1" "8080" ]
+                  , msgs = [ whole 1 [ open "c2" ], refused 1 "card c1 was withdrawn" ]
+                  , want = Just "Not applied: card c1 was withdrawn"
+                  }
+                , { name = "before the board, its card gone, says why in the page notice"
+                  , unsent = stored [ storedPick 1 "c1" "8080" ]
+                  , msgs = [ refused 1 "card c1 was withdrawn", whole 1 [ open "c2" ] ]
+                  , want = Just "Not applied: card c1 was withdrawn"
+                  }
+                , { name = "with its card withdrawn on the board says why in the page notice"
+                  , unsent = stored [ storedPick 1 "c1" "8080" ]
+                  , msgs = [ whole 1 [ withdrawnCard "c1", open "c2" ], refused 1 "card c1 was withdrawn" ]
+                  , want = Just "Not applied: card c1 was withdrawn"
+                  }
+                , { name = "says why once, however many boards follow"
+                  , unsent = stored [ storedPick 1 "c1" "8080" ]
+                  , msgs = [ refused 1 "card c1 was withdrawn", whole 1 [ open "c2" ], changes 2 [ open "c2" ], whole 3 [ open "c2" ] ]
+                  , want = Just "Not applied: card c1 was withdrawn"
+                  }
+                , { name = "is followed by a further one's reason, after the board"
+                  , unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ]
+                  , msgs = [ whole 1 [ open "c3" ], refused 1 "card c1 was withdrawn", refused 2 "card c2 was withdrawn" ]
+                  , want = Just "Not applied: card c1 was withdrawn · Not applied: card c2 was withdrawn"
+                  }
+                , { name = "is followed by a further one's reason, before the board"
+                  , unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ]
+                  , msgs = [ refused 1 "card c1 was withdrawn", refused 2 "card c2 was withdrawn", whole 1 [ open "c3" ] ]
+                  , want = Just "Not applied: card c1 was withdrawn · Not applied: card c2 was withdrawn"
+                  }
+                , { name = "as a Send, after the board, its stack gone, says why in the page notice"
+                  , unsent = stored [ storedSend 1 [ "c1" ] ]
+                  , msgs = [ whole 1 [ sentCard "c1" ], refused 1 "nothing to send" ]
+                  , want = Just "Not applied: nothing to send"
+                  }
+                , { name = "as a Send, before the board, its stack gone, says why in the page notice"
+                  , unsent = stored [ storedSend 1 [ "c1" ] ]
+                  , msgs = [ refused 1 "nothing to send", whole 1 [ sentCard "c1" ] ]
+                  , want = Just "Not applied: nothing to send"
+                  }
+                ]
+            )
+        , describe "a stored pick refused with its card on the board says why on the card only"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            reloaded (stored [ storedPick 1 "c1" "8080" ])
+                                |> apply row.msgs
+                                |> Expect.all
+                                    [ .notice >> Expect.equal Nothing
+                                    , viewOf
+                                        >> Query.find [ Selector.id "card-c1" ]
+                                        >> Query.find [ dataPart "refused" ]
+                                        >> Query.has [ Selector.exactText "Not applied: card c1 was busy" ]
+                                    ]
+                )
+                [ { name = "when the reply follows the board", msgs = [ whole 1 [ open "c1" ], refused 1 "card c1 was busy" ] }
+                , { name = "when the reply comes before the board", msgs = [ refused 1 "card c1 was busy", whole 1 [ open "c1" ] ] }
+                ]
+            )
+        , describe "a stored Send refused with its stack on the board says why by the button only"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            reloaded (stored [ storedSend 1 [ "c1" ] ])
+                                |> apply row.msgs
+                                |> Expect.all
+                                    [ .notice >> Expect.equal Nothing
+                                    , sendRefusals [ "Not sent: nothing to send" ]
+                                    ]
+                )
+                [ { name = "when the reply follows the board", msgs = [ whole 1 [ answered "c1" "8080" ], refused 1 "nothing to send" ] }
+                , { name = "when the reply comes before the board", msgs = [ refused 1 "nothing to send", whole 1 [ answered "c1" "8080" ] ] }
+                ]
+            )
+        , test "a change made on this page and refused after its card left leaves no page notice" <|
+            \_ ->
+                reloaded Nothing
+                    |> apply
+                        [ whole 1 [ open "c1" ]
+                        , pick "c1"
+                        , changes 2 [ withdrawnCard "c1" ]
+                        , Main.ChangeReplied "page-2:1" (Sync.Refused "card c1 was withdrawn")
+                        ]
+                    |> .notice
+                    |> Expect.equal Nothing
+        ]
+
+
+{-| A page loaded anew that found this in storage.
+-}
+reloaded : Maybe String -> Main.Model
+reloaded unsent =
+    Main.init { page = "page-2", report = Nothing, view = "board", unsent = unsent }
+        |> Tuple.first
+
+
+{-| The page reloaded after these messages, finding what their writes left.
+-}
+reloadAfter : List Main.Msg -> Main.Model -> Main.Model
+reloadAfter msgs model =
+    reloaded (stored (storageAfter msgs model []))
+
+
+storageAfter : List Main.Msg -> Main.Model -> List Encode.Value -> List Encode.Value
+storageAfter msgs model held =
+    case msgs of
+        [] ->
+            held
+
+        msg :: rest ->
+            let
+                next =
+                    apply [ msg ] model
+            in
+            storageAfter rest next (List.foldl write held (Sync.writes model.sync next.sync))
+
+
+{-| Storage after one write, done as the page's shell does it.
+-}
+write : Encode.Value -> List Encode.Value -> List Encode.Value
+write value held =
+    let
+        same id entry =
+            idOf entry == id
+    in
+    case
+        ( Decode.decodeValue (Decode.field "add" Decode.value) value
+        , Decode.decodeValue (Decode.field "replace" Decode.value) value
+        , Decode.decodeValue (Decode.field "remove" Decode.string) value
+        )
+    of
+        ( Ok added, _, _ ) ->
+            held ++ [ added ]
+
+        ( _, Ok replacement, _ ) ->
+            List.map
+                (\entry ->
+                    if same (idOf replacement) entry then
+                        replacement
+
+                    else
+                        entry
+                )
+                held
+
+        ( _, _, Ok id ) ->
+            List.filter (not << same id) held
+
+        _ ->
+            held
+
+
+idOf : Encode.Value -> String
+idOf =
+    Decode.decodeValue (Decode.field "id" Decode.string) >> Result.withDefault ""
+
+
+{-| The writes a message sets off, as "add <id>", "replace <id>" or
+"remove <id>", sorted.
+-}
+writesOf : Main.Msg -> Main.Model -> List String
+writesOf msg model =
+    let
+        named =
+            Decode.oneOf
+                [ Decode.map ((++) "add ") (Decode.at [ "add", "id" ] Decode.string)
+                , Decode.map ((++) "replace ") (Decode.at [ "replace", "id" ] Decode.string)
+                , Decode.map ((++) "remove ") (Decode.field "remove" Decode.string)
+                ]
+    in
+    Sync.writes model.sync (apply [ msg ] model).sync
+        |> List.map (\value -> Decode.decodeValue named value |> Result.withDefault (Encode.encode 0 value))
+        |> List.sort
+
+
+stored : List Encode.Value -> Maybe String
+stored =
+    Encode.list identity >> Encode.encode 0 >> Just
+
+
+storedPick : Int -> String -> String -> Encode.Value
+storedPick n card value =
+    storedChange n
+        card
+        [ ( "type", Encode.string "pick" ), ( "answer", Encode.string value ) ]
+        { status = Answered, answer = value }
+
+
+storedSend : Int -> List String -> Encode.Value
+storedSend n cards =
+    storedChange n
+        ""
+        [ ( "type", Encode.string "send" ), ( "session", Encode.string "s1" ), ( "cards", Encode.list Encode.string cards ) ]
+        { status = Open, answer = "" }
+
+
+{-| A change of page-1 as storage holds it, made on an open card.
+-}
+storedChange : Int -> String -> List ( String, Encode.Value ) -> Sync.Shown -> Encode.Value
+storedChange n card action shows =
+    let
+        shown s =
+            Encode.object [ ( "status", Board.encodeStatus s.status ), ( "answer", Encode.string s.answer ) ]
+    in
+    Encode.object
+        [ ( "id", Encode.string ("page-1:" ++ String.fromInt n) )
+        , ( "card", Encode.string card )
+        , ( "action", Encode.object action )
+        , ( "before", shown { status = Open, answer = "" } )
+        , ( "shows", shown shows )
+        ]
+
+
+{-| The reloaded page's send of page-1's nth change, a pick.
+-}
+resent : Int -> String -> String -> Api.Request
+resent n card value =
+    Api.answerRequest "page-2" ("page-1:" ++ String.fromInt n) card value
+
+
+firstBoard : Api.Request
+firstBoard =
+    Api.boardRequest "page-2" 0 Nothing
+
+
 type alias SendButton =
     { state : String, label : String, enabled : Bool }
 
@@ -1082,7 +1476,7 @@ replayed undo msgs =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { page = "page-1", report = Just "r1", view = "board" }
+    Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 

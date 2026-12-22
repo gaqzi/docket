@@ -29,7 +29,7 @@ suite =
                     |> Expect.atMost 1500
         , test "the style-guide view draws the guide, only the guide's report button, and its board sample and the lanes sample's two boards hold the project headings" <|
             \_ ->
-                Main.init { page = "page-1", report = Nothing, view = "style-guide" }
+                Main.init { page = "page-1", report = Nothing, view = "style-guide", unsent = Nothing }
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -51,7 +51,7 @@ suite =
                     |> Expect.equal "(2) docket"
         , test "the style-guide screen's document title is docket whatever the board holds" <|
             \_ ->
-                Main.init { page = "page-1", report = Nothing, view = "style-guide" }
+                Main.init { page = "page-1", report = Nothing, view = "style-guide", unsent = Nothing }
                     |> Tuple.first
                     |> (\m -> { m | board = { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ session [ card ] ] } })
                     |> Main.document
@@ -1919,7 +1919,7 @@ suite =
 
 model : Main.Model
 model =
-    Main.init { page = "page-1", report = Nothing, view = "board" } |> Tuple.first
+    Main.init { page = "page-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
 
 
 {-| The requests set off when the page's first change, a Later on c1, lands.

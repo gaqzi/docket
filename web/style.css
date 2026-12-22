@@ -248,6 +248,18 @@ body {
   border-style: dashed;
 }
 
+/* A card a Send takes is locked. The picked option keeps its ground, so that
+   its label stays readable, and fades instead. */
+.card button:disabled:not(.option-picked),
+.card textarea:disabled {
+  color: var(--disabled-ink);
+  border-color: var(--rule);
+}
+
+.card .option-picked:disabled {
+  opacity: 0.6;
+}
+
 .chip-typed {
   white-space: pre-wrap;
   display: inline-block;
@@ -411,9 +423,9 @@ body {
 
 .send {
   display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   padding: 12px 0;
   font-size: 14px;
 }
@@ -434,6 +446,33 @@ body {
   background: transparent;
   color: var(--disabled-ink);
   border: 1px solid var(--rule);
+}
+
+.send .refused {
+  font-size: 12px;
+  color: var(--error-ink);
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 
 .report-button {

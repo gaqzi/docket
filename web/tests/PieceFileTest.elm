@@ -375,6 +375,8 @@ stackWithBriefing briefing =
         , sources = [ { name = "story-1", briefing = RichText.fromText briefing, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
+        , sending = Nothing
+        , refused = Nothing
         , onSend = OtherMsg
         , prefixes = []
         , onBead = \_ -> OtherMsg

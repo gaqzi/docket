@@ -437,6 +437,41 @@ sendSuite =
                     |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
                     |> Event.expect SentMsg
+        , test "not sending and not refused, it has no spinner and no refusal line" <|
+            \_ ->
+                sendWith 2
+                    |> Expect.all
+                        [ Query.findAll [ class "spinner" ] >> Query.count (Expect.equal 0)
+                        , Query.findAll [ part "refused" ] >> Query.count (Expect.equal 0)
+                        ]
+        , describe "while sending it is disabled, with a spinner and the count it sends"
+            (List.map
+                (\{ name, answered, sending, label } ->
+                    test name <|
+                        \_ ->
+                            Piece.send { answered = answered, sending = Just sending, refused = Nothing, onSend = SentMsg }
+                                |> Query.fromHtml
+                                |> Expect.all
+                                    [ Query.has [ attribute (Html.Attributes.attribute "data-state" "sending") ]
+                                    , Query.findAll [ class "spinner" ] >> Query.count (Expect.equal 1)
+                                    , Query.find [ tag "button" ] >> Query.has [ exactText label ]
+                                    , Query.find [ tag "button" ] >> Query.has [ attribute (Html.Attributes.disabled True) ]
+                                    ]
+                )
+                [ { name = "one answer", answered = 1, sending = 1, label = "Sending 1 answer…" }
+                , { name = "two answers", answered = 2, sending = 2, label = "Sending 2 answers…" }
+                , { name = "two answers with a third picked since", answered = 3, sending = 2, label = "Sending 2 answers…" }
+                ]
+            )
+        , test "a refusal is one line below the button, which stays enabled" <|
+            \_ ->
+                Piece.send { answered = 1, sending = Nothing, refused = Just "nothing to send", onSend = SentMsg }
+                    |> Query.fromHtml
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 0 >> Query.has [ tag "button", attribute (Html.Attributes.disabled False) ]
+                        , Query.index 1 >> Query.has [ part "refused", exactText "Not sent: nothing to send" ]
+                        ]
         ]
 
 
@@ -639,7 +674,7 @@ lanesIn =
 
 sendWith : Int -> Query.Single Msg
 sendWith answered =
-    Piece.send { answered = answered, onSend = SentMsg }
+    Piece.send { answered = answered, sending = Nothing, refused = Nothing, onSend = SentMsg }
         |> Query.fromHtml
 
 
@@ -656,6 +691,8 @@ stackIn activity name briefing answered =
             ]
         , answered = answered
         , total = 3
+        , sending = Nothing
+        , refused = Nothing
         , onSend = SentMsg
         , prefixes = []
         , onBead = BeadMsg
@@ -678,6 +715,8 @@ stackOfTwoSources =
             ]
         , answered = 0
         , total = 2
+        , sending = Nothing
+        , refused = Nothing
         , onSend = SentMsg
         , prefixes = []
         , onBead = BeadMsg

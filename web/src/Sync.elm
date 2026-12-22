@@ -1,11 +1,11 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, line, marks, reply, restored, retryWait, tick, undo)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, line, marks, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, undo)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
 meanwhile. Every function here is pure; the page sends what they return.
 -}
 
-import Board exposing (Card, Status(..))
+import Board exposing (Board, Card, Status(..))
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -21,13 +21,14 @@ type Reply
 
 
 {-| What a change does. TakeBack names the change of this page it undoes, when
-it is one.
+it is one. Send sends a session's answers, those on the named cards.
 -}
 type Action
     = Pick String
     | Typed String
     | Park
     | TakeBack (Maybe String)
+    | Send { session : String, cards : List String }
 
 
 {-| What a card shows of its state.
@@ -39,6 +40,7 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
+A Send names no card here, and shows nothing of its own.
 -}
 type alias Change =
     { id : String
@@ -49,11 +51,16 @@ type alias Change =
     }
 
 
-{-| A card as the page draws it while a change or a refusal is on it.
+{-| A card as the page draws it while a change or a refusal is on it. It is
+sending when the newest change not yet taken is a Send, and locked, so that it
+takes no other change, while that Send is still to be taken or refused. A
+paused queue locks nothing.
 -}
 type alias Mark =
     { card : Card
     , unsent : Bool
+    , sending : Bool
+    , locked : Bool
     , refused : Maybe String
     }
 
@@ -74,7 +81,8 @@ type alias LandedChange =
 
 {-| pending is oldest first; landed holds the changes docket took that the
 board does not show yet; past is every pick and park made since load whose take
-back docket has not yet settled, newest first. A paused queue was restored from a
+back docket has not yet settled, newest first; sendRefusals holds by session
+why its last Send was refused. A paused queue was restored from a
 report and never sends its changes.
 -}
 type Queue
@@ -84,6 +92,7 @@ type Queue
         , landed : List LandedChange
         , past : List Change
         , refusals : Dict String String
+        , sendRefusals : Dict String String
         , phase : Phase
         , failures : Int
         , paused : Bool
@@ -98,6 +107,7 @@ empty =
         , landed = []
         , past = []
         , refusals = Dict.empty
+        , sendRefusals = Dict.empty
         , phase = Out
         , failures = 0
         , paused = False
@@ -131,10 +141,79 @@ change page card action current (Queue queue) =
                 TakeBack _ ->
                     current
 
+                Send _ ->
+                    current
+
         ( made, added ) =
             newChange page card action { before = current, shows = shows } queue.made
     in
     enqueue added (Queue { queue | made = made, past = added :: queue.past })
+
+
+{-| Adds the owner's Send of a session's answers on these cards, and forgets why
+its last one was refused; returns the queue and the change to send now, if any.
+-}
+sendStack : String -> String -> List String -> Queue -> ( Queue, Maybe Change )
+sendStack page session cards (Queue queue) =
+    let
+        unused =
+            { status = Open, answer = "" }
+
+        ( made, added ) =
+            newChange page "" (Send { session = session, cards = cards }) { before = unused, shows = unused } queue.made
+    in
+    enqueue added (Queue { queue | made = made, sendRefusals = Dict.remove session queue.sendRefusals })
+
+
+{-| The cards of the session's Send that docket has not taken; Nothing when none
+is pending.
+-}
+sending : String -> Queue -> Maybe (List String)
+sending session (Queue queue) =
+    queue.pending
+        |> List.filterMap
+            (\c ->
+                case c.action of
+                    Send send ->
+                        if send.session == session then
+                            Just send.cards
+
+                        else
+                            Nothing
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
+
+
+{-| Why the session's last Send was refused, if it was.
+-}
+sendRefusal : String -> Queue -> Maybe String
+sendRefusal session (Queue queue) =
+    Dict.get session queue.sendRefusals
+
+
+isSend : Change -> Bool
+isSend c =
+    case c.action of
+        Send _ ->
+            True
+
+        _ ->
+            False
+
+
+{-| The cards a Send takes; none for any other change.
+-}
+sentCards : Change -> List String
+sentCards c =
+    case c.action of
+        Send send ->
+            send.cards
+
+        _ ->
+            []
 
 
 newChange : String -> String -> Action -> { before : Shown, shows : Shown } -> Int -> ( Int, Change )
@@ -160,31 +239,77 @@ enqueue added (Queue queue) =
     )
 
 
-{-| Takes back a change on the card of the newest change the queue holds, or
-else on `boardUndo`'s card. A newest change that is not in flight is removed;
-otherwise a take back is queued. Nothing when there is no such card; otherwise
-the card, the queue and the change to send now, if any.
+{-| Takes back the newest change the queue holds, or else one on `boardUndo`'s
+card. A newest change that is not in flight is removed; otherwise a take back is
+queued. A Send that is waiting to be sent again is removed only if no attempt of
+it has been made, as docket may have taken it; one that was attempted or taken
+cannot be taken back, and it and the cards it took are passed over. Nothing when there is nothing to take back; otherwise
+the card to move to (none for a removed Send), the queue and the change to send
+now, if any.
 -}
-undo : String -> Maybe String -> (String -> Shown) -> Queue -> Maybe ( String, ( Queue, Maybe Change ) )
+undo : String -> Maybe String -> (String -> Shown) -> Queue -> Maybe ( Maybe String, ( Queue, Maybe Change ) )
 undo page boardUndo shownOn (Queue queue) =
-    case List.head (List.reverse (List.map .change queue.landed ++ queue.pending)) of
-        Just newest ->
-            Just
-                ( newest.card
-                , if newestIsIdle (Queue queue) then
-                    ( remove newest (Queue queue), Nothing )
+    let
+        changes =
+            List.map .change queue.landed ++ queue.pending
 
-                  else
-                    takeBack page newest.card (shownOn newest.card) (Queue queue)
-                )
+        takeBackOn card =
+            ( Just card, takeBack page card (shownOn card) (Queue queue) )
+    in
+    case List.head (List.reverse changes) of
+        Just newest ->
+            if newestIsIdle (Queue queue) then
+                Just
+                    ( if isSend newest then
+                        Nothing
+
+                      else
+                        Just newest.card
+                    , ( remove newest (Queue queue), Nothing )
+                    )
+
+            else if isSend newest then
+                cardPastSends boardUndo changes
+                    |> Maybe.map takeBackOn
+
+            else
+                Just (takeBackOn newest.card)
 
         Nothing ->
+            Maybe.map takeBackOn boardUndo
+
+
+{-| The card of the newest change that no Send took, or else `boardUndo`'s card
+when no Send took it.
+-}
+cardPastSends : Maybe String -> List Change -> Maybe String
+cardPastSends boardUndo changes =
+    let
+        taken =
+            List.concatMap sentCards changes
+
+        untaken card =
+            not (List.member card taken)
+    in
+    case List.filter (\c -> not (isSend c) && untaken c.card) (List.reverse changes) of
+        newest :: _ ->
+            Just newest.card
+
+        [] ->
             boardUndo
-                |> Maybe.map (\card -> ( card, takeBack page card (shownOn card) (Queue queue) ))
+                |> Maybe.andThen
+                    (\card ->
+                        if untaken card then
+                            Just card
+
+                        else
+                            Nothing
+                    )
 
 
-{-| Whether there is a newest pending change and no attempt of it is out: it is
-behind the head, or is the head waiting to be sent again.
+{-| Whether there is a newest pending change that can be removed: it is behind
+the head, or is a head waiting to be sent again that is not a Send, whose lost
+reply may hide that docket took it.
 -}
 newestIsIdle : Queue -> Bool
 newestIsIdle (Queue queue) =
@@ -194,6 +319,9 @@ newestIsIdle (Queue queue) =
 
         ( [ _ ], Out ) ->
             False
+
+        ( [ only ], Waiting _ ) ->
+            not (isSend only)
 
         _ ->
             True
@@ -255,12 +383,14 @@ without id =
     List.filter (\c -> c.id /= id)
 
 
-{-| Applies the reply to the attempt at the change with this id, on a page whose
-board is at boardSeq. Nothing when that change is not the one out; otherwise the
-queue, the change replied to and the next change to send, if any.
+{-| Applies the reply to the attempt at the change with this id, on a page that
+shows `board`. A refusal drops the Sends it leaves with no card; a refused
+Send's reason is kept only while the board holds its stack. Nothing when that
+change is not the one out; otherwise the queue, the change replied to and the
+next change to send, if any.
 -}
-reply : String -> Reply -> Int -> Queue -> Maybe ( Queue, Change, Maybe Change )
-reply id outcome boardSeq (Queue queue) =
+reply : String -> Reply -> Board -> Queue -> Maybe ( Queue, Change, Maybe Change )
+reply id outcome board (Queue queue) =
     case queue.pending of
         head :: rest ->
             if head.id /= id then
@@ -278,7 +408,7 @@ reply id outcome boardSeq (Queue queue) =
                     Landed seq ->
                         let
                             landed =
-                                if seq > boardSeq then
+                                if seq > board.seq then
                                     queue.landed ++ [ { seq = seq, change = head } ]
 
                                 else
@@ -292,6 +422,8 @@ reply id outcome boardSeq (Queue queue) =
                                 rest
                                     |> List.filter (\c -> c.action /= TakeBack (Just head.id))
                                     |> List.map (unshow head)
+                                    |> dropRefusedPick head
+                                    |> List.filter (not << isEmptySend)
 
                             past =
                                 without head.id queue.past
@@ -303,8 +435,20 @@ reply id outcome boardSeq (Queue queue) =
                                             else
                                                 c
                                         )
+
+                            refused =
+                                case head.action of
+                                    Send send ->
+                                        if List.member send.session (stacksOn board) then
+                                            { queue | past = past, sendRefusals = Dict.insert send.session why queue.sendRefusals }
+
+                                        else
+                                            { queue | past = past }
+
+                                    _ ->
+                                        { queue | past = past, refusals = Dict.insert head.card why queue.refusals }
                         in
-                        Just (moveTo later head (Queue { queue | past = past, refusals = Dict.insert head.card why queue.refusals }))
+                        Just (moveTo later head (Queue refused))
 
         [] ->
             Nothing
@@ -338,6 +482,64 @@ unshow refused later =
                     _ ->
                         later.shows
         }
+
+
+{-| The changes queued behind a refused one: after a refused pick, a Send no
+longer takes the picked card, unless that card was picked again ahead of it.
+-}
+dropRefusedPick : Change -> List Change -> List Change
+dropRefusedPick refused later =
+    let
+        step : Change -> ( Bool, List Change ) -> ( Bool, List Change )
+        step next ( pickedAgain, done ) =
+            if pickedAgain || (isPick next && next.card == refused.card) then
+                ( True, next :: done )
+
+            else
+                ( False, withoutCard refused.card next :: done )
+    in
+    if isPick refused then
+        List.foldl step ( False, [] ) later
+            |> Tuple.second
+            |> List.reverse
+
+    else
+        later
+
+
+isPick : Change -> Bool
+isPick c =
+    case c.action of
+        Pick _ ->
+            True
+
+        Typed _ ->
+            True
+
+        _ ->
+            False
+
+
+{-| A Send that no longer takes the card; any other change as it is.
+-}
+withoutCard : String -> Change -> Change
+withoutCard card c =
+    case c.action of
+        Send send ->
+            { c | action = Send { send | cards = List.filter ((/=) card) send.cards } }
+
+        _ ->
+            c
+
+
+isEmptySend : Change -> Bool
+isEmptySend c =
+    case c.action of
+        Send send ->
+            List.isEmpty send.cards
+
+        _ ->
+            False
 
 
 {-| Puts the head behind and the rest in line, the first of them out.
@@ -391,16 +593,44 @@ dropLanded (Queue queue) =
     Queue { queue | landed = [] }
 
 
-{-| Forgets the landed changes a board at this seq shows, and the refusals of
-cards it no longer holds.
+{-| Forgets the landed changes this board shows, and the refusals of cards and
+stacks it no longer holds.
 -}
-boardShown : Int -> List String -> Queue -> Queue
-boardShown seq cards (Queue queue) =
+boardShown : Board -> Queue -> Queue
+boardShown board (Queue queue) =
+    let
+        cards =
+            List.concatMap liveCards board.sessions |> List.map .id
+
+        stacks =
+            stacksOn board
+    in
     Queue
         { queue
-            | landed = List.filter (\l -> l.seq > seq) queue.landed
+            | landed = List.filter (\l -> l.seq > board.seq) queue.landed
             , refusals = Dict.filter (\card _ -> List.member card cards) queue.refusals
+            , sendRefusals = Dict.filter (\session _ -> List.member session stacks) queue.sendRefusals
         }
+
+
+{-| The sessions whose stack the board holds: those with a card that is not sent
+or withdrawn.
+-}
+stacksOn : Board -> List String
+stacksOn board =
+    board.sessions
+        |> List.filter (not << List.isEmpty << liveCards)
+        |> List.map .session
+
+
+liveCards : { a | cards : List Card } -> List Card
+liveCards session =
+    List.filter (not << isGone) session.cards
+
+
+isGone : Card -> Bool
+isGone card =
+    card.status == Sent || card.status == Withdrawn
 
 
 {-| A report's saved queue on the live page: shown as saved, paused, and
@@ -421,7 +651,7 @@ discardRestored (Queue queue) =
             (Queue fresh) =
                 empty
         in
-        Queue { fresh | made = queue.made, refusals = queue.refusals }
+        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals }
 
     else
         Queue queue
@@ -460,34 +690,67 @@ line (Queue queue) =
 
 
 {-| The marks of the cards that have a change or a refusal on them, by card id.
-The newest change of a card wins; a card that left the board keeps its state.
+The newest change of a card wins; a card that left the board keeps its state. A
+card a landed Send took shows as sent.
 -}
 marks : List Card -> Queue -> Dict String Mark
 marks cards (Queue queue) =
     let
+        changes =
+            List.map .change queue.landed ++ queue.pending
+
         shows =
-            (List.map .change queue.landed ++ queue.pending)
+            changes
+                |> List.filter (not << isSend)
                 |> List.map (\c -> ( c.card, c.shows ))
                 |> Dict.fromList
 
+        sent =
+            List.concatMap (.change >> sentCards) queue.landed
+
         unsent =
-            List.map .card queue.pending
+            queue.pending
+                |> List.concatMap
+                    (\c ->
+                        if isSend c then
+                            List.map (\card -> ( card, True )) (sentCards c)
+
+                        else
+                            [ ( c.card, False ) ]
+                    )
+                |> Dict.fromList
+
+        drawn card =
+            let
+                shown =
+                    Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
+            in
+            if List.member card.id sent && not (isGone shown) then
+                { shown | status = Sent }
+
+            else
+                shown
 
         markOf card =
             let
+                sendingCard =
+                    Dict.get card.id unsent == Just True
+
                 mark =
-                    { card = Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
-                    , unsent = List.member card.id unsent
+                    { card = drawn card
+                    , unsent = Dict.member card.id unsent
+                    , sending = sendingCard
+                    , locked = sendingCard && not queue.paused
                     , refused = Dict.get card.id queue.refusals
                     }
             in
-            if Dict.member card.id shows || mark.refused /= Nothing then
+            if Dict.member card.id shows || List.member card.id sent || mark.unsent || mark.refused /= Nothing then
                 Just ( card.id, mark )
 
             else
                 Nothing
     in
-    if Dict.isEmpty shows && Dict.isEmpty queue.refusals then
+    if List.isEmpty changes && Dict.isEmpty queue.refusals then
         Dict.empty
 
     else
@@ -496,7 +759,7 @@ marks cards (Queue queue) =
 
 laidOver : Card -> Shown -> Card
 laidOver card shown =
-    if card.status == Sent || card.status == Withdrawn then
+    if isGone card then
         card
 
     else
@@ -518,6 +781,7 @@ encode (Queue queue) =
                 , ( "landed", Encode.list encodeLanded queue.landed )
                 , ( "past", Encode.list encodeChange queue.past )
                 , ( "refusals", Encode.dict identity Encode.string queue.refusals )
+                , ( "sendRefusals", Encode.dict identity Encode.string queue.sendRefusals )
                 , ( "wait"
                   , case queue.phase of
                         Out ->
@@ -564,6 +828,9 @@ encodeAction action =
             TakeBack target ->
                 ( "type", Encode.string "takeBack" )
                     :: (target |> Maybe.map (\id -> [ ( "of", Encode.string id ) ]) |> Maybe.withDefault [])
+
+            Send send ->
+                [ ( "type", Encode.string "send" ), ( "session", Encode.string send.session ), ( "cards", Encode.list Encode.string send.cards ) ]
         )
 
 
@@ -572,18 +839,19 @@ encodeShown shown =
     Encode.object [ ( "status", Board.encodeStatus shown.status ), ( "answer", Encode.string shown.answer ) ]
 
 
-{-| Reads back what encode wrote.
+{-| Reads back what encode wrote, also before it wrote send refusals.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused ->
+        (\made pending landed past refusals wait failures paused sendRefusals ->
             Queue
                 { made = made
                 , pending = pending
                 , landed = landed
                 , past = past
                 , refusals = refusals
+                , sendRefusals = sendRefusals
                 , phase =
                     if wait == 0 then
                         Out
@@ -602,6 +870,7 @@ decoder =
         (Decode.field "wait" Decode.int)
         (Decode.field "failures" Decode.int)
         (Decode.field "paused" Decode.bool)
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "sendRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
 
 
 changeDecoder : Decoder Change
@@ -631,6 +900,11 @@ actionDecoder =
 
                     "takeBack" ->
                         Decode.map TakeBack (Decode.maybe (Decode.field "of" Decode.string))
+
+                    "send" ->
+                        Decode.map2 (\session cards -> Send { session = session, cards = cards })
+                            (Decode.field "session" Decode.string)
+                            (Decode.field "cards" (Decode.list Decode.string))
 
                     _ ->
                         Decode.fail ("unknown change action " ++ name)

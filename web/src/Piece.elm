@@ -94,18 +94,19 @@ type alias CardConfig msg =
 -}
 card : CardConfig msg -> Html msg
 card =
-    cardWith []
+    cardWith False []
 
 
-{-| A card with marks about its changes: not sent yet, and why the last one was
-not applied. It takes what `card` takes.
+{-| A card with marks about its changes: not sent yet, or sending with its
+stack, and why the last one was not applied. A locked one has its options,
+buttons and answer field disabled. It takes what `card` takes.
 -}
-notedCard : { note | unsent : Bool, refused : Maybe String } -> CardConfig msg -> Html msg
+notedCard : { note | unsent : Bool, sending : Bool, locked : Bool, refused : Maybe String } -> CardConfig msg -> Html msg
 notedCard note =
-    cardWith
+    cardWith note.locked
         (List.filterMap identity
             [ if note.unsent then
-                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text "Not sent yet" ])
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel note.sending) ])
 
               else
                 Nothing
@@ -114,11 +115,20 @@ notedCard note =
         )
 
 
+unsentLabel : Bool -> String
+unsentLabel sending =
+    if sending then
+        "Sending"
+
+    else
+        "Not sent yet"
+
+
 {-| The marks come last, so that their coming and going leaves the card's field
 where it is.
 -}
-cardWith : List (Html msg) -> CardConfig msg -> Html msg
-cardWith marks config =
+cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
+cardWith locked marks config =
     let
         focused =
             config.place == Focused
@@ -143,14 +153,14 @@ cardWith marks config =
             ([ viewHeading config.answer config.place (linked config.card.question)
              , div [ class "why" ] (linked config.card.recommendation)
              , div [ class "why" ] [ rich config.card.whyDoc ]
-             , div [ class "options" ] (List.indexedMap (viewOption config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+             , div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
              ]
                 ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
-                        ([ button [ id (parkButtonId config.card.id), onClick config.onPark ] (keycapIf focused Keys.Park ++ [ text "park" ])
-                         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config) ]) []
-                         , button [ id (useButtonId config.card.id), onClick config.onUse ] [ text "Use" ]
+                        ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
+                         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
+                         , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
                          ]
                             ++ viewHints config.place (not (List.isEmpty config.card.details))
                         )
@@ -327,8 +337,8 @@ hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
 
-viewOption : Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> String -> Html msg
-viewOption answer onPick linked keyAt ownDetails buttonId index option =
+viewOption : Bool -> Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> String -> Html msg
+viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
     let
         keys =
             case keyAt index of
@@ -352,13 +362,13 @@ viewOption answer onPick linked keyAt ownDetails buttonId index option =
     case answer of
         Picked picked ->
             if option == picked then
-                button [ id (buttonId index), class "option option-picked", onClick (onPick option) ] (keys ++ linked (label ++ " ✓"))
+                button [ id (buttonId index), class "option option-picked", onClick (onPick option), disabled locked ] (keys ++ linked (label ++ " ✓"))
 
             else
-                button [ id (buttonId index), class "option option-dimmed", onClick (onPick option) ] (keys ++ linked label)
+                button [ id (buttonId index), class "option option-dimmed", onClick (onPick option), disabled locked ] (keys ++ linked label)
 
         _ ->
-            button [ id (buttonId index), class "option", onClick (onPick option) ] (keys ++ linked label)
+            button [ id (buttonId index), class "option", onClick (onPick option), disabled locked ] (keys ++ linked label)
 
 
 viewTyped : Answer -> List (Html msg)
@@ -414,26 +424,40 @@ type Activity
 
 
 {-| The button that sends a stack's answers, disabled while none are answered.
+While `sending` holds the number of answers on their way it is disabled and
+shows a spinner. `refused` is why the last send was not taken, shown below it.
 -}
-send : { answered : Int, onSend : msg } -> Html msg
+send : { answered : Int, sending : Maybe Int, refused : Maybe String, onSend : msg } -> Html msg
 send config =
     viewSend False config
 
 
-viewSend : Bool -> { answered : Int, onSend : msg } -> Html msg
+viewSend : Bool -> { answered : Int, sending : Maybe Int, refused : Maybe String, onSend : msg } -> Html msg
 viewSend keyed config =
+    let
+        ( state, spinner, label ) =
+            case config.sending of
+                Just count ->
+                    ( "sending", [ span [ class "spinner" ] [] ], sendingLabel count )
+
+                Nothing ->
+                    if config.answered > 0 then
+                        ( "with answers", [], sendLabel config.answered )
+
+                    else
+                        ( "nothing answered", [], sendLabel config.answered )
+    in
     div
         [ class "send"
         , attribute "data-piece" "send"
-        , attribute "data-state"
-            (if config.answered > 0 then
-                "with answers"
-
-             else
-                "nothing answered"
-            )
+        , attribute "data-state" state
         ]
-        [ button [ disabled (config.answered == 0), onClick config.onSend ] (keycapIf keyed Keys.Send ++ [ text (sendLabel config.answered) ]) ]
+        (button [ disabled (state /= "with answers"), onClick config.onSend ] (spinner ++ keycapIf keyed Keys.Send ++ [ text label ])
+            :: (config.refused
+                    |> Maybe.map (\why -> [ div [ attribute "data-part" "refused", class "refused" ] [ text ("Not sent: " ++ why) ] ])
+                    |> Maybe.withDefault []
+               )
+        )
 
 
 sendLabel : Int -> String
@@ -445,6 +469,15 @@ sendLabel answered =
         "Send " ++ String.fromInt answered ++ " answers"
 
 
+sendingLabel : Int -> String
+sendingLabel count =
+    if count == 1 then
+        "Sending 1 answer…"
+
+    else
+        "Sending " ++ String.fromInt count ++ " answers…"
+
+
 {-| One session's stack: its header, each source with its briefing and cards, and its send button.
 -}
 stack :
@@ -453,6 +486,8 @@ stack :
     , sources : List { name : String, briefing : RichText.Doc, cards : List ( String, Html msg ) }
     , answered : Int
     , total : Int
+    , sending : Maybe Int
+    , refused : Maybe String
     , onSend : msg
     , prefixes : List String
     , onBead : String -> msg
@@ -480,7 +515,7 @@ stack config =
             )
          ]
             ++ List.map (viewSource (linksOf config)) config.sources
-            ++ [ viewSend (config.activity == Active) { answered = config.answered, onSend = config.onSend } ]
+            ++ [ viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ]
         )
 
 

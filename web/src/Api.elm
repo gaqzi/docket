@@ -77,14 +77,9 @@ changeResult response =
             Sync.Failed
 
 
-sendRequest : String -> String -> Request
-sendRequest page session =
-    { method = "POST"
-    , url = "/api/sessions/" ++ Url.percentEncode session ++ "/send"
-    , headers = pageHeaders page
-    , body = Nothing
-    , timeout = Nothing
-    }
+sendRequest : String -> String -> String -> Request
+sendRequest page changeId session =
+    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
 
 
 {-| Reads the board: all the page shows when since is 0, otherwise what changed

@@ -547,6 +547,8 @@ stackWith briefing =
         , sources = [ { name = "story-1", briefing = briefing, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
+        , sending = Nothing
+        , refused = Nothing
         , onSend = OtherMsg
         , prefixes = [ "dk" ]
         , onBead = OpenedBead

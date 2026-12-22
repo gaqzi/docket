@@ -23,8 +23,8 @@ view noop =
             ]
         , h3 [] [ text "Send" ]
         , div [ class "samples" ]
-            [ captioned "with answers" (Piece.send { answered = 1, onSend = noop })
-            , captioned "nothing answered" (Piece.send { answered = 0, onSend = noop })
+            [ captioned "with answers" (Piece.send { answered = 1, sending = Nothing, refused = Nothing, onSend = noop })
+            , captioned "nothing answered" (Piece.send { answered = 0, sending = Nothing, refused = Nothing, onSend = noop })
             ]
         , h3 [] [ text "Board" ]
         , div [ class "samples-wide" ]
@@ -140,6 +140,8 @@ sampleStack noop activity =
             ]
         , answered = 1
         , total = 3
+        , sending = Nothing
+        , refused = Nothing
         , onSend = noop
         , prefixes = []
         , onBead = \_ -> noop

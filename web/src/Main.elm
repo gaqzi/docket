@@ -117,7 +117,6 @@ type Msg
     | TypedKeyed String
     | SendPressed String
     | SendKeyed String
-    | ActionDone (Result Http.Error ())
     | Tick Time.Posix
     | DetailToggled String String Bool
     | UnitToggled String String
@@ -338,32 +337,47 @@ parkKeyed model =
 
 
 {-| Sends the focused card's session; fails when no shown card is focused or
-its session has no answered card.
+its session has nothing to send.
 -}
 sendKeyed : Model -> Decoder Msg
 sendKeyed model =
-    case model.focused |> Maybe.andThen (answeredSessionOf model) of
+    case model.focused |> Maybe.andThen (sendableSessionOf model) of
         Just session ->
             keyedOnce |> Decode.map (\() -> SendKeyed session)
 
         Nothing ->
-            Decode.fail "no focused card has an answered card in its stack"
+            Decode.fail "no focused card has an answered card in its stack to send"
 
 
-{-| The session of a shown card, when that session has an answered card.
+{-| The session of a shown card, when that session has answers to send.
 -}
-answeredSessionOf : Model -> String -> Maybe String
-answeredSessionOf model id =
+sendableSessionOf : Model -> String -> Maybe String
+sendableSessionOf model id =
     model.board.sessions
-        |> List.filter (\s -> List.any (\c -> c.id == id) (shownCards s))
-        |> List.filter (\s -> List.any (\c -> c.status == Answered) (shownCards s))
+        |> List.filter (\s -> List.any (\c -> c.id == id && not (isGone (drawnCard model c))) s.cards)
+        |> List.map .session
+        |> List.filter (\session -> cardsToSend model session /= Nothing)
         |> List.head
-        |> Maybe.map .session
 
 
-shownCards : Session -> List Card
-shownCards session =
-    List.filter (\c -> not (isGone c)) session.cards
+{-| The ids of the cards the page draws as answered in the session's stack;
+Nothing when there is none, or while its Send is pending.
+-}
+cardsToSend : Model -> String -> Maybe (List String)
+cardsToSend model session =
+    let
+        answered =
+            model.board.sessions
+                |> List.filter (\s -> s.session == session)
+                |> List.concatMap .cards
+                |> List.filter (\c -> (drawnCard model c).status == Answered)
+                |> List.map .id
+    in
+    if Sync.sending session model.sync /= Nothing || List.isEmpty answered then
+        Nothing
+
+    else
+        Just answered
 
 
 {-| Opens or closes the focused card's details; fails when nothing is focused
@@ -708,6 +722,12 @@ discardRestored msg model =
         UndoKeyed ->
             discarded ()
 
+        SendPressed _ ->
+            discarded ()
+
+        SendKeyed _ ->
+            discarded ()
+
         TypedUsed card ->
             if typedAnswer model card == Nothing then
                 model
@@ -838,6 +858,24 @@ blurButtons card model =
         |> Cmd.batch
 
 
+{-| Leaves the page as it is when a pending Send has locked the card.
+-}
+unlessLocked : String -> (Model -> ( Model, Cmd Msg )) -> Model -> ( Model, Cmd Msg )
+unlessLocked card act model =
+    if isLocked model card then
+        ( model, Cmd.none )
+
+    else
+        act model
+
+
+isLocked : Model -> String -> Bool
+isLocked model card =
+    Dict.get card model.marks
+        |> Maybe.map .locked
+        |> Maybe.withDefault False
+
+
 {-| Sends the typed answer and moves on, leaving the field. A blank field only
 clears it.
 -}
@@ -945,7 +983,7 @@ scrollTarget viewport element =
 -}
 showBoard : Maybe String -> Board -> Model -> ( Model, Cmd Msg )
 showBoard tag board model =
-    ( dropWithdrawnFocus board { model | sync = Sync.boardShown board.seq (boardCardIds board) model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
+    ( dropWithdrawnFocus board { model | sync = Sync.boardShown board model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False }
     , if model.scrollPending then
         Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
 
@@ -959,13 +997,6 @@ showBoard tag board model =
 tagsDiffer : Maybe String -> Maybe String -> Bool
 tagsDiffer held new =
     Maybe.map2 (/=) held new == Just True
-
-
-{-| The ids of the cards still on the board.
--}
-boardCardIds : Board -> List String
-boardCardIds board =
-    cardsOf board |> List.filter (not << isGone) |> List.map .id
 
 
 step : Msg -> Model -> ( Model, Cmd Msg )
@@ -1011,23 +1042,25 @@ step msg model =
             ( moved, scrollIntoView ("card-" ++ card) )
 
         AnswerPressed card _ ->
-            sendAndMoveOn msg card model
+            unlessLocked card (sendAndMoveOn msg card) model
 
         OptionKeyed card _ ->
-            sendAndMoveOn msg card model
+            unlessLocked card (sendAndMoveOn msg card) model
 
         LaterPressed card ->
-            sendAndMoveOn msg card model
+            unlessLocked card (sendAndMoveOn msg card) model
 
         ParkKeyed card ->
-            sendAndMoveOn msg card model
+            unlessLocked card (sendAndMoveOn msg card) model
 
         UndoKeyed ->
             case undoOf model of
                 Just ( card, ( queue, _ ) ) ->
                     let
                         ( moved, scroll ) =
-                            step (CardMoved card) model
+                            card
+                                |> Maybe.map (\id -> step (CardMoved id) model)
+                                |> Maybe.withDefault ( model, Cmd.none )
                     in
                     ( { moved | sync = queue }, Cmd.batch [ commandsFor model msg, scroll ] )
 
@@ -1035,7 +1068,7 @@ step msg model =
                     ( model, Cmd.none )
 
         ChangeReplied id reply ->
-            case Sync.reply id reply model.board.seq model.sync of
+            case Sync.reply id reply model.board model.sync of
                 Just ( queue, replied, _ ) ->
                     ( keepRefusedTyping reply replied { model | sync = queue }, commandsFor model msg )
 
@@ -1045,8 +1078,11 @@ step msg model =
         RetryTicked ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
 
+        SendPressed _ ->
+            ( { model | sync = queuedBy model msg }, commandsFor model msg )
+
         SendKeyed _ ->
-            ( { model | focused = Nothing, typing = Nothing }, commandsFor model msg )
+            ( { model | sync = queuedBy model msg, focused = Nothing, typing = Nothing }, commandsFor model msg )
 
         DetailsKeyed card ->
             let
@@ -1113,10 +1149,10 @@ step msg model =
             ( { model | typed = Dict.insert card text model.typed }, Cmd.none )
 
         TypedUsed card ->
-            useTyped msg card model
+            unlessLocked card (useTyped msg card) model
 
         TypedKeyed card ->
-            useTyped msg card model
+            unlessLocked card (useTyped msg card) model
 
         ReportOpened ->
             ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }
@@ -1263,16 +1299,16 @@ changeOf : Model -> Msg -> Maybe ( Sync.Queue, Maybe Sync.Change )
 changeOf model msg =
     case msg of
         AnswerPressed card answer ->
-            Just (changeCard model card (Sync.Pick answer))
+            changeCard model card (Sync.Pick answer)
 
         OptionKeyed card option ->
-            Just (changeCard model card (Sync.Pick option))
+            changeCard model card (Sync.Pick option)
 
         LaterPressed card ->
-            Just (changeCard model card Sync.Park)
+            changeCard model card Sync.Park
 
         ParkKeyed card ->
-            Just (changeCard model card Sync.Park)
+            changeCard model card Sync.Park
 
         TypedUsed card ->
             typedChange model card
@@ -1283,6 +1319,12 @@ changeOf model msg =
         UndoKeyed ->
             Maybe.map Tuple.second (undoOf model)
 
+        SendPressed session ->
+            sendChange model session
+
+        SendKeyed session ->
+            sendChange model session
+
         RetryTicked ->
             Just (Sync.tick model.sync)
 
@@ -1290,15 +1332,27 @@ changeOf model msg =
             Nothing
 
 
-changeCard : Model -> String -> Sync.Action -> ( Sync.Queue, Maybe Sync.Change )
+{-| The owner's change to a card; Nothing when a pending Send has locked it.
+-}
+changeCard : Model -> String -> Sync.Action -> Maybe ( Sync.Queue, Maybe Sync.Change )
 changeCard model card action =
-    Sync.change model.page card action (shownOn model card) model.sync
+    if isLocked model card then
+        Nothing
+
+    else
+        Just (Sync.change model.page card action (shownOn model card) model.sync)
+
+
+sendChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+sendChange model session =
+    cardsToSend model session
+        |> Maybe.map (\cards -> Sync.sendStack model.page session cards model.sync)
 
 
 typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
 typedChange model card =
     typedAnswer model card
-        |> Maybe.map (Sync.Typed >> changeCard model card)
+        |> Maybe.andThen (Sync.Typed >> changeCard model card)
 
 
 {-| What is typed for the card; a blank answer is none, and changes nothing.
@@ -1316,7 +1370,7 @@ typedAnswer model card =
             )
 
 
-undoOf : Model -> Maybe ( String, ( Sync.Queue, Maybe Sync.Change ) )
+undoOf : Model -> Maybe ( Maybe String, ( Sync.Queue, Maybe Sync.Change ) )
 undoOf model =
     Sync.undo model.page model.board.undo (shownOn model) model.sync
 
@@ -1355,6 +1409,9 @@ changeRequest page change =
 
         Sync.TakeBack _ ->
             Api.undoRequest page change.id change.card
+
+        Sync.Send stackSend ->
+            Api.sendRequest page change.id stackSend.session
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -1898,12 +1955,6 @@ encodeMsg msg =
         SendKeyed session ->
             tagged "SendKeyed" [ ( "session", Encode.string session ) ]
 
-        ActionDone (Ok ()) ->
-            tagged "ActionDone" []
-
-        ActionDone (Err error) ->
-            tagged "ActionDone" [ ( "error", Encode.string (httpErrorText error) ) ]
-
         Tick time ->
             tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
 
@@ -2142,10 +2193,7 @@ msgDecoder =
                         Decode.map SendKeyed (Decode.field "session" Decode.string)
 
                     "ActionDone" ->
-                        Decode.oneOf
-                            [ Decode.map (\_ -> ActionDone (Err Http.NetworkError)) (Decode.field "error" Decode.string)
-                            , Decode.succeed (ActionDone (Ok ()))
-                            ]
+                        Decode.succeed NoOp
 
                     "Tick" ->
                         Decode.map (Tick << Time.millisToPosix) (Decode.field "millis" Decode.int)
@@ -2462,7 +2510,7 @@ requestsFor model msg =
             changeRequests model msg
 
         ChangeReplied id reply ->
-            case Sync.reply id reply model.board.seq model.sync of
+            case Sync.reply id reply model.board model.sync of
                 Just ( _, _, next ) ->
                     if reply == Sync.Failed then
                         []
@@ -2514,17 +2562,11 @@ requestsFor model msg =
         TypedKeyed _ ->
             changeRequests model msg
 
-        SendPressed session ->
-            [ Api.sendRequest model.page session ]
+        SendPressed _ ->
+            changeRequests model msg
 
-        SendKeyed session ->
-            [ Api.sendRequest model.page session ]
-
-        ActionDone (Ok ()) ->
-            [ nextBoardRequest model ]
-
-        ActionDone (Err _) ->
-            []
+        SendKeyed _ ->
+            changeRequests model msg
 
         BoardLoaded _ _ ->
             []
@@ -2593,9 +2635,6 @@ send model msg request =
                         Nothing ->
                             expectBoard
 
-                ActionDone _ ->
-                    expectBoard
-
                 BeadOpened id _ ->
                     Http.expectStringResponse (BeadLoaded id) Api.beadResult
 
@@ -2605,14 +2644,8 @@ send model msg request =
                 FileOpened session path _ ->
                     Http.expectStringResponse (FileLoaded session path) Api.fileResult
 
-                ChangeReplied _ _ ->
-                    expectBoard
-
-                Tick _ ->
-                    expectBoard
-
                 _ ->
-                    Http.expectWhatever ActionDone
+                    expectBoard
 
         -- A change's request names it, whichever message sent it.
         expect =
@@ -3009,21 +3042,36 @@ shownProjects model =
     model.layout
         |> List.map
             (\( project, lane ) ->
-                ( project, List.filterMap (shownStack model.board.sessions project) lane )
+                ( project, List.filterMap (shownStack model project) lane )
+            )
+        |> List.filter (not << List.isEmpty << Tuple.second)
+
+
+{-| A stack with the cards the page draws; Nothing when a landed Send left none.
+-}
+shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
+shownStack model project ( id, groups ) =
+    model.board.sessions
+        |> List.filter (\s -> s.session == id && s.project == project)
+        |> List.head
+        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup model s) groups ))
+        |> Maybe.andThen
+            (\( s, shown ) ->
+                if List.isEmpty shown then
+                    Nothing
+
+                else
+                    Just ( s, shown )
             )
 
 
-shownStack : List Session -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
-shownStack sessions project ( id, groups ) =
-    sessions
-        |> List.filter (\s -> s.session == id && s.project == project)
-        |> List.head
-        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
-
-
-shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
-shownGroup session ( _, ids ) =
-    case List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards)) ids of
+shownGroup : Model -> Session -> ( String, List String ) -> Maybe ( Card, List Card )
+shownGroup model session ( _, ids ) =
+    case
+        ids
+            |> List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards))
+            |> List.filter (not << isGone << drawnCard model)
+    of
         first :: rest ->
             Just ( first, first :: rest )
 
@@ -3082,8 +3130,10 @@ viewSession model session sources =
                     }
                 )
                 sources
-        , answered = List.length (List.filter (\c -> c.status == Answered) session.cards)
+        , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
         , total = List.length shown
+        , sending = Maybe.map List.length (Sync.sending session.session model.sync)
+        , refused = Sync.sendRefusal session.session model.sync
         , onSend = SendPressed session.session
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id session.project

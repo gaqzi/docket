@@ -38,11 +38,11 @@ suite =
                 [ Api.answerRequest "page-1" "page-1:1" "c1" "8080"
                 , Api.laterRequest "page-1" "page-1:2" "c1"
                 , Api.undoRequest "page-1" "page-1:3" "c1"
-                , Api.sendRequest "page-1" "s1"
+                , Api.sendRequest "page-1" "page-1:4" "s1"
                 , Api.boardRequest "page-1" 0 Nothing
                 ]
                     |> List.map .timeout
-                    |> Expect.equal [ Just 10000, Just 10000, Just 10000, Nothing, Nothing ]
+                    |> Expect.equal [ Just 10000, Just 10000, Just 10000, Just 10000, Nothing ]
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->
@@ -112,17 +112,17 @@ suite =
                         }
         , test "the send request posts to the session with the page id header and no body" <|
             \_ ->
-                Api.sendRequest "page-1" "s1"
+                Api.sendRequest "page-1" "page-1:4" "s1"
                     |> asComparable
                     |> Expect.equal
                         { method = "POST"
                         , url = "/api/sessions/s1/send"
-                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , headers = [ ( "Docket-Change", "page-1:4" ), ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
         , test "the send request percent-encodes the session id so it stays one path segment" <|
             \_ ->
-                Api.sendRequest "page-1" "x/../../cards/c3/later?"
+                Api.sendRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/send"
         , test "the later request posts to the card with the page id header and no body" <|

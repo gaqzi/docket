@@ -36,8 +36,6 @@ suite =
                 , ( "TypedUsed", Main.TypedUsed "c1" )
                 , ( "TypedKeyed", Main.TypedKeyed "c1" )
                 , ( "SendPressed", Main.SendPressed "s1" )
-                , ( "ActionDone Ok", Main.ActionDone (Ok ()) )
-                , ( "ActionDone Err", Main.ActionDone (Err Http.NetworkError) )
                 , ( "Tick", Main.Tick (Time.millisToPosix 1234567) )
                 , ( "DetailToggled open", Main.DetailToggled "c1" "Today" True )
                 , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
@@ -136,10 +134,6 @@ suite =
                 Main.encodeMsg Main.BoardUnchanged
                     |> Encode.encode 0
                     |> Expect.equal """{"type":"BoardUnchanged"}"""
-        , test "an Err HTTP result of ActionDone decodes to a network error whatever the error was" <|
-            \_ ->
-                roundTripped (Main.ActionDone (Err Http.Timeout))
-                    |> Expect.equal (Ok (Main.ActionDone (Err Http.NetworkError)))
         , test "Tick keeps its milliseconds" <|
             \_ ->
                 roundTripped (Main.Tick (Time.millisToPosix 42))
@@ -177,6 +171,16 @@ suite =
                         )
         , describe "an Undone recorded before Undo joined the queue decodes to NoOp"
             ([ ( "of a card", """{"type":"Undone","card":"c1"}""" ), ( "of an error", """{"type":"Undone","error":"network error"}""" ) ]
+                |> List.map
+                    (\( name, recorded ) ->
+                        test name <|
+                            \_ ->
+                                Decode.decodeString Main.msgDecoder recorded
+                                    |> Expect.equal (Ok Main.NoOp)
+                    )
+            )
+        , describe "an ActionDone recorded before Send joined the queue decodes to NoOp"
+            ([ ( "of a success", """{"type":"ActionDone"}""" ), ( "of an error", """{"type":"ActionDone","error":"network error"}""" ) ]
                 |> List.map
                     (\( name, recorded ) ->
                         test name <|

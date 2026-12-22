@@ -12,6 +12,7 @@ import Json.Encode as Encode
 import Main
 import Piece
 import RichText
+import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -663,12 +664,16 @@ suite =
                     |> Expect.equal [ Api.laterRequest "page-1" "page-1:1" "c2" ]
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
-                Main.requestsFor model (Main.SendPressed "s1")
-                    |> Expect.equal [ Api.sendRequest "page-1" "s1" ]
-        , test "a completed action re-fetches the board" <|
-            \_ ->
-                Main.requestsFor model (Main.ActionDone (Ok ()))
-                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                let
+                    answeredBoard =
+                        { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
+
+                    withAnswer =
+                        Main.update (Main.BoardLoaded Nothing (Ok answeredBoard)) model
+                            |> Tuple.first
+                in
+                Main.requestsFor withAnswer (Main.SendPressed "s1")
+                    |> Expect.equal [ Api.sendRequest "page-1" "page-1:1" "s1" ]
         , test "each session is a stack in the inactive state with its session name" <|
             \_ ->
                 viewOf [ session [ card ] ]
@@ -1321,12 +1326,12 @@ suite =
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         model
-            , test "once a board loaded with a tag, Started, Tick and ActionDone all send it" <|
+            , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
-                        , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         withTaggedBoard
             , test "a later board replaces the tag" <|
@@ -1406,7 +1411,7 @@ suite =
                                 |> Expect.all
                                     [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
-                                    , \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     ]
                    , test "it makes no request of its own" <|
                         \_ ->
@@ -1915,6 +1920,15 @@ suite =
 model : Main.Model
 model =
     Main.init { page = "page-1", report = Nothing, view = "board" } |> Tuple.first
+
+
+{-| The requests set off when the page's first change, a Later on c1, lands.
+-}
+requestsOnLanded : Main.Model -> List Api.Request
+requestsOnLanded before =
+    Main.requestsFor
+        (Main.update (Main.LaterPressed "c1") before |> Tuple.first)
+        (Main.ChangeReplied "page-1:1" (Sync.Landed 5))
 
 
 withTaggedBoard : Main.Model

@@ -1,11 +1,12 @@
-// Browser test of a pick on a patchy connection: the server takes the pick and
-// its reply is lost. It alone proves that the page's failed request, its wait
-// and its resend reach the real server, which applies the pick once, and that
-// the card's mark and the sync line go when the resend lands.
+// Browser test of a pick and then a Send on a patchy connection: the server
+// takes each and its reply is lost. It alone proves that the page's failed
+// request, its wait and its resend reach the real server, which applies the
+// pick and the send once, that the card's mark and the sync line go when the
+// resend lands, and that the send button's spinner is drawn while it sends.
 //
-// The waits, the line's texts, refusals, Undo and the order of queued changes
-// are elm-test (web/tests); a resend's reply and the board's "undo" are go
-// tests (internal/server).
+// The waits, the line's and the button's texts, refusals, Undo and the order of
+// queued changes are elm-test (web/tests); a resend's reply and the board's
+// "undo" are go tests (internal/server).
 
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -28,6 +29,12 @@ test.beforeEach(async ({ request }) => {
           recommendation: "8080",
           why: "It is the simplest.",
         },
+        {
+          question: "Which title?",
+          options: ["yes", "no"],
+          recommendation: "yes",
+          why: "It is the simplest.",
+        },
       ],
     },
   });
@@ -38,14 +45,16 @@ test.afterEach(() => {
   server?.stop();
 });
 
-// The card of each card.answered line in the server's log.
-const answeredInLog = () =>
+const inLog = (action: string) =>
   readFileSync(server.log, "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line))
-    .filter((line) => line.action === "card.answered")
-    .map((line) => line.data.card);
+    .filter((line) => line.action === action)
+    .map((line) => line.data);
+
+// The card of each card.answered line in the server's log.
+const answeredInLog = () => inLog("card.answered").map((data) => data.card);
 
 test("a pick whose reply is lost is marked, sent again and applied once", async ({
   page,
@@ -83,4 +92,48 @@ test("a pick whose reply is lost is marked, sent again and applied once", async 
   await expect(sync).toHaveCount(0);
   await expect(card).toHaveAttribute("data-state", "answered, picked");
   expect(answeredInLog(), "one card.answered line for c1").toEqual(["c1"]);
+
+  await test.step("a send whose reply is lost shows sending, then sent", async () => {
+    let sends = 0;
+    let look = () => {};
+    const looked = new Promise<void>((done) => (look = done));
+    let deliver = () => {};
+    const delivered = new Promise<void>((done) => (deliver = done));
+    await page.route("**/api/sessions/s1/send", async (route) => {
+      sends += 1;
+      if (sends === 1) {
+        // Held so that the server has not taken it while the card is read.
+        await looked;
+        await route.fetch();
+        await route.abort();
+        return;
+      }
+      await delivered;
+      await route.continue();
+    });
+    const send = page.locator('[data-piece="send"]');
+    const button = send.getByRole("button");
+
+    await button.click();
+
+    await expect(send).toHaveAttribute("data-state", "sending");
+    await expect(button).toBeDisabled();
+    await expect(button).toContainText("Sending 1 answer…");
+    await expect(send.locator(".spinner")).toBeVisible();
+    await expect(unsent).toHaveText("Sending");
+
+    look();
+    await expect.poll(() => sends, { message: "the send should be sent again" }).toBe(2);
+    await expect(button).toContainText("Sending 1 answer…");
+
+    deliver();
+
+    await expect(card).toHaveCount(0);
+    await expect(sync).toHaveCount(0);
+    await expect(button).toContainText("Send 0 answers");
+    expect(
+      inLog("session.sent").map((data) => data.session),
+      "one session.sent line for s1",
+    ).toEqual(["s1"]);
+  });
 });

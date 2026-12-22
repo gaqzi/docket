@@ -10,6 +10,7 @@ import Json.Encode as Encode
 import Main
 import RichText
 import Set
+import Sync
 import Test exposing (Test, describe, test)
 
 
@@ -309,6 +310,25 @@ suite =
                     pressShifted (focusedIn stacked "c2") "S"
                         |> Result.toMaybe
                         |> Expect.equal Nothing
+            , test "gives SendKeyed for a stack whose only answer is still queued" <|
+                \_ ->
+                    pressShifted (focusedIn (applied [ Main.AnswerPressed "c5" "8080" ] boarded) "c5") "S"
+                        |> Expect.equal (Ok (Main.SendKeyed "s2"))
+            , test "does nothing when the stack's only answer has a queued Later" <|
+                \_ ->
+                    pressShifted (focusedIn (applied [ Main.LaterPressed "c4" ] boarded) "c1") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing while the stack's Send is pending" <|
+                \_ ->
+                    pressShifted (applied [ Main.SendPressed "s1" ] (focusedOn "c1")) "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
+            , test "does nothing once the stack's Send has landed and left nothing answered" <|
+                \_ ->
+                    pressShifted (focusedIn (applied [ Main.SendPressed "s1", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ] boarded) "c1") "S"
+                        |> Result.toMaybe
+                        |> Expect.equal Nothing
             , test "does nothing when nothing is focused" <|
                 \_ ->
                     pressShifted boarded "S"
@@ -372,7 +392,7 @@ suite =
             , test "makes the request for sending the session" <|
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Main.SendKeyed "s1")
-                        |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "s1" ]
+                        |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
             , test "leaves no card focused, so Start here marks the next card" <|
                 \_ ->
                     Main.update (Main.SendKeyed "s1") (focusedOn "c1")
@@ -1276,6 +1296,11 @@ answeredInTwoSessions =
 answeredTwoSources : Main.Model
 answeredTwoSources =
     withCards [ answered "c1", { card | id = "c2", source = "story-2" } ]
+
+
+applied : List Main.Msg -> Main.Model -> Main.Model
+applied msgs model =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
 
 
 focusedIn : Main.Model -> String -> Main.Model

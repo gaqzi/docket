@@ -610,8 +610,7 @@ suite =
                             update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m (Main.ActionDone (Ok ())) |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
-                        , \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
+                        [ \m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080") |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
                         ]
                         restored
             , test "a restored board's tag goes on the next poll" <|

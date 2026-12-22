@@ -357,8 +357,8 @@ cardSuite =
                         |> Query.first
                         |> Query.children []
                         |> Expect.all
-                            [ Query.index 3 >> Query.has [ class "options" ]
-                            , Query.index 4 >> Query.has [ id "option-details-c1" ]
+                            [ Query.index 2 >> Query.has [ class "options" ]
+                            , Query.index 3 >> Query.has [ id "option-details-c1" ]
                             ]
             , test "shows the title and body of each detail for that option and no other" <|
                 \_ ->

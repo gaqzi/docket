@@ -176,6 +176,11 @@ body {
   font-size: 14px;
 }
 
+/* The labelled recommendation, not a bold word of the why after it. */
+.why[data-part="suggestion"] > strong:first-child {
+  color: var(--ink);
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;
@@ -284,7 +289,8 @@ body {
 
 .card[data-state="parked"],
 .card[data-state="parked"] .why,
-.card[data-state="parked"] .position {
+.card[data-state="parked"] .position,
+.card[data-state="parked"] .why[data-part="suggestion"] > strong:first-child {
   color: var(--parked-ink);
 }
 
@@ -328,6 +334,11 @@ body {
 .card[data-place="start here"] .why,
 .card[data-place="start here"] .position {
   color: var(--focused-muted);
+}
+
+.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child,
+.card[data-place="start here"] .why[data-part="suggestion"] > strong:first-child {
+  color: var(--focused-ink);
 }
 
 .card[data-place="start here"] .tag {

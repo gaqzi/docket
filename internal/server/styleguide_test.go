@@ -54,6 +54,7 @@ var (
 	lightQuery = regexp.MustCompile(`prefers-color-scheme:\s*light`)
 	varLine    = regexp.MustCompile(`(--[a-z-]+)\s*:\s*([^;]+);`)
 	colourLit  = regexp.MustCompile(`(?i)#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(`)
+	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	ruleBlock  = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 	colourDecl = regexp.MustCompile(`(?:^|[;\s])color\s*:\s*([^;]+);`)
 
@@ -229,7 +230,7 @@ func parkedInkSelectors(css string) []string {
 	return out
 }
 
-func TestServer_the_stylesheet_paints_a_parked_cards_question_why_and_position_with_the_parked_ink(t *testing.T) {
+func TestServer_the_stylesheet_paints_a_parked_cards_question_why_position_and_suggested_label_with_the_parked_ink(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	parked := regexp.MustCompile(`\[data-state="parked"\][^,]*`)
@@ -241,15 +242,16 @@ func TestServer_the_stylesheet_paints_a_parked_cards_question_why_and_position_w
 		}
 	}
 
-	got := []bool{covered[".question-parked"], covered["parked .why"], covered["parked .position"]}
+	got := []bool{covered[".question-parked"], covered["parked .why"], covered["parked .position"], covered[`parked .why[data-part="suggestion"] > strong:first-child`]}
 
-	requireEqual(t, []bool{true, true, true}, got, "parked-ink on the struck question, on .why and on .position inside a parked card")
+	requireEqual(t, []bool{true, true, true, true}, got, "parked-ink on the struck question, on .why, on .position and on the suggested label inside a parked card")
 }
 
 // declaredFor returns the value each rule sets for property on selector,
 // whichever rule in a selector list names it.
 func declaredFor(css, selector, property string) []string {
 	var out []string
+	css = cssComment.ReplaceAllString(css, "")
 	decl := regexp.MustCompile(`(?:^|[;\s])` + regexp.QuoteMeta(property) + `\s*:\s*([^;]+);`)
 	for _, rule := range ruleBlock.FindAllStringSubmatch(css, -1) {
 		m := decl.FindStringSubmatch(rule[2])
@@ -265,12 +267,15 @@ func declaredFor(css, selector, property string) []string {
 	return out
 }
 
-func TestServer_the_stylesheet_paints_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
+func TestServer_the_stylesheet_paints_the_suggested_label_and_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	tests := []struct {
 		selector, property, want string
 	}{
+		{`.why[data-part="suggestion"] > strong:first-child`, "color", "var(--ink)"},
+		{`.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
+		{`.card[data-place="start here"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "background", "var(--focused-ground)"},
 		{`.card[data-place="focused"]`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "outline", "2px solid var(--focused-line)"},

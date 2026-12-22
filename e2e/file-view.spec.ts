@@ -175,7 +175,7 @@ test.describe("file view", () => {
       await page.keyboard.type("abc");
 
       await expect(field, "c2's field should hold the typing").toHaveValue("abc");
-      const whyLink = page.locator("#card-c1").locator('[data-part="rich-text"] a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
+      const whyLink = page.locator("#card-c1").locator('[data-part="suggestion"] a[data-part="file-link"]', { hasText: /^web\/long\.go:150$/ });
       await expect(whyLink, "web/long.go:150 in c1's why should still be a file link").toBeVisible();
       await whyLink.click();
       await expect(panel).toHaveAttribute("data-state", "shown");

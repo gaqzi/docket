@@ -84,8 +84,7 @@ cardLinks =
         , test "an id in the why links" <|
             \_ ->
                 cardWith (\c -> { c | whyDoc = RichText.fromText "Because of bl-3.1" })
-                    |> Query.findAll [ class "why" ]
-                    |> Query.index 1
+                    |> Query.find [ class "why" ]
                     |> Query.find [ part "bead-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "bl-3.1" ]

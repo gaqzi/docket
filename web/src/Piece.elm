@@ -151,10 +151,11 @@ cardWith locked marks config =
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
             ([ viewHeading config.answer config.place (linked config.card.question)
-             , div [ class "why" ] (linked config.card.recommendation)
-             , div [ class "why" ] [ rich config.card.whyDoc ]
-             , div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+             , lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc
              ]
+                ++ viewWhyRest (linksOf config) config.card.whyDoc
+                ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+                   ]
                 ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
                 ++ viewTyped config.answer
                 ++ [ div [ class "actions" ]
@@ -637,6 +638,62 @@ type LinkEvent
 lazyRichText : Links msg -> RichText.Doc -> Html msg
 lazyRichText links doc =
     Html.map (fromLinkEvent links) (Html.Lazy.lazy3 richTextEvents doc links.prefixes links.project)
+
+
+{-| The labelled recommendation and the why's first paragraph, drawn lazily like
+`lazyRichText`.
+-}
+lazySuggestion : Links msg -> String -> RichText.Doc -> Html msg
+lazySuggestion links recommendation whyDoc =
+    Html.map (fromLinkEvent links) (Html.Lazy.lazy4 suggestionEvents recommendation whyDoc links.prefixes links.project)
+
+
+{-| What of the why is not on the suggestion line, drawn lazily; nothing when
+the line holds all of it.
+-}
+viewWhyRest : Links msg -> RichText.Doc -> List (Html msg)
+viewWhyRest links whyDoc =
+    if List.isEmpty (Tuple.second (splitWhy whyDoc)) then
+        []
+
+    else
+        [ Html.map (fromLinkEvent links) (Html.Lazy.lazy3 whyRestEvents whyDoc links.prefixes links.project) ]
+
+
+{-| The inlines of the why's first block when it is a paragraph, and the blocks
+that go below the suggestion line.
+-}
+splitWhy : RichText.Doc -> ( Maybe (List Inline), RichText.Doc )
+splitWhy whyDoc =
+    case whyDoc of
+        (Paragraph inlines) :: rest ->
+            ( Just inlines, rest )
+
+        _ ->
+            ( Nothing, whyDoc )
+
+
+suggestionEvents : String -> RichText.Doc -> List String -> String -> Html LinkEvent
+suggestionEvents recommendation whyDoc prefixes project =
+    let
+        links =
+            eventLinks prefixes project
+
+        why =
+            case Tuple.first (splitWhy whyDoc) of
+                Just inlines ->
+                    text " " :: viewInlines links inlines
+
+                Nothing ->
+                    []
+    in
+    div [ class "why", attribute "data-part" "suggestion" ]
+        (strong [] (text "Suggested: " :: textLinks links recommendation) :: why)
+
+
+whyRestEvents : RichText.Doc -> List String -> String -> Html LinkEvent
+whyRestEvents whyDoc prefixes project =
+    div [ class "why" ] [ richTextEvents (Tuple.second (splitWhy whyDoc)) prefixes project ]
 
 
 {-| A source's line and briefing, drawn lazily like `lazyRichText`. The title

@@ -99,11 +99,11 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
 
       await page.goto(`${server.url}/`);
 
-      const why = page.locator("#card-c2 .why").last();
-      await expect(why).toContainText("<b>bold</b> <script>x()</script>");
+      const why = page.locator("#card-c2 .why");
+      await expect(why.first()).toContainText("<b>bold</b> <script>x()</script>");
       await expect(why.locator("b")).toHaveCount(0);
       await expect(why.locator("script")).toHaveCount(0);
-      await expect(why).toContainText("go");
+      await expect(why.last()).toContainText("go");
       await expect(why.locator("[href]")).toHaveCount(0);
     });
 
@@ -149,14 +149,14 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       await page.goto(`${server.url}/`);
 
       await expect(page.locator("#card-c4 .why").last()).toContainText("a");
-      await expect(page.locator("#card-c5 .why").last()).toHaveText("ordinary");
+      await expect(page.locator("#card-c5 .why").last()).toHaveText("Suggested: 8080 ordinary");
       await expect(page.locator("#card-c6")).toBeVisible();
       await expect(page.locator("#card-c6 details", { hasText: "Deep" })).toContainText("a");
       for (let reload = 0; reload < 2; reload++) {
         const board = await request.get(`${server.url}/api/board`);
         expect(board.status(), "GET /api/board should answer").toBe(200);
         await page.reload();
-        await expect(page.locator("#card-c5 .why").last()).toHaveText("ordinary");
+        await expect(page.locator("#card-c5 .why").last()).toHaveText("Suggested: 8080 ordinary");
         await expect(page.locator("#card-c6")).toBeVisible();
       }
       expect(errors, "the page should raise no error").toEqual([]);

@@ -156,7 +156,7 @@ test.describe("bead links", () => {
       await page.keyboard.type("abc");
 
       await expect(field, "c2's field should hold the typing").toHaveValue("abc");
-      const whyLink = page.locator('#card-c1 [data-part="rich-text"] a[data-part="bead-link"]', { hasText: /^sh-12$/ });
+      const whyLink = page.locator('#card-c1 [data-part="suggestion"] a[data-part="bead-link"]', { hasText: /^sh-12$/ });
       await expect(whyLink, "sh-12 in c1's why should still be a bead link").toBeVisible();
       await whyLink.click();
       await expect(panel).toHaveAttribute("data-state", "shown");

@@ -36,7 +36,7 @@ blockSuite =
     describe "a block of the why"
         [ test "the doc is wrapped in one div with data-part rich-text" <|
             \_ ->
-                cardOf (\c -> { c | whyDoc = [ Paragraph [ Text "hello" ] ] })
+                cardOf (\c -> { c | whyDoc = [ offTheLine, Paragraph [ Text "hello" ] ] })
                     |> Query.findAll [ part "rich-text" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 1)
@@ -394,7 +394,7 @@ placeSuite =
             \_ ->
                 cardOf (\c -> { c | why = "legacy", whyDoc = [ Paragraph [ Emphasis [ Text "drawn" ] ] ] })
                     |> Expect.all
-                        [ Query.find [ part "rich-text" ] >> Query.find [ tag "em" ] >> Query.has [ text "drawn" ]
+                        [ Query.find [ part "suggestion" ] >> Query.find [ tag "em" ] >> Query.has [ text "drawn" ]
                         , Query.hasNot [ text "legacy" ]
                         ]
         , test "a source's briefing draws its first paragraph in the line and the blocks after it in the rest" <|
@@ -493,8 +493,16 @@ staysText ( name, doc ) =
 -}
 whyCard : RichText.Doc -> Query.Single Msg
 whyCard doc =
-    cardOf (\c -> { c | whyDoc = doc })
+    cardOf (\c -> { c | whyDoc = offTheLine :: doc })
         |> Query.find [ part "rich-text" ]
+
+
+{-| An empty heading to start a why with: a why that does not start with a
+paragraph is drawn whole as rich text, none of it on the suggestion line.
+-}
+offTheLine : RichText.Block
+offTheLine =
+    Heading 6 []
 
 
 cardOf : (Board.Card -> Board.Card) -> Query.Single Msg

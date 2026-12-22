@@ -108,8 +108,7 @@ cardLinks =
         , test "a path in the why links" <|
             \_ ->
                 cardWith (\c -> { c | why = "Because of docs/a.md", whyDoc = RichText.fromText "Because of docs/a.md" })
-                    |> Query.findAll [ class "why" ]
-                    |> Query.index 1
+                    |> Query.find [ class "why" ]
                     |> Query.find [ part "file-link" ]
                     |> Expect.all
                         [ Query.has [ exactText "docs/a.md" ]

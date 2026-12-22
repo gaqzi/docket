@@ -85,6 +85,7 @@ boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
     { undo = Nothing
     , seq = 1
+    , home = ""
     , prefixes = []
     , units = units
     , sessions = [ { session = "s1", project = "/work/p", cards = cards } ]

@@ -661,7 +661,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, prefixes = [], sessions = [], units = [], undo = Nothing }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing }
             , layout = Layout.empty
             , boardTag = Nothing
             , boardRestored = False
@@ -1540,7 +1540,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
                 ( noteHeldRefusals { held | boardTag = tag }, [] )
 
             else
@@ -4032,9 +4032,35 @@ shownCardsInOrder model =
 viewProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> Html Msg
 viewProject model ( project, members ) =
     Piece.board
-        { project = project
+        { project = fromHome model.board.home project
         , stacks = List.map (\( s, sources ) -> ( s.session, viewSession model s sources )) members
         }
+
+
+{-| The path with the home folder it is under written as ~. A home folder of ""
+or "/" leaves every path whole.
+-}
+fromHome : String -> String -> String
+fromHome home path =
+    let
+        folder =
+            if String.endsWith "/" home then
+                String.dropRight 1 home
+
+            else
+                home
+    in
+    if folder == "" then
+        path
+
+    else if path == folder then
+        "~"
+
+    else if String.startsWith (folder ++ "/") path then
+        "~" ++ String.dropLeft (String.length folder) path
+
+    else
+        path
 
 
 viewSession : Model -> Session -> List ( Card, List Card ) -> Html Msg

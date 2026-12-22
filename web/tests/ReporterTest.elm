@@ -352,7 +352,7 @@ suite =
                         (Main.ReportLoaded
                             (Ok
                                 { messages =
-                                    [ Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
+                                    [ Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], sessions = [ Fixtures.session [ cardWithDetail ] ], units = [] })
                                     , Main.CardFocused "c1"
                                     ]
                                 , scroll = { x = 0, y = 0 }
@@ -404,12 +404,12 @@ suite =
             , test "is exactly the page id, board, typed texts, open details, option details, focus, typing, the bead panel, the scroll flag and the key list" <|
                 \_ ->
                     fresh
-                        |> update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [] }))
+                        |> update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [] }))
                         |> update (Main.DetailToggled "c1" "Today" True)
                         |> update (Main.TypedChanged "c1" "maybe 80")
                         |> Main.encodeModel
                         |> Encode.encode 0
-                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
+                        |> Expect.equal """{"page":"page-1","board":{"seq":1,"home":"","prefixes":[],"sessions":[],"units":[]},"typed":{"c1":"maybe 80"},"open":[{"card":"c1","title":"Today"}],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
             , test "holds no bead panel until one is opened" <|
                 \_ ->
                     fresh
@@ -526,7 +526,7 @@ suite =
             , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded (Just "\"a1b2c3d4e5f60718\"") (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 not marked whole is the changes, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
@@ -538,15 +538,15 @@ suite =
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
-                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
+                        |> Expect.equal (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             ]
         , describe "restoring page"
             [ test "starting requests only the report fetch" <|
@@ -687,7 +687,7 @@ restoring =
 withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
-        |> update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
+        |> update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ cardWithDetail ] ] }))
         |> update (Main.DetailToggled "c1" "Today" True)
         |> update (Main.TypedChanged "c1" "maybe 80")
 
@@ -777,7 +777,7 @@ openCard =
 
 shopBoard : Int -> List Board.Card -> Board.Board
 shopBoard seq cards =
-    { undo = Nothing, seq = seq, prefixes = [], units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
+    { undo = Nothing, seq = seq, home = "", prefixes = [], units = [ shopUnit ], sessions = [ Fixtures.session cards ] }
 
 
 shopUnit : Board.Unit
@@ -819,6 +819,7 @@ changes =
     in
     { undo = Nothing
     , seq = 2
+    , home = ""
     , prefixes = []
     , units = []
     , sessions =

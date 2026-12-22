@@ -392,6 +392,7 @@ linking : Board.Board
 linking =
     { undo = Nothing
     , seq = 1
+    , home = ""
     , prefixes = [ "bl", "sh" ]
     , units = []
     , sessions =

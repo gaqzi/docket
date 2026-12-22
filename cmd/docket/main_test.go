@@ -238,6 +238,13 @@ func waitFor(ok func() bool, within time.Duration) bool {
 // returns its base URL once GET /api/board is served.
 func startDocket(t *testing.T, logFile string) string {
 	t.Helper()
+	return startDocketWithEnv(t, nil, logFile)
+}
+
+// startDocketWithEnv is startDocket with env as the binary's whole environment;
+// nil inherits the test's.
+func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -248,6 +255,7 @@ func startDocket(t *testing.T, logFile string) string {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", logFile, "-sessions", t.TempDir())
+	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

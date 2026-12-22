@@ -155,6 +155,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		Addresses:   addresses,
 		SessionsDir: *sessionsDir,
 		Stderr:      stderr,
+		Home:        os.Getenv("HOME"),
 	})
 	if err != nil {
 		closeAll(listeners)

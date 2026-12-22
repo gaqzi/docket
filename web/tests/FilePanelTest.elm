@@ -659,6 +659,7 @@ linking : Board.Board
 linking =
     { undo = Nothing
     , seq = 1
+    , home = ""
     , prefixes = [ "sh" ]
     , units = []
     , sessions =
@@ -685,6 +686,7 @@ absoluteBoard : Board.Board
 absoluteBoard =
     { undo = Nothing
     , seq = 1
+    , home = ""
     , prefixes = [ "sh" ]
     , units = []
     , sessions =

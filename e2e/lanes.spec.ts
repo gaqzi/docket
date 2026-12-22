@@ -14,12 +14,12 @@ import { Server, startServer } from "./server";
 let server: Server;
 const servers: Server[] = [];
 
-async function freshServer() {
-  server = await startServer();
+async function freshServer(env: NodeJS.ProcessEnv = {}) {
+  server = await startServer([], undefined, env);
   servers.push(server);
 }
 
-test.beforeEach(freshServer);
+test.beforeEach(() => freshServer());
 
 test.afterEach(() => {
   for (const s of servers.splice(0)) s.stop();
@@ -234,7 +234,9 @@ test("two lanes at their narrowest keep a card's action row on one line", async 
   await expectNoSidewaysScroll(page);
 
   await test.step("a long path and session id", async () => {
-    await freshServer();
+    // The page shows a path under the server's HOME as "~/...", so HOME is
+    // fixed outside this project to keep its long path whole.
+    await freshServer({ HOME: "/home/owner" });
     await post(
       page,
       "1d8474e7-b9e2-4f0c-8a8d-54cb3ad715d9",

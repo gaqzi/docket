@@ -200,7 +200,7 @@ func TestServer_a_changes_reply_after_an_answer_carries_that_card_alone(t *testi
 	got := e.getBoard("?since=3", "")
 
 	e.requireJSON(`{"seq":4,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		shopCard("c1", "Which port?", "answered", "8080")+`]}],"units":[],"prefixes":[],"undo":"c1"}`,
+		shopCard("c1", "Which port?", "answered", "8080")+`]}],"home":"","units":[],"prefixes":[],"undo":"c1"}`,
 		reply{status: got.status, body: got.body}, 200)
 }
 
@@ -397,7 +397,7 @@ func TestServer_a_prefix_learned_without_a_new_seq_reaches_a_changes_poll(t *tes
 
 	got := b.getBoard("?since=1", load.etag)
 
-	b.requireJSON(`{"seq":1,"sessions":[],"units":[],"prefixes":["sh"]}`, reply{status: got.status, body: got.body}, 200)
+	b.requireJSON(`{"seq":1,"sessions":[],"home":"","units":[],"prefixes":["sh"]}`, reply{status: got.status, body: got.body}, 200)
 }
 
 func TestServer_a_changes_reply_carries_the_units_when_no_card_changed(t *testing.T) {

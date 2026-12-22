@@ -1327,6 +1327,7 @@ twoStacks =
         [ Main.BoardLoaded Nothing
             (Ok
                 { seq = 1
+                , home = ""
                 , prefixes = []
                 , units = []
                 , undo = Nothing
@@ -1427,7 +1428,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, prefixes = [], units = [], undo = undo, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", prefixes = [], units = [], undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 loadedWith : Maybe String -> List Board.Card -> Main.Model

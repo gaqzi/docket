@@ -304,6 +304,7 @@ titledOnScreen =
         linking =
             { undo = Nothing
             , seq = 1
+            , home = ""
             , prefixes = [ "sh" ]
             , units = []
             , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ] } ]
@@ -510,6 +511,7 @@ boardWith : List Status -> Board.Board
 boardWith statuses =
     { undo = Nothing
     , seq = 1
+    , home = ""
     , prefixes = []
     , units = []
     , sessions =
@@ -555,7 +557,7 @@ e2 =
 
 bare : Main.Msg
 bare =
-    loaded "bare" { undo = Nothing, seq = 2, prefixes = [], units = [], sessions = [] }
+    loaded "bare" { undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
 
 
 answeredBoard : Main.Msg
@@ -599,7 +601,7 @@ openAtSeq3 =
 
 noChanges : Main.Msg
 noChanges =
-    Main.BoardChanged Nothing { undo = Nothing, seq = 2, prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg
@@ -866,7 +868,7 @@ secondTag =
 
 boardOf : Int -> List Board.Card -> Board.Board
 boardOf seq cards =
-    { undo = Nothing, seq = seq, prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+    { undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
 
 
 cardOf : String -> Status -> String -> Board.Card
@@ -942,7 +944,7 @@ fullBoardReport =
             }
 
         board =
-            { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+            { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
     in
     applied
         ([ Main.BoardLoaded (Just firstTag) (Ok board)

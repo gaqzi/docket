@@ -7,6 +7,7 @@ import RichText
 
 type alias Board =
     { seq : Int
+    , home : String
     , prefixes : List String
     , units : List Unit
     , sessions : List Session
@@ -78,8 +79,8 @@ type Status
     | Withdrawn
 
 
-{-| The board with a changes reply merged in. The reply's seq, prefixes, undo and
-units replace the board's. Its cards replace those with the same id where they
+{-| The board with a changes reply merged in. The reply's seq, home, prefixes,
+undo and units replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest.
 
 What did not change stays the very same value, equal prefixes included: the
@@ -138,8 +139,13 @@ upsert key replace new items =
 
 decoder : Decoder Board
 decoder =
-    Decode.map5 Board
+    Decode.map6 Board
         (Decode.field "seq" Decode.int)
+        (Decode.oneOf
+            [ Decode.field "home" Decode.string
+            , Decode.succeed "" -- a board saved before home existed
+            ]
+        )
         (Decode.oneOf
             [ Decode.field "prefixes" (Decode.list Decode.string)
             , Decode.succeed [] -- a board saved before prefixes existed
@@ -302,6 +308,7 @@ encodeWith : (Card -> Encode.Value) -> Board -> Encode.Value
 encodeWith cardEncoder board =
     Encode.object
         ([ ( "seq", Encode.int board.seq )
+         , ( "home", Encode.string board.home )
          , ( "prefixes", Encode.list Encode.string board.prefixes )
          , ( "sessions", Encode.list (encodeSession cardEncoder) board.sessions )
          , ( "units", Encode.list encodeUnit board.units )

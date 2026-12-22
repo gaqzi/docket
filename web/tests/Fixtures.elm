@@ -41,7 +41,7 @@ session cards =
 
 board : Board.Board
 board =
-    { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+    { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
 
 
 {-| The page in the record that filing a report from this model would store, null

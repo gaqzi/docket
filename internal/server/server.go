@@ -65,6 +65,9 @@ type Options struct {
 	Git string
 	// GitTimeout limits each git run; zero means 5 seconds.
 	GitTimeout time.Duration
+	// Home is the home folder the board reply carries, as given; blank when
+	// there is none.
+	Home string
 }
 
 // unitsMaxAge is how old the last scan may be before a request rescans.
@@ -91,6 +94,7 @@ type server struct {
 	gitTimeout time.Duration
 
 	sessionsDir string
+	home        string
 	units       []work.Unit
 	located     []work.Located
 	scannedAt   time.Time
@@ -117,7 +121,7 @@ func New(opts Options) (http.Handler, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
+	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, home: opts.Home, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
@@ -398,6 +402,7 @@ type boardReply struct {
 	board.View
 	Units    []work.Unit `json:"units"`
 	Prefixes []string    `json:"prefixes"`
+	Home     string      `json:"home"`
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
 	Whole bool `json:"whole,omitempty"`
@@ -498,7 +503,7 @@ func (s *server) boardBody(since *uint64, match []string) (boardReply, string, [
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
-	body := boardReply{Units: []work.Unit{}}
+	body := boardReply{Units: []work.Unit{}, Home: s.home}
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.LastChange()
 	if s.sessionsDir != "" {

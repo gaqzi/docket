@@ -90,3 +90,8 @@ docket with `-log /tmp/r1/log.jsonl`.
 of them and exits non-zero if any fails. It prints one line per check
 and a last line naming any failed check; the full output goes to a log
 under `tmp/test/`, whose path is the first and last line.
+
+`script/lint` runs elm-review over the Elm page (`web/src` and
+`web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and
+passes its flags on to elm-review (`--fix`, `--report=json`). It is not
+part of `script/test` yet.

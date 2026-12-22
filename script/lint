@@ -1,0 +1,22 @@
+#!/bin/sh
+# Lint the Elm page (web/) with elm-review, from the repo root.
+#
+# Usage: script/lint [elm-review flags]
+#
+# The rules are in web/review/src/ReviewConfig.elm. The flags go to
+# elm-review as they are, for example --fix, --rules NoUnused.Variables
+# or --report=json. elm-review fetches the rule packages from
+# package.elm-lang.org on its first run. script/test does not run this
+# yet. Exits with elm-review's status: 0 when nothing is reported, 1
+# when something is. Enters docket's nix dev shell itself when run
+# outside it.
+root=$(cd "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$root/script/lib/dev-shell.sh"
+enter_dev_shell lint "$root" "$@" || exit 2
+cd "$root/web" || exit 2
+
+if [ ! -x ../node_modules/.bin/elm-review ]; then
+	echo "script/lint: node_modules/.bin/elm-review is missing; run script/bootstrap" >&2
+	exit 2
+fi
+exec ../node_modules/.bin/elm-review --compiler ../node_modules/.bin/elm "$@"

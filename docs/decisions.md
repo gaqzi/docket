@@ -11,6 +11,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-ep5 | Every action is logged as an append-only JSON line tagged with its session | docket |
 | dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | docket |
 | dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | docket |
+| dk-sp8 | The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing | docket |
 
 ## Accepted
 
@@ -175,6 +176,34 @@ one adding two needs two.
 #### How it was decided
 
 Decided by the owner on 2026-12-21 in a majordomo session: draft approved with edits (one browser test per new interaction; an escaped bug's test goes where it lived).
+
+### dk-sp8: The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing
+
+Areas: docket
+
+\## Context
+The owner often uses docket where the connection drops and comes back. Their words: "overall, i would like docket to work well on a patchy connection because I will use it there often, so we should add that as a design tenet or decision for this app". Today the page polls `GET /api/board` every 1.5 s (web/src/Main.elm:168-182) and sends each owner action as its own POST (answer, later, undo, send, report: internal/server/server.go:142-153). Nothing says what happens when one of these requests is slow, fails or never returns.
+\## Decision
+On the path between the page and the server, a lost, slow or repeated request never costs the owner work or doubles an action:
+\- The page shows an owner action as soon as it is taken (a pick, a typed answer, setting a card aside, a send, an undo, a report) and never waits on the network to do so.
+\- Each owner action carries an id the page makes. The page keeps an action until the server confirms it and retries it in the background, in the order it was taken. The server applies an action id once, so a retry or a duplicate is answered as already done and appends no second log line.
+\- An action the server has not confirmed is still there after a reload, and the page shows which actions are not yet sent.
+\- The page shows when it cannot reach the server, keeps showing the last board it got, and catches up on its own once the server answers again, with no reload.
+\- When the server refuses an action, the page shows the refusal on the card it concerns and keeps what the owner typed.
+\- Each story that adds an owner action or changes how one is sent has a scenario where the connection fails mid-request and the action still lands exactly once.
+\## Rationale
+\- It is the owner's rule, for how they will use docket most.
+\- dk-ep5 makes the log docket's only state. A retry that appended a second line would replay as two actions, so applying an id only once is what makes it safe to retry.
+\- Showing an action at once keeps the owner working through the board while the network catches up. Showing what is not yet sent keeps them from trusting a send that never arrived.
+\## Alternatives Considered
+\- **Fail the action and ask the owner to retry:** they lose typed answers and must keep track of what landed.
+\- **Retry with no action id:** a request that reached the server but whose reply was lost is applied twice.
+\- **Block the page until the server answers:** on a patchy link the page stalls on every key.
+\- **A rule per story instead of a decision:** each new action would meet the same question again (the reason dk-2c9 was made general).
+
+#### How it was decided
+
+Decided by the owner on 2026-12-22 (docket card c544: "record as is").
 
 ## To decide
 

@@ -19,6 +19,8 @@ const maxBodyBytes = 1 << 20
 
 var sessionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
+var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
+
 // guardHosts refuses a request whose Host, or a POST whose Origin, is not one
 // of the addresses the docket listens on or localhost on one of their ports.
 // It also refuses a GET under /debug/pprof/ that comes from another site.

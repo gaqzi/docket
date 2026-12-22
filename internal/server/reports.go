@@ -88,7 +88,7 @@ func refused(format string, args ...any) error {
 }
 
 func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
-	page, ok := pageID(w, r)
+	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
 	}
@@ -100,7 +100,11 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = os.RemoveAll(up.staging) }() // a no-op once renamed
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	filed := board.Filed{ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
+	// Another copy may have been filed while this one was uploading.
+	if s.answerResent(w, mark.Change) {
+		return
+	}
+	filed := board.Filed{Mark: mark, ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
 	// The folder is placed before the report is recorded, so that a failure to
 	// place it never leaves a report filed behind a 500.
 	folder := filepath.Join(s.reportsDir, filed.ID)
@@ -128,7 +132,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	if err := os.WriteFile(filepath.Join(folder, seqName), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
 		fmt.Fprintf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err)
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": filed.ID})
+	s.writeChangeReply(w, line)
 }
 
 // moveAsideOrphan renames folder to "<folder>.orphan-<unix seconds>" when it

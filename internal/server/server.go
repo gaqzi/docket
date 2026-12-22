@@ -631,7 +631,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
-	page, ok := pageID(w, r)
+	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
 	}
@@ -644,60 +644,63 @@ func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	card := r.PathValue("id")
-	if _, err := s.record(page, board.ActionAnswered, board.Answered{Card: card, Answer: req.Answer}); err != nil {
-		s.writeFailure(w, err)
+	if s.answerResent(w, mark.Change) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{})
+	s.applyChange(w, page, board.ActionAnswered, board.Answered{Mark: mark, Card: r.PathValue("id"), Answer: req.Answer})
 }
 
 func (s *server) postLater(w http.ResponseWriter, r *http.Request) {
-	page, ok := pageID(w, r)
+	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.record(page, board.ActionLater, board.Later{Card: r.PathValue("id")}); err != nil {
-		s.writeFailure(w, err)
+	if s.answerResent(w, mark.Change) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{})
+	s.applyChange(w, page, board.ActionLater, board.Later{Mark: mark, Card: r.PathValue("id")})
 }
 
 func (s *server) postUndo(w http.ResponseWriter, r *http.Request) {
-	page, ok := pageID(w, r)
+	page, mark, ok := s.pageChange(w, r)
 	if !ok {
+		return
+	}
+	// The body is optional: Card names the change the page means to undo.
+	var req struct {
+		Card string `json:"card"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeBodyError(w, err)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	card, ok := s.board.LastChange()
+	if s.answerResent(w, mark.Change) {
+		return
+	}
+	last, ok := s.board.LastChange()
 	if !ok {
 		writeError(w, http.StatusConflict, "nothing to undo")
 		return
 	}
-	if _, err := s.record(page, board.ActionUndone, board.Undone{Card: card}); err != nil {
-		s.writeFailure(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"card": card})
+	// The board refuses a named card that is not the last change.
+	s.applyChange(w, page, board.ActionUndone, board.Undone{Mark: mark, Card: cmp.Or(req.Card, last)})
 }
 
 func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
-	page, ok := pageID(w, r)
+	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sent := board.Sent{Session: r.PathValue("session"), Batch: s.board.NextBatchID()}
-	if _, err := s.record(page, board.ActionSent, sent); err != nil {
-		s.writeFailure(w, err)
+	if s.answerResent(w, mark.Change) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"batch": sent.Batch})
+	s.applyChange(w, page, board.ActionSent, board.Sent{Mark: mark, Session: r.PathValue("session"), Batch: s.board.NextBatchID()})
 }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
@@ -739,6 +742,78 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"batch": batch.ID, "text": batch.Text})
 }
 
+// pageChange reads who sent a change from the page and its mark. It answers,
+// and returns false, on a bad header or a change id already logged, so a resend
+// gets the first reply whatever its body holds.
+func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, board.Mark, bool) {
+	page, ok := pageID(w, r)
+	if !ok {
+		return "", board.Mark{}, false
+	}
+	id, ok := changeID(w, r)
+	if !ok {
+		return "", board.Mark{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answerResent(w, id) {
+		return "", board.Mark{}, false
+	}
+	return page, board.MarkOf(id), true
+}
+
+// answerResent answers a change id already logged and reports whether it did.
+// The caller holds s.mu, and keeps holding it to log a new change.
+func (s *server) answerResent(w http.ResponseWriter, id string) bool {
+	line, ok := s.board.Marked(id)
+	if ok {
+		s.writeChangeReply(w, line)
+	}
+	return ok
+}
+
+// applyChange logs and applies a change from the page, and answers it. The
+// caller holds s.mu.
+func (s *server) applyChange(w http.ResponseWriter, page, action string, data any) {
+	line, err := s.record(page, action, data)
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	s.writeChangeReply(w, line)
+}
+
+func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
+	reply, err := changeReply(line)
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reply)
+}
+
+// changeReply is the reply to the change the line logged, the same when it is
+// first made and when it is resent.
+func changeReply(line log.Line) (map[string]string, error) {
+	var d struct {
+		Card  string `json:"card"`
+		Batch string `json:"batch"`
+		ID    string `json:"id"`
+	}
+	if err := json.Unmarshal(line.Data, &d); err != nil {
+		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
+	}
+	switch line.Action {
+	case board.ActionUndone:
+		return map[string]string{"card": d.Card}, nil
+	case board.ActionSent:
+		return map[string]string{"batch": d.Batch}, nil
+	case board.ActionReportFiled:
+		return map[string]string{"id": d.ID}, nil
+	}
+	return map[string]string{}, nil
+}
+
 // record checks the line against the board, appends it to the log, and only
 // then applies it. The caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
@@ -772,6 +847,20 @@ func pageID(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	return page, true
+}
+
+// changeID returns the request's Docket-Change id, "" when it has no such
+// header.
+func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	values := r.Header.Values("Docket-Change")
+	if len(values) == 0 {
+		return "", true
+	}
+	if len(values) > 1 || !changePattern.MatchString(values[0]) {
+		writeError(w, http.StatusBadRequest, "Docket-Change is not valid")
+		return "", false
+	}
+	return values[0], true
 }
 
 func (s *server) writeFailure(w http.ResponseWriter, err error) {

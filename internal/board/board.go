@@ -57,24 +57,46 @@ type Ask struct {
 	Details        []Detail `json:"details"`
 }
 
+// formatChange is the Mark.Format of a line that carries a change id.
+const formatChange = "change"
+
+// Mark is the part of a line's data that names the change the page sent, so
+// that a resend is known. It is empty for a change sent with no id.
+type Mark struct {
+	Change string `json:"change,omitempty"`
+	Format string `json:"format,omitempty"`
+}
+
+// MarkOf returns the Mark of the change id, the zero Mark for "".
+func MarkOf(id string) Mark {
+	if id == "" {
+		return Mark{}
+	}
+	return Mark{Change: id, Format: formatChange}
+}
+
 // Answered is the data of a card.answered line.
 type Answered struct {
+	Mark
 	Card   string `json:"card"`
 	Answer string `json:"answer"`
 }
 
 // Later is the data of a card.later line.
 type Later struct {
+	Mark
 	Card string `json:"card"`
 }
 
 // Undone is the data of a card.undone line.
 type Undone struct {
+	Mark
 	Card string `json:"card"`
 }
 
 // Sent is the data of a session.sent line.
 type Sent struct {
+	Mark
 	Session string `json:"session"`
 	Batch   string `json:"batch"`
 }
@@ -99,6 +121,7 @@ const PageFolder = "folder"
 // since it loaded, and its scroll) in the report's folder; a line from before
 // that format holds the page itself in Model, Messages and Scroll.
 type Filed struct {
+	Mark
 	ID          string          `json:"id"`
 	Text        string          `json:"text"`
 	Build       string          `json:"build"`
@@ -214,6 +237,8 @@ type State struct {
 	batches  map[string]*batch
 	reports  map[string]json.RawMessage
 	changes  []change
+	// marked holds the line of each change id applied.
+	marked map[string]log.Line
 	// lineIDs holds the LineID of each applied line, by seq.
 	lineIDs map[int]string
 	// rendered is the trees of the last asks.posted line planned, kept so that
@@ -230,7 +255,7 @@ type renderedLine struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -256,6 +281,12 @@ func (s *State) NextReportID() string {
 func (s *State) Report(id string) (json.RawMessage, bool) {
 	data, ok := s.reports[id]
 	return data, ok
+}
+
+// Marked returns the line logged for the change id, and whether one was.
+func (s *State) Marked(id string) (log.Line, bool) {
+	l, ok := s.marked[id]
+	return l, ok
 }
 
 // LastChange returns the id of the card whose pick or park an undo would take
@@ -399,8 +430,43 @@ func (s *State) session(id string) *session {
 	return nil
 }
 
-// plan checks the line against the state and returns the change it makes.
+// plan checks the line against the state and returns the change it makes,
+// which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
+	mark, err := readMark(l)
+	if err != nil {
+		return nil, err
+	}
+	apply, err := s.planAction(l)
+	if err != nil || mark.Change == "" {
+		return apply, err
+	}
+	l.Data = slices.Clone(l.Data)
+	return func() {
+		apply()
+		s.marked[mark.Change] = l
+	}, nil
+}
+
+// readMark returns the Mark of the line's data, refusing a format it does not
+// know.
+func readMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatChange) {
+		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var mark Mark
+	if err := decode(l, &mark); err != nil {
+		return Mark{}, err
+	}
+	return mark, nil
+}
+
+// planAction is plan for the line's action.
+func (s *State) planAction(l log.Line) (func(), error) {
 	switch l.Action {
 	case ActionPosted:
 		var d Posted

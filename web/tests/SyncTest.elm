@@ -59,7 +59,7 @@ suite =
                 apply [ pick "c1" ] start
                     |> Expect.all
                         [ Main.document >> .title >> Expect.equal "(2) docket"
-                        , headerCount "1/3 answered"
+                        , headerCount "1/3"
                         , sendShows (ready "Send 1 answer")
                         ]
         , test "the wait after the nth failed attempt doubles from 1 s to 10 s" <|
@@ -465,7 +465,7 @@ sendSuite =
                         [ cardShows "c3" "answered, picked" 1
                         , unsentText "c1" (Just "Sending")
                         , sendShows (sending "Sending 2 answers…")
-                        , headerCount "3/3 answered"
+                        , headerCount "3/3"
                         ]
         , test "once it lands, the button counts the pick made while it sent and is enabled" <|
             \_ ->
@@ -473,7 +473,7 @@ sendSuite =
                     |> Expect.all
                         [ sendShows (ready "Send 1 answer")
                         , cardsGone [ "c1", "c2" ]
-                        , headerCount "1/1 answered"
+                        , headerCount "1/1"
                         ]
         , test "a pick refused before it goes out drops its card from it" <|
             \_ ->
@@ -1301,7 +1301,7 @@ drawnUnless gone cardId =
 
 headerCount : String -> Main.Model -> Expect.Expectation
 headerCount want =
-    viewOf >> Query.find [ dataPart "count" ] >> Query.has [ Selector.exactText want ]
+    viewOf >> Query.find [ dataPart "count" ] >> Fixtures.countReads want
 
 
 send : Main.Msg

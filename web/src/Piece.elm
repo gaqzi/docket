@@ -655,14 +655,21 @@ stack config =
                     :: viewActiveLabel config.activity
                 )
              ]
-                ++ [ span [ attribute "data-part" "count", class "count" ]
-                        [ text (String.fromInt config.answered ++ "/" ++ String.fromInt config.total ++ " answered") ]
-                   ]
+                ++ [ viewCount { answered = config.answered, total = config.total } ]
             )
          ]
             ++ List.map (viewSource (linksOf config) config.onToggleBriefing) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ]
         )
+
+
+viewCount : { answered : Int, total : Int } -> Html msg
+viewCount count =
+    span [ attribute "data-part" "count", class "count" ]
+        [ span [ attribute "data-part" "figure" ]
+            [ text (String.fromInt count.answered ++ "/" ++ String.fromInt count.total) ]
+        , span [ attribute "data-part" "label" ] [ text "answered" ]
+        ]
 
 
 activityName : Activity -> String

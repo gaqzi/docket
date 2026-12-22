@@ -4,6 +4,9 @@ module AnsweredControlsTest exposing (suite)
 shows them again while the owner is on it. A press holds a card as it was drawn,
 with or without them, until the mouse is released or a card key is used. That a
 real browser delivers the click a change of height would swallow is in e2e/focus.spec.ts.
+
+The mockup board's stack count is read here too, beside its board.
+
 -}
 
 import Board exposing (Status(..))
@@ -19,7 +22,7 @@ import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag, text)
 
 
 suite : Test
@@ -43,7 +46,14 @@ suite =
 mockupScenarios : Test
 mockupScenarios =
     describe "on the mockup board"
-        [ test "with c2 focused, c1 shows its options, Round each line marked as picked, and no park button, answer field or Use button" <|
+        [ test "invoice-flow's count holds the figure 1/3 and after it the label answered" <|
+            \_ ->
+                Main.view (modelAfter [])
+                    |> Query.fromHtml
+                    |> Query.find [ attribute (Html.Attributes.attribute "data-piece" "stack"), containing [ text "invoice-flow" ] ]
+                    |> Query.find [ part "count" ]
+                    |> Fixtures.countReads "1/3"
+        , test "with c2 focused, c1 shows its options, Round each line marked as picked, and no park button, answer field or Use button" <|
             \_ ->
                 cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
                     |> Expect.all

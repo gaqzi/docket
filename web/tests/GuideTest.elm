@@ -1,6 +1,7 @@
 module GuideTest exposing (suite)
 
 import Expect
+import Fixtures
 import Guide
 import Html.Attributes
 import Test exposing (Test, describe, test)
@@ -160,8 +161,8 @@ suite =
                     |> Expect.all
                         [ Query.index 9 >> Query.find [ piece "stack" ] >> Query.has [ state "inactive" ]
                         , Query.index 10 >> Query.find [ piece "stack" ] >> Query.has [ state "active" ]
-                        , Query.index 9 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
-                        , Query.index 10 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
+                        , Query.index 9 >> Query.find [ part "count" ] >> Fixtures.countReads "1/3"
+                        , Query.index 10 >> Query.find [ part "count" ] >> Fixtures.countReads "1/3"
                         , Query.index 9 >> Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
                         , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Waiting on the port choice" ]
                         , Query.index 9 >> Query.hasNot [ part "active-label" ]

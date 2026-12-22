@@ -1,11 +1,12 @@
 // Browser tests of the card states on the board: each card is drawn with the
 // style guide's card piece, so its answer state shows in the system's colours
-// in both schemes, the board's parked card matches the guide's, and the
-// report button stays on top of what scrolls under it. They alone prove those
-// computed colours and that stacking. The mapping from a card's status to its
-// state, the typed chip, a typed text left unused and the position numbers
-// are elm-test rows (MainTest.elm, PieceTest.elm); using a typed answer on a
-// real page is type-answer.spec.ts.
+// in both schemes, the board's parked card matches the guide's, the report
+// button stays on top of what scrolls under it, and a stack's count is a large
+// figure over its label. They alone prove those computed colours, that
+// stacking and that size and layout. The mapping from a card's status to its
+// state, the typed chip, a typed text left unused, the position numbers and
+// what the count reads are elm-test rows (MainTest.elm, PieceTest.elm); using
+// a typed answer on a real page is type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -67,6 +68,27 @@ const schemes = [
 
 test("each card shows its state in the system's colours", async ({ page }) => {
   await pressedBackground(page);
+
+  await test.step("the stack's count is a large figure over its label", async () => {
+    const count = page.locator('[data-piece="stack"] [data-part="count"]');
+    const figure = count.locator('[data-part="figure"]');
+    const label = count.locator('[data-part="label"]');
+    await expect(figure).toHaveText("1/3");
+
+    const fontSize = (of: ReturnType<Page["locator"]>) =>
+      of.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    const question = await fontSize(page.locator("#card-c3 .question"));
+    expect(
+      await fontSize(figure),
+      "the figure should be at least twice a card question's size",
+    ).toBeGreaterThanOrEqual(2 * question);
+
+    const figureBox = (await figure.boundingBox())!;
+    const labelBox = (await label.boundingBox())!;
+    expect(labelBox.y, "the label should sit below the figure").toBeGreaterThanOrEqual(
+      figureBox.y + figureBox.height - 1,
+    );
+  });
 
   for (const { scheme, ground, picked, parked } of schemes) {
     await page.emulateMedia({ colorScheme: scheme });

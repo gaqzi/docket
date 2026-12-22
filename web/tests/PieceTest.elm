@@ -513,11 +513,21 @@ stackSuite =
             \_ ->
                 stackIn Active "story-1" "Waiting" 1
                     |> Query.hasNot [ text "blocks" ]
-        , test "the count reads answered of total" <|
+        , test "the count's figure reads answered of total" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
                     |> Query.find [ part "count" ]
-                    |> Query.has [ exactText "1/3 answered" ]
+                    |> Query.find [ part "figure" ]
+                    |> Query.has [ exactText "1/3" ]
+        , test "the count's figure is followed by its label, answered" <|
+            \_ ->
+                stackIn Inactive "story-1" "Waiting" 1
+                    |> Query.find [ part "count" ]
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index 0 >> Query.has [ part "figure" ]
+                        , Query.index 1 >> Query.has [ part "label", exactText "answered" ]
+                        ]
         , test "the cards are drawn inside the stack" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting" 1
@@ -567,16 +577,16 @@ draw the whole page from a board.
 stackCountSuite : Test
 stackCountSuite =
     describe "a stack's count from its cards' statuses"
-        [ test "a stack of three with one parked card reads \"0/3 answered\"" <|
+        [ test "a stack of three with one parked card reads \"0/3\" answered" <|
             \_ ->
                 stackOfThreeWith Board.Later
                     |> Query.find [ part "count" ]
-                    |> Query.has [ exactText "0/3 answered" ]
-        , test "a stack of three with one sent card reads \"0/2 answered\"" <|
+                    |> Fixtures.countReads "0/3"
+        , test "a stack of three with one sent card reads \"0/2\" answered" <|
             \_ ->
                 stackOfThreeWith Board.Sent
                     |> Expect.all
-                        [ Query.find [ part "count" ] >> Query.has [ exactText "0/2 answered" ]
+                        [ Query.find [ part "count" ] >> Fixtures.countReads "0/2"
                         , Query.hasNot [ id "card-c1" ]
                         ]
         ]

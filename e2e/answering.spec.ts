@@ -107,9 +107,9 @@ test("the batch carries every answer and names the rest", async ({
   await test.step("a stack counts its answered cards", async () => {
     await c1.getByRole("button", { name: "8080 (suggested)" }).click();
 
-    await expect(page.locator('[data-piece="stack"] [data-part="count"]')).toHaveText(
-      "1/4 answered",
-    );
+    const count = page.locator('[data-piece="stack"] [data-part="count"]');
+    await expect(count.locator('[data-part="figure"]')).toHaveText("1/4");
+    await expect(count.locator('[data-part="label"]')).toHaveText("answered");
   });
   await expect(c1.locator(".answered-label")).toHaveText("Answered");
   await expect(c1.getByRole("button", { name: "8080 (suggested) ✓" })).toBeVisible();

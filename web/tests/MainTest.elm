@@ -4,6 +4,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
+import Fixtures
 import Html
 import Html.Attributes
 import Http
@@ -231,7 +232,7 @@ suite =
             \_ ->
                 viewOf [ session [ { card | status = Withdrawn }, { card | id = "c2" }, { card | id = "c3" } ] ]
                     |> Query.find [ dataPart "count" ]
-                    |> Query.has [ exactText "0/2 answered" ]
+                    |> Fixtures.countReads "0/2"
         , test "a board that brings the focused card withdrawn clears focus, typing and its typed text" <|
             \_ ->
                 typingInC1
@@ -712,8 +713,8 @@ suite =
                     , sessionIn "s3" "/work/shop" [ { card | id = "c4" } ]
                     ]
                     |> Expect.all
-                        [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Query.has [ exactText "1/3 answered" ]
-                        , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Query.has [ exactText "0/1 answered" ]
+                        [ Query.findAll [ dataPart "count" ] >> Query.index 0 >> Fixtures.countReads "1/3"
+                        , Query.findAll [ dataPart "count" ] >> Query.index 1 >> Fixtures.countReads "0/1"
                         ]
         , test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
@@ -1030,7 +1031,7 @@ suite =
                         ]
                     ]
                     |> Query.find [ dataPart "count" ]
-                    |> Query.has [ exactText "0/2 answered" ]
+                    |> Fixtures.countReads "0/2"
         , test "a project is one board heading with its sessions' stacks inside it" <|
             \_ ->
                 viewOf

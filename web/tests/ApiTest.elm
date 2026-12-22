@@ -5,6 +5,7 @@ import Dict
 import Expect
 import Http
 import Json.Encode as Encode
+import Outbox
 import Piece
 import Sync
 import Test exposing (Test, describe, test)
@@ -225,24 +226,33 @@ suite =
             \_ ->
                 Api.fileResult Http.NetworkError_
                     |> Expect.equal (Err "Cannot reach the server")
-        , test "a refused filing is the server's error text" <|
-            \_ ->
-                Api.filedResult (Http.BadStatus_ { metadata | statusCode = 400 } """{"error":"attachments over 32 MiB"}""")
-                    |> Expect.equal (Err "attachments over 32 MiB")
-        , test "a filing refused for its attachment names is the server's error text" <|
-            \_ ->
-                Api.filedResult (Http.BadStatus_ { metadata | statusCode = 400 } """{"error":"attachment names must differ and none may be log.jsonl"}""")
-                    |> Expect.equal (Err "attachment names must differ and none may be log.jsonl")
-        , test "a filed report is the new id" <|
-            \_ ->
-                Api.filedResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"id":"r1"}""")
-                    |> Expect.equal (Ok "r1")
-        , test "a bad status without an error field is still an Err" <|
-            \_ ->
-                Api.filedResult (Http.BadStatus_ { metadata | statusCode = 500 } "oops")
-                    |> Result.toMaybe
-                    |> Expect.equal Nothing
+        , describe "a filing's reply"
+            (List.map
+                (\( name, response, expected ) ->
+                    test name <|
+                        \_ ->
+                            Api.filedResult response
+                                |> Expect.equal expected
+                )
+                [ ( "with an id is filed", Http.GoodStatus_ { metadata | statusCode = 200 } """{"id":"r1"}""", Outbox.Filed "r1" )
+                , ( "of 200 without an id is failed", Http.GoodStatus_ { metadata | statusCode = 200 } "<html>sign in</html>", Outbox.Failed )
+                , ( "of 400 is refused with the server's error text", bad 400 """{"error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
+                , ( "of 400 for attachment names is refused with the server's error text", bad 400 """{"error":"attachment names must differ and none may be log.jsonl"}""", Outbox.Refused "attachment names must differ and none may be log.jsonl" )
+                , ( "of 499 without an error text is refused naming the status", bad 499 "oops", Outbox.Refused "The server refused the report (status 499)" )
+                , ( "of 408 is failed", bad 408 "", Outbox.Failed )
+                , ( "of 429 is failed", bad 429 """{"error":"slow down"}""", Outbox.Failed )
+                , ( "of 500 is failed", bad 500 """{"error":"cannot place the folder of report r1"}""", Outbox.Failed )
+                , ( "of a timeout is failed", Http.Timeout_, Outbox.Failed )
+                , ( "of a network error is failed", Http.NetworkError_, Outbox.Failed )
+                , ( "of a bad url is failed", Http.BadUrl_ "x", Outbox.Failed )
+                ]
+            )
         ]
+
+
+bad : Int -> String -> Http.Response String
+bad code body =
+    Http.BadStatus_ { metadata | statusCode = code } body
 
 
 asComparable :

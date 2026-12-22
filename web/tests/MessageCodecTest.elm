@@ -8,6 +8,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Outbox
 import Piece
 import RichText
 import Sync
@@ -50,8 +51,14 @@ suite =
                 , ( "ReportFilesPicked with no files", Main.ReportFilesPicked [] )
                 , ( "ReportSubmitted", Main.ReportSubmitted )
                 , ( "ReportScrolled", Main.ReportScrolled { x = 1.5, y = 20 } )
-                , ( "ReportSent Ok", Main.ReportSent (Ok "r1") )
-                , ( "ReportSent Err", Main.ReportSent (Err "attachments over 32 MiB") )
+                , ( "ReportReplied Filed", Main.ReportReplied "page-1:r1" (Outbox.Filed "r25") )
+                , ( "ReportReplied Refused", Main.ReportReplied "page-1:r2" (Outbox.Refused "attachments over 32 MiB") )
+                , ( "ReportReplied Failed", Main.ReportReplied "page-1:r3" Outbox.Failed )
+                , ( "ReportsListed", Main.ReportsListed [ { id = "page-1:r1", text = "slow on bus", files = [ "shot.png" ] } ] )
+                , ( "ReportRead Gone", Main.ReportRead "page-1:r1" Outbox.Gone )
+                , ( "ReportRead Unread", Main.ReportRead "page-1:r1" Outbox.Unread )
+                , ( "ReportPutBack", Main.ReportPutBack "page-1:r1" )
+                , ( "ReportDiscarded", Main.ReportDiscarded "page-1:r1" )
                 , ( "ReportLoaded Ok", Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing }) )
                 , ( "ReportLoaded Err", Main.ReportLoaded (Err "No report r1") )
                 , ( "CardFocused", Main.CardFocused "c2" )
@@ -90,6 +97,36 @@ suite =
                 , ( "KeyListClosed", Main.KeyListClosed )
                 , ( "NoOp", Main.NoOp )
                 ]
+            )
+        , test "a ReportRead Found is recorded without the page or the file objects, keeping the names" <|
+            \_ ->
+                roundTripped readWithContent
+                    |> Expect.equal (Ok (Main.ReportRead "page-1:r1" (Outbox.Found { page = "", files = [ { name = "shot.png", value = Encode.null } ] })))
+        , test "a recorded ReportRead holds no page text and no file content" <|
+            \_ ->
+                Main.encodeMsg readWithContent
+                    |> Encode.encode 0
+                    |> Expect.all
+                        [ String.contains "SNAPSHOT" >> Expect.equal False
+                        , String.contains "BYTES" >> Expect.equal False
+                        ]
+        , test "the history keeps a ReportRead without the page or the file objects" <|
+            \_ ->
+                Main.update readWithContent Fixtures.fresh
+                    |> Tuple.first
+                    |> Main.messages
+                    |> Expect.equal [ Main.ReportRead "page-1:r1" (Outbox.Found { page = "", files = [ { name = "shot.png", value = Encode.null } ] }) ]
+        , describe "a ReportSent recorded before reports were queued decodes to a reply with no id"
+            ([ ( "of a success", """{"type":"ReportSent","ok":"r1"}""", Outbox.Filed "r1" )
+             , ( "of an error", """{"type":"ReportSent","error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
+             ]
+                |> List.map
+                    (\( name, recorded, reply ) ->
+                        test name <|
+                            \_ ->
+                                Decode.decodeString Main.msgDecoder recorded
+                                    |> Expect.equal (Ok (Main.ReportReplied "" reply))
+                    )
             )
         , test "an Err HTTP result of BoardLoaded decodes to a network error whatever the error was" <|
             \_ ->
@@ -198,6 +235,16 @@ suite =
                     |> Result.toMaybe
                     |> Expect.equal Nothing
         ]
+
+
+readWithContent : Main.Msg
+readWithContent =
+    Main.ReportRead "page-1:r1"
+        (Outbox.Found
+            { page = "SNAPSHOT"
+            , files = [ { name = "shot.png", value = Encode.string "BYTES" } ]
+            }
+        )
 
 
 richBoard : Board.Board

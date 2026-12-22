@@ -10,6 +10,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Outbox
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -174,26 +175,6 @@ suite =
                         , \_ -> viewing after |> Query.has [ id "report-box" ]
                         ]
                         ()
-            , test "ReportSent Ok closes the box and shows exactly Filed r1" <|
-                \_ ->
-                    update Main.ReportOpened fresh
-                        |> update (Main.ReportSent (Ok "r1"))
-                        |> viewing
-                        |> Expect.all
-                            [ Query.hasNot [ id "report-box" ]
-                            , Query.find [ id "report-notice" ] >> Query.has [ exactText "Filed r1" ]
-                            ]
-            , test "ReportSent Err keeps the box open with the typed text and shows the error text in it" <|
-                \_ ->
-                    update Main.ReportOpened fresh
-                        |> update (Main.ReportTyped "too big")
-                        |> update (Main.ReportSent (Err "attachments over 32 MiB"))
-                        |> viewing
-                        |> Query.find [ id "report-box" ]
-                        |> Expect.all
-                            [ Query.find [ id "report-error" ] >> Query.has [ text "attachments over 32 MiB" ]
-                            , Query.find [ id "report-text" ] >> Query.has [ attribute (Html.Attributes.value "too big") ]
-                            ]
             , test "there is no notice until something sets one" <|
                 \_ -> viewing fresh |> Query.hasNot [ id "report-notice" ]
             ]
@@ -292,7 +273,7 @@ suite =
                         |> update Main.ReportOpened
                         |> update (Main.ReportTyped "x")
                         |> update (Main.DetailToggled "c1" "Today" True)
-                        |> update (Main.ReportSent (Ok "r1"))
+                        |> update (Main.ReportReplied "page-1:1" (Outbox.Filed "r1"))
                         |> update Main.NoOp
                         |> Main.messages
                         |> Expect.equal
@@ -303,7 +284,7 @@ suite =
                             , Main.ReportOpened
                             , Main.ReportTyped "x"
                             , Main.DetailToggled "c1" "Today" True
-                            , Main.ReportSent (Ok "r1")
+                            , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
                             , Main.NoOp
                             ]
             , test "update leaves Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver out of the history while the messages around them stay" <|

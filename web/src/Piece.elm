@@ -1,8 +1,7 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
-import File exposing (File)
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
@@ -11,6 +10,7 @@ import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Keys
 import Linkify exposing (Segment(..))
+import Outbox
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 
 
@@ -1302,14 +1302,14 @@ reportButton config =
 
 
 {-| The report box: a text area, a drop area over a file input with the chosen
-file names, File and Cancel, and the error when there is one. Enter without Shift submits.
+file names, File, Cancel and what is unsent. Enter without Shift submits.
 -}
 reportBox :
     { text : String
     , files : List String
-    , error : Maybe String
+    , unsent : Html msg
     , onType : String -> msg
-    , onFiles : List File -> msg
+    , onFiles : List Outbox.Attachment -> msg
     , onDragOver : msg
     , onSubmit : msg
     , onCancel : msg
@@ -1320,9 +1320,9 @@ reportBox config =
         [ id "report-box"
         , class "report-box"
         , attribute "data-piece" "report-box"
-        , attribute "data-state" (reportBoxState config.text config.error)
+        , attribute "data-state" (reportBoxState config.text)
         ]
-        ([ textarea
+        [ textarea
             [ id "report-text"
             , attribute "data-part" "text"
             , value config.text
@@ -1330,28 +1330,77 @@ reportBox config =
             , onPlainEnter config.onSubmit
             ]
             []
-         , label
+        , label
             [ attribute "data-part" "dropzone"
             , preventDefaultOn "dragover" (Decode.succeed ( config.onDragOver, True ))
-            , preventDefaultOn "drop" (Decode.map (\files -> ( config.onFiles files, True )) (Decode.at [ "dataTransfer", "files" ] (Decode.list File.decoder)))
+            , preventDefaultOn "drop" (Decode.map (\files -> ( config.onFiles files, True )) (Decode.at [ "dataTransfer", "files" ] (Decode.list attachmentDecoder)))
             ]
             [ input
-                [ id "report-files"
-                , attribute "data-part" "files"
-                , type_ "file"
-                , multiple True
-                , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list File.decoder)))
-                ]
+                ([ id "report-files"
+                 , attribute "data-part" "files"
+                 , type_ "file"
+                 , multiple True
+                 , on "change" (Decode.map config.onFiles (Decode.at [ "target", "files" ] (Decode.list attachmentDecoder)))
+                 ]
+                    -- Emptying the input lets the same file be chosen again.
+                    ++ (if List.isEmpty config.files then
+                            [ value "" ]
+
+                        else
+                            []
+                       )
+                )
                 []
             , text "Drop files here, or click to choose"
             ]
-         , div [] (List.map (\name -> div [] [ text name ]) config.files)
-         , button [ id "report-send", attribute "data-part" "file", onClick config.onSubmit ] [ text "File" ]
-         , button [ id "report-cancel", attribute "data-part" "cancel", onClick config.onCancel ] [ text "Cancel" ]
+        , div [] (List.map (\name -> div [] [ text name ]) config.files)
+        , button [ id "report-send", attribute "data-part" "file", onClick config.onSubmit ] [ text "File" ]
+        , button [ id "report-cancel", attribute "data-part" "cancel", onClick config.onCancel ] [ text "Cancel" ]
+        , config.unsent
+        ]
+
+
+attachmentDecoder : Decode.Decoder Outbox.Attachment
+attachmentDecoder =
+    Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value
+
+
+{-| The list of reports filed and not yet confirmed, oldest first; one with
+actions was refused and can be put back, unless the box holds something, or
+discarded.
+-}
+unsentReports : List { name : String, state : String, actions : Maybe { boxHolds : Bool, onPutBack : msg, onDiscard : msg } } -> Html msg
+unsentReports reports =
+    div
+        [ class "unsent-reports"
+        , attribute "data-piece" "unsent-reports"
+        , attribute "data-state" "default"
+        ]
+        (div [ attribute "data-part" "title" ] [ text "Not sent yet" ]
+            :: List.map unsentReport reports
+        )
+
+
+unsentReport : { name : String, state : String, actions : Maybe { boxHolds : Bool, onPutBack : msg, onDiscard : msg } } -> Html msg
+unsentReport report =
+    div
+        (attribute "data-part" "report"
+            :: (case report.actions of
+                    Just _ ->
+                        [ class "refused" ]
+
+                    Nothing ->
+                        []
+               )
+        )
+        ([ div [ attribute "data-part" "text" ] [ text report.name ]
+         , div [ attribute "data-part" "state" ] [ text report.state ]
          ]
-            ++ (case config.error of
-                    Just error ->
-                        [ div [ id "report-error", attribute "data-part" "error" ] [ text error ] ]
+            ++ (case report.actions of
+                    Just actions ->
+                        [ button [ attribute "data-part" "put-back", disabled actions.boxHolds, onClick actions.onPutBack ] [ text "Put back" ]
+                        , button [ attribute "data-part" "discard", onClick actions.onDiscard ] [ text "Discard" ]
+                        ]
 
                     Nothing ->
                         []
@@ -1359,12 +1408,9 @@ reportBox config =
         )
 
 
-reportBoxState : String -> Maybe String -> String
-reportBoxState text_ error =
-    if error /= Nothing then
-        "with error"
-
-    else if text_ /= "" then
+reportBoxState : String -> String
+reportBoxState text_ =
+    if text_ /= "" then
         "with text"
 
     else

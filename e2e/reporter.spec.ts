@@ -1,6 +1,6 @@
 // The browser test of the reporter, on two dockets: ~ opens the box, Enter
 // files a report that keeps what was on screen (answer, open detail, scroll,
-// focus), Escape closes the box, and its folder restores the page on a second
+// focus) and leaves the box open and empty, Escape closes it, and its folder restores the page on a second
 // docket without a write. It alone proves a report filed and restored end to
 // end, that a real 304 poll leaves the report's history alone, and the filed
 // notice's fixed place. The step "a page out of step with the server catches
@@ -15,7 +15,10 @@
 //   typing § among them) and that they do nothing in a field; that the history
 //   holds no Tick or BoardUnchanged and a 304 is BoardUnchanged; a report
 //   whose BoardLoaded has no tag field; a project folded while every card was
-//   sent; a refused report keeping the box, its text and the error.
+//   sent.
+// - web/tests/ReportQueueTest.elm: a refused report staying listed with the
+//   server's text, and the rest of the queue of unsent reports
+//   (report-queue.spec.ts is its browser test).
 // - web/tests/ReportSizeTest.elm: which messages a report keeps within its
 //   budget, the cut to the last empty board among them.
 // - web/tests/ApiTest.elm: a refused filing is the server's error text.
@@ -200,7 +203,8 @@ test("a report keeps what was on screen and its folder restores the page", async
   await expect(page.locator("#report-notice")).toHaveCSS("position", "fixed");
   await expect(page.locator("#report-notice")).toHaveCSS("top", "40px");
   await expect(page.locator("#report-notice")).toHaveCSS("right", "8px");
-  await expect(page.locator("#report-box")).toHaveCount(0);
+  await expect(page.locator("#report-box")).toBeVisible();
+  await expect(page.locator("#report-text")).toHaveValue("");
   // No element on the board carries an inline style.
   await expect(page.locator("[style]")).toHaveCount(0);
   await expect(card.locator("details[open]")).toHaveCount(1);
@@ -292,7 +296,6 @@ test("a report keeps what was on screen and its folder restores the page", async
   });
 
   await test.step("Escape closes the report box", async () => {
-    await page.keyboard.press("~");
     await expect(page.locator("#report-text")).toBeFocused();
 
     await page.locator("#report-text").press("Escape");

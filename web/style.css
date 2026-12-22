@@ -204,7 +204,8 @@ body {
 .card input,
 .card textarea,
 .report-box [data-part="file"],
-.report-box [data-part="cancel"] {
+.report-box [data-part="cancel"],
+.unsent-reports button {
   font: inherit;
   font-size: 14px;
   color: inherit;
@@ -519,7 +520,7 @@ body {
   font-weight: 700;
 }
 
-.report-box [data-part="text"] {
+.report-box textarea[data-part="text"] {
   width: 100%;
   height: 6em;
   background: var(--field-ground);
@@ -550,7 +551,40 @@ body {
   outline: 2px solid var(--ink-muted);
 }
 
-.report-box [data-part="error"] {
+.unsent-reports {
+  position: fixed;
+  top: 72px;
+  right: 8px;
+  z-index: 20;
+  width: 320px;
+  padding: 8px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.report-box .unsent-reports {
+  position: static;
+  width: auto;
+  padding: 0;
+  margin-top: 8px;
+  border: 0;
+}
+
+.unsent-reports [data-part="title"] {
+  font-weight: 700;
+}
+
+.unsent-reports [data-part="report"] {
+  margin-top: 8px;
+}
+
+.unsent-reports [data-part="state"] {
+  color: var(--ink-muted);
+}
+
+.unsent-reports .refused [data-part="state"] {
   color: var(--error-ink);
 }
 
@@ -980,6 +1014,7 @@ body {
   }
 
   .report-box,
+  .unsent-reports,
   .bead-panel,
   .file-panel {
     left: 8px;

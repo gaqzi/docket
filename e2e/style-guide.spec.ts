@@ -160,15 +160,17 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
   });
 
   await piece(page, "the report box", async ({ cardGround, fieldGround, rule, ink, muted, errorInk }) => {
-    for (const name of ["empty", "with text", "with error"]) {
-      const box = figure(page, name).locator(`[data-piece="report-box"][data-state="${name}"]`);
+    for (const name of ["empty", "with text", "not filed"]) {
+      // The "not filed" sample is named for what it lists, not for the box's state.
+      const state = name === "not filed" ? "" : `[data-state="${name}"]`;
+      const box = figure(page, name).locator(`[data-piece="report-box"]${state}`);
       await expect(box).toHaveCSS("background-color", cardGround);
       await expect(box).toHaveCSS("border-top-width", "1px");
       await expect(box).toHaveCSS("border-top-style", "solid");
       await expect(box).toHaveCSS("border-top-color", rule);
       await expect(box).toHaveCSS("color", ink);
       await expect(box).toHaveCSS("position", "static");
-      await expect(box.locator('[data-part="text"]')).toHaveCSS("background-color", fieldGround);
+      await expect(box.locator('textarea[data-part="text"]')).toHaveCSS("background-color", fieldGround);
 
       const dropzone = box.locator('[data-part="dropzone"]');
       await expect(dropzone, `drop area in ${name}`).toHaveCount(1);
@@ -195,11 +197,14 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
       }
     }
 
-    await expect(figure(page, "empty").locator("#report-error")).toHaveCount(0);
-    await expect(figure(page, "with text").locator("#report-error")).toHaveCount(0);
-    const error = figure(page, "with error").locator('[data-part="error"]');
-    await expect(error).toHaveText("Cannot reach the server");
-    await expect(error).toHaveCSS("color", errorInk);
+    const unsent = figure(page, "not filed").locator('[data-piece="unsent-reports"]');
+    await expect(unsent).toHaveCSS("position", "static");
+    const refused = unsent
+      .locator('[data-part="report"]')
+      .filter({ has: page.locator('[data-part="discard"]') })
+      .locator('[data-part="state"]');
+    await expect(refused).toContainText("Not filed: ");
+    await expect(refused).toHaveCSS("color", errorInk);
   });
 
   await piece(page, "the notice", async ({ muted }) => {

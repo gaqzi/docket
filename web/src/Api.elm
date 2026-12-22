@@ -1,4 +1,4 @@
-module Api exposing (Request, answerRequest, beadRequest, beadResult, boardRequest, changeResult, fileReport, fileRequest, fileResult, filedResult, laterRequest, reportFetchRequest, sendRequest, undoRequest)
+module Api exposing (Request, Upload, answerRequest, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
 
 import Bead exposing (Bead)
 import Dict
@@ -6,6 +6,7 @@ import File exposing (File)
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Outbox
 import Piece
 import Sync
 import Url
@@ -135,52 +136,79 @@ fileRequest page session path =
     }
 
 
-{-| Files a report as a multipart POST: Ok the new report's id, Err the
-server's error text.
+{-| The POST that makes one attempt at filing a report; files are their names.
 -}
-fileReport : { page : String, text : String, files : List File, pageJson : Encode.Value } -> (Result String String -> msg) -> Cmd msg
-fileReport report toMsg =
+type alias Upload =
+    { url : String
+    , headers : List ( String, String )
+    , timeout : Float
+    , text : String
+    , page : String
+    , files : List String
+    }
+
+
+{-| The upload of the report under this id, sent by this page.
+-}
+reportUpload : String -> String -> { text : String, page : String, files : List String } -> Upload
+reportUpload page id report =
+    { url = "/api/reports"
+    , headers = pageHeaders page ++ [ ( "Docket-Change", id ) ]
+    , timeout = 120000
+    , text = report.text
+    , page = report.page
+    , files = report.files
+    }
+
+
+{-| Makes the upload with these files.
+-}
+uploadReport : Upload -> List File -> (Outbox.Reply -> msg) -> Cmd msg
+uploadReport upload files toMsg =
     Http.request
         { method = "POST"
-        , headers = List.map (\( k, v ) -> Http.header k v) (pageHeaders report.page)
-        , url = "/api/reports"
+        , headers = List.map (\( k, v ) -> Http.header k v) upload.headers
+        , url = upload.url
         , body =
             Http.multipartBody
-                (Http.stringPart "text" report.text
-                    :: Http.stringPart "page" (Encode.encode 0 report.pageJson)
-                    :: List.map (Http.filePart "files") report.files
+                (Http.stringPart "text" upload.text
+                    :: Http.stringPart "page" upload.page
+                    :: List.map (Http.filePart "files") files
                 )
-        , expect = Http.expectStringResponse toMsg filedResult
-        , timeout = Nothing
+        , expect = Http.expectStringResponse (Result.withDefault Outbox.Failed >> toMsg) (filedResult >> Ok)
+        , timeout = Just upload.timeout
         , tracker = Nothing
         }
 
 
-{-| Reads the server's answer to a filing: Ok the new id, Err the error text.
+{-| Reads docket's answer to a filing. A 408, a 429, a reply without an id and
+any failure to get an answer may pass, so only the other 4xx refuse the report.
 -}
-filedResult : Http.Response String -> Result String String
+filedResult : Http.Response String -> Outbox.Reply
 filedResult response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString (Decode.field "id" Decode.string) body
-                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+                |> Result.map Outbox.Filed
+                |> Result.withDefault Outbox.Failed
 
         Http.BadStatus_ metadata body ->
-            case Decode.decodeString (Decode.field "error" Decode.string) body of
-                Ok text ->
-                    Err text
+            if metadata.statusCode < 400 || metadata.statusCode >= 500 || List.member metadata.statusCode [ 408, 429 ] then
+                Outbox.Failed
 
-                Err _ ->
-                    Err ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
+            else
+                Decode.decodeString (Decode.field "error" Decode.string) body
+                    |> Result.withDefault ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
+                    |> Outbox.Refused
 
-        Http.BadUrl_ url ->
-            Err ("Bad url " ++ url)
+        Http.BadUrl_ _ ->
+            Outbox.Failed
 
         Http.Timeout_ ->
-            Err "The server did not answer in time"
+            Outbox.Failed
 
         Http.NetworkError_ ->
-            Err "Cannot reach the server"
+            Outbox.Failed
 
 
 {-| Reads the server's answer to a bead request: Ok the bead, Err the error text.

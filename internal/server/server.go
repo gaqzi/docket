@@ -247,8 +247,88 @@ function writeUnsent(write) {
     console.warn("cannot write " + unsentKey, err);
   }
 }
+// The reports not yet filed, files and page snapshot included, kept for a
+// reload. A report that blocked or full storage would not take is held for this
+// load only.
+const reportStoreName = "docket-reports";
+const unstored = new Map();
+function inReportStore(mode, run) {
+  return new Promise((done, fail) => {
+    const open = indexedDB.open(reportStoreName);
+    open.onupgradeneeded = () => open.result.createObjectStore(reportStoreName, {keyPath: "id"});
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      // A throw here would not reject the promise by itself, and every later
+      // operation would wait for it.
+      try {
+        const transaction = db.transaction(reportStoreName, mode);
+        const request = run(transaction.objectStore(reportStoreName));
+        transaction.oncomplete = () => { db.close(); done(request.result); };
+        transaction.onabort = () => { db.close(); fail(transaction.error); };
+      } catch (err) {
+        db.close();
+        fail(err);
+      }
+    };
+  });
+}
+async function listReports() {
+  let held = [];
+  try {
+    held = await inReportStore("readonly", (store) => store.getAll());
+  } catch (err) {
+    console.warn("cannot list " + reportStoreName, err);
+  }
+  const reports = held.concat(Array.from(unstored.values())).sort((a, b) => a.at - b.at);
+  return {listed: reports.map((r) => ({id: r.id, text: r.text, files: r.files.map((f) => f.name)}))};
+}
+async function readReport(id) {
+  let record = unstored.get(id);
+  try {
+    record = record || await inReportStore("readonly", (store) => store.get(id));
+  } catch (err) {
+    console.warn("cannot read report " + id, err);
+    return {read: {id, unread: true}};
+  }
+  if (!record) return {read: {id, gone: true}};
+  return {read: {id, found: {page: record.page, files: record.files}}};
+}
+async function putReport(report) {
+  const record = {...report, at: Date.now()};
+  try {
+    await inReportStore("readwrite", (store) => store.put(record));
+  } catch (err) {
+    console.warn("cannot store report " + record.id, err);
+    unstored.set(record.id, record);
+  }
+}
+async function removeReport(id) {
+  unstored.delete(id);
+  try {
+    await inReportStore("readwrite", (store) => store.delete(id));
+  } catch (err) {
+    console.warn("cannot remove report " + id, err);
+  }
+}
+async function runReportOperation(operation) {
+  if (operation.put) await putReport(operation.put);
+  else if (operation.remove) await removeReport(operation.remove);
+  else if (operation.read) app.ports.reportStored.send(await readReport(operation.read));
+  else app.ports.reportStored.send(await listReports());
+}
+// One operation at a time, in the order the page asked for them.
+let reportOperations = Promise.resolve();
+function runReportStore(operations) {
+  for (const operation of operations) {
+    reportOperations = reportOperations
+      .then(() => runReportOperation(operation))
+      .catch((err) => console.warn("report storage operation failed", err));
+  }
+}
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s", unsent: readUnsent()}});
 app.ports.storeUnsent.subscribe(writeUnsent);
+app.ports.reportStore.subscribe(runReportStore);
 </script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Outbox
 import Piece
 import RichText
 import Sync
@@ -84,13 +85,11 @@ suite =
                 viewOf [ session [ card ] ]
                     |> Query.find [ id "report-button" ]
                     |> Query.has [ dataPiece "report-button" ]
-        , test "the report box is the reporter piece, empty then with text then with error" <|
+        , test "the report box is the reporter piece, empty then with text" <|
             \_ ->
                 Expect.all
                     [ \_ -> reporterView identity |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "empty" ]
                     , \_ -> reporterViewAfter [ Main.ReportTyped "it broke" ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with text" ]
-                    , \_ -> reporterViewAfter [ Main.ReportSent (Err "no network") ] |> Query.find [ id "report-box" ] |> Query.has [ dataPiece "report-box", dataState "with error" ]
-                    , \_ -> reporterViewAfter [ Main.ReportSent (Err "no network") ] |> Query.find [ id "report-error" ] |> Query.has [ text "no network" ]
                     , \_ ->
                         reporterView identity
                             |> Expect.all
@@ -103,7 +102,7 @@ suite =
                     ()
         , test "the notice is the notice piece" <|
             \_ ->
-                viewAfter [ Main.ReportSent (Ok "r1") ]
+                viewAfter [ Main.ReportOpened, Main.ReportTyped "it broke", Main.ReportScrolled { x = 0, y = 0 }, Main.ReportReplied "page-1:1" (Outbox.Filed "r1") ]
                     |> Query.find [ id "report-notice" ]
                     |> Expect.all
                         [ Query.has [ dataPiece "notice" ]

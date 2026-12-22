@@ -60,6 +60,11 @@ press Enter (Shift+Enter starts a new line, Esc closes the box and files
 nothing). Attachments together may not pass 32 MiB, must have different
 names and may not be named `log.jsonl`, `page.json` or `seq`.
 
+Filing empties the box at once, for the next report. Until docket has
+filed it, a report is listed as "Not sent yet" and kept in the browser,
+attachments included, to be sent again, also after a reload. One docket
+refuses stays listed, to put back in the box or discard.
+
 The report is filed as a `report.filed` line in the session log and as a
 folder `reports/<id>/` beside the log file, holding the attachments, the
 page as it stood (`page.json`: its model, messages and scroll) and the

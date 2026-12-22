@@ -48,9 +48,9 @@ view noop =
         , div [ class "samples" ]
             [ captioned "Report button" (flowing (Piece.reportButton { onOpen = noop }))
             , captioned "keys hint" (flowing Piece.keysHint)
-            , captioned "empty" (flowing (sampleReportBox noop "" Nothing))
-            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" Nothing))
-            , captioned "with error" (flowing (sampleReportBox noop "The Send button is hidden" (Just "Cannot reach the server")))
+            , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
+            , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
+            , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
             , captioned "Filed r1" (flowing (Piece.notice "Filed r1"))
             ]
         , h3 [] [ text "Keycap" ]
@@ -196,18 +196,26 @@ flowing piece =
     div [ class "guide-flow" ] [ piece ]
 
 
-sampleReportBox : msg -> String -> Maybe String -> Html msg
-sampleReportBox noop text_ error =
+sampleReportBox : msg -> String -> Html msg -> Html msg
+sampleReportBox noop text_ unsent =
     Piece.reportBox
         { text = text_
         , files = []
-        , error = error
+        , unsent = unsent
         , onType = \_ -> noop
         , onFiles = \_ -> noop
         , onDragOver = noop
         , onSubmit = noop
         , onCancel = noop
         }
+
+
+sampleUnsent : msg -> Html msg
+sampleUnsent noop =
+    Piece.unsentReports
+        [ { name = "The Send button is hidden", state = "Waiting for a connection", actions = Nothing }
+        , { name = "screen.png", state = "Not filed: attachments over 32 MiB", actions = Just { boxHolds = False, onPutBack = noop, onDiscard = noop } }
+        ]
 
 
 captioned : String -> Html msg -> Html msg

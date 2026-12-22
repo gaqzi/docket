@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -19,6 +19,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
 import Layout exposing (Layout)
+import Outbox
 import Piece
 import Ports
 import Set exposing (Set)
@@ -54,6 +55,7 @@ type alias Model =
     , scrollPending : Bool
     , keyList : Bool
     , sync : Sync.Queue
+    , reports : Outbox.Queue
     , marks : Dict String Sync.Mark
     , connection : Connection.State
     }
@@ -90,8 +92,7 @@ type alias FilePanel =
 -}
 type alias Reporter =
     { text : String
-    , files : List File
-    , error : Maybe String
+    , files : List Outbox.Attachment
     }
 
 
@@ -153,10 +154,14 @@ type Msg
     | ReportOpened
     | ReportClosed
     | ReportTyped String
-    | ReportFilesPicked (List File)
+    | ReportFilesPicked (List Outbox.Attachment)
     | ReportSubmitted
     | ReportScrolled Scroll
-    | ReportSent (Result String String)
+    | ReportReplied String Outbox.Reply
+    | ReportsListed (List Outbox.Stored)
+    | ReportRead String Outbox.Record
+    | ReportPutBack String
+    | ReportDiscarded String
     | ReportLoaded (Result String Report)
     | BeadOpened String String
     | BeadLoaded String (Result String Bead)
@@ -201,7 +206,8 @@ subscriptions model =
             [ Time.every pollInterval Tick
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
-            , if Sync.counting model.sync then
+            , Ports.reportStored reportStoredMsg
+            , if Sync.counting model.sync || Outbox.counting model.reports then
                 Time.every 1000 (\_ -> RetryTicked)
 
               else
@@ -671,6 +677,7 @@ init flags =
             , scrollPending = False
             , keyList = False
             , sync = initialQueue flags
+            , reports = Outbox.empty
             , marks = Dict.empty
             , connection = Connection.initial
             }
@@ -679,7 +686,7 @@ init flags =
         ( model, Cmd.none )
 
     else
-        ( model, Cmd.batch [ commandsFor model Started, readClock ] )
+        ( model, Cmd.batch [ storeReports (reportStoreAtStart flags), commandsFor model Started, readClock ] )
 
 
 {-| Asks for the page's zone, which the time of the last reply is shown in.
@@ -700,6 +707,18 @@ initialQueue flags =
 
     else
         Sync.empty
+
+
+{-| The operations on the stored reports that the page starts with: the board's
+page lists them.
+-}
+reportStoreAtStart : Flags -> List Encode.Value
+reportStoreAtStart flags =
+    if flags.report == Nothing && flags.view == "board" then
+        [ Encode.object [ ( "list", Encode.bool True ) ] ]
+
+    else
+        []
 
 
 {-| Every message since the page loaded, oldest first.
@@ -734,12 +753,30 @@ update msg model =
                 cmd
     in
     ( if isRecorded msg then
-        { marked | history = msg :: marked.history }
+        { marked | history = recorded msg :: marked.history }
 
       else
         marked
     , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| The message as the history keeps it: a report read from storage without its
+page snapshot and files, which would otherwise end up in the next snapshot.
+-}
+recorded : Msg -> Msg
+recorded msg =
+    case msg of
+        ReportRead id (Outbox.Found found) ->
+            ReportRead id (Outbox.Found (namesOnly found.files))
+
+        _ ->
+            msg
+
+
+namesOnly : List Outbox.Attachment -> { page : String, files : List Outbox.Attachment }
+namesOnly files =
+    { page = "", files = List.map (\file -> { file | value = Encode.null }) files }
 
 
 {-| Whether a message is a successful poll's, whose reply's arrival time is then
@@ -778,6 +815,38 @@ report first discards the saved changes, so that cards show the board's state.
 -}
 discardRestored : Msg -> Model -> Model
 discardRestored msg model =
+    discardRestoredChanges msg (discardRestoredReports msg model)
+
+
+{-| Filing, Put back or Discard on a page restored from a report first drops the
+saved reports.
+-}
+discardRestoredReports : Msg -> Model -> Model
+discardRestoredReports msg model =
+    let
+        discarded () =
+            { model | reports = Outbox.discardRestored model.reports }
+    in
+    case msg of
+        ReportScrolled _ ->
+            if hasReport model then
+                discarded ()
+
+            else
+                model
+
+        ReportPutBack _ ->
+            discarded ()
+
+        ReportDiscarded _ ->
+            discarded ()
+
+        _ ->
+            model
+
+
+discardRestoredChanges : Msg -> Model -> Model
+discardRestoredChanges msg model =
     let
         discarded () =
             markCards { model | sync = Sync.discardRestored model.sync }
@@ -1192,7 +1261,11 @@ step msg model =
                     ( model, Cmd.none )
 
         RetryTicked ->
-            ( { model | sync = queuedBy model msg }, commandsFor model msg )
+            let
+                ( ticked, reportCmd ) =
+                    applyReportChange msg model
+            in
+            ( { ticked | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, reportCmd ] )
 
         SendPressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
@@ -1272,7 +1345,7 @@ step msg model =
 
         ReportOpened ->
             ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }
-            , Task.attempt (\_ -> NoOp) (Dom.focus "report-text")
+            , focusReportText
             )
 
         ReportClosed ->
@@ -1353,27 +1426,23 @@ step msg model =
             else
                 ( model, Cmd.none )
 
-        ReportScrolled scroll ->
-            case model.reporter of
-                Just reporter ->
-                    ( model
-                    , Api.fileReport
-                        { page = model.page
-                        , text = reporter.text
-                        , files = reporter.files
-                        , pageJson = encodePage model scroll
-                        }
-                        ReportSent
-                    )
+        ReportScrolled _ ->
+            applyReportChange msg model
 
-                Nothing ->
-                    ( model, Cmd.none )
+        ReportReplied _ _ ->
+            applyReportChange msg model
 
-        ReportSent (Ok id) ->
-            ( { model | reporter = Nothing, notice = Just ("Filed " ++ id) }, Cmd.none )
+        ReportsListed _ ->
+            applyReportChange msg model
 
-        ReportSent (Err error) ->
-            ( withReporter (\r -> { r | error = Just error }) model, Cmd.none )
+        ReportRead _ _ ->
+            applyReportChange msg model
+
+        ReportPutBack _ ->
+            applyReportChange msg model
+
+        ReportDiscarded _ ->
+            applyReportChange msg model
 
         ReportLoaded (Ok report) ->
             ( closeReporter (restoreReport report { model | restoring = Nothing })
@@ -1389,6 +1458,231 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| What a message does to the queue of reports: the model after it, the
+operations on the stored reports, the upload to make with its files, and whether
+the report box takes the cursor.
+-}
+type alias ReportChange =
+    { model : Model
+    , store : List Encode.Value
+    , upload : Maybe { id : String, request : Api.Upload, files : List Outbox.Attachment }
+    , focus : Bool
+    }
+
+
+reportChangeOf : Msg -> Model -> ReportChange
+reportChangeOf msg model =
+    let
+        unchanged =
+            { model = model, store = [], upload = Nothing, focus = False }
+
+        queued ( reports, store ) =
+            { unchanged | model = { model | reports = reports }, store = store }
+    in
+    case msg of
+        ReportScrolled scroll ->
+            case model.reporter of
+                Just reporter ->
+                    if hasReport model then
+                        fileReport scroll reporter model
+
+                    else
+                        unchanged
+
+                Nothing ->
+                    unchanged
+
+        ReportReplied id reply ->
+            let
+                ( reports, store ) =
+                    Outbox.reply id reply model.reports
+
+                notice =
+                    case reply of
+                        Outbox.Filed filed ->
+                            Just ("Filed " ++ filed)
+
+                        _ ->
+                            model.notice
+            in
+            { unchanged | model = { model | reports = reports, notice = notice }, store = store }
+
+        ReportsListed stored ->
+            queued (Outbox.listed stored model.reports)
+
+        ReportRead id record ->
+            readReport id record model
+
+        ReportPutBack id ->
+            if boxHolds model then
+                unchanged
+
+            else
+                { unchanged | store = Outbox.putBack id model.reports }
+
+        ReportDiscarded id ->
+            queued (Outbox.discard id model.reports)
+
+        RetryTicked ->
+            queued (Outbox.tick model.reports)
+
+        _ ->
+            unchanged
+
+
+{-| Queues what the box holds, with the page as it is, and empties the box.
+-}
+fileReport : Scroll -> Reporter -> Model -> ReportChange
+fileReport scroll reporter model =
+    let
+        ( reports, store ) =
+            Outbox.file model.page
+                { text = reporter.text, files = reporter.files, page = Encode.encode 0 (encodePage model scroll) }
+                model.reports
+    in
+    { model = { model | reports = reports, reporter = Just emptyReporter }
+    , store = store
+    , upload = Nothing
+    , focus = True
+    }
+
+
+readReport : String -> Outbox.Record -> Model -> ReportChange
+readReport id record model =
+    let
+        ( reports, store, result ) =
+            Outbox.read id record (not (boxHolds model)) model.reports
+
+        queued =
+            { model = { model | reports = reports }, store = store, upload = Nothing, focus = False }
+    in
+    case result of
+        Outbox.Upload report ->
+            { queued
+                | upload =
+                    Just
+                        { id = id
+                        , request = Api.reportUpload model.page id { text = report.text, page = report.page, files = List.map .name report.files }
+                        , files = report.files
+                        }
+            }
+
+        Outbox.PutBack report ->
+            { queued | model = { model | reports = reports, reporter = Just report }, focus = True }
+
+        Outbox.Unused ->
+            queued
+
+
+applyReportChange : Msg -> Model -> ( Model, Cmd Msg )
+applyReportChange msg model =
+    let
+        change =
+            reportChangeOf msg model
+    in
+    ( change.model
+    , Cmd.batch
+        [ storeReports change.store
+        , Maybe.map sendReport change.upload |> Maybe.withDefault Cmd.none
+        , if change.focus then
+            focusReportText
+
+          else
+            Cmd.none
+        ]
+    )
+
+
+{-| The operations on the stored reports that the message causes, in order.
+-}
+reportStoreFor : Model -> Msg -> List Encode.Value
+reportStoreFor model msg =
+    (reportChangeOf msg (discardRestored msg model)).store
+
+
+{-| The upload the message makes, if any.
+-}
+reportUploadFor : Model -> Msg -> Maybe Api.Upload
+reportUploadFor model msg =
+    (reportChangeOf msg (discardRestored msg model)).upload
+        |> Maybe.map .request
+
+
+storeReports : List Encode.Value -> Cmd Msg
+storeReports operations =
+    if List.isEmpty operations then
+        Cmd.none
+
+    else
+        Ports.reportStore (Encode.list identity operations)
+
+
+sendReport : { id : String, request : Api.Upload, files : List Outbox.Attachment } -> Cmd Msg
+sendReport upload =
+    case Decode.decodeValue (Decode.list File.decoder) (Encode.list .value upload.files) of
+        Ok files ->
+            Api.uploadReport upload.request files (ReportReplied upload.id)
+
+        Err _ ->
+            Task.succeed (ReportReplied upload.id (Outbox.Refused "The stored files cannot be read"))
+                |> Task.perform identity
+
+
+focusReportText : Cmd Msg
+focusReportText =
+    Task.attempt (\_ -> NoOp) (Dom.focus "report-text")
+
+
+{-| Reads what storage answers; anything else is NoOp.
+-}
+reportStoredMsg : Decode.Value -> Msg
+reportStoredMsg value =
+    Decode.decodeValue
+        (Decode.oneOf
+            [ Decode.field "listed" (Decode.map ReportsListed (Decode.list Outbox.storedDecoder))
+            , Decode.field "read"
+                (Decode.map2 ReportRead
+                    (Decode.field "id" Decode.string)
+                    (recordDecoder
+                        (Decode.field "found"
+                            (Decode.map2 (\page files -> { page = page, files = files })
+                                (Decode.field "page" Decode.string)
+                                (Decode.field "files"
+                                    (Decode.list (Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value))
+                                )
+                            )
+                        )
+                    )
+                )
+            ]
+        )
+        value
+        |> Result.withDefault NoOp
+
+
+{-| A read's answer, its found record read by the given decoder.
+-}
+recordDecoder : Decoder { page : String, files : List Outbox.Attachment } -> Decoder Outbox.Record
+recordDecoder found =
+    Decode.oneOf
+        [ Decode.map Outbox.Found found
+        , Decode.field "gone" (Decode.succeed Outbox.Gone)
+        , Decode.field "unread" (Decode.succeed Outbox.Unread)
+        ]
+
+
+{-| Whether the box holds text or files, which a report put back would replace.
+-}
+boxHolds : Model -> Bool
+boxHolds model =
+    case model.reporter of
+        Just reporter ->
+            reporter.text /= "" || not (List.isEmpty reporter.files)
+
+        Nothing ->
+            False
 
 
 {-| A refused typed answer goes back in its field, unless the owner has typed
@@ -1623,7 +1917,7 @@ closeReporter model =
 
 emptyReporter : Reporter
 emptyReporter =
-    { text = "", files = [], error = Nothing }
+    { text = "", files = [] }
 
 
 {-| A report that carries its model is that model, kept on this page's id and
@@ -1636,6 +1930,7 @@ restoreReport report model =
             { saved
                 | page = model.page
                 , sync = Sync.restored model.sync saved.sync
+                , reports = Outbox.restored model.reports saved.reports
                 , screen = model.screen
                 , boardTag = model.boardTag
                 , beadsAsked = model.beadsAsked
@@ -1650,7 +1945,10 @@ restoreReport report model =
                 replayed =
                     restore report.messages model
             in
-            { replayed | sync = Sync.restored model.sync replayed.sync }
+            { replayed
+                | sync = Sync.restored model.sync replayed.sync
+                , reports = Outbox.restored model.reports replayed.reports
+            }
 
 
 withReporter : (Reporter -> Reporter) -> Model -> Model
@@ -1844,6 +2142,7 @@ encodeModel model =
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
             ++ encodeSync model.sync
+            ++ encodeReports model.reports
             ++ encodeConnection model.connection
         )
 
@@ -1854,6 +2153,15 @@ encodeSync : Sync.Queue -> List ( String, Encode.Value )
 encodeSync queue =
     Sync.encode queue
         |> Maybe.map (\value -> [ ( "sync", value ) ])
+        |> Maybe.withDefault []
+
+
+{-| The unsent reports; nothing when there never was one, as a page saved before them.
+-}
+encodeReports : Outbox.Queue -> List ( String, Encode.Value )
+encodeReports reports =
+    Outbox.encode reports
+        |> Maybe.map (\value -> [ ( "reports", value ) ])
         |> Maybe.withDefault []
 
 
@@ -2201,7 +2509,7 @@ encodeMsg msg =
             tagged "ReportTyped" [ ( "text", Encode.string typed ) ]
 
         ReportFilesPicked files ->
-            tagged "ReportFilesPicked" [ ( "names", Encode.list (Encode.string << File.name) files ) ]
+            tagged "ReportFilesPicked" [ ( "names", Encode.list (Encode.string << .name) files ) ]
 
         ReportSubmitted ->
             tagged "ReportSubmitted" []
@@ -2209,14 +2517,63 @@ encodeMsg msg =
         ReportScrolled scroll ->
             tagged "ReportScrolled" [ ( "scroll", encodeScroll scroll ) ]
 
-        ReportSent result ->
-            tagged "ReportSent" (encodeResult result)
+        ReportReplied id reply ->
+            tagged "ReportReplied" (( "id", Encode.string id ) :: encodeReportReply reply)
+
+        ReportsListed stored ->
+            tagged "ReportsListed" [ ( "reports", Encode.list Outbox.encodeStored stored ) ]
+
+        ReportRead id record ->
+            tagged "ReportRead" (( "id", Encode.string id ) :: encodeRecord record)
+
+        ReportPutBack id ->
+            tagged "ReportPutBack" [ ( "id", Encode.string id ) ]
+
+        ReportDiscarded id ->
+            tagged "ReportDiscarded" [ ( "id", Encode.string id ) ]
 
         ReportLoaded result ->
             tagged "ReportLoaded" (encodeResult (Result.map (\_ -> "") result))
 
         NoOp ->
             tagged "NoOp" []
+
+
+encodeReportReply : Outbox.Reply -> List ( String, Encode.Value )
+encodeReportReply reply =
+    case reply of
+        Outbox.Filed id ->
+            [ ( "filed", Encode.string id ) ]
+
+        Outbox.Refused why ->
+            [ ( "refused", Encode.string why ) ]
+
+        Outbox.Failed ->
+            []
+
+
+reportReplyDecoder : Decoder Outbox.Reply
+reportReplyDecoder =
+    Decode.oneOf
+        [ Decode.map Outbox.Filed (Decode.field "filed" Decode.string)
+        , Decode.map Outbox.Refused (Decode.field "refused" Decode.string)
+        , Decode.succeed Outbox.Failed
+        ]
+
+
+{-| A read's answer as it is recorded: of a found record, the file names only.
+-}
+encodeRecord : Outbox.Record -> List ( String, Encode.Value )
+encodeRecord record =
+    case record of
+        Outbox.Found found ->
+            [ ( "found", Encode.list (Encode.string << .name) found.files ) ]
+
+        Outbox.Gone ->
+            [ ( "gone", Encode.bool True ) ]
+
+        Outbox.Unread ->
+            [ ( "unread", Encode.bool True ) ]
 
 
 encodeReply : Sync.Reply -> List ( String, Encode.Value )
@@ -2472,8 +2829,39 @@ msgDecoder =
                     "ReportScrolled" ->
                         Decode.map ReportScrolled (Decode.field "scroll" scrollDecoder)
 
+                    "ReportReplied" ->
+                        Decode.map2 ReportReplied (Decode.field "id" Decode.string) reportReplyDecoder
+
+                    -- Recorded before reports were queued: the reply has no id.
                     "ReportSent" ->
-                        Decode.map ReportSent resultDecoder
+                        Decode.map
+                            (\result ->
+                                case result of
+                                    Ok id ->
+                                        ReportReplied "" (Outbox.Filed id)
+
+                                    Err why ->
+                                        ReportReplied "" (Outbox.Refused why)
+                            )
+                            resultDecoder
+
+                    "ReportsListed" ->
+                        Decode.map ReportsListed (Decode.field "reports" (Decode.list Outbox.storedDecoder))
+
+                    "ReportRead" ->
+                        Decode.map2 ReportRead
+                            (Decode.field "id" Decode.string)
+                            (recordDecoder
+                                (Decode.field "found" (Decode.list Decode.string)
+                                    |> Decode.map (List.map (\fileName -> { name = fileName, value = Encode.null }) >> namesOnly)
+                                )
+                            )
+
+                    "ReportPutBack" ->
+                        Decode.map ReportPutBack (Decode.field "id" Decode.string)
+
+                    "ReportDiscarded" ->
+                        Decode.map ReportDiscarded (Decode.field "id" Decode.string)
 
                     "ReportLoaded" ->
                         Decode.map
@@ -2502,7 +2890,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports ->
             markCards
                 { page = page
                 , screen = "board"
@@ -2528,6 +2916,7 @@ modelDecoder =
                 , scrollPending = scrollPending
                 , keyList = keyList
                 , sync = queue
+                , reports = reports
                 , marks = Dict.empty
                 , connection = connection
                 }
@@ -2564,6 +2953,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
+        |> andMap (Decode.oneOf [ Decode.field "reports" Outbox.decoder, Decode.succeed Outbox.empty ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -3045,23 +3435,84 @@ viewWorkSession model projectName node =
 
 viewReporter : Model -> Html Msg
 viewReporter model =
+    -- Each part keeps its place, an empty node standing in for an absent one:
+    -- a box redrawn because the notice came would lose the owner's cursor.
     div []
-        (Piece.reportButton { onOpen = ReportOpened }
-            :: List.filterMap identity
-                [ if model.typing == Nothing && model.reporter == Nothing then
-                    Just Piece.keysHint
+        [ Piece.reportButton { onOpen = ReportOpened }
+        , if model.reporter == Nothing then
+            viewUnsent model
 
-                  else
-                    Nothing
-                , Maybe.map Piece.notice model.notice
-                , Maybe.map viewReportBox model.reporter
-                , if model.keyList then
-                    Just (Piece.keyList { onClose = KeyListClosed })
+          else
+            text ""
+        , if model.typing == Nothing && model.reporter == Nothing then
+            Piece.keysHint
 
-                  else
-                    Nothing
-                ]
+          else
+            text ""
+        , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
+        , Maybe.map (viewReportBox (viewUnsent model)) model.reporter |> Maybe.withDefault (text "")
+        , if model.keyList then
+            Piece.keyList { onClose = KeyListClosed }
+
+          else
+            text ""
+        ]
+
+
+{-| The list of unsent reports; an empty node when there is none.
+-}
+viewUnsent : Model -> Html Msg
+viewUnsent model =
+    case Outbox.entries model.reports of
+        [] ->
+            text ""
+
+        reports ->
+            Piece.unsentReports
+                (List.map
+                    (\report ->
+                        { name = reportName report.text report.files
+                        , state = reportState report.refused report.waiting
+                        , actions =
+                            Maybe.map
+                                (\_ ->
+                                    { boxHolds = boxHolds model
+                                    , onPutBack = ReportPutBack report.id
+                                    , onDiscard = ReportDiscarded report.id
+                                    }
+                                )
+                                report.refused
+                        }
+                    )
+                    reports
+                )
+
+
+{-| What the list calls a report: the start of its text, or of its file names.
+-}
+reportName : String -> List String -> String
+reportName typed files =
+    String.left 80
+        (if String.trim typed == "" then
+            String.join ", " files
+
+         else
+            typed
         )
+
+
+reportState : Maybe String -> Bool -> String
+reportState refused waiting =
+    case refused of
+        Just why ->
+            "Not filed: " ++ why
+
+        Nothing ->
+            if waiting then
+                "Waiting for a connection"
+
+            else
+                "Sending…"
 
 
 viewBeadTitle : Model -> Html Msg
@@ -3127,12 +3578,12 @@ viewFilePanel panel =
             text ""
 
 
-viewReportBox : Reporter -> Html Msg
-viewReportBox reporter =
+viewReportBox : Html Msg -> Reporter -> Html Msg
+viewReportBox unsent reporter =
     Piece.reportBox
         { text = reporter.text
-        , files = List.map File.name reporter.files
-        , error = reporter.error
+        , files = List.map .name reporter.files
+        , unsent = unsent
         , onType = ReportTyped
         , onFiles = ReportFilesPicked
         , onDragOver = ReportDraggedOver

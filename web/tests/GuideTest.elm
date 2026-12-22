@@ -36,7 +36,7 @@ suite =
                         , sample 16 "keys hint"
                         , sample 17 "empty"
                         , sample 18 "with text"
-                        , sample 19 "with error"
+                        , sample 19 "not filed"
                         , sample 20 "Filed r1"
                         , sample 21 "keycap"
                         , sample 22 "key list"
@@ -232,23 +232,26 @@ suite =
                     |> Expect.all
                         [ Query.index 17 >> Query.find [ piece "report-box" ] >> Query.has [ state "empty" ]
                         , Query.index 18 >> Query.find [ piece "report-box" ] >> Query.has [ state "with text" ]
-                        , Query.index 19 >> Query.find [ piece "report-box" ] >> Query.has [ state "with error" ]
+                        , Query.index 19 >> Query.find [ piece "report-box" ] >> Query.has [ piece "unsent-reports" ]
                         ]
-        , test "the empty sample has no text, the other two hold the sample text" <|
+        , test "the empty sample has no text, the with text sample holds the sample text" <|
             \_ ->
                 figures
                     |> Expect.all
                         [ Query.index 17 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "") ]
                         , Query.index 18 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
-                        , Query.index 19 >> Query.find [ part "text" ] >> Query.has [ attribute (Html.Attributes.value "The Send button is hidden") ]
                         ]
-        , test "only the with error sample holds the sample error" <|
+        , test "only the not filed sample lists unsent reports, one waiting and one refused" <|
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 17 >> Query.hasNot [ part "error" ]
-                        , Query.index 18 >> Query.hasNot [ part "error" ]
-                        , Query.index 19 >> Query.find [ part "error" ] >> Query.has [ exactText "Cannot reach the server" ]
+                        [ Query.index 17 >> Query.hasNot [ piece "unsent-reports" ]
+                        , Query.index 18 >> Query.hasNot [ piece "unsent-reports" ]
+                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.count (Expect.equal 2)
+                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 0 >> Query.find [ part "state" ] >> Query.has [ exactText "Waiting for a connection" ]
+                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.find [ part "state" ] >> Query.has [ text "Not filed: " ]
+                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "put-back" ]
+                        , Query.index 19 >> Query.findAll [ part "report" ] >> Query.index 1 >> Query.has [ part "discard" ]
                         ]
         , test "each report box sample holds the file input, File and Cancel" <|
             \_ ->

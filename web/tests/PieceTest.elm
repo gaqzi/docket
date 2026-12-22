@@ -2,13 +2,13 @@ module PieceTest exposing (suite)
 
 import Board
 import Expect
-import File exposing (File)
 import Fixtures
 import Html
 import Html.Attributes
 import Json.Encode as Encode
 import Keys
 import Main
+import Outbox
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import RichText
 import Test exposing (Test, describe, test)
@@ -26,7 +26,7 @@ type Msg
     | ToggledMsg String Bool
     | SentMsg
     | OpenedMsg
-    | FilesMsg (List File)
+    | FilesMsg (List Outbox.Attachment)
     | DraggedOverMsg
     | CancelledMsg
     | FocusedMsg
@@ -1335,31 +1335,23 @@ reportBoxSuite =
     describe "Piece.reportBox"
         [ test "it is the report-box div, data-piece report-box" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.has
                         [ tag "div"
                         , id "report-box"
                         , attribute (Html.Attributes.attribute "data-piece" "report-box")
                         ]
-        , test "with no text and no error the state is empty" <|
+        , test "with no text the state is empty" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.has [ boxState "empty" ]
         , test "with text the state is with text" <|
             \_ ->
-                boxWith "The Send button is hidden" Nothing
+                boxWith "The Send button is hidden"
                     |> Query.has [ boxState "with text" ]
-        , test "with an error the state is with error" <|
-            \_ ->
-                boxWith "" (Just "Cannot reach the server")
-                    |> Query.has [ boxState "with error" ]
-        , test "an error wins over text" <|
-            \_ ->
-                boxWith "The Send button is hidden" (Just "Cannot reach the server")
-                    |> Query.has [ boxState "with error" ]
         , test "the text area holds the text" <|
             \_ ->
-                boxWith "The Send button is hidden" Nothing
+                boxWith "The Send button is hidden"
                     |> Query.find [ id "report-text" ]
                     |> Expect.all
                         [ Query.has [ tag "textarea", part "text" ]
@@ -1367,19 +1359,19 @@ reportBoxSuite =
                         ]
         , test "typing in the text area produces onType with the text" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-text" ]
                     |> Event.simulate (Event.input "too small")
                     |> Event.expect (TypedMsg "too small")
         , test "Enter in the text area produces onSubmit" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-text" ]
                     |> Event.simulate (keydown "Enter" False)
                     |> Event.expect SentMsg
         , test "Shift+Enter in the text area produces nothing" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-text" ]
                     |> Event.simulate (keydown "Enter" True)
                     |> Event.toResult
@@ -1390,7 +1382,7 @@ reportBoxSuite =
                 (\( modName, mods ) ->
                     test ("Ctrl, Meta or Alt submits: " ++ modName) <|
                         \_ ->
-                            boxWith "" Nothing
+                            boxWith ""
                                 |> Query.find [ id "report-text" ]
                                 |> Event.simulate (keydownWith "Enter" mods)
                                 |> Event.expect SentMsg
@@ -1403,7 +1395,7 @@ reportBoxSuite =
                     (\( modName, mods ) ->
                         test ("stays a new line: " ++ modName) <|
                             \_ ->
-                                boxWith "" Nothing
+                                boxWith ""
                                     |> Query.find [ id "report-text" ]
                                     |> Event.simulate (keydownWith "Enter" mods)
                                     |> Event.toResult
@@ -1416,7 +1408,7 @@ reportBoxSuite =
             )
         , test "another key in the text area produces nothing" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-text" ]
                     |> Event.simulate (keydown "a" False)
                     |> Event.toResult
@@ -1424,7 +1416,7 @@ reportBoxSuite =
                     |> Expect.equal Nothing
         , test "the file input is a multiple file input" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-files" ]
                     |> Query.has
                         [ tag "input"
@@ -1437,7 +1429,7 @@ reportBoxSuite =
                 Piece.reportBox
                     { text = ""
                     , files = [ "shot.png", "log.txt" ]
-                    , error = Nothing
+                    , unsent = Html.text ""
                     , onType = TypedMsg
                     , onFiles = FilesMsg
                     , onDragOver = DraggedOverMsg
@@ -1451,7 +1443,7 @@ reportBoxSuite =
                         ]
         , test "dragover on the dropzone is prevented and produces onDragOver" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ part "dropzone" ]
                     |> Expect.all
                         [ Event.simulate (Event.custom "dragover" (Encode.object [])) >> Event.expect DraggedOverMsg
@@ -1464,15 +1456,29 @@ reportBoxSuite =
                         Event.custom "drop"
                             (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [] ) ] ) ])
                 in
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ part "dropzone" ]
                     |> Expect.all
                         [ Event.simulate drop >> Event.expect (FilesMsg [])
                         , Event.simulate drop >> Event.expectPreventDefault
                         ]
+        , test "a dropped file is handed on with its name and the browser's object" <|
+            \_ ->
+                let
+                    file =
+                        Encode.object [ ( "name", Encode.string "shot.png" ) ]
+
+                    drop =
+                        Event.custom "drop"
+                            (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [ file ] ) ] ) ])
+                in
+                boxWith ""
+                    |> Query.find [ part "dropzone" ]
+                    |> Event.simulate drop
+                    |> Event.expect (FilesMsg [ { name = "shot.png", value = file } ])
         , test "the File button reads File and produces onSubmit" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-send" ]
                     |> Expect.all
                         [ Query.has [ tag "button", part "file", exactText "File" ]
@@ -1480,21 +1486,35 @@ reportBoxSuite =
                         ]
         , test "the Cancel button reads Cancel and produces onCancel" <|
             \_ ->
-                boxWith "" Nothing
+                boxWith ""
                     |> Query.find [ id "report-cancel" ]
                     |> Expect.all
                         [ Query.has [ tag "button", part "cancel", exactText "Cancel" ]
                         , Event.simulate Event.click >> Event.expect CancelledMsg
                         ]
-        , test "without an error there is no error element" <|
+        , test "what is unsent is drawn directly after Cancel" <|
             \_ ->
-                boxWith "The Send button is hidden" Nothing
-                    |> Query.hasNot [ id "report-error" ]
-        , test "with an error the error element holds the error text" <|
+                Piece.reportBox
+                    { text = ""
+                    , files = []
+                    , unsent = Html.div [ Html.Attributes.id "unsent-slot" ] []
+                    , onType = TypedMsg
+                    , onFiles = FilesMsg
+                    , onDragOver = DraggedOverMsg
+                    , onSubmit = SentMsg
+                    , onCancel = CancelledMsg
+                    }
+                    |> Query.fromHtml
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.index -2 >> Query.has [ id "report-cancel" ]
+                        , Query.index -1 >> Query.has [ id "unsent-slot" ]
+                        ]
+        , test "with no files the file input's value is empty, so the same file can be chosen again" <|
             \_ ->
-                boxWith "" (Just "Cannot reach the server")
-                    |> Query.find [ id "report-error" ]
-                    |> Query.has [ tag "div", part "error", exactText "Cannot reach the server" ]
+                boxWith ""
+                    |> Query.find [ id "report-files" ]
+                    |> Query.has [ attribute (Html.Attributes.value "") ]
         ]
 
 
@@ -1520,12 +1540,12 @@ reportButton =
         |> Query.fromHtml
 
 
-boxWith : String -> Maybe String -> Query.Single Msg
-boxWith text_ error =
+boxWith : String -> Query.Single Msg
+boxWith text_ =
     Piece.reportBox
         { text = text_
         , files = []
-        , error = error
+        , unsent = Html.text ""
         , onType = TypedMsg
         , onFiles = FilesMsg
         , onDragOver = DraggedOverMsg

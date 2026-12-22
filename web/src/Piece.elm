@@ -129,16 +129,6 @@ where it is.
 -}
 cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
 cardWith locked marks config =
-    let
-        focused =
-            config.place == Focused
-
-        linked =
-            textLinks config
-
-        rich =
-            lazyRichText (linksOf config)
-    in
     article
         [ id ("card-" ++ config.card.id)
         , class "card"
@@ -150,26 +140,42 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            ([ viewHeading config.answer config.place (linked config.card.question)
-             , lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc
-             ]
-                ++ viewWhyRest (linksOf config) config.card.whyDoc
-                ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
-                   ]
-                ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
-                ++ viewTyped config.answer
-                ++ [ div [ class "actions" ]
-                        ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
-                         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
-                         , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
-                         ]
-                            ++ viewHints config.place (not (List.isEmpty config.card.details))
-                        )
-                   ]
-                ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
+            (viewHeading config.answer config.place (textLinks config config.card.question)
+                :: viewBody locked config
                 ++ marks
             )
         ]
+
+
+{-| What a card shows under its question.
+-}
+viewBody : Bool -> CardConfig msg -> List (Html msg)
+viewBody locked config =
+    let
+        focused =
+            config.place == Focused
+
+        linked =
+            textLinks config
+
+        rich =
+            lazyRichText (linksOf config)
+    in
+    [ lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc ]
+        ++ viewWhyRest (linksOf config) config.card.whyDoc
+        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+           ]
+        ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
+        ++ viewTyped config.answer
+        ++ [ div [ class "actions" ]
+                ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
+                 , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
+                 , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
+                 ]
+                    ++ viewHints config.place (not (List.isEmpty config.card.details))
+                )
+           ]
+        ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
 
 
 {-| A key drawn as a keycap, for the keys that work where the owner is.

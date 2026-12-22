@@ -1386,7 +1386,8 @@ onPlainEnter msg =
         )
 
 
-{-| The line at the top of the page about the changes on their way to docket.
+{-| The line at the top of the page about the changes on their way to docket and
+whether docket can be reached.
 -}
 syncLine : String -> Html msg
 syncLine message =

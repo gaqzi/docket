@@ -306,13 +306,14 @@ suite =
                             , Main.ReportSent (Ok "r1")
                             , Main.NoOp
                             ]
-            , test "update leaves Tick, BoardUnchanged and ReportDraggedOver out of the history while the messages around them stay" <|
+            , test "update leaves Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver out of the history while the messages around them stay" <|
                 \_ ->
                     fresh
                         |> update Main.Started
                         |> update (Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board))
                         |> update (Main.Tick (Time.millisToPosix 1))
                         |> update Main.BoardUnchanged
+                        |> update (Main.ReplyTimed (Time.millisToPosix 1))
                         |> update (Main.Tick (Time.millisToPosix 2))
                         |> update Main.BoardUnchanged
                         |> update Main.ReportDraggedOver
@@ -537,6 +538,10 @@ suite =
                 \_ ->
                     Main.boardResponse Http.NetworkError_
                         |> Expect.equal (Main.BoardLoaded Nothing (Err Http.NetworkError))
+            , test "a timeout is a failed load with no tag" <|
+                \_ ->
+                    Main.boardResponse Http.Timeout_
+                        |> Expect.equal (Main.BoardLoaded Nothing (Err Http.Timeout))
             , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
                     Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)

@@ -83,7 +83,8 @@ sendRequest page changeId session =
 
 
 {-| Reads the board: all the page shows when since is 0, otherwise what changed
-after that seq. The tag is the ETag of the last reply, for a 304.
+after that seq. The tag is the ETag of the last reply, for a 304. A poll with no
+reply in 10 s has failed.
 -}
 boardRequest : String -> Int -> Maybe String -> Request
 boardRequest page since tag =
@@ -96,7 +97,7 @@ boardRequest page since tag =
             "/api/board?since=" ++ String.fromInt since
     , headers = pageHeaders page ++ Maybe.withDefault [] (Maybe.map (\t -> [ ( "If-None-Match", t ) ]) tag)
     , body = Nothing
-    , timeout = Nothing
+    , timeout = Just 10000
     }
 
 

@@ -33,7 +33,7 @@ suite =
                         , headers = [ ( "Docket-Change", "page-1:3" ), ( "Docket-Page", "page-1" ) ]
                         , body = Just """{"card":"c3"}"""
                         }
-        , test "an attempt at a change times out after 10 s, other requests do not" <|
+        , test "an attempt at a change and a board poll time out after 10 s" <|
             \_ ->
                 [ Api.answerRequest "page-1" "page-1:1" "c1" "8080"
                 , Api.laterRequest "page-1" "page-1:2" "c1"
@@ -42,7 +42,7 @@ suite =
                 , Api.boardRequest "page-1" 0 Nothing
                 ]
                     |> List.map .timeout
-                    |> Expect.equal [ Just 10000, Just 10000, Just 10000, Just 10000, Nothing ]
+                    |> Expect.equal [ Just 10000, Just 10000, Just 10000, Just 10000, Just 10000 ]
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->

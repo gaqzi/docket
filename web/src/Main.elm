@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -7,6 +7,7 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Bytes.Encode
+import Connection
 import Dict exposing (Dict)
 import File exposing (File)
 import Guide
@@ -54,6 +55,7 @@ type alias Model =
     , keyList : Bool
     , sync : Sync.Queue
     , marks : Dict String Sync.Mark
+    , connection : Connection.State
     }
 
 
@@ -130,6 +132,8 @@ type Msg
     | SendPressed String
     | SendKeyed String
     | Tick Time.Posix
+    | ClockRead Int
+    | ReplyTimed Time.Posix
     | DetailToggled String String Bool
     | UnitToggled String String
     | ProjectToggled String
@@ -668,13 +672,22 @@ init flags =
             , keyList = False
             , sync = initialQueue flags
             , marks = Dict.empty
+            , connection = Connection.initial
             }
     in
     if model.screen == "style-guide" then
         ( model, Cmd.none )
 
     else
-        ( model, commandsFor model Started )
+        ( model, Cmd.batch [ commandsFor model Started, readClock ] )
+
+
+{-| Asks for the page's zone, which the time of the last reply is shown in.
+-}
+readClock : Cmd Msg
+readClock =
+    Task.map2 (\zone time -> ClockRead (Connection.zoneOffset zone time)) Time.here Time.now
+        |> Task.perform identity
 
 
 {-| The stored changes, on the board's page; restoring a report triggers
@@ -711,14 +724,41 @@ update msg model =
 
         marked =
             markCards next
+
+        timed : Cmd Msg
+        timed =
+            if asksReplyTime msg then
+                Cmd.batch [ cmd, Task.perform ReplyTimed Time.now ]
+
+            else
+                cmd
     in
     ( if isRecorded msg then
         { marked | history = msg :: marked.history }
 
       else
         marked
-    , storingFirst (Sync.writes model.sync marked.sync) cmd
+    , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| Whether a message is a successful poll's, whose reply's arrival time is then
+read; update reads the time for exactly these.
+-}
+asksReplyTime : Msg -> Bool
+asksReplyTime msg =
+    case msg of
+        BoardLoaded _ (Ok _) ->
+            True
+
+        BoardChanged _ _ ->
+            True
+
+        BoardUnchanged ->
+            True
+
+        _ ->
+            False
 
 
 {-| The command with the writes to storage ahead of it; with none, the command
@@ -835,6 +875,9 @@ isRecorded msg =
             False
 
         BoardUnchanged ->
+            False
+
+        ReplyTimed _ ->
             False
 
         ReportDraggedOver ->
@@ -1056,7 +1099,7 @@ step msg model =
         BoardLoaded tag (Ok board) ->
             let
                 held =
-                    { model | sync = Sync.dropLanded model.sync }
+                    { model | sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
@@ -1066,18 +1109,29 @@ step msg model =
             else
                 showBoard tag board (dropMissingFocus board held)
 
-        BoardLoaded _ (Err _) ->
-            ( model, Cmd.none )
+        BoardLoaded _ (Err error) ->
+            ( { model | connection = Connection.failure error model.connection }, Cmd.none )
 
         BoardChanged tag changes ->
+            let
+                replied : Model
+                replied =
+                    { model | connection = Connection.success model.connection }
+            in
             if isStale changes model.board then
-                ( model, Cmd.none )
+                ( replied, Cmd.none )
 
             else
-                showBoard tag (Board.merge changes model.board) model
+                showBoard tag (Board.merge changes model.board) replied
 
         BoardUnchanged ->
-            ( model, Cmd.none )
+            ( { model | connection = Connection.success model.connection }, Cmd.none )
+
+        ReplyTimed time ->
+            ( { model | connection = Connection.replyTimed time model.connection }, Cmd.none )
+
+        ClockRead offset ->
+            ( { model | connection = Connection.clockRead offset model.connection }, Cmd.none )
 
         ReportDraggedOver ->
             ( model, Cmd.none )
@@ -1790,6 +1844,7 @@ encodeModel model =
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
             ++ encodeSync model.sync
+            ++ encodeConnection model.connection
         )
 
 
@@ -1799,6 +1854,15 @@ encodeSync : Sync.Queue -> List ( String, Encode.Value )
 encodeSync queue =
     Sync.encode queue
         |> Maybe.map (\value -> [ ( "sync", value ) ])
+        |> Maybe.withDefault []
+
+
+{-| What is known of the polls; nothing before any is, as a page saved before it.
+-}
+encodeConnection : Connection.State -> List ( String, Encode.Value )
+encodeConnection connection =
+    Connection.encode connection
+        |> Maybe.map (\value -> [ ( "connection", value ) ])
         |> Maybe.withDefault []
 
 
@@ -2019,6 +2083,12 @@ encodeMsg msg =
 
         Tick time ->
             tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+
+        ClockRead offset ->
+            tagged "ClockRead" [ ( "offset", Encode.int offset ) ]
+
+        ReplyTimed time ->
+            tagged "ReplyTimed" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
 
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
@@ -2260,6 +2330,12 @@ msgDecoder =
                     "Tick" ->
                         Decode.map (Tick << Time.millisToPosix) (Decode.field "millis" Decode.int)
 
+                    "ClockRead" ->
+                        Decode.map ClockRead (Decode.field "offset" Decode.int)
+
+                    "ReplyTimed" ->
+                        Decode.map (ReplyTimed << Time.millisToPosix) (Decode.field "millis" Decode.int)
+
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
@@ -2426,7 +2502,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection ->
             markCards
                 { page = page
                 , screen = "board"
@@ -2453,6 +2529,7 @@ modelDecoder =
                 , keyList = keyList
                 , sync = queue
                 , marks = Dict.empty
+                , connection = connection
                 }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -2486,6 +2563,7 @@ modelDecoder =
         -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
         |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -2638,6 +2716,9 @@ requestsFor model msg =
             []
 
         BoardUnchanged ->
+            []
+
+        ReplyTimed _ ->
             []
 
         ReportDraggedOver ->
@@ -2894,7 +2975,7 @@ viewBoard model =
             :: viewBeadPanel model.bead
             :: viewBeadTitle model
             :: viewFilePanel model.file
-            :: viewSync model.sync
+            :: viewSync model.sync model.connection
             :: viewWork model
             :: (if model.restoring == Nothing then
                     [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
@@ -2905,14 +2986,18 @@ viewBoard model =
         )
 
 
-{-| An empty node when there is nothing to send, so that the line's coming and
-going leaves the rest of the page in place.
+{-| The queue's text and the connection's sentence in one line; an empty node
+when there is neither, so that the line's coming and going leaves the rest of
+the page in place.
 -}
-viewSync : Sync.Queue -> Html Msg
-viewSync queue =
-    Sync.line queue
-        |> Maybe.map Piece.syncLine
-        |> Maybe.withDefault (text "")
+viewSync : Sync.Queue -> Connection.State -> Html Msg
+viewSync queue connection =
+    case List.filterMap identity [ Sync.line queue, Connection.line connection ] of
+        [] ->
+            text ""
+
+        sentences ->
+            Piece.syncLine (String.join " " sentences)
 
 
 viewWork : Model -> Html Msg

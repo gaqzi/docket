@@ -1306,14 +1306,14 @@ suite =
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                     |> Event.expect (Main.DetailToggled "c1" "Today" True)
-        , test "a failed poll leaves the page's model unchanged, makes no request and shows no error" <|
+        , test "one failed poll leaves the board as it was, makes no request and shows no error" <|
             \_ ->
                 let
                     failed =
                         Main.BoardLoaded Nothing (Err Http.NetworkError)
                 in
                 Expect.all
-                    [ \m -> Main.update failed m |> Tuple.first |> Main.encodeModel |> Expect.equal (Main.encodeModel m)
+                    [ \m -> Main.update failed m |> Tuple.first |> .board |> Expect.equal m.board
                     , \m -> Main.requestsFor m failed |> Expect.equal []
                     , \m -> Main.update failed m |> Tuple.first |> Main.view |> Query.fromHtml |> Query.hasNot [ text "rror" ]
                     ]
@@ -1354,7 +1354,7 @@ suite =
                                 |> Tuple.first
                     in
                     Expect.all
-                        [ \m -> Main.encodeModel m |> Expect.equal (Main.encodeModel withTaggedBoard)
+                        [ \m -> m.board |> Expect.equal withTaggedBoard.board
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
                         failed

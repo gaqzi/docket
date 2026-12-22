@@ -45,7 +45,7 @@ type alias Model =
     , optionDetails : Dict String String
     , focused : Maybe String
     , typing : Maybe String
-    , held : Set String
+    , pressed : Maybe (Dict String Held)
     , history : List Msg
     , restoring : Maybe String
     , notice : Maybe String
@@ -64,6 +64,23 @@ type alias Model =
     , reports : Outbox.Queue
     , marks : Dict String Sync.Mark
     , connection : Connection.State
+    }
+
+
+{-| How a press found a card drawn: its shape and its marks.
+-}
+type alias Held =
+    { drawn : Piece.Drawn
+    , note : Note
+    }
+
+
+{-| The lines a card's marks add to it.
+-}
+type alias Note =
+    { unsent : Bool
+    , sending : Bool
+    , refused : Maybe String
     }
 
 
@@ -225,13 +242,13 @@ subscriptions model =
             ]
 
 
-{-| The mouse events that can change which cards are held: the start of a press,
-and its end.
+{-| The mouse events that matter: the start of a press while a card could change
+shape before it ends, and the end of a press that recorded the shapes.
 -}
 pressesHeard : Model -> { start : Bool, release : Bool }
 pressesHeard model =
-    { start = focusedIsParked model
-    , release = not (Set.isEmpty model.held)
+    { start = focusedIsParked model || Sync.unsettled model.sync
+    , release = model.pressed /= Nothing
     }
 
 
@@ -306,21 +323,43 @@ isParked model id =
         |> Maybe.withDefault False
 
 
-{-| The cards a press keeps open: the focused one if it is parked, as it folds
-when the press takes the focus from it.
+{-| How the press now starting finds every shown card drawn, so that each keeps
+that shape until the release; nothing when no card could change shape. During a
+press it records the shapes already held.
 -}
-heldByPress : Model -> Set String
-heldByPress model =
-    case model.focused of
-        Just focused ->
-            if isParked model focused then
-                Set.singleton focused
+recordPress : Model -> Maybe (Dict String Held)
+recordPress model =
+    let
+        heard =
+            pressesHeard model
 
-            else
-                Set.empty
+        held card =
+            { drawn = Piece.drawnAs (answerOf (drawnCard model card)) (placeOf model card)
+            , note = shownNote model card.id
+            }
+    in
+    if heard.start || heard.release then
+        shownCardsInOrder model
+            |> List.map (\card -> ( card.id, held card ))
+            |> Dict.fromList
+            |> Just
+
+    else
+        Nothing
+
+
+{-| The marks' lines the card shows: those a press holds, else the queue's.
+-}
+shownNote : Model -> String -> Note
+shownNote model id =
+    case Maybe.andThen (Dict.get id) model.pressed of
+        Just held ->
+            held.note
 
         Nothing ->
-            Set.empty
+            Dict.get id model.marks
+                |> Maybe.map (\mark -> { unsent = mark.unsent, sending = mark.sending, refused = mark.refused })
+                |> Maybe.withDefault { unsent = False, sending = False, refused = Nothing }
 
 
 {-| Opens the reporter on the key left of 1 (code Backquote, whatever the
@@ -774,7 +813,7 @@ init flags =
             , optionDetails = Dict.empty
             , focused = Nothing
             , typing = Nothing
-            , held = Set.empty
+            , pressed = Nothing
             , history = []
             , restoring = flags.report
             , notice = Nothing
@@ -852,7 +891,7 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     let
         ( next, cmd ) =
-            step msg (discardRestored msg model)
+            step msg (endPressOnKey msg (discardRestored msg model))
 
         marked =
             markCards next
@@ -872,6 +911,35 @@ update msg model =
         marked
     , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| A card key ends a press under way. A drag sends no mouseup, so the press
+would otherwise hold folded a parked card that the keyboard moves to. It is
+apart from `step`, whose own moves to a card must keep the press of a click.
+-}
+endPressOnKey : Msg -> Model -> Model
+endPressOnKey msg model =
+    case msg of
+        CardMoved _ ->
+            { model | pressed = Nothing }
+
+        TypeKeyed _ ->
+            { model | pressed = Nothing }
+
+        OptionKeyed _ _ ->
+            { model | pressed = Nothing }
+
+        ParkKeyed _ ->
+            { model | pressed = Nothing }
+
+        TypedKeyed _ ->
+            { model | pressed = Nothing }
+
+        UndoKeyed ->
+            { model | pressed = Nothing }
+
+        _ ->
+            model
 
 
 {-| The message as the history keeps it: a report read from storage without its
@@ -1346,10 +1414,10 @@ step msg model =
             ( { model | focused = Just card, typing = typingAfterFocus card model.typing }, Cmd.none )
 
         PressStarted ->
-            ( { model | held = heldByPress model }, Cmd.none )
+            ( { model | pressed = recordPress model }, Cmd.none )
 
         PressEnded ->
-            ( { model | held = Set.empty }, Cmd.none )
+            ( { model | pressed = Nothing }, Cmd.none )
 
         CardMoved card ->
             let
@@ -2462,7 +2530,7 @@ encodeModelWithBoard board model =
                , ( "scrollPending", Encode.bool model.scrollPending )
                , ( "keyList", Encode.bool model.keyList )
                ]
-            ++ encodeCardSet "held" model.held
+            ++ encodePressed model.pressed
             ++ encodeOpenUnits model.openUnits
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeFoldedProjects model.foldedProjects
@@ -2556,23 +2624,38 @@ encodeOpenBriefings openBriefings =
         ]
 
 
-{-| A set of card ids; nothing when it is empty, as a page saved before it.
+{-| How the shown cards were drawn when the press began; nothing outside a press,
+as a page saved before presses were recorded.
 -}
-encodeCardSet : String -> Set String -> List ( String, Encode.Value )
-encodeCardSet key cards =
-    if Set.isEmpty cards then
-        []
+encodePressed : Maybe (Dict String Held) -> List ( String, Encode.Value )
+encodePressed pressed =
+    case pressed of
+        Just cards ->
+            [ ( "pressed", Encode.dict identity encodeHeld cards ) ]
 
-    else
-        [ ( key, Encode.set Encode.string cards ) ]
+        Nothing ->
+            []
 
 
-cardSetDecoder : String -> Decoder (Set String)
-cardSetDecoder key =
-    Decode.oneOf
-        [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string))
-        , Decode.succeed Set.empty
+encodeHeld : Held -> Encode.Value
+encodeHeld held =
+    Encode.object
+        [ ( "folded", Encode.bool held.drawn.folded )
+        , ( "unsent", Encode.bool held.note.unsent )
+        , ( "sending", Encode.bool held.note.sending )
+        , ( "refused", encodeMaybe held.note.refused )
         ]
+
+
+heldDecoder : Decoder Held
+heldDecoder =
+    Decode.map2 Held
+        (Decode.map Piece.Drawn (Decode.field "folded" Decode.bool))
+        (Decode.map3 Note
+            (Decode.field "unsent" Decode.bool)
+            (Decode.field "sending" Decode.bool)
+            (Decode.field "refused" (Decode.nullable Decode.string))
+        )
 
 
 {-| The titles of beads asked for; nothing when none is, as a page saved before them.
@@ -3291,7 +3374,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings held ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings pressed ->
             markCards
                 { page = page
                 , screen = "board"
@@ -3306,7 +3389,7 @@ modelDecoder =
                 , optionDetails = optionDetails
                 , focused = focused
                 , typing = typing
-                , held = held
+                , pressed = pressed
                 , history = []
                 , restoring = Nothing
                 , notice = Nothing
@@ -3369,7 +3452,7 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
-        |> andMap (cardSetDecoder "held")
+        |> andMap (Decode.oneOf [ Decode.field "pressed" (Decode.map Just (Decode.dict heldDecoder)), Decode.succeed Nothing ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4268,12 +4351,25 @@ viewCard model session position card =
         typed =
             Maybe.withDefault "" (Dict.get card.id model.typed)
     in
-    case Dict.get card.id model.marks of
-        Just mark ->
+    case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
+        ( Nothing, Just mark ) ->
             Html.Lazy.lazy8 markedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
 
-        Nothing ->
+        ( Nothing, Nothing ) ->
             Html.Lazy.lazy8 cardView session position card place typed model.open model.optionDetails model.board.prefixes
+
+        -- Lazy as well, as a node of another kind would replace the pressed one.
+        ( Just held, _ ) ->
+            let
+                mark =
+                    { card = drawnCard model card
+                    , unsent = held.note.unsent
+                    , sending = held.note.sending
+                    , locked = isLocked model card.id
+                    , refused = held.note.refused
+                    }
+            in
+            Html.Lazy.lazy8 markedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
 
 
 cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
@@ -4323,19 +4419,37 @@ cardConfig session position card place typed open optionDetails prefixes =
     }
 
 
-{-| Where the owner's attention is on a card: typing in it, on it, held open by
-a press, or elsewhere.
+{-| Where the owner's attention is on a card, held to the shape the card had when
+a press not yet released began, where that differs.
 -}
 placeOf : Model -> Card -> Piece.Place
 placeOf model card =
+    let
+        live =
+            livePlaceOf model card
+    in
+    case Maybe.map .drawn (Maybe.andThen (Dict.get card.id) model.pressed) of
+        Just drawn ->
+            if drawn == Piece.drawnAs (answerOf (drawnCard model card)) live then
+                live
+
+            else
+                Piece.Held drawn live
+
+        Nothing ->
+            live
+
+
+{-| Where the owner's attention is on a card: typing in it, on it, the card to
+start with, or elsewhere.
+-}
+livePlaceOf : Model -> Card -> Piece.Place
+livePlaceOf model card =
     if model.typing == Just card.id then
         Piece.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
 
     else if model.focused == Just card.id then
         Piece.Focused
-
-    else if Set.member card.id model.held && answerOf (drawnCard model card) == Piece.Parked then
-        Piece.Held
 
     else if model.focused == Nothing && startHere model == Just card.id then
         Piece.StartHere

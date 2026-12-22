@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -24,14 +24,47 @@ type Answer
 
 
 {-| Where the owner's attention is on a card: nowhere, on it, typing in it, the
-card to start with, or kept open by a press that is not yet released.
+card to start with, or one of those (the second argument) on a card a press not
+yet released keeps in the shape it had (the first).
 -}
 type Place
     = NoPlace
     | Focused
     | Typing String
     | StartHere
-    | Held
+    | Held Drawn Place
+
+
+{-| What a card's shape depends on: whether it is folded to its question.
+-}
+type alias Drawn =
+    { folded : Bool }
+
+
+{-| The shape a card with that answer is drawn in at that place: the recorded one
+when a press holds it. A parked card folds unless the owner is on it; typing is
+a place of its own, so a parked card typed in keeps its field.
+-}
+drawnAs : Answer -> Place -> Drawn
+drawnAs answer place =
+    case place of
+        Held drawn _ ->
+            drawn
+
+        _ ->
+            { folded = answer == Parked && (place == NoPlace || place == StartHere) }
+
+
+{-| The place whose marks, tags, keycaps and field value a card shows.
+-}
+markedPlace : Place -> Place
+markedPlace place =
+    case place of
+        Held _ live ->
+            markedPlace live
+
+        _ ->
+            place
 
 
 {-| The DOM ids of every button that picks, parks or uses on the card.
@@ -134,21 +167,24 @@ cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
 cardWith locked marks config =
     let
         folded =
-            isFolded config.answer config.place
+            (drawnAs config.answer config.place).folded
+
+        place =
+            markedPlace config.place
 
         content =
             if folded then
                 viewSetAside
 
             else
-                viewBody locked config
+                viewBody locked { config | place = place }
     in
     article
         ([ id ("card-" ++ config.card.id)
          , class "card"
          , attribute "data-piece" "card"
          , attribute "data-state" (stateName config.answer)
-         , attribute "data-place" (placeName config.place)
+         , attribute "data-place" (placeName place)
          , on "focusin" (Decode.succeed config.onFocus)
          ]
             -- Folded, it has no control to take focus, bar a link in its question.
@@ -162,18 +198,11 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            (viewHeading config.answer config.place (textLinks config config.card.question)
+            (viewHeading config.answer place (textLinks config config.card.question)
                 :: content
                 ++ marks
             )
         ]
-
-
-{-| Typing is a place of its own, so a parked card typed in keeps its field.
--}
-isFolded : Answer -> Place -> Bool
-isFolded answer place =
-    answer == Parked && (place == NoPlace || place == StartHere)
 
 
 {-| Both lines are drawn; the stylesheet shows the one for the owner's device.
@@ -316,8 +345,8 @@ placeName place =
         StartHere ->
             "start here"
 
-        Held ->
-            "none"
+        Held _ live ->
+            placeName live
 
 
 fieldText : { a | place : Place, typed : String } -> String

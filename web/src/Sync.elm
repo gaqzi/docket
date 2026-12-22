@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, undo, writes)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, undo, unsettled, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -265,6 +265,15 @@ sendStack page session cards (Queue queue) =
             newChange page "" (Send { session = session, cards = cards }) { before = unused, shows = unused } queue.made
     in
     enqueue added (Queue { queue | made = made, sendRefusals = Dict.remove session queue.sendRefusals })
+
+
+{-| Whether a change is still to be taken or to show on the board. Until the
+board shows it, the next board can still reshape a card, even with nothing left
+to send.
+-}
+unsettled : Queue -> Bool
+unsettled (Queue queue) =
+    not (List.isEmpty queue.pending && List.isEmpty queue.landed)
 
 
 {-| The cards of the session's Send that docket has not taken; Nothing when none

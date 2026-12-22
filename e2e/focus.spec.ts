@@ -199,7 +199,7 @@ test("an answered or parked card keeps its state and takes the focused outline",
   const p3 = page.locator("#card-c6");
   const p4 = page.locator("#card-c7");
 
-  await test.step("a park shows at once, before it lands, so a press after it answers", async () => {
+  await test.step("a park that lands during a press does not swallow it", async () => {
     const posted = await request.post(`${server.url}/api/asks`, {
       data: {
         session: "s5",
@@ -228,11 +228,23 @@ test("an answered or parked card keeps its state and takes the focused outline",
     await expect(p4).toHaveAttribute("data-place", "focused");
     await expect(p3).toHaveAttribute("data-state", "parked");
     await expect(p3.locator("button")).toHaveCount(0);
+    const line = p3.locator('[data-part="unsent"]');
+    await expect(line).toBeVisible();
+    const option = firstOption(page, "c7");
+    const box = (await option.boundingBox())!;
 
-    await firstOption(page, "c7").click();
-    await expect(p4).toHaveAttribute("data-state", "answered, picked");
+    // Near the option's foot, so that any move up takes it off the pointer.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2);
+    await page.mouse.down();
     deliver();
     await expect(page.locator('[data-piece="sync"]')).toHaveCount(0);
+    await expect(line).toBeVisible();
+    await page.mouse.up();
+
+    await expect(p4).toHaveAttribute("data-state", "answered, picked");
+    await expect(line).toHaveCount(0);
+    const moved = (await option.boundingBox())!;
+    expect(box.y - moved.y, "p3's line going should have moved p4's option off the pressed point").toBeGreaterThan(2);
   });
 
   await test.step("a press that ends in a drag folds the card at the next mouse move", async () => {

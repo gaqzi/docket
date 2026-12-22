@@ -1062,8 +1062,23 @@ body {
   margin-bottom: 0;
 }
 
-[data-part="briefing"] > p:first-of-type {
-  display: inline;
+/* A source's line: the source and its briefing's first line, which wraps when
+   long, over the folded rest. A whole-pixel line keeps the cards under it on
+   whole pixels, where their outlines are drawn in full. */
+[data-part="source-line"] {
+  line-height: 20px;
+}
+
+summary[data-part="source-line"] {
+  cursor: pointer;
+}
+
+[data-part="rest"] {
+  margin-top: 6px;
+}
+
+[data-part="rest"] > :last-child {
+  margin-bottom: 0;
 }
 
 .md-heading {

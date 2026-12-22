@@ -372,7 +372,7 @@ stackWithBriefing briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = RichText.fromText briefing, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , sending = Nothing
@@ -382,6 +382,7 @@ stackWithBriefing briefing =
         , onBead = \_ -> OtherMsg
         , onBeadHover = \_ _ -> OtherMsg
         , onBeadLeave = OtherMsg
+        , onToggleBriefing = \_ _ -> OtherMsg
         , project = "/work/shop"
         , onFile = OpenedFile
         }

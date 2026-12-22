@@ -507,23 +507,13 @@ stackSuite =
                         [ Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
                         , Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
                         ]
-        , test "a source shows its name and its briefing in one element that starts with Briefing: " <|
+        , test "a source shows its name and its briefing's first line in one element" <|
             \_ ->
                 stackIn Inactive "story-1" "Waiting on the port choice" 1
                     |> Query.find [ part "source" ]
                     |> Expect.all
-                        [ Query.has [ text "story-1" ]
-                        , Query.find [ part "briefing" ] >> Query.has [ text "Briefing: ", text "Waiting on the port choice" ]
+                        [ Query.find [ part "briefing" ] >> Query.has [ text "story-1", text "Waiting on the port choice" ]
                         , Query.findAll [ part "briefing" ] >> Query.count (Expect.equal 1)
-                        ]
-        , test "a briefing's lines are one paragraph with a break between them, after the label" <|
-            \_ ->
-                stackIn Inactive "story-1" "First line\nSecond line" 1
-                    |> Query.find [ part "briefing" ]
-                    |> Expect.all
-                        [ Query.has [ text "Briefing: ", text "First line", text "Second line" ]
-                        , Query.findAll [ tag "p" ] >> Query.count (Expect.equal 1)
-                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 1)
                         ]
         , test "nothing says blocks" <|
             \_ ->
@@ -727,7 +717,9 @@ stackIn activity name briefing answered =
         , activity = activity
         , sources =
             [ { name = name
+              , title = Nothing
               , briefing = RichText.fromText briefing
+              , open = False
               , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
               }
             ]
@@ -740,6 +732,7 @@ stackIn activity name briefing answered =
         , onBead = BeadMsg
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
+        , onToggleBriefing = \_ _ -> BeadMsg ""
         , project = "/work/p"
         , onFile = \path _ -> BeadMsg path
         }
@@ -752,8 +745,8 @@ stackOfTwoSources =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { name = "story-2", briefing = RichText.fromText "the README", cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
-            , { name = "story-1", briefing = RichText.fromText "the server", cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
+            [ { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
+            , { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
             ]
         , answered = 0
         , total = 2
@@ -764,6 +757,7 @@ stackOfTwoSources =
         , onBead = BeadMsg
         , onBeadHover = \id _ -> BeadMsg id
         , onBeadLeave = BeadMsg ""
+        , onToggleBriefing = \_ _ -> BeadMsg ""
         , project = "/work/p"
         , onFile = \path _ -> BeadMsg path
         }

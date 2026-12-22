@@ -19,6 +19,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
 import Layout exposing (Layout)
+import Linkify
 import Outbox
 import Piece
 import Ports
@@ -51,6 +52,9 @@ type alias Model =
     , bead : Maybe BeadPanel
     , beadTitles : Dict String String
     , beadsAsked : Set String
+    , beadsTried : Set String
+    , titleAwaited : Maybe String
+    , openBriefings : Set ( String, String )
     , beadHover : Maybe BeadHover
     , file : Maybe FilePanel
     , scrollPending : Bool
@@ -137,6 +141,7 @@ type Msg
     | ClockRead Int
     | ReplyTimed Time.Posix
     | DetailToggled String String Bool
+    | BriefingToggled String String Bool
     | UnitToggled String String
     | ProjectToggled String
     | CardFocused String
@@ -674,6 +679,9 @@ init flags =
             , bead = Nothing
             , beadTitles = Dict.empty
             , beadsAsked = Set.empty
+            , beadsTried = Set.empty
+            , titleAwaited = Nothing
+            , openBriefings = Set.empty
             , beadHover = Nothing
             , file = Nothing
             , scrollPending = False
@@ -961,6 +969,51 @@ isRecorded msg =
             True
 
 
+{-| Notes the title request the page is about to make, when there is one.
+-}
+markTitleAsked : Model -> Model
+markTitleAsked model =
+    case titleToAsk model of
+        Just ( id, _ ) ->
+            { model
+                | titleAwaited = Just id
+                , beadsAsked = Set.insert id model.beadsAsked
+                , beadsTried = Set.insert id model.beadsTried
+            }
+
+        Nothing ->
+            model
+
+
+{-| The bead id and project of the first source in page order whose title the
+page has not asked for; none while a source's title is on its way.
+
+Titles are asked one at a time because the server refuses more than four bead
+requests at once. A title that failed is not asked for again when the board
+changes.
+
+-}
+titleToAsk : Model -> Maybe ( String, String )
+titleToAsk model =
+    if model.titleAwaited /= Nothing then
+        Nothing
+
+    else
+        shownSources model
+            |> List.filter (\( source, _ ) -> isBeadId model.board.prefixes source && isUntried model source)
+            |> List.head
+
+
+isBeadId : List String -> String -> Bool
+isBeadId prefixes source =
+    Linkify.split "" prefixes source == [ Linkify.BeadId source ]
+
+
+isUntried : Model -> String -> Bool
+isUntried model id =
+    not (Set.member id model.beadsTried || Dict.member id model.beadTitles)
+
+
 answerFieldId : String -> String
 answerFieldId card =
     "answer-" ++ card
@@ -1129,16 +1182,17 @@ scrollTarget viewport element =
         Nothing
 
 
-{-| Puts the board on the page, and does the scroll that waited for it.
+{-| Puts the board on the page, and gives the scroll that waited for it, if any.
 -}
-showBoard : Maybe String -> Board -> Model -> ( Model, Cmd Msg )
+showBoard : Maybe String -> Board -> Model -> ( Model, List (Cmd Msg) )
 showBoard tag board model =
     ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False })
-    , if model.scrollPending then
-        Maybe.withDefault Cmd.none (Maybe.map (\card -> scrollIntoView ("card-" ++ card)) model.focused)
+    , case ( model.scrollPending, model.focused ) of
+        ( True, Just card ) ->
+            [ scrollIntoView ("card-" ++ card) ]
 
-      else
-        Cmd.none
+        _ ->
+            []
     )
 
 
@@ -1167,33 +1221,11 @@ tagsDiffer held new =
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
-        BoardLoaded tag (Ok board) ->
-            let
-                held =
-                    { model | sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
-            in
-            -- A whole board at the page's seq can still be another log's, which
-            -- its tag shows.
-            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
-                ( noteHeldRefusals { held | boardTag = tag }, Cmd.none )
+        BoardLoaded _ _ ->
+            takeReplyAndAsk msg model
 
-            else
-                showBoard tag board (dropMissingFocus board { held | boardRestored = False })
-
-        BoardLoaded _ (Err error) ->
-            ( { model | connection = Connection.failure error model.connection }, Cmd.none )
-
-        BoardChanged tag changes ->
-            let
-                replied : Model
-                replied =
-                    { model | connection = Connection.success model.connection }
-            in
-            if isStale changes model.board then
-                ( replied, Cmd.none )
-
-            else
-                showBoard tag (Board.merge changes model.board) replied
+        BoardChanged _ _ ->
+            takeReplyAndAsk msg model
 
         BoardUnchanged ->
             ( { model | connection = Connection.success model.connection }, Cmd.none )
@@ -1322,6 +1354,13 @@ step msg model =
             else
                 ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )
 
+        BriefingToggled session source isOpen ->
+            if isOpen then
+                ( { model | openBriefings = Set.insert ( session, source ) model.openBriefings }, Cmd.none )
+
+            else
+                ( { model | openBriefings = Set.remove ( session, source ) model.openBriefings }, Cmd.none )
+
         ProjectToggled project ->
             if Set.member project model.foldedProjects then
                 ( { model | foldedProjects = Set.remove project model.foldedProjects }, Cmd.none )
@@ -1388,6 +1427,12 @@ step msg model =
 
                     else
                         model.beadsAsked
+                , beadsTried =
+                    if asking then
+                        Set.insert id model.beadsTried
+
+                    else
+                        model.beadsTried
               }
             , commandsFor model msg
             )
@@ -1395,8 +1440,8 @@ step msg model =
         BeadHoverEnded ->
             ( { model | beadHover = Nothing }, Cmd.none )
 
-        BeadTitled id result ->
-            ( keepBeadTitle id result { model | beadsAsked = Set.remove id model.beadsAsked }, Cmd.none )
+        BeadTitled _ _ ->
+            takeReplyAndAsk msg model
 
         BeadClosed ->
             ( { model | bead = Nothing }, Cmd.none )
@@ -1460,6 +1505,82 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| Takes in a board or title reply, and asks for the next source's title.
+-}
+takeReplyAndAsk : Msg -> Model -> ( Model, Cmd Msg )
+takeReplyAndAsk msg model =
+    let
+        ( taken, scroll ) =
+            takeReply msg model
+
+        -- The answer is for the bead asked about next, not for one the message
+        -- names.
+        asks =
+            titleToAsk taken
+                |> Maybe.map (\( id, _ ) -> List.map (sendExpecting (expectTitle id)) (requestsFor model msg))
+                |> Maybe.withDefault []
+    in
+    -- One flat batch: with nothing to send it equals Cmd.none, which a batch
+    -- holding commandsFor's batch would not.
+    ( markTitleAsked taken, Cmd.batch (scroll ++ asks) )
+
+
+{-| What a board or title reply changes, with the scroll it sets off. It makes no
+request: the title to ask for is read from its result.
+-}
+takeReply : Msg -> Model -> ( Model, List (Cmd Msg) )
+takeReply msg model =
+    case msg of
+        BoardLoaded tag (Ok board) ->
+            let
+                held =
+                    { model | sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
+            in
+            -- A whole board at the page's seq can still be another log's, which
+            -- its tag shows.
+            if board.seq == model.board.seq && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
+                ( noteHeldRefusals { held | boardTag = tag }, [] )
+
+            else
+                showBoard tag board (dropMissingFocus board { held | boardRestored = False })
+
+        BoardLoaded _ (Err error) ->
+            ( { model | connection = Connection.failure error model.connection }, [] )
+
+        BoardChanged tag changes ->
+            let
+                replied : Model
+                replied =
+                    { model | connection = Connection.success model.connection }
+            in
+            if isStale changes model.board then
+                ( replied, [] )
+
+            else
+                showBoard tag (Board.merge changes model.board) replied
+
+        BeadTitled id result ->
+            ( keepBeadTitle id result (endTitleRequest id model), [] )
+
+        _ ->
+            ( model, [] )
+
+
+{-| Notes that the bead's title request has had its reply.
+-}
+endTitleRequest : String -> Model -> Model
+endTitleRequest id model =
+    { model
+        | beadsAsked = Set.remove id model.beadsAsked
+        , titleAwaited =
+            if model.titleAwaited == Just id then
+                Nothing
+
+            else
+                model.titleAwaited
+    }
 
 
 {-| What a message does to the queue of reports: the model after it, the
@@ -1931,7 +2052,8 @@ emptyReporter =
 
 
 {-| A report that carries its model is that model, kept on this page's id and
-screen and the state the model does not encode (the bead requests in flight); one without is replayed.
+screen and the state the model does not encode (the bead requests made and in
+flight); one without is replayed, and keeps those of this page too.
 -}
 restoreReport : Report -> Model -> Model
 restoreReport report model =
@@ -1945,6 +2067,8 @@ restoreReport report model =
                 , boardTag = model.boardTag
                 , boardRestored = True
                 , beadsAsked = model.beadsAsked
+                , beadsTried = model.beadsTried
+                , titleAwaited = model.titleAwaited
                 , notice = model.notice
                 , history = List.reverse report.messages
                 , restoring = Nothing
@@ -1960,6 +2084,9 @@ restoreReport report model =
                 | boardRestored = True
                 , sync = Sync.restored model.sync replayed.sync
                 , reports = Outbox.restored model.reports replayed.reports
+                , beadsAsked = model.beadsAsked
+                , beadsTried = model.beadsTried
+                , titleAwaited = model.titleAwaited
             }
 
 
@@ -2227,6 +2354,7 @@ encodeModelWithBoard board model =
                , ( "keyList", Encode.bool model.keyList )
                ]
             ++ encodeOpenUnits model.openUnits
+            ++ encodeOpenBriefings model.openBriefings
             ++ encodeFoldedProjects model.foldedProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
@@ -2298,6 +2426,22 @@ encodeOpenUnits openUnits =
           , Encode.list
                 (\( project, unit ) -> Encode.object [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ])
                 (Set.toList openUnits)
+          )
+        ]
+
+
+{-| The open briefings; nothing when none is, as a page saved before them.
+-}
+encodeOpenBriefings : Set ( String, String ) -> List ( String, Encode.Value )
+encodeOpenBriefings openBriefings =
+    if Set.isEmpty openBriefings then
+        []
+
+    else
+        [ ( "openBriefings"
+          , Encode.list
+                (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
+                (Set.toList openBriefings)
           )
         ]
 
@@ -2506,6 +2650,9 @@ encodeMsg msg =
 
         DetailToggled card title isOpen ->
             tagged "DetailToggled" [ ( "card", Encode.string card ), ( "title", Encode.string title ), ( "open", Encode.bool isOpen ) ]
+
+        BriefingToggled session source isOpen ->
+            tagged "BriefingToggled" [ ( "session", Encode.string session ), ( "source", Encode.string source ), ( "open", Encode.bool isOpen ) ]
 
         ProjectToggled project ->
             tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
@@ -2806,6 +2953,9 @@ msgDecoder =
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "BriefingToggled" ->
+                        Decode.map3 BriefingToggled (Decode.field "session" Decode.string) (Decode.field "source" Decode.string) (Decode.field "open" Decode.bool)
+
                     "ProjectToggled" ->
                         Decode.map ProjectToggled (Decode.field "project" Decode.string)
 
@@ -3000,7 +3150,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings ->
             markCards
                 { page = page
                 , screen = "board"
@@ -3022,6 +3172,9 @@ modelDecoder =
                 , bead = bead
                 , beadTitles = beadTitles
                 , beadsAsked = Set.empty
+                , beadsTried = Set.empty
+                , titleAwaited = Nothing
+                , openBriefings = openBriefings
                 , beadHover = beadHover
                 , file = file
                 , scrollPending = scrollPending
@@ -3065,6 +3218,15 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
         |> andMap (Decode.oneOf [ Decode.field "reports" Outbox.decoder, Decode.succeed Outbox.empty ])
+        |> andMap
+            (Decode.oneOf
+                [ Decode.field "openBriefings"
+                    (Decode.map Set.fromList
+                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "source" Decode.string)))
+                    )
+                , Decode.succeed Set.empty
+                ]
+            )
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -3211,10 +3373,13 @@ requestsFor model msg =
             changeRequests model msg
 
         BoardLoaded _ _ ->
-            []
+            titleRequests model msg
 
         BoardChanged _ _ ->
-            []
+            titleRequests model msg
+
+        BeadTitled _ _ ->
+            titleRequests model msg
 
         BoardUnchanged ->
             []
@@ -3235,6 +3400,9 @@ requestsFor model msg =
         DetailToggled _ _ _ ->
             []
 
+        BriefingToggled _ _ _ ->
+            []
+
         UnitToggled _ _ ->
             []
 
@@ -3243,6 +3411,19 @@ requestsFor model msg =
 
         _ ->
             []
+
+
+{-| The title request the page makes once the message is applied.
+-}
+titleRequests : Model -> Msg -> List Api.Request
+titleRequests model msg =
+    let
+        taken =
+            Tuple.first (takeReply msg model)
+    in
+    titleToAsk taken
+        |> Maybe.map (\( id, project ) -> [ Api.beadRequest taken.page id project ])
+        |> Maybe.withDefault []
 
 
 {-| Asks for the changes since the board the page holds, or for the board.
@@ -3284,7 +3465,7 @@ send model msg request =
                     Http.expectStringResponse (BeadLoaded id) Api.beadResult
 
                 BeadHovered id _ _ ->
-                    Http.expectStringResponse (BeadTitled id) Api.beadResult
+                    expectTitle id
 
                 FileOpened session path _ ->
                     Http.expectStringResponse (FileLoaded session path) Api.fileResult
@@ -3300,6 +3481,16 @@ send model msg request =
                 |> Maybe.map (Tuple.second >> expectChange)
                 |> Maybe.withDefault expectOfMsg
     in
+    sendExpecting expect request
+
+
+expectTitle : String -> Http.Expect Msg
+expectTitle id =
+    Http.expectStringResponse (BeadTitled id) Api.beadResult
+
+
+sendExpecting : Http.Expect Msg -> Api.Request -> Cmd Msg
+sendExpecting expect request =
     Http.request
         { method = request.method
         , headers = List.map (\( k, v ) -> Http.header k v) request.headers
@@ -3820,6 +4011,15 @@ shownGroup model session ( _, ids ) =
             Nothing
 
 
+{-| Each source the page draws, with its project, in page order.
+-}
+shownSources : Model -> List ( String, String )
+shownSources model =
+    shownProjects model
+        |> List.concatMap Tuple.second
+        |> List.concatMap (\( session, groups ) -> List.map (\( first, _ ) -> ( first.source, session.project )) groups)
+
+
 {-| The cards the page draws, in page order.
 -}
 shownCardsInOrder : Model -> List Card
@@ -3866,7 +4066,9 @@ viewSession model session sources =
             List.map
                 (\( first, members ) ->
                     { name = first.source
+                    , title = Dict.get first.source model.beadTitles
                     , briefing = first.briefingDoc
+                    , open = Set.member ( session.session, first.source ) model.openBriefings
                     , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
                     }
                 )
@@ -3880,6 +4082,7 @@ viewSession model session sources =
         , onBead = \id -> BeadOpened id session.project
         , onBeadHover = \id anchor -> BeadHovered id session.project anchor
         , onBeadLeave = BeadHoverEnded
+        , onToggleBriefing = BriefingToggled session.session
         , project = session.project
         , onFile = FileOpened session.session
         }

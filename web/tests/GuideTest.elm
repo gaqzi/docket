@@ -163,7 +163,7 @@ suite =
                         , Query.index 9 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
                         , Query.index 10 >> Query.find [ part "count" ] >> Query.has [ exactText "1/3 answered" ]
                         , Query.index 9 >> Query.find [ part "session" ] >> Query.has [ exactText "session-a" ]
-                        , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Briefing: ", text "Waiting on the port choice" ]
+                        , Query.index 9 >> Query.find [ part "source" ] >> Query.has [ text "story-1", text "Waiting on the port choice" ]
                         , Query.index 9 >> Query.hasNot [ part "active-label" ]
                         , Query.index 10 >> Query.find [ part "active-label" ] >> Query.has [ exactText "active" ]
                         , Query.index 9 >> Query.find [ piece "send" ] >> Query.find [ tag "button" ] >> Query.has [ exactText "Send 1 answer" ]

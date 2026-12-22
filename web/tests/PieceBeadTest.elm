@@ -403,7 +403,7 @@ stackWithBriefing prefixes briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = RichText.fromText briefing, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , sending = Nothing
@@ -413,6 +413,7 @@ stackWithBriefing prefixes briefing =
         , onBead = OpenedBead
         , onBeadHover = \id anchor -> HoveredBead id anchor
         , onBeadLeave = LeftBead
+        , onToggleBriefing = \_ _ -> OtherMsg
         , project = "/work/p"
         , onFile = \path _ -> OpenedBead path
         }

@@ -401,17 +401,28 @@ viewOptionDetails linked rich cardId allDetails shown =
 viewDetail : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
 viewDetail linked rich isOpen onToggle detail =
     details
-        ((if isOpen detail.title then
-            [ attribute "open" "" ]
-
-          else
-            []
-         )
-            ++ [ on "toggle" (Decode.map (onToggle detail.title) (Decode.at [ "target", "open" ] Decode.bool)) ]
+        (openAttributes (isOpen detail.title)
+            ++ [ on "toggle" (Decode.map (onToggle detail.title) toggledOpen) ]
         )
         [ summary [] (linked detail.title)
         , rich detail.bodyDoc
         ]
+
+
+openAttributes : Bool -> List (Attribute msg)
+openAttributes open =
+    if open then
+        [ attribute "open" "" ]
+
+    else
+        []
+
+
+{-| Whether the details a toggle event comes from is now open.
+-}
+toggledOpen : Decoder Bool
+toggledOpen =
+    Decode.at [ "target", "open" ] Decode.bool
 
 
 {-| Whether a stack is the one the owner is working in.
@@ -478,12 +489,13 @@ sendingLabel count =
         "Sending " ++ String.fromInt count ++ " answers…"
 
 
-{-| One session's stack: its header, each source with its briefing and cards, and its send button.
+{-| One session's stack: its header, each source with its line, the folded
+rest of its briefing and its cards, and its send button.
 -}
 stack :
     { session : String
     , activity : Activity
-    , sources : List { name : String, briefing : RichText.Doc, cards : List ( String, Html msg ) }
+    , sources : List (Source msg)
     , answered : Int
     , total : Int
     , sending : Maybe Int
@@ -493,6 +505,7 @@ stack :
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
+    , onToggleBriefing : String -> Bool -> msg
     , project : String
     , onFile : String -> Maybe Int -> msg
     }
@@ -514,7 +527,7 @@ stack config =
                    ]
             )
          ]
-            ++ List.map (viewSource (linksOf config)) config.sources
+            ++ List.map (viewSource (linksOf config) config.onToggleBriefing) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ]
         )
 
@@ -589,16 +602,25 @@ linksOf config =
     }
 
 
-viewSource : Links msg -> { name : String, briefing : RichText.Doc, cards : List ( String, Html msg ) } -> Html msg
-viewSource links source =
+{-| A source of a stack: its name, its title when it is a bead that has one,
+its briefing, whether the rest of the briefing is open, and its cards.
+-}
+type alias Source msg =
+    { name : String
+    , title : Maybe String
+    , briefing : RichText.Doc
+    , open : Bool
+    , cards : List ( String, Html msg )
+    }
+
+
+viewSource : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
+viewSource links onToggle source =
     -- Keyed so a card keeps its DOM nodes when another is inserted before it
     -- within the source.
     Keyed.node "div"
         [ attribute "data-part" "source", class "src" ]
-        (( "name", span [] [ text source.name ] )
-            :: ( "briefing", lazyBriefing links source.briefing )
-            :: source.cards
-        )
+        (( "briefing", lazyBriefing links onToggle source ) :: source.cards)
 
 
 {-| What a link in a briefing asks for, before it is turned into the page's message.
@@ -617,11 +639,31 @@ lazyRichText links doc =
     Html.map (fromLinkEvent links) (Html.Lazy.lazy3 richTextEvents doc links.prefixes links.project)
 
 
-{-| A briefing's blocks after "Briefing: ", drawn lazily like `lazyRichText`.
+{-| A source's line and briefing, drawn lazily like `lazyRichText`. The title
+goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 -}
-lazyBriefing : Links msg -> RichText.Doc -> Html msg
-lazyBriefing links doc =
-    Html.map (fromLinkEvent links) (Html.Lazy.lazy3 briefingEvents doc links.prefixes links.project)
+lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
+lazyBriefing links onToggle source =
+    Html.map (fromBriefingEvent links (onToggle source.name))
+        (Html.Lazy.lazy6 briefingEvents source.name (Maybe.withDefault "" source.title) source.open source.briefing links.prefixes links.project)
+
+
+{-| What a source's briefing asks for: what a link in it does, or to open or
+close its rest.
+-}
+type BriefingEvent
+    = Followed LinkEvent
+    | Toggled Bool
+
+
+fromBriefingEvent : Links msg -> (Bool -> msg) -> BriefingEvent -> msg
+fromBriefingEvent links onToggle event =
+    case event of
+        Followed followed ->
+            fromLinkEvent links followed
+
+        Toggled open ->
+            onToggle open
 
 
 {-| The page's message for a link event. Links make `LinkEvent`s inside the lazy
@@ -659,10 +701,62 @@ richTextEvents doc prefixes project =
     richText (eventLinks prefixes project) doc
 
 
-briefingEvents : RichText.Doc -> List String -> String -> Html LinkEvent
-briefingEvents doc prefixes project =
-    div [ attribute "data-part" "briefing" ]
-        (text "Briefing: " :: List.map (viewBlock (eventLinks prefixes project)) doc)
+briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html BriefingEvent
+briefingEvents name title open briefing prefixes project =
+    let
+        links =
+            eventLinks prefixes project
+
+        ( line, rest ) =
+            case RichText.firstLine briefing of
+                Just ( first, following ) ->
+                    ( Just first, following )
+
+                Nothing ->
+                    ( Nothing, briefing )
+
+        parts =
+            List.map (Html.map Followed) (sourceLineParts links (sourceName name title) line)
+
+        lineAttribute =
+            attribute "data-part" "source-line"
+
+        briefingAttribute =
+            attribute "data-part" "briefing"
+    in
+    if List.isEmpty rest then
+        div [ briefingAttribute ] [ div [ lineAttribute ] parts ]
+
+    else
+        details
+            (briefingAttribute
+                :: on "toggle" (Decode.map Toggled toggledOpen)
+                :: openAttributes open
+            )
+            [ summary [ lineAttribute ] parts
+            , Html.map Followed (div [ attribute "data-part" "rest" ] (List.map (viewBlock links) rest))
+            ]
+
+
+sourceName : String -> String -> String
+sourceName name title =
+    if title == "" then
+        name
+
+    else
+        name ++ ": " ++ title
+
+
+sourceLineParts : Links msg -> String -> Maybe (List Inline) -> List (Html msg)
+sourceLineParts links name line =
+    span [ attribute "data-part" "source-name" ] [ text name ]
+        :: (case line of
+                Just inlines ->
+                    [ text " · ", span [ attribute "data-part" "first-line" ] (viewInlines links inlines) ]
+
+                Nothing ->
+                    []
+           )
 
 
 {-| Where a bead link sits on the page: its left edge and its bottom edge, in

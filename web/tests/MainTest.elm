@@ -127,14 +127,15 @@ suite =
             \_ ->
                 viewOf [ session [ card ] ]
                     |> Query.find [ dataPart "briefing" ]
-                    |> Query.has [ text "Briefing: ", text "the server story; the docs carry on" ]
-        , test "a briefing's line break is kept inside the briefing element" <|
+                    |> Query.has [ text "story-1", text "the server story; the docs carry on" ]
+        , test "a briefing's line break ends its first line, and the rest is folded under it" <|
             \_ ->
                 viewOf [ session [ { card | briefingDoc = RichText.fromText "Where it stands.\nWhat waits on it." } ] ]
                     |> Query.find [ dataPart "briefing" ]
                     |> Expect.all
-                        [ Query.has [ text "Where it stands.", text "What waits on it." ]
-                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 1)
+                        [ Query.find [ dataPart "first-line" ] >> Query.has [ text "Where it stands." ]
+                        , Query.find [ dataPart "rest" ] >> Query.has [ text "What waits on it." ]
+                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 0)
                         ]
         , test "a detail is a details element with its title as summary, closed at first" <|
             \_ ->
@@ -687,8 +688,8 @@ suite =
                     |> Query.findAll [ dataPart "source" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
-                        , Query.index 0 >> Query.has [ text "story-1", text "Briefing: ", text "the server story; the docs carry on" ]
-                        , Query.index 1 >> Query.has [ text "story-2", text "Briefing: ", text "the README" ]
+                        , Query.index 0 >> Query.has [ text "story-1", text "the server story; the docs carry on" ]
+                        , Query.index 1 >> Query.has [ text "story-2", text "the README" ]
                         ]
         , test "a stack counts its answered cards over all its cards, a parked card counting as left" <|
             \_ ->
@@ -1813,8 +1814,8 @@ suite =
                         briefingThenCard briefing cardId =
                             Query.children []
                                 >> Expect.all
-                                    [ Query.index 1 >> Query.has [ dataPart "briefing", containing [ text briefing ] ]
-                                    , Query.index 2 >> Query.has [ id cardId ]
+                                    [ Query.index 0 >> Query.has [ dataPart "briefing", containing [ text briefing ] ]
+                                    , Query.index 1 >> Query.has [ id cardId ]
                                     ]
                     in
                     shownThen

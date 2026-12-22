@@ -137,7 +137,9 @@ sampleStack noop activity =
         , activity = activity
         , sources =
             [ { name = "story-1"
+              , title = Nothing
               , briefing = RichText.fromText "Waiting on the port choice"
+              , open = False
               , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
               }
             ]
@@ -150,6 +152,7 @@ sampleStack noop activity =
         , onBead = \_ -> noop
         , onBeadHover = \_ _ -> noop
         , onBeadLeave = noop
+        , onToggleBriefing = \_ _ -> noop
         , project = "/work/shop"
         , onFile = \_ _ -> noop
         }

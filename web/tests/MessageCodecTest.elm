@@ -43,6 +43,8 @@ suite =
                 , ( "ReplyTimed", Main.ReplyTimed (Time.millisToPosix 1234567) )
                 , ( "DetailToggled open", Main.DetailToggled "c1" "Today" True )
                 , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
+                , ( "BriefingToggled open", Main.BriefingToggled "s1" "shop-42" True )
+                , ( "BriefingToggled closed", Main.BriefingToggled "s1" "shop-42" False )
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ProjectToggled", Main.ProjectToggled "docket" )
                 , ( "ReportOpened", Main.ReportOpened )

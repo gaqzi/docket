@@ -397,15 +397,13 @@ placeSuite =
                         [ Query.find [ part "rich-text" ] >> Query.find [ tag "em" ] >> Query.has [ text "drawn" ]
                         , Query.hasNot [ text "legacy" ]
                         ]
-        , test "a source's briefing is one div holding the label Briefing: before the blocks" <|
+        , test "a source's briefing draws its first paragraph in the line and the blocks after it in the rest" <|
             \_ ->
                 stackWith [ Paragraph [ Text "Where it stands." ], ListBlock { ordered = False, start = 0, items = [ plainItem "a" ] } ]
                     |> Query.find [ part "briefing" ]
                     |> Expect.all
-                        [ Query.has [ tag "div" ]
-                        , Query.children [] >> Query.index 0 >> Query.has [ text "Briefing: " ]
-                        , Query.findAll [ tag "p" ] >> Query.index 0 >> Query.has [ text "Where it stands." ]
-                        , Query.find [ tag "ul" ] >> Query.has [ tag "li" ]
+                        [ Query.find [ part "first-line" ] >> Query.has [ text "Where it stands." ]
+                        , Query.find [ part "rest" ] >> Query.find [ tag "ul" ] >> Query.has [ tag "li" ]
                         ]
         , test "a bead id in a source's briefing doc links" <|
             \_ ->
@@ -544,7 +542,7 @@ stackWith briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { name = "story-1", briefing = briefing, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ { name = "story-1", title = Nothing, briefing = briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ]
         , answered = 0
         , total = 1
         , sending = Nothing
@@ -554,6 +552,7 @@ stackWith briefing =
         , onBead = OpenedBead
         , onBeadHover = \_ _ -> OtherMsg
         , onBeadLeave = OtherMsg
+        , onToggleBriefing = \_ _ -> OtherMsg
         , project = "/work/shop"
         , onFile = OpenedFile
         }

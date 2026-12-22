@@ -1,4 +1,4 @@
-module RichText exposing (Align(..), Block(..), Doc, Inline(..), Item, LinkKind(..), Token, decoder, encode, fromText)
+module RichText exposing (Align(..), Block(..), Doc, Inline(..), Item, LinkKind(..), Token, decoder, encode, firstLine, fromText)
 
 {-| The tree the server renders a card's text into, and the page draws.
 -}
@@ -68,6 +68,249 @@ line break, every character literal.
 fromText : String -> Doc
 fromText text =
     [ Paragraph (List.intersperse Break (List.map Text (String.lines text))) ]
+
+
+{-| The first line of a doc's first block, and the doc that follows that line.
+The first line of a list or quote is that of its first item or block, and of a
+code block its first line, as inline code. Nothing for an empty doc, one that
+starts with a table or a rule, and one whose first line is blank.
+-}
+firstLine : Doc -> Maybe ( List Inline, Doc )
+firstLine doc =
+    splitFirstLine doc
+        |> Maybe.andThen
+            (\( line, rest ) ->
+                if isBlank line then
+                    Nothing
+
+                else
+                    Just ( line, rest )
+            )
+
+
+splitFirstLine : Doc -> Maybe ( List Inline, Doc )
+splitFirstLine doc =
+    case doc of
+        [] ->
+            Nothing
+
+        block :: following ->
+            splitBlock block
+                |> Maybe.map (\( line, left ) -> ( line, left ++ following ))
+
+
+{-| A block's first line, and what is left of the block: none or one block.
+-}
+splitBlock : Block -> Maybe ( List Inline, List Block )
+splitBlock block =
+    case block of
+        Paragraph inlines ->
+            Just (splitText Paragraph inlines)
+
+        Heading level inlines ->
+            Just (splitText (Heading level) inlines)
+
+        ListBlock list ->
+            splitList list
+
+        Quote blocks ->
+            splitFirstLine blocks
+                |> Maybe.map (Tuple.mapSecond (wrap Quote))
+
+        CodeBlock code ->
+            Just (splitCode code)
+
+        Table _ ->
+            Nothing
+
+        Rule ->
+            Nothing
+
+
+splitText : (List Inline -> Block) -> List Inline -> ( List Inline, List Block )
+splitText toBlock inlines =
+    case splitAtBreak inlines of
+        Just ( line, after ) ->
+            ( line, wrap toBlock after )
+
+        Nothing ->
+            ( inlines, [] )
+
+
+{-| The inlines before and after the first break, styles and links around the
+break split in two; Nothing when there is no break.
+-}
+splitAtBreak : List Inline -> Maybe ( List Inline, List Inline )
+splitAtBreak inlines =
+    walkToBreak [] inlines
+
+
+{-| splitAtBreak with the inlines already passed, last first. It calls itself
+in tail position, so a long first line does not exhaust the stack.
+-}
+walkToBreak : List Inline -> List Inline -> Maybe ( List Inline, List Inline )
+walkToBreak passed inlines =
+    case inlines of
+        [] ->
+            Nothing
+
+        Break :: after ->
+            Just ( List.reverse passed, after )
+
+        inline :: following ->
+            case splitInline inline of
+                Just ( head, tail ) ->
+                    Just ( List.reverse passed ++ head, tail ++ following )
+
+                Nothing ->
+                    walkToBreak (inline :: passed) following
+
+
+splitInline : Inline -> Maybe ( List Inline, List Inline )
+splitInline inline =
+    let
+        halves toInline children =
+            splitAtBreak children
+                |> Maybe.map (Tuple.mapBoth (wrap toInline) (wrap toInline))
+    in
+    case inline of
+        Emphasis children ->
+            halves Emphasis children
+
+        Strong children ->
+            halves Strong children
+
+        Strike children ->
+            halves Strike children
+
+        Link kind target children ->
+            halves (Link kind target) children
+
+        Text _ ->
+            Nothing
+
+        Code _ ->
+            Nothing
+
+        Break ->
+            Nothing
+
+
+{-| The node around the children, or nothing when there are none.
+-}
+wrap : (List child -> node) -> List child -> List node
+wrap toNode children =
+    if List.isEmpty children then
+        []
+
+    else
+        [ toNode children ]
+
+
+{-| An ordered list that loses its first item starts one higher, so the items
+left keep their numbers.
+-}
+splitList : { ordered : Bool, start : Int, items : List Item } -> Maybe ( List Inline, List Block )
+splitList list =
+    case list.items of
+        [] ->
+            Nothing
+
+        item :: others ->
+            splitFirstLine item.blocks
+                |> Maybe.map
+                    (\( line, left ) ->
+                        if not (List.isEmpty left) then
+                            ( line, [ ListBlock { list | items = { item | blocks = left } :: others } ] )
+
+                        else if List.isEmpty others then
+                            ( line, [] )
+
+                        else if list.ordered then
+                            ( line, [ ListBlock { list | start = list.start + 1, items = others } ] )
+
+                        else
+                            ( line, [ ListBlock { list | items = others } ] )
+                    )
+
+
+splitCode : { language : String, tokens : List Token } -> ( List Inline, List Block )
+splitCode code =
+    let
+        ( line, after ) =
+            splitTokens code.tokens
+    in
+    if String.trim (String.concat (List.map .text after)) == "" then
+        ( [ Code line ], [] )
+
+    else
+        ( [ Code line ], [ CodeBlock { code | tokens = after } ] )
+
+
+{-| The text up to the first newline, and the tokens after that newline.
+-}
+splitTokens : List Token -> ( String, List Token )
+splitTokens tokens =
+    walkToNewline [] tokens
+
+
+{-| splitTokens with the texts already passed, last first. It calls itself in
+tail position, so a long first line does not exhaust the stack.
+-}
+walkToNewline : List String -> List Token -> ( String, List Token )
+walkToNewline passed tokens =
+    case tokens of
+        [] ->
+            ( String.concat (List.reverse passed), [] )
+
+        token :: following ->
+            case String.split "\n" token.text of
+                head :: next :: more ->
+                    let
+                        line =
+                            String.concat (List.reverse (head :: passed))
+
+                        left =
+                            String.join "\n" (next :: more)
+                    in
+                    if left == "" then
+                        ( line, following )
+
+                    else
+                        ( line, { token | text = left } :: following )
+
+                _ ->
+                    walkToNewline (token.text :: passed) following
+
+
+isBlank : List Inline -> Bool
+isBlank inlines =
+    List.all isBlankInline inlines
+
+
+isBlankInline : Inline -> Bool
+isBlankInline inline =
+    case inline of
+        Text text ->
+            String.trim text == ""
+
+        Code text ->
+            String.trim text == ""
+
+        Emphasis children ->
+            isBlank children
+
+        Strong children ->
+            isBlank children
+
+        Strike children ->
+            isBlank children
+
+        Link _ _ children ->
+            isBlank children
+
+        Break ->
+            True
 
 
 {-| Reads a doc; fails on a node of a kind the page does not know.

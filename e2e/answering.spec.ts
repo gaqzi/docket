@@ -98,13 +98,11 @@ test("the batch carries every answer and names the rest", async ({
   const story2 = page.locator('[data-part="source"]', { hasText: "story-2" });
   const briefing1 = story1.locator('[data-part="briefing"]');
   await expect(briefing1).toHaveCount(1);
-  await expect(briefing1).toContainText(
-    "Briefing: The server story waits on c1; the docs carry on.",
-  );
+  const line1 = story1.locator('[data-part="source-line"]');
+  await expect(line1).toHaveText("story-1 · The server story waits on c1; the docs carry on.");
   await expect(briefing1).toContainText("Call: kept the default log path.");
-  await expect(story1).not.toContainText("Briefing: Call: kept the default log path.");
-  await expect(story1).not.toContainText("Briefing: the README");
-  await expect(story2.locator('[data-part="briefing"]')).toContainText("Briefing: the README");
+  await expect(story1).not.toContainText("the README");
+  await expect(story2.locator('[data-part="source-line"]')).toHaveText("story-2 · the README");
 
   await test.step("a stack counts its answered cards", async () => {
     await c1.getByRole("button", { name: "8080 (suggested)" }).click();

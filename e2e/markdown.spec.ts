@@ -6,7 +6,11 @@
 // elements each node is drawn as (links and bead ids included) in
 // web/tests/PieceRichTextTest.elm, the prefix lookup behind bead links in
 // internal/server/beads_test.go, and the colour variables in
-// internal/server/styleguide_test.go.
+// internal/server/styleguide_test.go. A source's line is proven here too:
+// that a briefing's rest opens on a click, that a link in the line leaves it
+// folded, and that a bead source gets its title from the server, also when a later
+// board is the first to bring the prefix. Its rules are in
+// web/tests/SourceLineTest.elm and PieceSourceTest.elm.
 
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -17,7 +21,13 @@ import { Server, startServer } from "./server";
 async function postAsk(
   server: Server,
   request: APIRequestContext,
-  data: { session: string; project?: string; briefing?: string; asks: object[] },
+  data: {
+    session: string;
+    project?: string;
+    source?: string;
+    briefing?: string;
+    asks: object[];
+  },
 ) {
   const posted = await request.post(`${server.url}/api/asks`, {
     data: { project: "/work/shop", source: "story-1", briefing: "the story", ...data },
@@ -33,10 +43,19 @@ const ask = (why: string, details: object[] = []) => ({
   details,
 });
 
-// The stand-in bd names the prefix dk so ids in the text are drawn as links.
+// The stand-in bd names the prefix dk so ids in the text are drawn as links,
+// and reads the beads dk-7 and dk-8.
 const prefixStandIn = `#!/bin/sh
 if [ "$1" = "config" ] && [ "$2" = "get" ] && [ "$3" = "issue_prefix" ]; then
   echo dk
+  exit 0
+fi
+if [ "$1" = "show" ] && [ "$4" = "dk-7" ]; then
+  echo '[{"id":"dk-7","title":"Pay by invoice","status":"open"}]'
+  exit 0
+fi
+if [ "$1" = "show" ] && [ "$4" = "dk-8" ]; then
+  echo '[{"id":"dk-8","title":"Send the receipt","status":"open"}]'
   exit 0
 fi
 echo "Error: not found" >&2
@@ -100,9 +119,13 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       const briefing = page
         .locator('[data-part="source"]', { has: page.locator("#card-c3") })
         .locator('[data-part="briefing"]');
-      await expect(briefing).toContainText("Briefing: Where it stands.");
-      await expect(briefing.locator("br")).toHaveCount(1);
-      await expect(briefing).toContainText("What waits on it.");
+      const line = briefing.locator('[data-part="source-line"]');
+      await expect(line).toHaveText("story-1 · Where it stands.");
+      await expect(briefing.getByText("What waits on it.")).toBeHidden();
+
+      await line.click();
+
+      await expect(briefing.getByText("What waits on it.")).toBeVisible();
       const link = briefing.getByRole("link", { name: "the docs" });
       await expect(link).toHaveAttribute("href", "https://example.com/docs");
       await expect(link).toHaveAttribute("target", "_blank");
@@ -153,6 +176,74 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       await expect(
         page.locator('#card-c7 details[open] a[data-part="bead-link"]'),
       ).toHaveCount(2000, { timeout: 10_000 });
+    });
+
+    await test.step("a source that is a bead shows its title before the briefing's first line, whose link leaves the rest folded", async () => {
+      await postAsk(server, request, {
+        session: "s7",
+        project: shop,
+        source: "dk-7",
+        briefing: "Blocks dk-7.\nThe mailer is stubbed.",
+        asks: [ask("short")],
+      }); // c8
+      await postAsk(server, request, {
+        session: "s8",
+        project: shop,
+        source: "dk-8",
+        briefing: "Blocks the mailer.",
+        asks: [ask("short")],
+      }); // c9
+
+      await page.goto(`${server.url}/`);
+
+      const source = page.locator('[data-part="source"]', { has: page.locator("#card-c8") });
+      const line = source.locator('[data-part="source-line"]');
+      await expect(line).toHaveText("dk-7: Pay by invoice · Blocks dk-7.");
+      await expect(
+        page
+          .locator('[data-part="source"]', { has: page.locator("#card-c9") })
+          .locator('[data-part="source-line"]'),
+      ).toHaveText("dk-8: Send the receipt · Blocks the mailer.");
+
+      await line.locator('[data-part="bead-link"]').click();
+
+      await expect(page.locator('[data-piece="bead-panel"] [data-part="title"]')).toHaveText(
+        "Pay by invoice",
+      );
+      await expect(source.getByText("The mailer is stubbed.")).toBeHidden();
+    });
+
+    await test.step("a bead source gets its title when a later board brings the prefix", async () => {
+      let bringPrefix = () => {};
+      const prefixDue = new Promise<void>((resolve) => (bringPrefix = resolve));
+      let loads = 0;
+      await page.route("**/api/board*", async (route) => {
+        if (loads++ > 0) {
+          await prefixDue;
+          return route.continue();
+        }
+        const response = await route.fetch();
+        const headers = response.headers();
+        delete headers.etag; // or the next poll is answered 304, with no prefix
+        await route.fulfill({
+          response,
+          headers,
+          json: { ...(await response.json()), prefixes: [] },
+        });
+      });
+      await page.mouse.move(0, 0); // a hovered link would ask for the title itself
+
+      await page.goto(`${server.url}/`);
+
+      const line = page
+        .locator('[data-part="source"]', { has: page.locator("#card-c8") })
+        .locator('[data-part="source-line"]');
+      await expect(line).toHaveText("dk-7 · Blocks dk-7.");
+
+      bringPrefix();
+
+      await expect(line).toHaveText("dk-7: Pay by invoice · Blocks dk-7.");
+      await page.unroute("**/api/board*");
     });
   } finally {
     server.stop();

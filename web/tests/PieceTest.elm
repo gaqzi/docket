@@ -33,7 +33,7 @@ type Msg
     | FocusedMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
-    | BeadMsg String
+    | BeadMsg
     | KeyListClosedMsg
 
 
@@ -733,12 +733,12 @@ stackIn activity name briefing answered =
         , refused = Nothing
         , onSend = SentMsg
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
-        , onToggleBriefing = \_ _ -> BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
+        , onToggleBriefing = \_ _ -> BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -758,12 +758,12 @@ stackOfTwoSources =
         , refused = Nothing
         , onSend = SentMsg
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
-        , onToggleBriefing = \_ _ -> BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
+        , onToggleBriefing = \_ _ -> BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -797,22 +797,15 @@ keycapSuite =
                         , attribute (Html.Attributes.attribute "aria-hidden" "true")
                         , exactText "S-s"
                         ]
-        , describe "a card not in the Focused place shows no keycap"
-            (List.map
-                (\( name, place ) ->
-                    test name <|
-                        \_ ->
-                            cardPlaced place
-                                |> Expect.all
-                                    [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
-                                    , Query.hasNot [ part "move-keys" ]
-                                    , Query.hasNot [ part "hint" ]
-                                    , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
-                                    ]
-                )
-                [ ( "no place", NoPlace )
-                ]
-            )
+        , test "a card not in the Focused place shows no keycap" <|
+            \_ ->
+                cardPlaced NoPlace
+                    |> Expect.all
+                        [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 0)
+                        , Query.hasNot [ part "move-keys" ]
+                        , Query.hasNot [ part "hint" ]
+                        , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.placeholder "Or type an answer") ]
+                        ]
         , test "a typing card shows no letters, p, d, u or move keys, only the Enter and Esc hints after the Use button" <|
             \_ ->
                 cardPlaced (Typing "")
@@ -1073,11 +1066,11 @@ cardWithoutDetails place =
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1114,11 +1107,11 @@ optionDetailsCardAt place =
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1156,11 +1149,11 @@ optionDetailsOnDCardAt place =
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1197,11 +1190,11 @@ optionDetailsOnECardAt place =
         , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1243,11 +1236,11 @@ cardAt place details answer =
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1277,11 +1270,11 @@ optionBoxCard shown =
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 
@@ -1324,11 +1317,11 @@ cardTyped typed place =
         , optionKeys = [ "a", "b" ]
         , typed = typed
         , prefixes = []
-        , onBead = BeadMsg
-        , onBeadHover = \id _ -> BeadMsg id
-        , onBeadLeave = BeadMsg ""
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
         , project = "/work/p"
-        , onFile = \path _ -> BeadMsg path
+        , onFile = \_ _ -> BeadMsg
         }
         |> Query.fromHtml
 

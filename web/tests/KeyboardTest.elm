@@ -625,7 +625,7 @@ suite =
                     Main.update (Main.OptionDetailsKeyed "c1" "o3") (opened [ ( "c1", "Plain" ) ] (focusedIn optionDetailed "c1"))
                         |> Tuple.first
                         |> .open
-                        |> Expect.equal (Set.fromList [ ( "c1", "Plain" ) ])
+                        |> Expect.equal (Set.singleton ( "c1", "Plain" ))
             ]
         , describe "Shift+D opens all of a card's details, option details included"
             [ test "DetailsKeyed opens the details of every option and the plain ones" <|
@@ -666,25 +666,25 @@ suite =
                         (opened [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ] (focusedIn detailed "c1"))
                         |> Tuple.first
                         |> .open
-                        |> Expect.equal (Set.fromList [ ( "c2", "Today" ) ])
+                        |> Expect.equal (Set.singleton ( "c2", "Today" ))
             , test "opens the details of a parked card" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c2") (focusedIn detailed "c2")
                         |> Tuple.first
                         |> .open
-                        |> Expect.equal (Set.fromList [ ( "c2", "Today" ) ])
+                        |> Expect.equal (Set.singleton ( "c2", "Today" ))
             , test "opens the details of an answered card" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c4") (focusedIn detailed "c4")
                         |> Tuple.first
                         |> .open
-                        |> Expect.equal (Set.fromList [ ( "c4", "Today" ) ])
+                        |> Expect.equal (Set.singleton ( "c4", "Today" ))
             , test "opens the details of a card in a session of two sources" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c3") (focusedIn detailedTwoSources "c3")
                         |> Tuple.first
                         |> .open
-                        |> Expect.equal (Set.fromList [ ( "c3", "Today" ) ])
+                        |> Expect.equal (Set.singleton ( "c3", "Today" ))
             , test "keeps the focus where it was" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")

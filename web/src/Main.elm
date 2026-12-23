@@ -1,18 +1,17 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, subscriptions, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
 
 import Api
 import Bead exposing (Bead)
-import Board exposing (Board, Card, Session, Status(..), Unit)
+import Board exposing (Board, Card, Session, Status(..))
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Bytes.Encode
 import Connection
 import Dict exposing (Dict)
-import File exposing (File)
+import File
 import Guide
-import Html exposing (Html, div, h2, h3, section, text)
-import Html.Attributes exposing (class, id)
+import Html exposing (Html, div, text)
 import Html.Lazy
 import Http
 import Json.Decode as Decode exposing (Decoder)
@@ -317,13 +316,6 @@ focusedIsSettled model =
     model.focused
         |> Maybe.andThen (shownCard model)
         |> Maybe.map (\card -> answerOf (drawnCard model card) /= Piece.Open)
-        |> Maybe.withDefault False
-
-
-isParked : Model -> String -> Bool
-isParked model id =
-    shownCard model id
-        |> Maybe.map (\card -> answerOf (drawnCard model card) == Piece.Parked)
         |> Maybe.withDefault False
 
 
@@ -2551,13 +2543,13 @@ encodeReferenceModel model =
 encodeModelWithBoard : List ( String, Encode.Value ) -> Model -> Encode.Value
 encodeModelWithBoard board model =
     Encode.object
-        ([ ( "page", Encode.string model.page ) ]
-            ++ board
+        (( "page", Encode.string model.page )
+            :: board
             ++ [ ( "typed", Encode.dict identity Encode.string model.typed )
                , ( "open"
-                 , Encode.list
+                 , Encode.set
                     (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
-                    (Set.toList model.open)
+                    model.open
                  )
                , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
                , ( "focused", encodeMaybe model.focused )
@@ -2626,7 +2618,7 @@ encodeFoldedProjects folded =
         []
 
     else
-        [ ( "foldedProjects", Encode.list Encode.string (Set.toList folded) ) ]
+        [ ( "foldedProjects", Encode.set Encode.string folded ) ]
 
 
 {-| The units opened in the work tree; nothing when none is, as a page saved before them.
@@ -2638,9 +2630,9 @@ encodeOpenUnits openUnits =
 
     else
         [ ( "openUnits"
-          , Encode.list
+          , Encode.set
                 (\( project, unit ) -> Encode.object [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ])
-                (Set.toList openUnits)
+                openUnits
           )
         ]
 
@@ -2654,9 +2646,9 @@ encodeOpenBriefings openBriefings =
 
     else
         [ ( "openBriefings"
-          , Encode.list
+          , Encode.set
                 (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
-                (Set.toList openBriefings)
+                openBriefings
           )
         ]
 
@@ -4415,10 +4407,10 @@ viewCard model session position card =
     in
     case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
         ( Nothing, Just mark ) ->
-            Html.Lazy.lazy8 markedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
 
         ( Nothing, Nothing ) ->
-            Html.Lazy.lazy8 cardView session position card place typed model.open model.optionDetails model.board.prefixes
+            lazyCardView session position card place typed model.open model.optionDetails model.board.prefixes
 
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
@@ -4431,12 +4423,22 @@ viewCard model session position card =
                     , refused = held.note.refused
                     }
             in
-            Html.Lazy.lazy8 markedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+
+
+lazyCardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+lazyCardView =
+    Html.Lazy.lazy8 (\session position card place typed open optionDetails prefixes -> cardView session position card place typed open optionDetails prefixes)
 
 
 cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
 cardView session position card place typed open optionDetails prefixes =
     Piece.card (cardConfig session position card place typed open optionDetails prefixes)
+
+
+lazyMarkedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+lazyMarkedCardView =
+    Html.Lazy.lazy8 (\session position mark place typed open optionDetails prefixes -> markedCardView session position mark place typed open optionDetails prefixes)
 
 
 markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg

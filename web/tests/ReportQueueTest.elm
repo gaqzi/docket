@@ -16,7 +16,7 @@ import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector as Selector exposing (Selector, attribute, disabled, exactText, id, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, disabled, exactText, id, tag)
 
 
 suite : Test

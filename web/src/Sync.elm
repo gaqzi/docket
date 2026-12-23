@@ -402,7 +402,7 @@ cardPastSends boardUndo changes =
         untaken card =
             not (List.member card taken)
     in
-    case List.filter (\c -> not (isSend c) && untaken c.card) (List.reverse changes) of
+    case List.reverse (List.filter (\c -> not (isSend c) && untaken c.card) changes) of
         newest :: _ ->
             Just newest.card
 
@@ -837,19 +837,20 @@ line (Queue queue) =
 
                     else
                         String.fromInt count ++ " changes"
-
-                wait =
-                    if count == 1 then
-                        " waits"
-
-                    else
-                        " wait"
             in
             case queue.phase of
                 Out ->
                     Just ("Sending " ++ changes ++ "…")
 
                 Waiting seconds ->
+                    let
+                        wait =
+                            if count == 1 then
+                                " waits"
+
+                            else
+                                " wait"
+                    in
                     Just ("No connection: " ++ changes ++ wait ++ " to send. Retrying in " ++ String.fromInt seconds ++ " s.")
 
 

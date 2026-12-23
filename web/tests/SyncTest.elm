@@ -1110,9 +1110,9 @@ writesOf msg model =
     let
         named =
             Decode.oneOf
-                [ Decode.map ((++) "add ") (Decode.at [ "add", "id" ] Decode.string)
-                , Decode.map ((++) "replace ") (Decode.at [ "replace", "id" ] Decode.string)
-                , Decode.map ((++) "remove ") (Decode.field "remove" Decode.string)
+                [ Decode.map (\id -> "add " ++ id) (Decode.at [ "add", "id" ] Decode.string)
+                , Decode.map (\id -> "replace " ++ id) (Decode.at [ "replace", "id" ] Decode.string)
+                , Decode.map (\id -> "remove " ++ id) (Decode.field "remove" Decode.string)
                 ]
     in
     Sync.writes model.sync (apply [ msg ] model).sync

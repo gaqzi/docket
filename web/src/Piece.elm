@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Place(..), beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -265,8 +265,8 @@ viewBody drawn locked config =
         rich =
             lazyRichText (linksOf config)
     in
-    [ lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc ]
-        ++ viewWhyRest (linksOf config) config.card.whyDoc
+    lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc
+        :: viewWhyRest (linksOf config) config.card.whyDoc
         ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
            ]
         ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
@@ -286,7 +286,7 @@ viewActions : Bool -> Bool -> CardConfig msg -> Html msg
 viewActions locked focused config =
     div [ class "actions" ]
         ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
-         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
+         , textarea [ id ("answer-" ++ config.card.id), rows 1, cols 20, placeholder (answerPlaceholder focused), onInput config.onType, onPlainEnter config.onEnter, on "focus" (Decode.succeed config.onFieldFocus), on "blur" (Decode.succeed config.onFieldBlur), value (fieldText config), disabled locked ] []
          , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
          ]
             ++ viewHints config.place (not (List.isEmpty config.card.details))
@@ -658,16 +658,14 @@ stack config =
         , attribute "data-piece" "stack"
         , attribute "data-state" (activityName config.activity)
         ]
-        ([ div [ class "shead" ]
-            ([ h3 []
+        (div [ class "shead" ]
+            [ h3 []
                 (span [ attribute "data-part" "session" ] [ text config.session ]
                     :: viewActiveLabel config.activity
                 )
-             ]
-                ++ [ viewCount { answered = config.answered, total = config.total } ]
-            )
-         ]
-            ++ List.map (viewSource (linksOf config) config.onToggleBriefing) config.sources
+            , viewCount { answered = config.answered, total = config.total }
+            ]
+            :: List.map (viewSource (linksOf config) config.onToggleBriefing) config.sources
             ++ [ viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ]
         )
 
@@ -785,7 +783,12 @@ type LinkEvent
 -}
 lazyRichText : Links msg -> RichText.Doc -> Html msg
 lazyRichText links doc =
-    Html.map (fromLinkEvent links) (Html.Lazy.lazy3 richTextEvents doc links.prefixes links.project)
+    Html.map (fromLinkEvent links) (lazyRichTextEvents doc links.prefixes links.project)
+
+
+lazyRichTextEvents : RichText.Doc -> List String -> String -> Html LinkEvent
+lazyRichTextEvents =
+    Html.Lazy.lazy3 (\doc prefixes project -> richTextEvents doc prefixes project)
 
 
 {-| The labelled recommendation and the why's first paragraph, drawn lazily like
@@ -793,7 +796,12 @@ lazyRichText links doc =
 -}
 lazySuggestion : Links msg -> String -> RichText.Doc -> Html msg
 lazySuggestion links recommendation whyDoc =
-    Html.map (fromLinkEvent links) (Html.Lazy.lazy4 suggestionEvents recommendation whyDoc links.prefixes links.project)
+    Html.map (fromLinkEvent links) (lazySuggestionEvents recommendation whyDoc links.prefixes links.project)
+
+
+lazySuggestionEvents : String -> RichText.Doc -> List String -> String -> Html LinkEvent
+lazySuggestionEvents =
+    Html.Lazy.lazy4 (\recommendation whyDoc prefixes project -> suggestionEvents recommendation whyDoc prefixes project)
 
 
 {-| What of the why is not on the suggestion line, drawn lazily; nothing when
@@ -805,7 +813,12 @@ viewWhyRest links whyDoc =
         []
 
     else
-        [ Html.map (fromLinkEvent links) (Html.Lazy.lazy3 whyRestEvents whyDoc links.prefixes links.project) ]
+        [ Html.map (fromLinkEvent links) (lazyWhyRestEvents whyDoc links.prefixes links.project) ]
+
+
+lazyWhyRestEvents : RichText.Doc -> List String -> String -> Html LinkEvent
+lazyWhyRestEvents =
+    Html.Lazy.lazy3 (\whyDoc prefixes project -> whyRestEvents whyDoc prefixes project)
 
 
 {-| The inlines of the why's first block when it is a paragraph, and the blocks
@@ -850,7 +863,12 @@ goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
 lazyBriefing links onToggle source =
     Html.map (fromBriefingEvent links (onToggle source.name))
-        (Html.Lazy.lazy6 briefingEvents source.name (Maybe.withDefault "" source.title) source.open source.briefing links.prefixes links.project)
+        (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.open source.briefing links.prefixes links.project)
+
+
+lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html BriefingEvent
+lazyBriefingEvents =
+    Html.Lazy.lazy6 (\name title open briefing prefixes project -> briefingEvents name title open briefing prefixes project)
 
 
 {-| What a source's briefing asks for: what a link in it does, or to open or
@@ -1361,7 +1379,7 @@ viewTokens links tokens =
         |> String.concat
         |> Linkify.split links.project links.prefixes
         |> segmentPieces tokens
-        |> List.map
+        |> List.concatMap
             (\( segment, pieces ) ->
                 case segment of
                     Plain _ ->
@@ -1373,7 +1391,6 @@ viewTokens links tokens =
                     FilePath file ->
                         [ fileLink links file (viewPieces pieces) ]
             )
-        |> List.concat
 
 
 {-| A token with its characters listed once, so cutting it costs what it cuts.
@@ -2052,8 +2069,8 @@ unit config u =
 unitDetails : Board.Unit -> String -> Html msg
 unitDetails u label =
     div [ attribute "data-part" "details" ]
-        ([ unitPart "standing" label ]
-            ++ (if u.stopped then
+        (unitPart "standing" label
+            :: (if u.stopped then
                     [ unitPart "was" (Tuple.second (unitStanding { u | stopped = False })) ]
 
                 else
@@ -2187,7 +2204,7 @@ viewFileContent line content =
             []
 
         FileShown body ->
-            [ Html.Lazy.lazy2 viewFileText line body ]
+            [ lazyViewFileText line body ]
 
         FileImage mime data ->
             [ img [ attribute "data-part" "image", class "file-image", src ("data:" ++ mime ++ ";base64," ++ data) ] [] ]
@@ -2200,6 +2217,11 @@ viewFileContent line content =
 every poll and keystroke while the panel is open; the file and its marked line
 change only when the panel does.
 -}
+lazyViewFileText : Maybe Int -> String -> Html msg
+lazyViewFileText =
+    Html.Lazy.lazy2 (\line body -> viewFileText line body)
+
+
 viewFileText : Maybe Int -> String -> Html msg
 viewFileText line body =
     div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ]

@@ -5,7 +5,6 @@ import Board exposing (Status(..))
 import Dict
 import Expect
 import Fixtures
-import Html
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -2391,8 +2390,8 @@ typingOf m =
 focusView : List Main.Msg -> List Board.Card -> Query.Single Main.Msg
 focusView msgs cards =
     let
-        inSession name =
-            List.filter (\c -> (c.id == "c3") == (name == "s3")) cards
+        ( inS3, inS1 ) =
+            List.partition (\c -> c.id == "c3") cards
 
         board =
             { undo = Nothing
@@ -2401,8 +2400,8 @@ focusView msgs cards =
             , prefixes = []
             , units = []
             , sessions =
-                [ sessionIn "s1" "/work/shop" (inSession "s1")
-                , sessionIn "s3" "/work/blog" (inSession "s3")
+                [ sessionIn "s1" "/work/shop" inS1
+                , sessionIn "s3" "/work/blog" inS3
                 ]
             }
     in

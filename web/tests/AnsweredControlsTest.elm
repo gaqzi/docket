@@ -13,7 +13,6 @@ import Board exposing (Status(..))
 import Expect
 import Fixtures
 import Html.Attributes
-import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
@@ -191,14 +190,13 @@ answeredElsewhere =
 typedChip : Test
 typedChip =
     describe "the Typed chip when a reply lands during a press"
-        (List.concatMap
+        (List.map
             (\row ->
-                [ test (row.name ++ ": the chip shows at once, and stays through a press the answer lands in") <|
+                test (row.name ++ ": the chip shows at once, and stays through a press the answer lands in") <|
                     \_ ->
                         cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" "maybe" ] ]))
                             |> Query.find [ class "chip-typed" ]
                             |> Query.has [ text "maybe ✓" ]
-                ]
             )
             [ { name = "typed, by the Use button", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ] }
             , { name = "typed, by Enter", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ] }

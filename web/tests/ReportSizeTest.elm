@@ -66,14 +66,15 @@ suite =
                     filed =
                         Fixtures.filedPage { x = 0, y = 0 }
                             (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
-
-                    opened =
-                        Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
-                            |> Tuple.first
                 in
                 Decode.decodeValue Main.reportDecoder filed
                     |> Result.map
                         (\report ->
+                            let
+                                opened =
+                                    Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+                                        |> Tuple.first
+                            in
                             (Main.update (Main.ReportLoaded (Ok report)) opened |> Tuple.first).board.sessions
                                 |> List.concatMap .cards
                                 |> List.map .kind
@@ -307,9 +308,9 @@ everyField =
         , board = boardWith [ Open ]
         , layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
         , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
-        , open = Set.fromList [ ( "c1", "Today" ) ]
-        , openUnits = Set.fromList [ ( "/work/shop", "dk-9" ) ]
-        , foldedProjects = Set.fromList [ "shop" ]
+        , open = Set.singleton ( "c1", "Today" )
+        , openUnits = Set.singleton ( "/work/shop", "dk-9" )
+        , foldedProjects = Set.singleton "shop"
         , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
         , focused = Just "c1"
         , typing = Just "c1"

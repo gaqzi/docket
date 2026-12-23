@@ -4,7 +4,7 @@
   "learn more": "elm-review suppress --help",
   "suppressions": [
     { "count": 48, "filePath": "src/Main.elm" },
-    { "count": 45, "filePath": "tests/MainTest.elm" },
+    { "count": 44, "filePath": "tests/MainTest.elm" },
     { "count": 36, "filePath": "src/Sync.elm" },
     { "count": 28, "filePath": "src/Piece.elm" },
     { "count": 26, "filePath": "tests/ReportSizeTest.elm" },

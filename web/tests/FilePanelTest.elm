@@ -713,6 +713,7 @@ opened =
     openedAt Nothing
 
 
+panelAt : Maybe Int -> Maybe Main.FilePanel
 panelAt line =
     Just { session = "s1", path = "web/cart.go", content = Piece.FileLoading, line = line }
 

@@ -21,10 +21,12 @@
           # a system path; nix-ld, enabled on the host, loads them from
           # NIX_LD_LIBRARY_PATH. List the missing ones after a Playwright
           # bump with: ldd ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | grep 'not found'
+          # and the same for the full Chromium, ~/.cache/ms-playwright/chromium-*/*/chrome,
+          # which the specs that need web push launch.
           chromiumLibraries = with pkgs; [
             glib nspr nss atk at-spi2-atk at-spi2-core dbus expat alsa-lib
             systemd libgbm libxkbcommon libx11 libxcb libxcomposite
-            libxdamage libxext libxfixes libxrandr
+            libxdamage libxext libxfixes libxrandr cups cairo pango
           ];
         in
         {

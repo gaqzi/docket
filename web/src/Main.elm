@@ -52,7 +52,7 @@ type alias Model =
     , reporter : Maybe Reporter
     , bead : Maybe BeadPanel
     , beadTitles : Dict String String
-    , beadsAsked : Set String
+    , beadsInFlight : Set String
     , beadsTried : Set String
     , titleAwaited : Maybe String
     , openBriefings : Set ( String, String )
@@ -831,7 +831,7 @@ init flags =
             , reporter = Nothing
             , bead = Nothing
             , beadTitles = Dict.empty
-            , beadsAsked = Set.empty
+            , beadsInFlight = Set.empty
             , beadsTried = Set.empty
             , titleAwaited = Nothing
             , openBriefings = Set.empty
@@ -1159,7 +1159,7 @@ markTitleAsked model =
         Just ( id, _ ) ->
             { model
                 | titleAwaited = Just id
-                , beadsAsked = Set.insert id model.beadsAsked
+                , beadsInFlight = Set.insert id model.beadsInFlight
                 , beadsTried = Set.insert id model.beadsTried
             }
 
@@ -1609,12 +1609,12 @@ step msg model =
             in
             ( { model
                 | beadHover = Just { id = id, anchor = anchor, error = Nothing }
-                , beadsAsked =
+                , beadsInFlight =
                     if asking then
-                        Set.insert id model.beadsAsked
+                        Set.insert id model.beadsInFlight
 
                     else
-                        model.beadsAsked
+                        model.beadsInFlight
                 , beadsTried =
                     if asking then
                         Set.insert id model.beadsTried
@@ -1761,7 +1761,7 @@ takeReply msg model =
 endTitleRequest : String -> Model -> Model
 endTitleRequest id model =
     { model
-        | beadsAsked = Set.remove id model.beadsAsked
+        | beadsInFlight = Set.remove id model.beadsInFlight
         , titleAwaited =
             if model.titleAwaited == Just id then
                 Nothing
@@ -2254,7 +2254,7 @@ restoreReport report model =
                 , screen = model.screen
                 , boardTag = model.boardTag
                 , boardRestored = True
-                , beadsAsked = model.beadsAsked
+                , beadsInFlight = model.beadsInFlight
                 , beadsTried = model.beadsTried
                 , titleAwaited = model.titleAwaited
                 , notice = model.notice
@@ -2272,7 +2272,7 @@ restoreReport report model =
                 | boardRestored = True
                 , sync = Sync.restored model.sync replayed.sync
                 , reports = Outbox.restored model.reports replayed.reports
-                , beadsAsked = model.beadsAsked
+                , beadsInFlight = model.beadsInFlight
                 , beadsTried = model.beadsTried
                 , titleAwaited = model.titleAwaited
             }
@@ -3413,7 +3413,7 @@ modelDecoder =
                 , reporter = Nothing
                 , bead = bead
                 , beadTitles = beadTitles
-                , beadsAsked = Set.empty
+                , beadsInFlight = Set.empty
                 , beadsTried = Set.empty
                 , titleAwaited = Nothing
                 , openBriefings = openBriefings
@@ -3573,7 +3573,7 @@ requestsFor model msg =
             [ Api.beadRequest model.page id project ]
 
         BeadHovered id project _ ->
-            if Dict.member id model.beadTitles || Set.member id model.beadsAsked then
+            if Dict.member id model.beadTitles || Set.member id model.beadsInFlight then
                 []
 
             else

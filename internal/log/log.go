@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"docket/internal/clock"
 )
 
 // Line is one action in the log. Seq counts from 1 across the file, At is UTC,
@@ -27,50 +29,45 @@ type Line struct {
 // It is not safe for concurrent use.
 type Log struct {
 	file  File
+	now   func() time.Time
 	size  int64
 	lines []Line
 }
 
-// File is the file a Log reads and appends to; *os.File satisfies it.
+// File is the file a Log appends to; *os.File satisfies it.
 type File interface {
-	io.Reader
 	io.Writer
 	Sync() error
 	Truncate(size int64) error
 }
 
-// Option changes how Open sets up a Log.
-type Option func(*Log)
-
-// WithFileWrapper makes Open wrap the opened file with wrap and use the result.
-func WithFileWrapper(wrap func(File) File) Option {
-	return func(l *Log) { l.file = wrap(l.file) }
-}
-
 // Open opens the log file at path, creating it when missing, and reads every
 // line. It fails naming the line number of a line it cannot read. The caller
-// owes no cleanup beyond exiting. Options apply to the file after it is opened.
-func Open(path string, opts ...Option) (*Log, error) {
+// owes no cleanup beyond exiting.
+func Open(path string) (*Log, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the log %s: %w", path, err)
 	}
-	l := &Log{file: file}
-	for _, opt := range opts {
-		opt(l)
-	}
-	raw, err := io.ReadAll(l.file)
+	raw, err := io.ReadAll(file)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
-	l.size = int64(len(raw))
+	return New(file, raw, clock.Now)
+}
+
+// New returns a Log that appends to file and holds the lines of raw, the bytes
+// already read from it. now gives the current time, which dates each appended
+// line. It fails naming the line number of a line it cannot read.
+func New(file File, raw []byte, now func() time.Time) (*Log, error) {
+	l := &Log{file: file, now: now, size: int64(len(raw))}
 	if len(raw) == 0 {
 		return l, nil
 	}
 	for i, text := range bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
 		var line Line
 		if err := json.Unmarshal(text, &line); err != nil {
-			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
+			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
 		if line.Seq != i+1 {
 			return nil, fmt.Errorf("cannot read log line %d: seq is %d, want %d", i+1, line.Seq, i+1)
@@ -93,7 +90,7 @@ func (l *Log) Append(session, action string, data any) (Line, error) {
 	if err != nil {
 		return Line{}, fmt.Errorf("cannot encode %s data: %w", action, err)
 	}
-	line := Line{Seq: len(l.lines) + 1, At: time.Now().UTC(), Session: session, Action: action, Data: raw}
+	line := Line{Seq: len(l.lines) + 1, At: l.now().UTC(), Session: session, Action: action, Data: raw}
 	text, err := json.Marshal(line)
 	if err != nil {
 		return Line{}, fmt.Errorf("cannot encode log line %d: %w", line.Seq, err)

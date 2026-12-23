@@ -60,6 +60,7 @@ type alias Card =
     , details : List Detail
     , status : Status
     , answer : String
+    , kind : String
     }
 
 
@@ -221,6 +222,8 @@ cardWith briefing why =
         |> andMap (Decode.field "details" (Decode.list detailDecoder))
         |> andMap (Decode.field "status" statusDecoder)
         |> andMap (Decode.field "answer" Decode.string)
+        -- "" on a board saved before kinds existed
+        |> andMap (optionalString "kind")
 
 
 {-| The tree under a field, or the tree of the raw text when the field is
@@ -361,6 +364,7 @@ encodeCard card =
         , ( "details", Encode.list encodeDetail card.details )
         , ( "status", encodeStatus card.status )
         , ( "answer", Encode.string card.answer )
+        , ( "kind", Encode.string card.kind )
         ]
 
 

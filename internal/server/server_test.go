@@ -211,10 +211,11 @@ type ask struct {
 }
 
 type call struct {
-	Session  string `json:"session"`
-	Project  string `json:"project"`
-	Source   string `json:"source"`
-	Kind     string `json:"kind"`
+	Session string `json:"session"`
+	Project string `json:"project"`
+	Source  string `json:"source"`
+	// Kind nil is left out of the call; "" is sent as it is.
+	Kind     any    `json:"kind,omitempty"`
 	Briefing string `json:"briefing"`
 	Blocks   string `json:"blocks,omitempty"`
 	Asks     []ask  `json:"asks"`
@@ -440,7 +441,7 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 	e = e.restart()
 
 	e.requireJSON(`{"seq":2,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
-		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"question":"Which port?","options":["8080","9090"],`+
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"kind":"story","question":"Which port?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":`+para("It is free on every machine.")+`,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+para("We log everything at info.")+`}],`+
 		`"status":"answered","answer":"8080"}]}],"home":"","units":[],"prefixes":[],"undo":"c1"}`,
 		e.board(), 200)
@@ -666,7 +667,7 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	if err := json.Unmarshal(lines[0].Data, &gotPosted); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(`{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[`+
+	if err := json.Unmarshal([]byte(`{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"the server story; the docs carry on","asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},`+
 		`{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`), &wantPosted); err != nil {
 		t.Fatal(err)
@@ -773,7 +774,7 @@ func TestServer_shows_a_detail_with_the_option_it_explains_and_keeps_it_across_a
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	wantBoard := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
-		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":` + para(briefing) + `,"question":"Which port?","options":["8080","9090","7070"],` +
+		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":` + para(briefing) + `,"kind":"story","question":"Which port?","options":["8080","9090","7070"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
 		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
 		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
@@ -797,7 +798,11 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		badOption1    = "Ask 1 has a detail for an option it does not list."
 		badOption2    = "Ask 2 has a detail for an option it does not list."
 		tooMany1      = "Ask 1 has more than eight details."
+		needKind      = "An ask call needs a kind: security, bug, review, story, or a short tag of your own."
 	)
+	kindOf := func(kind any) call {
+		return okCall(okAsk("Q1?")).with(func(c *call) { c.Kind = kind })
+	}
 	noQuestion := func(a *ask) { a.Question = "" }
 	oneOption := func(a *ask) { a.Options = []string{"8080"} }
 	noWhy := func(a *ask) { a.Why = "" }
@@ -833,6 +838,15 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 		{"ask 1 with no question and one option", okCall(okAsk("Q1?").with(noQuestion).with(oneOption)), needQuestion1},
 		{"ask 1 with one option and no why", okCall(okAsk("Q1?").with(oneOption).with(noWhy)), needOptions1},
 		{"ask 1 with no why and nine details", okCall(okAsk("Q1?").with(noWhy).with(nineDetails)), needWhy1},
+		{"no kind", kindOf(nil), needKind},
+		{"an empty kind", kindOf(""), needKind},
+		{"a kind of only spaces", kindOf("   "), needKind},
+		{"a kind of only a no-break space", kindOf("\u00a0"), needKind},
+		{"a kind with a line break", kindOf("a\nb"), "kind must not contain control characters such as line breaks or tabs."},
+		{"a kind of 41 bytes", kindOf(strings.Repeat("x", 41)), "kind is 41 bytes; the limit is 40."},
+		{"no source and no kind", kindOf(nil).with(func(c *call) { c.Source = "" }), needSource},
+		{"no briefing and no kind", kindOf(nil).with(func(c *call) { c.Briefing = "" }), needBriefing},
+		{"a briefing of 20001 bytes and a kind of 41", kindOf(strings.Repeat("x", 41)).with(func(c *call) { c.Briefing = strings.Repeat("x", 20001) }), "briefing is 20001 bytes; the limit is 20000."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1833,7 +1847,7 @@ func para(text string) string {
 
 // shopCard is the card JSON for a card posted with okAsk by story-1 of the shop session.
 func shopCard(id, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"` + question + `","options":["8080","9090"],` +
+	return `{"id":"` + id + `","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"kind":"story","question":"` + question + `","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
 		`"status":"` + status + `","answer":"` + answer + `"}`
 }
@@ -2112,7 +2126,7 @@ func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
 		`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],`+
-		`"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
+		`"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
 		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[`+
 		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],`+
 		`"status":"open","answer":""}]}],"home":"","units":[],"prefixes":[]}`,

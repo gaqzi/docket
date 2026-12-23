@@ -129,11 +129,11 @@ test("keys typed in a card's field are text", async ({ page, request }) => {
     await place(page, "c3").getByRole("textbox").focus();
 
     await expect(place(page, "c3")).toHaveAttribute("data-place", "typing");
-    await expect(place(page, "c3").locator("[data-part=tag]")).toHaveText("Typing");
+    await expect(place(page, "c3").locator("[data-part=tag]", { hasText: "Typing" })).toHaveText("Typing");
 
     await place(page, "c3").getByRole("button", { name: "no", exact: true }).focus();
 
     await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
-    await expect(place(page, "c3").locator("[data-part=tag]")).toHaveCount(0);
+    await expect(place(page, "c3").locator("[data-part=tag]", { hasText: "Typing" })).toHaveCount(0);
   });
 });

@@ -134,7 +134,7 @@ test("the batch carries every answer and names the rest", async ({
 
   const c4 = page.locator("#card-c4");
   await c4.getByRole("button", { name: "park", exact: true }).click();
-  await expect(c4.locator('[data-part="tag"]')).toHaveText("parked");
+  await expect(c4.locator('[data-part="tag"]', { hasText: "parked" })).toHaveText("parked");
 
   await test.step("the park click leaves no focus on c4, so Enter sends nothing", async () => {
     await expect(page.locator("#card-c4:focus-within")).toHaveCount(0);

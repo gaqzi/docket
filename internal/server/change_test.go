@@ -635,6 +635,7 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 		line string
 	}{
 		{"an answered line", line("card.answered", `{"card":"c2","answer":"yes","change":"p1:4","format":"later-format"}`)},
+		{"an answered line naming the format of asks", line("card.answered", `{"card":"c2","answer":"yes","format":"kind"}`)},
 		{"a later line", line("card.later", `{"card":"c2","change":"p1:4","format":"later-format"}`)},
 		{"an undone line", line("card.undone", `{"card":"c1","change":"p1:4","format":"later-format"}`)},
 		{"a sent line", line("session.sent", `{"session":"s1","batch":"b1","change":"p1:4","format":"later-format"}`)},

@@ -106,6 +106,7 @@ cardIn status =
     , details = []
     , status = status
     , answer = ""
+    , kind = ""
     }
 
 

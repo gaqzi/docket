@@ -25,6 +25,7 @@ const call = (overrides: Record<string, unknown> = {}) => ({
   tool: TOOL,
   source: 'story-1',
   briefing: 'The server config waits; the docs carry on.',
+  kind: 'security',
   asks: [ASK],
   ...overrides,
 })
@@ -113,6 +114,7 @@ test('an ask call posts the asks with the session and project and returns the ca
       project: '/work/shop',
       source: 'story-1',
       briefing: 'The server config waits; the docs carry on.',
+      kind: 'security',
       asks: [ASK],
     },
   })
@@ -168,6 +170,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
         properties: {
           source: text,
           briefing: text,
+          kind: text,
           asks: {
             type: 'array',
             minItems: 1,
@@ -192,10 +195,16 @@ test('the tool is registered with the ask fields of the spikes, required as the 
             },
           },
         },
-        required: ['source', 'briefing', 'asks'],
+        required: ['source', 'briefing', 'kind', 'asks'],
       },
     },
   ])
+  expect(
+    (registered[0] as { description: string }).description,
+    'the tool description should say which kinds of work there are',
+  ).toContain(
+    'kind: the kind of work these asks come from: security (security findings or issues stemming from a security review), bug (things not working as expected), review (issues raised from a review) or story (things that have to do with story definition). Use one of these when it fits; otherwise a short tag of your own, such as dependency.',
+  )
   expect(
     (registered[0] as { description: string }).description,
     'the tool description should tell a session a detail can name the option it explains',
@@ -216,10 +225,12 @@ test('the tool is registered with the ask fields of the spikes, required as the 
     (registered[0] as { description: string }).description,
     'the tool description should no longer hold the old sentence',
   ).not.toContain('one user message that names each card id, so carry on with work that does not depend on them.')
-  const schema = (registered[0] as { inputSchema: { properties: object; required: string[] } }).inputSchema
-  expect({ properties: Object.keys(schema.properties), required: schema.required }).toEqual({
-    properties: ['source', 'briefing', 'asks'],
-    required: ['source', 'briefing', 'asks'],
+  const schema = (registered[0] as { inputSchema: { properties: { kind?: unknown }; required: string[] } }).inputSchema
+  // Compared whole: an enum on kind would refuse the owner's other tags.
+  expect({ properties: Object.keys(schema.properties), required: schema.required, kind: schema.properties.kind }).toEqual({
+    properties: ['source', 'briefing', 'kind', 'asks'],
+    required: ['source', 'briefing', 'kind', 'asks'],
+    kind: { type: 'string' },
   })
 })
 

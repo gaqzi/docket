@@ -235,7 +235,7 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            (viewHeading config.answer place (textLinks config config.card.question)
+            (viewHeading config.answer place config.card.kind (textLinks config config.card.question)
                 :: content
                 ++ marks
             )
@@ -425,26 +425,35 @@ viewTag label =
     span [ attribute "data-part" "tag", class "tag" ] [ text label ]
 
 
-viewHeading : Answer -> Place -> List (Html msg) -> Html msg
-viewHeading answer place question =
+viewHeading : Answer -> Place -> String -> List (Html msg) -> Html msg
+viewHeading answer place kind question =
+    let
+        headed classes after =
+            div [] (viewQuestion classes question :: viewKindTag kind ++ after)
+    in
     case answer of
         Open ->
-            div []
-                (span [ attribute "data-part" "question", class "question" ] question
-                    :: viewPlaceTag place
-                )
+            headed "question" (viewPlaceTag place)
 
         Picked _ ->
-            div [] [ viewQuestion "question" question, viewAnswered ]
+            headed "question" [ viewAnswered ]
 
         Typed _ ->
-            div [] [ viewQuestion "question" question, viewAnswered ]
+            headed "question" [ viewAnswered ]
 
         Parked ->
-            div []
-                [ viewQuestion "question question-parked" question
-                , viewTag "parked"
-                ]
+            headed "question question-parked" [ viewTag "parked" ]
+
+
+{-| The kind of work a card's ask came from, as written; none for a card of no kind.
+-}
+viewKindTag : String -> List (Html msg)
+viewKindTag kind =
+    if kind == "" then
+        []
+
+    else
+        [ span [ attribute "data-part" "tag", class "tag kind-tag" ] [ text kind ] ]
 
 
 viewQuestion : String -> List (Html msg) -> Html msg

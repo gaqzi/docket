@@ -311,6 +311,10 @@ body {
   border-radius: 2px;
 }
 
+.kind-tag {
+  border-style: solid;
+}
+
 .card details {
   font-size: 13px;
   margin-top: 6px;
@@ -344,6 +348,13 @@ body {
 .card[data-place="start here"] .tag {
   color: var(--focused-line);
   border-color: var(--focused-line);
+}
+
+/* On the focused ground the kind tag takes that ground's muted colour. */
+.card[data-place="focused"] .kind-tag,
+.card[data-place="start here"] .kind-tag {
+  color: var(--focused-muted);
+  border-color: var(--focused-muted);
 }
 
 .card[data-place="typing"] {

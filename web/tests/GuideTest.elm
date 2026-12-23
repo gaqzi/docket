@@ -92,6 +92,11 @@ suite =
                                 , Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
                                 ]
                         ]
+        , test "a sample card shows a kind tag" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ piece "card", containing [ class "kind-tag" ] ]
+                    |> Query.count (Expect.atLeast 1)
         , test "only the start here sample is tagged Start here" <|
             \_ ->
                 figures

@@ -1,12 +1,15 @@
 // Browser tests of the card states on the board: each card is drawn with the
 // style guide's card piece, so its answer state shows in the system's colours
-// in both schemes, the board's parked card matches the guide's, the report
-// button stays on top of what scrolls under it, and a stack's count is a large
-// figure over its label. They alone prove those computed colours, that
-// stacking and that size and layout. The mapping from a card's status to its
-// state, the typed chip, a typed text left unused, the position numbers and
-// what the count reads are elm-test rows (MainTest.elm, PieceTest.elm); using
-// a typed answer on a real page is type-answer.spec.ts.
+// in both schemes, a card's kind tag has a solid border in the quiet colour,
+// or in the focused muted colour on the "Start here" card, where the state tag
+// stays dashed, and on the focused card, the board's parked card matches the
+// guide's, the report button stays on top of what scrolls under it, and a
+// stack's count is a large figure over its label. They alone prove those
+// computed colours and borders, that stacking and that size and layout. The mapping from a card's status to its state, which tag gets
+// the kind's class (KindTagTest.elm), the typed chip, a typed text left unused,
+// the position numbers and what the count reads are elm-test rows
+// (MainTest.elm, PieceTest.elm); using a typed answer on a real page is
+// type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -62,12 +65,49 @@ async function pressedBackground(page: Page) {
   await expect(page.locator("#card-c2")).toContainText("parked");
 }
 
+// quiet is the colour of a parked card's text and of its tags; muted is that of
+// the quiet text on the "Start here" and focused cards; mark is that of the
+// "Start here" outline and tag.
 const schemes = [
-  { scheme: "dark", ground: "rgb(63, 63, 63)", picked: "rgb(140, 208, 211)", parked: "rgb(159, 159, 143)" },
-  { scheme: "light", ground: "rgb(238, 238, 238)", picked: "rgb(17, 17, 17)", parked: "rgb(107, 107, 102)" },
+  { scheme: "dark", ground: "rgb(63, 63, 63)", picked: "rgb(140, 208, 211)", quiet: "rgb(159, 159, 143)", muted: "rgb(195, 191, 159)", mark: "rgb(240, 223, 175)" },
+  { scheme: "light", ground: "rgb(238, 238, 238)", picked: "rgb(17, 17, 17)", quiet: "rgb(107, 107, 102)", muted: "rgb(74, 74, 58)", mark: "rgb(17, 17, 17)" },
 ] as const;
 
+function tagLook(page: Page, card: string, label: string) {
+  return page
+    .locator(`#card-${card} [data-part="tag"]`, { hasText: label })
+    .evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { border: style.borderTopStyle, color: style.color, borderColor: style.borderTopColor };
+    });
+}
+
 test("each card shows its state in the system's colours", async ({ page }) => {
+  await test.step("a kind tag is solid and quiet, muted on the start here and focused cards", async () => {
+    await page.goto(`${server.url}/`);
+    await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "start here");
+    const solid = (colour: string) => ({ border: "solid", color: colour, borderColor: colour });
+    for (const { scheme, quiet, muted, mark } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      expect
+        .soft(await tagLook(page, "c1", "story"), `the kind tag on the start here card in ${scheme}`)
+        .toEqual(solid(muted));
+      expect.soft(await tagLook(page, "c2", "story"), `the kind tag on c2 in ${scheme}`).toEqual(solid(quiet));
+      expect
+        .soft(await tagLook(page, "c1", "Start here"), `the start here tag in ${scheme}`)
+        .toEqual({ border: "dashed", color: mark, borderColor: mark });
+    }
+
+    await page.locator("#card-c2 .options button").first().focus();
+    await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
+    for (const { scheme, quiet, muted } of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      expect
+        .soft(await tagLook(page, "c2", "story"), `the kind tag on the focused card in ${scheme}`)
+        .toEqual(solid(muted));
+      expect.soft(await tagLook(page, "c3", "story"), `the kind tag on c3 in ${scheme}`).toEqual(solid(quiet));
+    }
+  });
   await pressedBackground(page);
 
   await test.step("the stack's count is a large figure over its label", async () => {
@@ -91,7 +131,7 @@ test("each card shows its state in the system's colours", async ({ page }) => {
     );
   });
 
-  for (const { scheme, ground, picked, parked } of schemes) {
+  for (const { scheme, ground, picked, quiet } of schemes) {
     await page.emulateMedia({ colorScheme: scheme });
 
     await expect(page.locator("body"), `the board ground in ${scheme}`).toHaveCSS(
@@ -107,11 +147,10 @@ test("each card shows its state in the system's colours", async ({ page }) => {
     await expect(c1.locator(".answered-label")).toHaveText("Answered");
 
     const c2 = page.locator("#card-c2");
-    await expect(
-      c2.locator('[data-part="tag"]'),
-      `c2's parked tag in ${scheme}`,
-    ).toHaveText("parked");
-    await expect(c2.locator('[data-part="tag"]')).toHaveCSS("color", parked);
+    const parkedTag = c2.locator('[data-part="tag"]', { hasText: "parked" });
+    await expect(parkedTag, `c2's parked tag in ${scheme}`).toHaveText("parked");
+    await expect(parkedTag).toHaveCSS("color", quiet);
+    await expect(parkedTag, `c2's parked tag border in ${scheme}`).toHaveCSS("border-top-style", "dashed");
 
     const c3 = page.locator("#card-c3");
     await expect(c3).not.toContainText("Answered");
@@ -125,15 +164,15 @@ test("the board's parked card looks as the guide's does", async ({
   await page.emulateMedia({ colorScheme: "dark" });
   await pressedBackground(page);
   // Parking c2 moved focus on to c3, so c2 shows its plain parked look.
-  const look = (card: ReturnType<Page["locator"]>) =>
-    card.evaluate((el) => {
-      const style = (e: Element) => getComputedStyle(e);
-      return {
-        color: style(el).color,
-        background: style(el).backgroundColor,
-        tagBorder: style(el.querySelector('[data-part="tag"]')!).borderTopColor,
-      };
-    });
+  const look = async (card: ReturnType<Page["locator"]>) => ({
+    ...(await card.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { color: style.color, background: style.backgroundColor };
+    })),
+    tagBorder: await card
+      .locator('[data-part="tag"]', { hasText: "parked" })
+      .evaluate((el) => getComputedStyle(el).borderTopColor),
+  });
   const board = await look(page.locator("#card-c2"));
 
   await page.goto(`${server.url}/_internal/style-guide/`);

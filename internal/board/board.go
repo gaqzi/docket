@@ -29,10 +29,18 @@ const (
 	ActionFileOpened  = "file.opened"
 )
 
-// Posted is the data of an asks.posted line.
+// FormatKind is the Posted.Format value that says the line carries the kind of
+// work its asks come from.
+const FormatKind = "kind"
+
+// Posted is the data of an asks.posted line. A line of the kind format has
+// Format set to FormatKind and a Kind; a line from before that format has
+// neither.
 type Posted struct {
+	Format   string `json:"format,omitempty"`
 	Project  string `json:"project"`
 	Source   string `json:"source"`
+	Kind     string `json:"kind,omitempty"`
 	Briefing string `json:"briefing"`
 	// Blocks is the briefing as lines written before the rename carry it.
 	Blocks string `json:"blocks,omitempty"`
@@ -157,11 +165,13 @@ func refuse(kind Kind, format string, args ...any) error {
 
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
+// Kind is empty for a card from a line written before asks had a kind.
 type Card struct {
 	ID             string           `json:"id"`
 	Source         string           `json:"source"`
 	Briefing       string           `json:"briefing"`
 	BriefingDoc    []richtext.Block `json:"briefingDoc"`
+	Kind           string           `json:"kind"`
 	Question       string           `json:"question"`
 	Options        []string         `json:"options"`
 	Recommendation string           `json:"recommendation"`
@@ -448,9 +458,14 @@ func (s *State) session(id string) *session {
 // plan checks the line against the state and returns the change it makes,
 // which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
-	mark, err := readMark(l)
-	if err != nil {
-		return nil, err
+	var mark Mark
+	// An asks.posted line carries no Mark: its format field says something
+	// else, and readPosted checks it.
+	if l.Action != ActionPosted {
+		var err error
+		if mark, err = readMark(l); err != nil {
+			return nil, err
+		}
 	}
 	apply, err := s.planAction(l)
 	if err != nil || mark.Change == "" {
@@ -484,8 +499,8 @@ func readMark(l log.Line) (Mark, error) {
 func (s *State) planAction(l log.Line) (func(), error) {
 	switch l.Action {
 	case ActionPosted:
-		var d Posted
-		if err := decode(l, &d); err != nil {
+		d, err := readPosted(l)
+		if err != nil {
 			return nil, err
 		}
 		docs := s.renderedDocs(l, d)
@@ -593,6 +608,26 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return func() {}, nil
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
+}
+
+// readPosted returns the data of an asks.posted line, refusing a format it does
+// not know and a line of the kind format that has no kind.
+func readPosted(l log.Line) (Posted, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Posted{}, err
+	}
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatKind) {
+		return Posted{}, refuse(Invalid, "unknown %s format %s", l.Action, format)
+	}
+	var d Posted
+	if err := decode(l, &d); err != nil {
+		return Posted{}, err
+	}
+	if d.Format == FormatKind && d.Kind == "" {
+		return Posted{}, refuse(Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
+	}
+	return d, nil
 }
 
 // withdrawable returns the cards named, or the refusal for the first one that
@@ -718,7 +753,7 @@ func (s *State) post(sessionID string, d Posted, docs postedDocs) {
 			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.asks[i].details[j], Option: det.Option})
 		}
 		e := &entry{session: sess, changed: s.seq, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.briefing,
-			Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.asks[i].why,
+			Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.asks[i].why,
 			Details: details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e

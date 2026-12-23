@@ -54,7 +54,8 @@ test.afterEach(() => {
   for (const s of servers.splice(0)) s.stop();
 });
 
-const tag = (page: Page, card: string) => page.locator(`#card-${card} [data-part=tag]`);
+const tag = (page: Page, card: string) =>
+  page.locator(`#card-${card} [data-part=tag]`, { hasText: "Start here" });
 
 const firstOption = (page: Page, card: string) =>
   page.locator(`#card-${card} .options button`).first();

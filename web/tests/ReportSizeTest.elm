@@ -57,6 +57,28 @@ suite =
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (\m -> ( m.beadTitles, m.beadHover ))
                     |> Expect.equal (Ok ( Dict.empty, Nothing ))
+        , test "a report restored from its stored page keeps each card's kind" <|
+            \_ ->
+                let
+                    card =
+                        Fixtures.card
+
+                    filed =
+                        Fixtures.filedPage { x = 0, y = 0 }
+                            (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
+
+                    opened =
+                        Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+                            |> Tuple.first
+                in
+                Decode.decodeValue Main.reportDecoder filed
+                    |> Result.map
+                        (\report ->
+                            (Main.update (Main.ReportLoaded (Ok report)) opened |> Tuple.first).board.sessions
+                                |> List.concatMap .cards
+                                |> List.map .kind
+                        )
+                    |> Expect.equal (Ok [ "security" ])
         , test "a page's snapshot marks that it restores from its model, beside the model, messages and scroll" <|
             \_ ->
                 Fixtures.filedPage { x = 3, y = 120 } everyField

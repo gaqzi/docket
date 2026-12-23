@@ -157,4 +157,5 @@ cardWith id status =
     , details = []
     , status = status
     , answer = ""
+    , kind = ""
     }

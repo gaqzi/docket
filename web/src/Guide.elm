@@ -85,20 +85,21 @@ type alias Sample =
     , answer : Answer
     , place : Place
     , detailsOpen : Bool
+    , kind : String
     }
 
 
 samples : List Sample
 samples =
-    [ Sample "open" Open NoPlace False
-    , Sample "answered, picked" (Picked "9090") NoPlace False
-    , Sample "answered, typed" (Typed "7070") NoPlace False
-    , Sample "parked" Parked NoPlace False
-    , Sample "details closed" Open NoPlace False
-    , Sample "details open" Open NoPlace True
-    , Sample "focused" Open Focused False
-    , Sample "typing" Open (Typing "Retry twice, then flag") False
-    , Sample "start here" Open StartHere False
+    [ Sample "open" Open NoPlace False "security"
+    , Sample "answered, picked" (Picked "9090") NoPlace False ""
+    , Sample "answered, typed" (Typed "7070") NoPlace False ""
+    , Sample "parked" Parked NoPlace False ""
+    , Sample "details closed" Open NoPlace False ""
+    , Sample "details open" Open NoPlace True ""
+    , Sample "focused" Open Focused False ""
+    , Sample "typing" Open (Typing "Retry twice, then flag") False ""
+    , Sample "start here" Open StartHere False ""
     ]
 
 
@@ -116,6 +117,7 @@ sampleCard =
     , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
     , status = Board.Open
     , answer = ""
+    , kind = ""
     }
 
 
@@ -161,7 +163,7 @@ sampleStack noop activity =
 
 viewStackCard : msg -> Int -> Answer -> Html msg
 viewStackCard noop index answer =
-    viewSampleCard noop (index + 1) answer NoPlace False
+    viewSampleCard noop (index + 1) answer NoPlace False ""
 
 
 sampleUnit : String -> String -> String -> Bool -> Board.Unit
@@ -232,14 +234,14 @@ captioned name piece =
 
 viewSample : msg -> Sample -> Html msg
 viewSample noop sample =
-    captioned sample.name (viewSampleCard noop 1 sample.answer sample.place sample.detailsOpen)
+    captioned sample.name (viewSampleCard noop 1 sample.answer sample.place sample.detailsOpen sample.kind)
 
 
-viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> Html msg
-viewSampleCard noop position answer place detailsOpen =
+viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> String -> Html msg
+viewSampleCard noop position answer place detailsOpen kind =
     Piece.card
         { position = position
-        , card = sampleCard
+        , card = { sampleCard | kind = kind }
         , answer = answer
         , place = place
         , details = \_ -> detailsOpen

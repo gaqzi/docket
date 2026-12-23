@@ -650,6 +650,7 @@ type askRequest struct {
 	Project  string `json:"project"`
 	Source   string `json:"source"`
 	Briefing string `json:"briefing"`
+	Kind     string `json:"kind"`
 	Asks     []struct {
 		Question       string         `json:"question"`
 		Options        []string       `json:"options"`
@@ -674,7 +675,7 @@ func (r askRequest) firstFieldViolation() string {
 		return "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
 	}
 	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200),
-		lengthViolation("briefing", r.Briefing, 20000)}
+		lengthViolation("briefing", r.Briefing, 20000), oneLineViolation("kind", r.Kind, 40)}
 	for _, a := range r.Asks {
 		violations = append(violations, oneLineViolation("question", a.Question, 500),
 			oneLineViolation("recommendation", a.Recommendation, 500), lengthViolation("why", a.Why, 4000))
@@ -700,6 +701,9 @@ func (r askRequest) firstShapeViolation() string {
 	}
 	if r.Briefing == "" {
 		return "An ask call needs briefing: where the work stands and what waits on the answers."
+	}
+	if strings.TrimSpace(r.Kind) == "" {
+		return "An ask call needs a kind: security, bug, review, story, or a short tag of your own."
 	}
 	for i, a := range r.Asks {
 		n := i + 1
@@ -750,7 +754,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ids := s.board.NextCardIDs(len(req.Asks))
-	posted := board.Posted{Project: req.Project, Source: req.Source, Briefing: req.Briefing}
+	posted := board.Posted{Format: board.FormatKind, Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing}
 	for i, a := range req.Asks {
 		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})

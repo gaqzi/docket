@@ -68,7 +68,7 @@ cardSuite =
                         , attribute (Html.Attributes.attribute "data-state" "open")
                         , attribute (Html.Attributes.attribute "data-place" "none")
                         ]
-        , test "an open card has no Answered label and no tag" <|
+        , test "an open card of no kind has no Answered label and no tag" <|
             \_ ->
                 cardIn Open
                     |> Expect.all

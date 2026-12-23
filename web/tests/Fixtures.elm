@@ -30,6 +30,7 @@ card =
     , details = []
     , status = Open
     , answer = ""
+    , kind = ""
     }
 
 

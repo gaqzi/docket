@@ -1,0 +1,132 @@
+// The kind of an ask call: how it is logged and shown, and which asks.posted
+// lines the server starts on. The calls refused for their kind are rows of
+// TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing.
+
+package server_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"docket/internal/log"
+	"docket/internal/server"
+)
+
+// cardKinds is the id and kind of each card on the board, in its order; the
+// kind is nil on a card that carries none.
+func (e *env) cardKinds() [][2]any {
+	e.t.Helper()
+	var board struct {
+		Sessions []struct {
+			Cards []map[string]any `json:"cards"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(e.board().body), &board); err != nil {
+		e.t.Fatal(err)
+	}
+	var kinds [][2]any
+	for _, s := range board.Sessions {
+		for _, c := range s.Cards {
+			kinds = append(kinds, [2]any{c["id"], c["kind"]})
+		}
+	}
+	return kinds
+}
+
+func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		kind string
+	}{
+		{"security", "security"},
+		{"bug", "bug"},
+		{"review", "review"},
+		{"story", "story"},
+		{"a tag of the session's own", "dependency"},
+		{"a tag with a capital", "Spike"},
+		{"a tag with spaces around it", " spike "},
+		{"a tag of 40 bytes", strings.Repeat("x", 40)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			e := fresh(t)
+
+			posted := e.postCall(okCall(okAsk("Which port?"), okAsk("Which host?")).with(func(x *call) { x.Kind = c.kind }))
+
+			e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
+			data := decodeMap(t, string(e.logged()[0].Data))
+			requireEqual(t, [2]any{"kind", c.kind}, [2]any{data["format"], data["kind"]}, "the format and kind of the asks.posted line")
+			requireEqual(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardKinds(), "each card of the call with its kind")
+		})
+	}
+}
+
+// kindLine is an asks.posted line of one card; fields are the members of its
+// data that say its format and kind.
+func kindLine(seq, card, fields string) string {
+	return `{"seq":` + seq + `,"at":"2026-12-17T10:00:00Z","session":"s1","action":"asks.posted","data":{` + fields + `,"project":"/work/shop","source":"story-1","briefing":"b","asks":[` +
+		`{"id":"` + card + `","question":"q","options":["8080","9090"],"recommendation":"r","why":"w","details":[]}]}}` + "\n"
+}
+
+func TestServer_starts_on_a_log_of_asks_from_before_and_after_kinds(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	writeFile(t, path, postedLine+kindLine("2", "c3", `"format":"kind","kind":"bug"`))
+
+	e := start(t, path)
+
+	requireEqual(t, [][2]any{{"c1", ""}, {"c2", ""}, {"c3", "bug"}}, e.cardKinds(), "no kind on the older cards and bug on the new one")
+}
+
+// refusedStart is the error of a server started on a log of the lines.
+func refusedStart(t *testing.T, lines string) error {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.jsonl")
+	writeFile(t, path, lines)
+	l, err := log.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
+	return err
+}
+
+func TestServer_New_refuses_an_asks_posted_line_of_an_unknown_format_naming_the_line_and_value(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		format string
+	}{
+		{"a format of a later docket", `"kind-v9"`},
+		{"a null format", `null`},
+		{"the format of a page's change", `"change"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			lines := postedLine + answeredLine("2", `{"card":"c1","answer":"yes"}`) +
+				kindLine("3", "c3", `"format":`+c.format+`,"kind":"bug"`)
+
+			err := refusedStart(t, lines)
+
+			want := "cannot read log line 3: unknown asks.posted format " + c.format
+			if err == nil || err.Error() != want {
+				t.Fatalf("expected the error %q, got %v", want, err)
+			}
+		})
+	}
+}
+
+func TestServer_New_refuses_an_asks_posted_line_of_the_kind_format_with_no_kind_naming_the_line(t *testing.T) {
+	t.Parallel()
+	lines := postedLine + kindLine("2", "c3", `"format":"kind","kind":"bug"`) + kindLine("3", "c4", `"format":"kind"`)
+
+	err := refusedStart(t, lines)
+
+	requireErrorPrefix(t, err, "cannot read log line 3:")
+}

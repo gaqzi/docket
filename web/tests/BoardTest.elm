@@ -54,7 +54,7 @@ decoderSuite =
                     json =
                         """
                         {"seq":3,"units":[],"sessions":[{"session":"s1","project":"/work/p","cards":[
-                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":""}
+                          {"id":"c1","source":"story-1","question":"Which port?","options":["8080","9090"],"briefing":"the server story","recommendation":"Use 8080","why":"It is free.","details":[],"status":"open","answer":"","kind":"bug"}
                         ]}]}
                         """
 
@@ -80,6 +80,7 @@ decoderSuite =
                                       , details = []
                                       , status = Open
                                       , answer = ""
+                                      , kind = "bug"
                                       }
                                     ]
                               }
@@ -88,6 +89,11 @@ decoderSuite =
                 in
                 Decode.decodeString Board.decoder json
                     |> Expect.equal (Ok want)
+        , test "a card saved before kinds existed has a blank one" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .kind)
+                    |> Expect.equal (Ok [ "" ])
         , test "decodes a card that holds blocks and no briefing as its briefing" <|
             \_ ->
                 let
@@ -423,6 +429,7 @@ encodeSuite =
                         , details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing } ]
                         , status = Open
                         , answer = ""
+                        , kind = "security"
                         }
 
                     board =
@@ -451,7 +458,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "" } ] } ] }
+                Board.encode { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -473,6 +480,7 @@ encodeSuite =
                         , details = [ { title = "T", body = "B", bodyDoc = [ RichText.Rule ], option = Nothing } ]
                         , status = Open
                         , answer = ""
+                        , kind = ""
                         }
 
                     board =
@@ -528,6 +536,7 @@ encodeSuite =
                                             ]
                                       , status = Open
                                       , answer = ""
+                                      , kind = ""
                                       }
                                     ]
                               }
@@ -539,7 +548,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "" } ] } ] }
+                Board.encode { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True

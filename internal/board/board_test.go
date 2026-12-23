@@ -69,7 +69,7 @@ func para(text string) string {
 
 // cardJSON is a card as GET /api/board shows it, with the default ask's fields.
 func cardJSON(id, source, question, status, answer string) string {
-	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"` + question + `",` +
+	return `{"id":"` + id + `","source":"` + source + `","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"kind":"","question":"` + question + `",` +
 		`"options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,` +
 		`"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"` + status + `","answer":"` + answer + `"}`
 }
@@ -131,7 +131,7 @@ func TestState_ChangedSince_shows_a_detail_s_option_and_omits_it_from_a_detail_w
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +
 		`"details":[{"title":"Why 7070","body":"Nothing else listens there.","option":"7070"},{"title":"Today","body":"We log everything at info."}]}]`
 	want := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
-		`{"id":"c1","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"question":"Which port?","options":["8080","9090","7070"],` +
+		`{"id":"c1","source":"story-1","briefing":"` + briefing + `","briefingDoc":` + para(briefing) + `,"kind":"","question":"Which port?","options":["8080","9090","7070"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
 		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
 		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],"status":"open","answer":""}]}]}`
@@ -880,7 +880,7 @@ func TestState_ChangedSince_gives_the_briefing_the_why_and_each_detail_body_a_tr
 		`"details":[{"title":"Today","body":"a\nb"},{"title":"Later","body":"# Next"}]}]}`)
 	want := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
 		`{"id":"c1","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"one"},{"kind":"break"},{"kind":"text","text":"two"}]}],` +
-		`"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",` +
+		`"kind":"","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",` +
 		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[` +
 		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]},` +
 		`{"title":"Later","body":"# Next","bodyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Next"}]}]}],` +

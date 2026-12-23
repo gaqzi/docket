@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // bigTable is a header of 1000 columns, its delimiter and 2500 two-byte rows:
@@ -69,9 +71,7 @@ func TestMarkdown_RunWithNoPipeCostsOnePerLine(t *testing.T) {
 
 		got := render(t, src)
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected a table block for a run of cost 4000, got %.200v", got)
-		}
+		require.True(t, kinds(got)["table"], "expected a table block for a run of cost 4000, got %.200v", got)
 	})
 }
 
@@ -87,8 +87,6 @@ func TestMarkdown_RunCostsAreSummedOverTheText(t *testing.T) {
 
 		got := render(t, src)
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected table blocks for cost 4000 in all, got %.200v", got)
-		}
+		require.True(t, kinds(got)["table"], "expected table blocks for cost 4000 in all, got %.200v", got)
 	})
 }

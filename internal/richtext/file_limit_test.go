@@ -231,7 +231,7 @@ func TestLexWithin_TheSlowestListedLexerIsLeftAtTheLimitOnTheWorstInputs(t *test
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewColourer()
 
-			got := lexTimed(t, c, highlighted["python"], tt.body, 10*time.Millisecond)
+			got := lexTimed(t, c, c.lexers["python"], tt.body, 10*time.Millisecond)
 
 			if got.ok || got.elapsed > time.Second {
 				t.Fatalf("expected false at about 10ms, got %v after %v", got.ok, got.elapsed)

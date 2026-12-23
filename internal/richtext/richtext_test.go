@@ -2,9 +2,9 @@ package richtext_test
 
 import (
 	"encoding/json"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/richtext"
 )
@@ -16,13 +16,9 @@ func tree(t *testing.T, text string) any {
 	t.Helper()
 
 	raw, err := json.Marshal(richtext.Markdown(text))
-	if err != nil {
-		t.Fatalf("marshal the blocks of %q: %v", text, err)
-	}
+	require.NoError(t, err, "expected the blocks of %q to marshal", text)
 	var got any
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("decode %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected to decode %s", raw)
 	dropBulletStart(got)
 
 	return got
@@ -48,28 +44,19 @@ func requireTree(t *testing.T, text, wantJSON string) {
 	t.Helper()
 
 	var want any
-	if err := json.Unmarshal([]byte(wantJSON), &want); err != nil {
-		t.Fatalf("test's want is not JSON: %v", err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(wantJSON), &want), "expected the test's want to be JSON")
 	dropBulletStart(want)
 
 	got := tree(t, text)
 
-	if !reflect.DeepEqual(want, got) {
-		gotJSON, _ := json.Marshal(got)
-		t.Fatalf("expected the tree of %q to be\n%s\ngot\n%s", text, wantJSON, gotJSON)
-	}
+	require.Equal(t, want, got, "expected the tree of %q to be\n%s", text, wantJSON)
 }
 
 func TestMarkdown_EmptyText(t *testing.T) {
 	raw, err := json.Marshal(richtext.Markdown(""))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the blocks of empty text to marshal")
 
-	if string(raw) != "[]" {
-		t.Fatalf("expected empty text to marshal as [], got %s", raw)
-	}
+	require.Equal(t, "[]", string(raw), "expected empty text to marshal as []")
 }
 
 func TestMarkdown_Blocks(t *testing.T) {
@@ -319,6 +306,11 @@ func TestMarkdown_CodeBlocks(t *testing.T) {
 			text: "```klingon\nqapla'\n```",
 			want: `[{"kind":"code","language":"klingon","tokens":[{"class":"","text":"qapla'"}]}]`,
 		},
+		{
+			name: "an empty go block has null for its tokens",
+			text: "```go\n```",
+			want: `[{"kind":"code","language":"go","tokens":null}]`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -331,51 +323,30 @@ func TestMarkdown_CodeBlocks(t *testing.T) {
 func TestMarkdown_GoCodeBlockIsHighlighted(t *testing.T) {
 	text := "```go\nfunc main() {}\n```"
 
-	blocks, ok := tree(t, text).([]any)
-	if !ok || len(blocks) != 1 {
-		t.Fatalf("expected one block for %q, got %v", text, blocks)
-	}
-	block, _ := blocks[0].(map[string]any)
-	tokens, _ := block["tokens"].([]any)
+	got := tree(t, text)
 
-	var joined strings.Builder
-	for _, tok := range tokens {
-		joined.WriteString(tok.(map[string]any)["text"].(string))
-	}
-
-	if block["kind"] != "code" || block["language"] != "go" {
-		t.Fatalf("expected a go code block, got %v", block)
-	}
-	if joined.String() != "func main() {}" {
-		t.Fatalf("expected the tokens to concatenate to the code, got %q", joined.String())
-	}
-	want := map[string]any{"class": "kd", "text": "func"}
-	if !reflect.DeepEqual(want, tokens[0]) {
-		t.Fatalf("expected the first token to be %v, got %v", want, tokens[0])
-	}
+	block := onlyBlock(t, got)
+	require.Equal(t, "code", block["kind"], "expected a code block for %q", text)
+	require.Equal(t, "go", block["language"], "expected a go code block for %q", text)
+	require.Equal(t, "func main() {}", joined(tokensOf(t, got)), "expected the tokens to concatenate to the code")
+	require.Equal(t, map[string]any{"class": "kd", "text": "func"}, listOf(t, block["tokens"])[0], "expected this first token")
 }
 
 func TestMarkdown_StoryExample(t *testing.T) {
 	text := "Two steps:\n- read `go.mod`\n- run it\n\n```go\nfunc main() {}\n```"
-
-	blocks, ok := tree(t, text).([]any)
-	if !ok || len(blocks) != 3 {
-		t.Fatalf("expected a paragraph, a list and a code block, got %v", blocks)
-	}
 	wantHead := `[{"kind":"paragraph","inlines":[{"kind":"text","text":"Two steps:"}]},
 		{"kind":"list","ordered":false,"items":[
 			{"task":null,"blocks":[{"kind":"paragraph","inlines":[{"kind":"text","text":"read "},{"kind":"code","text":"go.mod"}]}]},
 			{"task":null,"blocks":[{"kind":"paragraph","inlines":[{"kind":"text","text":"run it"}]}]}]}]`
 	var want any
-	if err := json.Unmarshal([]byte(wantHead), &want); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(wantHead), &want), "expected the test's want to be JSON")
 	dropBulletStart(want)
 
-	if !reflect.DeepEqual(want, blocks[:2]) {
-		t.Fatalf("expected the paragraph and list to be %s, got %v", wantHead, blocks[:2])
-	}
-	if code, _ := blocks[2].(map[string]any); code["kind"] != "code" || code["language"] != "go" {
-		t.Fatalf("expected the third block to be go code, got %v", blocks[2])
-	}
+	blocks := listOf(t, tree(t, text))
+
+	require.Len(t, blocks, 3, "expected a paragraph, a list and a code block")
+	require.Equal(t, want, any(blocks[:2]), "expected the paragraph and list to be %s", wantHead)
+	code := objectOf(t, blocks[2])
+	require.Equal(t, "code", code["kind"], "expected the third block to be code")
+	require.Equal(t, "go", code["language"], "expected the third block to be go code")
 }

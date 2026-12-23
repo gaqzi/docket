@@ -2,51 +2,43 @@ package richtext_test
 
 import (
 	"encoding/json"
-	"fmt"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/richtext"
 )
 
 // render runs richtext.Markdown on its own goroutine so that a hang fails the
-// test after five seconds and a panic fails it with the panic's value.
+// test after five seconds.
 func render(t *testing.T, src string) any {
 	t.Helper()
 
 	type result struct {
-		raw      []byte
-		panicked any
+		raw []byte
+		err error
 	}
 	done := make(chan result, 1)
-	go func() {
-		defer func() {
-			if p := recover(); p != nil {
-				done <- result{panicked: p}
-			}
-		}()
+	var wg sync.WaitGroup
+	wg.Go(func() {
 		raw, err := json.Marshal(richtext.Markdown(src))
-		if err != nil {
-			done <- result{panicked: err}
-			return
-		}
-		done <- result{raw: raw}
-	}()
+		done <- result{raw: raw, err: err}
+	})
 
 	select {
 	case res := <-done:
-		if res.panicked != nil {
-			t.Fatalf("expected Markdown of %.60q to return, it panicked or failed: %v", src, res.panicked)
-		}
+		wg.Wait()
+		require.NoError(t, res.err, "expected the tree of %.60q to encode", src)
 		var got any
-		if err := json.Unmarshal(res.raw, &got); err != nil {
-			t.Fatalf("decode the tree of %.60q: %v", src, err)
-		}
+		require.NoError(t, json.Unmarshal(res.raw, &got), "expected the tree of %.60q to decode", src)
 
 		return got
 	case <-time.After(5 * time.Second):
-		t.Fatalf("expected Markdown of %.60q to return within 5s, it did not", src)
+		require.FailNowf(t, "Markdown hangs", "expected Markdown of %.60q to return within 5s, it did not", src)
 	}
 
 	return nil
@@ -180,22 +172,56 @@ func firstLink(node any) map[string]any {
 	return nil
 }
 
+// objectOf gives node as a JSON object.
+func objectOf(t *testing.T, node any) map[string]any {
+	t.Helper()
+
+	object, ok := node.(map[string]any)
+	require.True(t, ok, "expected a JSON object, got %.200v", node)
+
+	return object
+}
+
+// listOf gives node as a JSON array.
+func listOf(t *testing.T, node any) []any {
+	t.Helper()
+
+	array, ok := node.([]any)
+	require.True(t, ok, "expected a JSON array, got %.200v", node)
+
+	return array
+}
+
+// stringOf gives node as a JSON string.
+func stringOf(t *testing.T, node any) string {
+	t.Helper()
+
+	s, ok := node.(string)
+	require.True(t, ok, "expected a JSON string, got %.200v", node)
+
+	return s
+}
+
+// onlyBlock gives the only block of the tree.
+func onlyBlock(t *testing.T, got any) map[string]any {
+	t.Helper()
+
+	blocks := listOf(t, got)
+	require.Len(t, blocks, 1, "expected one block, got %.200v", got)
+
+	return objectOf(t, blocks[0])
+}
+
 // tokensOf gives the class and text of each token of the only code block.
 func tokensOf(t *testing.T, got any) [][2]string {
 	t.Helper()
 
-	blocks, _ := got.([]any)
-	if len(blocks) != 1 {
-		t.Fatalf("expected one block, got %v", got)
-	}
-	block, _ := blocks[0].(map[string]any)
-	if block["kind"] != "code" {
-		t.Fatalf("expected a code block, got %v", block)
-	}
+	block := onlyBlock(t, got)
+	require.Equal(t, "code", block["kind"], "expected a code block, got %.200v", block)
 	var out [][2]string
-	for _, tok := range block["tokens"].([]any) {
-		m := tok.(map[string]any)
-		out = append(out, [2]string{m["class"].(string), m["text"].(string)})
+	for _, tok := range listOf(t, block["tokens"]) {
+		m := objectOf(t, tok)
+		out = append(out, [2]string{stringOf(t, m["class"]), stringOf(t, m["text"])})
 	}
 
 	return out
@@ -215,32 +241,23 @@ func joined(tokens [][2]string) string {
 func requirePlainParagraph(t *testing.T, got any, src string) {
 	t.Helper()
 
-	blocks, _ := got.([]any)
-	if len(blocks) != 1 {
-		t.Fatalf("expected one paragraph for plain text, got %d blocks", len(blocks))
-	}
-	block, _ := blocks[0].(map[string]any)
-	if block["kind"] != "paragraph" {
-		t.Fatalf("expected a paragraph, got kind %v", block["kind"])
-	}
-	lines := strings.Split(strings.TrimSuffix(src, "\n"), "\n")
+	blocks := listOf(t, got)
+	count := len(blocks)
+	require.Equal(t, 1, count, "expected one paragraph for plain text, got %d blocks", count)
+	block := objectOf(t, blocks[0])
+	require.Equal(t, "paragraph", block["kind"], "expected a paragraph")
 	var want []any
-	for i, line := range lines {
+	for i, line := range strings.Split(strings.TrimSuffix(src, "\n"), "\n") {
 		if i > 0 {
 			want = append(want, map[string]any{"kind": "break"})
 		}
 		want = append(want, map[string]any{"kind": "text", "text": line})
 	}
-	gotInlines, _ := block["inlines"].([]any)
-	if len(gotInlines) != len(want) {
-		t.Fatalf("expected %d inlines (lines apart by breaks), got %d", len(want), len(gotInlines))
-	}
+	inlines := listOf(t, block["inlines"])
+	count = len(inlines)
+	require.Equal(t, len(want), count, "expected the lines of the source as text runs apart by breaks: %d inlines, got %d", len(want), count)
 	for i := range want {
-		wantJSON, _ := json.Marshal(want[i])
-		gotJSON, _ := json.Marshal(gotInlines[i])
-		if string(wantJSON) != string(gotJSON) {
-			t.Fatalf("expected inline %d to be %s, got %.200s", i, wantJSON, gotJSON)
-		}
+		require.True(t, reflect.DeepEqual(want[i], inlines[i]), "expected inline %d to be %.200v, got %.200v", i, want[i], inlines[i])
 	}
 }
 
@@ -268,12 +285,8 @@ func TestMarkdown_LinkKindFollowsTheSchemeAlone(t *testing.T) {
 			got := render(t, "[x]("+tt.target+")")
 
 			link := firstLink(got)
-			if link == nil {
-				t.Fatalf("expected a link for target %q, got %v", tt.target, got)
-			}
-			if link["link"] != tt.want {
-				t.Fatalf("expected link kind %q for target %q, got %v", tt.want, tt.target, link["link"])
-			}
+			require.NotNil(t, link, "expected a link for target %q, got %v", tt.target, got)
+			require.Equal(t, tt.want, link["link"], "expected this link kind for target %q", tt.target)
 		})
 	}
 }
@@ -294,9 +307,7 @@ func TestMarkdown_HighlighterReturnsPromptlyForLexersThatLoopOrPanic(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			got := render(t, tt.src)
 
-			if text := joined(tokensOf(t, got)); text != tt.code {
-				t.Fatalf("expected the token texts to join to %q, got %q", tt.code, text)
-			}
+			require.Equal(t, tt.code, joined(tokensOf(t, got)), "expected the token texts to join to the code")
 		})
 	}
 }
@@ -318,9 +329,7 @@ func TestMarkdown_CodeLongerThanTheLimitIsNotHighlighted(t *testing.T) {
 			got := render(t, "```go\n"+tt.code+"\n```")
 
 			tokens := tokensOf(t, got)
-			if fmt.Sprint(tokens) != fmt.Sprint(tt.want) {
-				t.Fatalf("expected one plain token of %d bytes, got %d tokens", len(tt.code), len(tokens))
-			}
+			require.True(t, reflect.DeepEqual(tt.want, tokens), "expected one plain token of %d bytes, got %d tokens of %d bytes", len(tt.code), len(tokens), len(joined(tokens)))
 		})
 	}
 
@@ -328,12 +337,9 @@ func TestMarkdown_CodeLongerThanTheLimitIsNotHighlighted(t *testing.T) {
 		got := render(t, "```go\n"+atLimit+"\n```")
 
 		tokens := tokensOf(t, got)
-		if tokens[0][0] != "kd" {
-			t.Fatalf("expected the first token to be class kd, got %q", tokens[0][0])
-		}
-		if joined(tokens) != atLimit {
-			t.Fatalf("expected the token texts to join to the code")
-		}
+		require.Equal(t, "kd", tokens[0][0], "expected the first token to be class kd")
+		same := atLimit == joined(tokens)
+		require.True(t, same, "expected the token texts to join to the code of %d bytes, got %d bytes in %d tokens", len(atLimit), len(joined(tokens)), len(tokens))
 	})
 }
 
@@ -341,12 +347,8 @@ func TestMarkdown_ShortGoCodeKeepsItsHighlight(t *testing.T) {
 	got := render(t, "```go\nfunc main() {}\n```")
 
 	tokens := tokensOf(t, got)
-	if tokens[0] != [2]string{"kd", "func"} {
-		t.Fatalf("expected the first token to be {kd func}, got %v", tokens[0])
-	}
-	if joined(tokens) != "func main() {}" {
-		t.Fatalf("expected the tokens to join to the code with no added newline, got %q", joined(tokens))
-	}
+	require.Equal(t, [2]string{"kd", "func"}, tokens[0], "expected the first token to be {kd func}")
+	require.Equal(t, "func main() {}", joined(tokens), "expected the tokens to join to the code with no added newline")
 }
 
 func TestMarkdown_NestingIsCappedAtSixteenLevels(t *testing.T) {
@@ -364,35 +366,23 @@ func TestMarkdown_NestingIsCappedAtSixteenLevels(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := render(t, tt.src)
 
-			if depth := nesting(got); depth > tt.max {
-				t.Fatalf("expected at most %d nested quotes and lists, got %d", tt.max, depth)
-			}
-			if depth := jsonDepth(got); depth >= 200 {
-				t.Fatalf("expected the JSON to nest less than 200 deep, got %d", depth)
-			}
-			if !strings.Contains(allText(got), "a") {
-				t.Fatalf("expected the text a to survive somewhere in the tree")
-			}
+			require.LessOrEqual(t, nesting(got), tt.max, "expected at most this many nested quotes and lists")
+			require.Less(t, jsonDepth(got), 200, "expected the JSON to nest less than 200 deep")
+			require.Contains(t, allText(got), "a", "expected the text a to survive somewhere in the tree")
 		})
 	}
 
 	t.Run("sixteen quotes still render as sixteen quotes", func(t *testing.T) {
 		got := render(t, strings.Repeat("> ", 16)+"a")
 
-		if depth := quoteDepth(got); depth != 16 {
-			t.Fatalf("expected 16 nested quotes, got %d", depth)
-		}
+		require.Equal(t, 16, quoteDepth(got), "expected 16 nested quotes")
 	})
 
 	t.Run("seventeen quotes render as sixteen with the rest as plain text", func(t *testing.T) {
 		got := render(t, strings.Repeat("> ", 17)+"a")
 
-		if depth := quoteDepth(got); depth != 16 {
-			t.Fatalf("expected 16 nested quotes, got %d", depth)
-		}
-		if !strings.Contains(allText(got), "a") {
-			t.Fatalf("expected the text a to survive")
-		}
+		require.Equal(t, 16, quoteDepth(got), "expected 16 nested quotes")
+		require.Contains(t, allText(got), "a", "expected the text a to survive")
 	})
 }
 
@@ -411,12 +401,8 @@ func TestMarkdown_InlineNestingIsCappedAtSixteenLevels(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := render(t, tt.src)
 
-			if depth := jsonDepth(got); depth >= 200 {
-				t.Fatalf("expected the JSON to nest less than 200 deep, got %d", depth)
-			}
-			if !strings.Contains(allText(got), "z") {
-				t.Fatalf("expected the text z to survive somewhere in the tree")
-			}
+			require.Less(t, jsonDepth(got), 200, "expected the JSON to nest less than 200 deep")
+			require.Contains(t, allText(got), "z", "expected the text z to survive somewhere in the tree")
 		})
 	}
 }
@@ -432,17 +418,13 @@ func TestMarkdown_TableOverTheCellLimitIsPlainText(t *testing.T) {
 	t.Run("cost 4095 renders as a table", func(t *testing.T) {
 		got := render(t, tableSource(61, 63))
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected a table block for 63 x 65 = 4095")
-		}
+		require.True(t, kinds(got)["table"], "expected a table block for 63 x 65 = 4095")
 	})
 
 	t.Run("cost 4096 renders as a table", func(t *testing.T) {
 		got := render(t, tableSource(62, 62))
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected a table block for 64 x 64 = 4096")
-		}
+		require.True(t, kinds(got)["table"], "expected a table block for 64 x 64 = 4096")
 	})
 
 	t.Run("cost 4097 renders as plain text", func(t *testing.T) {
@@ -459,12 +441,8 @@ func TestMarkdown_TableOverTheCellLimitIsPlainText(t *testing.T) {
 
 		got := render(t, src)
 
-		if elapsed := time.Since(start); elapsed > 2*time.Second {
-			t.Fatalf("expected the bomb to render in under 2s, took %v", elapsed)
-		}
-		if kinds(got)["table"] {
-			t.Fatalf("expected no table block in the bomb's tree")
-		}
+		require.LessOrEqual(t, time.Since(start), 2*time.Second, "expected the bomb to render in under 2s")
+		require.False(t, kinds(got)["table"], "expected no table block in the bomb's tree")
 		requirePlainParagraph(t, got, src)
 	})
 
@@ -473,10 +451,7 @@ func TestMarkdown_TableOverTheCellLimitIsPlainText(t *testing.T) {
 
 		got := render(t, src)
 
-		blocks := got.([]any)
-		if len(blocks) != 1 || blocks[0].(map[string]any)["kind"] != "code" {
-			t.Fatalf("expected one code block, got %.200v", got)
-		}
+		require.Equal(t, "code", onlyBlock(t, got)["kind"], "expected one code block, got %.200v", got)
 	})
 }
 
@@ -487,12 +462,8 @@ func TestMarkdown_TextOverTheInputLimitIsPlainText(t *testing.T) {
 
 		got := render(t, src)
 
-		if elapsed := time.Since(start); elapsed > 2*time.Second {
-			t.Fatalf("expected the text to render in under 2s, took %v", elapsed)
-		}
-		if kinds(got)["link"] {
-			t.Fatalf("expected no link inline in the plain text")
-		}
+		require.LessOrEqual(t, time.Since(start), 2*time.Second, "expected the text to render in under 2s")
+		require.False(t, kinds(got)["link"], "expected no link inline in the plain text")
 		requirePlainParagraph(t, got, src)
 	})
 
@@ -509,14 +480,12 @@ func TestMarkdown_TextOverTheInputLimitIsPlainText(t *testing.T) {
 
 		got := render(t, src)
 
-		if !kinds(got)["strong"] {
-			t.Fatalf("expected a strong inline in 20000 bytes of text, got %.200v", got)
-		}
+		require.True(t, kinds(got)["strong"], "expected a strong inline in 20000 bytes of text, got %.200v", got)
 	})
 
 	t.Run("empty text is an empty non-nil slice", func(t *testing.T) {
-		if blocks := richtext.Markdown(""); blocks == nil || len(blocks) != 0 {
-			t.Fatalf("expected an empty non-nil slice, got %#v", blocks)
-		}
+		blocks := richtext.Markdown("")
+
+		require.Equal(t, []richtext.Block{}, blocks, "expected an empty non-nil slice")
 	})
 }

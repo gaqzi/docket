@@ -3,9 +3,12 @@ package richtext_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/richtext"
 )
@@ -19,12 +22,8 @@ func requirePlainAndQuick(t *testing.T, src string, limit time.Duration) {
 	got := render(t, src)
 	elapsed := time.Since(start)
 
-	if elapsed > limit {
-		t.Fatalf("expected the text to render in under %v, took %v", limit, elapsed)
-	}
-	if kinds(got)["table"] {
-		t.Fatalf("expected no table block in %.60q, got one", src)
-	}
+	require.LessOrEqual(t, elapsed, limit, "expected the text to render in under %v", limit)
+	require.False(t, kinds(got)["table"], "expected no table block in %.60q", src)
 	requirePlainParagraph(t, got, src)
 }
 
@@ -62,17 +61,13 @@ func TestMarkdown_TableCellsAreCountedPerText(t *testing.T) {
 	t.Run("one table of cost 256 renders as a table", func(t *testing.T) {
 		got := render(t, small)
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected a table block for one table of cost 16 x 16 = 256")
-		}
+		require.True(t, kinds(got)["table"], "expected a table block for one table of cost 16 x 16 = 256")
 	})
 
 	t.Run("sixteen such tables, cost 4096, still render as tables", func(t *testing.T) {
 		got := render(t, strings.Join(slicesOf(small, 16), "\n"))
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected table blocks for cost 4096 in all")
-		}
+		require.True(t, kinds(got)["table"], "expected table blocks for cost 4096 in all")
 	})
 
 	t.Run("seventeen such tables, cost 4352, are one plain paragraph", func(t *testing.T) {
@@ -106,9 +101,7 @@ func TestMarkdown_TableInAQuoteIsCountedByItsCells(t *testing.T) {
 	t.Run("cost 4096 in a quote still renders as a table", func(t *testing.T) {
 		got := render(t, quoted(tableSource(62, 62)))
 
-		if !kinds(got)["table"] {
-			t.Fatalf("expected a table block for cost 4096 in a quote, got %.200v", got)
-		}
+		require.True(t, kinds(got)["table"], "expected a table block for cost 4096 in a quote, got %.200v", got)
 	})
 }
 
@@ -117,9 +110,7 @@ func TestMarkdown_BlankLineOfSpacesAndTabsEndsTheTableRows(t *testing.T) {
 
 	got := render(t, src)
 
-	if !kinds(got)["table"] {
-		t.Fatalf("expected a table block counting only its own rows, got %.200v", got)
-	}
+	require.True(t, kinds(got)["table"], "expected a table block counting only its own rows, got %.200v", got)
 }
 
 func TestMarkdown_OnlyListedLexersHighlight(t *testing.T) {
@@ -149,9 +140,7 @@ func TestMarkdown_OnlyListedLexersHighlight(t *testing.T) {
 
 			tokens := tokensOf(t, got)
 			want := [][2]string{{"", code}}
-			if !reflect.DeepEqual(want, tokens) {
-				t.Fatalf("expected one plain token for info word %q, got %v", tt.info, tokens)
-			}
+			require.Equal(t, want, tokens, "expected one plain token for info word %q", tt.info)
 		})
 	}
 }
@@ -169,9 +158,7 @@ func TestMarkdown_ListedLexersKeepWorkingOnTheirCode(t *testing.T) {
 		t.Run(tt.info, func(t *testing.T) {
 			got := render(t, "```"+tt.info+"\n"+tt.code+"\n```")
 
-			if text := joined(tokensOf(t, got)); text != tt.code {
-				t.Fatalf("expected the token texts to join to %q, got %q", tt.code, text)
-			}
+			require.Equal(t, tt.code, joined(tokensOf(t, got)), "expected the token texts to join to the code")
 		})
 	}
 }
@@ -182,13 +169,9 @@ func TestMarkdown_InfoWordOfNearlyTheWholeTextIsPlainAndQuick(t *testing.T) {
 
 	got := render(t, src)
 
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("expected the long info word to render in under 500ms, took %v", elapsed)
-	}
+	require.LessOrEqual(t, time.Since(start), 500*time.Millisecond, "expected the long info word to render in under 500ms")
 	want := [][2]string{{"", "code"}}
-	if tokens := tokensOf(t, got); !reflect.DeepEqual(want, tokens) {
-		t.Fatalf("expected one plain token of the code, got %v", tokens)
-	}
+	require.Equal(t, want, tokensOf(t, got), "expected one plain token of the code")
 }
 
 func TestMarkdown_WorstCaseCodeIsQuickForEveryListedLexer(t *testing.T) {
@@ -200,9 +183,7 @@ func TestMarkdown_WorstCaseCodeIsQuickForEveryListedLexer(t *testing.T) {
 
 			render(t, "```"+info+"\n"+body+"```")
 
-			if elapsed := time.Since(start); elapsed > time.Second {
-				t.Fatalf("expected 7800 bytes of worst-case %s to render in under 1s, took %v", info, elapsed)
-			}
+			require.LessOrEqual(t, time.Since(start), time.Second, "expected 7800 bytes of worst-case %s to render in under 1s", info)
 		})
 	}
 }
@@ -213,31 +194,28 @@ func TestMarkdown_ColonsInYamlAreQuickAndPlain(t *testing.T) {
 
 	got := render(t, "```yaml\n"+colons+"\n```")
 
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("expected 8186 colons in yaml to render in under 500ms, took %v", elapsed)
-	}
+	require.LessOrEqual(t, time.Since(start), 500*time.Millisecond, "expected 8186 colons in yaml to render in under 500ms")
 	want := [][2]string{{"", colons}}
-	if tokens := tokensOf(t, got); !reflect.DeepEqual(want, tokens) {
-		t.Fatalf("expected one plain token of the colons, got %d tokens", len(tokens))
-	}
+	tokens := tokensOf(t, got)
+	require.True(t, reflect.DeepEqual(want, tokens), "expected one plain token of the %d colons, got %d tokens of %d bytes", len(colons), len(tokens), len(joined(tokens)))
+}
+
+// encoded is the JSON of the tree Markdown gives for src.
+func encoded(t *testing.T, src string) string {
+	t.Helper()
+
+	raw, err := json.Marshal(richtext.Markdown(src))
+	require.NoError(t, err, "expected the tree to encode")
+
+	return string(raw)
 }
 
 func TestMarkdown_SameTextGivesTheSameTreeEveryTime(t *testing.T) {
 	fence := "```go\n" + strings.Repeat("func main() {}\n", 540) + "```\n"
 	src := strings.Repeat(fence, 5)
-	first, err := json.Marshal(richtext.Markdown(src))
-	if err != nil {
-		t.Fatalf("encode the tree: %v", err)
-	}
+	first := encoded(t, src)
 
-	for range 3 {
-		again, err := json.Marshal(richtext.Markdown(src))
-		if err != nil {
-			t.Fatalf("encode the tree: %v", err)
-		}
+	again := []string{encoded(t, src), encoded(t, src), encoded(t, src)}
 
-		if string(first) != string(again) {
-			t.Fatalf("expected the same JSON on every call for the same text")
-		}
-	}
+	require.True(t, slices.Equal([]string{first, first, first}, again), "expected the same JSON of %d bytes on every call for the same text, got %d, %d and %d bytes", len(first), len(again[0]), len(again[1]), len(again[2]))
 }

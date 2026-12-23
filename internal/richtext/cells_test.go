@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/richtext"
 )
 
@@ -35,9 +37,7 @@ func TestTableCells_IsTheSumOverRunsOfMostPipesPlusOneTimesLines(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := richtext.TableCells(tt.src)
 
-			if got != tt.want {
-				t.Fatalf("expected TableCells of %q to be %d, got %d", tt.src, tt.want, got)
-			}
+			require.Equal(t, tt.want, got, "expected this from TableCells of %q", tt.src)
 		})
 	}
 }
@@ -55,22 +55,18 @@ func TestPlainText_IsOneParagraphOfTheLinesApartByBreaks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			raw, err := json.Marshal(richtext.PlainText(tt.src))
-			if err != nil {
-				t.Fatalf("encode the blocks: %v", err)
-			}
+			require.NoError(t, err, "expected the blocks to encode")
 			var got any
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatalf("decode the blocks: %v", err)
-			}
+			require.NoError(t, json.Unmarshal(raw, &got), "expected the blocks to decode")
 
 			requirePlainParagraph(t, got, tt.src)
 		})
 	}
 
 	t.Run("empty text is an empty non-nil slice", func(t *testing.T) {
-		if blocks := richtext.PlainText(""); blocks == nil || len(blocks) != 0 {
-			t.Fatalf("expected an empty non-nil slice, got %#v", blocks)
-		}
+		blocks := richtext.PlainText("")
+
+		require.Equal(t, []richtext.Block{}, blocks, "expected an empty non-nil slice")
 	})
 }
 
@@ -85,18 +81,13 @@ func TestMarkdown_OverABoundIsWhatPlainTextReturns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			want, err := json.Marshal(richtext.PlainText(tt.src))
-			if err != nil {
-				t.Fatalf("encode the plain blocks: %v", err)
-			}
+			require.NoError(t, err, "expected the plain blocks to encode")
 
 			got, err := json.Marshal(richtext.Markdown(tt.src))
-			if err != nil {
-				t.Fatalf("encode the markdown blocks: %v", err)
-			}
+			require.NoError(t, err, "expected the markdown blocks to encode")
 
-			if string(want) != string(got) {
-				t.Fatalf("expected Markdown to return what PlainText returns for %.40q", tt.src)
-			}
+			same := string(want) == string(got)
+			require.True(t, same, "expected Markdown to return what PlainText returns for %.40q: %d bytes of JSON, got %d", tt.src, len(want), len(got))
 		})
 	}
 }
@@ -115,15 +106,11 @@ func TestCost_IsTheTableCellsOfATextMarkdownParses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if cells := richtext.TableCells(tt.src); cells != tt.wantCells {
-				t.Fatalf("expected the fixture to have %d table cells, got %d", tt.wantCells, cells)
-			}
+			require.Equal(t, tt.wantCells, richtext.TableCells(tt.src), "expected these table cells in the fixture")
 
 			got := richtext.Cost(tt.src)
 
-			if got != tt.want {
-				t.Fatalf("expected Cost of a text of %d bytes to be %d, got %d", len(tt.src), tt.want, got)
-			}
+			require.Equal(t, tt.want, got, "expected this Cost of a text of %d bytes", len(tt.src))
 		})
 	}
 }

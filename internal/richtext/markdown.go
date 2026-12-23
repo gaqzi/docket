@@ -2,17 +2,16 @@ package richtext
 
 import (
 	"bytes"
-	"slices"
 	"strings"
 
-	"github.com/alecthomas/chroma/v3"
-	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"docket/internal/richtext/internal/highlight"
 )
 
 var parser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
@@ -27,56 +26,7 @@ const (
 	// maxDepth is the deepest nesting of quotes and lists, and of emphasis,
 	// strike and links; deeper content is plain text.
 	maxDepth = 16
-	// maxHighlight is the longest code, in bytes, that is highlighted.
-	maxHighlight = 8192
-	// maxInfoWord is the longest info word, in bytes, that is looked up.
-	maxInfoWord = 64
 )
-
-// highlighted lists the info words, exact and lower case, that name a lexer.
-// Code with any other first info word is plain. A word is on the list only if
-// its lexer takes under 100 ms on the worst of these inputs of 8 KiB: only
-// colons, only newlines, only braces, only quotes, "{{x}}" repeated, lines of
-// colons, braces, quotes and "{{x}}", and repeated "(", "[", "<" and "/*". Some
-// lexers (yaml, c, cpp, java, makefile, markdown, hcl, apache, powershell) take
-// seconds and stay off. A lexer is found by its exact name or alias, never by a
-// file pattern.
-var highlighted = lexerNames(
-	"go", "json", "bash", "sh", "python", "javascript", "typescript", "html",
-	"css", "rust", "diff", "toml", "elm", "nix", "ini", "dockerfile", "php",
-	"xml", "jsx", "tsx", "haskell", "ocaml", "scala", "r", "dart", "cmake",
-	"lisp", "awk",
-)
-
-// lexerNames resolves each name to its lexer, by exact name or alias.
-func lexerNames(names ...string) map[string]chroma.Lexer {
-	out := make(map[string]chroma.Lexer, len(names))
-	for _, name := range names {
-		if lexer := exactLexer(name); lexer != nil {
-			out[name] = lexer
-		}
-	}
-
-	return out
-}
-
-// exactLexer returns the registry's lexer for name only when name is the
-// lexer's own name or one of its aliases, case-folded. The registry also
-// matches file patterns, such as "main.go"; those give nil here.
-func exactLexer(name string) chroma.Lexer {
-	lexer := lexers.GlobalLexerRegistry.Get(name)
-	if lexer == nil {
-		return nil
-	}
-	config := lexer.Config()
-	if strings.EqualFold(name, config.Name) || slices.ContainsFunc(config.Aliases, func(alias string) bool {
-		return strings.EqualFold(name, alias)
-	}) {
-		return lexer
-	}
-
-	return nil
-}
 
 // Markdown parses GitHub-flavoured markdown into blocks. Raw HTML becomes
 // plain text, an image becomes its alt text, and a line break inside a
@@ -86,7 +36,7 @@ func exactLexer(name string) chroma.Lexer {
 // of plain text instead (see PlainText): text over 20000 bytes, and text whose
 // TableCells are over 4096. Quotes and lists nest at most 16 deep, and so do
 // emphasis, strike and links; what lies deeper is plain text. Code is
-// highlighted only for the languages in highlighted.
+// highlighted only for the languages package highlight lists.
 func Markdown(src string) []Block {
 	if src == "" {
 		return []Block{}
@@ -291,70 +241,21 @@ func codeBlock(info string, lines *text.Segments, source []byte) Block {
 	}
 	body := strings.TrimSuffix(buf.String(), "\n")
 
-	return code{Kind: "code", Language: info, Tokens: highlight(strings.Fields(info), body)}
+	return code{Kind: "code", Language: info, Tokens: tokensOf(highlight.Code(strings.Fields(info), body))}
 }
 
-// highlight splits code into coloured tokens by the lexer the first word of
-// the info string names, if highlighted lists it. The code is one plain token
-// when no listed lexer is named, when it is over maxHighlight bytes, or when
-// the lexer misbehaves.
-func highlight(info []string, body string) []Token {
-	whole := []Token{{Text: body}}
-	if len(info) == 0 || len(info[0]) > maxInfoWord || len(body) > maxHighlight {
-		return whole
+// tokensOf turns the highlighter's tokens into the tree's. No tokens stay nil
+// or empty as they came, since the two marshal apart.
+func tokensOf(in []highlight.Token) []Token {
+	if in == nil {
+		return nil
 	}
-	lexer := highlighted[info[0]]
-	if lexer == nil {
-		return whole
-	}
-	tokens, ok := lex(lexer, body)
-	if !ok {
-		return whole
+	out := make([]Token, len(in))
+	for i, tok := range in {
+		out[i] = Token(tok)
 	}
 
-	return tokens
-}
-
-// lex tokenises body one token at a time. It reports false, leaving the
-// caller to show the code plain, when the lexer panics or fails, gives more
-// tokens or more text than the code can hold, or changes the code's text.
-func lex(lexer chroma.Lexer, body string) (tokens []Token, ok bool) {
-	defer func() {
-		if recover() != nil {
-			tokens, ok = nil, false
-		}
-	}()
-
-	// Lexers end their input with a newline the code did not have; the slack
-	// is for that newline and a little more.
-	limit := len(body) + 1 + 8
-	seq, err := lexer.Tokenise(body)
-	if err != nil {
-		return nil, false
-	}
-	size := 0
-	for tok := range seq {
-		size += len(tok.Value)
-		if len(tokens) >= limit || size > limit {
-			return nil, false
-		}
-		tokens = append(tokens, Token{Class: chroma.StandardTypes[tok.Type], Text: tok.Value})
-	}
-	if last := len(tokens) - 1; last >= 0 && !strings.HasSuffix(body, "\n") {
-		tokens[last].Text = strings.TrimSuffix(tokens[last].Text, "\n")
-		if tokens[last].Text == "" {
-			tokens = tokens[:last]
-		}
-	}
-	var joined strings.Builder
-	for _, tok := range tokens {
-		joined.WriteString(tok.Text)
-	}
-	if joined.String() != body {
-		return nil, false
-	}
-
-	return tokens, true
+	return out
 }
 
 // inlines converts the children of n, merging adjacent text. depth counts the
@@ -509,7 +410,7 @@ func schemeOf(target string) (string, bool) {
 // plainText joins the text under n, with no markup.
 func plainText(n ast.Node, source []byte) string {
 	var b strings.Builder
-	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) { //nolint:errcheck // the walk cannot fail: the callback never returns an error
 		if !entering {
 			return ast.WalkContinue, nil
 		}

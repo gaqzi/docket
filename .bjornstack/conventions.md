@@ -11,5 +11,10 @@
   why: a failed write to stdout, stderr or an HTTP response is ignored, because there is nobody left to tell and docket must go on as it does today
   trigger: docket gets a log of its own faults
   review-by: 2027-06-23
+- deviation: lexer-panic-shows-plain
+  packages: internal/richtext/internal/highlight
+  why: a panic inside a third-party lexer is recovered and the code is shown plain, because one bad code block must not take the board down
+  trigger: chroma promises that its lexers return an error instead
+  review-by: 2027-06-23
 
 ```

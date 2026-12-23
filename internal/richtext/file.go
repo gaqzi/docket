@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/alecthomas/chroma/v3"
+
+	"docket/internal/richtext/internal/highlight"
 )
 
 const (
@@ -26,13 +28,18 @@ type Colourer struct {
 	lexers map[string]chroma.Lexer
 }
 
-// NewColourer is a Colourer of the languages on highlighted, its slots free.
+// NewColourer is a Colourer of the highlighter's languages, its slots free.
 func NewColourer() *Colourer {
-	return &Colourer{slots: make(chan struct{}, maxColouring), lexers: highlighted}
+	lexers := map[string]chroma.Lexer{}
+	for _, language := range extensionLanguages {
+		lexers[language] = highlight.Listed(language)
+	}
+
+	return &Colourer{slots: make(chan struct{}, maxColouring), lexers: lexers}
 }
 
-// extensionLanguages gives the language, one highlighted lists, of a lower case
-// file name extension.
+// extensionLanguages gives the language, one the highlighter lists, of a lower
+// case file name extension.
 var extensionLanguages = map[string]string{
 	".go": "go", ".json": "json", ".sh": "bash", ".bash": "bash", ".py": "python",
 	".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
@@ -78,7 +85,7 @@ func fileLanguage(filePath string) string {
 	return extensionLanguages[strings.ToLower(path.Ext(name))]
 }
 
-// lexWithin is lex, given up on after limit. While maxColouring calls are
+// lexWithin is highlight.Lex, given up on after limit. While maxColouring calls are
 // already lexing it waits for a slot, and limit covers that wait and the
 // lexing together. Work given up on keeps its slot until it ends: an iterating
 // lexer stops at its next token, and one that does all its work in Tokenise
@@ -99,9 +106,9 @@ func (c *Colourer) lexWithin(lexer chroma.Lexer, body string, limit time.Duratio
 	// Buffered, so that work given up on can still end.
 	done := make(chan lexed, 1)
 	go func() {
-		tokens, ok := lex(stoppableLexer{Lexer: lexer, stop: stop}, body)
+		tokens, ok := highlight.Lex(stoppableLexer{Lexer: lexer, stop: stop}, body)
 		<-c.slots
-		done <- lexed{tokens, ok}
+		done <- lexed{tokensOf(tokens), ok}
 	}()
 
 	select {

@@ -185,16 +185,20 @@ cardSuite =
                     , ( "Ctrl+Shift", { noMods | shift = True, ctrl = True } )
                     ]
             )
-        , test "the field shows the typed text when the place is not typing" <|
-            \_ ->
-                cardTyped "retry twice" NoPlace
-                    |> Query.find [ tag "textarea" ]
-                    |> Query.has [ attribute (Html.Attributes.value "retry twice") ]
-        , test "the text of the place typing wins over the typed text" <|
-            \_ ->
-                cardTyped "retry twice" (Typing "retry")
-                    |> Query.find [ tag "textarea" ]
-                    |> Query.has [ attribute (Html.Attributes.value "retry") ]
+        , describe "the text in the field"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            cardTyped row.typed row.place
+                                |> Query.find [ tag "textarea" ]
+                                |> Query.has [ attribute (Html.Attributes.value row.want) ]
+                )
+                [ { name = "is the typed text when the place is not typing", typed = "retry twice", place = NoPlace, want = "retry twice" }
+                , { name = "is the text of the place typing, over the typed text", typed = "retry twice", place = Typing "retry", want = "retry" }
+                , { name = "is the text of the place typing with no typed text", typed = "", place = Typing "Retry twice, then flag", want = "Retry twice, then flag" }
+                ]
+            )
         , describe "answered, picked"
             [ test "the card is in state answered, picked" <|
                 \_ ->
@@ -281,11 +285,6 @@ cardSuite =
                             , Query.find [ part "tag" ] >> Query.has [ exactText "Typing" ]
                             , Query.findAll [ part "tag" ] >> Query.count (Expect.equal 1)
                             ]
-            , test "a typing card holds the typed text in its field" <|
-                \_ ->
-                    cardPlaced (Typing "Retry twice, then flag")
-                        |> Query.find [ tag "textarea" ]
-                        |> Query.has [ attribute (Html.Attributes.value "Retry twice, then flag") ]
             , test "a start here card is data-place start here and tagged Start here" <|
                 \_ ->
                     cardPlaced StartHere

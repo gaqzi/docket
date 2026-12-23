@@ -106,6 +106,19 @@ if any fails. It prints one line per check and a last line naming any
 failed check; the full output goes to a log under `tmp/test/`, whose
 path is the first and last line.
 
+While developing, `script/test --target=<name>` runs one language's
+checks. Every target starts with the format check and the Elm compile,
+then runs:
+
+- `elm`: lint and `elm-test`
+- `go`: `go vet` and `go test`
+- `node`: the mod's tests and the node tests
+- `browser`: the browser test
+
+The tests of the scripts in `script/` are in Go, so the `go` target runs
+them; the TypeScript helpers in `script/lib/` are tested by the node
+tests.
+
 `script/lint` runs elm-review over the Elm page (`web/src` and
 `web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and
 passes its flags on to elm-review (`--fix`, `--report=json`).

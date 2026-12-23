@@ -12,8 +12,11 @@
 // that script/test prints its over-budget line, and names the browser test as
 // failed only over 45 s. The budget of dk-059.1 is two: a passing lint is part
 // of the happy path, and a failing one is a row of the failing summaries. The
-// file also proves that its own write helper waits for writers (dk-5lb.42),
-// which is not about script/test.
+// budget of dk-zx7 is every acceptance scenario, as script/test is all glue: one
+// table of runs with a target (the four targets and a failing check), one of
+// refused arguments, and a target run from outside the dev shell. Its run with
+// no target is the passing summary above. The file also proves that its own
+// write helper waits for writers (dk-5lb.42), which is not about script/test.
 
 package script_test
 
@@ -265,9 +268,9 @@ type pendingRun struct {
 	stdout, stderr *bytes.Buffer
 }
 
-func startRun(t *testing.T, root string, env []string) *pendingRun {
+func startRun(t *testing.T, root string, env []string, args ...string) *pendingRun {
 	t.Helper()
-	p := &pendingRun{cmd: exec.Command(filepath.Join(root, "script", "test")), stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}}
+	p := &pendingRun{cmd: exec.Command(filepath.Join(root, "script", "test"), args...), stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}}
 	p.cmd.Dir = t.TempDir()
 	p.cmd.Env = env
 	p.cmd.Stdout = p.stdout
@@ -288,9 +291,9 @@ func (p *pendingRun) wait(t *testing.T) result {
 	return r
 }
 
-func runSeparately(t *testing.T, root string, env []string) result {
+func runSeparately(t *testing.T, root string, env []string, args ...string) result {
 	t.Helper()
-	return startRun(t, root, env).wait(t)
+	return startRun(t, root, env, args...).wait(t)
 }
 
 // section is one check's part of the log: a "== name" line and the text up to
@@ -749,6 +752,214 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
+	t.Parallel()
+	elmCalls := []string{
+		"fmt",
+		"elm make src/Main.elm --optimize --output=app.js",
+		"lint",
+		"elm-test --compiler ../node_modules/.bin/elm",
+	}
+	cases := []struct {
+		name      string
+		target    string
+		fail      string
+		wantLines []string
+		wantCalls []string
+		wantCode  int
+	}{
+		{
+			name:   "elm compiles, lints and runs elm-test",
+			target: "elm",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"lint: ok",
+				"elm-test: ok",
+				"script/test: elm checks passed; full output in LOG",
+			},
+			wantCalls: elmCalls,
+		},
+		{
+			name:   "go builds the page, then vets and tests",
+			target: "go",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"go vet: ok",
+				"go test: ok",
+				"script/test: go checks passed; full output in LOG",
+			},
+			wantCalls: []string{
+				"fmt",
+				"elm make src/Main.elm --optimize --output=app.js",
+				"go vet ./...",
+				"go test ./...",
+			},
+		},
+		{
+			name:   "node builds the page, then runs the mod and node tests",
+			target: "node",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"script/test: node checks passed; full output in LOG",
+			},
+			wantCalls: []string{
+				"fmt",
+				"elm make src/Main.elm --optimize --output=app.js",
+				"claude plugin test mod",
+				"node --test e2e/*.test.ts script/lib/*.test.ts",
+			},
+		},
+		{
+			name:   "browser builds the page, then runs the browser test",
+			target: "browser",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"browser test: ok (1 passed, 0 failed, 0 flaky, 0 skipped; 1.0 s)",
+				"script/test: browser checks passed; full output in LOG",
+			},
+			wantCalls: []string{
+				"fmt",
+				"elm make src/Main.elm --optimize --output=app.js",
+				"playwright test --reporter=list,json",
+			},
+		},
+		{
+			name:   "a failed check fails the target's run",
+			target: "elm",
+			fail:   "elm-test",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"lint: ok",
+				"elm-test: FAILED",
+				"script/test: failed: elm-test; full output in LOG",
+			},
+			wantCalls: elmCalls,
+			wantCode:  1,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, log, env := newRepo(t, stub)
+			installTools(t, root)
+			env = append(env, "STUB_FAIL="+c.fail)
+
+			got := runSeparately(t, root, env, "--target="+c.target)
+
+			l := got.logPath()
+			want := []string{"script/test: full output in " + l}
+			for _, line := range c.wantLines {
+				want = append(want, strings.ReplaceAll(line, "LOG", l))
+			}
+			equal(t, want, got.lines(), "expected only the target's summary on stdout")
+			assertLogFile(t, root, l)
+			equal(t, c.wantCalls, calls(t, log), "expected only the target's checks to run")
+			equal(t, "", got.stderr, "expected nothing on stderr")
+			equal(t, c.wantCode, got.code, "expected the exit status")
+		})
+	}
+}
+
+// The repo has no node_modules and the caller is outside the dev shell with no
+// way into it, so a script that bootstraps, enters the shell or creates its log
+// before it checks the arguments shows it.
+func TestScriptTest_RefusesBadArgumentsBeforeDoingAnything(t *testing.T) {
+	t.Parallel()
+	const usage = "usage: script/test [--target=elm|go|node|browser]\n"
+	cases := []struct {
+		name       string
+		args       []string
+		wantStderr string
+	}{
+		{
+			name:       "an unknown target",
+			args:       []string{"--target=css"},
+			wantStderr: "script/test: unknown target \"css\"; valid targets: elm, go, node, browser\n",
+		},
+		{
+			name:       "two targets in one value",
+			args:       []string{"--target=elm,go"},
+			wantStderr: "script/test: unknown target \"elm,go\"; valid targets: elm, go, node, browser\n",
+		},
+		{
+			name:       "an empty target",
+			args:       []string{"--target="},
+			wantStderr: "script/test: unknown target \"\"; valid targets: elm, go, node, browser\n",
+		},
+		{
+			name:       "a target name without the flag",
+			args:       []string{"elm"},
+			wantStderr: usage,
+		},
+		{
+			name:       "the flag and its value as two arguments",
+			args:       []string{"--target", "elm"},
+			wantStderr: usage,
+		},
+		{
+			name:       "the flag twice",
+			args:       []string{"--target=elm", "--target=go"},
+			wantStderr: usage,
+		},
+		{
+			name:       "an empty argument",
+			args:       []string{""},
+			wantStderr: usage,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root, log, env := newRepo(t, stub)
+			env = append(env, "FLAKE_DEV_SHELL=", "DOCKET_DEV_SHELL_ENTERED=1")
+
+			got := runSeparately(t, root, env, c.args...)
+
+			equal(t, c.wantStderr, got.stderr, "expected only the refusal on stderr")
+			equal(t, "", got.stdout, "expected nothing on stdout")
+			equal(t, 2, got.code, "expected exit 2 for a bad argument")
+			equal(t, []string(nil), calls(t, log), "expected neither bootstrap nor a check to run")
+			_, err := os.Stat(logDir(t, root))
+			equal(t, true, os.IsNotExist(err), "expected no log directory to be created, stat: %v", err)
+		})
+	}
+}
+
+func TestScriptTest_ATargetReachesTheDevShell(t *testing.T) {
+	t.Parallel()
+	root, log, env := newRepo(t, stub)
+	installTools(t, root)
+	env = outsideTheShell(t, env)
+
+	got := runSeparately(t, root, env, "--target=go")
+
+	l := got.logPath()
+	want := []string{
+		"script/test: full output in " + l,
+		"format: ok",
+		"elm make: ok",
+		"go vet: ok",
+		"go test: ok",
+		"script/test: go checks passed; full output in " + l,
+	}
+	equal(t, want, got.lines(), "expected only the target's summary on stdout")
+	equal(t, []string{
+		"fmt",
+		"elm make src/Main.elm --optimize --output=app.js",
+		"go vet ./...",
+		"go test ./...",
+	}, calls(t, log), "expected only the target's checks to run")
+	equal(t, "", got.stderr, "expected nothing on stderr")
+	equal(t, 0, got.code, "expected exit 0")
 }
 
 func TestScriptTest_KeepsOneLogPerRun(t *testing.T) {

@@ -1,23 +1,35 @@
 #!/bin/sh
-# Run every check in the repo, from the repo root, and print a short summary.
+# Run the repo's checks, from the repo root, and print a short summary.
 #
-# Usage: script/test
+# Usage: script/test [--target=elm|go|node|browser]
+#
+# Without an argument every check runs. A target runs only its own, in the
+# same order as a full run, after the format check and the Elm compile:
+#
+#   elm      lint, elm-test
+#   go       go vet, go test
+#   node     the mod's tests, the node tests
+#   browser  the browser test
+#
+# Any other argument, or an unknown target, is refused on stderr with exit
+# status 2 before anything runs.
 #
 # Checks, in order: formatting (script/fmt with CI set, over tracked
 # files), the Elm compile (web/app.js, which the Go server embeds), lint
 # (script/lint), go vet, go test, elm-test, the mod's tests, the node
 # tests (e2e/*.test.ts and script/lib/*.test.ts), and the browser test. Every
-# check runs even if an earlier one failed. A fresh worktree has no
+# selected check runs even if an earlier one failed. A fresh worktree has no
 # node_modules: script/test runs script/bootstrap first, and exits 2
 # without running the checks if that fails. No GIT_* variable from the
 # caller's environment reaches a check: they are all unset up front.
 # Enters docket's nix dev shell itself when run outside it.
 #
 # Stdout is only the summary: the path of the log, one "<check>: ok" or
-# "<check>: FAILED" line per check (the browser test's with its passed,
+# "<check>: FAILED" line per check run (the browser test's with its passed,
 # failed, flaky and skipped counts and its duration to 0.1 s, or "(no
 # results)" when Playwright's JSON report is missing or unreadable, which
-# counts as a failure), and a last line naming the failed checks. A browser
+# counts as a failure), and a last line naming the failed checks, or saying
+# that all checks, or the target's checks, passed. A browser
 # test over 30 s adds a "browser test: over budget" line naming its slowest
 # tests; over 45 s it is FAILED even when every test passed.
 # script/lib/browser-summary.ts words the browser lines. Everything the
@@ -28,8 +40,28 @@
 # test's JSON report is a temporary tmp/test/playwright.<unique> file,
 # removed after the run; if it cannot be created, a stdout line names the
 # path and the exit status is 2. The exit status
-# is 0 when all checks passed, 1 if any failed, 2 for a failure of
+# is 0 when every check run passed, 1 if any failed, 2 for a failure of
 # script/test itself.
+# The arguments are checked first, so that a mistyped target answers at once.
+target=
+case "$#,${1-}" in
+0,) ;;
+1,--target=*)
+	target=${1#--target=}
+	case $target in
+	elm | go | node | browser) ;;
+	*)
+		printf 'script/test: unknown target "%s"; valid targets: elm, go, node, browser\n' "$target" >&2
+		exit 2
+		;;
+	esac
+	;;
+*)
+	echo "usage: script/test [--target=elm|go|node|browser]" >&2
+	exit 2
+	;;
+esac
+
 root=$(cd "$(dirname "$0")/.." && pwd -P) || exit 2
 . "$root/script/lib/dev-shell.sh"
 enter_dev_shell test "$root" "$@" || exit 2
@@ -83,6 +115,11 @@ check() {
 	report "$name" $?
 }
 
+# selected TARGET succeeds when the run includes TARGET's checks.
+selected() {
+	[ -z "$target" ] || [ "$target" = "$1" ]
+}
+
 in_web() {
 	(cd web && "$@")
 }
@@ -110,16 +147,16 @@ browser_check() {
 
 check "format" env CI=1 script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
-check "lint" script/lint
-check "go vet" go vet ./...
-check "go test" go test ./...
-check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
-check "mod tests" claude plugin test mod
-check "node test" node --test 'e2e/*.test.ts' 'script/lib/*.test.ts'
-browser_check
+selected elm && check "lint" script/lint
+selected go && check "go vet" go vet ./...
+selected go && check "go test" go test ./...
+selected elm && check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
+selected node && check "mod tests" claude plugin test mod
+selected node && check "node test" node --test 'e2e/*.test.ts' 'script/lib/*.test.ts'
+selected browser && browser_check
 
 if [ -n "$failed" ]; then
 	echo "script/test: failed: $failed; full output in $log"
 	exit 1
 fi
-echo "script/test: all checks passed; full output in $log"
+echo "script/test: ${target:-all} checks passed; full output in $log"

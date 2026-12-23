@@ -3,7 +3,8 @@
 // copied into a temporary repo and run with a PATH of stub tools and a real
 // dirname and env. A script outside docket's dev shell (FLAKE_DEV_SHELL is
 // not docket) runs again inside it through nix develop, once; the cases for
-// the four scripts are rows of one table where they differ only by name. The
+// the four scripts are rows of one table where they differ only by name and
+// arguments: script/test refuses any argument but --target=<name>. The
 // stub nix logs and exits 0 without running the command, except in the loop
 // guard test, where it runs the command in the shell it was given. A stub
 // logs its working directory and arguments, one line per call.
@@ -140,14 +141,16 @@ func runDevShell(t *testing.T, bin, log string, r devShellRun) bootstrapRun {
 func TestDevShell_outside_the_shell_a_script_runs_again_inside_it_once(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		shell string
+		name   string
+		shell  string
+		args   []string
+		logged string
 	}{
-		{"test", ""},
-		{"server", ""},
-		{"dev", ""},
-		{"reports", ""},
-		{"reports", "FLAKE_DEV_SHELL=bjornstack"},
+		{"test", "", []string{"--target=go"}, "[--target=go]"},
+		{"server", "", []string{"a b", "c"}, "[a b] [c]"},
+		{"dev", "", []string{"a b", "c"}, "[a b] [c]"},
+		{"reports", "", []string{"a b", "c"}, "[a b] [c]"},
+		{"reports", "FLAKE_DEV_SHELL=bjornstack", []string{"a b", "c"}, "[a b] [c]"},
 	} {
 		t.Run(tc.name+" with "+tc.shell, func(t *testing.T) {
 			t.Parallel()
@@ -164,11 +167,11 @@ func TestDevShell_outside_the_shell_a_script_runs_again_inside_it_once(t *testin
 			got := runDevShell(t, filepath.Join(dir, "bin"), filepath.Join(dir, "calls"), devShellRun{
 				root: root, caller: caller, name: tc.name, env: env,
 				tools: map[string]string{"nix": "exit 0\n"},
-				args:  []string{"a b", "c"},
+				args:  tc.args,
 			})
 
 			want := bootstrapRun{calls: []string{fmt.Sprintf(
-				"%s nix [develop] [%s] [-c] [%s/script/%s] [a b] [c]", caller, root, root, tc.name)}}
+				"%s nix [develop] [%s] [-c] [%s/script/%s] %s", caller, root, root, tc.name, tc.logged)}}
 			equal(t, want, got)
 		})
 	}

@@ -4,9 +4,10 @@
 // drawn in the focused line and ground over its answered or parked state. A
 // click on a folded parked card opens it, and a press below a parked card that
 // would fold still answers, whether the card is focused or its park is still on
-// its way; a press that gets no release ends at the next mouse move. They alone
-// prove these through a real browser's focus, mouse, drag, layout and computed
-// colours, in the dark scheme.
+// its way; a press that gets no release ends at the next mouse move. Once a
+// park's reply has landed, by the button or the key, a report records no press
+// for a click on the ground. They alone prove these through a real browser's
+// focus, mouse, drag, layout, requests and computed colours, in the dark scheme.
 //
 // Which message each focus event sends, the place each model gives a card, the
 // stack's activity and that no stack is active before a card is focused are
@@ -20,6 +21,8 @@
 // restoring a filed report's focus end to end in e2e/reporter.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -75,6 +78,18 @@ const park = (page: Page, card: string) =>
 const firstOption = (page: Page, card: string) =>
   page.locator(`#card-${card} .options button`).first();
 
+// Files the test server's nth report and counts the presses its history holds.
+async function pressesReported(page: Page, nth: number) {
+  await page.keyboard.press("~");
+  await page.locator("#report-text").fill("presses");
+  await page.locator("#report-text").press("Enter");
+  await expect(page.locator("#report-notice")).toHaveText(`Filed r${nth}`);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#report-box")).toHaveCount(0);
+  const filed = readFileSync(join(server.dir, "reports", `r${nth}`, "page.json"), "utf8");
+  return filed.split('"PressStarted"').length - 1;
+}
+
 test("the card the owner tabs into is focused and its stack active", async ({ page }) => {
   await page.goto(`${server.url}/`);
 
@@ -104,6 +119,25 @@ test("focus stays on the card when the owner clicks the board's ground", async (
   await expect(park(page, "c2")).not.toBeFocused();
   await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
   await expect(stackOf(page, "s1").locator('[data-part="active-label"]')).toHaveText("active");
+
+  await test.step("once parks have landed, a click on the ground is not recorded", async () => {
+    await park(page, "c2").click();
+    await expect(page.locator("#card-c2")).toHaveAttribute("data-state", "parked");
+    await firstOption(page, "c3").focus();
+    await page.keyboard.press("p");
+    await expect(page.locator("#card-c3")).toHaveAttribute("data-state", "parked");
+    await firstOption(page, "c1").focus();
+
+    // A poll can show a card parked before its park's own board reply lands,
+    // so try again until that has.
+    let reports = 0;
+    await expect(async () => {
+      const before = await pressesReported(page, ++reports);
+      await page.mouse.click(1, 1);
+      const after = await pressesReported(page, ++reports);
+      expect(after - before, "presses recorded for a click on the ground").toBe(0);
+    }).toPass({ timeout: 5000 });
+  });
 });
 
 test("an answered or parked card keeps its state and takes the focused outline", async ({ page, request }) => {
@@ -150,6 +184,29 @@ test("an answered or parked card keeps its state and takes the focused outline",
     await expect(c2).toHaveCSS("outline-color", line);
     await expect(c2).toHaveCSS("outline-style", "solid");
     await expect(c2).toHaveCSS("outline-width", "2px");
+  });
+
+  await test.step("a card parked again while its answer is on the way folds at once", async () => {
+    const c2 = page.locator("#card-c2");
+    let deliver = () => {};
+    const delayed = new Promise<void>((done) => (deliver = done));
+    // The reply is made up, so the server's card stays parked throughout.
+    await page.route("**/api/cards/c2/answer", async (route) => {
+      await delayed;
+      await route.fulfill({ status: 204 });
+    });
+    const sent = page.waitForRequest("**/api/cards/c2/answer");
+    await firstOption(page, "c2").click();
+    await sent;
+    await park(page, "c2").click();
+    await firstOption(page, "c3").focus();
+    await expect(c2).toHaveAttribute("data-place", "none");
+    await expect(c2.locator("button")).toHaveCount(0);
+
+    deliver();
+
+    await expect(c2.locator('[data-part="unsent"]')).toHaveCount(0);
+    await expect(c2.locator("button")).toHaveCount(0);
   });
 
   await test.step("a click below a card that folds still answers", async () => {

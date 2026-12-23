@@ -5,7 +5,8 @@ the mouse is released, so that the fold does not move what is being clicked. A
 card just parked folds at once, as the page shows the park without waiting for
 the server, and keeps its "Not sent yet" line through a press it lands in. When
 the page listens for the press and its end, and which events count, are here
-too; that the listeners are wired is steps in e2e/focus.spec.ts.
+too; that the listeners are wired is steps in e2e/focus.spec.ts. A parked card
+the owner answers shows its answer at once, so it never folds.
 -}
 
 import Board exposing (Status(..))
@@ -27,6 +28,7 @@ suite =
     describe "a parked card held open by a press"
         [ whatAPressHolds
         , heldCards
+        , answeredWhileParked
         , listening
         , events
         , snapshots
@@ -132,6 +134,64 @@ heldCards =
         ]
 
 
+answeredWhileParked : Test
+answeredWhileParked =
+    describe "a parked card being answered"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        modelAfter row.msgs
+                            |> cardIn "c5"
+                            |> Expect.all
+                                [ Query.has [ attribute (Html.Attributes.attribute "data-state" row.state) ]
+                                , row.drawn
+                                ]
+            )
+            [ { name = "stays open when answered by an option click, as the focus moves on"
+              , msgs = answering
+              , state = "answered, picked"
+              , drawn = showsItsOptions
+              }
+            , { name = "stays open when answered by an option key, as the focus moves on"
+              , msgs = [ Main.CardFocused "c5", Main.OptionKeyed "c5" "8080" ]
+              , state = "answered, picked"
+              , drawn = showsItsOptions
+              }
+            , { name = "stays open when answered with typed text by the Use button"
+              , msgs = [ Main.CardFocused "c5", Main.TypedChanged "c5" "maybe", Main.TypedUsed "c5" ]
+              , state = "answered, typed"
+              , drawn = showsItsOptions
+              }
+            , { name = "stays open when answered with typed text by Enter"
+              , msgs = [ Main.CardFocused "c5", Main.TypedChanged "c5" "maybe", Main.TypedKeyed "c5" ]
+              , state = "answered, typed"
+              , drawn = showsItsOptions
+              }
+            , { name = "is folded when the Use button sends nothing for blank text"
+              , msgs = [ Main.CardFocused "c5", Main.TypedChanged "c5" "  ", Main.TypedUsed "c5", Main.CardFocused "c3" ]
+              , state = "parked"
+              , drawn = isFolded
+              }
+            , { name = "is folded when Enter sends nothing for blank text"
+              , msgs = [ Main.CardFocused "c5", Main.TypedChanged "c5" "  ", Main.TypedKeyed "c5", Main.CardFocused "c3" ]
+              , state = "parked"
+              , drawn = isFolded
+              }
+            , { name = "is folded again when docket refuses the answer"
+              , msgs = answering ++ [ Main.ChangeReplied "page-1:1" (Sync.Refused "card c5 was sent") ]
+              , state = "parked"
+              , drawn = isFolded
+              }
+            , { name = "is folded at once when parked again before the answer lands"
+              , msgs = [ Main.CardFocused "c5", Main.AnswerPressed "c5" "8080", Main.LaterPressed "c5", Main.CardFocused "c3" ]
+              , state = "parked"
+              , drawn = isFolded
+              }
+            ]
+        )
+
+
 listening : Test
 listening =
     describe "what the page listens for"
@@ -149,6 +209,8 @@ listening =
             , { name = "a press while a parked card is focused", msgs = [ Main.CardFocused "c5" ], start = True, release = False }
             , { name = "a press while a park is on its way, as its line goes when it lands", msgs = [ Main.LaterPressed "c1" ], start = True, release = False }
             , { name = "no press once that park has landed and the focus has moved on", msgs = [ Main.LaterPressed "c1", parkLanded 1, changed [ parked "c1" ] ], start = False, release = False }
+            , { name = "a press while a parked card's answer is on its way", msgs = answering, start = True, release = False }
+            , { name = "no press once that answer has landed", msgs = answering ++ [ parkLanded 1, changed [ answered "c5" ] ], start = False, release = False }
             , { name = "the release while a card is held", msgs = pressedAway, start = False, release = True }
             , { name = "no release once the press has ended", msgs = pressedAway ++ [ Main.PressEnded ], start = False, release = False }
             , { name = "no release after a press that held nothing", msgs = [ Main.CardFocused "c3", Main.PressStarted ], start = False, release = False }
@@ -320,6 +382,14 @@ parkLanded number =
     Main.ChangeReplied ("page-1:" ++ String.fromInt number) (Sync.Landed 2)
 
 
+{-| The focused c5 is answered with an option, and the focus is then on the open
+c3; no reply has arrived.
+-}
+answering : List Main.Msg
+answering =
+    [ Main.CardFocused "c5", Main.AnswerPressed "c5" "8080", Main.CardFocused "c3" ]
+
+
 isFolded : Query.Single msg -> Expect.Expectation
 isFolded =
     Expect.all
@@ -334,6 +404,14 @@ isInFull =
     Expect.all
         [ Query.find [ class "options" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
         , Query.has [ tag "textarea" ]
+        , Query.hasNot [ text "Set aside" ]
+        ]
+
+
+showsItsOptions : Query.Single msg -> Expect.Expectation
+showsItsOptions =
+    Expect.all
+        [ Query.find [ class "options" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
         , Query.hasNot [ text "Set aside" ]
         ]
 
@@ -359,6 +437,15 @@ parked cardId =
             open cardId
     in
     { card | status = Later }
+
+
+answered : String -> Board.Card
+answered cardId =
+    let
+        card =
+            open cardId
+    in
+    { card | status = Answered, answer = "8080" }
 
 
 session : List Board.Card -> Board.Session

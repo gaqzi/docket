@@ -10,8 +10,10 @@
 // that cannot be created. The budget of dk-2wu.5 is
 // script/lib/browser-summary.test.ts's; here one row on each side of 45 s shows
 // that script/test prints its over-budget line, and names the browser test as
-// failed only over 45 s. The file also proves that its own write helper waits
-// for writers (dk-5lb.42), which is not about script/test.
+// failed only over 45 s. The budget of dk-059.1 is two: a passing lint is part
+// of the happy path, and a failing one is a row of the failing summaries. The
+// file also proves that its own write helper waits for writers (dk-5lb.42),
+// which is not about script/test.
 
 package script_test
 
@@ -74,6 +76,7 @@ func onePassingTestReport(durationMs int) string {
 var checksAfterBootstrap = []string{
 	"fmt",
 	"elm make src/Main.elm --optimize --output=app.js",
+	"lint",
 	"go vet ./...",
 	"go test ./...",
 	"elm-test --compiler ../node_modules/.bin/elm",
@@ -196,8 +199,8 @@ func installTools(t *testing.T, root string) {
 }
 
 // newRepo makes a git repo holding the real script/test and its script/lib
-// files, the real .gitignore, a stub script/fmt and stub go, claude and node on
-// PATH. bootstrap is the body of the stub script/bootstrap. It returns the repo
+// files, the real .gitignore, stubs for script/fmt and script/lint and stub go,
+// claude and node on PATH. bootstrap is the body of the stub script/bootstrap. It returns the repo
 // and the log.
 func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	t.Helper()
@@ -211,6 +214,7 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	write(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
 	write(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
 	write(t, filepath.Join(root, "script", "fmt"), stub)
+	write(t, filepath.Join(root, "script", "lint"), stub)
 	write(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
 	must(t, os.MkdirAll(filepath.Join(root, "web"), 0o755))
 	write(t, filepath.Join(bin, "go"), stub)
@@ -428,6 +432,7 @@ func passingSummary(l string) []string {
 		"script/test: full output in " + l,
 		"format: ok",
 		"elm make: ok",
+		"lint: ok",
 		"go vet: ok",
 		"go test: ok",
 		"elm-test: ok",
@@ -488,6 +493,7 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"script/test: full output in " + l,
 		"format: ok",
 		"elm make: ok",
+		"lint: ok",
 		"go vet: ok",
 		"go test: FAILED",
 		"elm-test: ok",
@@ -504,6 +510,7 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 var passingLog = []section{
 	{"format", "fmt"},
 	{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+	{"lint", "lint"},
 	{"go vet", "go vet ./..."},
 	{"go test", "go test ./..."},
 	{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
@@ -531,6 +538,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: FAILED",
 				"elm-test: ok",
@@ -542,6 +550,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLog: []section{
 				{"format", "fmt\nwarning: noisy"},
 				{"elm make", "elm make src/Main.elm --optimize --output=app.js\nwarning: noisy"},
+				{"lint", "lint\nwarning: noisy"},
 				{"go vet", "go vet ./...\nwarning: noisy"},
 				{"go test", "go test ./...\nwarning: noisy\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\nwarning: noisy"},
@@ -552,11 +561,41 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name:   "lint finds something, so it alone is named and the other checks still run",
+			fail:   "lint",
+			report: pwReport(41, 0, 0, 0),
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"lint: FAILED",
+				"go vet: ok",
+				"go test: ok",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"script/test: failed: lint; full output in LOG",
+			},
+			wantLog: []section{
+				{"format", "fmt"},
+				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+				{"lint", "lint\n--- FAIL: TestBoard"},
+				{"go vet", "go vet ./..."},
+				{"go test", "go test ./..."},
+				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm"},
+				{"mod tests", "claude plugin test mod"},
+				{"node test", "node --test e2e/*.test.ts script/lib/*.test.ts"},
+				{"browser test", "playwright test --reporter=list,json"},
+			},
+			wantCode: 1,
+		},
+		{
 			name:   "the browser test passes with a report whose counts are missing",
 			report: `{"stats":{}}`,
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",
@@ -573,6 +612,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",
@@ -590,6 +630,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",
@@ -608,6 +649,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: FAILED",
 				"elm-test: FAILED",
@@ -619,6 +661,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLog: []section{
 				{"format", "fmt"},
 				{"elm make", "elm make src/Main.elm --optimize --output=app.js"},
+				{"lint", "lint"},
 				{"go vet", "go vet ./..."},
 				{"go test", "go test ./...\n--- FAIL: TestBoard"},
 				{"elm-test", "elm-test --compiler ../node_modules/.bin/elm\n--- FAIL: TestBoard"},
@@ -635,6 +678,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",
@@ -652,6 +696,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",
@@ -669,6 +714,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
+				"lint: ok",
 				"go vet: ok",
 				"go test: ok",
 				"elm-test: ok",

@@ -90,13 +90,20 @@ docket with `-log /tmp/r1/log.jsonl`.
 
 ## Checks
 
-`script/test` runs every check: formatting, the Elm compile, `go vet`,
-`go test`, `elm-test`, the mod's tests and the browser test. It runs all
-of them and exits non-zero if any fails. It prints one line per check
-and a last line naming any failed check; the full output goes to a log
-under `tmp/test/`, whose path is the first and last line.
+`script/test` runs every check: formatting, the Elm compile, lint
+(`script/lint`), `go vet`, `go test`, `elm-test`, the mod's tests, the
+node tests and the browser test. It runs all of them and exits non-zero
+if any fails. It prints one line per check and a last line naming any
+failed check; the full output goes to a log under `tmp/test/`, whose
+path is the first and last line.
 
 `script/lint` runs elm-review over the Elm page (`web/src` and
 `web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and
-passes its flags on to elm-review (`--fix`, `--report=json`). It is not
-part of `script/test` yet.
+passes its flags on to elm-review (`--fix`, `--report=json`).
+
+`web/review/suppressed/` holds the findings recorded to be fixed later,
+as one JSON file per rule with a count per file. `script/lint` does not
+report them, but it fails when a file has more findings for a rule than
+its count. After a fix, a `script/lint` run that reports nothing lowers
+the count, or deletes the rule's file at zero. Commit the changed file
+with the fix.

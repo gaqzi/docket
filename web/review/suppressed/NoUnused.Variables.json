@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "automatically created by": "elm-review suppress",
+  "learn more": "elm-review suppress --help",
+  "suppressions": [
+    { "count": 8, "filePath": "src/Main.elm" },
+    { "count": 2, "filePath": "tests/ReportQueueTest.elm" },
+    { "count": 1, "filePath": "tests/AnsweredControlsTest.elm" },
+    { "count": 1, "filePath": "tests/MainTest.elm" }
+  ]
+}

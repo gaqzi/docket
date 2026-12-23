@@ -4,9 +4,9 @@
 # Usage: script/test
 #
 # Checks, in order: formatting (script/fmt with CI set, over tracked
-# files), the Elm compile (web/app.js, which the Go server embeds), go
-# vet, go test, elm-test, the mod's tests, the node tests (e2e/*.test.ts and
-# script/lib/*.test.ts), and the browser test. Every
+# files), the Elm compile (web/app.js, which the Go server embeds), lint
+# (script/lint), go vet, go test, elm-test, the mod's tests, the node
+# tests (e2e/*.test.ts and script/lib/*.test.ts), and the browser test. Every
 # check runs even if an earlier one failed. A fresh worktree has no
 # node_modules: script/test runs script/bootstrap first, and exits 2
 # without running the checks if that fails. No GIT_* variable from the
@@ -110,6 +110,7 @@ browser_check() {
 
 check "format" env CI=1 script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
+check "lint" script/lint
 check "go vet" go vet ./...
 check "go test" go test ./...
 check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm

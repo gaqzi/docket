@@ -29,7 +29,7 @@ import NoUnused.Parameters
 import NoUnused.Patterns
 import NoUnused.Variables
 import NoUselessSubscriptions
-import Review.Rule exposing (Rule)
+import Review.Rule as Rule exposing (Rule)
 import Simplify
 import UseMemoizedLazyLambda
 
@@ -38,6 +38,7 @@ config : List Rule
 config =
     [ NoUnused.CustomTypeConstructors.rule []
     , NoUnused.CustomTypeConstructorArgs.rule
+        |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     , NoUnused.Dependencies.rule
     , NoUnused.Exports.rule
     , NoUnused.Parameters.rule
@@ -58,5 +59,6 @@ config =
     , NoRecursiveUpdate.rule
     , NoUselessSubscriptions.rule
     , NoMissingSubscriptionsCall.rule
+        |> Rule.ignoreErrorsForDirectories [ "tests/" ]
     , UseMemoizedLazyLambda.rule
     ]

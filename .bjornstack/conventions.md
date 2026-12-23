@@ -21,5 +21,10 @@
   why: a sessions or work-status folder that cannot be read counts as holding what could be read of it, because the scan promises to skip it
   trigger: a unit goes missing from the page because its folder could not be read
   review-by: 2027-06-23
+- deviation: cleanup-failure-dropped
+  packages: cmd/docket
+  why: a failure to remove a temporary folder, or to kill or wait for a process that may be gone, is ignored, because the work it follows is already done
+  trigger: a left-over folder or process is found to cause a fault
+  review-by: 2027-06-23
 
 ```

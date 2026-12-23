@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // homeReply is the part of a board reply that says whose home it is; a key the
@@ -21,22 +23,11 @@ type homeReply struct {
 func getHome(t *testing.T, url string) homeReply {
 	t.Helper()
 	res, err := http.Get(url)
-	if err != nil {
-		t.Fatalf("expected GET %s to be served: %v", url, err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET %s to be served", url)
+	defer func() { _ = res.Body.Close() }()
 	var got homeReply
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-		t.Fatalf("expected a JSON board from GET %s, got status %d: %v", url, res.StatusCode, err)
-	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&got), "expected a JSON board from GET %s, got status %d", url, res.StatusCode)
 	return got
-}
-
-func requireHome(t *testing.T, want, got homeReply, call string) {
-	t.Helper()
-	if want != got {
-		t.Fatalf("expected the reply of %s to be %#v, got %#v", call, want, got)
-	}
 }
 
 func TestDocket_the_board_carries_its_HOME_as_home(t *testing.T) {
@@ -61,8 +52,8 @@ func TestDocket_the_board_carries_its_HOME_as_home(t *testing.T) {
 			whole := getHome(t, base+"/api/board")
 			changes := getHome(t, base+"/api/board?since=0")
 
-			requireHome(t, tt.wantWhole, whole, "GET /api/board")
-			requireHome(t, tt.wantChanges, changes, "GET /api/board?since=0")
+			require.Equal(t, tt.wantWhole, whole, "expected this reply of GET /api/board")
+			require.Equal(t, tt.wantChanges, changes, "expected this reply of GET /api/board?since=0")
 		})
 	}
 }

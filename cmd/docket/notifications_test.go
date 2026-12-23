@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"regexp"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 var publicKey = regexp.MustCompile(`^B[A-Za-z0-9_-]{86}$`)
@@ -19,23 +21,17 @@ type boardAnswer struct {
 func boardAt(t *testing.T, address, host string) boardAnswer {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), "GET", "http://"+address+"/api/board", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected a request for %s", address)
 	req.Host = host
 	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("expected docket to answer on %s: %v", address, err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected docket to answer on %s", address)
+	defer func() { _ = res.Body.Close() }()
 	var got struct {
 		Notifications struct {
 			Key string `json:"key"`
 		} `json:"notifications"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&got); err != nil {
-		t.Fatalf("expected a JSON board for Host %s, got %v (status %d)", host, err, res.StatusCode)
-	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&got), "expected a JSON board for Host %s, got status %d", host, res.StatusCode)
 	return boardAnswer{res.StatusCode, publicKey.ReplaceAllString(got.Notifications.Key, "a public key")}
 }
 
@@ -46,10 +42,9 @@ func startForPort(t *testing.T, port string, flags ...string) string {
 	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", port}, flags...)...)
 	r.waitForLines(t, 1)
 	lines := r.stderr.lines()
+	require.Len(t, lines, 1, "expected the only output line %q", "docket on http://0.0.0.0:<port>/")
 	m := wildcardStartLine.FindStringSubmatch(lines[0])
-	if len(lines) != 1 || m == nil {
-		t.Fatalf("expected the only output line %q, got %q", "docket on http://0.0.0.0:<port>/", lines)
-	}
+	require.NotNil(t, m, "expected the only output line %q, got %q", "docket on http://0.0.0.0:<port>/", lines)
 	return m[1]
 }
 
@@ -77,9 +72,7 @@ func TestRun_the_board_holds_the_notification_key_only_at_a_name_that_notifies(t
 
 			got := boardAt(t, "127.0.0.1:"+p, tt.host+p)
 
-			if want := (boardAnswer{200, tt.want}); got != want {
-				t.Fatalf("expected %+v from the board at %s, got %+v", want, tt.host+p, got)
-			}
+			require.Equal(t, boardAnswer{200, tt.want}, got, "expected this answer from the board at %s", tt.host+p)
 		})
 	}
 }

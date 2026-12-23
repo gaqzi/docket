@@ -12,10 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // docketBinary is the path of the docket binary, built once for the whole run.
@@ -31,7 +32,9 @@ func runWithBinary(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "expected a directory for the binary:", err)
 		return 1
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		_ = os.RemoveAll(dir) //nolint:errcheck // the tests are over, only the built binary is left (agreed cleanup-failure-dropped)
+	}()
 	docketBinary = filepath.Join(dir, "docket")
 	if out, err := exec.Command("go", "build", "-o", docketBinary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "expected the binary to build: %v\n%s", err, out)
@@ -40,14 +43,37 @@ func runWithBinary(m *testing.M) int {
 	return m.Run()
 }
 
+// killAndWait ends a started binary.
+func killAndWait(cmd *exec.Cmd) {
+	_ = cmd.Process.Kill() //nolint:errcheck // the process may have exited already (agreed cleanup-failure-dropped)
+	_ = cmd.Wait()         //nolint:errcheck // a killed process always reports an error (agreed cleanup-failure-dropped)
+}
+
+// requireExit requires err to be a run that ended with the exit status code.
+func requireExit(t *testing.T, code int, err error) {
+	t.Helper()
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit, "expected exit status %d", code)
+	require.Equal(t, code, exit.ExitCode(), "expected exit status %d, got %v", code, err)
+}
+
+// exitStatus is the exit status of a run that returned err; it requires that
+// the binary ran.
+func exitStatus(t *testing.T, err error) int {
+	t.Helper()
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exit.ExitCode()
+	}
+	require.NoError(t, err, "expected the binary to run")
+	return 0
+}
+
 func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 	dir := t.TempDir()
 	bin := docketBinary
 	logFile := filepath.Join(dir, "log.jsonl")
 	good := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`
-	if err := os.WriteFile(logFile, []byte(good+"\nnot json\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(logFile, []byte(good+"\nnot json\n"), 0o600), "expected to write the log")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "-port", "0", "-log", logFile, "-sessions", t.TempDir())
@@ -56,13 +82,8 @@ func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 
 	err := cmd.Run()
 
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		t.Fatalf("expected exit status 1, got %v", err)
-	}
-	if !strings.Contains(stderr.String(), "cannot read log line 2:") {
-		t.Fatalf("expected stderr to name line 2, got %q", stderr.String())
-	}
+	requireExit(t, 1, err)
+	require.Contains(t, stderr.String(), "cannot read log line 2:", "expected stderr to name line 2")
 }
 
 func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *testing.T) {
@@ -91,22 +112,15 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 			defer cancel()
 			cmd := exec.CommandContext(ctx, bin, "-port", "0")
 			cmd.Env = tt.env
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-			})
+			require.NoError(t, cmd.Start(), "expected the binary to start")
+			t.Cleanup(func() { killAndWait(cmd) })
 
 			created := func() bool {
 				_, err := os.Stat(tt.want)
 				return err == nil
 			}
 
-			if !waitFor(created, 5*time.Second) {
-				t.Fatalf("expected the binary to create %s", tt.want)
-			}
+			require.Eventually(t, created, 5*time.Second, 20*time.Millisecond, "expected the binary to create %s", tt.want)
 		})
 	}
 }
@@ -146,13 +160,8 @@ func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_
 
 			err := cmd.Run()
 
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != tt.wantExit {
-				t.Fatalf("expected exit status %d, got %v", tt.wantExit, err)
-			}
-			if !tt.matches(stderr.String(), tt.wantErr) {
-				t.Fatalf("expected stderr to match %q, got %q", tt.wantErr, stderr.String())
-			}
+			requireExit(t, tt.wantExit, err)
+			require.True(t, tt.matches(stderr.String(), tt.wantErr), "expected stderr to match %q, got %q", tt.wantErr, stderr.String())
 		})
 	}
 }
@@ -206,32 +215,10 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 
 			err := cmd.Run()
 
-			var exit *exec.ExitError
-			gotExit := 0
-			if errors.As(err, &exit) {
-				gotExit = exit.ExitCode()
-			} else if err != nil {
-				t.Fatalf("expected the binary to run, got %v", err)
-			}
-			if gotExit != tt.wantExit {
-				t.Fatalf("expected exit status %d, got %d", tt.wantExit, gotExit)
-			}
-			if stderr.String() != tt.wantErr {
-				t.Fatalf("expected stderr %q, got %q", tt.wantErr, stderr.String())
-			}
+			require.Equal(t, tt.wantExit, exitStatus(t, err), "expected this exit status")
+			require.Equal(t, tt.wantErr, stderr.String(), "expected this stderr")
 		})
 	}
-}
-
-func waitFor(ok func() bool, within time.Duration) bool {
-	deadline := time.Now().Add(within)
-	for time.Now().Before(deadline) {
-		if ok() {
-			return true
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	return ok()
 }
 
 // startDocket starts the binary on a free port with the log at logFile and
@@ -246,34 +233,26 @@ func startDocket(t *testing.T, logFile string) string {
 func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	require.NoError(t, err, "expected to listen on a free port")
+	addr, ok := l.Addr().(*net.TCPAddr)
+	require.True(t, ok, "expected a TCP address, got %v", l.Addr())
+	require.NoError(t, l.Close(), "expected the free port to be released")
+	base := fmt.Sprintf("http://127.0.0.1:%d", addr.Port)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(port), "-log", logFile, "-sessions", t.TempDir())
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(addr.Port), "-log", logFile, "-sessions", t.TempDir())
 	cmd.Env = env
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
+	require.NoError(t, cmd.Start(), "expected the binary to start")
+	t.Cleanup(func() { killAndWait(cmd) })
 	served := func() bool {
 		res, err := http.Get(base + "/api/board")
 		if err != nil {
 			return false
 		}
-		res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		return res.StatusCode == http.StatusOK
 	}
-	if !waitFor(served, 5*time.Second) {
-		t.Fatal("expected the binary to serve GET /api/board")
-	}
+	require.Eventually(t, served, 5*time.Second, 20*time.Millisecond, "expected the binary to serve GET /api/board")
 	return base
 }
 
@@ -281,19 +260,13 @@ func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t 
 	base := startDocket(t, filepath.Join(t.TempDir(), "log.jsonl"))
 
 	res, err := http.Get(base + "/metrics")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET /metrics to be served")
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected to read the answer of GET /metrics")
 
 	want := `docket_http_request_seconds_count{route="GET /api/board",code="200"} 1`
-	if !strings.Contains(string(body), want+"\n") {
-		t.Fatalf("expected GET /metrics to hold %q, got status %d\n%s", want, res.StatusCode, body)
-	}
+	require.Contains(t, string(body), want+"\n", "expected GET /metrics to hold %q, got status %d", want, res.StatusCode)
 }
 
 // Withdraw, through the binary over HTTP. The other withdraw cases are in
@@ -312,9 +285,7 @@ func postedLine(seq int, session, asks string) string {
 func writeLog(t *testing.T, lines ...string) string {
 	t.Helper()
 	logFile := filepath.Join(t.TempDir(), "log.jsonl")
-	if err := os.WriteFile(logFile, []byte(strings.Join(lines, "")), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(logFile, []byte(strings.Join(lines, "")), 0o600), "expected to write the log")
 	return logFile
 }
 
@@ -327,10 +298,8 @@ type cardState struct {
 func cardStates(t *testing.T, base string) []cardState {
 	t.Helper()
 	res, err := http.Get(base + "/api/board?since=0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET /api/board?since=0 to be served")
+	defer func() { _ = res.Body.Close() }()
 	var b struct {
 		Sessions []struct {
 			Cards []struct {
@@ -340,9 +309,7 @@ func cardStates(t *testing.T, base string) []cardState {
 			} `json:"cards"`
 		} `json:"sessions"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&b); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&b), "expected a JSON board")
 	var got []cardState
 	for _, s := range b.Sessions {
 		for _, c := range s.Cards {
@@ -355,14 +322,10 @@ func cardStates(t *testing.T, base string) []cardState {
 func postWithdraw(t *testing.T, base, session, cards string) (int, string) {
 	t.Helper()
 	res, err := http.Post(base+"/api/sessions/"+session+"/withdraw", "application/json", strings.NewReader(`{"cards":`+cards+`}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected the withdrawal to be answered")
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected to read the answer to the withdrawal")
 	return res.StatusCode, string(body)
 }
 
@@ -370,9 +333,7 @@ func postWithdraw(t *testing.T, base, session, cards string) (int, string) {
 func readLogLines(t *testing.T, logFile string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(logFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected to read the log")
 	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 }
 
@@ -382,30 +343,21 @@ func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdraw
 
 	status, body := postWithdraw(t, base, "s1", `["c1"]`)
 
-	if status != 200 || strings.TrimSpace(body) != `{"withdrawn":["c1"]}` {
-		t.Fatalf("expected 200 with the withdrawn c1, got %d %q", status, body)
-	}
+	require.Equal(t, 200, status, "expected 200 with the withdrawn c1, got %q", body)
+	wantBody := `{"withdrawn":["c1"]}`
+	require.Equal(t, wantBody, strings.TrimSpace(body), "expected 200 with the withdrawn c1")
 	wantCards := []cardState{{"c1", "withdrawn", ""}, {"c2", "open", ""}}
-	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
-		t.Fatalf("expected c1 withdrawn and c2 open\nwant %+v\ngot  %+v", wantCards, got)
-	}
+	require.Equal(t, wantCards, cardStates(t, base), "expected c1 withdrawn and c2 open")
 	lines := readLogLines(t, logFile)
-	if len(lines) != 2 {
-		t.Fatalf("expected one line added by the withdrawal, got %d lines", len(lines))
-	}
+	require.Len(t, lines, 2, "expected one line added by the withdrawal")
 	var last struct {
 		Seq     int                 `json:"seq"`
 		Session string              `json:"session"`
 		Action  string              `json:"action"`
 		Data    map[string][]string `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(lines[1]), &last); err != nil {
-		t.Fatalf("expected a JSON line, got %q", lines[1])
-	}
-	want := "2 s1 cards.withdrawn [c1]"
-	if got := fmt.Sprint(last.Seq, " ", last.Session, " ", last.Action, " ", last.Data["cards"]); got != want {
-		t.Fatalf("expected the logged line %q, got %q", want, got)
-	}
+	require.NoError(t, json.Unmarshal([]byte(lines[1]), &last), "expected a JSON line, got %q", lines[1])
+	require.Equal(t, "2 s1 cards.withdrawn [c1]", fmt.Sprint(last.Seq, " ", last.Session, " ", last.Action, " ", last.Data["cards"]), "expected this logged line")
 }
 
 func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_changes(t *testing.T) {
@@ -415,16 +367,11 @@ func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_chan
 
 	status, body := postWithdraw(t, base, "s1", `["c1","c3"]`)
 
-	if status != 409 || !strings.Contains(body, "card c3 was posted by another session") {
-		t.Fatalf("expected 409 naming c3 as another session's, got %d %q", status, body)
-	}
+	require.Equal(t, 409, status, "expected 409 naming c3 as another session's, got %q", body)
+	require.Contains(t, body, "card c3 was posted by another session", "expected 409 naming c3 as another session's")
 	wantCards := []cardState{{"c1", "open", ""}, {"c3", "open", ""}}
-	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
-		t.Fatalf("expected both cards still open\nwant %+v\ngot  %+v", wantCards, got)
-	}
-	if got := readLogLines(t, logFile); !reflect.DeepEqual(linesBefore, got) {
-		t.Fatalf("expected no line appended\nwant %q\ngot  %q", linesBefore, got)
-	}
+	require.Equal(t, wantCards, cardStates(t, base), "expected both cards still open")
+	require.Equal(t, linesBefore, readLogLines(t, logFile), "expected no line appended")
 }
 
 func TestDocket_starts_on_a_log_holding_lines_from_before_withdrawal_and_a_withdrawal(t *testing.T) {
@@ -437,7 +384,5 @@ func TestDocket_starts_on_a_log_holding_lines_from_before_withdrawal_and_a_withd
 	base := startDocket(t, logFile)
 
 	wantCards := []cardState{{"c1", "answered", "8080"}, {"c2", "withdrawn", ""}}
-	if got := cardStates(t, base); !reflect.DeepEqual(wantCards, got) {
-		t.Fatalf("expected c1 answered and c2 withdrawn\nwant %+v\ngot  %+v", wantCards, got)
-	}
+	require.Equal(t, wantCards, cardStates(t, base), "expected c1 answered and c2 withdrawn")
 }

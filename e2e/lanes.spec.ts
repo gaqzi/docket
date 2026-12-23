@@ -38,6 +38,7 @@ async function post(
       session,
       project,
       source,
+      kind: "story",
       briefing: "the next step",
       asks: [
         {

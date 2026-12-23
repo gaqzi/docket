@@ -46,6 +46,7 @@ async function post(server: Server, project: string, question: string, why = "It
       session: "s1",
       project,
       source: "story-1",
+      kind: "story",
       briefing: "the cart story",
       asks: [
         {

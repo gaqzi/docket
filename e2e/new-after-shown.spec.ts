@@ -38,6 +38,7 @@ async function post(page: Page, session: string, project: string, question: stri
       session,
       project,
       source,
+      kind: "story",
       briefing: `the ${source} step: ${question}`,
       asks: [{ question, options: ["yes", "no"], recommendation: "yes", why: "It is the simplest." }],
     },

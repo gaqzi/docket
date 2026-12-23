@@ -36,6 +36,7 @@ test.beforeEach(async ({ request }) => {
       session: "s1",
       project: "/work/shop",
       source: "story-1",
+      kind: "story",
       briefing: "the next step",
       asks: [
         {
@@ -160,6 +161,7 @@ test("the field widens as the owner types", async ({ page, browser, request }) =
           session: "s1",
           project: "/work/shop",
           source: "story-1",
+          kind: "story",
           briefing: "the next step",
           asks: [{ question: "Which host?", options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
         },
@@ -462,6 +464,7 @@ async function newAskDoesNotStallTyping(browser: Browser, request: APIRequestCon
         session: "f12",
         project,
         source: "story-12",
+        kind: "story",
         briefing: "the next step",
         asks: [{ question: "Which host?", options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
       },

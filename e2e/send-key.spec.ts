@@ -25,6 +25,7 @@ test.beforeEach(async ({ request }) => {
     session: "s1",
     project: "/work/shop",
     source: "story-1",
+    kind: "story",
     briefing: "the next step",
     asks: [
       {
@@ -45,6 +46,7 @@ test.beforeEach(async ({ request }) => {
     session: "s2",
     project: "/work/blog",
     source: "post-7",
+    kind: "story",
     briefing: "the post",
     asks: [
       {

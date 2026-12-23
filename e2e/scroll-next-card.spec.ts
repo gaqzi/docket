@@ -39,6 +39,7 @@ async function openDocket(
       session: "s1",
       project: "/work/shop",
       source: "story-1",
+      kind: "story",
       briefing: "the next step",
       asks: [
         ask("Which port?", ["8080", "9090"], "It is the simplest."),

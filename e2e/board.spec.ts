@@ -67,6 +67,7 @@ test("the page's poll shows a new ask under its session without a reload", async
         session,
         project,
         source,
+        kind: "story",
         briefing: "the next step",
         asks: [
           {

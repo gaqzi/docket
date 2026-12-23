@@ -30,7 +30,7 @@ async function postAsk(
   },
 ) {
   const posted = await request.post(`${server.url}/api/asks`, {
-    data: { project: "/work/shop", source: "story-1", briefing: "the story", ...data },
+    data: { project: "/work/shop", source: "story-1", kind: "story", briefing: "the story", ...data },
   });
   expect(posted.status(), `POST /api/asks for ${data.session} should succeed`).toBe(200);
 }
@@ -183,6 +183,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
         session: "s7",
         project: shop,
         source: "dk-7",
+        kind: "story",
         briefing: "Blocks dk-7.\nThe mailer is stubbed.",
         asks: [ask("short")],
       }); // c8
@@ -190,6 +191,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
         session: "s8",
         project: shop,
         source: "dk-8",
+        kind: "story",
         briefing: "Blocks the mailer.",
         asks: [ask("short")],
       }); // c9

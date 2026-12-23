@@ -47,7 +47,7 @@ test("the batch carries every answer and names the rest", async ({
     }[],
   ) => {
     const posted = await request.post(`${base}/api/asks`, {
-      data: { session: "s1", project: "/work/shop", source, briefing, asks },
+      data: { session: "s1", project: "/work/shop", source, kind: "story", briefing, asks },
     });
     expect(posted.status(), `POST /api/asks for ${source} should succeed`).toBe(
       200,

@@ -98,6 +98,7 @@ test.describe("bead links", () => {
         session: "s1",
         project: shop,
         source: "story-1",
+        kind: "story",
         briefing: "the cart story",
         asks: [
           {
@@ -256,6 +257,7 @@ test.describe("bead titles on hover", () => {
         session: "s1",
         project: shop,
         source: "story-1",
+        kind: "story",
         briefing: "the cart story",
         asks: [
           {

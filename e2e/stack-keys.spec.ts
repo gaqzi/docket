@@ -23,6 +23,7 @@ test.beforeEach(async ({ request }) => {
         session,
         project: "/work/shop",
         source,
+        kind: "story",
         briefing: "the next step",
         asks: asks.map(({ question, options }) => ({
           question,

@@ -32,7 +32,7 @@ export async function buildBoardF(request: APIRequestContext, base: string, proj
         details: shown ? [{ title: "Why 8080", body: linkRich(2000) }] : [],
       };
     });
-    await call("/api/asks", { session: `f${s}`, project, source: `story-${s}`, briefing: linkRich(2000), asks });
+    await call("/api/asks", { session: `f${s}`, project, source: `story-${s}`, kind: "story", briefing: linkRich(2000), asks });
     if (s < 12) shownIds.push(`c${s * perSession + perSession}`);
   }
   await Promise.all(

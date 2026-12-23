@@ -37,6 +37,7 @@ async function post(
       session,
       project,
       source,
+      kind: "story",
       briefing: "the next step",
       asks: [{ question, options: ["yes", "no"], recommendation: "yes", why: "It is the simplest." }],
     },

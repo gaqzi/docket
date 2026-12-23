@@ -214,6 +214,7 @@ type call struct {
 	Session  string `json:"session"`
 	Project  string `json:"project"`
 	Source   string `json:"source"`
+	Kind     string `json:"kind"`
 	Briefing string `json:"briefing"`
 	Blocks   string `json:"blocks,omitempty"`
 	Asks     []ask  `json:"asks"`
@@ -237,7 +238,7 @@ func (a ask) with(change func(*ask)) ask {
 }
 
 func okCall(asks ...ask) call {
-	return call{Session: "s1", Project: "/work/shop", Source: "story-1", Briefing: briefing, Asks: asks}
+	return call{Session: "s1", Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks}
 }
 
 func (c call) with(change func(*call)) call {
@@ -575,7 +576,7 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 	}{
 		{"an answer that is not JSON", "/api/cards/c1/answer", "p1", `{`},
 		{"an ask that is not JSON", "/api/asks", "", `{`},
-		{"an ask without a session", "/api/asks", "", `{"project":"/work/shop","source":"story-1","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`},
+		{"an ask without a session", "/api/asks", "", `{"project":"/work/shop","source":"story-1","kind":"story","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1550,7 +1551,7 @@ func TestServer_refuses_a_body_over_1_MiB_with_413_and_changes_nothing(t *testin
 		page string
 		body string
 	}{
-		{"an ask", "/api/asks", "", `{"session":"s1","pad":"` + big + `"}`},
+		{"an ask", "/api/asks", "", `{"session":"s1","kind":"story","pad":"` + big + `"}`},
 		{"an answer", "/api/cards/c1/answer", "p1", `{"answer":"` + big + `"}`},
 	}
 	for _, c := range cases {
@@ -2102,7 +2103,7 @@ func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed
 func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_sends(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	raw := `{"session":"s1","project":"/work/shop","source":"story-1","briefing":"one\ntwo","briefingDoc":[{"kind":"code","text":"forged"}],` +
+	raw := `{"session":"s1","project":"/work/shop","source":"story-1","kind":"story","briefing":"one\ntwo","briefingDoc":[{"kind":"code","text":"forged"}],` +
 		`"asks":[{"question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"# Plan","whyDoc":[{"kind":"code","text":"forged"}],` +
 		`"details":[{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"code","text":"forged"}]}]}]}`
 

@@ -95,6 +95,7 @@ test.beforeEach(async ({ request }) => {
       session: "s1",
       project: shop,
       source: "story-1",
+      kind: "story",
       briefing: "the next step",
       asks: [
         {
@@ -182,6 +183,7 @@ async function postQuestion(
       session,
       project: shop,
       source: "story-2",
+      kind: "story",
       briefing: "the next step",
       asks: [
         {

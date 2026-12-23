@@ -28,6 +28,7 @@ async function post(
       session,
       project: "/work/shop",
       source,
+      kind: "story",
       briefing: "the next step",
       asks: asks.map(({ question, options }) => ({
         question,

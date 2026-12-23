@@ -99,6 +99,7 @@ test("a report keeps what was on screen and its folder restores the page", async
       session: "s1",
       project: "/work/shop",
       source: "story-1",
+      kind: "story",
       briefing: "the next step",
       asks: [
         {
@@ -122,6 +123,7 @@ test("a report keeps what was on screen and its folder restores the page", async
         session,
         project: "/work/shop",
         source,
+        kind: "story",
         briefing: "the next step",
         asks: [
           {
@@ -461,6 +463,7 @@ async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestConte
         session,
         project: "/work/shop",
         source: "story-1",
+        kind: "story",
         briefing: "the next step",
         asks: [{ question, options: ["a", "b"], recommendation: "a", why: "It is the simplest." }],
       },

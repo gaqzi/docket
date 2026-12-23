@@ -1968,6 +1968,12 @@ suite =
                             ]
                         |> pageOf
                         |> summaryReads "2 stacks: 2 open, 1 answered, 1 parked"
+            , test "a pick still on its way to docket is counted as answered" <|
+                \_ ->
+                    summaryLoaded mockupSessions
+                        |> appliedTo2 [ Main.AnswerPressed "c2" "8080" ]
+                        |> pageOf
+                        |> summaryReads "2 stacks: 1 open, 3 answered, 1 parked"
             , describe "it counts only the cards the stacks show"
                 (List.map
                     (\( name, sessions ) ->

@@ -317,6 +317,21 @@ beadSuite =
                 , ( "web link with emphasised label", [ Paragraph [ Link Web "https://example.com" [ Emphasis [ Text "dk-12" ] ] ] ] )
                 ]
             )
+        , test "strike, a break and code inside the label of a link are drawn as s, br and code" <|
+            \_ ->
+                whyCard [ Paragraph [ Link Web "https://example.com" [ Strike [ Text "old" ], Break, Code "new" ] ] ]
+                    |> Query.find [ tag "a" ]
+                    |> Expect.all
+                        [ Query.find [ tag "s" ] >> Query.has [ exactText "old" ]
+                        , Query.findAll [ tag "br" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ tag "code" ] >> Query.has [ exactText "new" ]
+                        ]
+        , test "an id in the title of a detail in the option-details box is a bead-link" <|
+            \_ ->
+                optionBox (\c -> { c | options = [ "8080", "9090" ], details = [ { title = "Why dk-12", body = "", bodyDoc = [], option = Just "9090" } ] }) "9090"
+                    |> Query.find [ id "option-details-c1" ]
+                    |> Query.find [ part "bead-link" ]
+                    |> Query.has [ tag "a", exactText "dk-12" ]
         , test "an id outside a link label still links beside a link" <|
             \_ ->
                 whyCard [ Paragraph [ Link Web "https://example.com" [ Text "dk-12" ], Text " and dk-13" ] ]

@@ -768,6 +768,11 @@ sendSuite =
                             , apply [ Main.UndoKeyed ] >> .focused >> Expect.equal (Just "c2")
                             , apply [ Main.UndoKeyed ] >> cardShows "c2" "open" 1
                             ]
+            , test "past a Send in flight takes back the later of two changes on cards it does not take" <|
+                \_ ->
+                    apply [ Main.LaterPressed "c2", landed 1 2, Main.LaterPressed "c3", landed 2 3, pick "c1", landed 3 4, send, Main.UndoKeyed ] start
+                        |> .focused
+                        |> Expect.equal (Just "c3")
             , test "takes back a pick made while a Send is in flight, then nothing" <|
                 \_ ->
                     apply [ send, pick "c3" ] twoAnswered

@@ -197,6 +197,7 @@ cardSuite =
                 [ { name = "is the typed text when the place is not typing", typed = "retry twice", place = NoPlace, want = "retry twice" }
                 , { name = "is the text of the place typing, over the typed text", typed = "retry twice", place = Typing "retry", want = "retry" }
                 , { name = "is the text of the place typing with no typed text", typed = "", place = Typing "Retry twice, then flag", want = "Retry twice, then flag" }
+                , { name = "is the text of the place typing while the card's shape is held during a press", typed = "", place = Held { folded = False, controls = True, typed = Nothing } (Typing "ma"), want = "ma" }
                 ]
             )
         , describe "answered, picked"

@@ -247,7 +247,7 @@ shape before it ends, and the end of a press that recorded the shapes.
 -}
 pressesHeard : Model -> { start : Bool, release : Bool }
 pressesHeard model =
-    { start = focusedIsParked model || Sync.unsettled model.sync
+    { start = focusedIsSettled model || Sync.unsettled model.sync
     , release = model.pressed /= Nothing
     }
 
@@ -309,10 +309,14 @@ strayMoveDecoder =
             )
 
 
-focusedIsParked : Model -> Bool
-focusedIsParked model =
+{-| Whether the focused card is answered or parked, so that it changes shape when
+the focus leaves it.
+-}
+focusedIsSettled : Model -> Bool
+focusedIsSettled model =
     model.focused
-        |> Maybe.map (isParked model)
+        |> Maybe.andThen (shownCard model)
+        |> Maybe.map (\card -> answerOf (drawnCard model card) /= Piece.Open)
         |> Maybe.withDefault False
 
 
@@ -324,8 +328,9 @@ isParked model id =
 
 
 {-| How the press now starting finds every shown card drawn, so that each keeps
-that shape until the release; nothing when no card could change shape. During a
-press it records the shapes already held.
+that shape until the release; nothing when no card could change shape, as none
+can unless the page listens for the press or a card is drawn without controls.
+During a press it records the shapes already held.
 -}
 recordPress : Model -> Maybe (Dict String Held)
 recordPress model =
@@ -333,16 +338,22 @@ recordPress model =
         heard =
             pressesHeard model
 
-        held card =
-            { drawn = Piece.drawnAs (answerOf (drawnCard model card)) (placeOf model card)
-            , note = shownNote model card.id
-            }
+        drawn =
+            shownCardsInOrder model
+                |> List.map
+                    (\card ->
+                        ( card.id
+                        , { drawn = Piece.drawnAs (answerOf (drawnCard model card)) (placeOf model card)
+                          , note = shownNote model card.id
+                          }
+                        )
+                    )
+
+        isBare ( _, held ) =
+            not (held.drawn.controls || held.drawn.folded)
     in
-    if heard.start || heard.release then
-        shownCardsInOrder model
-            |> List.map (\card -> ( card.id, held card ))
-            |> Dict.fromList
-            |> Just
+    if heard.start || heard.release || List.any isBare drawn then
+        Just (Dict.fromList drawn)
 
     else
         Nothing
@@ -1255,7 +1266,7 @@ clears it.
 -}
 useTyped : Msg -> String -> Model -> ( Model, Cmd Msg )
 useTyped msg card model =
-    if String.trim (Maybe.withDefault "" (Dict.get card model.typed)) == "" then
+    if String.trim (typedIn model card) == "" then
         ( { model | typed = Dict.remove card model.typed }, commandsFor model msg )
 
     else
@@ -2641,6 +2652,8 @@ encodeHeld : Held -> Encode.Value
 encodeHeld held =
     Encode.object
         [ ( "folded", Encode.bool held.drawn.folded )
+        , ( "controls", Encode.bool held.drawn.controls )
+        , ( "typed", encodeMaybe held.drawn.typed )
         , ( "unsent", Encode.bool held.note.unsent )
         , ( "sending", Encode.bool held.note.sending )
         , ( "refused", encodeMaybe held.note.refused )
@@ -2650,7 +2663,11 @@ encodeHeld held =
 heldDecoder : Decoder Held
 heldDecoder =
     Decode.map2 Held
-        (Decode.map Piece.Drawn (Decode.field "folded" Decode.bool))
+        (Decode.map3 Piece.Drawn
+            (Decode.field "folded" Decode.bool)
+            (Decode.field "controls" Decode.bool)
+            (Decode.field "typed" (Decode.nullable Decode.string))
+        )
         (Decode.map3 Note
             (Decode.field "unsent" Decode.bool)
             (Decode.field "sending" Decode.bool)
@@ -3667,6 +3684,11 @@ changeRequests model msg =
         |> Maybe.withDefault []
 
 
+typedIn : Model -> String -> String
+typedIn model card =
+    Maybe.withDefault "" (Dict.get card model.typed)
+
+
 commandsFor : Model -> Msg -> Cmd Msg
 commandsFor model msg =
     requestsFor model msg
@@ -4416,6 +4438,7 @@ cardConfig session position card place typed open optionDetails prefixes =
     , onBeadLeave = BeadHoverEnded
     , project = session.project
     , onFile = FileOpened session.session
+    , onPress = pressDecoder
     }
 
 

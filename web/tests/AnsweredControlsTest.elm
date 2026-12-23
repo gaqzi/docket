@@ -1,0 +1,671 @@
+module AnsweredControlsTest exposing (suite)
+
+{-| An answered card shows its answer without the controls to change it, and
+shows them again while the owner is on it. A press holds a card as it was drawn,
+with or without them, until the mouse is released or a card key is used. That a
+real browser delivers the click a change of height would swallow is in e2e/focus.spec.ts.
+-}
+
+import Board exposing (Status(..))
+import Expect
+import Fixtures
+import Html.Attributes
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import RichText
+import Sync
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
+
+
+suite : Test
+suite =
+    describe "an answered card's controls"
+        [ mockupScenarios
+        , whenShown
+        , clicks
+        , links
+        , heldAsDrawn
+        , answersUnderWay
+        , heldWithout
+        , undoMidPress
+        , answeredElsewhere
+        , typedChip
+        , listening
+        , snapshots
+        ]
+
+
+mockupScenarios : Test
+mockupScenarios =
+    describe "on the mockup board"
+        [ test "with c2 focused, c1 shows its options, Round each line marked as picked, and no park button, answer field or Use button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                    |> Expect.all
+                        [ Query.find [ class "option-picked" ] >> Query.has [ text "Round each line (suggested) ✓" ]
+                        , keepsPickedAnswer
+                        , hasNoControls "c1"
+                        ]
+        , test "with c1 focused, it shows the park button, the answer field and the Use button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c1" ])
+                    |> Expect.all [ keepsPickedAnswer, hasControls "c1" ]
+        , test "with c1 focused and t pressed, it keeps the park button, the answer field and the Use button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c1", Main.TypeKeyed "c1" ])
+                    |> Expect.all [ hasPlace "typing", hasControls "c1" ]
+        ]
+
+
+whenShown : Test
+whenShown =
+    describe "which cards show them"
+        [ test "before any card is focused, the picked c1 shows none" <|
+            \_ ->
+                cardIn "c1" (modelAfter [])
+                    |> Expect.all [ keepsPickedAnswer, hasNoControls "c1" ]
+        , test "the typed c4 shows none, and keeps its Typed chip and options" <|
+            \_ ->
+                cardIn "c4" (modelAfter [ Main.CardFocused "c2" ])
+                    |> Expect.all
+                        [ Query.find [ class "chip-typed" ] >> Query.has [ text "Five years of hand-written SQL ✓" ]
+                        , hasTwoOptions
+                        , hasNoControls "c4"
+                        ]
+        , test "the focused typed c4 shows them" <|
+            \_ ->
+                cardIn "c4" (modelAfter [ Main.CardFocused "c4" ])
+                    |> hasControls "c4"
+        , test "they go again once the focus leaves c1" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c1", Main.CardFocused "c2" ])
+                    |> hasNoControls "c1"
+        , test "an open card that is not focused keeps them" <|
+            \_ ->
+                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                    |> hasControls "c3"
+        ]
+
+
+clicks : Test
+clicks =
+    describe "a click"
+        [ test "on the picked c1 without controls focuses it" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.CardFocused "c1")
+        , test "on the typed c4 without controls focuses it" <|
+            \_ ->
+                cardIn "c4" (modelAfter [ Main.CardFocused "c2" ])
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.CardFocused "c4")
+        , test "on the focused c1 is not the card's to take" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c1" ])
+                    |> takesNo Event.click
+        , test "on the c1 being typed in is not the card's to take" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.TypeKeyed "c1" ])
+                    |> takesNo Event.click
+        , test "on an open card is not the card's to take" <|
+            \_ ->
+                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                    |> takesNo Event.click
+        , test "on an option of the unfocused c1 picks it" <|
+            \_ ->
+                otherOptionOfC1
+                    |> Event.expect (Main.AnswerPressed "c1" "Round the total")
+        , test "on that option goes no further, so the card cannot pull the focus back" <|
+            \_ ->
+                otherOptionOfC1
+                    |> Event.expectStopPropagation
+        ]
+
+
+links : Test
+links =
+    describe "a link in an answered card without controls"
+        [ test "to a bead opens it" <|
+            \_ ->
+                linkOfC1 "bead-link"
+                    |> Event.expect (Main.BeadOpened "shop-7" "/home/ba/workspace/shop")
+        , test "to a bead goes no further, so the card takes neither focus nor change" <|
+            \_ ->
+                linkOfC1 "bead-link"
+                    |> Event.expectStopPropagation
+        , test "to a file opens it" <|
+            \_ ->
+                linkOfC1 "file-link"
+                    |> Event.expect (Main.FileOpened "invoice-flow" "web/cart.go" Nothing)
+        , test "to a file goes no further, so the card takes neither focus nor change" <|
+            \_ ->
+                linkOfC1 "file-link"
+                    |> Event.expectStopPropagation
+        ]
+
+
+undoMidPress : Test
+undoMidPress =
+    describe "an undo landing during a press on the answered c1, drawn without controls"
+        [ test "c1 is open and still shows none" <|
+            \_ ->
+                cardIn "c1" (modelAfter (undoing ++ undoLands))
+                    |> Expect.all [ hasState "open", hasNoControls "c1", Query.has [ part "unsent" ] ]
+        , test "it shows them, without the line, once the press ends" <|
+            \_ ->
+                cardIn "c1" (modelAfter (undoing ++ undoLands ++ [ Main.PressEnded ]))
+                    |> Expect.all [ hasControls "c1", Query.hasNot [ part "unsent" ] ]
+        ]
+
+
+answeredElsewhere : Test
+answeredElsewhere =
+    describe "an answer from elsewhere landing during a recorded press"
+        [ test "leaves the controls of an open card drawn with them" <|
+            \_ ->
+                cardIn "c3" (modelAfter answeredElsewhereMidPress)
+                    |> Expect.all [ hasState "answered, picked", hasControls "c3" ]
+        , test "they go when the press ends" <|
+            \_ ->
+                cardIn "c3" (modelAfter (answeredElsewhereMidPress ++ [ Main.PressEnded ]))
+                    |> hasNoControls "c3"
+        ]
+
+
+typedChip : Test
+typedChip =
+    describe "the Typed chip when a reply lands during a press"
+        (List.concatMap
+            (\row ->
+                [ test (row.name ++ ": the chip shows at once, and stays through a press the answer lands in") <|
+                    \_ ->
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" "maybe" ] ]))
+                            |> Query.find [ class "chip-typed" ]
+                            |> Query.has [ text "maybe ✓" ]
+                ]
+            )
+            [ { name = "typed, by the Use button", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ] }
+            , { name = "typed, by Enter", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ] }
+            ]
+            ++ [ test "a typed answer changed to a pick elsewhere keeps its chip while the button is down" <|
+                    \_ ->
+                        cardIn "c1" (modelAfter typedToPickedMidPress)
+                            |> Expect.all
+                                [ hasState "answered, picked"
+                                , Query.find [ class "chip-typed" ] >> Query.has [ text "Round none ✓" ]
+                                ]
+               , test "that chip goes once the press ends" <|
+                    \_ ->
+                        cardIn "c1" (modelAfter (typedToPickedMidPress ++ [ Main.PressEnded ]))
+                            |> Query.hasNot [ class "chip-typed" ]
+               ]
+        )
+
+
+heldAsDrawn : Test
+heldAsDrawn =
+    describe "a focused answered card under a press that moves the focus away"
+        [ test "keeps its controls, with neither the focused place nor keycaps, and takes no click" <|
+            \_ ->
+                cardIn "c1" (modelAfter pressedAway)
+                    |> Expect.all
+                        [ hasControls "c1"
+                        , hasPlace "none"
+                        , Query.hasNot [ attribute (Html.Attributes.attribute "data-piece" "keycap") ]
+                        , takesNo Event.click
+                        ]
+        , test "loses them when the press ends" <|
+            \_ ->
+                cardIn "c1" (modelAfter (pressedAway ++ [ Main.PressEnded ]))
+                    |> hasNoControls "c1"
+        , test "gives none to another answered card the press focuses" <|
+            \_ ->
+                cardIn "c4" (modelAfter [ Main.CardFocused "c1", Main.PressStarted, Main.CardFocused "c4" ])
+                    |> Expect.all [ hasPlace "focused", hasNoControls "c4" ]
+        ]
+
+
+answersUnderWay : Test
+answersUnderWay =
+    describe "an answer on an open card, shown at once, before docket has it"
+        (List.concatMap
+            (\row ->
+                [ test (row.name ++ ": the card shows it without controls") <|
+                    \_ ->
+                        cardIn "c2" (modelAfter row.msgs)
+                            |> Expect.all [ hasState row.state, hasNoControls "c2" ]
+                , test (row.name ++ ": its line stays when the answer lands during a press") <|
+                    \_ ->
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ] ]))
+                            |> Expect.all [ hasState row.state, hasNoControls "c2", Query.has [ part "unsent" ] ]
+                , test (row.name ++ ": the line goes when that press ends") <|
+                    \_ ->
+                        cardIn "c2" (modelAfter (row.msgs ++ [ Main.PressStarted, landed 1, changed [ answered "c2" row.answer ], Main.PressEnded ]))
+                            |> Query.hasNot [ part "unsent" ]
+                ]
+            )
+            [ { name = "picked by its button", msgs = [ Main.AnswerPressed "c2" "8080" ], answer = "8080", state = "answered, picked" }
+            , { name = "picked by a key", msgs = [ Main.OptionKeyed "c2" "8080" ], answer = "8080", state = "answered, picked" }
+            , { name = "typed, by the Use button", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ], answer = "maybe", state = "answered, typed" }
+            , { name = "typed, by Enter", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ], answer = "maybe", state = "answered, typed" }
+            ]
+            ++ [ test "a parked card answered by its option shows it without controls" <|
+                    \_ ->
+                        cardIn "c1"
+                            (modelAfter
+                                [ changed [ parked "c1" ]
+                                , Main.CardFocused "c1"
+                                , Main.AnswerPressed "c1" "Round each line"
+                                ]
+                            )
+                            |> Expect.all [ hasState "answered, picked", hasTwoOptions, hasNoControls "c1" ]
+               ]
+        )
+
+
+heldWithout : Test
+heldWithout =
+    describe "an answered card drawn without controls"
+        [ test "gets none from a press after its pick is changed, though that answer is under way" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressStarted ])
+                    |> hasNoControls "c1"
+        , test "gets none when the changed pick lands during the press" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressStarted, changed [ answered "c1" "Round the total" ] ])
+                    |> hasNoControls "c1"
+        , test "gets none from a press while its park is under way" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.LaterPressed "c1", Main.PressStarted ])
+                    |> hasNoControls "c1"
+        , test "is folded before that park lands, and stays so through the press" <|
+            \_ ->
+                cardIn "c1" (modelAfter parkLandsMidPress)
+                    |> Expect.all [ hasState "parked", isFolded ]
+        , test "starts a press from its own mousedown of the primary button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                    |> Event.simulate (mousedown 0)
+                    |> Event.expect Main.PressStarted
+        , test "starts none from the middle button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                    |> takesNo (mousedown 1)
+        , test "starts none from the right button" <|
+            \_ ->
+                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                    |> takesNo (mousedown 2)
+        , test "an open card starts none from its own mousedown" <|
+            \_ ->
+                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                    |> takesNo (mousedown 0)
+        , test "is focused but still has none when the press focuses it" <|
+            \_ ->
+                cardIn "c1" (modelAfter pressedOnto)
+                    |> Expect.all [ hasPlace "focused", hasNoControls "c1" ]
+        , test "has them once that press ends" <|
+            \_ ->
+                cardIn "c1" (modelAfter (pressedOnto ++ [ Main.PressEnded ]))
+                    |> hasControls "c1"
+        ]
+
+
+listening : Test
+listening =
+    describe "what the page listens for"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        modelAfter row.msgs
+                            |> Main.pressesHeard
+                            |> Expect.equal { start = row.start, release = row.release }
+            )
+            [ { name = "no press on a board with answered cards and nothing focused", msgs = [], start = False, release = False }
+            , { name = "a press while a picked card is focused", msgs = [ Main.CardFocused "c1" ], start = True, release = False }
+            , { name = "a press while a typed card is focused", msgs = [ Main.CardFocused "c4" ], start = True, release = False }
+            , { name = "no press once the focus moves to an open card", msgs = [ Main.CardFocused "c1", Main.CardFocused "c3" ], start = False, release = False }
+            , { name = "a press while a button's answer is under way", msgs = [ Main.AnswerPressed "c2" "8080" ], start = True, release = False }
+            , { name = "a press while a key's answer is under way", msgs = [ Main.OptionKeyed "c2" "8080" ], start = True, release = False }
+            , { name = "a press while a used typed answer is under way", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ], start = True, release = False }
+            , { name = "a press while an entered typed answer is under way", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ], start = True, release = False }
+            , { name = "nothing for blank text on the Use button", msgs = [ Main.TypedChanged "c2" "  ", Main.TypedUsed "c2" ], start = False, release = False }
+            , { name = "nothing for blank text on Enter", msgs = [ Main.TypedChanged "c2" "  ", Main.TypedKeyed "c2" ], start = False, release = False }
+            , { name = "no press once the answer has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, changed [ answered "c2" "8080" ] ], start = False, release = False }
+            , { name = "no press once it has landed and a whole board lacks the card", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, loaded 2 [ open "c3" ] ], start = False, release = False }
+            , { name = "still a press when only a poll has shown the card answered", msgs = [ Main.AnswerPressed "c2" "8080", changed [ answered "c2" "8080" ] ], start = True, release = False }
+            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", Main.ChangeReplied "page-1:1" (Sync.Refused "card c2 was sent") ], start = False, release = False }
+            , { name = "still a press after a changes reply that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", changed [ open "c2" ] ], start = True, release = False }
+            , { name = "still a press after a whole board that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", loaded 2 [ open "c2", open "c3" ] ], start = True, release = False }
+            , { name = "a press while an undo is on its way", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, Main.CardFocused "c3" ], start = True, release = False }
+            , { name = "still a press after the undo's reply, while the board shows the card answered", msgs = [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c3", Main.ChangeReplied "page-1:1" (Sync.Landed 3) ], start = True, release = False }
+            , { name = "no press once the undo has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, landed 2, changed [ open "c2" ], Main.CardFocused "c3" ], start = False, release = False }
+            , { name = "a press while a typed answer's change to a pick is on its way", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total" ], start = True, release = False }
+            , { name = "no press once that pick has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total", landed 1, changed [ answered "c1" "Round the total" ] ], start = False, release = False }
+            , { name = "a press while the answer a card already has is picked again", msgs = [ Main.AnswerPressed "c1" "Round each line" ], start = True, release = False }
+            , { name = "no press once a changed pick is undone back to the earlier one", msgs = [ Main.AnswerPressed "c1" "Round the total", landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
+            , { name = "no press once a park of an answered card is undone", msgs = [ Main.LaterPressed "c1", landed 1, undoable [ parked "c1" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
+            , { name = "no press once an answer to a parked card is undone", msgs = [ changed [ parked "c1" ], Main.AnswerPressed "c1" "Round the total", landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (parked "c1"), start = False, release = False }
+            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.TypedChanged "c1" "Round none ", Main.TypedUsed "c1", landed 1, Main.BoardUnchanged ], start = False, release = False }
+            , { name = "the release while a focused answered card is held", msgs = pressedAway, start = False, release = True }
+            , { name = "the release while a card is held without controls", msgs = pressedOnto, start = True, release = True }
+            , { name = "no release once that press has ended", msgs = pressedAway ++ [ Main.PressEnded ], start = False, release = False }
+            ]
+        )
+
+
+snapshots : Test
+snapshots =
+    describe "a snapshot"
+        [ test "brings back an answer on its way" <|
+            \_ ->
+                modelAfter [ Main.AnswerPressed "c2" "8080" ]
+                    |> roundTrip
+                    |> Result.map (Main.pressesHeard >> .start)
+                    |> Expect.equal (Ok True)
+        , test "saved without the keys of a press or an answer under way still decodes, with neither" <|
+            \_ ->
+                modelAfter [ Main.AnswerPressed "c2" "8080", Main.PressStarted ]
+                    |> Main.encodeModel
+                    |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+                    |> Result.map (List.filter (\( key, _ ) -> List.member key savedBefore) >> Encode.object)
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.map Main.pressesHeard
+                    |> Expect.equal (Ok { start = False, release = False })
+        ]
+
+
+{-| The keys a model had before any card was held or any park or answer under
+way was noted.
+-}
+savedBefore : List String
+savedBefore =
+    [ "page", "board", "typed", "open", "optionDetails", "focused", "typing", "bead", "file", "scrollPending", "keyList", "openUnits", "openBriefings", "foldedProjects", "layout", "beadTitles", "beadHover" ]
+
+
+roundTrip : Main.Model -> Result Decode.Error Main.Model
+roundTrip model =
+    Main.encodeModel model
+        |> Decode.decodeValue Main.modelDecoder
+
+
+{-| c1 is focused when the mouse goes down, and the press focuses c3.
+-}
+pressedAway : List Main.Msg
+pressedAway =
+    [ Main.CardFocused "c1", Main.PressStarted, Main.CardFocused "c3" ]
+
+
+{-| The mouse goes down on c1 while c2 is focused, and the press focuses c1.
+-}
+pressedOnto : List Main.Msg
+pressedOnto =
+    [ Main.CardFocused "c2", Main.PressStarted, Main.CardFocused "c1" ]
+
+
+{-| The answered c1 is parked, and the reply arrives while the mouse is down.
+-}
+parkLandsMidPress : List Main.Msg
+parkLandsMidPress =
+    [ Main.LaterPressed "c1", Main.PressStarted, landed 1, changed [ parked "c1" ] ]
+
+
+{-| The board names the answered c1 as the one to undo; c1 is drawn without
+controls after u once the focus is on c2, and the mouse goes down before docket
+has the undo.
+-}
+undoing : List Main.Msg
+undoing =
+    [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c2", Main.PressStarted ]
+
+
+undoLands : List Main.Msg
+undoLands =
+    [ landed 1, changed [ reopened ] ]
+
+
+{-| The card c1 as the board shows it once its answer is undone.
+-}
+reopened : Board.Card
+reopened =
+    c1
+
+
+{-| The focused answered c1 makes the press one to record; c3 is then answered
+from another page.
+-}
+answeredElsewhereMidPress : List Main.Msg
+answeredElsewhereMidPress =
+    [ Main.CardFocused "c1", Main.PressStarted, changed [ answered "c3" "8080" ] ]
+
+
+{-| c1 holds a typed answer and is focused; another page changes it to a pick
+while the mouse is down.
+-}
+typedToPickedMidPress : List Main.Msg
+typedToPickedMidPress =
+    [ changed [ answered "c1" "Round none" ]
+    , Main.CardFocused "c1"
+    , Main.PressStarted
+    , changed [ answered "c1" "Round the total" ]
+    ]
+
+
+{-| The reply that takes the page's change of that number.
+-}
+landed : Int -> Main.Msg
+landed number =
+    Main.ChangeReplied ("page-1:" ++ String.fromInt number) (Sync.Landed 2)
+
+
+{-| After a change of c1 that has landed: u, the reply that takes the undo, the
+board showing its work, and the focus then on the open c3.
+-}
+undone : Board.Card -> List Main.Msg
+undone card =
+    [ Main.UndoKeyed, landed 2, changed [ card ], Main.CardFocused "c3" ]
+
+
+linkOfC1 : String -> Event.Event Main.Msg
+linkOfC1 kind =
+    cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+        |> Query.find [ part kind ]
+        |> Event.simulate Event.click
+
+
+otherOptionOfC1 : Event.Event Main.Msg
+otherOptionOfC1 =
+    cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+        |> Query.find [ tag "button", class "option-dimmed" ]
+        |> Event.simulate Event.click
+
+
+mousedown : Int -> ( String, Encode.Value )
+mousedown button =
+    Event.custom "mousedown" (Encode.object [ ( "button", Encode.int button ) ])
+
+
+takesNo : ( String, Encode.Value ) -> Query.Single msg -> Expect.Expectation
+takesNo event =
+    Event.simulate event >> Event.toResult >> Expect.err
+
+
+hasControls : String -> Query.Single msg -> Expect.Expectation
+hasControls cardId =
+    Expect.all
+        [ Query.has [ class "actions" ]
+        , Query.has [ tag "button", id ("park-" ++ cardId) ]
+        , Query.has [ tag "textarea", id ("answer-" ++ cardId) ]
+        , Query.find [ tag "button", id ("use-" ++ cardId) ] >> Query.has [ exactText "Use" ]
+        ]
+
+
+hasNoControls : String -> Query.Single msg -> Expect.Expectation
+hasNoControls cardId =
+    Expect.all
+        [ Query.hasNot [ class "actions" ]
+        , Query.hasNot [ id ("park-" ++ cardId) ]
+        , Query.hasNot [ tag "textarea" ]
+        , Query.hasNot [ id ("use-" ++ cardId) ]
+        ]
+
+
+isFolded : Query.Single msg -> Expect.Expectation
+isFolded =
+    Expect.all [ Query.has [ class "hint-touch" ], Query.hasNot [ class "options" ] ]
+
+
+hasTwoOptions : Query.Single msg -> Expect.Expectation
+hasTwoOptions =
+    Query.find [ class "options" ] >> Query.findAll [ tag "button" ] >> Query.count (Expect.equal 2)
+
+
+{-| What c1 keeps with or without its controls.
+-}
+keepsPickedAnswer : Query.Single msg -> Expect.Expectation
+keepsPickedAnswer =
+    Expect.all
+        [ hasTwoOptions
+        , Query.find [ class "option-picked" ] >> Query.has [ text "Round each line (suggested) ✓" ]
+        , Query.find [ part "suggestion" ] >> Query.has [ text "Suggested: " ]
+        , Query.has [ text "Readers skip links." ]
+        , Query.findAll [ tag "details" ] >> Query.count (Expect.equal 1)
+        ]
+
+
+hasPlace : String -> Query.Single msg -> Expect.Expectation
+hasPlace place =
+    Query.has [ attribute (Html.Attributes.attribute "data-place" place) ]
+
+
+hasState : String -> Query.Single msg -> Expect.Expectation
+hasState state =
+    Query.has [ attribute (Html.Attributes.attribute "data-state" state) ]
+
+
+part : String -> Selector
+part name =
+    attribute (Html.Attributes.attribute "data-part" name)
+
+
+open : String -> Board.Card
+open cardId =
+    let
+        card =
+            Fixtures.card
+    in
+    { card | id = cardId, source = "shop-42" }
+
+
+c1 : Board.Card
+c1 =
+    let
+        card =
+            open "c1"
+    in
+    { card
+        | question = "Round as shop-7 does in web/cart.go?"
+        , options = [ "Round each line", "Round the total" ]
+        , recommendation = "Round each line"
+        , why = "It is seen at once.\n\nReaders skip links."
+        , whyDoc = [ RichText.Paragraph [ RichText.Text "It is seen at once." ], RichText.Paragraph [ RichText.Text "Readers skip links." ] ]
+        , details = [ { title = "Numbers", body = "Ten runs.", bodyDoc = RichText.fromText "Ten runs.", option = Nothing } ]
+    }
+
+
+{-| The card as the board shows it once answered.
+-}
+answered : String -> String -> Board.Card
+answered cardId answer =
+    let
+        card =
+            if cardId == "c1" then
+                c1
+
+            else
+                open cardId
+    in
+    { card | status = Answered, answer = answer }
+
+
+parked : String -> Board.Card
+parked cardId =
+    let
+        card =
+            answered cardId "Round each line"
+    in
+    { card | status = Later, answer = "" }
+
+
+sessions : List Board.Card -> List Board.Session
+sessions invoiceCards =
+    let
+        c4 =
+            open "c4"
+
+        c5 =
+            open "c5"
+    in
+    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards }
+    , { session = "orm-post"
+      , project = "/home/ba/workspace/blog"
+      , cards =
+            [ { c4 | status = Answered, answer = "Five years of hand-written SQL" }
+            , { c5 | status = Later, options = [ "chart", "gist" ], recommendation = "chart" }
+            ]
+      }
+    ]
+
+
+loaded : Int -> List Board.Card -> Main.Msg
+loaded seq invoiceCards =
+    Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = seq, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
+
+
+changed : List Board.Card -> Main.Msg
+changed cards =
+    Main.BoardChanged Nothing
+        { undo = Nothing
+        , seq = 2
+        , home = "/home/ba"
+        , prefixes = [ "shop" ]
+        , units = []
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
+        }
+
+
+{-| As `changed`, and the board names c1, c2 or c3, the first of the cards, as
+the one an undo takes back.
+-}
+undoable : List Board.Card -> Main.Msg
+undoable cards =
+    Main.BoardChanged Nothing
+        { undo = Maybe.map .id (List.head cards)
+        , seq = 2
+        , home = "/home/ba"
+        , prefixes = [ "shop" ]
+        , units = []
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
+        }
+
+
+{-| The mockup board: c1 picked, c2 and c3 open, c4 typed, c5 parked; then the
+messages.
+-}
+modelAfter : List Main.Msg -> Main.Model
+modelAfter msgs =
+    (loaded 1 [ answered "c1" "Round each line", open "c2", open "c3" ] :: msgs)
+        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
+
+
+cardIn : String -> Main.Model -> Query.Single Main.Msg
+cardIn card model =
+    Main.view model
+        |> Query.fromHtml
+        |> Query.find [ id ("card-" ++ card) ]

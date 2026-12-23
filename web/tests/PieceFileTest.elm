@@ -5,6 +5,7 @@ import Expect
 import Fixtures
 import Html
 import Html.Attributes
+import Json.Decode as Decode
 import Piece exposing (Activity(..), Answer(..), FileContent(..), Place(..))
 import RichText
 import Test exposing (Test, describe, test)
@@ -354,6 +355,7 @@ cardWith change =
         , onFocus = OtherMsg
         , onFieldFocus = OtherMsg
         , onFieldBlur = OtherMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = [ "sh" ]

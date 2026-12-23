@@ -4,6 +4,7 @@ import Bead exposing (Bead)
 import Board
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
+import Json.Decode as Decode
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 
@@ -260,6 +261,7 @@ viewSampleCard noop position answer place detailsOpen =
         , onBeadLeave = noop
         , project = "/work/shop"
         , onFile = \_ _ -> noop
+        , onPress = Decode.fail "no press is heard"
         }
 
 

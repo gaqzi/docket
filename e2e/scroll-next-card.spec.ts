@@ -79,7 +79,8 @@ test("the next card is wholly in view after the answered card grew", async ({
   );
   const field = page.locator("#card-c1 textarea");
   await field.focus();
-  await field.fill("word ".repeat(120));
+  // The chip shows every line, and the field it replaces at most eight.
+  await field.fill("word\n".repeat(40));
   await expect(place(page, "c1")).toHaveAttribute("data-place", "typing");
   await page.evaluate(() => {
     const c2 = document.getElementById("card-c2")!.getBoundingClientRect();

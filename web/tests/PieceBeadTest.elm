@@ -6,6 +6,7 @@ import Expect
 import Fixtures
 import Html
 import Html.Attributes
+import Json.Decode as Decode
 import Json.Encode as Encode
 import Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), Place(..))
 import RichText
@@ -385,6 +386,7 @@ cardWithPrefixes prefixes change =
         , onFocus = OtherMsg
         , onFieldFocus = OtherMsg
         , onFieldBlur = OtherMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = prefixes

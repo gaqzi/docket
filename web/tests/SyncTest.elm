@@ -1266,7 +1266,9 @@ controls want cardId =
                 Enabled ->
                     0
     in
-    viewOf
+    -- An answered card draws its controls only while the owner is on it.
+    apply [ Main.CardFocused cardId ]
+        >> viewOf
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Expect.all
             [ Query.findAll [ Selector.tag "button" ] >> Query.count (Expect.equal 4)

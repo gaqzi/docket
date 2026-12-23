@@ -107,6 +107,9 @@ test("t puts the cursor in the focused card's field", async ({ page, request }) 
   // The first typed answer adds the chip, which redraws the actions row and
   // drops the focus by itself, so only a second Use shows where the click leaves it.
   await test.step("a second Use click on c2 leaves no focus on it", async () => {
+    // An answered card shows its field only while the owner is on it.
+    await page.keyboard.press("k");
+    await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
     await field(page, "c2").fill("Journal");
 
     await card(page, "c2").getByRole("button", { name: "Use", exact: true }).click();

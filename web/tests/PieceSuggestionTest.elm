@@ -4,6 +4,7 @@ import Board
 import Expect
 import Fixtures
 import Html.Attributes
+import Json.Decode as Decode
 import Piece exposing (Answer(..), Place(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Test exposing (Test, describe, test)
@@ -347,6 +348,7 @@ cardOf change =
         , onFocus = OtherMsg
         , onFieldFocus = OtherMsg
         , onFieldBlur = OtherMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = [ "dk" ]

@@ -8,6 +8,7 @@ import Board
 import Expect
 import Fixtures
 import Html.Attributes
+import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece exposing (Answer(..), Place(..))
@@ -109,19 +110,22 @@ pieceRules =
                 [ ( "focused", Focused ), ( "typed in", Typing "maybe" ) ]
             )
         , describe "is the only kind of card that folds"
-            (List.concatMap
-                (\( name, answer ) ->
-                    [ test (name ++ " card with no place shows in full") <|
-                        \_ ->
-                            piece answer NoPlace
-                                |> Expect.all [ showsBody, saysNothingSetAside ]
-                    , test (name ++ " card takes no click itself") <|
-                        \_ ->
-                            piece answer NoPlace |> takesNoClick
-                    ]
-                )
-                [ ( "an open", Open ), ( "a picked", Picked "gist" ), ( "a typed", Typed "both" ) ]
-            )
+            [ test "an open card with no place shows in full" <|
+                \_ ->
+                    piece Open NoPlace
+                        |> Expect.all [ showsBody, saysNothingSetAside ]
+            , test "an open card takes no click itself" <|
+                \_ ->
+                    piece Open NoPlace |> takesNoClick
+            , test "a picked card with no place does not fold" <|
+                \_ ->
+                    piece (Picked "gist") NoPlace
+                        |> Expect.all [ offersChartAndGist, saysNothingSetAside ]
+            , test "a typed card with no place does not fold" <|
+                \_ ->
+                    piece (Typed "both") NoPlace
+                        |> Expect.all [ offersChartAndGist, saysNothingSetAside ]
+            ]
         ]
 
 
@@ -279,6 +283,7 @@ pieceOf card answer place =
         , onFocus = Focused_
         , onFieldFocus = Other
         , onFieldBlur = Other
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []

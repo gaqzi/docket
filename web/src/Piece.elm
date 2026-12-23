@@ -35,15 +35,20 @@ type Place
     | Held Drawn Place
 
 
-{-| What a card's shape depends on: whether it is folded to its question.
+{-| What a card's shape depends on: whether it is folded to its question, whether
+it shows park, its field and Use, and the text of its Typed chip, if it has one.
 -}
 type alias Drawn =
-    { folded : Bool }
+    { folded : Bool
+    , controls : Bool
+    , typed : Maybe String
+    }
 
 
 {-| The shape a card with that answer is drawn in at that place: the recorded one
-when a press holds it. A parked card folds unless the owner is on it; typing is
-a place of its own, so a parked card typed in keeps its field.
+when a press holds it. A parked card folds unless the owner is on it;
+typing is a place of its own, so a parked card typed in keeps its field. An
+answered or parked card shows its controls only while the owner is on it.
 -}
 drawnAs : Answer -> Place -> Drawn
 drawnAs answer place =
@@ -52,7 +57,31 @@ drawnAs answer place =
             drawn
 
         _ ->
-            { folded = answer == Parked && (place == NoPlace || place == StartHere) }
+            { folded = answer == Parked && (place == NoPlace || place == StartHere)
+            , controls = answer == Open || isOn place
+            , typed =
+                case answer of
+                    Typed typed ->
+                        Just typed
+
+                    _ ->
+                        Nothing
+            }
+
+
+{-| Whether the owner is on the card: focused on it or typing in it.
+-}
+isOn : Place -> Bool
+isOn place =
+    case place of
+        Focused ->
+            True
+
+        Typing _ ->
+            True
+
+        _ ->
+            False
 
 
 {-| The place whose marks, tags, keycaps and field value a card shows.
@@ -119,6 +148,7 @@ type alias CardConfig msg =
     , onBeadLeave : msg
     , project : String
     , onFile : String -> Maybe Int -> msg
+    , onPress : Decoder msg
     }
 
 
@@ -126,7 +156,10 @@ type alias CardConfig msg =
 `details` says whether a detail, by its title, is shown open.
 `optionDetails` is the option whose details show in a box under the options.
 A parked card the owner is not on folds to its question, and a click on it sends
-`onFocus`.
+`onFocus`. An answered card shows park, its field and Use only while the owner is
+on it, and without them a click on it sends `onFocus` too.
+While its controls are hidden it also sends what `onPress` decodes from its own
+mousedown, as the press can change which cards are drawn with them.
 -}
 card : CardConfig msg -> Html msg
 card =
@@ -135,11 +168,12 @@ card =
 
 {-| A card with marks about its changes: not sent yet, or sending with its
 stack, and why the last one was not applied. A locked one has its options,
-buttons and answer field disabled. It takes what `card` takes.
+buttons and answer field disabled.
 -}
 notedCard : { note | unsent : Bool, sending : Bool, locked : Bool, refused : Maybe String } -> CardConfig msg -> Html msg
 notedCard note =
-    cardWith note.locked
+    cardWith
+        note.locked
         (List.filterMap identity
             [ if note.unsent then
                 Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel note.sending) ])
@@ -166,18 +200,18 @@ where it is.
 cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
 cardWith locked marks config =
     let
-        folded =
-            (drawnAs config.answer config.place).folded
+        drawn =
+            drawnAs config.answer config.place
 
         place =
             markedPlace config.place
 
         content =
-            if folded then
+            if drawn.folded then
                 viewSetAside
 
             else
-                viewBody locked { config | place = place }
+                viewBody drawn locked { config | place = place }
     in
     article
         ([ id ("card-" ++ config.card.id)
@@ -188,8 +222,11 @@ cardWith locked marks config =
          , on "focusin" (Decode.succeed config.onFocus)
          ]
             -- Folded, it has no control to take focus, bar a link in its question.
-            ++ (if folded then
+            ++ (if drawn.folded then
                     [ onClick config.onFocus ]
+
+                else if not drawn.controls then
+                    [ onClick config.onFocus, on "mousedown" config.onPress ]
 
                 else
                     []
@@ -216,8 +253,8 @@ viewSetAside =
 
 {-| What a card shows unfolded, under its question.
 -}
-viewBody : Bool -> CardConfig msg -> List (Html msg)
-viewBody locked config =
+viewBody : Drawn -> Bool -> CardConfig msg -> List (Html msg)
+viewBody drawn locked config =
     let
         focused =
             config.place == Focused
@@ -233,16 +270,27 @@ viewBody locked config =
         ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
            ]
         ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
-        ++ viewTyped config.answer
-        ++ [ div [ class "actions" ]
-                ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
-                 , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
-                 , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
-                 ]
-                    ++ viewHints config.place (not (List.isEmpty config.card.details))
-                )
+        ++ viewTyped drawn.typed
+        -- An empty text stands in for hidden controls, so Elm does not rebuild the
+        -- details below them, which would drop a summary's focus.
+        ++ [ if drawn.controls then
+                viewActions locked focused config
+
+             else
+                text ""
            ]
         ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
+
+
+viewActions : Bool -> Bool -> CardConfig msg -> Html msg
+viewActions locked focused config =
+    div [ class "actions" ]
+        ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
+         , textarea (id ("answer-" ++ config.card.id) :: rows 1 :: cols 20 :: placeholder (answerPlaceholder focused) :: onInput config.onType :: onPlainEnter config.onEnter :: on "focus" (Decode.succeed config.onFieldFocus) :: on "blur" (Decode.succeed config.onFieldBlur) :: [ value (fieldText config), disabled locked ]) []
+         , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
+         ]
+            ++ viewHints config.place (not (List.isEmpty config.card.details))
+        )
 
 
 {-| A key drawn as a keycap, for the keys that work where the owner is.
@@ -439,22 +487,30 @@ viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
     case answer of
         Picked picked ->
             if option == picked then
-                button [ id (buttonId index), class "option option-picked", onClick (onPick option), disabled locked ] (keys ++ linked (label ++ " ✓"))
+                button [ id (buttonId index), class "option option-picked", onPickClick (onPick option), disabled locked ] (keys ++ linked (label ++ " ✓"))
 
             else
-                button [ id (buttonId index), class "option option-dimmed", onClick (onPick option), disabled locked ] (keys ++ linked label)
+                button [ id (buttonId index), class "option option-dimmed", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
 
         _ ->
-            button [ id (buttonId index), class "option", onClick (onPick option), disabled locked ] (keys ++ linked label)
+            button [ id (buttonId index), class "option", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
 
 
-viewTyped : Answer -> List (Html msg)
-viewTyped answer =
-    case answer of
-        Typed typed ->
+{-| The click goes no further, so a card that takes clicks does not pull the
+focus back from the card the pick moves on to.
+-}
+onPickClick : msg -> Attribute msg
+onPickClick picked =
+    custom "click" (Decode.succeed { message = picked, stopPropagation = True, preventDefault = False })
+
+
+viewTyped : Maybe String -> List (Html msg)
+viewTyped chip =
+    case chip of
+        Just typed ->
             [ div [ class "chip-typed" ] [ span [ class "chip-name" ] [ text "Typed" ], text (" " ++ typed ++ " ✓") ] ]
 
-        _ ->
+        Nothing ->
             []
 
 

@@ -5,6 +5,7 @@ import Expect
 import Fixtures
 import Html
 import Html.Attributes
+import Json.Decode as Decode
 import Json.Encode as Encode
 import Keys
 import Main
@@ -1058,6 +1059,7 @@ cardWithoutDetails place =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1098,6 +1100,7 @@ optionDetailsCardAt place =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1139,6 +1142,7 @@ optionDetailsOnDCardAt place =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
         , prefixes = []
@@ -1179,6 +1183,7 @@ optionDetailsOnECardAt place =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
         , prefixes = []
@@ -1224,6 +1229,7 @@ cardAt place details answer =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1257,6 +1263,7 @@ optionBoxCard shown =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1303,6 +1310,7 @@ cardTyped typed place =
         , onFocus = FocusedMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
+        , onPress = Decode.fail "no press is heard"
         , optionKeys = [ "a", "b" ]
         , typed = typed
         , prefixes = []

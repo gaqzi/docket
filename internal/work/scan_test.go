@@ -4,23 +4,29 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"docket/internal/work"
+
+	"github.com/stretchr/testify/require"
 )
 
 func writeFile(t *testing.T, path, text string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755), "setup: make the folder of %s", path)
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o644), "setup: write %s", path)
+}
+
+// writeFiles writes each file of files, named by its path under root.
+func writeFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for path, text := range files {
+		writeFile(t, filepath.Join(root, path), text)
 	}
 }
 
@@ -55,9 +61,7 @@ func TestScan_finds_records_at_both_globbed_paths_and_names_the_unit_by_file_and
 		{Unit: "dk-9", Project: "docket", Title: "Style guide", Standing: "working", Step: "review round 2"},
 		{Unit: "worker-scan", Project: "other", Title: "Scan sessions", Standing: "working", Step: "reading"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected both records as units\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected both records as units")
 }
 
 func TestScan_lists_a_record_with_a_line_without_a_colon_as_a_unit(t *testing.T) {
@@ -69,9 +73,7 @@ func TestScan_lists_a_record_with_a_line_without_a_colon_as_a_unit(t *testing.T)
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-4", Project: "docket", Title: "Fourth", Standing: "working", Step: "go"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the record as a unit despite the stray line\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the record as a unit despite the stray line")
 }
 
 func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
@@ -85,43 +87,34 @@ func TestScan_skips_a_bad_record_and_goes_on(t *testing.T) {
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-3", Project: "docket", Title: "Third", Standing: "working", Step: "go"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the good record\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only the good record")
 }
 
 func TestScan_orders_by_standing_then_project_then_unit(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	for _, r := range []struct{ unit, standing, project string }{
-		{"u1", "landed", "/p/a"},
-		{"u2", "working", "/p/b"},
-		{"u3", "working", "/p/a"},
-		{"u5", "working", "/p/a"},
-		{"u4", "blocked", "/p/z"},
-		{"u6", "done", "/p/z"},
-	} {
-		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+r.unit), record(r.standing, r.project, "t", "s")+"leftover: x not on main\n")
+	listed := func(standing, project string) string {
+		return record(standing, project, "t", "s") + "leftover: x not on main\n"
 	}
+	writeFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
+		"u1": listed("landed", "/p/a"),
+		"u2": listed("working", "/p/b"),
+		"u3": listed("working", "/p/a"),
+		"u5": listed("working", "/p/a"),
+		"u4": listed("blocked", "/p/z"),
+		"u6": listed("done", "/p/z"),
+	})
 
 	got := scanned(sessions)
 
-	var units []string
-	for _, u := range got {
-		units = append(units, u.Unit)
-	}
 	want := []string{"u6", "u4", "u3", "u5", "u2", "u1"}
-	if !reflect.DeepEqual(want, units) {
-		t.Fatalf("expected done, blocked, working, landed, then project, then unit\nwant %q\ngot  %q", want, units)
-	}
+	require.Equal(t, want, unitNames(got), "expected done, blocked, working, landed, then project, then unit")
 }
 
 func TestScan_of_a_missing_sessions_dir_finds_nothing(t *testing.T) {
 	got := scanned(filepath.Join(t.TempDir(), "absent"))
 
-	if len(got) != 0 {
-		t.Fatalf("expected no units, got %#v", got)
-	}
+	require.Empty(t, got, "expected no units")
 }
 
 func blocked(waitingOn, why string) string {
@@ -148,18 +141,14 @@ func TestScan_gives_a_blocked_record_its_waiting_on_until_and_why(t *testing.T) 
 		{Unit: "dk-9", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "human", Until: "", Why: "2 questions"},
 		{Unit: "dk-5", Project: "docket", Title: "T", Standing: "working", Step: "s", WaitingOn: "2026-12-18T14:30:00+01:00", Until: "", Why: "stale"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected waiting on, why and the time in the record's offset\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected waiting on, why and the time in the record's offset")
 }
 
 // deadPID is the pid of a process that has run and been waited for.
 func deadPID(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=NONE")
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, cmd.Run(), "setup: run a process to its end")
 	return cmd.Process.Pid
 }
 
@@ -183,9 +172,7 @@ func TestScan_marks_a_working_unit_stopped_when_its_session_pid_no_longer_runs(t
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the unit of a dead process to be stopped\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the unit of a dead process to be stopped")
 }
 
 func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t *testing.T) {
@@ -197,9 +184,7 @@ func TestScan_marks_a_unit_stopped_when_its_pid_runs_but_holds_another_session(t
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected a running pid holding session s-1 not to keep s-2 alive\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected a running pid holding session s-1 not to keep s-2 alive")
 }
 
 func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
@@ -211,18 +196,22 @@ func TestScan_counts_a_former_session_id_as_live(t *testing.T) {
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected a former session id to count as live\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected a former session id to count as live")
 }
 
 func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_in_its_standings_place(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
 	dead := deadPID(t)
-	for unit, standing := range map[string]string{"u1": "landed", "u2": "working", "u3": "done", "u4": "blocked"} {
-		writeFile(t, filepath.Join(cwd, ".dispatch/l/work-status/"+unit), recordOf(standing, "s-dead", dead)+"leftover: u1-x not on main\n")
+	listed := func(standing string) string {
+		return recordOf(standing, "s-dead", dead) + "leftover: u1-x not on main\n"
 	}
+	writeFiles(t, filepath.Join(cwd, ".dispatch/l/work-status"), map[string]string{
+		"u1": listed("landed"),
+		"u2": listed("working"),
+		"u3": listed("done"),
+		"u4": listed("blocked"),
+	})
 
 	got := scanned(sessions)
 
@@ -232,9 +221,7 @@ func TestScan_never_marks_done_or_landed_units_stopped_and_keeps_a_stopped_unit_
 		{Unit: "u2", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true},
 		{Unit: "u1", Project: "docket", Title: "T", Standing: "landed", Step: "s", Leftovers: []string{"u1-x not on main"}},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only working and blocked units stopped, in standing order\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only working and blocked units stopped, in standing order")
 }
 
 func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
@@ -246,9 +233,7 @@ func TestScan_marks_a_working_unit_with_no_session_pid_stopped(t *testing.T) {
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected a record naming no session pid to be stopped\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected a record naming no session pid to be stopped")
 }
 
 func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_before_blocked_before_working(t *testing.T) {
@@ -266,9 +251,7 @@ func TestScan_gives_a_done_record_its_branch_and_land_question_and_lists_done_be
 		{Unit: "dk-2", Project: "docket", Title: "T", Standing: "blocked", Step: "s", WaitingOn: "human", Why: "2 questions"},
 		{Unit: "dk-1", Project: "docket", Title: "One", Standing: "working", Step: "building"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the done unit first, with its branch and land question\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the done unit first, with its branch and land question")
 }
 
 func landedUnitsFixture(t *testing.T) string {
@@ -299,9 +282,7 @@ func TestScan_returns_every_landed_unit_whatever_its_leftovers(t *testing.T) {
 		{Unit: "dk-5", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
 		{Unit: "dk-6", Project: "docket", Title: "T", Standing: "landed", Step: "s"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected Scan to return dk-4, dk-5 and dk-6\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the scan to return dk-4, dk-5 and dk-6")
 }
 
 func TestShown_keeps_a_landed_unit_while_a_leftover_is_not_on_main_and_drops_it_otherwise(t *testing.T) {
@@ -310,15 +291,20 @@ func TestShown_keeps_a_landed_unit_while_a_leftover_is_not_on_main_and_drops_it_
 	got := work.Shown(scanned(sessions))
 
 	want := []work.Unit{{Unit: "dk-4", Project: "docket", Title: "T", Standing: "landed", Step: "s", Leftovers: []string{"dk-4-x not on main"}}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only dk-4, with its not-on-main leftover\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only dk-4, with its not-on-main leftover")
+}
+
+// scan makes the calls the server makes to list the units of the sessions of
+// sessionsDir and of the remembered projects.
+func scan(sessionsDir string, remembered ...string) []work.Unit {
+	located, _ := work.ScanLocated(sessionsDir, remembered...)
+	return work.Order(work.UnitsOf(located))
 }
 
 // scanned scans and blanks the fields the board does not show, which
 // changed_test.go covers, so a unit compares on what it shows.
-func scanned(sessionsDir string) []work.Unit {
-	units := work.Scan(sessionsDir)
+func scanned(sessionsDir string, remembered ...string) []work.Unit {
+	units := scan(sessionsDir, remembered...)
 	for i := range units {
 		units[i].Session, units[i].ProjectPath, units[i].State = "", "", ""
 	}
@@ -330,15 +316,10 @@ func TestScan_scans_a_remembered_project_with_no_live_session_once_and_marks_its
 	dead := deadPID(t)
 	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-dead", dead))
 
-	got := work.Scan(sessions, project, project)
-	for i := range got {
-		got[i].Session, got[i].ProjectPath, got[i].State = "", "", ""
-	}
+	got := scanned(sessions, project, project)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the remembered project's unit once, stopped\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the remembered project's unit once, stopped")
 }
 
 func TestScan_lists_a_project_both_live_and_remembered_once(t *testing.T) {
@@ -346,11 +327,9 @@ func TestScan_lists_a_project_both_live_and_remembered_once(t *testing.T) {
 	session(t, sessions, os.Getpid(), cwd)
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), record("working", "/p/docket", "T", "s"))
 
-	got := work.Scan(sessions, cwd)
+	got := scan(sessions, cwd)
 
-	if len(got) != 1 {
-		t.Fatalf("expected one unit for a project both live and remembered, got %#v", got)
-	}
+	require.Len(t, got, 1, "expected one unit for a project both live and remembered")
 }
 
 const readCap = 64 * 1024
@@ -359,13 +338,15 @@ const readCap = 64 * 1024
 // the test instead of hanging it.
 func scannedWithin(t *testing.T, sessionsDir string) []work.Unit {
 	t.Helper()
+	var scanning sync.WaitGroup
 	done := make(chan []work.Unit, 1)
-	go func() { done <- scanned(sessionsDir) }()
+	scanning.Go(func() { done <- scanned(sessionsDir) })
 	select {
 	case got := <-done:
+		scanning.Wait()
 		return got
 	case <-time.After(5 * time.Second):
-		t.Fatal("expected Scan to return promptly, but it was still reading")
+		require.FailNow(t, "expected the scan to return promptly, but it was still reading")
 		return nil
 	}
 }
@@ -375,13 +356,17 @@ func paddedRecord(size int) string {
 	return base + "note: " + strings.Repeat("x", size-len(base)-len("note: ")-1) + "\n"
 }
 
+// paddedSession is a session file of size bytes whose cwd is cwd.
+func paddedSession(cwd string, size int) string {
+	head := `{"pid":1,"cwd":"` + cwd + `","pad":"`
+	return head + strings.Repeat("x", size-len(head)-len(`"}`)) + `"}`
+}
+
 func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *testing.T) {
 	elsewhere := t.TempDir()
 	writeFile(t, filepath.Join(elsewhere, "real"), record("working", "/p/docket", "Linked", "go"))
 	fifo := filepath.Join(elsewhere, "fifo")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, syscall.Mkfifo(fifo, 0o644), "setup: make a FIFO")
 	for name, target := range map[string]string{
 		"to-zero":   "/dev/zero",
 		"to-fifo":   fifo,
@@ -391,53 +376,43 @@ func TestScan_skips_a_record_that_is_not_a_regular_file_and_lists_the_rest(t *te
 			sessions, cwd := t.TempDir(), t.TempDir()
 			session(t, sessions, os.Getpid(), cwd)
 			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Real", "go"))
-			if err := os.Symlink(target, filepath.Join(cwd, ".dispatch/a/work-status/dk-2")); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, os.Symlink(target, filepath.Join(cwd, ".dispatch/a/work-status/dk-2")), "setup: link the record")
 
 			got := scannedWithin(t, sessions)
 
 			want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Real", Standing: "working", Step: "go"}}
-			if !reflect.DeepEqual(want, got) {
-				t.Fatalf("expected the symlinked record skipped and the real one listed\nwant %#v\ngot  %#v", want, got)
-			}
+			require.Equal(t, want, got, "expected the symlinked record skipped and the real one listed")
 		})
 	}
 }
 
-func TestScan_skips_a_record_over_64_KiB_and_reads_one_just_under(t *testing.T) {
+func TestScan_skips_a_record_over_64_KiB_and_reads_one_of_exactly_64_KiB(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	session(t, sessions, os.Getpid(), cwd)
-	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), paddedRecord(readCap-1))
+	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-1"), paddedRecord(readCap))
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), paddedRecord(readCap+1))
 
 	got := scannedWithin(t, sessions)
 
 	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Padded", Standing: "working"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the record under the cap\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only the record at the cap")
 }
 
 func TestScan_skips_a_session_file_that_is_not_a_regular_file_or_is_over_64_KiB(t *testing.T) {
 	fifo := filepath.Join(t.TempDir(), "fifo")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, syscall.Mkfifo(fifo, 0o644), "setup: make a FIFO")
 	for name, setup := range map[string]func(t *testing.T, sessions, cwd string){
-		"symlink to zero": func(t *testing.T, sessions, cwd string) {
-			if err := os.Symlink("/dev/zero", filepath.Join(sessions, "1.json")); err != nil {
-				t.Fatal(err)
-			}
+		"symlink to zero": func(t *testing.T, sessions, _ string) {
+			t.Helper()
+			require.NoError(t, os.Symlink("/dev/zero", filepath.Join(sessions, "1.json")), "setup: link the session file")
 		},
-		"symlink to fifo": func(t *testing.T, sessions, cwd string) {
-			if err := os.Symlink(fifo, filepath.Join(sessions, "1.json")); err != nil {
-				t.Fatal(err)
-			}
+		"symlink to fifo": func(t *testing.T, sessions, _ string) {
+			t.Helper()
+			require.NoError(t, os.Symlink(fifo, filepath.Join(sessions, "1.json")), "setup: link the session file")
 		},
 		"over the cap": func(t *testing.T, sessions, cwd string) {
-			writeFile(t, filepath.Join(sessions, "1.json"),
-				`{"pid":1,"cwd":"`+cwd+`","pad":"`+strings.Repeat("x", readCap)+`"}`)
+			t.Helper()
+			writeFile(t, filepath.Join(sessions, "1.json"), paddedSession(cwd, readCap+1))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -447,9 +422,7 @@ func TestScan_skips_a_session_file_that_is_not_a_regular_file_or_is_over_64_KiB(
 
 			got := scannedWithin(t, sessions)
 
-			if len(got) != 0 {
-				t.Fatalf("expected the session's cwd not scanned, got %#v", got)
-			}
+			require.Empty(t, got, "expected the session's cwd not scanned")
 		})
 	}
 }
@@ -458,20 +431,14 @@ func TestScan_marks_a_unit_stopped_without_reading_its_session_file_when_that_is
 	sessions, cwd := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(sessions, "locator.json"), `{"pid":1,"sessionId":"s-locator","cwd":"`+cwd+`"}`)
 	fifo := filepath.Join(t.TempDir(), "fifo")
-	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(fifo, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, syscall.Mkfifo(fifo, 0o644), "setup: make a FIFO")
+	require.NoError(t, os.Symlink(fifo, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")), "setup: link the session file")
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"), recordOf("working", "s-1", os.Getpid()))
 
 	got := scannedWithin(t, sessions)
 
 	want := []work.Unit{{Unit: "dk-9", Project: "docket", Title: "T", Standing: "working", Step: "s", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the unit stopped, its session file being a FIFO\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the unit stopped, its session file being a FIFO")
 }
 
 func unitNames(units []work.Unit) []string {
@@ -482,21 +449,14 @@ func unitNames(units []work.Unit) []string {
 	return names
 }
 
-func requireUnitNames(t *testing.T, want, got []work.Unit, msg string) {
-	t.Helper()
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected %s\nwant %v\ngot  %v", msg, unitNames(want), unitNames(got))
-	}
-}
-
 func TestScan_lists_nothing_from_the_working_directory_for_a_blank_remembered_path(t *testing.T) {
 	sessions, here := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
 	t.Chdir(here)
 
-	got := work.Scan(sessions, "")
+	got := scan(sessions, "")
 
-	requireUnitNames(t, []work.Unit{}, got, "a blank remembered path to scan nothing")
+	require.Equal(t, []work.Unit{}, got, "expected a blank remembered path to scan nothing")
 }
 
 func TestScan_lists_nothing_for_a_relative_remembered_path(t *testing.T) {
@@ -505,18 +465,18 @@ func TestScan_lists_nothing_for_a_relative_remembered_path(t *testing.T) {
 	writeFile(t, filepath.Join(here, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
 	t.Chdir(filepath.Join(here, "rel/dir"))
 
-	got := work.Scan(sessions, "rel/dir", "../..", ".", "")
+	got := scan(sessions, "rel/dir", "../..", ".", "")
 
-	requireUnitNames(t, []work.Unit{}, got, "relative remembered paths to scan nothing")
+	require.Equal(t, []work.Unit{}, got, "expected relative remembered paths to scan nothing")
 }
 
 func TestScan_lists_nothing_for_a_remembered_path_that_is_not_clean(t *testing.T) {
 	sessions, root := t.TempDir(), t.TempDir()
 	writeFile(t, filepath.Join(root, "y/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
 
-	got := work.Scan(sessions, root+"/x/../y", root+"/y/", root+"//y", root+"/./y")
+	got := scan(sessions, root+"/x/../y", root+"/y/", root+"//y", root+"/./y")
 
-	requireUnitNames(t, []work.Unit{}, got, "paths that are not clean to scan nothing")
+	require.Equal(t, []work.Unit{}, got, "expected paths that are not clean to scan nothing")
 }
 
 func TestScan_does_not_read_a_remembered_path_as_a_glob(t *testing.T) {
@@ -524,9 +484,9 @@ func TestScan_does_not_read_a_remembered_path_as_a_glob(t *testing.T) {
 	writeFile(t, filepath.Join(root, "one/.dispatch/a/work-status/dk-1"), record("working", "/p/docket", "Decoy", "x"))
 	writeFile(t, filepath.Join(root, "two/.dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Decoy", "x"))
 
-	got := work.Scan(sessions, root+"/*", root+"/[ot]*", root+"/on?")
+	got := scan(sessions, root+"/*", root+"/[ot]*", root+"/on?")
 
-	requireUnitNames(t, []work.Unit{}, got, "a remembered path with glob characters to match no directory")
+	require.Equal(t, []work.Unit{}, got, "expected a remembered path with glob characters to match no directory")
 }
 
 func TestScan_lists_the_records_of_a_session_cwd_whose_name_has_glob_characters(t *testing.T) {
@@ -542,7 +502,7 @@ func TestScan_lists_the_records_of_a_session_cwd_whose_name_has_glob_characters(
 		{Unit: "dk-1", Project: "docket", Title: "First", Standing: "working", Step: "x"},
 		{Unit: "dk-2", Project: "docket", Title: "Second", Standing: "working", Step: "x"},
 	}
-	requireUnitNames(t, want, got, "both records of the directory with glob characters in its name")
+	require.Equal(t, want, got, "expected both records of the directory with glob characters in its name")
 }
 
 func TestScan_lists_the_records_of_a_remembered_path_whose_name_has_glob_characters(t *testing.T) {
@@ -551,12 +511,10 @@ func TestScan_lists_the_records_of_a_remembered_path_whose_name_has_glob_charact
 	writeFile(t, filepath.Join(project, ".dispatch/a/work-status/dk-1"), record("working", "/p/docket", "First", "x"))
 	writeFile(t, filepath.Join(project, ".claude/worktrees/w/.dispatch/b/work-status/dk-2"), record("working", "/p/docket", "Second", "x"))
 
-	got := work.Scan(sessions, project)
+	got := scan(sessions, project)
 
 	want := []string{"dk-1", "dk-2"}
-	if names := unitNames(got); !reflect.DeepEqual(want, names) {
-		t.Fatalf("expected both records of the remembered directory with glob characters in its name\nwant %v\ngot  %v", want, names)
-	}
+	require.Equal(t, want, unitNames(got), "expected both records of the remembered directory with glob characters in its name")
 }
 
 func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t *testing.T) {
@@ -573,12 +531,8 @@ func TestScanLocated_counts_the_session_files_directories_and_records_it_read(t 
 	located, got := work.ScanLocated(sessions)
 
 	want := work.ScanStats{SessionFiles: 3, Dirs: 2, Records: 3}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the scan to count what it read\nwant %#v\ngot  %#v", want, got)
-	}
-	if len(located) != 1 {
-		t.Fatalf("expected one parsed unit, got %d", len(located))
-	}
+	require.Equal(t, want, got, "expected the scan to count what it read")
+	require.Len(t, located, 1, "expected one parsed unit")
 }
 
 func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t *testing.T) {
@@ -589,23 +543,15 @@ func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t 
 
 	got, _ := work.ScanLocated(sessions)
 
-	if len(got) != 1 {
-		t.Fatalf("expected one located unit, got %#v", got)
-	}
-	if got[0].Path != path {
-		t.Fatalf("expected the record path %q, got %q", path, got[0].Path)
-	}
+	require.Len(t, got, 1, "expected one located unit")
+	require.Equal(t, path, got[0].Path, "expected the record path")
 	want := []work.Line{{Number: 3, Text: "standing working"}}
-	if !reflect.DeepEqual(want, got[0].NoColon) {
-		t.Fatalf("expected the record's colonless lines\nwant %#v\ngot  %#v", want, got[0].NoColon)
-	}
+	require.Equal(t, want, got[0].NoColon, "expected the record's colonless lines")
 }
 
 func setMtime(t *testing.T, path string, mtime time.Time) {
 	t.Helper()
-	if err := os.Chtimes(path, mtime, mtime); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Chtimes(path, mtime, mtime), "setup: set the modification time of %s", path)
 }
 
 func TestScan_lists_a_record_once_when_a_main_checkout_session_and_a_worktree_session_both_reach_it(t *testing.T) {
@@ -618,9 +564,20 @@ func TestScan_lists_a_record_once_when_a_main_checkout_session_and_a_worktree_se
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the record listed once\nwant %#v\ngot  %#v", want, got)
+	require.Equal(t, want, got, "expected the record listed once")
+}
+
+type pathTime struct {
+	Path     string
+	Modified time.Time
+}
+
+func pathTimes(located []work.Located) []pathTime {
+	var times []pathTime
+	for _, l := range located {
+		times = append(times, pathTime{l.Path, l.Modified.UTC()})
 	}
+	return times
 }
 
 func TestScanLocated_returns_every_record_of_one_unit_with_its_modification_time(t *testing.T) {
@@ -637,18 +594,8 @@ func TestScanLocated_returns_every_record_of_one_unit_with_its_modification_time
 
 	got, _ := work.ScanLocated(sessions)
 
-	type pathTime struct {
-		Path     string
-		Modified time.Time
-	}
-	var gotRecords []pathTime
-	for _, l := range got {
-		gotRecords = append(gotRecords, pathTime{l.Path, l.Modified.UTC()})
-	}
 	want := []pathTime{{older, olderTime}, {newer, newerTime}}
-	if !reflect.DeepEqual(want, gotRecords) {
-		t.Fatalf("expected both records with their modification times\nwant %#v\ngot  %#v", want, gotRecords)
-	}
+	require.Equal(t, want, pathTimes(got), "expected both records with their modification times")
 }
 
 func TestUnitsOf_keeps_the_record_modified_last_where_the_first_of_its_pair_sat(t *testing.T) {
@@ -667,9 +614,7 @@ func TestUnitsOf_keeps_the_record_modified_last_where_the_first_of_its_pair_sat(
 		{Unit: "dk-1", ProjectPath: "/p/docket", Step: "new"},
 		{Unit: "dk-2", ProjectPath: "/p/docket", Step: "only"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected one unit per pair at the first record's place\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected one unit per pair at the first record's place")
 }
 
 func TestScan_lists_the_record_whose_path_sorts_first_when_it_is_also_the_first_found_and_modification_times_are_equal(t *testing.T) {
@@ -686,9 +631,7 @@ func TestScan_lists_the_record_whose_path_sorts_first_when_it_is_also_the_first_
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the record whose path sorts first\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the record whose path sorts first")
 }
 
 func TestScan_lists_the_record_modified_last_when_two_records_hold_one_project_path_and_unit_name(t *testing.T) {
@@ -704,9 +647,7 @@ func TestScan_lists_the_record_modified_last_when_two_records_hold_one_project_p
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "done", Step: "ready"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the record modified last\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only the record modified last")
 }
 
 func TestScan_lists_the_record_whose_path_sorts_first_when_two_records_of_one_unit_share_a_modification_time(t *testing.T) {
@@ -723,9 +664,7 @@ func TestScan_lists_the_record_whose_path_sorts_first_when_two_records_of_one_un
 	got := scanned(sessions)
 
 	want := []work.Unit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the record whose path sorts first\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only the record whose path sorts first")
 }
 
 func TestScan_lists_two_units_when_one_unit_name_has_two_project_paths(t *testing.T) {
@@ -740,9 +679,7 @@ func TestScan_lists_two_units_when_one_unit_name_has_two_project_paths(t *testin
 		{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working", Step: "build"},
 		{Unit: "dk-1", Project: "shop", Title: "Cart", Standing: "working", Step: "build"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected one unit per project path\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected one unit per project path")
 }
 
 func TestScan_names_a_units_session_by_the_name_of_the_session_file_that_holds_its_id(t *testing.T) {
@@ -785,15 +722,11 @@ func TestScan_names_a_units_session_by_the_name_of_the_session_file_that_holds_i
 			writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-9"),
 				"version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n"+tc.sessionLine)
 
-			got := work.Scan(sessions)
+			got := scan(sessions)
 
-			if len(got) != 1 {
-				t.Fatalf("expected one unit, got %#v", got)
-			}
-			if tc.want.Session != got[0].Session || tc.want.SessionName != got[0].SessionName {
-				t.Fatalf("expected session %q named %q\ngot session %q named %q",
-					tc.want.Session, tc.want.SessionName, got[0].Session, got[0].SessionName)
-			}
+			require.Len(t, got, 1, "expected one unit")
+			require.Equal(t, tc.want, work.Unit{Session: got[0].Session, SessionName: got[0].SessionName},
+				"expected the record's session and the name of the file that holds it")
 		})
 	}
 }

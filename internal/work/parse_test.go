@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"docket/internal/work"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestParse_reads_the_common_and_working_fields(t *testing.T) {
@@ -22,39 +24,28 @@ func TestParse_reads_the_common_and_working_fields(t *testing.T) {
 
 	got, err := work.Parse(text)
 
-	if err != nil {
-		t.Fatalf("expected the record to parse, got %v", err)
-	}
+	require.NoError(t, err, "expected the record to parse")
 	want := work.Record{
 		Unit: "dk-9", Title: "Style guide", Mode: "dispatcher", Project: "/p/docket",
 		Session: "s-1", SessionPID: "4242", Standing: "working", State: "reviewing",
 		Asked: "2", Step: "review round 2",
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the common fields\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the common fields")
 }
 
 func TestParse_splits_a_line_at_its_first_colon(t *testing.T) {
 	got, err := work.Parse("version: 1\ntitle: Fix: the thing\nstep: at 10:30:00\n")
 
-	if err != nil {
-		t.Fatalf("expected the record to parse, got %v", err)
-	}
-	if got.Title != "Fix: the thing" || got.Step != "at 10:30:00" {
-		t.Fatalf("expected values to keep their later colons, got title %q step %q", got.Title, got.Step)
-	}
+	require.NoError(t, err, "expected the record to parse")
+	require.Equal(t, "Fix: the thing", got.Title, "expected the title to keep its later colon")
+	require.Equal(t, "at 10:30:00", got.Step, "expected the step to keep its later colons")
 }
 
 func TestParse_ignores_unknown_fields(t *testing.T) {
 	got, err := work.Parse("version: 1\nflavour: mint\nstanding: working\n")
 
-	if err != nil {
-		t.Fatalf("expected an unknown field to be ignored, got %v", err)
-	}
-	if !reflect.DeepEqual(work.Record{Standing: "working"}, got) {
-		t.Fatalf("expected only standing set, got %#v", got)
-	}
+	require.NoError(t, err, "expected an unknown field to be ignored")
+	require.Equal(t, work.Record{Standing: "working"}, got, "expected only standing set")
 }
 
 func TestParse_keeps_repeated_leftover_fields_in_order(t *testing.T) {
@@ -63,30 +54,22 @@ func TestParse_keeps_repeated_leftover_fields_in_order(t *testing.T) {
 
 	got, err := work.Parse(text)
 
-	if err != nil {
-		t.Fatalf("expected the record to parse, got %v", err)
-	}
+	require.NoError(t, err, "expected the record to parse")
 	want := []string{"/w/one on not on main", "branch-two on main", "/w/three on main"}
-	if !reflect.DeepEqual(want, got.Leftover) || got.MainAt != "abc123" {
-		t.Fatalf("expected leftovers %q and main at abc123, got %q and %q", want, got.Leftover, got.MainAt)
-	}
+	require.Equal(t, want, got.Leftover, "expected the leftovers in file order")
+	require.Equal(t, "abc123", got.MainAt, "expected main at abc123")
 }
 
 func TestParse_reads_the_blocked_and_done_fields(t *testing.T) {
 	blocked, err := work.Parse("version: 1\nstanding: blocked\nwaiting on: human\nwhy: pick a name\nanswer in: uds:/tmp/x.sock\n")
-	if err != nil {
-		t.Fatalf("expected the blocked record to parse, got %v", err)
-	}
+	require.NoError(t, err, "expected the blocked record to parse")
 	done, err := work.Parse("version: 1\nstanding: done\nland: ok to land\nbranch: feat\nat: 2026-12-19T10:00:00+01:00\n")
-	if err != nil {
-		t.Fatalf("expected the done record to parse, got %v", err)
-	}
+	require.NoError(t, err, "expected the done record to parse")
 
 	wantBlocked := work.Record{Standing: "blocked", WaitingOn: "human", Why: "pick a name", AnswerIn: "uds:/tmp/x.sock"}
 	wantDone := work.Record{Standing: "done", Land: "ok to land", Branch: "feat", At: "2026-12-19T10:00:00+01:00"}
-	if !reflect.DeepEqual(wantBlocked, blocked) || !reflect.DeepEqual(wantDone, done) {
-		t.Fatalf("expected the standing fields\nwant %#v and %#v\ngot  %#v and %#v", wantBlocked, wantDone, blocked, done)
-	}
+	require.Equal(t, wantBlocked, blocked, "expected the blocked fields")
+	require.Equal(t, wantDone, done, "expected the done fields")
 }
 
 func TestParse_refuses_a_record_that_is_not_version_1_first(t *testing.T) {
@@ -100,9 +83,7 @@ func TestParse_refuses_a_record_that_is_not_version_1_first(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := work.Parse(text)
 
-			if err == nil {
-				t.Fatalf("expected an error for %q, got none", text)
-			}
+			require.Error(t, err, "expected an error for %q", text)
 		})
 	}
 }
@@ -110,13 +91,9 @@ func TestParse_refuses_a_record_that_is_not_version_1_first(t *testing.T) {
 func TestParse_returns_a_line_without_a_colon_and_reads_the_rest(t *testing.T) {
 	got, err := work.Parse("version: 1\ngarbage\nstanding: working\nstep: go\n")
 
-	if err != nil {
-		t.Fatalf("expected a line without a colon not to fail the record, got %v", err)
-	}
+	require.NoError(t, err, "expected a line without a colon not to fail the record")
 	want := work.Record{Standing: "working", Step: "go", NoColon: []work.Line{{Number: 2, Text: "garbage"}}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected standing, step and the returned colonless line\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected standing, step and the returned colonless line")
 }
 
 func FuzzParse(f *testing.F) {
@@ -124,32 +101,26 @@ func FuzzParse(f *testing.F) {
 	f.Add("version: 2\n")
 	f.Add(":\n:::\nversion: 1")
 	f.Fuzz(func(t *testing.T, text string) {
-		work.Parse(text)
+		got, err := work.Parse(text)
+
+		require.True(t, err == nil || reflect.DeepEqual(work.Record{}, got), "expected Parse to give no record with an error, for %q", text)
 	})
 }
 
 func TestParse_returns_each_line_without_a_colon_with_its_number_counted_from_the_version_line(t *testing.T) {
 	got, err := work.Parse("version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n\tno colon here\n")
 
-	if err != nil {
-		t.Fatalf("expected the record to parse, got %v", err)
-	}
+	require.NoError(t, err, "expected the record to parse")
 	want := work.Record{
 		Unit: "dk-9", Title: "Style guide",
 		NoColon: []work.Line{{Number: 3, Text: "standing working"}, {Number: 5, Text: "\tno colon here"}},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the colonless lines on the record\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the colonless lines on the record")
 }
 
 func TestParse_leaves_out_blank_and_whitespace_only_lines_from_the_lines_without_a_colon(t *testing.T) {
 	got, err := work.Parse("version: 1\n\n  \n\t\nunit: dk-9\n \t \n")
 
-	if err != nil {
-		t.Fatalf("expected the record to parse, got %v", err)
-	}
-	if !reflect.DeepEqual(work.Record{Unit: "dk-9"}, got) {
-		t.Fatalf("expected no colonless lines for blank lines, got %#v", got)
-	}
+	require.NoError(t, err, "expected the record to parse")
+	require.Equal(t, work.Record{Unit: "dk-9"}, got, "expected no colonless lines for blank lines")
 }

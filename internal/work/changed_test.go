@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
+	"strconv"
 	"testing"
 
 	"docket/internal/work"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestScan_carries_the_records_session_full_project_path_and_state_text(t *testing.T) {
@@ -16,20 +18,13 @@ func TestScan_carries_the_records_session_full_project_path_and_state_text(t *te
 	writeFile(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"),
 		record("working", "/p/docket", "Style guide", "build")+"state: running\n")
 
-	got := work.Scan(sessions)
+	got := scan(sessions)
 
 	want := []work.Unit{{
 		Unit: "dk-9", Project: "docket", Title: "Style guide", Standing: "working", Step: "build",
-		Session: "s-" + itoa(os.Getpid()), ProjectPath: "/p/docket", State: "running",
+		Session: "s-" + strconv.Itoa(os.Getpid()), ProjectPath: "/p/docket", State: "running",
 	}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the unit to carry session, project path and state\nwant %#v\ngot  %#v", want, got)
-	}
-}
-
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
+	require.Equal(t, want, got, "expected the unit to carry session, project path and state")
 }
 
 func TestChanged_compares_a_unit_with_the_last_logged_standing_of_its_project_and_unit(t *testing.T) {
@@ -54,12 +49,8 @@ func TestChanged_compares_a_unit_with_the_last_logged_standing_of_its_project_an
 		t.Run(c.name, func(t *testing.T) {
 			standing, changed := work.Changed(c.logged, c.unit)
 
-			if changed != c.wantChange {
-				t.Fatalf("expected changed %v, got %v", c.wantChange, changed)
-			}
-			if !reflect.DeepEqual(current, standing) {
-				t.Fatalf("expected the standing of the unit\nwant %#v\ngot  %#v", current, standing)
-			}
+			require.Equal(t, c.wantChange, changed, "expected Changed to report whether the standing differs")
+			require.Equal(t, current, standing, "expected the standing of the unit")
 		})
 	}
 }
@@ -84,12 +75,8 @@ func TestStanding_leaves_out_the_fields_the_record_lacks(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := json.Marshal(c.in)
 
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.want != string(got) {
-				t.Fatalf("expected %s, got %s", c.want, got)
-			}
+			require.NoError(t, err, "expected the standing to marshal")
+			require.Equal(t, c.want, string(got), "expected only the fields the record has")
 		})
 	}
 }

@@ -46,18 +46,6 @@ type Unit struct {
 	State       string `json:"-"`
 }
 
-// Scan lists the units found under the working directories of the sessions
-// in sessionsDir, ordered by Order. Of the records for one project path and
-// unit name only the newest counts, as UnitsOf says. A session file, a record
-// or a directory that cannot be read is skipped; a missing sessionsDir finds
-// nothing. The result is never nil. Each remembered project path is scanned
-// as well, once even when a session works there, so a unit survives its
-// session's end.
-func Scan(sessionsDir string, remembered ...string) []Unit {
-	located, _ := ScanLocated(sessionsDir, remembered...)
-	return Order(UnitsOf(located))
-}
-
 // Located is a unit with the path of the record it came from.
 type Located struct {
 	Unit Unit
@@ -77,17 +65,20 @@ type ScanStats struct {
 	Records      int
 }
 
-// ScanLocated returns every record the scan read, with its path and
-// modification time, in discovery order, so a caller can inspect each one.
-// It does not dedupe records of one unit; UnitsOf does. It also returns the
-// counts of what the scan read.
+// ScanLocated returns every record found under the working directories of the
+// sessions in sessionsDir, with its path and modification time, in discovery
+// order, so a caller can inspect each one. It does not dedupe records of one
+// unit; UnitsOf does. A session file, a record or a directory that cannot be
+// read is skipped; a missing sessionsDir finds nothing. Each remembered project
+// path is scanned as well, once even when a session works there, so a unit
+// survives its session's end. It also returns the counts of what the scan read.
 func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats) {
 	var stats ScanStats
 	var found []Located
 	seen := map[string]bool{}
 	cwds := []string{}
 	var sessionFiles [][]byte
-	entries, _ := os.ReadDir(sessionsDir)
+	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
 	for _, e := range entries {
 		file := filepath.Join(sessionsDir, e.Name())
 		if filepath.Ext(file) != ".json" {
@@ -173,7 +164,7 @@ func Shown(units []Unit) []Unit {
 	return shown
 }
 
-// maxFileBytes caps what Scan reads from one record or session file.
+// maxFileBytes caps what a scan reads from one record or session file.
 const maxFileBytes = 64 * 1024
 
 // readSmallFile reads path only if it is a regular file, not a symlink, FIFO
@@ -194,7 +185,7 @@ func readSmallFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
@@ -260,7 +251,7 @@ func recordPaths(cwd string) ([]string, int) {
 
 // dirNames lists the names of the entries of dir, which may be unreadable.
 func dirNames(dir string) []string {
-	entries, _ := os.ReadDir(dir)
+	entries, _ := os.ReadDir(dir) //nolint:errcheck // an unreadable folder is skipped (agreed unreadable-folder-skipped)
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
 		names = append(names, e.Name())
@@ -269,7 +260,7 @@ func dirNames(dir string) []string {
 }
 
 // HasRecord reports whether a record file for unit exists under project, by
-// the same rules as Scan; a project that is not absolute and clean has none.
+// the same rules as ScanLocated; a project that is not absolute and clean has none.
 func HasRecord(project, unit string) bool {
 	paths, _ := recordPaths(project)
 	return slices.ContainsFunc(paths, func(path string) bool {
@@ -372,7 +363,7 @@ func SessionRunsIn(sessionsDir, id, project string) bool {
 	if sessionsDir == "" || id == "" || project == "" {
 		return false
 	}
-	entries, _ := os.ReadDir(sessionsDir)
+	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
 	for _, e := range entries {
 		path := filepath.Join(sessionsDir, e.Name())
 		if filepath.Ext(path) != ".json" {

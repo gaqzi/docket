@@ -1262,11 +1262,14 @@ summary[data-part="source-line"] {
   border-radius: 2px;
 }
 
+/* scroll, not auto: with auto, WebKit with scrollbars that take up space grows
+   the block by its sideways scrollbar and leaves what follows where it was, so
+   the block overlaps the next paragraph. */
 [data-part="rich-text"] pre,
 [data-part="briefing"] pre {
   margin: 0 0 6px;
   padding: 8px 10px;
-  overflow-x: auto;
+  overflow-x: scroll;
   border-radius: 2px;
   border: 1px solid var(--rule);
   background: var(--code-ground);

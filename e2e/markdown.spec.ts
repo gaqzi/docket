@@ -1,16 +1,18 @@
 // Browser tests of the markdown in a card's longer texts, through the real
 // binary. They alone prove that the parsed text reaches the drawn page whole:
-// that hostile text and deep nesting leave a real page standing, that two
-// thousand bead ids are drawn in time, and the computed colours of code. The
-// parsing and its limits are tested in internal/richtext/*_test.go, the
-// elements each node is drawn as (links and bead ids included) in
-// web/tests/PieceRichTextTest.elm, the prefix lookup behind bead links in
-// internal/server/beads_test.go, and the colour variables in
-// internal/server/styleguide_test.go. A source's line is proven here too:
-// that a briefing's rest opens on a click, that a link in the line leaves it
-// folded, and that a bead source gets its title from the server, also when a later
-// board is the first to bring the prefix. Its rules are in
-// web/tests/SourceLineTest.elm and PieceSourceTest.elm.
+// that hostile text and deep nesting leave a real page standing, that two thousand
+// bead ids are drawn in time, the computed colours of code, and how a code block
+// is laid out: that in a card's text and in a briefing it is set to scroll, not
+// auto, and that a wide one scrolls inside its card, not the page, with the next
+// paragraph 6 pixels below it. The parsing and its limits are tested in
+// internal/richtext/*_test.go, the elements each node is drawn as (links and bead
+// ids included) in web/tests/PieceRichTextTest.elm, the prefix lookup behind bead
+// links in internal/server/beads_test.go, and the colour variables in
+// internal/server/styleguide_test.go. A source's line is proven here too: that a
+// briefing's rest opens on a click, that a link in the line leaves it folded, and
+// that a bead source gets its title from the server, also when a later board is
+// the first to bring the prefix. Its rules are in web/tests/SourceLineTest.elm and
+// PieceSourceTest.elm.
 
 import { test, expect, APIRequestContext } from "@playwright/test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -90,6 +92,10 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
     await expect(items.first().locator("code")).toHaveText("go.mod");
     await expect(why.locator("pre code")).toHaveText("func main() {}");
     await expect(why.locator("pre code span.tok-kd")).toHaveText("func");
+
+    await test.step("a code block in a card's text is set to scroll sideways", async () => {
+      await expect(why.locator("pre"), "the card's code block").toHaveCSS("overflow-x", "scroll");
+    });
 
     await test.step("markup and a script link in a why are shown as text, not drawn", async () => {
       await postAsk(server, request, {
@@ -246,6 +252,48 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
 
       await expect(line).toHaveText("dk-7: Pay by invoice · Blocks dk-7.");
       await page.unroute("**/api/board*");
+    });
+
+    const wide = "```\n" + "wide ".repeat(200) + "\n```";
+    await postAsk(server, request, {
+      session: "s9",
+      briefing: `Where it stands.\n\n${wide}`,
+      asks: [ask(`${wide}\n\nAfter the block.`)],
+    }); // c10
+    await page.goto(`${server.url}/`);
+    const wideCard = page.locator("#card-c10");
+    const wideBlock = wideCard.locator(".why pre");
+
+    await test.step("a code block in a briefing is set to scroll sideways", async () => {
+      await expect(
+        page
+          .locator('[data-part="source"]', { has: wideCard })
+          .locator('[data-part="briefing"] pre'),
+        "the briefing's code block",
+      ).toHaveCSS("overflow-x", "scroll");
+    });
+
+    await test.step("a code block wider than its card scrolls inside the card, and the page does not", async () => {
+      const block = (await wideBlock.boundingBox())!;
+      const card = (await wideCard.boundingBox())!;
+      expect(block.x + block.width, "the block's right edge is inside the card").toBeLessThanOrEqual(
+        card.x + card.width,
+      );
+      const scrolled = await wideBlock.evaluate((el) => {
+        el.scrollLeft = 100;
+        return el.scrollLeft;
+      });
+      expect(scrolled, "the block scrolls sideways").toBe(100);
+      const pageOverflows = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(pageOverflows, "the page does not scroll sideways").toBe(false);
+    });
+
+    await test.step("the paragraph after a wide code block starts 6 pixels below it", async () => {
+      const block = (await wideBlock.boundingBox())!;
+      const after = (await wideCard.locator(".why p", { hasText: "After the block." }).boundingBox())!;
+      expect(after.y - (block.y + block.height), "the gap below the block").toBeCloseTo(6, 0);
     });
   } finally {
     server.stop();

@@ -752,12 +752,9 @@ ops m msg =
 -}
 opsAlong : List Main.Msg -> Main.Model -> List (List Op)
 opsAlong msgs m =
-    case msgs of
-        [] ->
-            []
-
-        msg :: rest ->
-            ops m msg :: opsAlong rest (apply [ msg ] m)
+    List.foldl (\msg ( model, soFar ) -> ( apply [ msg ] model, ops model msg :: soFar )) ( m, [] ) msgs
+        |> Tuple.second
+        |> List.reverse
 
 
 {-| A field of the record that filing what the box holds would store.

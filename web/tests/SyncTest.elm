@@ -1541,12 +1541,9 @@ apply msgs model =
 -}
 requestsAlong : List Main.Msg -> Main.Model -> List (List Api.Request)
 requestsAlong msgs model =
-    case msgs of
-        [] ->
-            []
-
-        msg :: rest ->
-            Main.requestsFor model msg :: requestsAlong rest (apply [ msg ] model)
+    List.foldl (\msg ( m, soFar ) -> ( apply [ msg ] m, Main.requestsFor m msg :: soFar )) ( model, [] ) msgs
+        |> Tuple.second
+        |> List.reverse
 
 
 {-| How many ticks it takes until one sends something, and what it sends; gives

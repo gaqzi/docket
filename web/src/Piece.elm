@@ -939,7 +939,7 @@ briefingEvents name title open briefing prefixes project =
                 :: openAttributes open
             )
             [ summary [ lineAttribute ] parts
-            , Html.map Followed (div [ attribute "data-part" "rest" ] (List.map (viewBlock links) rest))
+            , Html.map Followed (div [ attribute "data-part" "rest" ] (viewBlocks links rest))
             ]
 
 
@@ -1119,41 +1119,107 @@ file paths in its text, inline code and code blocks drawn as links.
 -}
 richText : Links msg -> RichText.Doc -> Html msg
 richText links doc =
-    div [ attribute "data-part" "rich-text" ] (List.map (viewBlock links) doc)
+    div [ attribute "data-part" "rich-text" ] (viewBlocks links doc)
 
 
-viewBlock : Links msg -> Block -> Html msg
-viewBlock links block =
-    case block of
-        Paragraph inlines ->
-            p [] (viewInlines links inlines)
-
-        Heading level inlines ->
-            div [ class "md-heading", attribute "data-level" (String.fromInt level) ] (viewInlines links inlines)
-
-        ListBlock list ->
-            if list.ordered then
-                ol [ start list.start ] (List.map (viewItem links) list.items)
-
-            else
-                ul [] (List.map (viewItem links) list.items)
-
-        Quote blocks ->
-            blockquote [] (List.map (viewBlock links) blocks)
-
-        CodeBlock codeBlock ->
-            pre [] [ code [] (viewTokens links codeBlock.tokens) ]
-
-        Table cells ->
-            viewTable links cells
-
-        Rule ->
-            hr [] []
+{-| What one node of a tree draws: its elements, or its children and how to
+wrap what they draw.
+-}
+type Node a msg
+    = Leaf (List (Html msg))
+    | Branch (List a) (List (Html msg) -> List (Html msg))
 
 
-viewItem : Links msg -> RichText.Item -> Html msg
-viewItem links item =
-    li [] (viewCheckbox item.task ++ List.map (viewBlock links) item.blocks)
+{-| A node whose children are being drawn: the siblings still to draw, what the
+earlier ones drew (last first) and the node's own wrapping.
+-}
+type alias Frame a msg =
+    { rest : List a
+    , before : List (Html msg)
+    , wrap : List (Html msg) -> List (Html msg)
+    }
+
+
+{-| The elements of a forest, drawn with a stack of its own so that no depth of
+nesting grows the JavaScript stack.
+-}
+drawTree : (a -> Node a msg) -> List a -> List (Html msg)
+drawTree node items =
+    drawNext node items [] []
+
+
+{-| Draws the siblings left to do, then goes back to the nodes that hold them.
+`drawn` is what the earlier siblings drew, last first.
+-}
+drawNext : (a -> Node a msg) -> List a -> List (Html msg) -> List (Frame a msg) -> List (Html msg)
+drawNext node todo drawn frames =
+    case todo of
+        item :: rest ->
+            case node item of
+                Leaf html ->
+                    drawNext node rest (List.reverse html ++ drawn) frames
+
+                Branch children wrap ->
+                    drawNext node children [] (Frame rest drawn wrap :: frames)
+
+        [] ->
+            case frames of
+                frame :: outer ->
+                    drawNext node frame.rest (List.reverse (frame.wrap (List.reverse drawn)) ++ frame.before) outer
+
+                [] ->
+                    List.reverse drawn
+
+
+{-| A node of a doc: a block, or an item of a list.
+-}
+type BlockNode
+    = Whole Block
+    | ListItem RichText.Item
+
+
+{-| The elements of a list of blocks, in order.
+-}
+viewBlocks : Links msg -> List Block -> List (Html msg)
+viewBlocks links blocks =
+    drawTree (blockNode links) (List.map Whole blocks)
+
+
+{-| What a block or a list item draws.
+-}
+blockNode : Links msg -> BlockNode -> Node BlockNode msg
+blockNode links node =
+    case node of
+        ListItem item ->
+            Branch (List.map Whole item.blocks) (\inside -> [ li [] (viewCheckbox item.task ++ inside) ])
+
+        Whole (Paragraph inlines) ->
+            Leaf [ p [] (viewInlines links inlines) ]
+
+        Whole (Heading level inlines) ->
+            Leaf [ div [ class "md-heading", attribute "data-level" (String.fromInt level) ] (viewInlines links inlines) ]
+
+        Whole (ListBlock list) ->
+            Branch (List.map ListItem list.items)
+                (\items ->
+                    if list.ordered then
+                        [ ol [ start list.start ] items ]
+
+                    else
+                        [ ul [] items ]
+                )
+
+        Whole (Quote blocks) ->
+            Branch (List.map Whole blocks) (\inside -> [ blockquote [] inside ])
+
+        Whole (CodeBlock codeBlock) ->
+            Leaf [ pre [] [ code [] (viewTokens links codeBlock.tokens) ] ]
+
+        Whole (Table cells) ->
+            Leaf [ viewTable links cells ]
+
+        Whole Rule ->
+            Leaf [ hr [] [] ]
 
 
 viewCheckbox : Maybe Bool -> List (Html msg)
@@ -1201,32 +1267,34 @@ alignAttribute align =
 
 viewInlines : Links msg -> List Inline -> List (Html msg)
 viewInlines links inlines =
-    List.concatMap (viewInline links) inlines
+    drawTree (inlineNode links) inlines
 
 
-viewInline : Links msg -> Inline -> List (Html msg)
-viewInline links inline =
+{-| What an inline draws.
+-}
+inlineNode : Links msg -> Inline -> Node Inline msg
+inlineNode links inline =
     case inline of
         Text plain ->
-            textLinks links plain
+            Leaf (textLinks links plain)
 
         Code plain ->
-            [ code [] (textLinks links plain) ]
+            Leaf [ code [] (textLinks links plain) ]
 
         Emphasis inlines ->
-            [ em [] (viewInlines links inlines) ]
+            Branch inlines (\inside -> [ em [] inside ])
 
         Strong inlines ->
-            [ strong [] (viewInlines links inlines) ]
+            Branch inlines (\inside -> [ strong [] inside ])
 
         Strike inlines ->
-            [ s [] (viewInlines links inlines) ]
+            Branch inlines (\inside -> [ s [] inside ])
 
         Link kind linkTarget label ->
-            viewLink kind linkTarget (viewLabel label)
+            Leaf (viewLink kind linkTarget (drawTree labelNode label))
 
         Break ->
-            [ br [] [] ]
+            Leaf [ br [] [] ]
 
 
 viewLink : LinkKind -> String -> List (Html msg) -> List (Html msg)
@@ -1255,36 +1323,32 @@ isHttp linkTarget =
     String.startsWith "http://" lowered || String.startsWith "https://" lowered
 
 
-{-| The text of a link's label, with no bead ids drawn as links: a link
-cannot hold a link.
+{-| What an inline of a link's label draws, with no bead ids drawn as links: a
+link cannot hold a link.
 -}
-viewLabel : List Inline -> List (Html msg)
-viewLabel inlines =
-    List.concatMap
-        (\inline ->
-            case inline of
-                Text plain ->
-                    [ text plain ]
+labelNode : Inline -> Node Inline msg
+labelNode inline =
+    case inline of
+        Text plain ->
+            Leaf [ text plain ]
 
-                Code plain ->
-                    [ code [] [ text plain ] ]
+        Code plain ->
+            Leaf [ code [] [ text plain ] ]
 
-                Emphasis inner ->
-                    [ em [] (viewLabel inner) ]
+        Emphasis inner ->
+            Branch inner (\inside -> [ em [] inside ])
 
-                Strong inner ->
-                    [ strong [] (viewLabel inner) ]
+        Strong inner ->
+            Branch inner (\inside -> [ strong [] inside ])
 
-                Strike inner ->
-                    [ s [] (viewLabel inner) ]
+        Strike inner ->
+            Branch inner (\inside -> [ s [] inside ])
 
-                Link _ _ inner ->
-                    viewLabel inner
+        Link _ _ inner ->
+            Branch inner identity
 
-                Break ->
-                    [ br [] [] ]
-        )
-        inlines
+        Break ->
+            Leaf [ br [] [] ]
 
 
 {-| The tokens of a code block, a bead id over the block's whole text drawn as

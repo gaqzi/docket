@@ -1438,7 +1438,7 @@ step msg model =
             ( model, Cmd.none )
 
         CardFocused card ->
-            ( { model | focused = Just card, typing = typingAfterFocus card model.typing }, Cmd.none )
+            ( focusCard card model, Cmd.none )
 
         PressStarted ->
             ( { model | pressed = recordPress model }, Cmd.none )
@@ -1447,11 +1447,7 @@ step msg model =
             ( { model | pressed = Nothing }, Cmd.none )
 
         CardMoved card ->
-            let
-                ( moved, _ ) =
-                    step (CardFocused card) model
-            in
-            ( moved, scrollIntoView ("card-" ++ card) )
+            moveToCard card model
 
         AnswerPressed card _ ->
             unlessLocked card (sendAndMoveOn msg card) model
@@ -1471,7 +1467,7 @@ step msg model =
                     let
                         ( moved, scroll ) =
                             card
-                                |> Maybe.map (\id -> step (CardMoved id) model)
+                                |> Maybe.map (\id -> moveToCard id model)
                                 |> Maybe.withDefault ( model, Cmd.none )
                     in
                     ( { moved | sync = queue }, Cmd.batch [ commandsFor model msg, scroll ] )
@@ -1709,6 +1705,20 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| The model with the owner's attention on that card.
+-}
+focusCard : String -> Model -> Model
+focusCard card model =
+    { model | focused = Just card, typing = typingAfterFocus card model.typing }
+
+
+{-| Focuses that card and scrolls it into view.
+-}
+moveToCard : String -> Model -> ( Model, Cmd Msg )
+moveToCard card model =
+    ( focusCard card model, scrollIntoView ("card-" ++ card) )
 
 
 {-| Takes in a board or title reply, and asks for the next source's title.
@@ -3865,18 +3875,32 @@ so the decoded value (which can be a whole report) is never printed.
 -}
 decodeErrorText : Decode.Error -> String
 decodeErrorText error =
-    case error of
-        Decode.Field name inner ->
-            "." ++ name ++ decodeErrorText inner
+    errorTextFrom [ Just error ] ""
 
-        Decode.Index i inner ->
-            "[" ++ String.fromInt i ++ "]" ++ decodeErrorText inner
 
-        Decode.Failure message _ ->
-            ": " ++ message
+{-| Adds the text of each pending error, in order; `Nothing` is the "; " between
+two alternatives of a `OneOf`.
+-}
+errorTextFrom : List (Maybe Decode.Error) -> String -> String
+errorTextFrom pending written =
+    case pending of
+        [] ->
+            written
 
-        Decode.OneOf errors ->
-            String.join "; " (List.map decodeErrorText errors)
+        Nothing :: rest ->
+            errorTextFrom rest (written ++ "; ")
+
+        (Just (Decode.Field name inner)) :: rest ->
+            errorTextFrom (Just inner :: rest) (written ++ "." ++ name)
+
+        (Just (Decode.Index i inner)) :: rest ->
+            errorTextFrom (Just inner :: rest) (written ++ "[" ++ String.fromInt i ++ "]")
+
+        (Just (Decode.Failure message _)) :: rest ->
+            errorTextFrom rest (written ++ ": " ++ message)
+
+        (Just (Decode.OneOf errors)) :: rest ->
+            errorTextFrom (List.intersperse Nothing (List.map Just errors) ++ rest) written
 
 
 reportResult : String -> Http.Response String -> Result String Report

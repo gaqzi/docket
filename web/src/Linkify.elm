@@ -232,18 +232,27 @@ dotted taken rest =
             ( taken, rest )
 
 
+{-| The longest prefix whose characters all pass `keep`, and what follows it.
+-}
 spanWhile : (Char -> Bool) -> List Char -> ( List Char, List Char )
 spanWhile keep chars =
+    spanOnto keep [] chars
+
+
+{-| `spanWhile` with the characters already taken, last first.
+-}
+spanOnto : (Char -> Bool) -> List Char -> List Char -> ( List Char, List Char )
+spanOnto keep taken chars =
     case chars of
         c :: more ->
             if keep c then
-                Tuple.mapFirst ((::) c) (spanWhile keep more)
+                spanOnto keep (c :: taken) more
 
             else
-                ( [], chars )
+                ( List.reverse taken, chars )
 
         [] ->
-            ( [], [] )
+            ( List.reverse taken, [] )
 
 
 startsBoundary : List Char -> Bool

@@ -165,6 +165,11 @@ suite =
                 reportBody [ ( "restoreFrom", Encode.string "model" ), ( "model", Encode.string "SECRET-STRING" ) ]
                     |> reportResultError
                     |> expectMessage [ "Report r1 is not valid" ] [ "SECRET-STRING" ]
+        , test "reportResult for a report that does not decode names each way it failed, with the whole text of the error" <|
+            \_ ->
+                reportResultError """{"messages":[{"type":"BoardLoaded","board":{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1"}]}]}}],"scroll":{"y":0,"anchor":null}}"""
+                    |> Result.map (always ())
+                    |> Expect.equal (Err "Report r1 is not valid: .messages[0].board.sessions[0].cards[0]: Expecting an OBJECT with a field named `briefing`; : Expecting an OBJECT with a field named `blocks`; : Expecting an OBJECT with a field named `error`")
         ]
 
 
@@ -1099,17 +1104,20 @@ reference id status answer =
 
 getAt : List String -> Json -> Maybe Json
 getAt path json =
-    case ( path, json ) of
-        ( [], _ ) ->
-            Just json
+    List.foldl (\key found -> Maybe.andThen (childAt key) found) (Just json) path
 
-        ( key :: rest, JObject fields ) ->
-            Dict.get key fields |> Maybe.andThen (getAt rest)
 
-        ( key :: rest, JArray items ) ->
+{-| The member of an object, or the item of an array, under this key or index.
+-}
+childAt : String -> Json -> Maybe Json
+childAt key json =
+    case json of
+        JObject fields ->
+            Dict.get key fields
+
+        JArray items ->
             String.toInt key
                 |> Maybe.andThen (\i -> List.head (List.drop i items))
-                |> Maybe.andThen (getAt rest)
 
         _ ->
             Nothing
@@ -1125,19 +1133,32 @@ to its object.
 -}
 setAt : List String -> Json -> Json -> Json
 setAt path new json =
-    case ( path, json ) of
-        ( [], _ ) ->
-            new
+    let
+        down : String -> ( Json, List ( String, Json ) ) -> ( Json, List ( String, Json ) )
+        down key ( parent, above ) =
+            ( childAt key parent |> Maybe.withDefault JNull, ( key, parent ) :: above )
+    in
+    List.foldl down ( json, [] ) path
+        |> Tuple.second
+        |> List.foldl (\( key, parent ) child -> putChild key child parent) new
 
-        ( key :: rest, JObject fields ) ->
-            JObject (Dict.insert key (setAt rest new (Dict.get key fields |> Maybe.withDefault JNull)) fields)
 
-        ( key :: rest, JArray items ) ->
+{-| The parent with this child as its member or item under this key or index. An
+array without that index, and a value that is neither object nor array, stay as
+they are.
+-}
+putChild : String -> Json -> Json -> Json
+putChild key child parent =
+    case parent of
+        JObject fields ->
+            JObject (Dict.insert key child fields)
+
+        JArray items ->
             JArray
                 (List.indexedMap
                     (\i item ->
                         if String.fromInt i == key then
-                            setAt rest new item
+                            child
 
                         else
                             item
@@ -1146,4 +1167,4 @@ setAt path new json =
                 )
 
         _ ->
-            json
+            parent

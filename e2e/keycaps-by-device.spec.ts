@@ -11,6 +11,7 @@
 // the mouse's or the touch screen's; its words are rows in ParkedFoldTest.elm.
 
 import { test, expect, Browser, Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -85,6 +86,13 @@ async function openOnTouchScreen(browser: Browser, width: number) {
 // The only card stays focused when parked; a reload leaves it folded.
 async function reloadParked(page: Page) {
   await expect(card(page, "c1")).toHaveAttribute("data-state", "parked");
+  // The page shows the park before it has stored it, and drops it from storage
+  // once the server has it, so the server's log is what to wait on.
+  await expect
+    .poll(() => readFileSync(server.log, "utf8"), {
+      message: "the park should be kept before the reload",
+    })
+    .toContain('"card.later"');
   await page.reload();
   await expect(card(page, "c1").locator(".options")).toHaveCount(0);
 }

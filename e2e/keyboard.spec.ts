@@ -92,6 +92,8 @@ test("keys typed in a card's field are text", async ({ page, request }) => {
   await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
   await page.keyboard.press("t");
   await expect(place(page, "c2")).toHaveAttribute("data-place", "typing");
+  // c1's unsent line moves c2 up as it leaves, so read the outline after it.
+  await expect(place(page, "c1").locator("[data-part=unsent]")).toHaveCount(0);
   await test.step("a typing card's outline shows below it above the next card", async () => {
     const { seen, want } = await outlineBelow(page, "c2", 1);
     expect(seen, "the row under c2 should be its outline, not c3's ground").toEqual([want]);

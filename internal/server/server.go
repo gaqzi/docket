@@ -5,6 +5,8 @@ package server
 import (
 	"bytes"
 	"cmp"
+	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
@@ -26,6 +28,7 @@ import (
 	"docket/internal/board"
 	"docket/internal/log"
 	"docket/internal/metrics"
+	"docket/internal/push"
 	"docket/internal/work"
 	"docket/web"
 )
@@ -65,6 +68,12 @@ type Options struct {
 	Git string
 	// GitTimeout limits each git run; zero means 5 seconds.
 	GitTimeout time.Duration
+	// Hosts are the names given with -host. Notifications can be turned on and
+	// are sent only at these names.
+	Hosts []string
+	// Push is the client that reaches the push services; nil means
+	// http.DefaultClient.
+	Push *http.Client
 	// Home is the home folder the board reply carries, as given; blank when
 	// there is none.
 	Home string
@@ -98,6 +107,13 @@ type server struct {
 	units       []work.Unit
 	located     []work.Located
 	scannedAt   time.Time
+	// hosts holds the -host names, lower case.
+	hosts map[string]bool
+	push  *http.Client
+	// signer signs push messages; nil when there are no -host names.
+	signer *ecdsa.PrivateKey
+	// tokens are the signatures of signer that messages reuse.
+	tokens push.Tokens
 	// logged is the last standing logged for each [project path, unit].
 	logged map[[2]string]work.Standing
 	// trusted holds the logged project paths worth scanning: one that is an
@@ -122,7 +138,11 @@ func New(opts Options) (http.Handler, error) {
 		stderr = io.Discard
 	}
 	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, home: opts.Home, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
-		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{}}
+		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
+		hosts: map[string]bool{}, push: cmp.Or(opts.Push, http.DefaultClient)}
+	for _, host := range opts.Hosts {
+		s.hosts[strings.ToLower(host)] = true
+	}
 	for i, line := range opts.Log.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
@@ -138,12 +158,20 @@ func New(opts Options) (http.Handler, error) {
 			}
 		}
 	}
+	if len(s.hosts) > 0 {
+		signer, err := s.signingKey()
+		if err != nil {
+			return nil, err
+		}
+		s.signer = signer
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", serveBoardShell)
 	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
+	mux.HandleFunc("GET /sw.js", serveServiceWorker)
 	mux.HandleFunc("GET /icon-180.png", servePNG(web.Icon180))
 	mux.HandleFunc("GET /icon-192.png", servePNG(web.Icon192))
 	mux.HandleFunc("GET /icon-512.png", servePNG(web.Icon512))
@@ -159,6 +187,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
+	mux.HandleFunc("POST /api/notifications", s.postNotifications)
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
 	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
@@ -345,9 +374,48 @@ function runReportStore(operations) {
       .catch((err) => console.warn("report storage operation failed", err));
   }
 }
+// Web push, which Elm cannot reach: the page asks to turn it on or off and is
+// told what the browser did.
+const webPush = window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushManager() {
+  return (await navigator.serviceWorker.ready).pushManager;
+}
+async function findPush() {
+  if (!webPush) return {found: null};
+  await navigator.serviceWorker.register("/sw.js");
+  const held = await (await pushManager()).getSubscription();
+  return {found: {blocked: Notification.permission === "denied", subscription: held && held.toJSON()}};
+}
+async function turnOnPush(key) {
+  // Asked before anything is awaited: an iPhone asks only inside the press.
+  const permission = await Notification.requestPermission();
+  if (permission === "denied") return findPush();
+  if (permission !== "granted") return null;
+  const manager = await pushManager();
+  const held = await manager.getSubscription();
+  if (held) await held.unsubscribe();
+  const bytes = atob(key.replace(/-/g, "+").replace(/_/g, "/"));
+  const applicationServerKey = Uint8Array.from(bytes, (c) => c.charCodeAt(0));
+  const made = await manager.subscribe({userVisibleOnly: true, applicationServerKey});
+  return {turnedOn: made.toJSON()};
+}
+async function turnOffPush() {
+  const held = await (await pushManager()).getSubscription();
+  if (!held) return findPush();
+  const ended = held.toJSON();
+  await held.unsubscribe();
+  return {turnedOff: ended};
+}
+function reportPush(done) {
+  done
+    .then((report) => report && app.ports.pushReported.send(report))
+    .catch((err) => console.warn("web push failed", err));
+}
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s", unsent: readUnsent()}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
+app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
+reportPush(findPush());
 </script>
 </body>
 </html>
@@ -414,6 +482,11 @@ func serveManifest(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(web.Manifest)
 }
 
+func serveServiceWorker(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	_, _ = w.Write(web.ServiceWorker)
+}
+
 func servePNG(image []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
@@ -432,6 +505,8 @@ type boardReply struct {
 	Whole bool `json:"whole,omitempty"`
 	// Undo is the card an undo would take back, blank when there is none.
 	Undo string `json:"undo,omitempty"`
+	// Notifications is set only for a request at a -host name.
+	Notifications *notificationsReply `json:"notifications,omitempty"`
 }
 
 func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
@@ -441,10 +516,15 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	match := r.Header.Values("If-None-Match")
-	body, lineID, reports := s.boardBody(since, match)
+	_, named := s.hostName(r)
+	body, lineID, reports, err := s.boardBody(since, match, named)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
 		_, _ = io.WriteString(s.stderr, report)
+	}
+	if err != nil {
+		s.writeFailure(w, err)
+		return
 	}
 	etag, err := boardTag(lineID, body)
 	if err != nil {
@@ -523,7 +603,8 @@ func ifNoneMatchHits(values []string, etag string) bool {
 
 // boardBody builds the reply to a page at since (see cardsFor), the LineID of
 // its seq, and the stderr lines the scan it ran owes, for the caller to write.
-func (s *server) boardBody(since *uint64, match []string) (boardReply, string, []string) {
+// named says the request came to a -host name.
+func (s *server) boardBody(since *uint64, match []string, named bool) (boardReply, string, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
@@ -546,7 +627,11 @@ func (s *server) boardBody(since *uint64, match []string) (boardReply, string, [
 	}
 	s.prefixes.observe(s.knownProjects(s.board.Projects()))
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
-	return body, s.board.LineID(body.Seq), reports
+	var err error
+	if named {
+		body.Notifications, err = s.notifications()
+	}
+	return body, s.board.LineID(body.Seq), reports, err
 }
 
 // cardsFor returns the changes since the page's seq, or the shown board and
@@ -788,6 +873,13 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ids": ids, "url": s.url})
+	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
+	if err != nil {
+		fmt.Fprintf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
+		return
+	}
+	// The sends outlive the request.
+	s.notify(context.WithoutCancel(r.Context()), req.Session, message, s.notifiable())
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {

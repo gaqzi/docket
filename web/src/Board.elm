@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -12,6 +12,16 @@ type alias Board =
     , units : List Unit
     , sessions : List Session
     , undo : Maybe String -- the card of the change an undo would take back
+    , notifications : Maybe Notifications
+    }
+
+
+{-| What docket says to a page that can turn notifications on: the public key to
+subscribe with and the addresses of the devices they are on for.
+-}
+type alias Notifications =
+    { key : String
+    , devices : List String
     }
 
 
@@ -81,7 +91,7 @@ type Status
 
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo and units replace the board's. Its cards replace those with the same id where they
+undo, notifications and units replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest.
 
 What did not change stays the very same value, equal prefixes included: the
@@ -140,7 +150,7 @@ upsert key replace new items =
 
 decoder : Decoder Board
 decoder =
-    Decode.map6 Board
+    Decode.map7 Board
         (Decode.field "seq" Decode.int)
         (Decode.oneOf
             [ Decode.field "home" Decode.string
@@ -159,6 +169,14 @@ decoder =
         )
         (Decode.field "sessions" (Decode.list sessionDecoder))
         (Decode.maybe (Decode.field "undo" Decode.string))
+        (Decode.maybe (Decode.field "notifications" notificationsDecoder))
+
+
+notificationsDecoder : Decoder Notifications
+notificationsDecoder =
+    Decode.map2 Notifications
+        (Decode.field "key" Decode.string)
+        (Decode.field "devices" (Decode.list Decode.string))
 
 
 unitDecoder : Decoder Unit
@@ -317,7 +335,16 @@ encodeWith cardEncoder board =
          , ( "units", Encode.list encodeUnit board.units )
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
+            ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
         )
+
+
+encodeNotifications : Notifications -> Encode.Value
+encodeNotifications notifications =
+    Encode.object
+        [ ( "key", Encode.string notifications.key )
+        , ( "devices", Encode.list Encode.string notifications.devices )
+        ]
 
 
 encodeUnit : Unit -> Encode.Value

@@ -1,4 +1,4 @@
-port module Ports exposing (reportStore, reportStored, storeUnsent)
+port module Ports exposing (push, pushReported, reportStore, reportStored, storeUnsent)
 
 {-| What the page asks of its shell.
 -}
@@ -19,3 +19,13 @@ port reportStore : Encode.Value -> Cmd msg
 {-| What storage answers to a list or a read.
 -}
 port reportStored : (Encode.Value -> msg) -> Sub msg
+
+
+{-| Asks the shell to turn the browser's push subscription on or off.
+-}
+port push : Encode.Value -> Cmd msg
+
+
+{-| What the shell reports of web push.
+-}
+port pushReported : (Encode.Value -> msg) -> Sub msg

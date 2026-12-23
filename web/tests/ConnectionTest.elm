@@ -243,7 +243,7 @@ afterHalf time =
 
 boardAt : Int -> List Board.Card -> Board.Board
 boardAt seq cards =
-    { seq = seq, home = "", prefixes = [], units = [], undo = Nothing, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", prefixes = [], units = [], notifications = Nothing, undo = Nothing, sessions = [ Fixtures.session cards ] }
 
 
 replied : String -> Http.Response String

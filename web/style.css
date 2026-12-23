@@ -535,6 +535,23 @@ body {
   font-size: 14px;
 }
 
+[data-piece="masthead"] [data-part="notify"] {
+  font: inherit;
+  font-size: 14px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  margin-top: 4px;
+  padding: 4px 10px;
+}
+
+[data-piece="masthead"] [data-part="refused"],
+[data-piece="masthead"] [data-part="blocked"] {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
 .report-button {
   font: inherit;
   background: var(--card-ground);

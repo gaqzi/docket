@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -1626,6 +1626,41 @@ answered and parked cards. With no counts it is the heading alone.
 masthead : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Html msg
 masthead counts =
     headed counts []
+
+
+{-| What the heading says of notifications: a button that shows whether they are
+on for this device, over why the last press was not applied, or that the browser
+refuses them.
+-}
+type Notifying msg
+    = Offered { on : Bool, refused : Maybe String, onPress : msg }
+    | Blocked
+
+
+{-| The masthead with its word on notifications under the count.
+-}
+notifyingMasthead : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Notifying msg -> Html msg
+notifyingMasthead counts notifying =
+    headed counts
+        (case notifying of
+            Offered offer ->
+                button [ attribute "data-part" "notify", onClick offer.onPress ]
+                    [ text
+                        (if offer.on then
+                            "Notifying this device"
+
+                         else
+                            "Notify me"
+                        )
+                    ]
+                    :: (offer.refused
+                            |> Maybe.map (\why -> [ div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ] ])
+                            |> Maybe.withDefault []
+                       )
+
+            Blocked ->
+                [ p [ attribute "data-part" "blocked" ] [ text "Notifications are blocked for docket in this browser" ] ]
+        )
 
 
 headed : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> List (Html msg) -> Html msg

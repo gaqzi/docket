@@ -659,7 +659,8 @@ loadedOf path msgs =
 
 linking : Board.Board
 linking =
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = [ "sh" ]
@@ -686,7 +687,8 @@ linking =
 
 absoluteBoard : Board.Board
 absoluteBoard =
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = [ "sh" ]

@@ -1,0 +1,215 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"docket/internal/board"
+	"docket/internal/push"
+)
+
+// sendTimeout limits each message to a push service.
+const sendTimeout = 10 * time.Second
+
+// sendErrorLimit is how much of a failed send's error reaches stderr, in
+// characters, counted before escaping.
+const sendErrorLimit = 500
+
+// notificationsReply is what the board tells a page that can turn notifications
+// on: the public key to subscribe with and the addresses of the devices they
+// are on for.
+type notificationsReply struct {
+	Key     string   `json:"key"`
+	Devices []string `json:"devices"`
+}
+
+// signingKey returns the key that signs messages: the one the log holds, or a
+// new one written to it. No error quotes the key.
+func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
+	if held := s.board.SigningKey(); held != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(held)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the signing key of the log: %w", err)
+		}
+		key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read the signing key of the log: %w", err)
+		}
+		return key, nil
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("cannot make the signing key: %w", err)
+	}
+	raw, err := key.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode the signing key: %w", err)
+	}
+	if _, err := s.record("", board.ActionKeys, board.SigningKey{Private: base64.RawURLEncoding.EncodeToString(raw)}); err != nil {
+		return nil, fmt.Errorf("cannot log the signing key: %w", err)
+	}
+	return key, nil
+}
+
+// hostName returns the name of the request's Host, and whether it is one of the
+// -host names.
+func (s *server) hostName(r *http.Request) (string, bool) {
+	name, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		name = r.Host
+	}
+	name = strings.ToLower(name)
+	return name, s.hosts[name]
+}
+
+// notifications returns what the board tells a page at a -host name. The caller
+// holds s.mu.
+func (s *server) notifications() (*notificationsReply, error) {
+	public, err := s.signer.PublicKey.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode the public key: %w", err)
+	}
+	reply := &notificationsReply{Key: base64.RawURLEncoding.EncodeToString(public), Devices: []string{}}
+	for _, d := range s.board.Devices() {
+		reply.Devices = append(reply.Devices, d.Endpoint)
+	}
+	return reply, nil
+}
+
+// notificationRequest is the body of POST /api/notifications.
+type notificationRequest struct {
+	On           bool `json:"on"`
+	Subscription struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+	} `json:"subscription"`
+}
+
+// firstViolation returns the text of the first rule the request breaks, or "".
+// Turning off needs only the address.
+func (r notificationRequest) firstViolation() string {
+	sub := r.Subscription
+	if sub.Endpoint == "" {
+		return "subscription needs an endpoint"
+	}
+	if !r.On {
+		return ""
+	}
+	if u, err := url.Parse(sub.Endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Sprintf("subscription.endpoint is %q; it must be an https address", sub.Endpoint)
+	}
+	point, decodeErr := base64.RawURLEncoding.DecodeString(sub.Keys.P256dh)
+	if _, err := ecdh.P256().NewPublicKey(point); decodeErr != nil || err != nil {
+		return "subscription.keys.p256dh must be a P-256 point in unpadded base64url"
+	}
+	if auth, err := base64.RawURLEncoding.DecodeString(sub.Keys.Auth); err != nil || len(auth) != 16 {
+		return "subscription.keys.auth must be 16 bytes in unpadded base64url"
+	}
+	return ""
+}
+
+func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
+	page, mark, ok := s.pageChange(w, r)
+	if !ok {
+		return
+	}
+	var req notificationRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
+		writeBodyError(w, err)
+		return
+	}
+	if v := req.firstViolation(); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
+	host, named := s.hostName(r)
+	if req.On && !named {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name, not %q", host))
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answerResent(w, mark.Change) {
+		return
+	}
+	sub := req.Subscription
+	if !req.On {
+		s.applyChange(w, page, board.ActionNotifyOff, board.TurnedOff{Mark: mark, Endpoint: sub.Endpoint})
+		return
+	}
+	s.applyChange(w, page, board.ActionNotifyOn, board.TurnedOn{Mark: mark,
+		Device: board.Device{Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth}})
+}
+
+// askMessage is the message that tells of one call of asks.
+func askMessage(source string, count int, first string) ([]byte, error) {
+	noun := "asks"
+	if count == 1 {
+		noun = "ask"
+	}
+	var message bytes.Buffer
+	encoder := json.NewEncoder(&message)
+	// Escaped as six bytes each, <, > and & could overfill a push record.
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(map[string]string{"title": fmt.Sprintf("%d %s from %s", count, noun, source), "body": first}); err != nil {
+		return nil, fmt.Errorf("cannot encode the message of %d asks from %s: %w", count, source, err)
+	}
+	return message.Bytes(), nil
+}
+
+// notifiable lists the devices turned on at a name given with -host at this
+// start. The caller holds s.mu.
+func (s *server) notifiable() []board.Device {
+	return slices.DeleteFunc(s.board.Devices(), func(d board.Device) bool { return !s.hosts[d.Host] })
+}
+
+// notify sends the message of the session's asks to each device, each on its
+// own goroutine that ends within sendTimeout. It does not wait for them.
+func (s *server) notify(ctx context.Context, session string, message []byte, devices []board.Device) {
+	for _, d := range devices {
+		go s.send(ctx, session, message, d)
+	}
+}
+
+// send sends message to the device. A device the push service no longer knows
+// is forgotten; any other failure is written to stderr, cut short, and not
+// tried again.
+func (s *server) send(ctx context.Context, session string, message []byte, d board.Device) {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	from := push.Sender{Key: s.signer, Contact: "https://" + d.Host, Tokens: &s.tokens}
+	err := push.Send(ctx, s.push, from, push.Subscription{Endpoint: d.Endpoint, P256dh: d.P256dh, Auth: d.Auth}, message, time.Now())
+	if errors.Is(err, push.ErrGone) {
+		err = s.forget(session, d.Endpoint)
+	}
+	if err != nil {
+		fmt.Fprintf(s.stderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error())
+	}
+}
+
+// forget logs that the device is gone.
+func (s *server) forget(session, endpoint string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.record(session, board.ActionForgotten, board.Forgotten{Endpoint: endpoint}); err != nil {
+		return fmt.Errorf("cannot forget the device %s: %w", endpoint, err)
+	}
+	return nil
+}

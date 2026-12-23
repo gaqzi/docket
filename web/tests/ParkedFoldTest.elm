@@ -334,7 +334,7 @@ sessions =
 -}
 cardAfter : String -> List Main.Msg -> Query.Single Main.Msg
 cardAfter card msgs =
-    (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions }) :: msgs)
+    (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions }) :: msgs)
         |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh
         |> Main.view
         |> Query.fromHtml

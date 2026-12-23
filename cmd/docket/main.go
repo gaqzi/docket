@@ -153,6 +153,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		URL:         listen.URL(ifaces, listeners[0].Addr().String()),
 		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
 		Addresses:   addresses,
+		Hosts:       names,
 		SessionsDir: *sessionsDir,
 		Stderr:      stderr,
 		Home:        os.Getenv("HOME"),

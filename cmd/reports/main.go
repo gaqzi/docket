@@ -241,7 +241,8 @@ func block(r report, files []string, entries []entry) string {
 }
 
 // actionLine is "<seq> <at> <action> <session> <data>", the data of a report.filed
-// line without the page snapshot, cut to dataLimit bytes.
+// line without the page snapshot, cut to dataLimit bytes. The data of the line
+// that holds the private key is left out.
 func actionLine(e entry) string {
 	data := compactData(e)
 	return fmt.Sprintf("%d %s %s %s %s", e.Seq, escape(e.At), escape(e.Action), escape(e.Session), escape(cut(data, dataLimit)))
@@ -249,8 +250,12 @@ func actionLine(e entry) string {
 
 // compactData is the entry's data as compact JSON, and, for a
 // report.filed entry, without the page snapshot. Data that is
-// not an object is returned compacted as it is.
+// not an object is returned compacted as it is. The data of a
+// notifications.keys entry is replaced by a note.
 func compactData(e entry) string {
+	if e.Action == "notifications.keys" {
+		return "(keys left out)"
+	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, e.Data); err != nil {
 		return string(e.Data)

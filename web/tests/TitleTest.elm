@@ -83,7 +83,8 @@ blockedSuite =
 
 boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = []

@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
 
 import Bead exposing (Bead)
 import Dict
@@ -8,6 +8,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
 import Piece
+import Push
 import Sync
 import Url
 
@@ -34,6 +35,13 @@ laterRequest page changeId card =
 undoRequest : String -> String -> String -> Request
 undoRequest page changeId card =
     changeRequest page changeId "/api/undo" (Just (Encode.object [ ( "card", Encode.string card ) ]))
+
+
+{-| Turns notifications on or off for the browser's subscription.
+-}
+notificationsRequest : String -> String -> Bool -> Push.Subscription -> Request
+notificationsRequest page changeId on device =
+    changeRequest page changeId "/api/notifications" (Just (Encode.object [ ( "on", Encode.bool on ), ( "subscription", Push.encodeSubscription device ) ]))
 
 
 {-| One attempt at a change. Its id stays the same on every attempt, so docket

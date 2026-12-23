@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -22,6 +22,7 @@ import Linkify
 import Outbox
 import Piece
 import Ports
+import Push
 import Set exposing (Set)
 import Sync
 import Task
@@ -63,6 +64,7 @@ type alias Model =
     , reports : Outbox.Queue
     , marks : Dict String Sync.Mark
     , connection : Connection.State
+    , push : Maybe Push.Found -- Nothing until the shell reports web push
     }
 
 
@@ -201,6 +203,10 @@ type Msg
     | ReportDraggedOver
     | PressStarted
     | PressEnded
+    | NotifyPressed
+    | PushFound (Maybe Push.Found)
+    | PushTurnedOn Push.Subscription
+    | PushTurnedOff Push.Subscription
     | NoOp
 
 
@@ -232,6 +238,7 @@ subscriptions model =
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             , Ports.reportStored reportStoredMsg
+            , Ports.pushReported pushReportedMsg
             , if Sync.counting model.sync || Outbox.counting model.reports then
                 Time.every 1000 (\_ -> RetryTicked)
 
@@ -813,7 +820,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
             , layout = Layout.empty
             , boardTag = Nothing
             , boardRestored = False
@@ -843,6 +850,7 @@ init flags =
             , reports = Outbox.empty
             , marks = Dict.empty
             , connection = Connection.initial
+            , push = Nothing
             }
     in
     if model.screen == "style-guide" then
@@ -955,13 +963,20 @@ endPressOnKey msg model =
 
 
 {-| The message as the history keeps it: a report read from storage without its
-page snapshot and files, which would otherwise end up in the next snapshot.
+page snapshot and files, which would otherwise end up in the next snapshot, and
+a push subscription without its keys, which a report must not hold.
 -}
 recorded : Msg -> Msg
 recorded msg =
     case msg of
         ReportRead id (Outbox.Found found) ->
             ReportRead id (Outbox.Found (namesOnly found.files))
+
+        PushTurnedOn device ->
+            PushTurnedOn (Push.withoutKeys device)
+
+        PushTurnedOff device ->
+            PushTurnedOff (Push.withoutKeys device)
 
         _ ->
             msg
@@ -1060,6 +1075,12 @@ discardRestoredChanges msg model =
             discarded ()
 
         UndoKeyed ->
+            discarded ()
+
+        PushTurnedOn _ ->
+            discarded ()
+
+        PushTurnedOff _ ->
             discarded ()
 
         SendPressed _ ->
@@ -1701,6 +1722,18 @@ step msg model =
         ReportDiscarded _ ->
             applyReportChange msg model
 
+        NotifyPressed ->
+            ( model, pushFor model msg |> Maybe.map Ports.push |> Maybe.withDefault Cmd.none )
+
+        PushFound found ->
+            ( { model | push = found }, Cmd.none )
+
+        PushTurnedOn device ->
+            ( { model | sync = queuedBy model msg, push = Maybe.map (\push -> { push | endpoint = Just device.endpoint }) model.push }, commandsFor model msg )
+
+        PushTurnedOff _ ->
+            ( { model | sync = queuedBy model msg, push = Maybe.map (\push -> { push | endpoint = Nothing }) model.push }, commandsFor model msg )
+
         ReportLoaded (Ok report) ->
             ( closeReporter (restoreReport report { model | restoring = Nothing })
             , Task.perform (\_ -> NoOp) (Dom.setViewport report.scroll.x report.scroll.y)
@@ -1767,7 +1800,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.prefixes == model.board.prefixes && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && not (tagsDiffer model.boardTag tag) then
                 ( noteHeldRefusals { held | boardTag = tag }, [] )
 
             else
@@ -1998,6 +2031,60 @@ focusReportText =
     Task.attempt (\_ -> NoOp) (Dom.focus "report-text")
 
 
+{-| What a press on the notify button asks of the shell: to end the subscription
+while the button shows notifications on, else to subscribe with docket's key.
+Nothing for any other message, and without the button.
+-}
+pushFor : Model -> Msg -> Maybe Encode.Value
+pushFor model msg =
+    case msg of
+        NotifyPressed ->
+            Maybe.map2
+                (\held found ->
+                    if notificationsOn model held found then
+                        Encode.object [ ( "off", Encode.bool True ) ]
+
+                    else
+                        Encode.object [ ( "on", Encode.string held.key ) ]
+                )
+                model.board.notifications
+                model.push
+
+        _ ->
+            Nothing
+
+
+{-| Whether notifications show as on for this device: as the owner's newest
+change the board does not show says, else when docket holds the browser's
+subscription.
+-}
+notificationsOn : Model -> Board.Notifications -> Push.Found -> Bool
+notificationsOn model held found =
+    case Sync.notifying model.sync of
+        Just on ->
+            on
+
+        Nothing ->
+            found.endpoint
+                |> Maybe.map (\endpoint -> List.member endpoint held.devices)
+                |> Maybe.withDefault False
+
+
+{-| Reads what the shell reports of web push; anything else is NoOp.
+-}
+pushReportedMsg : Decode.Value -> Msg
+pushReportedMsg value =
+    Decode.decodeValue
+        (Decode.oneOf
+            [ Decode.field "found" (Decode.map PushFound (Decode.nullable Push.foundDecoder))
+            , Decode.field "turnedOn" (Decode.map PushTurnedOn Push.subscriptionDecoder)
+            , Decode.field "turnedOff" (Decode.map PushTurnedOff Push.subscriptionDecoder)
+            ]
+        )
+        value
+        |> Result.withDefault NoOp
+
+
 {-| Reads what storage answers; anything else is NoOp.
 -}
 reportStoredMsg : Decode.Value -> Msg
@@ -2099,6 +2186,12 @@ changeOf model msg =
         SendKeyed session ->
             sendChange model session
 
+        PushTurnedOn device ->
+            Just (Sync.turnNotifications model.page True device model.sync)
+
+        PushTurnedOff device ->
+            Just (Sync.turnNotifications model.page False device model.sync)
+
         RetryTicked ->
             Just (Sync.tick model.sync)
 
@@ -2186,6 +2279,9 @@ changeRequest page change =
 
         Sync.Send stackSend ->
             Api.sendRequest page change.id stackSend.session
+
+        Sync.Notify notify ->
+            Api.notificationsRequest page change.id notify.on notify.device
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -2604,7 +2700,17 @@ encodeModelWithBoard board model =
             ++ encodeSync model.sync
             ++ encodeReports model.reports
             ++ encodeConnection model.connection
+            ++ encodePush model.push
         )
+
+
+{-| What the shell reported of web push; nothing before it did.
+-}
+encodePush : Maybe Push.Found -> List ( String, Encode.Value )
+encodePush push =
+    push
+        |> Maybe.map (\found -> [ ( "push", Push.encodeFound found ) ])
+        |> Maybe.withDefault []
 
 
 {-| The queue; nothing when it holds nothing, as a page saved before it.
@@ -2953,6 +3059,18 @@ encodeMsg msg =
 
         UndoKeyed ->
             tagged "UndoKeyed" []
+
+        NotifyPressed ->
+            tagged "NotifyPressed" []
+
+        PushFound found ->
+            tagged "PushFound" [ ( "found", Maybe.map Push.encodeFound found |> Maybe.withDefault Encode.null ) ]
+
+        PushTurnedOn device ->
+            tagged "PushTurnedOn" [ ( "subscription", Push.encodeSubscription device ) ]
+
+        PushTurnedOff device ->
+            tagged "PushTurnedOff" [ ( "subscription", Push.encodeSubscription device ) ]
 
         ChangeReplied id reply ->
             tagged "ChangeReplied" (( "change", Encode.string id ) :: encodeReply reply)
@@ -3422,6 +3540,18 @@ msgDecoder =
                     "PressEnded" ->
                         Decode.succeed PressEnded
 
+                    "NotifyPressed" ->
+                        Decode.succeed NotifyPressed
+
+                    "PushFound" ->
+                        Decode.map PushFound (Decode.field "found" (Decode.nullable Push.foundDecoder))
+
+                    "PushTurnedOn" ->
+                        Decode.map PushTurnedOn (Decode.field "subscription" Push.subscriptionDecoder)
+
+                    "PushTurnedOff" ->
+                        Decode.map PushTurnedOff (Decode.field "subscription" Push.subscriptionDecoder)
+
                     "NoOp" ->
                         Decode.succeed NoOp
 
@@ -3444,7 +3574,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings pressed ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings pressed push ->
             markCards
                 { page = page
                 , screen = "board"
@@ -3478,6 +3608,7 @@ modelDecoder =
                 , reports = reports
                 , marks = Dict.empty
                 , connection = connection
+                , push = push
                 }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -3523,6 +3654,7 @@ modelDecoder =
                 ]
             )
         |> andMap (Decode.oneOf [ Decode.field "pressed" (Decode.map Just (Decode.dict heldDecoder)), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -3666,6 +3798,12 @@ requestsFor model msg =
             changeRequests model msg
 
         SendKeyed _ ->
+            changeRequests model msg
+
+        PushTurnedOn _ ->
+            changeRequests model msg
+
+        PushTurnedOff _ ->
             changeRequests model msg
 
         BoardLoaded _ _ ->
@@ -3987,7 +4125,7 @@ viewBoard model =
             :: viewBeadTitle model
             :: viewFilePanel model.file
             :: viewSync model.sync model.connection
-            :: Piece.masthead (mastheadCounts model)
+            :: viewMasthead model
             :: viewWork model
             :: (if model.restoring == Nothing then
                     [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
@@ -4010,6 +4148,32 @@ viewSync queue connection =
 
         sentences ->
             Piece.syncLine (String.join " " sentences)
+
+
+{-| The page's heading, with its word on notifications where docket and the
+browser both can.
+-}
+viewMasthead : Model -> Html Msg
+viewMasthead model =
+    case Maybe.map2 (notifyingOf model) model.board.notifications model.push of
+        Just notifying ->
+            Piece.notifyingMasthead (mastheadCounts model) notifying
+
+        Nothing ->
+            Piece.masthead (mastheadCounts model)
+
+
+notifyingOf : Model -> Board.Notifications -> Push.Found -> Piece.Notifying Msg
+notifyingOf model held found =
+    if found.blocked then
+        Piece.Blocked
+
+    else
+        Piece.Offered
+            { on = notificationsOn model held found
+            , refused = Sync.notifyRefusal model.sync
+            , onPress = NotifyPressed
+            }
 
 
 {-| The counts under the page's heading, none while a report restores.

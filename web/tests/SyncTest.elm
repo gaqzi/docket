@@ -810,6 +810,8 @@ storageSuite =
                 , { name = "a resend writes nothing", page = apply [ pick "c1", failed 1 ] start, msg = Main.RetryTicked, want = [] }
                 , { name = "Undo removes a queued change", page = apply [ pick "c1", pick "c2" ] start, msg = Main.UndoKeyed, want = [ "remove page-1:2" ] }
                 , { name = "Undo removes a change waiting to be sent again", page = apply [ pick "c1", failed 1 ] start, msg = Main.UndoKeyed, want = [ "remove page-1:1" ] }
+                , { name = "Undo passes over a newer Notify and removes the pick before it", page = apply [ pick "c1", pick "c2", notify ] start, msg = Main.UndoKeyed, want = [ "remove page-1:2" ] }
+                , { name = "Undo leaves a Notify that is the only change", page = apply [ notify, failed 1 ] start, msg = Main.UndoKeyed, want = [] }
                 , { name = "a refusal removes the Undo it drops too"
                   , page = apply [ pick "c1", Main.UndoKeyed ] start
                   , msg = refused 1 "card c1 was withdrawn"
@@ -1344,6 +1346,7 @@ twoStacks =
                 , home = ""
                 , prefixes = []
                 , units = []
+                , notifications = Nothing
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
@@ -1447,7 +1450,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, home = "", prefixes = [], units = [], undo = undo, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", prefixes = [], units = [], notifications = Nothing, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 loadedWith : Maybe String -> List Board.Card -> Main.Model
@@ -1500,6 +1503,11 @@ restoring report =
     Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
+
+
+notify : Main.Msg
+notify =
+    Main.PushTurnedOn { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" }
 
 
 pick : String -> Main.Msg

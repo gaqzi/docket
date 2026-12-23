@@ -117,7 +117,7 @@ named =
 
 boardOf : List Board.Unit -> List Board.Session -> Board.Board
 boardOf units sessions =
-    { undo = Nothing, seq = 1, home = "", prefixes = [], units = units, sessions = sessions }
+    { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = units, sessions = sessions }
 
 
 unitIn : String -> String -> String -> Board.Unit

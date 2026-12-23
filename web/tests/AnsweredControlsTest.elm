@@ -639,13 +639,14 @@ sessions invoiceCards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq invoiceCards =
-    Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = seq, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
     Main.BoardChanged Nothing
-        { undo = Nothing
+        { notifications = Nothing
+        , undo = Nothing
         , seq = 2
         , home = "/home/ba"
         , prefixes = [ "shop" ]
@@ -660,7 +661,8 @@ the one an undo takes back.
 undoable : List Board.Card -> Main.Msg
 undoable cards =
     Main.BoardChanged Nothing
-        { undo = Maybe.map .id (List.head cards)
+        { notifications = Nothing
+        , undo = Maybe.map .id (List.head cards)
         , seq = 2
         , home = "/home/ba"
         , prefixes = [ "shop" ]

@@ -341,6 +341,7 @@ func (e *env) newRequest(r request, body io.Reader) *http.Request {
 	for k, v := range r.headers {
 		req.Header.Set(k, v)
 	}
+	req.Host = r.host
 	return req
 }
 

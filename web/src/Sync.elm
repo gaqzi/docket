@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, undo, unsettled, writes)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, notifyRefusal, notifying, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, turnNotifications, undo, unsettled, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -11,6 +11,7 @@ import Board exposing (Board, Card, Status(..))
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Push
 import Set exposing (Set)
 
 
@@ -24,7 +25,8 @@ type Reply
 
 
 {-| What a change does. TakeBack names the change of this page it undoes, when
-it is one. Send sends a session's answers, those on the named cards.
+it is one. Send sends a session's answers, those on the named cards. Notify
+turns notifications on or off for the browser's subscription.
 -}
 type Action
     = Pick String
@@ -32,6 +34,7 @@ type Action
     | Park
     | TakeBack (Maybe String)
     | Send { session : String, cards : List String }
+    | Notify { on : Bool, device : Push.Subscription }
 
 
 {-| What a card shows of its state.
@@ -43,7 +46,7 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
-A Send names no card here, and shows nothing of its own.
+A Send or a Notify names no card here, and shows nothing of its own.
 -}
 type alias Change =
     { id : String
@@ -93,7 +96,8 @@ type alias HeldRefusal =
 {-| pending is oldest first; landed holds the changes docket took that the
 board does not show yet; past is every pick and park made since load whose take
 back docket has not yet settled, newest first; sendRefusals holds by session
-why its last Send was refused; stored names the pending changes an earlier load
+why its last Send was refused; notifyRefusal is why the last Notify was
+refused; stored names the pending changes an earlier load
 of the page left in storage, and held their refusals not yet placed, oldest
 first. A paused queue was restored from a report and never sends its changes.
 -}
@@ -105,6 +109,7 @@ type Queue
         , past : List Change
         , refusals : Dict String String
         , sendRefusals : Dict String String
+        , notifyRefusal : Maybe String
         , stored : Set String
         , held : List HeldRefusal
         , phase : Phase
@@ -122,6 +127,7 @@ empty =
         , past = []
         , refusals = Dict.empty
         , sendRefusals = Dict.empty
+        , notifyRefusal = Nothing
         , stored = Set.empty
         , held = []
         , phase = Out
@@ -253,6 +259,9 @@ change page card action current (Queue queue) =
                 Send _ ->
                     current
 
+                Notify _ ->
+                    current
+
         ( made, added ) =
             newChange page card action { before = current, shows = shows } queue.made
     in
@@ -273,6 +282,58 @@ sendStack page session cards (Queue queue) =
             newChange page "" (Send { session = session, cards = cards }) { before = unused, shows = unused } queue.made
     in
     enqueue added (Queue { queue | made = made, sendRefusals = Dict.remove session queue.sendRefusals })
+
+
+{-| Adds the owner's turning of notifications on or off, and forgets why the
+last one was refused; returns the queue and the change to send now, if any.
+-}
+turnNotifications : String -> Bool -> Push.Subscription -> Queue -> ( Queue, Maybe Change )
+turnNotifications page on device (Queue queue) =
+    let
+        unused : Shown
+        unused =
+            { status = Open, answer = "" }
+
+        ( made, added ) =
+            newChange page "" (Notify { on = on, device = device }) { before = unused, shows = unused } queue.made
+    in
+    enqueue added (Queue { queue | made = made, notifyRefusal = Nothing })
+
+
+{-| Whether the newest Notify the board does not show yet turns notifications
+on; Nothing when there is none.
+-}
+notifying : Queue -> Maybe Bool
+notifying (Queue queue) =
+    (List.map .change queue.landed ++ queue.pending)
+        |> List.filterMap
+            (\c ->
+                case c.action of
+                    Notify notify ->
+                        Just notify.on
+
+                    _ ->
+                        Nothing
+            )
+        |> List.reverse
+        |> List.head
+
+
+{-| Why the last Notify was refused, if it was.
+-}
+notifyRefusal : Queue -> Maybe String
+notifyRefusal (Queue queue) =
+    queue.notifyRefusal
+
+
+isNotify : Change -> Bool
+isNotify c =
+    case c.action of
+        Notify _ ->
+            True
+
+        _ ->
+            False
 
 
 {-| Whether a change is still to be taken or to show on the board. Until the
@@ -362,7 +423,8 @@ enqueue added (Queue queue) =
 card. A newest change that is not in flight is removed; otherwise a take back is
 queued. A Send that is waiting to be sent again is removed only if no attempt of
 it has been made, as docket may have taken it; one that was attempted or taken
-cannot be taken back, and it and the cards it took are passed over. Nothing when there is nothing to take back; otherwise
+cannot be taken back, and it and the cards it took are passed over. A Notify
+is never taken back. Nothing when there is nothing to take back; otherwise
 the card to move to (none for a removed Send), the queue and the change to send
 now, if any.
 -}
@@ -371,7 +433,7 @@ undo page boardUndo shownOn (Queue queue) =
     let
         changes : List Change
         changes =
-            List.map .change queue.landed ++ queue.pending
+            List.filter (not << isNotify) (List.map .change queue.landed ++ queue.pending)
 
         takeBackOn : String -> ( Maybe String, ( Queue, Maybe Change ) )
         takeBackOn card =
@@ -379,7 +441,7 @@ undo page boardUndo shownOn (Queue queue) =
     in
     case List.head (List.reverse changes) of
         Just newest ->
-            if newestIsIdle (Queue queue) then
+            if isIdle newest (Queue queue) then
                 Just
                     ( if isSend newest then
                         Nothing
@@ -430,24 +492,22 @@ cardPastSends boardUndo changes =
                     )
 
 
-{-| Whether there is a newest pending change that can be removed: it is behind
-the head, or is a head waiting to be sent again that is not a Send, whose lost
-reply may hide that docket took it.
+{-| Whether the change is pending and can be removed: it is behind the head, or
+is a head waiting to be sent again that is not a Send, whose lost reply may hide
+that docket took it.
 -}
-newestIsIdle : Queue -> Bool
-newestIsIdle (Queue queue) =
-    case ( queue.pending, queue.phase ) of
-        ( [], _ ) ->
+isIdle : Change -> Queue -> Bool
+isIdle newest (Queue queue) =
+    case queue.pending of
+        [] ->
             False
 
-        ( [ _ ], Out ) ->
-            False
+        head :: rest ->
+            if head.id == newest.id then
+                queue.phase /= Out && not (isSend head)
 
-        ( [ only ], Waiting _ ) ->
-            not (isSend only)
-
-        _ ->
-            True
+            else
+                List.any (\c -> c.id == newest.id) rest
 
 
 {-| Forgets the newest pending change. Without a head left, the wait ends too.
@@ -459,7 +519,7 @@ remove newest (Queue queue) =
         pending =
             without newest.id queue.pending
 
-        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
+        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, notifyRefusal : Maybe String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
         removed =
             { queue
                 | pending = pending
@@ -583,8 +643,8 @@ reply id outcome board (Queue queue) =
             Nothing
 
 
-{-| Keeps why the change was refused: on its card, or for a Send by its stack,
-while the board holds that stack.
+{-| Keeps why the change was refused: on its card, for a Send by its stack while
+the board holds that stack, or for a Notify on its own.
 -}
 showRefusal : Board -> String -> Change -> Queue -> Queue
 showRefusal board why refused (Queue queue) =
@@ -595,6 +655,9 @@ showRefusal board why refused (Queue queue) =
 
             else
                 Queue queue
+
+        Notify _ ->
+            Queue { queue | notifyRefusal = Just why }
 
         _ ->
             Queue { queue | refusals = Dict.insert refused.card why queue.refusals }
@@ -619,6 +682,9 @@ isOnBoard board c =
     case c.action of
         Send send ->
             List.member send.session (stacksOn board)
+
+        Notify _ ->
+            True
 
         _ ->
             List.member c.card (liveCardIds board)
@@ -840,7 +906,7 @@ discardRestored (Queue queue) =
             (Queue fresh) =
                 empty
         in
-        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals }
+        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, notifyRefusal = queue.notifyRefusal }
 
     else
         Queue queue
@@ -967,10 +1033,37 @@ laidOver card shown =
         { card | status = shown.status, answer = shown.answer }
 
 
+{-| The queue with the keys of every Notify's device blank, for a report; what
+goes to storage keeps them.
+-}
+withoutKeys : Queue -> Queue
+withoutKeys (Queue queue) =
+    let
+        blank : Change -> Change
+        blank c =
+            case c.action of
+                Notify notify ->
+                    { c | action = Notify { notify | device = Push.withoutKeys notify.device } }
+
+                _ ->
+                    c
+    in
+    Queue
+        { queue
+            | pending = List.map blank queue.pending
+            , landed = List.map (\landed -> { landed | change = blank landed.change }) queue.landed
+            , held = List.map (\held -> { held | change = blank held.change }) queue.held
+        }
+
+
 {-| The queue as a report keeps it; Nothing when it is empty.
 -}
 encode : Queue -> Maybe Encode.Value
-encode (Queue queue) =
+encode whole =
+    let
+        (Queue queue) =
+            withoutKeys whole
+    in
     if Queue queue == empty then
         Nothing
 
@@ -995,6 +1088,7 @@ encode (Queue queue) =
                  , ( "paused", Encode.bool queue.paused )
                  ]
                     ++ encodeStored queue.stored queue.held
+                    ++ (queue.notifyRefusal |> Maybe.map (\why -> [ ( "notifyRefusal", Encode.string why ) ]) |> Maybe.withDefault [])
                 )
             )
 
@@ -1057,6 +1151,9 @@ encodeAction action =
 
             Send send ->
                 [ ( "type", Encode.string "send" ), ( "session", Encode.string send.session ), ( "cards", Encode.list Encode.string send.cards ) ]
+
+            Notify notify ->
+                [ ( "type", Encode.string "notify" ), ( "on", Encode.bool notify.on ), ( "device", Push.encodeSubscription notify.device ) ]
         )
 
 
@@ -1065,13 +1162,13 @@ encodeShown shown =
     Encode.object [ ( "status", Board.encodeStatus shown.status ), ( "answer", Encode.string shown.answer ) ]
 
 
-{-| Reads back what encode wrote, also before it wrote send refusals or stored
-changes.
+{-| Reads back what encode wrote, also before it wrote send refusals, stored
+changes or a Notify's refusal.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused sendRefusals stored held ->
+        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify ->
             Queue
                 { made = made
                 , pending = pending
@@ -1079,6 +1176,7 @@ decoder =
                 , past = past
                 , refusals = refusals
                 , sendRefusals = sendRefusals
+                , notifyRefusal = refusedNotify
                 , stored = stored
                 , held = held
                 , phase =
@@ -1102,6 +1200,7 @@ decoder =
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "sendRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "stored" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "held" (Decode.list heldDecoder), Decode.succeed [] ])
+        |> Decode.map2 (|>) (Decode.maybe (Decode.field "notifyRefusal" Decode.string))
 
 
 heldDecoder : Decoder HeldRefusal
@@ -1143,6 +1242,11 @@ actionDecoder =
                         Decode.map2 (\session cards -> Send { session = session, cards = cards })
                             (Decode.field "session" Decode.string)
                             (Decode.field "cards" (Decode.list Decode.string))
+
+                    "notify" ->
+                        Decode.map2 (\on device -> Notify { on = on, device = device })
+                            (Decode.field "on" Decode.bool)
+                            (Decode.field "device" Push.subscriptionDecoder)
 
                     _ ->
                         Decode.fail ("unknown change action " ++ name)

@@ -28,7 +28,7 @@ suite =
                 , ( "BoardChanged", Main.BoardChanged Nothing Fixtures.board )
                 , ( "BoardChanged with a tag", Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") Fixtures.board )
                 , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
-                , ( "BoardChanged with no card", Main.BoardChanged Nothing { undo = Nothing, seq = 7, home = "", prefixes = [ "dk" ], units = [], sessions = [] } )
+                , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 7, home = "", prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
@@ -100,6 +100,13 @@ suite =
                 , ( "KeyListClosed", Main.KeyListClosed )
                 , ( "PressStarted", Main.PressStarted )
                 , ( "PressEnded", Main.PressEnded )
+                , ( "BoardLoaded with notifications", Main.BoardLoaded Nothing (Ok notifyingBoard) )
+                , ( "NotifyPressed", Main.NotifyPressed )
+                , ( "PushFound with a subscription", Main.PushFound (Just { blocked = False, endpoint = Just device.endpoint }) )
+                , ( "PushFound blocked with no subscription", Main.PushFound (Just { blocked = True, endpoint = Nothing }) )
+                , ( "PushFound with no web push", Main.PushFound Nothing )
+                , ( "PushTurnedOn", Main.PushTurnedOn device )
+                , ( "PushTurnedOff", Main.PushTurnedOff device )
                 , ( "NoOp", Main.NoOp )
                 ]
             )
@@ -253,6 +260,21 @@ readWithContent =
         )
 
 
+device : { endpoint : String, p256dh : String, auth : String }
+device =
+    { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" }
+
+
+notifyingBoard : Board.Board
+notifyingBoard =
+    let
+        base : Board.Board
+        base =
+            Fixtures.board
+    in
+    { base | notifications = Just { key = "public-key", devices = [ device.endpoint ] } }
+
+
 richBoard : Board.Board
 richBoard =
     let
@@ -260,7 +282,8 @@ richBoard =
         card =
             Fixtures.cardWithDetail
     in
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = []

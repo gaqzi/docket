@@ -254,6 +254,9 @@ type State struct {
 	// rendered is the trees of the last asks.posted line planned, kept so that
 	// Apply of a line Check just planned does not render it again. Apply clears it.
 	rendered *renderedLine
+	// signingKey and devices are what the notifications lines leave.
+	signingKey string
+	devices    []Device
 }
 
 // renderedLine is the trees rendered for one line, found again by the line's
@@ -606,6 +609,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 			return nil, err
 		}
 		return func() {}, nil
+	case ActionKeys, ActionNotifyOn, ActionNotifyOff, ActionForgotten:
+		return s.planNotification(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

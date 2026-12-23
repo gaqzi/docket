@@ -39,7 +39,8 @@ suite =
                         Main.update
                             (Main.BoardLoaded Nothing
                                 (Ok
-                                    { undo = Nothing
+                                    { notifications = Nothing
+                                    , undo = Nothing
                                     , seq = 1
                                     , home = ""
                                     , prefixes = []

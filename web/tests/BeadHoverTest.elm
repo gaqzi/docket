@@ -292,7 +292,8 @@ titled =
 
 linking : Board.Board
 linking =
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = [ "bl", "sh" ]

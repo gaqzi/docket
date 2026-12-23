@@ -44,12 +44,17 @@ After the development setup:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
 
+Notifications of new asks on a phone need the page opened over HTTPS,
+which you set up, at a name docket was started with as `-host`, and on
+an iPhone docket installed on the home screen.
+
 While developing, `script/dev [docket flags]` starts docket (built as
 `script/server` builds it, with `-tailnet`) and rebuilds and restarts it
 when a source file is saved: a Go file that is not a test, `go.mod`,
 `go.sum`, `web/src`, `web/elm.json`, `web/style.css`,
-`web/manifest.webmanifest` or `web/icon-*.png`. A build that fails
-leaves the previous docket serving. Reload the page after a restart.
+`web/manifest.webmanifest`, `web/sw.js` or `web/icon-*.png`. A build
+that fails leaves the previous docket serving. Reload the page after a
+restart.
 
 ## Report what is wrong with what you see
 
@@ -72,14 +77,16 @@ number of the report's log line (`seq`).
 
 ## Reproduce a report
 
-1. Copy the report's folder to where docket looks for it, beside a new
-   log:
-   `mkdir -p /tmp/r1/reports && cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1`.
-2. Cut the main log at the report's line:
-   `head -n "$(cat /tmp/r1/reports/r1/seq)" ~/.local/state/docket/log.jsonl > /tmp/r1/log.jsonl`.
-3. Start docket on that log:
+1. In a new folder that only you can enter, copy the report's folder to
+   where docket looks for it and, beside it, cut the main log at the
+   report's line, leaving out the key that signs notifications (the copy
+   still holds the addresses and keys of the devices they are on for).
+   Where `/tmp/r1` already exists this stops and writes nothing: remove
+   it, or use another name throughout.
+   `mkdir -m 700 /tmp/r1 && mkdir /tmp/r1/reports && cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1 && head -n "$(cat /tmp/r1/reports/r1/seq)" ~/.local/state/docket/log.jsonl | sed 's/"private":"[^"]*"/"private":"left-out"/' > /tmp/r1/log.jsonl`
+2. Start docket on that log:
    `go run ./cmd/docket -log /tmp/r1/log.jsonl`.
-4. Open `/?report=r1`. The page folds the messages the report recorded
+3. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and
    scrolls to the recorded position. Work on the copy only: it is a
    disposable folder, and the page then works as normal against it.

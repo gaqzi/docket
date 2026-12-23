@@ -169,8 +169,8 @@ askingTitles =
         [ test "a later board that brings the prefix asks for the source's title" <|
             \_ ->
                 asked
-                    [ Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "/home/ba", prefixes = [], units = [], sessions = [ invoiceFlow ] })
-                    , Main.BoardChanged Nothing { undo = Nothing, seq = 2, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = [] }
+                    [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "/home/ba", prefixes = [], units = [], sessions = [ invoiceFlow ] })
+                    , Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = [] }
                     ]
                     |> Expect.equal [ [], [ titleRequest "shop-42" ] ]
         , test "a page restored by replaying a report asks for a title whose reply the report does not hold" <|
@@ -334,12 +334,12 @@ viewing model =
 
 loaded : List Board.Session -> Main.Msg
 loaded sessions =
-    Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions })
 
 
 changed : List Board.Session -> Main.Msg
 changed sessions =
-    Main.BoardChanged Nothing { undo = Nothing, seq = 2, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions }
+    Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions }
 
 
 titled : String -> String -> Main.Msg

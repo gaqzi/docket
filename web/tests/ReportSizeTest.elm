@@ -340,7 +340,8 @@ titledOnScreen =
 
         linking : Board.Board
         linking =
-            { undo = Nothing
+            { notifications = Nothing
+            , undo = Nothing
             , seq = 1
             , home = ""
             , prefixes = [ "sh" ]
@@ -549,7 +550,8 @@ accented =
 
 boardWith : List Status -> Board.Board
 boardWith statuses =
-    { undo = Nothing
+    { notifications = Nothing
+    , undo = Nothing
     , seq = 1
     , home = ""
     , prefixes = []
@@ -598,7 +600,7 @@ e2 =
 
 bare : Main.Msg
 bare =
-    loaded "bare" { undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
+    loaded "bare" { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
 
 
 answeredBoard : Main.Msg
@@ -643,7 +645,7 @@ openAtSeq3 =
 
 noChanges : Main.Msg
 noChanges =
-    Main.BoardChanged Nothing { undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg
@@ -917,7 +919,7 @@ secondTag =
 
 boardOf : Int -> List Board.Card -> Board.Board
 boardOf seq cards =
-    { undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+    { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
 
 
 cardOf : String -> Status -> String -> Board.Card
@@ -999,7 +1001,7 @@ fullBoardReport =
 
         board : Board.Board
         board =
-            { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+            { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
     in
     applied
         ([ Main.BoardLoaded (Just firstTag) (Ok board)

@@ -16,6 +16,12 @@
           python = pkgs.python315;
           go = pkgs.go_1_27;
           nodejs = pkgs.nodejs_26;
+          # The guards need exactly v2.16.0. flake.lock holds a nixpkgs that has
+          # it; a lock update that changes it stops the shell from building.
+          golangci-lint =
+            assert nixpkgs.lib.assertMsg (pkgs.golangci-lint.version == "2.16.0")
+              "golangci-lint is ${pkgs.golangci-lint.version}, the guards need 2.16.0: pin it in flake.nix";
+            pkgs.golangci-lint;
           # The libraries the Chromium that Playwright downloads (npx
           # playwright install) links against. NixOS has none of them in
           # a system path; nix-ld, enabled on the host, loads them from
@@ -40,6 +46,7 @@
               go
               nodejs
               python
+              golangci-lint
               pkgs.uv
               pkgs.bash
               pkgs.coreutils

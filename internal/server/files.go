@@ -43,13 +43,14 @@ const (
 // The areas of a project a path can be in.
 const (
 	areaProject  = "project"
-	areaTmp      = "tmp"
+	areaScratch  = "scratch"
 	areaWorktree = "worktree"
 )
 
 // filePlan is where a path asked for lies: Rel is the clean path below the
 // project, Area one of the areas above. Worktree names the worktree of a
-// worktree path, and Dotted tells that a part of a tmp path starts with a dot.
+// worktree path, and Dotted tells that a part of a scratch path starts with a
+// dot.
 type filePlan struct {
 	Rel      string
 	Area     string
@@ -96,7 +97,7 @@ func planFilePath(project, path string) (filePlan, *fileRefusal) {
 		for _, part := range parts[1:] {
 			dotted = dotted || strings.HasPrefix(part, ".")
 		}
-		return filePlan{Rel: rel, Area: areaTmp, Dotted: dotted}, nil
+		return filePlan{Rel: rel, Area: areaScratch, Dotted: dotted}, nil
 	case len(parts) > 3 && parts[0] == ".claude" && parts[1] == "worktrees":
 		return filePlan{Rel: rel, Area: areaWorktree, Worktree: parts[2]}, nil
 	}
@@ -313,7 +314,7 @@ func walkParts(root *os.Root, rel, asked, project string) (*os.Root, string, fs.
 // git where the area calls for it.
 func (s *server) checkArea(ctx context.Context, plan filePlan, asked, project string) (fileAnswer, bool) {
 	switch plan.Area {
-	case areaTmp:
+	case areaScratch:
 		if plan.Dotted {
 			return deny(http.StatusForbidden, "%s has a part starting with a dot", asked), true
 		}

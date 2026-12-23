@@ -141,12 +141,20 @@ sending =
                             , files = [ "shot.png" ]
                             }
                         )
-        , test "a record holding both forms of the page is posted with its reference form" <|
-            \_ ->
-                apply (fileWith "slow on bus" [ "shot.png" ]) Fixtures.fresh
-                    |> (\m -> Main.reportUploadFor m (readBoth first))
-                    |> Maybe.map .page
-                    |> Expect.equal (Just "REFERENCE")
+        , describe "a record holding both forms of the page is posted with its reference form"
+            (List.map
+                (\( name, msgs, report ) ->
+                    test name <|
+                        \_ ->
+                            apply msgs Fixtures.fresh
+                                |> (\m -> Main.reportUploadFor m (readBoth report))
+                                |> Maybe.map .page
+                                |> Expect.equal (Just "REFERENCE")
+                )
+                [ ( "for a report this page filed", fileWith "slow on bus" [ "shot.png" ], first )
+                , ( "for a report found in storage after a reload", [ listed [ "slow on bus" ] ], "old-page:r1" )
+                ]
+            )
         , describe "nothing is posted"
             (List.map
                 (\( name, msgs, msg ) ->

@@ -151,25 +151,27 @@ func requireRefused(t *testing.T, got reply, facts ...string) {
 	}
 }
 
-func TestServer_a_report_with_a_card_reference_of_no_known_status_gets_400_and_files_nothing(t *testing.T) {
+func TestServer_a_report_with_a_card_reference_docket_cannot_use_gets_400_and_files_nothing(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
-		card  string
+		board string
 		facts []string
 	}{
-		{"a status that does not decode", `{"cardRef":"c1","status":7}`,
+		{"a status that does not decode", boardOf(1, `{"cardRef":"c1","status":7}`),
 			[]string{"cannot decode the reference to card", "c1", "status of type string"}},
-		{"an answer that does not decode", `{"cardRef":"c1","status":"open","answer":7}`,
+		{"an answer that does not decode", boardOf(1, `{"cardRef":"c1","status":"open","answer":7}`),
 			[]string{"cannot decode the reference to card", "c1", "answer of type string"}},
-		{"a status no card has", `{"cardRef":"c1","status":"done"}`, []string{"c1", "done"}},
-		{"no status", `{"cardRef":"c1"}`, []string{"c1"}},
+		{"a status no card has", boardOf(1, `{"cardRef":"c1","status":"done"}`), []string{"c1", "done"}},
+		{"no status", boardOf(1, `{"cardRef":"c1"}`), []string{"c1"}},
+		{"a board with no seq", `{"sessions":[{"session":"s1","project":"/work/shop","cards":[{"cardRef":"c1","status":"open","answer":""}]}],"units":[],"prefixes":[]}`,
+			[]string{"page is not valid: board seq"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := withPortAsked(t)
-			sent := modelPage(t, e.getBoard("", "").etag, boardOf(1, tt.card), "")
+			sent := modelPage(t, e.getBoard("", "").etag, tt.board, "")
 
 			got := e.fileReport(text("look"), page(sent))
 

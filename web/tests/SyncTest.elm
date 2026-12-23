@@ -1056,6 +1056,7 @@ storageAfter msgs model held =
 
         msg :: rest ->
             let
+                next : Main.Model
                 next =
                     apply [ msg ] model
             in
@@ -1067,6 +1068,7 @@ storageAfter msgs model held =
 write : Encode.Value -> List Encode.Value -> List Encode.Value
 write value held =
     let
+        same : String -> Encode.Value -> Bool
         same id entry =
             idOf entry == id
     in
@@ -1108,6 +1110,7 @@ idOf =
 writesOf : Main.Msg -> Main.Model -> List String
 writesOf msg model =
     let
+        named : Decode.Decoder String
         named =
             Decode.oneOf
                 [ Decode.map (\id -> "add " ++ id) (Decode.at [ "add", "id" ] Decode.string)
@@ -1146,6 +1149,7 @@ storedSend n cards =
 storedChange : Int -> String -> List ( String, Encode.Value ) -> Sync.Shown -> Encode.Value
 storedChange n card action shows =
     let
+        shown : Sync.Shown -> Encode.Value
         shown s =
             Encode.object [ ( "status", Board.encodeStatus s.status ), ( "answer", Encode.string s.answer ) ]
     in
@@ -1216,6 +1220,7 @@ isSendButton want =
 sendRefusals : List String -> Main.Model -> Expect.Expectation
 sendRefusals want model =
     let
+        lines : Query.Multiple Main.Msg
         lines =
             viewOf model
                 |> Query.findAll [ dataPart "refused" ]
@@ -1230,6 +1235,7 @@ sendRefusals want model =
 unsentText : String -> Maybe String -> Main.Model -> Expect.Expectation
 unsentText cardId want model =
     let
+        found : Query.Multiple Main.Msg
         found =
             viewOf model
                 |> Query.find [ Selector.id ("card-" ++ cardId) ]
@@ -1258,6 +1264,7 @@ disabled or none is.
 controls : Controls -> String -> Main.Model -> Expect.Expectation
 controls want cardId =
     let
+        disabled : Int
         disabled =
             case want of
                 Locked ->
@@ -1346,6 +1353,7 @@ twoStacks =
 sentCard : String -> Board.Card
 sentCard cardId =
     let
+        card : Board.Card
         card =
             answered cardId "8080"
     in
@@ -1355,6 +1363,7 @@ sentCard cardId =
 laterCard : String -> Board.Card
 laterCard cardId =
     let
+        card : Board.Card
         card =
             open cardId
     in
@@ -1364,6 +1373,7 @@ laterCard cardId =
 withdrawnCard : String -> Board.Card
 withdrawnCard cardId =
     let
+        card : Board.Card
         card =
             open cardId
     in
@@ -1413,6 +1423,7 @@ thirdFailure =
 open : String -> Board.Card
 open cardId =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -1422,6 +1433,7 @@ open cardId =
 answered : String -> String -> Board.Card
 answered cardId value =
     let
+        card : Board.Card
         card =
             open cardId
     in
@@ -1471,6 +1483,7 @@ then these messages.
 replayed : Maybe String -> List Main.Msg -> Main.Model
 replayed undo msgs =
     let
+        loaded : Main.Msg
         loaded =
             Main.BoardLoaded Nothing (Ok (boardOf 1 undo [ open "c1", open "c2", answered "c3" "9090" ]))
     in
@@ -1557,6 +1570,7 @@ ticksToSend model =
 tickFrom : Int -> Main.Model -> ( Int, List Api.Request )
 tickFrom n model =
     let
+        requests : List Api.Request
         requests =
             Main.requestsFor model Main.RetryTicked
     in
@@ -1579,6 +1593,7 @@ untilSent model =
 failedAttempts : Int -> Sync.Reply -> Main.Model -> Main.Model
 failedAttempts n reply model =
     let
+        after : Main.Model
         after =
             apply [ Main.ChangeReplied "page-1:1" reply ] model
     in

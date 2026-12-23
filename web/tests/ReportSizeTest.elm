@@ -1,5 +1,6 @@
 module ReportSizeTest exposing (suite)
 
+import Bead exposing (Bead)
 import Board exposing (Status(..))
 import Dict exposing (Dict)
 import Expect
@@ -60,9 +61,11 @@ suite =
         , test "a report restored from its stored page keeps each card's kind" <|
             \_ ->
                 let
+                    card : Board.Card
                     card =
                         Fixtures.card
 
+                    filed : Encode.Value
                     filed =
                         Fixtures.filedPage { x = 0, y = 0 }
                             (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | kind = "security" } ])) ])
@@ -71,6 +74,7 @@ suite =
                     |> Result.map
                         (\report ->
                             let
+                                opened : Main.Model
                                 opened =
                                     Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
                                         |> Tuple.first
@@ -248,9 +252,11 @@ eightMiB =
 historyOf : Int -> List Main.Msg
 historyOf total =
     let
+        first : Main.Msg
         first =
             typedOf "f1" 4000000
 
+        rest : Int
         rest =
             total - size [ e1, first ] - 1
     in
@@ -297,9 +303,11 @@ reportJson extra =
 everyField : Main.Model
 everyField =
     let
+        base : Main.Model
         base =
             Fixtures.fresh
 
+        withBead : Main.Model
         withBead =
             Main.update (Main.BeadOpened "bl-3.1" "/work/blog") base |> Tuple.first
     in
@@ -326,9 +334,11 @@ everyField =
 titledOnScreen : Main.Model
 titledOnScreen =
     let
+        card : Board.Card
         card =
             Fixtures.card
 
+        linking : Board.Board
         linking =
             { undo = Nothing
             , seq = 1
@@ -338,6 +348,7 @@ titledOnScreen =
             , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ] } ]
             }
 
+        bead : Bead
         bead =
             { id = "sh-12", title = "Ship the cart", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing }
     in
@@ -509,6 +520,7 @@ typedOf =
 typedOn : String -> String -> Int -> Main.Msg
 typedOn card label bytes =
     let
+        own : Int
         own =
             size [ Main.TypedChanged card label ] - 2
     in
@@ -547,6 +559,7 @@ boardWith statuses =
             (List.indexedMap
                 (\i status ->
                     let
+                        card : Board.Card
                         card =
                             Fixtures.card
                     in
@@ -621,6 +634,7 @@ twoOpen =
 openAtSeq3 : Main.Msg
 openAtSeq3 =
     let
+        board : Board.Board
         board =
             boardWith [ Open ]
     in
@@ -687,14 +701,17 @@ referenceForm =
         , test "carries the same messages as the whole form when the whole form's are cut to 8 MiB" <|
             \_ ->
                 let
+                    fresh : Main.Model
                     fresh =
                         Fixtures.fresh
 
+                    model : Main.Model
                     model =
                         List.foldl (\msg m -> Main.update msg m |> Tuple.first)
                             { fresh | history = List.reverse (historyOf (eightMiB + 1)) }
                             [ Main.ReportOpened, Main.ReportTyped "see c1" ]
 
+                    kept : List String
                     kept =
                         [ "TypedChanged", "TypedChanged", "ReportOpened", "ReportTyped" ]
                 in
@@ -764,10 +781,12 @@ restoredRow row =
     test row.name <|
         \_ ->
             let
+                restored : Main.Model
                 restored =
                     Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
                         |> Tuple.first
 
+                filing : Main.Model
                 filing =
                     List.foldl (\msg model -> Main.update msg model |> Tuple.first)
                         restored
@@ -853,6 +872,7 @@ type alias TypingRow =
 typingRow : TypingRow -> Test
 typingRow row =
     let
+        fresh : Main.Model
         fresh =
             Fixtures.fresh
     in
@@ -876,6 +896,7 @@ referenceRow row =
     test row.name <|
         \_ ->
             let
+                card : Board.Card
                 card =
                     Fixtures.card
             in
@@ -902,6 +923,7 @@ boardOf seq cards =
 cardOf : String -> Status -> String -> Board.Card
 cardOf id status answer =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -945,11 +967,14 @@ one key at a time.
 fullBoardReport : Main.Model
 fullBoardReport =
     let
+        text : String
         text =
             String.repeat 5000 "b"
 
+        card : Int -> Board.Card
         card n =
             let
+                base : Board.Card
                 base =
                     if n <= 4 then
                         cardOf ("c" ++ String.fromInt n) Open ""
@@ -965,12 +990,14 @@ fullBoardReport =
             in
             { base | briefing = text, briefingDoc = RichText.fromText text }
 
+        session : Int -> Board.Session
         session s =
             { session = "session-" ++ String.fromInt s
             , project = "/work/p" ++ String.fromInt (modBy 4 s)
             , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
             }
 
+        board : Board.Board
         board =
             { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
     in

@@ -111,15 +111,19 @@ snapshot.
 file : String -> { text : String, files : List Attachment, page : String, refPage : String } -> Queue -> ( Queue, List Encode.Value )
 file pageId report (Queue queue) =
     let
+        n : Int
         n =
             queue.made + 1
 
+        id : String
         id =
             pageId ++ ":r" ++ String.fromInt n
 
+        entry : Entry
         entry =
             { id = id, text = report.text, files = List.map .name report.files, refused = Nothing, form = AsStored }
 
+        put : Encode.Value
         put =
             putOp id { text = report.text, files = report.files, page = report.page, refPage = Just report.refPage }
     in
@@ -136,9 +140,11 @@ listed stored (Queue queue) =
 
     else
         let
+            held : List String
             held =
                 List.map .id queue.entries
 
+            found : List Entry
             found =
                 stored
                     |> List.filter (\s -> not (List.member s.id held))
@@ -188,6 +194,7 @@ holds the reference form of a report to be sent whole is stored again without it
 attempt : Entry -> { page : String, refPage : Maybe String, files : List Attachment } -> Queue -> ( Queue, List Encode.Value, ReadResult )
 attempt entry found queue =
     let
+        upload : Form -> String -> ( Queue, List Encode.Value, ReadResult )
         upload form page =
             ( update entry.id (\e -> { e | form = form }) queue
             , []
@@ -217,6 +224,7 @@ reports had ids, is the oldest one's.
 reply : String -> Reply -> Queue -> ( Queue, List Encode.Value )
 reply named answer (Queue queue) =
     let
+        entry : Maybe Entry
         entry =
             if named == "" then
                 List.head queue.entries
@@ -227,6 +235,7 @@ reply named answer (Queue queue) =
     case ( queue.paused, entry ) of
         ( False, Just { id, form } ) ->
             let
+                answered : { made : Int, entries : List Entry, out : Maybe String, wait : Maybe Int, failures : Int, paused : Bool }
                 answered =
                     { queue
                         | failures = 0
@@ -335,6 +344,7 @@ discardRestored (Queue queue) =
 sendNext : Queue -> ( Queue, List Encode.Value )
 sendNext (Queue queue) =
     let
+        next : Maybe Entry
         next =
             queue.entries
                 |> List.filter (\e -> e.refused == Nothing)
@@ -351,6 +361,7 @@ sendNext (Queue queue) =
 fail : Queue -> Queue
 fail (Queue queue) =
     let
+        failures : Int
         failures =
             queue.failures + 1
     in
@@ -365,6 +376,7 @@ find id held =
 update : String -> (Entry -> Entry) -> Queue -> Queue
 update id change (Queue queue) =
     let
+        changed : Entry -> Entry
         changed e =
             if e.id == id then
                 change e
@@ -392,6 +404,7 @@ without id (Queue queue) =
 putOp : String -> { text : String, files : List Attachment, page : String, refPage : Maybe String } -> Encode.Value
 putOp id record =
     let
+        refPage : List ( String, Encode.Value )
         refPage =
             record.refPage
                 |> Maybe.map (\page -> [ ( "refPage", Encode.string page ) ])

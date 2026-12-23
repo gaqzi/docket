@@ -56,6 +56,7 @@ file; the page does not carry the box.
 filedPage : Main.Scroll -> Main.Model -> Encode.Value
 filedPage scroll model =
     let
+        box : Maybe Main.Reporter
         box =
             (Main.update Main.ReportOpened model |> Tuple.first).reporter
                 |> Maybe.map (\reporter -> { reporter | text = "filed" })

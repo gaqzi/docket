@@ -159,6 +159,7 @@ suite =
         , test "sources are listed in the order their first ask arrived, with their cards" <|
             \_ ->
                 let
+                    cards : List Board.Card
                     cards =
                         [ { card | id = "c1", source = "story-2" }
                         , { card | id = "c2", source = "story-1" }
@@ -178,6 +179,7 @@ suite =
         , test "each source group holds its own cards and not another source's" <|
             \_ ->
                 let
+                    cards : List Board.Card
                     cards =
                         [ { card | id = "c1", source = "story-2" }
                         , { card | id = "c2", source = "story-1" }
@@ -316,6 +318,7 @@ suite =
         , test "a model kept in a report comes back with the order it was drawn in, not today's" <|
             \_ ->
                 let
+                    kept : Main.Model
                     kept =
                         shownThen
                             [ sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
@@ -373,6 +376,7 @@ suite =
             , test "restore replays the focus messages to the focus the live page has" <|
                 \_ ->
                     let
+                        msgs : List Main.Msg
                         msgs =
                             [ Main.FieldFocused "c1", Main.CardFocused "c2" ]
                     in
@@ -675,9 +679,11 @@ suite =
         , test "pressing Send makes the send request with the page id" <|
             \_ ->
                 let
+                    answeredBoard : Board.Board
                     answeredBoard =
                         { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
 
+                    withAnswer : Main.Model
                     withAnswer =
                         Main.update (Main.BoardLoaded Nothing (Ok answeredBoard)) model
                             |> Tuple.first
@@ -816,15 +822,19 @@ suite =
         , test "a unit's details are hidden until its line is toggled, and hidden again by a second toggle" <|
             \_ ->
                 let
+                    toggled : Main.Msg
                     toggled =
                         Main.UnitToggled "docket" "dk-9"
 
+                    detailsCount : Main.Model -> Expect.Expectation
                     detailsCount m =
                         Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 0)
 
+                    openCount : Main.Model -> Expect.Expectation
                     openCount m =
                         Main.view m |> Query.fromHtml |> Query.findAll [ dataPart "details" ] |> Query.count (Expect.equal 1)
 
+                    withUnit : Main.Model
                     withUnit =
                         Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
                 in
@@ -851,9 +861,11 @@ suite =
         , test "a unit opened stays open when a later board is polled in" <|
             \_ ->
                 let
+                    first : Board.Unit
                     first =
                         { unit | unit = "dk-1", step = "reading" }
 
+                    second : Board.Unit
                     second =
                         { unit | unit = "dk-2", step = "writing" }
                 in
@@ -900,15 +912,19 @@ suite =
         , test "a project is unfolded until toggled, folded by one toggle and unfolded by a second" <|
             \_ ->
                 let
+                    toggled : Main.Msg
                     toggled =
                         Main.ProjectToggled "docket"
 
+                    unfolded : Main.Model -> Expect.Expectation
                     unfolded m =
                         Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 1)
 
+                    folded : Main.Model -> Expect.Expectation
                     folded m =
                         Main.view m |> Query.fromHtml |> Query.findAll [ dataPiece "work-session" ] |> Query.count (Expect.equal 0)
 
+                    withUnit : Main.Model
                     withUnit =
                         Main.update (Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
                 in
@@ -925,6 +941,7 @@ suite =
         , test "a folded project stays folded with its summary following a polled board, and another project stays unfolded" <|
             \_ ->
                 let
+                    board : Int -> String -> Result Http.Error Board.Board
                     board seq standing =
                         Ok { undo = Nothing, seq = seq, home = "", prefixes = [], units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ], sessions = [] }
                 in
@@ -999,6 +1016,7 @@ suite =
         , test "the snapshot lists the folded projects only when something is folded" <|
             \_ ->
                 let
+                    foldedKey : Main.Model -> Result Decode.Error (Maybe (List String))
                     foldedKey m =
                         Main.encodeModel m |> Decode.decodeValue (Decode.maybe (Decode.field "foldedProjects" (Decode.list Decode.string)))
                 in
@@ -1298,14 +1316,17 @@ suite =
         , test "DetailsKeyed, opening and closing the details, leaves the shown option details alone" <|
             \_ ->
                 let
+                    shown : Main.Model
                     shown =
                         withDetail
                             |> Main.update (Main.OptionDetailsKeyed "c1" "9090")
                             |> Tuple.first
 
+                    opened : Main.Model
                     opened =
                         Main.update (Main.DetailsKeyed "c1") shown |> Tuple.first
 
+                    closed : Main.Model
                     closed =
                         Main.update (Main.DetailsKeyed "c1") opened |> Tuple.first
                 in
@@ -1322,6 +1343,7 @@ suite =
         , test "one failed poll leaves the board as it was, makes no request and shows no error" <|
             \_ ->
                 let
+                    failed : Main.Msg
                     failed =
                         Main.BoardLoaded Nothing (Err Http.NetworkError)
                 in
@@ -1362,6 +1384,7 @@ suite =
             , test "a failed board request leaves the board and its tag as they were" <|
                 \_ ->
                     let
+                        failed : Main.Model
                         failed =
                             Main.update (Main.BoardLoaded Nothing (Err Http.NetworkError)) withTaggedBoard
                                 |> Tuple.first
@@ -1374,6 +1397,7 @@ suite =
             , test "BoardUnchanged changes nothing, makes no request and keeps the tag" <|
                 \_ ->
                     let
+                        unchanged : Main.Model
                         unchanged =
                             Main.update Main.BoardUnchanged withTaggedBoard
                                 |> Tuple.first
@@ -1688,6 +1712,7 @@ suite =
             , test "the messages survive restore, so a report snapshot shows the open list" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             appliedTo [ Main.KeyListToggled ]
                     in
@@ -1818,18 +1843,23 @@ suite =
             [ test "a card of an earlier source drawn below the cards shown shows its own briefing above it" <|
                 \_ ->
                     let
+                        briefed : String -> String -> String -> Board.Card
                         briefed cardId source briefing =
                             { card | id = cardId, source = source, briefing = briefing, briefingDoc = RichText.fromText briefing }
 
+                        build : Board.Card
                         build =
                             briefed "c1" "build" "Before the port."
 
+                        deploy : Board.Card
                         deploy =
                             briefed "c2" "deploy" "Before the host."
 
+                        laterBuild : Board.Card
                         laterBuild =
                             briefed "c3" "build" "Before the branch."
 
+                        briefingThenCard : String -> String -> Query.Single msg -> Expect.Expectation
                         briefingThenCard briefing cardId =
                             Query.children []
                                 >> Expect.all
@@ -1882,12 +1912,15 @@ suite =
             , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
                 \_ ->
                     let
+                        focused : Main.Model
                         focused =
                             appliedTo [ Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = [ session threeCards ] }), Main.FieldFocused "c3" ]
 
+                        written : Main.Model
                         written =
                             Main.update (Main.TypedChanged "c3" "retry twice") focused |> Tuple.first
 
+                        left : Main.Model
                         left =
                             Main.update (Main.FieldBlurred "c3") written |> Tuple.first
                     in
@@ -1912,21 +1945,27 @@ suite =
             [ test "a board that arrives with no scroll pending leaves none pending, and after an answer's own board the next board finds none pending" <|
                 \_ ->
                     let
+                        nextBoard : Int -> Main.Msg
                         nextBoard seq =
                             Main.BoardLoaded Nothing (Ok { undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "8080" }, { card | id = "c2" } ] ] })
 
+                        moved : Main.Model
                         moved =
                             appliedTo [ Main.CardMoved "c1" ]
 
+                        unasked : Main.Model
                         unasked =
                             Main.update (nextBoard 2) moved |> Tuple.first
 
+                        answered : Main.Model
                         answered =
                             appliedTo [ Main.CardFocused "c1", Main.OptionKeyed "c1" "8080" ]
 
+                        answersOwn : Main.Model
                         answersOwn =
                             Main.update (nextBoard 2) answered |> Tuple.first
 
+                        later : Main.Model
                         later =
                             Main.update (nextBoard 3) answersOwn |> Tuple.first
                     in
@@ -2101,12 +2140,15 @@ mergeRow row =
 mergeRows : List MergeRow
 mergeRows =
     let
+        base : Board.Board
         base =
             twoSessionsBoard
 
+        answered : Board.Card
         answered =
             { card | id = "c2", status = Answered, answer = "8080" }
 
+        blog : List Board.Card -> Board.Session
         blog cards =
             sessionIn "s3" "/work/blog" cards
     in
@@ -2203,6 +2245,7 @@ viewOf sessions =
 unitOf : String -> String -> String -> String -> Board.Unit
 unitOf id project sessionId name =
     let
+        u : Board.Unit
         u =
             workUnit id
     in
@@ -2393,6 +2436,7 @@ focusView msgs cards =
         ( inS3, inS1 ) =
             List.partition (\c -> c.id == "c3") cards
 
+        board : Board.Board
         board =
             { undo = Nothing
             , seq = 1

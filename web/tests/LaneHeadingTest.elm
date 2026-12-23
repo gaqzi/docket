@@ -94,6 +94,7 @@ headingRow row =
 card : Board.Card
 card =
     let
+        fixture : Board.Card
         fixture =
             Fixtures.card
     in

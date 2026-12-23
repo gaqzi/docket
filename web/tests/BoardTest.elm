@@ -51,6 +51,7 @@ decoderSuite =
         [ test "decodes the GET /api/board reply with its seq, sessions and cards" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":3,"units":[],"sessions":[{"session":"s1","project":"/work/p","cards":[
@@ -58,6 +59,7 @@ decoderSuite =
                         ]}]}
                         """
 
+                    want : Board.Board
                     want =
                         { undo = Nothing
                         , seq = 3
@@ -97,6 +99,7 @@ decoderSuite =
         , test "decodes a card that holds blocks and no briefing as its briefing" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -110,6 +113,7 @@ decoderSuite =
         , test "decodes a card that holds both briefing and blocks as its briefing" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -123,6 +127,7 @@ decoderSuite =
         , test "decodes a card's details as title and body" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -141,6 +146,7 @@ decoderSuite =
         , test "decodes a detail's option when it has one and Nothing when it has none" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
@@ -159,6 +165,7 @@ decoderSuite =
         , test "decodes a card's briefingDoc, whyDoc and a detail's bodyDoc as trees" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -179,6 +186,7 @@ decoderSuite =
         , test "a card with no tree fields gets the tree of its raw texts, lines kept" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -199,6 +207,7 @@ decoderSuite =
         , test "a card holding the legacy blocks and no briefing gets the tree of those blocks" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -212,6 +221,7 @@ decoderSuite =
         , test "a card with a tree for its why only gets the fallback for the rest" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -273,6 +283,7 @@ decoderSuite =
         , test "is the inverse of Board.decoder for a unit with a branch and land question" <|
             \_ ->
                 let
+                    board : Board.Board
                     board =
                         { undo = Nothing
                         , seq = 2
@@ -298,6 +309,7 @@ decoderSuite =
         , test "is the inverse of Board.decoder for a unit with a session and its name" <|
             \_ ->
                 let
+                    board : Board.Board
                     board =
                         { undo = Nothing
                         , seq = 2
@@ -321,6 +333,7 @@ decoderSuite =
         , test "decodes the statuses answered and sent with their answer" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":5,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -335,6 +348,7 @@ decoderSuite =
         , test "decodes the status withdrawn" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":7,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -348,6 +362,7 @@ decoderSuite =
         , test "decodes the status later with no answer" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":6,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -361,6 +376,7 @@ decoderSuite =
         , test "rejects a card whose status is unknown" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """
                         {"seq":1,"units":[],"sessions":[{"session":"s1","project":"p","cards":[
@@ -416,6 +432,7 @@ encodeSuite =
         [ test "is the inverse of Board.decoder for every status, details and options" <|
             \_ ->
                 let
+                    c : Board.Card
                     c =
                         { id = "c1"
                         , source = "story-1"
@@ -432,6 +449,7 @@ encodeSuite =
                         , kind = "security"
                         }
 
+                    board : Board.Board
                     board =
                         { undo = Nothing
                         , seq = 7
@@ -467,6 +485,7 @@ encodeSuite =
         , test "writes a card's trees and a detail's tree, and decoder reads them back" <|
             \_ ->
                 let
+                    c : Board.Card
                     c =
                         { id = "c1"
                         , source = "a"
@@ -483,6 +502,7 @@ encodeSuite =
                         , kind = ""
                         }
 
+                    board : Board.Board
                     board =
                         { undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ] } ] }
                 in
@@ -496,6 +516,7 @@ encodeSuite =
         , test "is the inverse of Board.decoder for units" <|
             \_ ->
                 let
+                    board : Board.Board
                     board =
                         { undo = Nothing
                         , seq = 2
@@ -511,6 +532,7 @@ encodeSuite =
         , test "round trips a detail's option" <|
             \_ ->
                 let
+                    board : Board.Board
                     board =
                         { undo = Nothing
                         , seq = 1

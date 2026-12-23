@@ -57,6 +57,7 @@ pathAt : String -> Maybe Char -> List Char -> Maybe ( Segment, List Char )
 pathAt project before rest =
     if Maybe.withDefault True (Maybe.map (\c -> not (isPathChar c) && c /= ':') before) then
         let
+            path : String
             path =
                 String.fromList (trimDots (Tuple.first (spanWhile isPathChar rest)))
         in
@@ -80,6 +81,7 @@ withLine path after =
 
                 ( digits, rest ) ->
                     let
+                        number : String
                         number =
                             String.fromList digits
                     in
@@ -114,9 +116,11 @@ An absolute path must be under the project.
 isFilePath : String -> String -> Bool
 isFilePath project path =
     let
+        absolute : Bool
         absolute =
             String.startsWith "/" path
 
+        parts : List String
         parts =
             String.split "/"
                 (String.dropLeft

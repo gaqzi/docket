@@ -321,17 +321,7 @@ palette =
 sampleWorkTree : msg -> Html msg
 sampleWorkTree noop =
     let
-        line open given =
-            Piece.unit
-                { open = open
-                , onToggle = noop
-                , prefixes = []
-                , onBead = \_ -> noop
-                , onBeadHover = \_ _ -> noop
-                , onBeadLeave = noop
-                }
-                given
-
+        shopUnits : List Board.Unit
         shopUnits =
             [ sampleUnit "done" "" "" False
             , sampleUnit "blocked" "human" "" False
@@ -355,14 +345,14 @@ sampleWorkTree noop =
                     { label = "Shop dispatch"
                     , waiting = 2
                     , units =
-                        [ line True (sampleUnit "done" "" "" False)
-                        , line False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
-                        , line False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
-                        , line False (withId "dk-15" (sampleUnit "blocked" "" "" False))
-                        , line False (withId "dk-16" (sampleUnit "working" "" "" False))
-                        , line False (withId "dk-17" (sampleUnit "landed" "" "" False))
-                        , line False (withId "dk-18" (sampleUnit "working" "" "" True))
-                        , line False (withId "dk-19" (sampleUnit "paused" "" "" False))
+                        [ sampleLine noop True (sampleUnit "done" "" "" False)
+                        , sampleLine noop False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
+                        , sampleLine noop False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
+                        , sampleLine noop False (withId "dk-15" (sampleUnit "blocked" "" "" False))
+                        , sampleLine noop False (withId "dk-16" (sampleUnit "working" "" "" False))
+                        , sampleLine noop False (withId "dk-17" (sampleUnit "landed" "" "" False))
+                        , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
+                        , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
                         ]
                     }
                 , Piece.workSession
@@ -389,6 +379,19 @@ sampleWorkTree noop =
             , sessions = []
             }
         ]
+
+
+sampleLine : msg -> Bool -> Board.Unit -> Html msg
+sampleLine noop open given =
+    Piece.unit
+        { open = open
+        , onToggle = noop
+        , prefixes = []
+        , onBead = \_ -> noop
+        , onBeadHover = \_ _ -> noop
+        , onBeadLeave = noop
+        }
+        given
 
 
 withId : String -> Board.Unit -> Board.Unit

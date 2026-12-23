@@ -258,6 +258,7 @@ ends the press too.
 pressSubscriptions : Model -> Sub Msg
 pressSubscriptions model =
     let
+        heard : { start : Bool, release : Bool }
         heard =
             pressesHeard model
     in
@@ -327,9 +328,11 @@ During a press it records the shapes already held.
 recordPress : Model -> Maybe (Dict String Held)
 recordPress model =
     let
+        heard : { start : Bool, release : Bool }
         heard =
             pressesHeard model
 
+        drawn : List ( String, Held )
         drawn =
             shownCardsInOrder model
                 |> List.map
@@ -341,6 +344,7 @@ recordPress model =
                         )
                     )
 
+        isBare : ( String, Held ) -> Bool
         isBare ( _, held ) =
             not (held.drawn.controls || held.drawn.folded)
     in
@@ -538,6 +542,7 @@ Nothing when there is none, or while its Send is pending.
 cardsToSend : Model -> String -> Maybe (List String)
 cardsToSend model session =
     let
+        answered : List String
         answered =
             model.board.sessions
                 |> List.filter (\s -> s.session == session)
@@ -710,9 +715,11 @@ stackMove model offset =
         |> Decode.andThen
             (\() ->
                 let
+                    all : List (List String)
                     all =
                         stacks model
 
+                    target : Maybe String
                     target =
                         model.focused
                             |> Maybe.andThen
@@ -802,6 +809,7 @@ outsideFields =
 init : Flags -> ( Model, Cmd Msg )
 init flags =
     let
+        model : Model
         model =
             { page = flags.page
             , screen = flags.view
@@ -896,6 +904,7 @@ update msg model =
         ( next, cmd ) =
             step msg (endPressOnKey msg (discardRestored msg model))
 
+        marked : Model
         marked =
             markCards next
 
@@ -1008,6 +1017,7 @@ saved reports.
 discardRestoredReports : Msg -> Model -> Model
 discardRestoredReports msg model =
     let
+        discarded : () -> Model
         discarded () =
             { model | reports = Outbox.discardRestored model.reports }
     in
@@ -1032,6 +1042,7 @@ discardRestoredReports msg model =
 discardRestoredChanges : Msg -> Model -> Model
 discardRestoredChanges msg model =
     let
+        discarded : () -> Model
         discarded () =
             markCards { model | sync = Sync.discardRestored model.sync }
     in
@@ -1081,6 +1092,7 @@ change stays the very same value, so that typing does not redraw its card.
 markCards : Model -> Model
 markCards model =
     let
+        keepHeld : String -> Sync.Mark -> Sync.Mark
         keepHeld id mark =
             case Dict.get id model.marks of
                 Just held ->
@@ -1110,6 +1122,7 @@ drawnCard model card =
 drawnBoard : Model -> Board
 drawnBoard model =
     let
+        board : Board
         board =
             model.board
     in
@@ -1320,6 +1333,7 @@ scrollIntoViewIn containerId id =
         |> Task.andThen
             (\( container, box, found ) ->
                 let
+                    inContent : { y : Float, height : Float }
                     inContent =
                         { y = inContentY { containerY = box.element.y, border = panelBorder, elementY = found.element.y, scrolled = container.viewport.y }
                         , height = found.element.height
@@ -1395,6 +1409,7 @@ noteHeldRefusals model =
         ( queue, gone ) =
             Sync.placeRefusals model.board model.sync
 
+        add : String -> Maybe String -> Maybe String
         add why notice =
             Just (Maybe.withDefault "" (Maybe.map (\said -> said ++ " · ") notice) ++ "Not applied: " ++ why)
     in
@@ -1471,6 +1486,7 @@ step msg model =
             case Sync.reply id reply model.board model.sync of
                 Just ( queue, replied, _ ) ->
                     let
+                        answered : Model
                         answered =
                             keepRefusedTyping reply replied { model | sync = queue }
                     in
@@ -1501,6 +1517,7 @@ step msg model =
 
         DetailsKeyed card ->
             let
+                keys : List ( String, String )
                 keys =
                     shownCard model card
                         |> Maybe.map (.details >> List.map (\d -> ( card, d.title )))
@@ -1608,6 +1625,7 @@ step msg model =
 
         BeadHovered id _ anchor ->
             let
+                asking : Bool
                 asking =
                     not (List.isEmpty (requestsFor model msg))
             in
@@ -1690,6 +1708,7 @@ step msg model =
 
         ReportLoaded (Err error) ->
             let
+                loaded : Model
                 loaded =
                     { model | restoring = Nothing, notice = Just error }
             in
@@ -1723,6 +1742,7 @@ takeReplyAndAsk msg model =
 
         -- The answer is for the bead asked about next, not for one the message
         -- names.
+        asks : List (Cmd Msg)
         asks =
             titleToAsk taken
                 |> Maybe.map (\( id, _ ) -> List.map (sendExpecting (expectTitle id)) (requestsFor model msg))
@@ -1741,6 +1761,7 @@ takeReply msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
             let
+                held : Model
                 held =
                     { model | sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
             in
@@ -1804,9 +1825,11 @@ type alias ReportChange =
 reportChangeOf : Msg -> Model -> ReportChange
 reportChangeOf msg model =
     let
+        unchanged : ReportChange
         unchanged =
             { model = model, store = [], upload = Nothing, focus = False }
 
+        queued : ( Outbox.Queue, List Encode.Value ) -> ReportChange
         queued ( reports, store ) =
             { unchanged | model = { model | reports = reports }, store = store }
     in
@@ -1828,6 +1851,7 @@ reportChangeOf msg model =
                 ( reports, store ) =
                     Outbox.reply id reply model.reports
 
+                notice : Maybe String
                 notice =
                     case reply of
                         Outbox.Filed filed ->
@@ -1866,6 +1890,7 @@ reportChangeOf msg model =
 fileReport : Scroll -> Reporter -> Model -> ReportChange
 fileReport scroll reporter model =
     let
+        kept : List Msg
         kept =
             reportMessages model
 
@@ -1891,6 +1916,7 @@ readReport id record model =
         ( reports, store, result ) =
             Outbox.read id record (not (boxHolds model)) model.reports
 
+        queued : ReportChange
         queued =
             { model = { model | reports = reports }, store = store, upload = Nothing, focus = False }
     in
@@ -1915,6 +1941,7 @@ readReport id record model =
 applyReportChange : Msg -> Model -> ( Model, Cmd Msg )
 applyReportChange msg model =
     let
+        change : ReportChange
         change =
             reportChangeOf msg model
     in
@@ -2283,6 +2310,7 @@ restoreReport report model =
 
         Nothing ->
             let
+                replayed : Model
                 replayed =
                     restore report.messages model
             in
@@ -2341,6 +2369,7 @@ pageObject model msgs scroll =
 withoutTypingRuns : List Msg -> List Msg
 withoutTypingRuns msgs =
     let
+        add : Msg -> List Msg -> List Msg
         add msg kept =
             case kept of
                 next :: _ ->
@@ -2377,6 +2406,7 @@ file panel holds that same image, so the report carries one image at most.
 withoutClosedImages : Model -> List Msg -> List Msg
 withoutClosedImages model msgs =
     let
+        lastLoad : Maybe Int
         lastLoad =
             List.foldl
                 (\msg ( index, found ) ->
@@ -2391,6 +2421,7 @@ withoutClosedImages model msgs =
                 msgs
                 |> Tuple.second
 
+        stillOpen : String -> String -> Piece.FileContent -> Bool
         stillOpen session path content =
             case model.file of
                 Just panel ->
@@ -2399,6 +2430,7 @@ withoutClosedImages model msgs =
                 Nothing ->
                     False
 
+        blank : Int -> Msg -> Msg
         blank index msg =
             case msg of
                 FileLoaded session path (Ok ((Piece.FileImage mime _) as content)) ->
@@ -2435,6 +2467,7 @@ The messages are walked oldest first, following the board as the page drew it.
 lastEmptyBoardIndex : List Msg -> Int
 lastEmptyBoardIndex history =
     let
+        visit : Msg -> { index : Int, board : Maybe Board, emptyAt : Int } -> { index : Int, board : Maybe Board, emptyAt : Int }
         visit msg seen =
             case boardDrawnBy msg seen.board of
                 Just board ->
@@ -2493,8 +2526,10 @@ isEmptyBoard board =
 keepWithin : Int -> List Msg -> List Msg
 keepWithin budget history =
     let
+        addWithin : Msg -> ( List Msg, Int ) -> ( List Msg, Int )
         addWithin msg ( kept, used ) =
             let
+                next : Int
                 next =
                     used + messageWidth msg + 1
             in
@@ -3679,6 +3714,7 @@ requestsFor model msg =
 titleRequests : Model -> Msg -> List Api.Request
 titleRequests model msg =
     let
+        taken : Model
         taken =
             Tuple.first (takeReply msg model)
     in
@@ -3717,6 +3753,7 @@ commandsFor model msg =
 send : Model -> Msg -> Api.Request -> Cmd Msg
 send model msg request =
     let
+        expectOfMsg : Http.Expect Msg
         expectOfMsg =
             case msg of
                 Started ->
@@ -3740,6 +3777,7 @@ send model msg request =
                     expectBoard
 
         -- A change's request names it, whichever message sent it.
+        expect : Http.Expect Msg
         expect =
             request.headers
                 |> List.filter (Tuple.first >> (==) "Docket-Change")
@@ -3794,6 +3832,7 @@ server sends; anything else (such as `*` or a tag with a newline) is dropped.
 validTag : String -> Maybe String
 validTag tag =
     let
+        digits : String
         digits =
             String.dropLeft 1 (String.dropRight 1 tag)
     in
@@ -3989,10 +4028,12 @@ mastheadCounts model =
 countShown : List Session -> { stacks : Int, open : Int, answered : Int, parked : Int }
 countShown sessions =
     let
+        counted : List (List Card)
         counted =
             List.map (\s -> List.filter (not << isGone) s.cards) sessions
                 |> List.filter (not << List.isEmpty)
 
+        withStatus : Status -> Int
         withStatus status =
             List.length (List.filter (\c -> c.status == status) (List.concat counted))
     in
@@ -4323,6 +4364,7 @@ or "/" leaves every path whole.
 fromHome : String -> String -> String
 fromHome home path =
     let
+        folder : String
         folder =
             if String.endsWith "/" home then
                 String.dropRight 1 home
@@ -4346,9 +4388,11 @@ fromHome home path =
 viewSession : Model -> Session -> List ( Card, List Card ) -> Html Msg
 viewSession model session sources =
     let
+        shown : List Card
         shown =
             List.concatMap Tuple.second sources
 
+        positions : Dict String Int
         positions =
             shown
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
@@ -4399,9 +4443,11 @@ viewCard model session position card =
     -- Lazy, with arguments that stay the same values across keystrokes in
     -- another card, so typing redraws only the card typed in.
     let
+        place : Piece.Place
         place =
             placeOf model card
 
+        typed : String
         typed =
             Maybe.withDefault "" (Dict.get card.id model.typed)
     in
@@ -4415,6 +4461,7 @@ viewCard model session position card =
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
             let
+                mark : Sync.Mark
                 mark =
                     { card = drawnCard model card
                     , unsent = held.note.unsent
@@ -4490,6 +4537,7 @@ a press not yet released began, where that differs.
 placeOf : Model -> Card -> Piece.Place
 placeOf model card =
     let
+        live : Piece.Place
         live =
             livePlaceOf model card
     in

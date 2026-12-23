@@ -101,9 +101,5 @@ path is the first and last line.
 `web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and
 passes its flags on to elm-review (`--fix`, `--report=json`).
 
-`web/review/suppressed/` holds the findings recorded to be fixed later,
-as one JSON file per rule with a count per file. `script/lint` does not
-report them, but it fails when a file has more findings for a rule than
-its count. After a fix, a `script/lint` run that reports nothing lowers
-the count, or deletes the rule's file at zero. Commit the changed file
-with the fix.
+No suppression file of recorded findings is kept: a finding is fixed,
+not recorded.

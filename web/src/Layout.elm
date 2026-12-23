@@ -81,6 +81,7 @@ what is new is added after what stays, in the board's order.
 update : List Board.Session -> Layout -> Layout
 update sessions layout =
     let
+        live : List ( Board.Session, List Board.Card )
         live =
             List.filterMap
                 (\s ->
@@ -93,6 +94,7 @@ update sessions layout =
                 )
                 sessions
 
+        projects : List String
         projects =
             shownFirst (List.map Tuple.first layout)
                 (unique (List.map .project sessions)
@@ -129,11 +131,13 @@ otherwise opening a group at the end.
 groups : List ( String, List String ) -> List Board.Card -> List ( String, List String )
 groups shown cards =
     let
+        kept : List ( String, List String )
         kept =
             shown
                 |> List.map (\( source, ids ) -> ( source, List.filter (\id -> List.any (\c -> c.id == id) cards) ids ))
                 |> List.filter (\( _, ids ) -> not (List.isEmpty ids))
 
+        placed : List String
         placed =
             List.concatMap Tuple.second kept
     in
@@ -182,6 +186,7 @@ bySource cards =
 shownFirst : List String -> List String -> List String
 shownFirst shown present =
     let
+        kept : List String
         kept =
             List.filter (\name -> List.member name present) shown
     in

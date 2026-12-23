@@ -154,6 +154,7 @@ arriving =
         , test "a bead whose fields are empty text shows no field element for them" <|
             \_ ->
                 let
+                    json : String
                     json =
                         """{"id":"sh-12","title":"Ship the cart","status":"open","description":"","design":"","acceptance_criteria":"","notes":""}"""
                 in
@@ -187,6 +188,7 @@ arriving =
         , test "an error for a bead the panel does not wait for leaves the panel unchanged" <|
             \_ ->
                 let
+                    shown : Main.Model
                     shown =
                         update (Main.BeadOpened "sh-99" "/work/shop") withBoard
                             |> update (Main.BeadOpened "sh-12" "/work/shop")

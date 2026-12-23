@@ -371,6 +371,7 @@ encodeCard card =
 encodeCardRef : Card -> Encode.Value
 encodeCardRef card =
     let
+        answer : List ( String, Encode.Value )
         answer =
             case card.status of
                 Sent ->

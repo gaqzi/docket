@@ -34,6 +34,7 @@ unsent id source =
 withStatus : Status -> String -> String -> Board.Card
 withStatus status id source =
     let
+        base : Board.Card
         base =
             Fixtures.card
     in
@@ -78,6 +79,7 @@ fromEmptySuite =
 appearSuite : Test
 appearSuite =
     let
+        shop : Layout
         shop =
             shownFrom
                 [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ] ]
@@ -141,6 +143,7 @@ appearSuite =
         , test "a later card of a source joins the last group when it is the stack's last, not an earlier group of that source" <|
             \_ ->
                 let
+                    split : Layout
                     split =
                         Layout.update
                             [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c8" "build", unsent "c7" "deploy" ] ]
@@ -202,6 +205,7 @@ appearSuite =
 goneSuite : Test
 goneSuite =
     let
+        two : Layout
         two =
             shownFrom
                 [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy" ]
@@ -212,6 +216,7 @@ goneSuite =
         [ test "a lane whose last unsent card is sent loses its place and returns after the lanes shown" <|
             \_ ->
                 let
+                    without : Layout
                     without =
                         Layout.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build", withStatus Sent "c7" "deploy" ]
@@ -229,6 +234,7 @@ goneSuite =
         , test "a stack that goes returns after the stacks shown in its lane" <|
             \_ ->
                 let
+                    shown : Layout
                     shown =
                         shownFrom
                             [ post "s1" "/work/shop" [ unsent "c1" "build" ]
@@ -236,6 +242,7 @@ goneSuite =
                             , post "s6" "/work/shop" [ unsent "c6" "docs" ]
                             ]
 
+                    without : Layout
                     without =
                         Layout.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build" ]
@@ -261,9 +268,11 @@ goneSuite =
         , test "a group emptied by sending disappears, and a later card of its source opens a new group at the end" <|
             \_ ->
                 let
+                    shown : Layout
                     shown =
                         shownFrom [ post "s1" "/work/shop" [ unsent "c1" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]
 
+                    without : Layout
                     without =
                         Layout.update
                             [ post "s1" "/work/shop" [ withStatus Sent "c1" "build", unsent "c7" "deploy", unsent "c9" "lint" ] ]

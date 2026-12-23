@@ -902,9 +902,11 @@ refused and another out.
 restored : Main.Model
 restored =
     let
+        live : Main.Model
         live =
             apply (refused ++ fileWith "two" []) Fixtures.fresh
 
+        report : Result String Main.Report
         report =
             Fixtures.filedPage scroll live
                 |> Decode.decodeValue Main.reportDecoder

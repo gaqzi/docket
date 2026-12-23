@@ -200,18 +200,13 @@ where it is.
 cardWith : Bool -> List (Html msg) -> CardConfig msg -> Html msg
 cardWith locked marks config =
     let
+        drawn : Drawn
         drawn =
             drawnAs config.answer config.place
 
+        place : Place
         place =
             markedPlace config.place
-
-        content =
-            if drawn.folded then
-                viewSetAside
-
-            else
-                viewBody drawn locked { config | place = place }
     in
     article
         ([ id ("card-" ++ config.card.id)
@@ -236,10 +231,19 @@ cardWith locked marks config =
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
             (viewHeading config.answer place config.card.kind (textLinks config config.card.question)
-                :: content
+                :: viewContent drawn locked { config | place = place }
                 ++ marks
             )
         ]
+
+
+viewContent : Drawn -> Bool -> CardConfig msg -> List (Html msg)
+viewContent drawn locked config =
+    if drawn.folded then
+        viewSetAside
+
+    else
+        viewBody drawn locked config
 
 
 {-| Both lines are drawn; the stylesheet shows the one for the owner's device.
@@ -256,20 +260,15 @@ viewSetAside =
 viewBody : Drawn -> Bool -> CardConfig msg -> List (Html msg)
 viewBody drawn locked config =
     let
+        focused : Bool
         focused =
             config.place == Focused
-
-        linked =
-            textLinks config
-
-        rich =
-            lazyRichText (linksOf config)
     in
     lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc
         :: viewWhyRest (linksOf config) config.card.whyDoc
-        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick linked (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (textLinks config) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
            ]
-        ++ viewOptionDetails linked rich config.card.id config.card.details config.optionDetails
+        ++ viewOptionDetails (textLinks config) (lazyRichText (linksOf config)) config.card.id config.card.details config.optionDetails
         ++ viewTyped drawn.typed
         -- An empty text stands in for hidden controls, so Elm does not rebuild the
         -- details below them, which would drop a summary's focus.
@@ -279,7 +278,7 @@ viewBody drawn locked config =
              else
                 text ""
            ]
-        ++ List.map (viewDetail linked rich config.details config.onToggle) config.card.details
+        ++ List.map (viewDetail (textLinks config) (lazyRichText (linksOf config)) config.details config.onToggle) config.card.details
 
 
 viewActions : Bool -> Bool -> CardConfig msg -> Html msg
@@ -427,22 +426,23 @@ viewTag label =
 
 viewHeading : Answer -> Place -> String -> List (Html msg) -> Html msg
 viewHeading answer place kind question =
-    let
-        headed classes after =
-            div [] (viewQuestion classes question :: viewKindTag kind ++ after)
-    in
     case answer of
         Open ->
-            headed "question" (viewPlaceTag place)
+            viewHeadingRow "question" kind question (viewPlaceTag place)
 
         Picked _ ->
-            headed "question" [ viewAnswered ]
+            viewHeadingRow "question" kind question [ viewAnswered ]
 
         Typed _ ->
-            headed "question" [ viewAnswered ]
+            viewHeadingRow "question" kind question [ viewAnswered ]
 
         Parked ->
-            headed "question question-parked" [ viewTag "parked" ]
+            viewHeadingRow "question question-parked" kind question [ viewTag "parked" ]
+
+
+viewHeadingRow : String -> String -> List (Html msg) -> List (Html msg) -> Html msg
+viewHeadingRow classes kind question after =
+    div [] (viewQuestion classes question :: viewKindTag kind ++ after)
 
 
 {-| The kind of work a card's ask came from, as written; none for a card of no kind.
@@ -474,6 +474,7 @@ hasOwnDetails allDetails option =
 viewOption : Bool -> Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> String -> Html msg
 viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
     let
+        keys : List (Html a)
         keys =
             case keyAt index of
                 Just letter ->
@@ -486,6 +487,7 @@ viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
                 Nothing ->
                     []
 
+        label : String
         label =
             if index == 0 then
                 option ++ " (suggested)"
@@ -837,9 +839,11 @@ splitWhy whyDoc =
 suggestionEvents : String -> RichText.Doc -> List String -> String -> Html LinkEvent
 suggestionEvents recommendation whyDoc prefixes project =
     let
+        links : Links LinkEvent
         links =
             eventLinks prefixes project
 
+        why : List (Html LinkEvent)
         why =
             case Tuple.first (splitWhy whyDoc) of
                 Just inlines ->
@@ -927,6 +931,7 @@ richTextEvents doc prefixes project =
 briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html BriefingEvent
 briefingEvents name title open briefing prefixes project =
     let
+        links : Links LinkEvent
         links =
             eventLinks prefixes project
 
@@ -938,12 +943,15 @@ briefingEvents name title open briefing prefixes project =
                 Nothing ->
                     ( Nothing, briefing )
 
+        parts : List (Html BriefingEvent)
         parts =
             List.map (Html.map Followed) (sourceLineParts links (sourceName name title) line)
 
+        lineAttribute : Attribute BriefingEvent
         lineAttribute =
             attribute "data-part" "source-line"
 
+        briefingAttribute : Attribute BriefingEvent
         briefingAttribute =
             attribute "data-part" "briefing"
     in
@@ -1098,6 +1106,7 @@ beadTitle config =
                 TitleFailed error ->
                     ( "error", error )
 
+        box : List (Attribute a) -> Html a
         box extra =
             div
                 ([ class "bead-title-box"
@@ -1335,6 +1344,7 @@ viewLink kind linkTarget label =
 isHttp : String -> Bool
 isHttp linkTarget =
     let
+        lowered : String
         lowered =
             String.toLower (String.left 8 linkTarget)
     in
@@ -1406,6 +1416,7 @@ type alias Chunk =
 toChunk : RichText.Token -> Chunk
 toChunk token =
     let
+        chars : List Char
         chars =
             String.toList token.text
     in
@@ -1421,6 +1432,7 @@ wholePiece chunk =
 
     else
         let
+            token : RichText.Token
             token =
                 chunk.token
         in
@@ -1460,12 +1472,15 @@ cutSegments segments remaining pieces done chunks =
 
             else
                 let
+                    token : RichText.Token
                     token =
                         chunk.token
 
+                    cut : RichText.Token
                     cut =
                         { token | text = String.fromList (List.take remaining chunk.chars) }
 
+                    left : Chunk
                     left =
                         { chunk | chars = List.drop remaining chunk.chars, size = chunk.size - remaining, whole = False }
                 in
@@ -1897,41 +1912,44 @@ workProject :
     -> Html msg
 workProject config =
     let
+        blockedOnOwner : Bool
         blockedOnOwner =
             List.any (\u -> Tuple.first (unitStanding u) == "blocked on you") config.units
-
-        header =
-            button
-                [ class "project-header"
-                , attribute "data-part" "header"
-                , type_ "button"
-                , attribute "aria-expanded" (boolText (not config.folded))
-                , attribute "data-blocked" (boolText blockedOnOwner)
-                , onClick config.onToggle
-                ]
-                ([ span [] [ text (ifElse config.folded "▸" "▾") ]
-                 , span [ attribute "data-part" "name" ] [ text config.name ]
-                 , projectSummary config.units
-                 ]
-                    ++ (if config.folded && config.waiting > 0 then
-                            [ span [ attribute "data-part" "waiting" ] [ text (waitingText config.waiting) ] ]
-
-                        else
-                            []
-                       )
-                )
     in
     div
         [ class "work-project"
         , attribute "data-piece" "work-project"
         , attribute "data-state" (ifElse config.folded "folded" "unfolded")
         ]
-        (header
+        (projectHeader config blockedOnOwner
             :: (if config.folded then
                     []
 
                 else
                     config.sessions
+               )
+        )
+
+
+projectHeader : { a | name : String, units : List Board.Unit, folded : Bool, waiting : Int, onToggle : msg } -> Bool -> Html msg
+projectHeader config blockedOnOwner =
+    button
+        [ class "project-header"
+        , attribute "data-part" "header"
+        , type_ "button"
+        , attribute "aria-expanded" (boolText (not config.folded))
+        , attribute "data-blocked" (boolText blockedOnOwner)
+        , onClick config.onToggle
+        ]
+        ([ span [] [ text (ifElse config.folded "▸" "▾") ]
+         , span [ attribute "data-part" "name" ] [ text config.name ]
+         , projectSummary config.units
+         ]
+            ++ (if config.folded && config.waiting > 0 then
+                    [ span [ attribute "data-part" "waiting" ] [ text (waitingText config.waiting) ] ]
+
+                else
+                    []
                )
         )
 
@@ -1953,9 +1971,11 @@ ifElse flag yes no =
 projectSummary : List Board.Unit -> Html msg
 projectSummary units =
     let
+        states : List ( String, Int )
         states =
             workSummary units
 
+        label : String
         label =
             String.join ", " (List.map (\( state, count ) -> String.fromInt count ++ " " ++ state) states)
     in
@@ -1974,6 +1994,7 @@ states present, in a fixed order whatever the units' order.
 workSummary : List Board.Unit -> List ( String, Int )
 workSummary units =
     let
+        states : List String
         states =
             List.map (unitStanding >> Tuple.first) units
     in
@@ -2231,6 +2252,7 @@ viewFileText line body =
 viewFileLine : Maybe Int -> Int -> String -> Html msg
 viewFileLine marked index lineText =
     let
+        number : Int
         number =
             index + 1
     in

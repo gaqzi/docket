@@ -242,6 +242,7 @@ them to hide.
 parkedCard : Board.Card
 parkedCard =
     let
+        base : Board.Card
         base =
             Fixtures.card
     in
@@ -299,12 +300,15 @@ pieceOf card answer place =
 sessions : List Board.Session
 sessions =
     let
+        base : Board.Card
         base =
             Fixtures.card
 
+        invoice : Board.Card
         invoice =
             { base | source = "shop-42" }
 
+        orm : Board.Card
         orm =
             { base | source = "Draft: Why I stopped using an ORM" }
     in

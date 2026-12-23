@@ -146,6 +146,7 @@ suite =
             [ test "blank text and no file does nothing: no request, no command, the box stays" <|
                 \_ ->
                     let
+                        blank : Main.Model
                         blank =
                             update Main.ReportOpened fresh |> update (Main.ReportTyped "   ")
                     in
@@ -325,6 +326,7 @@ suite =
             [ test "a live page that focused a card and typed in its field restores to the same focus and typing" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.CardFocused "c1")
@@ -336,6 +338,7 @@ suite =
             , test "a live page that left the field restores to focused without typing" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.FieldFocused "c1")
@@ -372,6 +375,7 @@ suite =
             , test "a live page that opened, typed in and closed the reporter restores to the same encoding" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             withTypedAndDetail
                                 |> update Main.ReportOpened
@@ -427,6 +431,7 @@ suite =
             , test "modelDecoder reads back the shown option details" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.OptionDetailsKeyed "c1" "9090")
@@ -460,6 +465,7 @@ suite =
             , test "modelDecoder reads back the focused and typing card ids" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             withTypedAndDetail
                                 |> update (Main.FieldFocused "c1")
@@ -569,6 +575,7 @@ suite =
             , test "a report whose messages end with the reporter open and typed in restores with the box closed" <|
                 \_ ->
                     let
+                        recorded : List Main.Msg
                         recorded =
                             Main.messages withTypedAndDetail
                                 ++ [ Main.ReportOpened
@@ -592,6 +599,7 @@ suite =
             , test "actions still work on a restored page" <|
                 \_ ->
                     let
+                        restored : Main.Model
                         restored =
                             update (Main.ReportLoaded (Ok { messages = Main.messages withTypedAndDetail, scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                     in
@@ -621,6 +629,7 @@ suite =
             , test "a report that could not be loaded goes on to the board and polls" <|
                 \_ ->
                     let
+                        failed : Main.Model
                         failed =
                             update (Main.ReportLoaded (Err "No report r1")) restoring
                     in
@@ -634,6 +643,7 @@ suite =
             [ test "a report whose BoardLoaded has no tag field restores c1 as Answered with no notice" <|
                 \_ ->
                     let
+                        loaded : Result String Main.Report
                         loaded =
                             Main.reportResult "r1" (Http.GoodStatus_ metadata200 untaggedReportJson)
                     in
@@ -647,12 +657,14 @@ suite =
             , test "a project folded while every card was sent is still folded when a report with a later card restores" <|
                 \_ ->
                     let
+                        live : Main.Model
                         live =
                             fresh
                                 |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
                                 |> update (Main.ProjectToggled "shop")
                                 |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ sentCard, openCard ])))
 
+                        loaded : Result String Main.Report
                         loaded =
                             Fixtures.filedPage { x = 0, y = 0 } live
                                 |> Decode.decodeValue Main.reportDecoder
@@ -760,6 +772,7 @@ untaggedReportJson =
 sentCard : Board.Card
 sentCard =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -769,6 +782,7 @@ sentCard =
 openCard : Board.Card
 openCard =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -814,6 +828,7 @@ changesJson =
 changes : Board.Board
 changes =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in

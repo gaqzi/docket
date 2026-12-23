@@ -565,6 +565,7 @@ part name =
 open : String -> Board.Card
 open cardId =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -574,6 +575,7 @@ open cardId =
 c1 : Board.Card
 c1 =
     let
+        card : Board.Card
         card =
             open "c1"
     in
@@ -592,6 +594,7 @@ c1 =
 answered : String -> String -> Board.Card
 answered cardId answer =
     let
+        card : Board.Card
         card =
             if cardId == "c1" then
                 c1
@@ -605,6 +608,7 @@ answered cardId answer =
 parked : String -> Board.Card
 parked cardId =
     let
+        card : Board.Card
         card =
             answered cardId "Round each line"
     in
@@ -614,9 +618,11 @@ parked cardId =
 sessions : List Board.Card -> List Board.Session
 sessions invoiceCards =
     let
+        c4 : Board.Card
         c4 =
             open "c4"
 
+        c5 : Board.Card
         c5 =
             open "c5"
     in

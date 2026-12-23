@@ -129,6 +129,7 @@ lateAnswers =
         , test "is kept, so the next hover shows it and asks nothing" <|
             \_ ->
                 let
+                    after : Main.Model
                     after =
                         hovered
                             |> update Main.BeadHoverEnded
@@ -172,6 +173,7 @@ failing =
         , test "is asked again on the next hover" <|
             \_ ->
                 let
+                    after : Main.Model
                     after =
                         hovered
                             |> update (Main.BeadTitled "sh-12" (Err "too many beads are being read, try again"))

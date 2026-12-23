@@ -108,6 +108,7 @@ suite =
 named : Board.Unit
 named =
     let
+        u : Board.Unit
         u =
             unitIn "docket" "s-1a2b3c4d5e" "dk-1"
     in

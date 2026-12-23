@@ -580,6 +580,7 @@ reportPage =
         , test "each further closed view of the same image adds under a kilobyte" <|
             \_ ->
                 let
+                    sizeAfter : Int -> Int
                     sizeAfter views =
                         List.foldl (\_ m -> viewedClosed (String.repeat 100000 "A") m) withBoard (List.range 1 views)
                             |> pageOf
@@ -625,6 +626,7 @@ closeThen next m =
 pageOf : Main.Model -> { text : String, messages : List Main.Msg }
 pageOf m =
     let
+        page : Encode.Value
         page =
             Fixtures.filedPage { x = 0, y = 0 } m
     in

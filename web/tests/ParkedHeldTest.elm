@@ -116,6 +116,7 @@ heldCards =
         , test "a refusal that arrives during a press shows when it ends" <|
             \_ ->
                 let
+                    refusedMidPress : List Main.Msg
                     refusedMidPress =
                         [ Main.LaterPressed "c1", Main.PressStarted, Main.ChangeReplied "page-1:1" (Sync.Refused "card c1 was withdrawn") ]
                 in
@@ -275,6 +276,7 @@ snapshots =
         [ test "brings back how the press found the cards, a typed answer included" <|
             \_ ->
                 let
+                    model : Main.Model
                     model =
                         modelAfter
                             [ Main.TypedChanged "c2" "maybe"
@@ -455,6 +457,7 @@ mouse field value =
 open : String -> Board.Card
 open cardId =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -464,6 +467,7 @@ open cardId =
 parked : String -> Board.Card
 parked cardId =
     let
+        card : Board.Card
         card =
             open cardId
     in
@@ -473,6 +477,7 @@ parked cardId =
 answered : String -> Board.Card
 answered cardId =
     let
+        card : Board.Card
         card =
             open cardId
     in

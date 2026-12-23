@@ -7,6 +7,7 @@ of no kind has no such tag: PieceTest.elm's open card and ParkedFoldTest.elm's
 parked one.
 -}
 
+import Board
 import Expect
 import Fixtures
 import Html.Attributes
@@ -25,12 +26,15 @@ suite =
         , test "two cards of one ask call both show its kind" <|
             \_ ->
                 let
+                    card : Board.Card
                     card =
                         Fixtures.card
 
+                    dk9 : Board.Card
                     dk9 =
                         { card | source = "dk-9", kind = "security" }
 
+                    view : Query.Single Main.Msg
                     view =
                         Main.update
                             (Main.BoardLoaded Nothing
@@ -49,6 +53,7 @@ suite =
                             |> Main.view
                             |> Query.fromHtml
 
+                    showsSecurity : String -> Query.Single Main.Msg -> Expect.Expectation
                     showsSecurity cardId =
                         Query.find [ id cardId ]
                             >> Query.has [ attribute (Html.Attributes.attribute "data-part" "tag"), exactText "security" ]
@@ -115,6 +120,7 @@ stands beside the card's gutter.
 heading : Answer -> Place -> Query.Single ()
 heading answer place =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in

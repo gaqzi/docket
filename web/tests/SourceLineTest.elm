@@ -176,9 +176,11 @@ askingTitles =
         , test "a page restored by replaying a report asks for a title whose reply the report does not hold" <|
             \_ ->
                 let
+                    restoring : Main.Model
                     restoring =
                         Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing } |> Tuple.first
 
+                    restored : Main.Model
                     restored =
                         update (Main.ReportLoaded (Ok { messages = [ loaded [ invoiceFlow ] ], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
                 in
@@ -203,6 +205,7 @@ askingTitles =
         , test "a source with no card left to draw is not asked" <|
             \_ ->
                 let
+                    card : Board.Card
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
@@ -238,6 +241,7 @@ hovering =
         [ test "a board asks nothing for a source whose hover request is on its way, and the reply names it" <|
             \_ ->
                 let
+                    msgs : List Main.Msg
                     msgs =
                         [ hover "shop-42", loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice" ]
                 in
@@ -373,6 +377,7 @@ shop =
 cardOf : String -> String -> String -> Board.Card
 cardOf id source briefing =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -437,19 +442,20 @@ sourceOf session view =
         |> Query.find [ part "source" ]
 
 
+lineParts : Query.Single msg -> Query.Multiple msg
+lineParts source =
+    source
+        |> Query.find [ part "source-line" ]
+        |> Query.children []
+
+
 {-| The source line reads the name alone, or the name, " · " and the first line.
 -}
 reads : String -> Maybe String -> Query.Single msg -> Expect.Expectation
 reads name firstLine source =
-    let
-        children =
-            source
-                |> Query.find [ part "source-line" ]
-                |> Query.children []
-    in
     case firstLine of
         Just line ->
-            children
+            lineParts source
                 |> Expect.all
                     [ Query.count (Expect.equal 3)
                     , Query.index 0 >> Query.has [ part "source-name", exactText name ]
@@ -458,7 +464,7 @@ reads name firstLine source =
                     ]
 
         Nothing ->
-            children
+            lineParts source
                 |> Expect.all
                     [ Query.count (Expect.equal 1)
                     , Query.index 0 >> Query.has [ part "source-name", exactText name ]

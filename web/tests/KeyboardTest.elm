@@ -1131,12 +1131,15 @@ suite =
                 [ test "l from the shown lane's last card goes to the lane that arrived, though the board lists that lane first" <|
                     \_ ->
                         let
+                            shop : Board.Session
                             shop =
                                 { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ] }
 
+                            cafe : Board.Session
                             cafe =
                                 { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ] }
 
+                            arrived : Main.Model
                             arrived =
                                 arrivedAfter [ shop ] [ cafe, shop ]
                         in
@@ -1145,15 +1148,19 @@ suite =
                 , test "j from the last shown card goes to a card of an earlier source drawn below it, though the board lists it higher" <|
                     \_ ->
                         let
+                            build : Board.Card
                             build =
                                 { card | id = "c1", source = "build" }
 
+                            deploy : Board.Card
                             deploy =
                                 { card | id = "c2", source = "deploy" }
 
+                            laterBuild : Board.Card
                             laterBuild =
                                 { card | id = "c3", source = "build" }
 
+                            arrived : Main.Model
                             arrived =
                                 arrivedAfter
                                     [ { session = "s1", project = "/work/shop", cards = [ build, deploy ] } ]
@@ -1324,6 +1331,7 @@ typedOnThreeOpen cardId text =
 clicked : Main.Model -> Main.Msg -> { sent : List Api.Request, focused : Maybe String, typing : Maybe String, typed : String }
 clicked before msg =
     let
+        after : Main.Model
         after =
             Main.update msg before |> Tuple.first
     in
@@ -1337,6 +1345,7 @@ clicked before msg =
 movedBy : Main.Model -> Main.Msg -> { focused : Maybe String, scrollPending : Bool, typing : Maybe String, typed : Dict.Dict String String }
 movedBy before msg =
     let
+        after : Main.Model
         after =
             Main.update msg before |> Tuple.first
     in
@@ -1352,6 +1361,7 @@ movedBy before msg =
 undoable : String -> Main.Model -> Main.Model
 undoable cardId model =
     let
+        board : Board.Board
         board =
             model.board
     in

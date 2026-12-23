@@ -137,6 +137,7 @@ skipped, and a value that is no array holds none.
 fromStorage : String -> Queue
 fromStorage text =
     let
+        changes : List Change
         changes =
             Decode.decodeString (Decode.list Decode.value) text
                 |> Result.withDefault []
@@ -172,9 +173,11 @@ writes (Queue before) (Queue after) =
 
     else
         let
+            byId : List Change -> Dict String Change
             byId changes =
                 Dict.fromList (List.map (\c -> ( c.id, c )) changes)
 
+            old : Dict String Change
             old =
                 if before.paused then
                     Dict.empty
@@ -182,13 +185,16 @@ writes (Queue before) (Queue after) =
                 else
                     byId before.pending
 
+            new : Dict String Change
             new =
                 byId after.pending
 
+            removed : List Encode.Value
             removed =
                 Dict.keys (Dict.diff old new)
                     |> List.map (\id -> Encode.object [ ( "remove", Encode.string id ) ])
 
+            written : Change -> Maybe Encode.Value
             written c =
                 case Dict.get c.id old of
                     Nothing ->
@@ -229,6 +235,7 @@ and the change to send now, if any.
 change : String -> String -> Action -> Shown -> Queue -> ( Queue, Maybe Change )
 change page card action current (Queue queue) =
     let
+        shows : Shown
         shows =
             case action of
                 Pick answer ->
@@ -258,6 +265,7 @@ its last one was refused; returns the queue and the change to send now, if any.
 sendStack : String -> String -> List String -> Queue -> ( Queue, Maybe Change )
 sendStack page session cards (Queue queue) =
     let
+        unused : Shown
         unused =
             { status = Open, answer = "" }
 
@@ -361,9 +369,11 @@ now, if any.
 undo : String -> Maybe String -> (String -> Shown) -> Queue -> Maybe ( Maybe String, ( Queue, Maybe Change ) )
 undo page boardUndo shownOn (Queue queue) =
     let
+        changes : List Change
         changes =
             List.map .change queue.landed ++ queue.pending
 
+        takeBackOn : String -> ( Maybe String, ( Queue, Maybe Change ) )
         takeBackOn card =
             ( Just card, takeBack page card (shownOn card) (Queue queue) )
     in
@@ -396,9 +406,11 @@ when no Send took it.
 cardPastSends : Maybe String -> List Change -> Maybe String
 cardPastSends boardUndo changes =
     let
+        taken : List String
         taken =
             List.concatMap sentCards changes
 
+        untaken : String -> Bool
         untaken card =
             not (List.member card taken)
     in
@@ -443,9 +455,11 @@ newestIsIdle (Queue queue) =
 remove : Change -> Queue -> Queue
 remove newest (Queue queue) =
     let
+        pending : List Change
         pending =
             without newest.id queue.pending
 
+        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
         removed =
             { queue
                 | pending = pending
@@ -468,9 +482,11 @@ until docket replies.
 takeBack : String -> String -> Shown -> Queue -> ( Queue, Maybe Change )
 takeBack page card current (Queue queue) =
     let
+        beingTakenBack : Change -> Bool
         beingTakenBack c =
             List.any (\p -> p.action == TakeBack (Just c.id)) queue.pending
 
+        own : Maybe Change
         own =
             queue.past
                 |> List.filter (\c -> c.card == card && not (beingTakenBack c))
@@ -513,6 +529,7 @@ reply id outcome board (Queue queue) =
                 case outcome of
                     Failed ->
                         let
+                            failures : Int
                             failures =
                                 queue.failures + 1
                         in
@@ -520,6 +537,7 @@ reply id outcome board (Queue queue) =
 
                     Landed seq ->
                         let
+                            landed : List LandedChange
                             landed =
                                 if seq > board.seq then
                                     queue.landed ++ [ { seq = seq, change = head } ]
@@ -531,6 +549,7 @@ reply id outcome board (Queue queue) =
 
                     Refused why ->
                         let
+                            later : List Change
                             later =
                                 rest
                                     |> List.filter (\c -> c.action /= TakeBack (Just head.id))
@@ -538,6 +557,7 @@ reply id outcome board (Queue queue) =
                                     |> dropRefusedPick head
                                     |> List.filter (not << isEmptySend)
 
+                            past : List Change
                             past =
                                 without head.id queue.past
                                     |> List.map
@@ -549,6 +569,7 @@ reply id outcome board (Queue queue) =
                                                 c
                                         )
 
+                            refused : Queue
                             refused =
                                 if Set.member head.id queue.stored then
                                     Queue { queue | past = past, held = queue.held ++ [ { change = head, why = why } ] }
@@ -615,6 +636,7 @@ keeps what it shows itself.
 unshow : Change -> Change -> Change
 unshow refused later =
     let
+        instead : Shown -> Shown
         instead shown =
             if shown == refused.shows then
                 refused.before
@@ -701,6 +723,7 @@ isEmptySend c =
 moveTo : List Change -> Change -> Queue -> ( Queue, Change, Maybe Change )
 moveTo rest done (Queue queue) =
     let
+        past : List Change
         past =
             case done.action of
                 TakeBack (Just target) ->
@@ -763,9 +786,11 @@ stacks it no longer holds.
 boardShown : Board -> Queue -> Queue
 boardShown board (Queue queue) =
     let
+        cards : List String
         cards =
             liveCardIds board
 
+        stacks : List String
         stacks =
             stacksOn board
     in
@@ -831,6 +856,7 @@ line (Queue queue) =
 
         count ->
             let
+                changes : String
                 changes =
                     if count == 1 then
                         "1 change"
@@ -844,6 +870,7 @@ line (Queue queue) =
 
                 Waiting seconds ->
                     let
+                        wait : String
                         wait =
                             if count == 1 then
                                 " waits"
@@ -861,18 +888,22 @@ card a landed Send took shows as sent.
 marks : List Card -> Queue -> Dict String Mark
 marks cards (Queue queue) =
     let
+        changes : List Change
         changes =
             List.map .change queue.landed ++ queue.pending
 
+        shows : Dict String Shown
         shows =
             changes
                 |> List.filter (not << isSend)
                 |> List.map (\c -> ( c.card, c.shows ))
                 |> Dict.fromList
 
+        sent : List String
         sent =
             List.concatMap (.change >> sentCards) queue.landed
 
+        unsent : Dict String Bool
         unsent =
             queue.pending
                 |> List.concatMap
@@ -885,8 +916,10 @@ marks cards (Queue queue) =
                     )
                 |> Dict.fromList
 
+        drawn : Card -> Card
         drawn card =
             let
+                shown : Card
                 shown =
                     Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
             in
@@ -896,11 +929,14 @@ marks cards (Queue queue) =
             else
                 shown
 
+        markOf : Card -> Maybe ( String, Mark )
         markOf card =
             let
+                sendingCard : Bool
                 sendingCard =
                     Dict.get card.id unsent == Just True
 
+                mark : Mark
                 mark =
                     { card = drawn card
                     , unsent = Dict.member card.id unsent

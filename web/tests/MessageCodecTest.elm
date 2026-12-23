@@ -256,6 +256,7 @@ readWithContent =
 richBoard : Board.Board
 richBoard =
     let
+        card : Board.Card
         card =
             Fixtures.cardWithDetail
     in

@@ -37,12 +37,15 @@ build board =
 projectNode : Board.Board -> String -> Project
 projectNode board name =
     let
+        units : List Board.Unit
         units =
             List.filter (\u -> u.project == name) board.units
 
+        ids : List String
         ids =
             unique (List.map .session units)
 
+        ordered : List String
         ordered =
             List.filter (\id -> id /= "") ids ++ List.filter (\id -> id == "") ids
     in
@@ -54,6 +57,7 @@ projectNode board name =
 sessionNode : Board.Board -> List Board.Unit -> String -> SessionNode
 sessionNode board projectUnits id =
     let
+        units : List Board.Unit
         units =
             List.filter (\u -> u.session == id) projectUnits
     in

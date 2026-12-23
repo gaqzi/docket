@@ -597,9 +597,11 @@ stackCountSuite =
 stackOfThreeWith : Board.Status -> Query.Single Main.Msg
 stackOfThreeWith status =
     let
+        card : Board.Card
         card =
             Fixtures.card
 
+        sessions : List Board.Session
         sessions =
             [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
     in
@@ -1078,6 +1080,7 @@ cardWithoutDetails place =
 optionDetailsCardAt : Place -> Query.Single Msg
 optionDetailsCardAt place =
     let
+        base : Board.Card
         base =
             Fixtures.card
     in
@@ -1119,6 +1122,7 @@ optionDetailsCardAt place =
 optionDetailsOnDCardAt : Place -> Query.Single Msg
 optionDetailsOnDCardAt place =
     let
+        base : Board.Card
         base =
             Fixtures.card
     in
@@ -1161,6 +1165,7 @@ optionDetailsOnDCardAt place =
 optionDetailsOnECardAt : Place -> Query.Single Msg
 optionDetailsOnECardAt place =
     let
+        base : Board.Card
         base =
             Fixtures.card
     in
@@ -1282,6 +1287,7 @@ optionBoxCard shown =
 cardWithOptionDetails : Board.Card
 cardWithOptionDetails =
     let
+        card : Board.Card
         card =
             Fixtures.card
     in
@@ -1501,6 +1507,7 @@ reportBoxSuite =
         , test "drop on the dropzone is prevented and produces onFiles" <|
             \_ ->
                 let
+                    drop : ( String, Encode.Value )
                     drop =
                         Event.custom "drop"
                             (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [] ) ] ) ])
@@ -1514,9 +1521,11 @@ reportBoxSuite =
         , test "a dropped file is handed on with its name and the browser's object" <|
             \_ ->
                 let
+                    file : Encode.Value
                     file =
                         Encode.object [ ( "name", Encode.string "shot.png" ) ]
 
+                    drop : ( String, Encode.Value )
                     drop =
                         Event.custom "drop"
                             (Encode.object [ ( "dataTransfer", Encode.object [ ( "files", Encode.list identity [ file ] ) ] ) ])

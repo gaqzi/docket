@@ -169,6 +169,7 @@ walkToBreak passed inlines =
 splitInline : Inline -> Maybe ( List Inline, List Inline )
 splitInline inline =
     let
+        halves : (List Inline -> Inline) -> List Inline -> Maybe ( List Inline, List Inline )
         halves toInline children =
             splitAtBreak children
                 |> Maybe.map (Tuple.mapBoth (wrap toInline) (wrap toInline))
@@ -267,9 +268,11 @@ walkToNewline passed tokens =
             case String.split "\n" token.text of
                 head :: next :: more ->
                     let
+                        line : String
                         line =
                             String.concat (List.reverse (head :: passed))
 
+                        left : String
                         left =
                             String.join "\n" (next :: more)
                     in

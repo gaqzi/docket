@@ -8,12 +8,14 @@ import Board exposing (Status(..))
 fromBoard : Board.Board -> String
 fromBoard board =
     let
+        waiting : Int
         waiting =
             board.sessions
                 |> List.concatMap .cards
                 |> List.filter (\card -> card.status == Open || card.status == Later)
                 |> List.length
 
+        blocked : Int
         blocked =
             List.length (List.filter Board.blockedOnOwner board.units)
     in

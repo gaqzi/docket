@@ -136,7 +136,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	writeGauge(&b, "docket_work_status_scan_records", "Records the latest work-status scan read.", records)
 	fmt.Fprintf(&b, "# HELP docket_work_status_lines_without_colon_total Work-status record lines with no colon, each reported once.\n# TYPE docket_work_status_lines_without_colon_total counter\ndocket_work_status_lines_without_colon_total %d\n", noColon)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write([]byte(b.String())) //nolint:errcheck // the scraper has gone (agreed write-failure-dropped)
 }
 
 var labelEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)

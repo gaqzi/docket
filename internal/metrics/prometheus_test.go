@@ -9,18 +9,17 @@ import (
 	"time"
 
 	"docket/internal/metrics"
+
+	"github.com/stretchr/testify/require"
 )
 
 func exposition(t *testing.T, p *metrics.Prometheus) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected the exposition to answer 200, got %d", rec.Code)
-	}
-	if got := rec.Header().Get("Content-Type"); got != "text/plain; version=0.0.4; charset=utf-8" {
-		t.Fatalf("expected the Prometheus text content type, got %q", got)
-	}
+	p.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	require.Equal(t, http.StatusOK, rec.Code, "expected the exposition to answer 200")
+	require.Equal(t, "text/plain; version=0.0.4; charset=utf-8", rec.Header().Get("Content-Type"),
+		"expected the Prometheus text content type")
 	return rec.Body.String()
 }
 
@@ -48,9 +47,7 @@ docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 
 docket_http_request_seconds_sum{route="GET /api/board",code="200"} 20.75
 docket_http_request_seconds_count{route="GET /api/board",code="200"} 3
 `
-	if got := exposition(t, p); !strings.Contains(got, want) {
-		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
-	}
+	require.Contains(t, exposition(t, p), want, "expected the exposition to hold this block")
 }
 
 func TestPrometheus_ObserveRequest_escapes_backslash_quote_and_newline_in_a_label_value(t *testing.T) {
@@ -59,44 +56,28 @@ func TestPrometheus_ObserveRequest_escapes_backslash_quote_and_newline_in_a_labe
 	p.ObserveRequest("a\"b\\c\nd", 200, time.Second)
 
 	want := `docket_http_request_seconds_count{route="a\"b\\c\nd",code="200"} 1`
-	if got := exposition(t, p); !containsLine(got, want) {
-		t.Fatalf("expected a line %q in\n%s", want, got)
+	require.Contains(t, strings.Split(exposition(t, p), "\n"), want, "expected the exposition to hold this line")
+}
+
+func observeAtOnce(p *metrics.Prometheus, goroutines, each int) {
+	var wg sync.WaitGroup
+	for range goroutines {
+		wg.Go(func() {
+			for range each {
+				p.ObserveRequest("GET /x", 200, time.Millisecond)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 func TestPrometheus_ObserveRequest_counts_requests_finishing_at_once(t *testing.T) {
 	p := metrics.NewPrometheus()
-	var wg sync.WaitGroup
 
-	for range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for range 20 {
-				p.ObserveRequest("GET /x", 200, time.Millisecond)
-			}
-		}()
-	}
-	wg.Wait()
+	observeAtOnce(p, 50, 20)
 
 	want := `docket_http_request_seconds_count{route="GET /x",code="200"} 1000`
-	if got := exposition(t, p); !containsLine(got, want) {
-		t.Fatalf("expected a line %q in\n%s", want, got)
-	}
-}
-
-func containsLine(body, line string) bool {
-	for start := 0; start < len(body); {
-		end := start
-		for end < len(body) && body[end] != '\n' {
-			end++
-		}
-		if body[start:end] == line {
-			return true
-		}
-		start = end + 1
-	}
-	return false
+	require.Contains(t, strings.Split(exposition(t, p), "\n"), want, "expected the exposition to hold this line")
 }
 
 func TestPrometheus_before_any_scan_holds_a_zero_scan_histogram_and_zero_gauges(t *testing.T) {
@@ -121,10 +102,8 @@ docket_work_status_scan_seconds_bucket{le="+Inf"} 0
 docket_work_status_scan_seconds_sum 0
 docket_work_status_scan_seconds_count 0
 `
-	if !strings.Contains(got, want) {
-		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
-	}
-	for _, line := range []string{
+	require.Contains(t, got, want, "expected the exposition to hold this block")
+	require.Subset(t, strings.Split(got, "\n"), []string{
 		"# HELP docket_work_status_scan_session_files Session files the latest work-status scan read.",
 		"# TYPE docket_work_status_scan_session_files gauge",
 		"docket_work_status_scan_session_files 0",
@@ -134,11 +113,7 @@ docket_work_status_scan_seconds_count 0
 		"# HELP docket_work_status_scan_records Records the latest work-status scan read.",
 		"# TYPE docket_work_status_scan_records gauge",
 		"docket_work_status_scan_records 0",
-	} {
-		if !containsLine(got, line) {
-			t.Fatalf("expected a line %q in\n%s", line, got)
-		}
-	}
+	}, "expected the exposition to hold each of these lines")
 }
 
 func TestPrometheus_ObserveScan_counts_every_duration_and_keeps_the_latest_scans_counts(t *testing.T) {
@@ -165,10 +140,8 @@ docket_work_status_scan_seconds_bucket{le="+Inf"} 2
 docket_work_status_scan_seconds_sum 20.25
 docket_work_status_scan_seconds_count 2
 `
-	if !strings.Contains(got, want) {
-		t.Fatalf("expected the exposition to hold\n%s\ngot\n%s", want, got)
-	}
-	for _, line := range []string{
+	require.Contains(t, got, want, "expected the exposition to hold this block")
+	require.Subset(t, strings.Split(got, "\n"), []string{
 		"# HELP docket_work_status_scan_session_files Session files the latest work-status scan read.",
 		"# TYPE docket_work_status_scan_session_files gauge",
 		"docket_work_status_scan_session_files 1",
@@ -178,11 +151,7 @@ docket_work_status_scan_seconds_count 2
 		"# HELP docket_work_status_scan_records Records the latest work-status scan read.",
 		"# TYPE docket_work_status_scan_records gauge",
 		"docket_work_status_scan_records 2",
-	} {
-		if !containsLine(got, line) {
-			t.Fatalf("expected a line %q in\n%s", line, got)
-		}
-	}
+	}, "expected the exposition to hold each of these lines")
 }
 
 func TestPrometheus_ObserveLinesWithoutColon_adds_each_count_to_one_counter(t *testing.T) {
@@ -192,21 +161,16 @@ func TestPrometheus_ObserveLinesWithoutColon_adds_each_count_to_one_counter(t *t
 	p.ObserveLinesWithoutColon(3)
 
 	got := exposition(t, p)
-	for _, line := range []string{
+	require.Subset(t, strings.Split(got, "\n"), []string{
 		"# HELP docket_work_status_lines_without_colon_total Work-status record lines with no colon, each reported once.",
 		"# TYPE docket_work_status_lines_without_colon_total counter",
 		"docket_work_status_lines_without_colon_total 5",
-	} {
-		if !containsLine(got, line) {
-			t.Fatalf("expected a line %q in\n%s", line, got)
-		}
-	}
+	}, "expected the exposition to hold each of these lines")
 }
 
 func TestPrometheus_serves_the_lines_without_colon_counter_as_zero_before_any_observation(t *testing.T) {
 	got := exposition(t, metrics.NewPrometheus())
 
-	if !containsLine(got, "docket_work_status_lines_without_colon_total 0") {
-		t.Fatalf("expected the counter at 0 in\n%s", got)
-	}
+	require.Contains(t, strings.Split(got, "\n"), "docket_work_status_lines_without_colon_total 0",
+		"expected the exposition to hold the counter at 0")
 }

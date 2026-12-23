@@ -654,7 +654,7 @@ suite =
                                 |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ sentCard, openCard ])))
 
                         loaded =
-                            Main.encodePage live { x = 0, y = 0 }
+                            Fixtures.filedPage { x = 0, y = 0 } live
                                 |> Decode.decodeValue Main.reportDecoder
                                 |> Result.mapError Decode.errorToString
                     in

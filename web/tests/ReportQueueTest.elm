@@ -24,6 +24,7 @@ suite =
     describe "the queue of reports"
         [ filing
         , sending
+        , conflicts
         , replies
         , retries
         , twoQueues
@@ -70,7 +71,7 @@ filing =
             \_ ->
                 apply
                     (fileWith "first words" [ "one.png" ]
-                        ++ [ Main.ReportRead first (Outbox.Found { page = "SNAPSHOT-OF-FIRST", files = [ attachment "one.png" ] }) ]
+                        ++ [ Main.ReportRead first (Outbox.Found { page = "SNAPSHOT-OF-FIRST", refPage = Nothing, files = [ attachment "one.png" ] }) ]
                         ++ [ Main.ReportTyped "second words" ]
                     )
                     Fixtures.fresh
@@ -140,6 +141,12 @@ sending =
                             , files = [ "shot.png" ]
                             }
                         )
+        , test "a record holding both forms of the page is posted with its reference form" <|
+            \_ ->
+                apply (fileWith "slow on bus" [ "shot.png" ]) Fixtures.fresh
+                    |> (\m -> Main.reportUploadFor m (readBoth first))
+                    |> Maybe.map .page
+                    |> Expect.equal (Just "REFERENCE")
         , describe "nothing is posted"
             (List.map
                 (\( name, msgs, msg ) ->
@@ -174,6 +181,69 @@ sending =
                         [ entriesShow [ ( "one", "Waiting for a connection" ) ]
                         , \m -> ops m Main.RetryTicked |> Expect.equal [ Read first ]
                         ]
+        ]
+
+
+{-| Docket cannot rebuild the cards a reference form names, and answers 409.
+-}
+conflicts : Test
+conflicts =
+    describe "a 409 to a report sent by reference"
+        [ test "reads the report again at once, still shown as sending" <|
+            \_ ->
+                apply (fileWith "one" [] ++ [ readBoth first ]) Fixtures.fresh
+                    |> Expect.all
+                        [ \m -> ops m (replied first conflict) |> Expect.equal [ Read first ]
+                        , apply [ replied first conflict ] >> entriesShow [ ( "one", "Sending…" ) ]
+                        ]
+        , test "stores the record again with the whole page only and posts that page under the same id" <|
+            \_ ->
+                apply conflicted Fixtures.fresh
+                    |> Expect.all
+                        [ \m -> ops m (readBoth first) |> Expect.equal [ Put first "slow on bus" [ "shot.png" ] ]
+                        , \m ->
+                            Main.reportStoreFor m (readBoth first)
+                                |> List.map (Decode.decodeValue (Decode.field "put" (Decode.map2 Tuple.pair (Decode.field "page" Decode.string) (Decode.maybe (Decode.field "refPage" Decode.value)))))
+                                |> Expect.equal [ Ok ( "WHOLE", Nothing ) ]
+                        , \m ->
+                            Main.reportUploadFor m (readBoth first)
+                                |> Maybe.map (\u -> ( List.sort u.headers, u.page ))
+                                |> Expect.equal (Just ( [ ( "Docket-Change", first ), ( "Docket-Page", "page-1" ) ], "WHOLE" ))
+                        ]
+        , test "still posts the whole page when the store could not be read at once" <|
+            \_ ->
+                apply (conflicted ++ [ Main.ReportRead first Outbox.Unread, Main.RetryTicked ]) Fixtures.fresh
+                    |> (\m -> Main.reportUploadFor m (readBoth first))
+                    |> Maybe.map .page
+                    |> Expect.equal (Just "WHOLE")
+        , describe "lists the report as refused when the whole page is refused too, and reads the next"
+            (List.map
+                (\( name, reply ) ->
+                    test name <|
+                        \_ ->
+                            apply (fileWith "one" [] ++ fileWith "two" [] ++ [ readBoth first, replied first conflict, readBoth first ]) Fixtures.fresh
+                                |> Expect.all
+                                    [ \m -> ops m (replied first reply) |> Expect.equal [ Read second ]
+                                    , apply [ replied first reply ] >> entriesShow [ ( "one", "Not filed: no" ), ( "two", "Sending…" ) ]
+                                    ]
+                )
+                [ ( "for a refusal", Outbox.Refused "no" )
+                , ( "for another 409", Outbox.Conflicted "no" )
+                ]
+            )
+        , test "to a record holding only the whole page lists the report as refused" <|
+            \_ ->
+                apply (fileWith "one" [] ++ [ found first ]) Fixtures.fresh
+                    |> Expect.all
+                        [ \m -> ops m (replied first conflict) |> Expect.equal []
+                        , apply [ replied first conflict ] >> entriesShow [ ( "one", "Not filed: page names card c2 that docket does not have" ) ]
+                        ]
+        , test "leaves the next report to be sent by reference" <|
+            \_ ->
+                apply (fileWith "one" [] ++ fileWith "two" [] ++ [ readBoth first, replied first conflict, readBoth first, replied first (Outbox.Filed "r25") ]) Fixtures.fresh
+                    |> (\m -> Main.reportUploadFor m (readBoth second))
+                    |> Maybe.map .page
+                    |> Expect.equal (Just "REFERENCE")
         ]
 
 
@@ -481,6 +551,10 @@ theStore =
                   , """{"read":{"id":"a:r1","found":{"page":"SNAPSHOT","files":[{"name":"shot.png","bytes":"BYTES-OF-shot.png"}]}}}"""
                   , read "a:r1" "SNAPSHOT" [ "shot.png" ]
                   )
+                , ( "a record holding both forms of the page"
+                  , """{"read":{"id":"a:r1","found":{"page":"WHOLE","refPage":"REFERENCE","files":[{"name":"shot.png","bytes":"BYTES-OF-shot.png"}]}}}"""
+                  , readBoth "a:r1"
+                  )
                 , ( "a record gone", """{"read":{"id":"a:r1","gone":true}}""", Main.ReportRead "a:r1" Outbox.Gone )
                 , ( "a record unread", """{"read":{"id":"a:r1","unread":true}}""", Main.ReportRead "a:r1" Outbox.Unread )
                 , ( "anything else", """{"surprise":1}""", Main.NoOp )
@@ -753,7 +827,26 @@ fileWith typed files =
 
 read : String -> String -> List String -> Main.Msg
 read report page files =
-    Main.ReportRead report (Outbox.Found { page = page, files = List.map attachment files })
+    Main.ReportRead report (Outbox.Found { page = page, refPage = Nothing, files = List.map attachment files })
+
+
+{-| A read of a record holding both forms of the page, and one file.
+-}
+readBoth : String -> Main.Msg
+readBoth report =
+    Main.ReportRead report (Outbox.Found { page = "WHOLE", refPage = Just "REFERENCE", files = [ attachment "shot.png" ] })
+
+
+conflict : Outbox.Reply
+conflict =
+    Outbox.Conflicted "page names card c2 that docket does not have"
+
+
+{-| A report sent by reference and answered 409.
+-}
+conflicted : List Main.Msg
+conflicted =
+    fileWith "slow on bus" [ "shot.png" ] ++ [ readBoth first, replied first conflict ]
 
 
 found : String -> Main.Msg
@@ -808,7 +901,7 @@ restored =
             apply (refused ++ fileWith "two" []) Fixtures.fresh
 
         report =
-            Main.encodePage live scroll
+            Fixtures.filedPage scroll live
                 |> Decode.decodeValue Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in

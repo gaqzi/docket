@@ -41,9 +41,15 @@ func sendRequest(session string) request { return pageRequest("/api/sessions/"+s
 // reportRequest is a multipart report of the text and the usual page.
 func reportRequest(t *testing.T, words string) request {
 	t.Helper()
+	return multipartReport(t, text(words), page(pageJSON))
+}
+
+// multipartReport is page p1's report of the parts, none of them a file.
+func multipartReport(t *testing.T, parts ...part) request {
+	t.Helper()
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	for _, p := range []part{text(words), page(pageJSON)} {
+	for _, p := range parts {
 		if err := w.WriteField(p.name, p.content); err != nil {
 			t.Fatal(err)
 		}

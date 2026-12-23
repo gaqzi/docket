@@ -239,6 +239,7 @@ suite =
                 , ( "of 400 is refused with the server's error text", bad 400 """{"error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
                 , ( "of 400 for attachment names is refused with the server's error text", bad 400 """{"error":"attachment names must differ and none may be log.jsonl"}""", Outbox.Refused "attachment names must differ and none may be log.jsonl" )
                 , ( "of 499 without an error text is refused naming the status", bad 499 "oops", Outbox.Refused "The server refused the report (status 499)" )
+                , ( "of 409 is conflicted with the server's error text", bad 409 """{"error":"page names card c2 that docket does not have"}""", Outbox.Conflicted "page names card c2 that docket does not have" )
                 , ( "of 408 is failed", bad 408 "", Outbox.Failed )
                 , ( "of 429 is failed", bad 429 """{"error":"slow down"}""", Outbox.Failed )
                 , ( "of 500 is failed", bad 500 """{"error":"cannot place the folder of report r1"}""", Outbox.Failed )

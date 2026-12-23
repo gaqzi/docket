@@ -2,7 +2,8 @@
 // files a report that keeps what was on screen (answer, open detail, scroll,
 // focus) and leaves the box open and empty, Escape closes it, and its folder restores the page on a second
 // docket without a write. It alone proves a report filed and restored end to
-// end, that a real 304 poll leaves the report's history alone, and the filed
+// end, that its upload names cards by reference while the folder holds them
+// whole, that a real 304 poll leaves the report's history alone, and the filed
 // notice's fixed place. The step "a page out of step with the server catches
 // up once", on a third docket and its restart, alone proves that a page showing
 // a full board, whose server comes back on the same address with a log one line
@@ -22,6 +23,8 @@
 // - web/tests/ReportSizeTest.elm: which messages a report keeps within its
 //   budget, the cut to the last empty board among them.
 // - web/tests/ApiTest.elm: a refused filing is the server's error text.
+// - internal/server/report_refs_test.go: what is stored for each card named by
+//   reference, the uploads refused with 409, and a resent report.
 // - internal/server/board_since_test.go: which requests get the whole board.
 // - internal/server/server_test.go: a report over 32 MiB is refused, logging
 //   and writing nothing.
@@ -137,6 +140,18 @@ test("a report keeps what was on screen and its folder restores the page", async
   page.on("request", (r) => {
     const id = r.headers()["docket-page"];
     if (id) pageIds.add(id);
+  });
+
+  // The page part of each report uploaded, read where the page sends it: the
+  // browser does not show a test a body that carries a file.
+  await page.addInitScript(() => {
+    const uploaded: string[] = [];
+    Object.assign(window, { uploadedPages: uploaded });
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (body) {
+      if (body instanceof FormData) uploaded.push(String(body.get("page")));
+      return send.call(this, body);
+    };
   });
 
   let unchanged = 0;
@@ -293,6 +308,36 @@ test("a report keeps what was on screen and its folder restores the page", async
     expect(all, "the report holds no BoardUnchanged").not.toContain(
       "BoardUnchanged",
     );
+  });
+
+  await test.step("the upload names each card instead of sending its text", async () => {
+    const uploaded = await page.evaluate(
+      () => (window as unknown as { uploadedPages: string[] }).uploadedPages,
+    );
+    expect(uploaded, "the report is uploaded once").toHaveLength(1);
+    const [part] = uploaded;
+    expect(
+      JSON.parse(part).model.board.sessions.flatMap(
+        (s: { cards: unknown[] }) => s.cards,
+      ),
+      "the page part names the board's cards by reference",
+    ).toEqual(
+      ["c1", "c2", "c3", "c4"].map((id) => ({
+        cardRef: id,
+        status: "open",
+        answer: "",
+      })),
+    );
+    for (const question of [
+      "Which port?",
+      "Question of story-2?",
+      "Question of story-3?",
+      "Question of story-4?",
+    ]) {
+      expect(part, `the page part holds no question ${question}`).not.toContain(
+        question,
+      );
+    }
   });
 
   await test.step("Escape closes the report box", async () => {

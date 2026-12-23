@@ -626,7 +626,7 @@ pageOf : Main.Model -> { text : String, messages : List Main.Msg }
 pageOf m =
     let
         page =
-            Main.encodePage m { x = 0, y = 0 }
+            Fixtures.filedPage { x = 0, y = 0 } m
     in
     { text = Encode.encode 0 page
     , messages =

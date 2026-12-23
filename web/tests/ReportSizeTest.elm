@@ -1,7 +1,7 @@
 module ReportSizeTest exposing (suite)
 
 import Board exposing (Status(..))
-import Dict
+import Dict exposing (Dict)
 import Expect
 import Fixtures
 import Html.Attributes
@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Layout
 import Main
+import RichText
 import Set
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
@@ -20,6 +21,16 @@ suite : Test
 suite =
     describe "ReportSize"
         [ describe "cutHistory" (List.map cutRow cutRows)
+        , referenceForm
+        , restoredReferenceForm
+        , typingRuns
+        , test "a report on a full board with a long text fits a mobile upload, holding the whole text once" <|
+            \_ ->
+                referencePage fullBoardReport
+                    |> Expect.all
+                        [ Result.map utf8Length >> expectOk (Expect.atMost 131072)
+                        , Result.andThen typedInReport >> Expect.equal (Ok [ longText ])
+                        ]
         , test "encoding the model and decoding it again gives back every field encodeModel writes" <|
             \_ ->
                 Main.encodeModel everyField
@@ -48,7 +59,7 @@ suite =
                     |> Expect.equal (Ok ( Dict.empty, Nothing ))
         , test "a page's snapshot marks that it restores from its model, beside the model, messages and scroll" <|
             \_ ->
-                Main.encodePage everyField { x = 3, y = 120 }
+                Fixtures.filedPage { x = 3, y = 120 } everyField
                     |> Expect.all
                         [ Decode.decodeValue (Decode.field "restoreFrom" Decode.string) >> Expect.equal (Ok "model")
                         , Decode.decodeValue (Decode.field "model" Decode.value) >> Expect.equal (Ok (Main.encodeModel everyField))
@@ -78,12 +89,12 @@ suite =
                     |> Expect.equal (Ok ( Nothing, [ Main.TypedChanged "c1" "kept" ] ))
         , test "a report restored from its model files its next snapshot with the messages oldest first" <|
             \_ ->
-                Main.update (Main.ReportLoaded (Ok { messages = [ Main.TypedChanged "c1" "a", Main.TypedChanged "c1" "ab" ], scroll = { x = 0, y = 0 }, model = Just Fixtures.fresh })) Fixtures.fresh
+                Main.update (Main.ReportLoaded (Ok { messages = [ Main.TypedChanged "c1" "a", Main.TypedChanged "c2" "b" ], scroll = { x = 0, y = 0 }, model = Just Fixtures.fresh })) Fixtures.fresh
                     |> Tuple.first
-                    |> (\restored -> Main.encodePage restored { x = 0, y = 0 })
+                    |> (\restored -> Fixtures.filedPage { x = 0, y = 0 } restored)
                     |> Decode.decodeValue (Decode.field "messages" (Decode.list Main.msgDecoder))
                     |> Result.map (List.take 2)
-                    |> Expect.equal (Ok [ Main.TypedChanged "c1" "a", Main.TypedChanged "c1" "ab" ])
+                    |> Expect.equal (Ok [ Main.TypedChanged "c1" "a", Main.TypedChanged "c2" "b" ])
         , test "a report marked restoreFrom model with a model that does not decode fails" <|
             \_ ->
                 reportJson [ ( "restoreFrom", Encode.string "model" ), ( "model", Encode.object [ ( "page", Encode.int 3 ) ] ) ]
@@ -215,14 +226,14 @@ historyOf total =
         rest =
             total - size [ e1, first ] - 1
     in
-    [ e1, first, typedOf "f2" rest ]
+    [ e1, first, typedOn "d" "f2" rest ]
 
 
 {-| The labels of the messages the page's snapshot carries when the model's history is these messages, short so a failure prints small.
 -}
 snapshotLabels : List Main.Msg -> Result Decode.Error (List String)
 snapshotLabels history =
-    Main.encodePage { everyField | history = List.reverse history } { x = 0, y = 0 }
+    Fixtures.filedPage { x = 0, y = 0 } { everyField | history = List.reverse history }
         |> Decode.decodeValue (Decode.field "messages" (Decode.list Main.msgDecoder))
         |> Result.map (List.map labelOf)
 
@@ -231,6 +242,9 @@ labelOf : Main.Msg -> String
 labelOf msg =
     case msg of
         Main.TypedChanged _ text ->
+            String.left 2 text
+
+        Main.ReportTyped text ->
             String.left 2 text
 
         Main.BoardLoaded _ (Ok _) ->
@@ -459,12 +473,17 @@ utf8Width code =
 {-| A message of exactly this many bytes once encoded, marked by its label.
 -}
 typedOf : String -> Int -> Main.Msg
-typedOf label bytes =
+typedOf =
+    typedOn "c"
+
+
+typedOn : String -> String -> Int -> Main.Msg
+typedOn card label bytes =
     let
         own =
-            size [ Main.TypedChanged "c" label ] - 2
+            size [ Main.TypedChanged card label ] - 2
     in
-    Main.TypedChanged "c" (label ++ String.repeat (bytes - own) "x")
+    Main.TypedChanged card (label ++ String.repeat (bytes - own) "x")
 
 
 t1 : Main.Msg
@@ -586,3 +605,521 @@ noChanges =
 failed : Main.Msg
 failed =
     Main.BoardLoaded Nothing (Err Http.NetworkError)
+
+
+{-| The page part an upload sends, its cards named by reference. The record
+filing stores holds it as refPage, beside the whole page.
+-}
+referenceForm : Test
+referenceForm =
+    describe "the reference form of a report's page"
+        [ describe "names a card of a board with an ETag by id and status, with its answer while docket may not hold it"
+            (List.map referenceRow
+                [ { name = "an open card, with its blank answer", status = Open, answer = "", want = reference "c1" "open" (Just "") }
+                , { name = "a parked card, with its answer", status = Later, answer = "maybe", want = reference "c1" "later" (Just "maybe") }
+                , { name = "an answered card, with the page's answer", status = Answered, answer = "8080", want = reference "c1" "answered" (Just "8080") }
+                , { name = "a sent card, without its answer", status = Sent, answer = "db1", want = reference "c1" "sent" Nothing }
+                , { name = "a withdrawn card, without its answer", status = Withdrawn, answer = "", want = reference "c1" "withdrawn" Nothing }
+                ]
+            )
+        , test "replaces the cards of the model's board and of each board message, adds the model's boardTag and leaves the rest as the whole form has it" <|
+            \_ ->
+                forms taggedReport
+                    |> Result.map
+                        (\f ->
+                            ( f.reference
+                            , f.whole
+                                |> setAt [ "model", "boardTag" ] (JString secondTag)
+                                |> setAt [ "model", "board", "sessions", "0", "cards" ] (JArray [ reference "c1" "open" (Just ""), reference "c2" "sent" Nothing, reference "c3" "answered" (Just "8080") ])
+                                |> setAt [ "messages", "0", "board", "sessions", "0", "cards" ] (JArray [ reference "c1" "open" (Just ""), reference "c2" "answered" (Just "db1"), reference "c3" "answered" (Just "8080") ])
+                                |> setAt [ "messages", "1", "board", "sessions", "0", "cards" ] (JArray [ reference "c2" "sent" Nothing ])
+                            )
+                        )
+                    |> expectSame
+        , test "keeps the cards of a board message with no ETag whole" <|
+            \_ ->
+                forms (applied [ Main.BoardLoaded Nothing (Ok loadedBoard), Main.BoardChanged (Just secondTag) changedBoard, Main.ReportOpened, Main.ReportTyped "see c2" ])
+                    |> Result.map
+                        (\f ->
+                            ( f.reference
+                            , f.whole
+                                |> setAt [ "model", "boardTag" ] (JString secondTag)
+                                |> setAt [ "model", "board", "sessions", "0", "cards" ] (JArray [ reference "c1" "open" (Just ""), reference "c2" "sent" Nothing, reference "c3" "answered" (Just "8080") ])
+                                |> setAt [ "messages", "1", "board", "sessions", "0", "cards" ] (JArray [ reference "c2" "sent" Nothing ])
+                            )
+                        )
+                    |> expectSame
+        , test "is the whole form when no board has an ETag" <|
+            \_ ->
+                forms (applied [ Main.BoardLoaded Nothing (Ok loadedBoard), Main.ReportOpened, Main.ReportTyped "see c2" ])
+                    |> Result.map (\f -> ( f.reference, f.whole ))
+                    |> expectSame
+        , test "carries the same messages as the whole form when the whole form's are cut to 8 MiB" <|
+            \_ ->
+                let
+                    fresh =
+                        Fixtures.fresh
+
+                    model =
+                        List.foldl (\msg m -> Main.update msg m |> Tuple.first)
+                            { fresh | history = List.reverse (historyOf (eightMiB + 1)) }
+                            [ Main.ReportOpened, Main.ReportTyped "see c1" ]
+
+                    kept =
+                        [ "TypedChanged", "TypedChanged", "ReportOpened", "ReportTyped" ]
+                in
+                Result.map2 Tuple.pair
+                    (referencePage model |> Result.andThen messageTypes)
+                    (storedField "page" model |> Result.andThen messageTypes)
+                    |> Expect.equal (Ok ( kept, kept ))
+        , test "leaves no boardTag in the whole form" <|
+            \_ ->
+                wholePage taggedReport
+                    |> Result.map (memberAt [ "model", "boardTag" ])
+                    |> Expect.equal (Ok False)
+        ]
+
+
+{-| A page restored from a report may be on a docket with another log, so its
+cards were not served with the ETag a later reply brings.
+-}
+restoredReferenceForm : Test
+restoredReferenceForm =
+    describe "the reference form of a page restored from a report"
+        (List.map restoredRow
+            [ { name = "a page restored from the model keeps its cards whole once changes are merged into them"
+              , report = modelReport
+              , reply = Main.BoardChanged (Just secondTag) (boardOf 2 [ cardOf "c4" Open "" ])
+              , modelForm = identity
+              , replyCards = [ reference "c4" "open" (Just "") ]
+              }
+            , { name = "a page replayed from the messages keeps its cards whole once changes are merged into them"
+              , report = replayedReport
+              , reply = Main.BoardChanged (Just secondTag) (boardOf 2 [ cardOf "c4" Open "" ])
+              , modelForm = identity
+              , replyCards = [ reference "c4" "open" (Just "") ]
+              }
+            , { name = "a restored page keeps its cards whole after a whole board it does not draw"
+              , report = modelReport
+              , reply = Main.BoardLoaded (Just secondTag) (Ok (boardOf 1 [ cardOf "c1" Open "" ]))
+              , modelForm = identity
+              , replyCards = [ reference "c1" "open" (Just "") ]
+              }
+            , { name = "a restored page names its cards by reference once a whole board replaces them"
+              , report = modelReport
+              , reply = Main.BoardLoaded (Just secondTag) (Ok (boardOf 2 [ cardOf "c1" Open "" ]))
+              , modelForm =
+                    setAt [ "model", "boardTag" ] (JString secondTag)
+                        >> setAt [ "model", "board", "sessions", "0", "cards" ] (JArray [ reference "c1" "open" (Just "") ])
+              , replyCards = [ reference "c1" "open" (Just "") ]
+              }
+            ]
+        )
+
+
+type alias RestoredRow =
+    { name : String
+    , report : Result String Main.Report
+    , reply : Main.Msg
+    , modelForm : Json -> Json
+    , replyCards : List Json
+    }
+
+
+{-| The restored page's history is the saved BoardLoaded, ReportLoaded and then
+the reply to its first poll.
+-}
+restoredRow : RestoredRow -> Test
+restoredRow row =
+    test row.name <|
+        \_ ->
+            let
+                restored =
+                    Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+                        |> Tuple.first
+
+                filing =
+                    List.foldl (\msg model -> Main.update msg model |> Tuple.first)
+                        restored
+                        [ Main.ReportLoaded row.report, row.reply, Main.ReportOpened, Main.ReportTyped "see c1" ]
+            in
+            forms filing
+                |> Result.map
+                    (\f ->
+                        ( f.reference
+                        , f.whole
+                            |> row.modelForm
+                            |> setAt [ "messages", "2", "board", "sessions", "0", "cards" ] (JArray row.replyCards)
+                        )
+                    )
+                |> expectSame
+
+
+{-| A report that carries its model, taken on a board served without an ETag.
+-}
+modelReport : Result String Main.Report
+modelReport =
+    Fixtures.filedPage { x = 0, y = 0 } (applied [ Main.BoardLoaded Nothing (Ok loadedBoard) ])
+        |> Decode.decodeValue Main.reportDecoder
+        |> Result.mapError Decode.errorToString
+
+
+{-| A report with no model, which is replayed from its messages.
+-}
+replayedReport : Result String Main.Report
+replayedReport =
+    Encode.object
+        [ ( "messages", Encode.list Main.encodeMsg [ Main.BoardLoaded Nothing (Ok loadedBoard) ] )
+        , ( "scroll", Encode.object [ ( "x", Encode.float 0 ), ( "y", Encode.float 0 ) ] )
+        ]
+        |> Decode.decodeValue Main.reportDecoder
+        |> Result.mapError Decode.errorToString
+
+
+typingRuns : Test
+typingRuns =
+    describe "the typing a report's messages keep"
+        (List.map typingRow
+            [ { name = "a run of report text keeps only its last message"
+              , history = [ Main.ReportOpened, Main.ReportTyped "s", Main.ReportTyped "sl", Main.ReportTyped "slo", Main.ReportSubmitted ]
+              , want = [ Main.ReportOpened, Main.ReportTyped "slo", Main.ReportSubmitted ]
+              }
+            , { name = "report text apart by another message is kept on both sides"
+              , history = [ Main.ReportTyped "a", Main.ReportClosed, Main.ReportTyped "ab" ]
+              , want = [ Main.ReportTyped "a", Main.ReportClosed, Main.ReportTyped "ab" ]
+              }
+            , { name = "a run of typing on one card keeps only its last message"
+              , history = [ Main.TypedChanged "c1" "8", Main.TypedChanged "c1" "80", Main.TypedChanged "c1" "808" ]
+              , want = [ Main.TypedChanged "c1" "808" ]
+              }
+            , { name = "typing that alternates between cards is all kept"
+              , history = [ Main.TypedChanged "c1" "8", Main.TypedChanged "c2" "d", Main.TypedChanged "c1" "80" ]
+              , want = [ Main.TypedChanged "c1" "8", Main.TypedChanged "c2" "d", Main.TypedChanged "c1" "80" ]
+              }
+            , { name = "a run on each of two cards keeps the last of each"
+              , history = [ Main.TypedChanged "c1" "8", Main.TypedChanged "c1" "80", Main.TypedChanged "c2" "d", Main.TypedChanged "c2" "db" ]
+              , want = [ Main.TypedChanged "c1" "80", Main.TypedChanged "c2" "db" ]
+              }
+            , { name = "typing on a card and report text are separate runs"
+              , history = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
+              , want = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
+              }
+            ]
+            ++ [ test "runs are cut to their last message before the 8 MiB cut" <|
+                    \_ ->
+                        snapshotLabels [ e1, Main.ReportTyped ("r1" ++ String.repeat 4500000 "x"), Main.ReportTyped ("r2" ++ String.repeat 4500000 "x") ]
+                            |> Expect.equal (Ok [ "board", "r2" ])
+               ]
+        )
+
+
+type alias TypingRow =
+    { name : String
+    , history : List Main.Msg
+    , want : List Main.Msg
+    }
+
+
+typingRow : TypingRow -> Test
+typingRow row =
+    let
+        fresh =
+            Fixtures.fresh
+    in
+    test row.name <|
+        \_ ->
+            Fixtures.filedPage { x = 0, y = 0 } { fresh | history = List.reverse row.history }
+                |> Decode.decodeValue (Decode.field "messages" (Decode.list Main.msgDecoder))
+                |> Expect.equal (Ok row.want)
+
+
+type alias ReferenceRow =
+    { name : String
+    , status : Status
+    , answer : String
+    , want : Json
+    }
+
+
+referenceRow : ReferenceRow -> Test
+referenceRow row =
+    test row.name <|
+        \_ ->
+            let
+                card =
+                    Fixtures.card
+            in
+            forms (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
+                |> Result.map (.reference >> getAt [ "model", "board", "sessions", "0", "cards" ])
+                |> Expect.equal (Ok (Just (JArray [ row.want ])))
+
+
+firstTag : String
+firstTag =
+    "\"0000000aaaaaaaaa\""
+
+
+secondTag : String
+secondTag =
+    "\"0000000bbbbbbbbb\""
+
+
+boardOf : Int -> List Board.Card -> Board.Board
+boardOf seq cards =
+    { undo = Nothing, seq = seq, prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+
+
+cardOf : String -> Status -> String -> Board.Card
+cardOf id status answer =
+    let
+        card =
+            Fixtures.card
+    in
+    { card | id = id, status = status, answer = answer }
+
+
+loadedBoard : Board.Board
+loadedBoard =
+    boardOf 1 [ cardOf "c1" Open "", cardOf "c2" Answered "db1", cardOf "c3" Answered "8080" ]
+
+
+changedBoard : Board.Board
+changedBoard =
+    boardOf 2 [ cardOf "c2" Sent "db1" ]
+
+
+applied : List Main.Msg -> Main.Model
+applied msgs =
+    List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh msgs
+
+
+taggedReport : Main.Model
+taggedReport =
+    applied
+        [ Main.BoardLoaded (Just firstTag) (Ok loadedBoard)
+        , Main.BoardChanged (Just secondTag) changedBoard
+        , Main.ReportOpened
+        , Main.ReportTyped "see c"
+        , Main.ReportTyped "see c2"
+        ]
+
+
+longText : String
+longText =
+    String.left 2000 (String.repeat 167 "slow on bus ")
+
+
+{-| A board of 24 sessions and 537 cards, loaded twice, and a report text typed
+one key at a time.
+-}
+fullBoardReport : Main.Model
+fullBoardReport =
+    let
+        text =
+            String.repeat 5000 "b"
+
+        card n =
+            let
+                base =
+                    if n <= 4 then
+                        cardOf ("c" ++ String.fromInt n) Open ""
+
+                    else if n == 5 then
+                        cardOf "c5" Answered (String.repeat 7040 "a")
+
+                    else if n <= 26 then
+                        cardOf ("c" ++ String.fromInt n) Withdrawn ""
+
+                    else
+                        cardOf ("c" ++ String.fromInt n) Sent "db1"
+            in
+            { base | briefing = text, briefingDoc = RichText.fromText text }
+
+        session s =
+            { session = "session-" ++ String.fromInt s
+            , project = "/work/p" ++ String.fromInt (modBy 4 s)
+            , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
+            }
+
+        board =
+            { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+    in
+    applied
+        ([ Main.BoardLoaded (Just firstTag) (Ok board)
+         , Main.BoardLoaded (Just firstTag) (Ok board)
+         , Main.ReportOpened
+         ]
+            ++ List.map (\n -> Main.ReportTyped (String.left n longText)) (List.range 1 2000)
+        )
+
+
+{-| A field of the record that filing what the box holds would store.
+-}
+storedField : String -> Main.Model -> Result String String
+storedField field model =
+    case Main.reportStoreFor model (Main.ReportScrolled { x = 0, y = 0 }) of
+        put :: _ ->
+            Decode.decodeValue (Decode.at [ "put", field ] Decode.string) put
+                |> Result.mapError (\_ -> "the report's record holds no " ++ field)
+
+        [] ->
+            Err "nothing was stored"
+
+
+referencePage : Main.Model -> Result String String
+referencePage =
+    storedField "refPage"
+
+
+wholePage : Main.Model -> Result String Json
+wholePage =
+    storedField "page" >> Result.andThen parsed
+
+
+forms : Main.Model -> Result String { reference : Json, whole : Json }
+forms model =
+    Result.map2 (\reference_ whole -> { reference = reference_, whole = whole })
+        (referencePage model |> Result.andThen parsed)
+        (wholePage model)
+
+
+typedInReport : String -> Result String (List String)
+typedInReport page =
+    Decode.decodeString
+        (Decode.field "messages"
+            (Decode.list
+                (Decode.map2 Tuple.pair
+                    (Decode.field "type" Decode.string)
+                    (Decode.maybe (Decode.field "text" Decode.string))
+                )
+            )
+        )
+        page
+        |> Result.map
+            (List.filterMap
+                (\( kind, text ) ->
+                    if kind == "ReportTyped" then
+                        text
+
+                    else
+                        Nothing
+                )
+            )
+        |> Result.mapError (\_ -> "the page's messages cannot be read")
+
+
+messageTypes : String -> Result String (List String)
+messageTypes =
+    Decode.decodeString (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
+        >> Result.mapError (\_ -> "the page's messages cannot be read")
+
+
+utf8Length : String -> Int
+utf8Length =
+    String.foldl (\c n -> n + utf8Width (Char.toCode c)) 0
+
+
+expectOk : (a -> Expect.Expectation) -> Result String a -> Expect.Expectation
+expectOk expectation result =
+    case result of
+        Ok value ->
+            expectation value
+
+        Err message ->
+            Expect.fail message
+
+
+expectSame : Result String ( Json, Json ) -> Expect.Expectation
+expectSame =
+    expectOk (\( got, want ) -> got |> Expect.equal want)
+
+
+{-| JSON as a value that compares whole: Encode.Value equality passes over a
+key only one side holds.
+-}
+type Json
+    = JNull
+    | JBool Bool
+    | JNumber Float
+    | JString String
+    | JArray (List Json)
+    | JObject (Dict String Json)
+
+
+jsonDecoder : Decode.Decoder Json
+jsonDecoder =
+    Decode.oneOf
+        [ Decode.null JNull
+        , Decode.map JBool Decode.bool
+        , Decode.map JNumber Decode.float
+        , Decode.map JString Decode.string
+        , Decode.map JArray (Decode.list (Decode.lazy (\_ -> jsonDecoder)))
+        , Decode.map JObject (Decode.dict (Decode.lazy (\_ -> jsonDecoder)))
+        ]
+
+
+parsed : String -> Result String Json
+parsed =
+    Decode.decodeString jsonDecoder >> Result.mapError Decode.errorToString
+
+
+reference : String -> String -> Maybe String -> Json
+reference id status answer =
+    JObject
+        (Dict.fromList
+            ([ ( "cardRef", JString id ), ( "status", JString status ) ]
+                ++ (answer |> Maybe.map (\a -> [ ( "answer", JString a ) ]) |> Maybe.withDefault [])
+            )
+        )
+
+
+getAt : List String -> Json -> Maybe Json
+getAt path json =
+    case ( path, json ) of
+        ( [], _ ) ->
+            Just json
+
+        ( key :: rest, JObject fields ) ->
+            Dict.get key fields |> Maybe.andThen (getAt rest)
+
+        ( key :: rest, JArray items ) ->
+            String.toInt key
+                |> Maybe.andThen (\i -> List.head (List.drop i items))
+                |> Maybe.andThen (getAt rest)
+
+        _ ->
+            Nothing
+
+
+memberAt : List String -> Json -> Bool
+memberAt path json =
+    getAt path json /= Nothing
+
+
+{-| The JSON with the value at this path of keys and indexes replaced, or added
+to its object.
+-}
+setAt : List String -> Json -> Json -> Json
+setAt path new json =
+    case ( path, json ) of
+        ( [], _ ) ->
+            new
+
+        ( key :: rest, JObject fields ) ->
+            JObject (Dict.insert key (setAt rest new (Dict.get key fields |> Maybe.withDefault JNull)) fields)
+
+        ( key :: rest, JArray items ) ->
+            JArray
+                (List.indexedMap
+                    (\i item ->
+                        if String.fromInt i == key then
+                            setAt rest new item
+
+                        else
+                            item
+                    )
+                    items
+                )
+
+        _ ->
+            json

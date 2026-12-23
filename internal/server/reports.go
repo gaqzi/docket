@@ -55,11 +55,12 @@ func BuildLabel(info *debug.BuildInfo, ok bool) string {
 	return revision
 }
 
-// upload is a report's multipart body once read: the attachments and the
-// page (page.json) are already stored in the staging folder.
+// upload is a report's multipart body once read: the attachments are already
+// stored in the staging folder, and the page is as sent.
 type upload struct {
 	text    string
 	names   []string
+	page    pageParts
 	staging string
 }
 
@@ -102,6 +103,15 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	// Another copy may have been filed while this one was uploading.
 	if s.answerResent(w, mark.Change) {
+		return
+	}
+	stored, err := resolvePage(s.board, up.page)
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	if err := storePage(up.staging, stored); err != nil {
+		s.writeFailure(w, err)
 		return
 	}
 	filed := board.Filed{Mark: mark, ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
@@ -152,8 +162,20 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	return nil
 }
 
-// readUpload reads the report's parts, storing each attachment and the page
-// (as page.json) in a new staging folder inside the reports folder. On error nothing is left behind.
+// storePage writes the page as page.json in the folder.
+func storePage(folder string, page pageParts) error {
+	pageJSON, err := json.Marshal(page)
+	if err != nil {
+		return &publicError{text: "cannot encode the page of the report", cause: err}
+	}
+	if err := os.WriteFile(filepath.Join(folder, pageName), pageJSON, 0o600); err != nil {
+		return &publicError{text: "cannot store the page of the report", cause: err}
+	}
+	return nil
+}
+
+// readUpload reads the report's parts, storing each attachment in a new staging
+// folder inside the reports folder. On error nothing is left behind.
 func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -234,13 +256,7 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	if up.names == nil {
 		up.names = []string{}
 	}
-	pageJSON, err := json.Marshal(page)
-	if err != nil {
-		return upload{}, &publicError{text: "cannot encode the page of the report", cause: err}
-	}
-	if err := os.WriteFile(filepath.Join(up.staging, pageName), pageJSON, 0o600); err != nil {
-		return upload{}, &publicError{text: "cannot store the page of the report", cause: err}
-	}
+	up.page = page
 	return up, nil
 }
 

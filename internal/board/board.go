@@ -412,6 +412,16 @@ func (e *entry) cardCopy() Card {
 	return c
 }
 
+// Card returns a copy of the card with the id, whatever its status, and
+// whether the state holds it.
+func (s *State) Card(id string) (Card, bool) {
+	e, ok := s.cards[id]
+	if !ok {
+		return Card{}, false
+	}
+	return e.cardCopy(), true
+}
+
 // NextBatch returns the session's oldest unclaimed batch.
 func (s *State) NextBatch(id string) (Batch, bool) {
 	sess := s.session(id)

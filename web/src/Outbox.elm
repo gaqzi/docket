@@ -30,20 +30,23 @@ type alias Stored =
 
 
 {-| What a read of one report finds in storage; Unread when storage could not
-be read.
+be read. page is the whole page snapshot; refPage, when held, is the same page
+with its cards named by reference.
 -}
 type Record
-    = Found { page : String, files : List Attachment }
+    = Found { page : String, refPage : Maybe String, files : List Attachment }
     | Gone
     | Unread
 
 
 {-| Docket's answer to one attempt at filing: Filed holds the report's new id,
-Refused why no attempt will do, and Failed may pass.
+Refused why no attempt will do, Conflicted why docket cannot rebuild the page
+as sent, and Failed may pass.
 -}
 type Reply
     = Filed String
     | Refused String
+    | Conflicted String
     | Failed
 
 
@@ -60,7 +63,18 @@ type alias Entry =
     , text : String
     , files : List String
     , refused : Maybe String
+    , form : Form
     }
+
+
+{-| Which page snapshot a report's attempts send: AsStored the reference one if
+the record holds it, ByReference when the last attempt did so, and Whole once
+docket could not rebuild that one.
+-}
+type Form
+    = AsStored
+    | ByReference
+    | Whole
 
 
 {-| entries are oldest first; out is the report being read or sent, and wait the
@@ -94,7 +108,7 @@ entries (Queue queue) =
 {-| Adds a report of this page at the end, to be stored with its files and page
 snapshot.
 -}
-file : String -> { text : String, files : List Attachment, page : String } -> Queue -> ( Queue, List Encode.Value )
+file : String -> { text : String, files : List Attachment, page : String, refPage : String } -> Queue -> ( Queue, List Encode.Value )
 file pageId report (Queue queue) =
     let
         n =
@@ -104,10 +118,10 @@ file pageId report (Queue queue) =
             pageId ++ ":r" ++ String.fromInt n
 
         entry =
-            { id = id, text = report.text, files = List.map .name report.files, refused = Nothing }
+            { id = id, text = report.text, files = List.map .name report.files, refused = Nothing, form = AsStored }
 
         put =
-            putOp id report
+            putOp id { text = report.text, files = report.files, page = report.page, refPage = Just report.refPage }
     in
     sendNext (Queue { queue | made = n, entries = queue.entries ++ [ entry ] })
         |> Tuple.mapSecond ((::) put)
@@ -128,7 +142,7 @@ listed stored (Queue queue) =
             found =
                 stored
                     |> List.filter (\s -> not (List.member s.id held))
-                    |> List.map (\s -> { id = s.id, text = s.text, files = s.files, refused = Nothing })
+                    |> List.map (\s -> { id = s.id, text = s.text, files = s.files, refused = Nothing, form = AsStored })
         in
         sendNext (Queue { queue | entries = found ++ queue.entries })
 
@@ -156,7 +170,7 @@ read id record boxFree (Queue queue) =
 
                 Found found ->
                     if queue.out == Just id then
-                        ( Queue queue, [], Upload { text = entry.text, page = found.page, files = found.files } )
+                        attempt entry found (Queue queue)
 
                     else if entry.refused /= Nothing && boxFree then
                         ( without id (Queue queue), [ removeOp id ], PutBack { text = entry.text, files = found.files } )
@@ -166,6 +180,35 @@ read id record boxFree (Queue queue) =
 
         _ ->
             ( Queue queue, [], Unused )
+
+
+{-| Uploads the report in the form its entry calls for. A record that still
+holds the reference form of a report to be sent whole is stored again without it.
+-}
+attempt : Entry -> { page : String, refPage : Maybe String, files : List Attachment } -> Queue -> ( Queue, List Encode.Value, ReadResult )
+attempt entry found queue =
+    let
+        upload form page =
+            ( update entry.id (\e -> { e | form = form }) queue
+            , []
+            , Upload { text = entry.text, page = page, files = found.files }
+            )
+    in
+    case ( entry.form, found.refPage ) of
+        ( Whole, Just _ ) ->
+            ( queue
+            , [ putOp entry.id { text = entry.text, files = found.files, page = found.page, refPage = Nothing } ]
+            , Upload { text = entry.text, page = found.page, files = found.files }
+            )
+
+        ( Whole, Nothing ) ->
+            upload Whole found.page
+
+        ( _, Just refPage ) ->
+            upload ByReference refPage
+
+        ( _, Nothing ) ->
+            upload AsStored found.page
 
 
 {-| Takes docket's answer for a report; a blank id, from a reply recorded before
@@ -182,7 +225,7 @@ reply named answer (Queue queue) =
                 find named queue.entries
     in
     case ( queue.paused, entry ) of
-        ( False, Just { id } ) ->
+        ( False, Just { id, form } ) ->
             let
                 answered =
                     { queue
@@ -202,6 +245,13 @@ reply named answer (Queue queue) =
 
                 Refused why ->
                     refuse id why (Queue answered)
+
+                Conflicted why ->
+                    if form == ByReference then
+                        sendNext (update id (\e -> { e | form = Whole }) (Queue answered))
+
+                    else
+                        refuse id why (Queue answered)
 
                 Failed ->
                     ( fail (Queue queue), [] )
@@ -339,16 +389,24 @@ without id (Queue queue) =
         }
 
 
-putOp : String -> { text : String, files : List Attachment, page : String } -> Encode.Value
+putOp : String -> { text : String, files : List Attachment, page : String, refPage : Maybe String } -> Encode.Value
 putOp id record =
+    let
+        refPage =
+            record.refPage
+                |> Maybe.map (\page -> [ ( "refPage", Encode.string page ) ])
+                |> Maybe.withDefault []
+    in
     Encode.object
         [ ( "put"
           , Encode.object
-                [ ( "id", Encode.string id )
-                , ( "text", Encode.string record.text )
-                , ( "files", Encode.list .value record.files )
-                , ( "page", Encode.string record.page )
-                ]
+                ([ ( "id", Encode.string id )
+                 , ( "text", Encode.string record.text )
+                 , ( "files", Encode.list .value record.files )
+                 , ( "page", Encode.string record.page )
+                 ]
+                    ++ refPage
+                )
           )
         ]
 
@@ -415,7 +473,8 @@ encodeMaybe encoder value =
     Maybe.map encoder value |> Maybe.withDefault Encode.null
 
 
-{-| Reads back what encode wrote.
+{-| Reads back what encode wrote. The form each report sends is not saved: a
+queue read back is paused and sends nothing.
 -}
 decoder : Decoder Queue
 decoder =
@@ -426,7 +485,7 @@ decoder =
         (Decode.field "made" Decode.int)
         (Decode.field "entries"
             (Decode.list
-                (Decode.map4 Entry
+                (Decode.map4 (\id text files refused -> { id = id, text = text, files = files, refused = refused, form = AsStored })
                     (Decode.field "id" Decode.string)
                     (Decode.field "text" Decode.string)
                     (Decode.field "files" (Decode.list Decode.string))

@@ -1,6 +1,8 @@
-module Fixtures exposing (board, card, cardWithDetail, fresh, session)
+module Fixtures exposing (board, card, cardWithDetail, filedPage, fresh, session)
 
 import Board exposing (Status(..))
+import Json.Decode as Decode
+import Json.Encode as Encode
 import Main
 import RichText
 
@@ -40,3 +42,21 @@ session cards =
 board : Board.Board
 board =
     { undo = Nothing, seq = 1, prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+
+
+{-| The page in the record that filing a report from this model would store, null
+when none is stored. The report box is given a text so that there is a report to
+file; the page does not carry the box.
+-}
+filedPage : Main.Scroll -> Main.Model -> Encode.Value
+filedPage scroll model =
+    let
+        box =
+            (Main.update Main.ReportOpened model |> Tuple.first).reporter
+                |> Maybe.map (\reporter -> { reporter | text = "filed" })
+    in
+    Main.reportStoreFor { model | reporter = box } (Main.ReportScrolled scroll)
+        |> List.head
+        |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "page" ] Decode.string) >> Result.toMaybe)
+        |> Maybe.andThen (Decode.decodeString Decode.value >> Result.toMaybe)
+        |> Maybe.withDefault Encode.null

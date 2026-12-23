@@ -292,12 +292,23 @@ async function readReport(id) {
     return {read: {id, unread: true}};
   }
   if (!record) return {read: {id, gone: true}};
-  return {read: {id, found: {page: record.page, files: record.files}}};
+  return {read: {id, found: {page: record.page, refPage: record.refPage, files: record.files}}};
+}
+// When the report was first stored, which orders the list after a reload.
+async function storedAt(id) {
+  try {
+    const held = unstored.get(id) || await inReportStore("readonly", (store) => store.get(id));
+    if (held) return held.at;
+  } catch (err) {
+    console.warn("cannot read report " + id, err);
+  }
+  return Date.now();
 }
 async function putReport(report) {
-  const record = {...report, at: Date.now()};
+  const record = {...report, at: await storedAt(report.id)};
   try {
     await inReportStore("readwrite", (store) => store.put(record));
+    unstored.delete(record.id);
   } catch (err) {
     console.warn("cannot store report " + record.id, err);
     unstored.set(record.id, record);

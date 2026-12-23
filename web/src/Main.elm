@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, encodePage, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, subscriptions, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, subscriptions, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -36,6 +36,7 @@ type alias Model =
     , board : Board
     , layout : Layout
     , boardTag : Maybe String
+    , boardRestored : Bool
     , typed : Dict String String
     , open : Set ( String, String )
     , openUnits : Set ( String, String )
@@ -658,6 +659,7 @@ init flags =
             , board = { seq = 0, prefixes = [], sessions = [], units = [], undo = Nothing }
             , layout = Layout.empty
             , boardTag = Nothing
+            , boardRestored = False
             , typed = Dict.empty
             , open = Set.empty
             , openUnits = Set.empty
@@ -774,9 +776,9 @@ recorded msg =
             msg
 
 
-namesOnly : List Outbox.Attachment -> { page : String, files : List Outbox.Attachment }
+namesOnly : List Outbox.Attachment -> { page : String, refPage : Maybe String, files : List Outbox.Attachment }
 namesOnly files =
-    { page = "", files = List.map (\file -> { file | value = Encode.null }) files }
+    { page = "", refPage = Nothing, files = List.map (\file -> { file | value = Encode.null }) files }
 
 
 {-| Whether a message is a successful poll's, whose reply's arrival time is then
@@ -1176,7 +1178,7 @@ step msg model =
                 ( noteHeldRefusals { held | boardTag = tag }, Cmd.none )
 
             else
-                showBoard tag board (dropMissingFocus board held)
+                showBoard tag board (dropMissingFocus board { held | boardRestored = False })
 
         BoardLoaded _ (Err error) ->
             ( { model | connection = Connection.failure error model.connection }, Cmd.none )
@@ -1537,9 +1539,16 @@ reportChangeOf msg model =
 fileReport : Scroll -> Reporter -> Model -> ReportChange
 fileReport scroll reporter model =
     let
+        kept =
+            reportMessages model
+
         ( reports, store ) =
             Outbox.file model.page
-                { text = reporter.text, files = reporter.files, page = Encode.encode 0 (encodePage model scroll) }
+                { text = reporter.text
+                , files = reporter.files
+                , page = Encode.encode 0 (wholePage kept model scroll)
+                , refPage = Encode.encode 0 (referencePage kept model scroll)
+                }
                 model.reports
     in
     { model = { model | reports = reports, reporter = Just emptyReporter }
@@ -1647,8 +1656,9 @@ reportStoredMsg value =
                     (Decode.field "id" Decode.string)
                     (recordDecoder
                         (Decode.field "found"
-                            (Decode.map2 (\page files -> { page = page, files = files })
+                            (Decode.map3 (\page refPage files -> { page = page, refPage = refPage, files = files })
                                 (Decode.field "page" Decode.string)
+                                (Decode.maybe (Decode.field "refPage" Decode.string))
                                 (Decode.field "files"
                                     (Decode.list (Decode.map2 Outbox.Attachment (Decode.field "name" Decode.string) Decode.value))
                                 )
@@ -1664,7 +1674,7 @@ reportStoredMsg value =
 
 {-| A read's answer, its found record read by the given decoder.
 -}
-recordDecoder : Decoder { page : String, files : List Outbox.Attachment } -> Decoder Outbox.Record
+recordDecoder : Decoder { page : String, refPage : Maybe String, files : List Outbox.Attachment } -> Decoder Outbox.Record
 recordDecoder found =
     Decode.oneOf
         [ Decode.map Outbox.Found found
@@ -1933,6 +1943,7 @@ restoreReport report model =
                 , reports = Outbox.restored model.reports saved.reports
                 , screen = model.screen
                 , boardTag = model.boardTag
+                , boardRestored = True
                 , beadsAsked = model.beadsAsked
                 , notice = model.notice
                 , history = List.reverse report.messages
@@ -1946,7 +1957,8 @@ restoreReport report model =
                     restore report.messages model
             in
             { replayed
-                | sync = Sync.restored model.sync replayed.sync
+                | boardRestored = True
+                , sync = Sync.restored model.sync replayed.sync
                 , reports = Outbox.restored model.reports replayed.reports
             }
 
@@ -1956,11 +1968,29 @@ withReporter change model =
     { model | reporter = Maybe.map change model.reporter }
 
 
+{-| The messages a report carries: runs of typing cut to their last message,
+then the whole cut to the budget.
+-}
+reportMessages : Model -> List Msg
+reportMessages model =
+    withoutClosedImages model (messages model)
+        |> withoutTypingRuns
+        |> cutHistory (8 * 1024 * 1024)
+
+
 {-| What the report carries: the model, the messages cut to the budget, and the scroll.
 -}
-encodePage : Model -> Scroll -> Encode.Value
-encodePage model scroll =
-    pageObject (encodeModel model) (List.map encodeMsg (withoutClosedImages model (messages model) |> cutHistory (8 * 1024 * 1024))) scroll
+wholePage : List Msg -> Model -> Scroll -> Encode.Value
+wholePage kept model scroll =
+    pageObject (encodeModel model) (List.map encodeMsg kept) scroll
+
+
+{-| The page with the cards of each board docket served with an ETag named by
+reference.
+-}
+referencePage : List Msg -> Model -> Scroll -> Encode.Value
+referencePage kept model scroll =
+    pageObject (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
 
 
 pageObject : Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
@@ -1971,6 +2001,41 @@ pageObject model msgs scroll =
         , ( "messages", Encode.list identity msgs )
         , ( "scroll", encodeScroll scroll )
         ]
+
+
+{-| Of each run of typing in the report box, or on one card, the last message.
+-}
+withoutTypingRuns : List Msg -> List Msg
+withoutTypingRuns msgs =
+    let
+        add msg kept =
+            case kept of
+                next :: _ ->
+                    if retypes next msg then
+                        kept
+
+                    else
+                        msg :: kept
+
+                [] ->
+                    [ msg ]
+    in
+    List.foldr add [] msgs
+
+
+{-| Whether the later message types over what the earlier one typed.
+-}
+retypes : Msg -> Msg -> Bool
+retypes later earlier =
+    case ( later, earlier ) of
+        ( ReportTyped _, ReportTyped _ ) ->
+            True
+
+        ( TypedChanged card _, TypedChanged before _ ) ->
+            card == before
+
+        _ ->
+            False
 
 
 {-| Blanks the data of every loaded image, except the last load when the open
@@ -2125,6 +2190,21 @@ bead requests in flight.
 encodeModel : Model -> Encode.Value
 encodeModel model =
     encodeModelWithBoard [ ( "board", Board.encode model.board ) ] model
+
+
+{-| The model with its board's cards named by reference and the ETag that says
+which board they are of. The model as encodeModel writes it without an ETag, or
+while its board is one restored from a report: those cards were not served with
+the live docket's ETag.
+-}
+encodeReferenceModel : Model -> Encode.Value
+encodeReferenceModel model =
+    case ( model.boardTag, model.boardRestored ) of
+        ( Just tag, False ) ->
+            encodeModelWithBoard [ ( "boardTag", Encode.string tag ), ( "board", Board.encodeByRef model.board ) ] model
+
+        _ ->
+            encodeModel model
 
 
 encodeModelWithBoard : List ( String, Encode.Value ) -> Model -> Encode.Value
@@ -2355,6 +2435,22 @@ encodeMaybe =
     Maybe.map Encode.string >> Maybe.withDefault Encode.null
 
 
+{-| A recorded message with the cards of a board served with an ETag named by
+reference.
+-}
+encodeReferenceMsg : Msg -> Encode.Value
+encodeReferenceMsg msg =
+    case msg of
+        BoardLoaded (Just tag) (Ok board) ->
+            tagged "BoardLoaded" [ ( "board", Board.encodeByRef board ), ( "tag", Encode.string tag ) ]
+
+        BoardChanged (Just tag) changes ->
+            tagged "BoardChanged" [ ( "board", Board.encodeByRef changes ), ( "tag", Encode.string tag ) ]
+
+        _ ->
+            encodeMsg msg
+
+
 {-| JSON for a recorded message. An HTTP error is kept as its text only.
 -}
 encodeMsg : Msg -> Encode.Value
@@ -2558,6 +2654,9 @@ encodeReportReply reply =
         Outbox.Refused why ->
             [ ( "refused", Encode.string why ) ]
 
+        Outbox.Conflicted why ->
+            [ ( "conflicted", Encode.string why ) ]
+
         Outbox.Failed ->
             []
 
@@ -2567,6 +2666,7 @@ reportReplyDecoder =
     Decode.oneOf
         [ Decode.map Outbox.Filed (Decode.field "filed" Decode.string)
         , Decode.map Outbox.Refused (Decode.field "refused" Decode.string)
+        , Decode.map Outbox.Conflicted (Decode.field "conflicted" Decode.string)
         , Decode.succeed Outbox.Failed
         ]
 
@@ -2907,6 +3007,7 @@ modelDecoder =
                 , board = board
                 , layout = Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
                 , boardTag = Nothing
+                , boardRestored = False
                 , typed = typed
                 , open = open
                 , openUnits = openUnits

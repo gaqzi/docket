@@ -54,6 +54,7 @@ suite =
                 , ( "ReportReplied Filed", Main.ReportReplied "page-1:r1" (Outbox.Filed "r25") )
                 , ( "ReportReplied Refused", Main.ReportReplied "page-1:r2" (Outbox.Refused "attachments over 32 MiB") )
                 , ( "ReportReplied Failed", Main.ReportReplied "page-1:r3" Outbox.Failed )
+                , ( "ReportReplied Conflicted", Main.ReportReplied "page-1:r4" (Outbox.Conflicted "page names card c2 that docket does not have") )
                 , ( "ReportsListed", Main.ReportsListed [ { id = "page-1:r1", text = "slow on bus", files = [ "shot.png" ] } ] )
                 , ( "ReportRead Gone", Main.ReportRead "page-1:r1" Outbox.Gone )
                 , ( "ReportRead Unread", Main.ReportRead "page-1:r1" Outbox.Unread )
@@ -101,7 +102,7 @@ suite =
         , test "a ReportRead Found is recorded without the page or the file objects, keeping the names" <|
             \_ ->
                 roundTripped readWithContent
-                    |> Expect.equal (Ok (Main.ReportRead "page-1:r1" (Outbox.Found { page = "", files = [ { name = "shot.png", value = Encode.null } ] })))
+                    |> Expect.equal (Ok (Main.ReportRead "page-1:r1" (Outbox.Found { page = "", refPage = Nothing, files = [ { name = "shot.png", value = Encode.null } ] })))
         , test "a recorded ReportRead holds no page text and no file content" <|
             \_ ->
                 Main.encodeMsg readWithContent
@@ -115,7 +116,7 @@ suite =
                 Main.update readWithContent Fixtures.fresh
                     |> Tuple.first
                     |> Main.messages
-                    |> Expect.equal [ Main.ReportRead "page-1:r1" (Outbox.Found { page = "", files = [ { name = "shot.png", value = Encode.null } ] }) ]
+                    |> Expect.equal [ Main.ReportRead "page-1:r1" (Outbox.Found { page = "", refPage = Nothing, files = [ { name = "shot.png", value = Encode.null } ] }) ]
         , describe "a ReportSent recorded before reports were queued decodes to a reply with no id"
             ([ ( "of a success", """{"type":"ReportSent","ok":"r1"}""", Outbox.Filed "r1" )
              , ( "of an error", """{"type":"ReportSent","error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
@@ -242,6 +243,7 @@ readWithContent =
     Main.ReportRead "page-1:r1"
         (Outbox.Found
             { page = "SNAPSHOT"
+            , refPage = Just "SNAPSHOT-REFERENCE"
             , files = [ { name = "shot.png", value = Encode.string "BYTES" } ]
             }
         )

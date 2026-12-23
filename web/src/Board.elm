@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -290,6 +290,14 @@ encode =
     encodeWith encodeCard
 
 
+{-| The board as encode writes it, but with each card named by its id, status
+and, while docket may not hold it, answer. Docket fills the cards back in.
+-}
+encodeByRef : Board -> Encode.Value
+encodeByRef =
+    encodeWith encodeCardRef
+
+
 encodeWith : (Card -> Encode.Value) -> Board -> Encode.Value
 encodeWith cardEncoder board =
     Encode.object
@@ -347,6 +355,28 @@ encodeCard card =
         , ( "status", encodeStatus card.status )
         , ( "answer", Encode.string card.answer )
         ]
+
+
+encodeCardRef : Card -> Encode.Value
+encodeCardRef card =
+    let
+        answer =
+            case card.status of
+                Sent ->
+                    []
+
+                Withdrawn ->
+                    []
+
+                _ ->
+                    [ ( "answer", Encode.string card.answer ) ]
+    in
+    Encode.object
+        ([ ( "cardRef", Encode.string card.id )
+         , ( "status", encodeStatus card.status )
+         ]
+            ++ answer
+        )
 
 
 encodeDetail : Detail -> Encode.Value

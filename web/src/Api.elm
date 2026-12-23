@@ -182,7 +182,8 @@ uploadReport upload files toMsg =
 
 
 {-| Reads docket's answer to a filing. A 408, a 429, a reply without an id and
-any failure to get an answer may pass, so only the other 4xx refuse the report.
+any failure to get an answer may pass, so only the other 4xx refuse the report,
+and of those a 409 says docket cannot rebuild the page as sent.
 -}
 filedResult : Http.Response String -> Outbox.Reply
 filedResult response =
@@ -197,9 +198,17 @@ filedResult response =
                 Outbox.Failed
 
             else
+                let
+                    answer =
+                        if metadata.statusCode == 409 then
+                            Outbox.Conflicted
+
+                        else
+                            Outbox.Refused
+                in
                 Decode.decodeString (Decode.field "error" Decode.string) body
                     |> Result.withDefault ("The server refused the report (status " ++ String.fromInt metadata.statusCode ++ ")")
-                    |> Outbox.Refused
+                    |> answer
 
         Http.BadUrl_ _ ->
             Outbox.Failed

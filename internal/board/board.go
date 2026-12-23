@@ -399,12 +399,17 @@ func (s *session) view(keep func(*entry) bool) SessionView {
 		if !keep(e) {
 			continue
 		}
-		c := e.card
-		c.Options = slices.Clone(c.Options)
-		c.Details = append([]CardDetail{}, c.Details...)
-		sv.Cards = append(sv.Cards, c)
+		sv.Cards = append(sv.Cards, e.cardCopy())
 	}
 	return sv
+}
+
+// cardCopy is the card with its own lists of options and details.
+func (e *entry) cardCopy() Card {
+	c := e.card
+	c.Options = slices.Clone(c.Options)
+	c.Details = append([]CardDetail{}, c.Details...)
+	return c
 }
 
 // NextBatch returns the session's oldest unclaimed batch.

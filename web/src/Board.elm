@@ -286,11 +286,16 @@ statusDecoder =
 {-| The JSON the server serves for the board; the inverse of decoder.
 -}
 encode : Board -> Encode.Value
-encode board =
+encode =
+    encodeWith encodeCard
+
+
+encodeWith : (Card -> Encode.Value) -> Board -> Encode.Value
+encodeWith cardEncoder board =
     Encode.object
         ([ ( "seq", Encode.int board.seq )
          , ( "prefixes", Encode.list Encode.string board.prefixes )
-         , ( "sessions", Encode.list encodeSession board.sessions )
+         , ( "sessions", Encode.list (encodeSession cardEncoder) board.sessions )
          , ( "units", Encode.list encodeUnit board.units )
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
@@ -317,12 +322,12 @@ encodeUnit unit =
         ]
 
 
-encodeSession : Session -> Encode.Value
-encodeSession session =
+encodeSession : (Card -> Encode.Value) -> Session -> Encode.Value
+encodeSession cardEncoder session =
     Encode.object
         [ ( "session", Encode.string session.session )
         , ( "project", Encode.string session.project )
-        , ( "cards", Encode.list encodeCard session.cards )
+        , ( "cards", Encode.list cardEncoder session.cards )
         ]
 
 

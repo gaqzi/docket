@@ -1960,10 +1960,15 @@ withReporter change model =
 -}
 encodePage : Model -> Scroll -> Encode.Value
 encodePage model scroll =
+    pageObject (encodeModel model) (List.map encodeMsg (withoutClosedImages model (messages model) |> cutHistory (8 * 1024 * 1024))) scroll
+
+
+pageObject : Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
+pageObject model msgs scroll =
     Encode.object
-        [ ( "model", encodeModel model )
+        [ ( "model", model )
         , ( "restoreFrom", Encode.string "model" )
-        , ( "messages", Encode.list encodeMsg (withoutClosedImages model (messages model) |> cutHistory (8 * 1024 * 1024)) )
+        , ( "messages", Encode.list identity msgs )
         , ( "scroll", encodeScroll scroll )
         ]
 
@@ -2119,23 +2124,28 @@ bead requests in flight.
 -}
 encodeModel : Model -> Encode.Value
 encodeModel model =
+    encodeModelWithBoard [ ( "board", Board.encode model.board ) ] model
+
+
+encodeModelWithBoard : List ( String, Encode.Value ) -> Model -> Encode.Value
+encodeModelWithBoard board model =
     Encode.object
-        ([ ( "page", Encode.string model.page )
-         , ( "board", Board.encode model.board )
-         , ( "typed", Encode.dict identity Encode.string model.typed )
-         , ( "open"
-           , Encode.list
-                (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
-                (Set.toList model.open)
-           )
-         , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
-         , ( "focused", encodeMaybe model.focused )
-         , ( "typing", encodeMaybe model.typing )
-         , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
-         , ( "file", Maybe.map encodeFilePanel model.file |> Maybe.withDefault Encode.null )
-         , ( "scrollPending", Encode.bool model.scrollPending )
-         , ( "keyList", Encode.bool model.keyList )
-         ]
+        ([ ( "page", Encode.string model.page ) ]
+            ++ board
+            ++ [ ( "typed", Encode.dict identity Encode.string model.typed )
+               , ( "open"
+                 , Encode.list
+                    (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
+                    (Set.toList model.open)
+                 )
+               , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
+               , ( "focused", encodeMaybe model.focused )
+               , ( "typing", encodeMaybe model.typing )
+               , ( "bead", Maybe.map encodeBeadPanel model.bead |> Maybe.withDefault Encode.null )
+               , ( "file", Maybe.map encodeFilePanel model.file |> Maybe.withDefault Encode.null )
+               , ( "scrollPending", Encode.bool model.scrollPending )
+               , ( "keyList", Encode.bool model.keyList )
+               ]
             ++ encodeOpenUnits model.openUnits
             ++ encodeFoldedProjects model.foldedProjects
             ++ encodeLayout model.layout

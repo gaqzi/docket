@@ -107,16 +107,7 @@ file pageId report (Queue queue) =
             { id = id, text = report.text, files = List.map .name report.files, refused = Nothing }
 
         put =
-            Encode.object
-                [ ( "put"
-                  , Encode.object
-                        [ ( "id", Encode.string id )
-                        , ( "text", Encode.string report.text )
-                        , ( "files", Encode.list .value report.files )
-                        , ( "page", Encode.string report.page )
-                        ]
-                  )
-                ]
+            putOp id report
     in
     sendNext (Queue { queue | made = n, entries = queue.entries ++ [ entry ] })
         |> Tuple.mapSecond ((::) put)
@@ -210,21 +201,18 @@ reply named answer (Queue queue) =
                         |> Tuple.mapSecond ((::) (removeOp id))
 
                 Refused why ->
-                    let
-                        mark e =
-                            if e.id == id then
-                                { e | refused = Just why }
-
-                            else
-                                e
-                    in
-                    sendNext (Queue { answered | entries = List.map mark answered.entries })
+                    refuse id why (Queue answered)
 
                 Failed ->
                     ( fail (Queue queue), [] )
 
         _ ->
             ( Queue queue, [] )
+
+
+refuse : String -> String -> Queue -> ( Queue, List Encode.Value )
+refuse id why queue =
+    sendNext (update id (\e -> { e | refused = Just why }) queue)
 
 
 {-| Asks storage for a refused report, to put it back in the box.
@@ -324,6 +312,19 @@ find id held =
     List.head (List.filter (\e -> e.id == id) held)
 
 
+update : String -> (Entry -> Entry) -> Queue -> Queue
+update id change (Queue queue) =
+    let
+        changed e =
+            if e.id == id then
+                change e
+
+            else
+                e
+    in
+    Queue { queue | entries = List.map changed queue.entries }
+
+
 without : String -> Queue -> Queue
 without id (Queue queue) =
     Queue
@@ -336,6 +337,20 @@ without id (Queue queue) =
                 else
                     queue.out
         }
+
+
+putOp : String -> { text : String, files : List Attachment, page : String } -> Encode.Value
+putOp id record =
+    Encode.object
+        [ ( "put"
+          , Encode.object
+                [ ( "id", Encode.string id )
+                , ( "text", Encode.string record.text )
+                , ( "files", Encode.list .value record.files )
+                , ( "page", Encode.string record.page )
+                ]
+          )
+        ]
 
 
 readOp : String -> Encode.Value

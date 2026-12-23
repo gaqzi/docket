@@ -210,6 +210,12 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
   const unsent = card.locator('[data-part="unsent"]');
   await card.getByRole("button", { name: "8080 (suggested)" }).click();
   await expect(unsent).toHaveText("Not sent yet");
+  // The mark is drawn before the pick is stored.
+  await expect
+    .poll(async () => (await unsentIn(page)).map((change: { card: string }) => change.card), {
+      message: "the pick should be stored before the reload",
+    })
+    .toEqual(["c1"]);
 
   await page.reload();
 

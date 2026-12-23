@@ -10,6 +10,7 @@
 // real focusin that puts the owner on a card is e2e/focus.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
 import { outlineBelow } from "./outline";
 
@@ -60,6 +61,15 @@ const firstOption = (page: Page, card: string) =>
 const park = (page: Page, card: string) =>
   page.locator(`#card-${card}`).getByRole("button", { name: "park", exact: true });
 
+// The picks and parks in the server's log.
+const kept = () =>
+  readFileSync(server.log, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((line) => line.action === "card.answered" || line.action === "card.later")
+    .map((line) => `${line.action} ${line.data.card}`);
+
 async function pickAndReload(page: Page) {
   await page.goto(`${server.url}/`);
   await firstOption(page, "c1").click();
@@ -79,6 +89,11 @@ test("the first open card on the page is where to start when the first stack has
   await pickAndReload(page);
   await park(page, "c2").click();
   await expect(page.locator("#card-c2")).toContainText("parked");
+  // The page shows both before it has stored them, and it drops each from
+  // storage once the server has it, so the server's log is what to wait on.
+  await expect
+    .poll(kept, { message: "the pick and the park should be kept before the reload" })
+    .toEqual(["card.answered c1", "card.later c2"]);
   await post(request, "s2", "story-2", [{ question: "Keep the logs?", options: ["yes", "no"] }]);
 
   await page.goto(`${server.url}/`);

@@ -38,6 +38,7 @@ type TurnedOn struct {
 // TurnedOff is the data of a notifications.off line.
 type TurnedOff struct {
 	Mark
+
 	Endpoint string `json:"endpoint"`
 }
 

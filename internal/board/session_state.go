@@ -104,7 +104,7 @@ func (s *State) waiting(id string) *Waiting {
 		return w
 	}
 	if held.messageDoc == nil {
-		held.messageDoc = markdown(w.Message)
+		held.messageDoc = richtext.Markdown(w.Message)
 	}
 	w.MessageDoc = held.messageDoc
 	return w

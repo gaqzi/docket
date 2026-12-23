@@ -2,22 +2,17 @@ package board_test
 
 import (
 	"encoding/json"
-	"errors"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/board"
 	"docket/internal/log"
+	"docket/internal/richtext"
 )
-
-func requireEqual(t *testing.T, want, got any, msg string) {
-	t.Helper()
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected %s\nwant %+v\ngot  %+v", msg, want, got)
-	}
-}
 
 func line(seq int, session, action, data string) log.Line {
 	return log.Line{Seq: seq, Session: session, Action: action, Data: json.RawMessage(data)}
@@ -27,9 +22,7 @@ func apply(t *testing.T, lines ...log.Line) *board.State {
 	t.Helper()
 	s := board.New()
 	for _, l := range lines {
-		if err := s.Apply(l); err != nil {
-			t.Fatalf("expected line %d to apply: %v", l.Seq, err)
-		}
+		require.NoError(t, s.Apply(l), "expected line %d to apply", l.Seq)
 	}
 	return s
 }
@@ -82,17 +75,11 @@ func sessionJSON(seq int, cards ...string) string {
 func requireView(t *testing.T, want string, s *board.State, msg string) {
 	t.Helper()
 	var w, g any
-	if err := json.Unmarshal([]byte(want), &w); err != nil {
-		t.Fatalf("expected the wanted view to be JSON: %v", err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(want), &w), "expected the wanted view to be JSON")
 	raw, err := json.Marshal(s.ChangedSince(0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &g); err != nil {
-		t.Fatal(err)
-	}
-	requireEqual(t, w, g, msg)
+	require.NoError(t, err, "expected the view to encode")
+	require.NoError(t, json.Unmarshal(raw, &g), "expected the encoded view to be JSON")
+	require.Equal(t, w, g, "expected %s", msg)
 }
 
 func TestState_ChangedSince_shows_a_card_in_full_and_follows_its_status(t *testing.T) {
@@ -146,7 +133,7 @@ func TestState_Apply_reads_the_blocks_of_a_log_line_written_before_the_rename_as
 }
 
 func TestState_ChangedSince_of_an_empty_state_is_seq_0_with_no_sessions(t *testing.T) {
-	requireEqual(t, board.View{Sessions: []board.SessionView{}}, board.New().ChangedSince(0), "an empty view")
+	require.Equal(t, board.View{Sessions: []board.SessionView{}}, board.New().ChangedSince(0), "expected an empty view")
 }
 
 func TestState_Apply_a_send_takes_the_answered_cards_and_leaves_the_rest(t *testing.T) {
@@ -179,14 +166,12 @@ func TestState_NextBatch_carries_every_answer_in_the_order_the_asks_arrived(t *t
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
+	require.True(t, ok, "expected a batch for s1 after Send")
 	want := board.Batch{
 		ID:   "b1",
 		Text: "c1: a\nc3: no, drop it\n",
 	}
-	requireEqual(t, want, got, "one id: answer line per answered card, none for the later or open cards")
+	require.Equal(t, want, got, "expected one id: answer line per answered card, none for the later or open cards")
 }
 
 func TestState_NextBatch_indents_the_continuation_lines_of_a_multi_line_answer(t *testing.T) {
@@ -216,10 +201,8 @@ func TestState_NextBatch_indents_the_continuation_lines_of_a_multi_line_answer(t
 
 			got, ok := s.NextBatch("s1")
 
-			if !ok {
-				t.Fatal("expected a batch for s1 after Send")
-			}
-			requireEqual(t, board.Batch{ID: "b1", Text: tt.want}, got, "only the first line of the answer opening a line with the card id")
+			require.True(t, ok, "expected a batch for s1 after Send")
+			require.Equal(t, board.Batch{ID: "b1", Text: tt.want}, got, "expected only the first line of the answer opening a line with the card id")
 		})
 	}
 }
@@ -234,11 +217,9 @@ func TestState_NextBatch_carries_the_latest_answer_of_a_card_answered_twice(t *t
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
+	require.True(t, ok, "expected a batch for s1 after Send")
 	want := board.Batch{ID: "b1", Text: "c1: b\n"}
-	requireEqual(t, want, got, "b1 holding the second answer of c1 only")
+	require.Equal(t, want, got, "expected b1 holding the second answer of c1 only")
 }
 
 func TestState_NextBatch_lists_answers_in_the_order_the_asks_arrived_across_posts(t *testing.T) {
@@ -253,11 +234,9 @@ func TestState_NextBatch_lists_answers_in_the_order_the_asks_arrived_across_post
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
+	require.True(t, ok, "expected a batch for s1 after Send")
 	want := board.Batch{ID: "b1", Text: "c1: pg\nc2: a\nc3: local\n"}
-	requireEqual(t, want, got, "answer lines in the order the asks arrived, whatever the order answered")
+	require.Equal(t, want, got, "expected answer lines in the order the asks arrived, whatever the order answered")
 }
 
 func TestState_NextBatch_leaves_out_the_open_and_later_cards(t *testing.T) {
@@ -273,11 +252,9 @@ func TestState_NextBatch_leaves_out_the_open_and_later_cards(t *testing.T) {
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
+	require.True(t, ok, "expected a batch for s1 after Send")
 	want := board.Batch{ID: "b1", Text: "c4: a\n"}
-	requireEqual(t, want, got, "only the answered card c4, nothing for the open c1, c2 or the later c3")
+	require.Equal(t, want, got, "expected only the answered card c4, nothing for the open c1, c2 or the later c3")
 }
 
 func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_since(t *testing.T) {
@@ -292,11 +269,9 @@ func TestState_NextBatch_after_a_second_send_carries_only_the_cards_answered_sin
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after the second Send")
-	}
+	require.True(t, ok, "expected a batch for s1 after the second Send")
 	want := board.Batch{ID: "b2", Text: "c2: b\n"}
-	requireEqual(t, want, got, "b2 holding only c2")
+	require.Equal(t, want, got, "expected b2 holding only c2")
 }
 
 func TestState_NextBatch_is_per_session_and_a_claimed_batch_is_gone(t *testing.T) {
@@ -313,12 +288,9 @@ func TestState_NextBatch_is_per_session_and_a_claimed_batch_is_gone(t *testing.T
 	_, s2ok := s.NextBatch("s2")
 	s1, s1ok := s.NextBatch("s1")
 
-	if s2ok {
-		t.Fatal("expected no batch for s2 once b2 is claimed")
-	}
-	if !s1ok || s1.ID != "b1" {
-		t.Fatalf("expected s1 still to hold b1, got %+v ok=%v", s1, s1ok)
-	}
+	require.False(t, s2ok, "expected no batch for s2 once b2 is claimed")
+	require.True(t, s1ok, "expected s1 still to hold b1")
+	require.Equal(t, "b1", s1.ID, "expected s1 still to hold b1")
 }
 
 func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
@@ -345,9 +317,8 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 
 			err := s.Apply(c.line)
 
-			if err == nil || strings.TrimSpace(err.Error()) == "" {
-				t.Fatalf("expected Apply to refuse %s", c.name)
-			}
+			require.Error(t, err, "expected Apply to refuse %s", c.name)
+			require.NotEmpty(t, strings.TrimSpace(err.Error()), "expected Apply to refuse %s with a text", c.name)
 		})
 	}
 }
@@ -362,7 +333,7 @@ func TestState_NextReportID_counts_the_reports_held_plus_one(t *testing.T) {
 	one := apply(t, reportFiled(1, "r1"))
 	two := apply(t, reportFiled(1, "r1"), reportFiled(2, "r2"))
 
-	requireEqual(t, []string{"r1", "r2", "r3"}, []string{empty.NextReportID(), one.NextReportID(), two.NextReportID()}, "ids r1, r2 and r3")
+	require.Equal(t, []string{"r1", "r2", "r3"}, []string{empty.NextReportID(), one.NextReportID(), two.NextReportID()}, "expected ids r1, r2 and r3")
 }
 
 func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
@@ -370,15 +341,11 @@ func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
 
 	got, ok := s.Report("r2")
 
-	requireEqual(t, true, ok, "r2 to be held")
+	require.True(t, ok, "expected r2 to be held")
 	var want, have any
-	if err := json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(got, &have); err != nil {
-		t.Fatalf("expected report data to be JSON: %v", err)
-	}
-	requireEqual(t, want, have, "the data of r2's line")
+	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want), "expected the line's data to be JSON")
+	require.NoError(t, json.Unmarshal(got, &have), "expected report data to be JSON")
+	require.Equal(t, want, have, "expected the data of r2's line")
 }
 
 func TestState_Report_of_an_id_not_filed_is_not_found(t *testing.T) {
@@ -386,7 +353,7 @@ func TestState_Report_of_an_id_not_filed_is_not_found(t *testing.T) {
 
 	_, ok := s.Report("r9")
 
-	requireEqual(t, false, ok, "r9 not to be held")
+	require.False(t, ok, "expected r9 not to be held")
 }
 
 func TestState_Apply_of_a_report_leaves_the_board_as_it_was_except_for_seq(t *testing.T) {
@@ -417,12 +384,11 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 			applied := s.Apply(c.line)
 
 			var gotChecked, gotApplied *board.Refusal
-			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-			}
-			requireEqual(t, c.kind, gotChecked.Kind, "Check's refusal kind")
-			requireEqual(t, c.kind, gotApplied.Kind, "Apply's refusal kind")
-			requireEqual(t, "r2", s.NextReportID(), "the refused line not to be held")
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
+			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
+			require.Equal(t, "r2", s.NextReportID(), "expected the refused line not to be held")
 		})
 	}
 }
@@ -441,8 +407,8 @@ func TestState_Apply_of_a_file_opened_line_leaves_the_board_as_it_was_except_for
 	checked := s.Check(opened)
 	applied := s.Apply(opened)
 
-	requireEqual(t, nil, checked, "Check to accept the file.opened line")
-	requireEqual(t, nil, applied, "Apply to accept the file.opened line")
+	require.NoError(t, checked, "expected Check to accept the file.opened line")
+	require.NoError(t, applied, "expected Apply to accept the file.opened line")
 	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card unchanged and seq at the file.opened line")
 }
 
@@ -454,10 +420,9 @@ func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testi
 	applied := s.Apply(unknown)
 
 	var gotChecked, gotApplied *board.Refusal
-	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-		t.Fatalf("expected Check and Apply to refuse an unknown action with a Refusal, got %v and %v", checked, applied)
-	}
-	requireEqual(t, board.Invalid, gotApplied.Kind, "the unknown action to be Invalid")
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	require.Equal(t, board.Invalid, gotApplied.Kind, "expected the unknown action to be Invalid")
 }
 
 func undone(seq int, card string) log.Line {
@@ -525,14 +490,13 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 			applied := s.Apply(c.undo)
 
 			var gotChecked, gotApplied *board.Refusal
-			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-			}
-			requireEqual(t, board.Conflict, gotChecked.Kind, "Check's refusal kind")
-			requireEqual(t, board.Conflict, gotApplied.Kind, "Apply's refusal kind")
-			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
-			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			require.Equal(t, board.Conflict, gotChecked.Kind, "expected Check's refusal kind")
+			require.Equal(t, board.Conflict, gotApplied.Kind, "expected Apply's refusal kind")
+			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
+			require.Equal(t, c.text, gotApplied.Text, "expected Apply's refusal text")
+			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}
 }
@@ -543,13 +507,9 @@ func TestState_Apply_a_refused_undo_leaves_the_last_pick_undoable(t *testing.T) 
 		answered(2, "c1", "8080"),
 		answered(3, "c2", "9090"),
 	)
-	if err := s.Apply(undone(4, "c1")); err == nil {
-		t.Fatal("expected undoing c1 to be refused while c2 is the last pick")
-	}
+	require.Error(t, s.Apply(undone(4, "c1")), "expected undoing c1 to be refused while c2 is the last pick")
 
-	if err := s.Apply(undone(4, "c2")); err != nil {
-		t.Fatalf("expected undoing c2 to apply after the refusal: %v", err)
-	}
+	require.NoError(t, s.Apply(undone(4, "c2")), "expected undoing c2 to apply after the refusal")
 
 	requireView(t, sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 undone and c1 still answered")
 }
@@ -558,18 +518,14 @@ func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *
 	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
 	s := apply(t, two, answered(2, "c1", "8080"), later(3, "c2"), sent(4, "s1", "b1"))
 
-	if err := s.Apply(undone(5, "c2")); err != nil {
-		t.Fatalf("expected undoing the park of c2 to apply after the send: %v", err)
-	}
+	require.NoError(t, s.Apply(undone(5, "c2")), "expected undoing the park of c2 to apply after the send")
 	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still sent")
 
 	err := s.Apply(undone(6, "c1"))
 
 	var got *board.Refusal
-	if !errors.As(err, &got) {
-		t.Fatalf("expected a Refusal for undoing the sent c1, got %v", err)
-	}
-	requireEqual(t, board.Conflict, got.Kind, "the refusal kind of undoing the sent card")
+	require.ErrorAs(t, err, &got, "expected a Refusal for undoing the sent c1")
+	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
 }
 
 func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing.T) {
@@ -581,9 +537,7 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 		sent(5, "s1", "b1"),
 	)
 
-	if err := s.Apply(undone(6, "c2")); err != nil {
-		t.Fatalf("expected undoing the pick of c2 in s2 to apply after s1 was sent: %v", err)
-	}
+	require.NoError(t, s.Apply(undone(6, "c2")), "expected undoing the pick of c2 in s2 to apply after s1 was sent")
 
 	want := `{"seq":6,"sessions":[` +
 		`{"session":"s1","project":"/work/shop","cards":[` + cardJSON("c1", "story-1", "Q1", "sent", "8080") + `]},` +
@@ -591,10 +545,8 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 	requireView(t, want, s, "c2 back to open in s2 and c1 still sent in s1")
 	err := s.Apply(undone(7, "c1"))
 	var got *board.Refusal
-	if !errors.As(err, &got) {
-		t.Fatalf("expected a Refusal for undoing the sent c1, got %v", err)
-	}
-	requireEqual(t, board.Conflict, got.Kind, "the refusal kind of undoing the sent card")
+	require.ErrorAs(t, err, &got, "expected a Refusal for undoing the sent c1")
+	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
 }
 
 func withdrawn(seq int, session, cards string) log.Line {
@@ -654,7 +606,7 @@ func TestState_NextCardIDs_counts_a_withdrawn_card_so_its_id_is_not_reused(t *te
 		withdrawn(2, "s1", `["c1"]`),
 	)
 
-	requireEqual(t, []string{"c2", "c3"}, s.NextCardIDs(2), "ids after the withdrawn c1")
+	require.Equal(t, []string{"c2", "c3"}, s.NextCardIDs(2), "expected ids after the withdrawn c1")
 }
 
 func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T) {
@@ -668,10 +620,8 @@ func TestState_NextBatch_leaves_out_the_answer_of_a_withdrawn_card(t *testing.T)
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
-	requireEqual(t, board.Batch{ID: "b1", Text: "c2: db1\n"}, got, "only c2, nothing for the withdrawn c1")
+	require.True(t, ok, "expected a batch for s1 after Send")
+	require.Equal(t, board.Batch{ID: "b1", Text: "c2: db1\n"}, got, "expected only c2, nothing for the withdrawn c1")
 }
 
 func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdrew(t *testing.T) {
@@ -686,13 +636,12 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdre
 	applied := s.Apply(undone(4, "c1"))
 
 	var gotChecked, gotApplied *board.Refusal
-	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-		t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-	}
-	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
-	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
-	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
-	requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
+	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
+	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
+	require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 }
 
 func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdrew(t *testing.T) {
@@ -708,13 +657,12 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdr
 	applied := s.Apply(undone(5, "c2"))
 
 	var gotChecked, gotApplied *board.Refusal
-	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-		t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-	}
-	requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind of undoing a withdrawn card's pick")
-	requireEqual(t, "nothing to undo", gotChecked.Text, "Check's refusal text")
-	requireEqual(t, "nothing to undo", gotApplied.Text, "Apply's refusal text")
-	requireEqual(t, before, s.ChangedSince(0), "both cards still withdrawn, seq included")
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
+	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
+	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
+	require.Equal(t, before, s.ChangedSince(0), "expected both cards still withdrawn, seq included")
 }
 
 func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_not_withdraw(t *testing.T) {
@@ -725,9 +673,7 @@ func TestState_Apply_a_withdrawal_leaves_the_undo_entries_of_the_cards_it_did_no
 		withdrawn(4, "s1", `["c1"]`),
 	)
 
-	if err := s.Apply(undone(5, "c2")); err != nil {
-		t.Fatalf("expected undoing the pick of c2 to apply after c1 was withdrawn: %v", err)
-	}
+	require.NoError(t, s.Apply(undone(5, "c2")), "expected undoing the pick of c2 to apply after c1 was withdrawn")
 
 	requireView(t, sessionJSON(5, cardJSON("c1", "story-1", "Q1", "withdrawn", ""), cardJSON("c2", "story-1", "Q2", "open", "")), s, "c2 back to open and c1 still withdrawn")
 }
@@ -765,26 +711,27 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 			applied := s.Apply(c.line)
 
 			var gotChecked, gotApplied *board.Refusal
-			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-			}
-			requireEqual(t, c.kind, gotChecked.Kind, "Check's refusal kind")
-			requireEqual(t, c.kind, gotApplied.Kind, "Apply's refusal kind")
-			requireEqual(t, c.text, gotChecked.Text, "Check's refusal text")
-			requireEqual(t, c.text, gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
+			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
+			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
+			require.Equal(t, c.text, gotApplied.Text, "expected Apply's refusal text")
+			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}
 }
 
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {
-	raw, err := json.Marshal(board.Withdrawn{Cards: []string{"c1", "c2"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	want := map[string]any{"cards": []any{"c1", "c2"}}
 
-	requireEqual(t, `{"cards":["c1","c2"]}`, string(raw), "the data of the line")
-	requireEqual(t, "cards.withdrawn", board.ActionWithdrawn, "the action of the line")
+	raw, err := json.Marshal(board.Withdrawn{Cards: []string{"c1", "c2"}})
+	require.NoError(t, err, "expected the Withdrawn data to encode")
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
+
+	require.Equal(t, want, got, "expected the data of the line")
+	require.Equal(t, "cards.withdrawn", board.ActionWithdrawn, "expected the action of the line")
 }
 
 func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_changes_nothing(t *testing.T) {
@@ -808,13 +755,12 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			applied := s.Apply(c.next)
 
 			var gotChecked, gotApplied *board.Refusal
-			if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-				t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-			}
-			requireEqual(t, board.Conflict, gotApplied.Kind, "the refusal kind")
-			requireEqual(t, "card c1 was withdrawn", gotChecked.Text, "Check's refusal text")
-			requireEqual(t, "card c1 was withdrawn", gotApplied.Text, "Apply's refusal text")
-			requireEqual(t, before, s.ChangedSince(0), "the board unchanged, seq included")
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind")
+			require.Equal(t, "card c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
+			require.Equal(t, "card c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")
+			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}
 }
@@ -848,10 +794,8 @@ func TestState_NextBatch_sends_a_pick_as_its_letter_and_a_typed_answer_as_typed_
 
 			got, ok := s.NextBatch("s1")
 
-			if !ok {
-				t.Fatal("expected a batch for s1 after Send")
-			}
-			requireEqual(t, board.Batch{ID: "b1", Text: c.want}, got, "a pick as its letter, a typed answer unchanged unless it is one of the letters")
+			require.True(t, ok, "expected a batch for s1 after Send")
+			require.Equal(t, board.Batch{ID: "b1", Text: c.want}, got, "expected a pick as its letter, a typed answer unchanged unless it is one of the letters")
 		})
 	}
 }
@@ -868,10 +812,8 @@ func TestState_NextBatch_letters_a_pick_in_its_own_cards_options(t *testing.T) {
 
 	got, ok := s.NextBatch("s1")
 
-	if !ok {
-		t.Fatal("expected a batch for s1 after Send")
-	}
-	requireEqual(t, board.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "each pick lettered among its own card's options")
+	require.True(t, ok, "expected a batch for s1 after Send")
+	require.Equal(t, board.Batch{ID: "b1", Text: "c1: b\nc2: c\n"}, got, "expected each pick lettered among its own card's options")
 }
 
 func TestState_ChangedSince_gives_the_briefing_the_why_and_each_detail_body_a_tree_of_their_markdown(t *testing.T) {
@@ -894,9 +836,121 @@ func TestState_ChangedSince_renders_the_briefing_of_a_call_once_for_all_its_card
 
 	cards := apply(t, post).ChangedSince(0).Sessions[0].Cards
 
-	requireEqual(t, 3, len(cards), "three cards from the one call")
-	requireEqual(t, true, &cards[0].BriefingDoc[0] == &cards[1].BriefingDoc[0] && &cards[0].BriefingDoc[0] == &cards[2].BriefingDoc[0],
-		"the cards of one call to share the one briefing tree rendered for the call")
+	require.Len(t, cards, 3, "expected three cards from the one call")
+	require.Same(t, &cards[0].BriefingDoc[0], &cards[1].BriefingDoc[0], "expected the cards of one call to share the one briefing tree rendered for the call")
+	require.Same(t, &cards[0].BriefingDoc[0], &cards[2].BriefingDoc[0], "expected the cards of one call to share the one briefing tree rendered for the call")
+}
+
+// postedLine is an asks.posted line of one briefing and two asks, each with a
+// why and one detail body, all five texts distinct by tag.
+func postedLine(t *testing.T, seq int, tag string) log.Line {
+	t.Helper()
+	data, err := json.Marshal(board.Posted{
+		Project:  "docket",
+		Source:   "epic",
+		Briefing: "briefing " + tag,
+		Asks: []board.Ask{
+			{ID: "c" + tag + "1", Question: "q1", Options: []string{"a", "b"}, Why: "why one " + tag,
+				Details: []board.Detail{{Title: "t", Body: "body one " + tag}}},
+			{ID: "c" + tag + "2", Question: "q2", Options: []string{"a", "b"}, Why: "why two " + tag,
+				Details: []board.Detail{{Title: "t", Body: "body two " + tag}}},
+		},
+	})
+	require.NoError(t, err, "expected the posted data of line %s to encode", tag)
+	return log.Line{Seq: seq, Session: "s1", Action: board.ActionPosted, Data: data}
+}
+
+// wantTrees asserts that the two cards of the line tagged tag show the trees
+// of that tag's texts.
+func wantTrees(t *testing.T, s *board.State, tag string) {
+	t.Helper()
+	cards := s.ChangedSince(0).Sessions[0].Cards
+	require.Len(t, cards, 2, "expected the two asks of line %s as cards", tag)
+	md := richtext.Markdown
+	require.Equal(t, md("briefing "+tag), cards[0].BriefingDoc, "expected the briefing tree of line %s on card 1", tag)
+	require.Equal(t, md("briefing "+tag), cards[1].BriefingDoc, "expected the briefing tree of line %s on card 2", tag)
+	require.Equal(t, md("why one "+tag), cards[0].WhyDoc, "expected the why tree of line %s on card 1", tag)
+	require.Equal(t, md("why two "+tag), cards[1].WhyDoc, "expected the why tree of line %s on card 2", tag)
+	require.Equal(t, md("body one "+tag), cards[0].Details[0].BodyDoc, "expected the body tree of line %s on card 1", tag)
+	require.Equal(t, md("body two "+tag), cards[1].Details[0].BodyDoc, "expected the body tree of line %s on card 2", tag)
+}
+
+func TestState_Apply_after_two_checks_shows_the_trees_of_the_line(t *testing.T) {
+	s := board.New()
+	l := postedLine(t, 1, "x")
+
+	require.NoError(t, s.Check(l), "expected the first Check to accept the line")
+	require.NoError(t, s.Check(l), "expected the second Check to accept the line")
+	require.NoError(t, s.Apply(l), "expected the line to apply")
+
+	wantTrees(t, s, "x")
+}
+
+func TestState_Apply_shows_its_own_trees_after_a_check_of_another_line(t *testing.T) {
+	s := board.New()
+
+	require.NoError(t, s.Check(postedLine(t, 1, "x")), "expected Check to accept the other line")
+	require.NoError(t, s.Apply(postedLine(t, 1, "y")), "expected the line to apply")
+
+	wantTrees(t, s, "y")
+}
+
+// heavyText takes far more allocations to render than its line takes to read,
+// so the allocations of a call tell how often it was rendered. It is within the
+// source limit and the cell budget.
+var heavyText = strings.Repeat("*a* `b` ", 500)
+
+// heavyLine is an asks.posted line of one ask whose briefing, why and detail
+// body are all heavyText.
+func heavyLine() log.Line {
+	return line(1, "s1", board.ActionPosted, `{"project":"docket","source":"epic","briefing":"`+heavyText+`","asks":[`+
+		`{"id":"c1","question":"q","options":["a","b"],"why":"`+heavyText+`","details":[{"title":"t","body":"`+heavyText+`"}]}]}`)
+}
+
+func TestState_Apply_after_a_check_of_the_line_renders_each_text_once(t *testing.T) {
+	posted := heavyLine()
+
+	alone := testing.AllocsPerRun(10, func() {
+		assert.NoError(t, board.New().Apply(posted), "expected Apply to accept the line")
+	})
+	afterCheck := testing.AllocsPerRun(10, func() {
+		s := board.New()
+		assert.NoError(t, s.Check(posted), "expected Check to accept the line")
+		assert.NoError(t, s.Apply(posted), "expected Apply to accept the checked line")
+	})
+
+	require.Less(t, afterCheck, alone*1.15, "expected Check then Apply to render each text once, as Apply alone does")
+}
+
+func TestState_Apply_renders_once_after_a_refused_check(t *testing.T) {
+	s := board.New()
+	refused := line(1, "s1", board.ActionPosted, `{"briefing":"`+heavyText+`","asks":5}`)
+	posted := heavyLine()
+
+	require.Error(t, s.Check(refused), "expected Check to refuse data whose asks is a number")
+	require.NoError(t, s.Apply(postedLine(t, 1, "y")), "expected the next line to apply")
+
+	wantTrees(t, s, "y")
+
+	checked := testing.AllocsPerRun(10, func() {
+		assert.NoError(t, board.New().Check(posted), "expected Check to accept the line")
+	})
+	refusedCheck := testing.AllocsPerRun(10, func() {
+		assert.Error(t, board.New().Check(refused), "expected Check to refuse the line")
+	})
+	alone := testing.AllocsPerRun(10, func() {
+		assert.NoError(t, board.New().Apply(posted), "expected Apply to accept the line")
+	})
+	var refusedErr error
+	afterRefusal := testing.AllocsPerRun(10, func() {
+		s := board.New()
+		refusedErr = s.Check(refused)
+		assert.NoError(t, s.Apply(posted), "expected Apply to accept the next line")
+	})
+
+	require.Error(t, refusedErr, "expected Check to refuse the line before Apply")
+	require.Less(t, refusedCheck, checked/10, "expected the refused Check to render nothing")
+	require.Less(t, afterRefusal, alone*1.15, "expected the Apply after a refused Check to render each text once and nothing else")
 }
 
 func TestState_ChangedSince_ignores_a_tree_the_posted_line_carries_and_serves_the_one_computed_from_the_text(t *testing.T) {

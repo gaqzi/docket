@@ -1625,6 +1625,11 @@ answered and parked cards. With no counts it is the heading alone.
 -}
 masthead : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Html msg
 masthead counts =
+    headed counts []
+
+
+headed : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> List (Html msg) -> Html msg
+headed counts below =
     div [ attribute "data-piece" "masthead", attribute "data-state" "default" ]
         (h1 [] [ text "Docket" ]
             :: (case counts of
@@ -1634,6 +1639,7 @@ masthead counts =
                     Nothing ->
                         []
                )
+            ++ below
         )
 
 

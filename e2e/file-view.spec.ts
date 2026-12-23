@@ -11,7 +11,8 @@
 // The last step, "a file link still opens at its line after typing in another
 // card", alone proves that after the owner types in c2, c1's path with a line
 // is still a link that opens the file with that line marked and c2's field
-// holds the typing.
+// holds the typing. The step on the sync line proves that the panel ends above
+// it.
 
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -181,6 +182,41 @@ test.describe("file view", () => {
       await expect(panel).toHaveAttribute("data-state", "shown");
       await expect(panel.locator('[data-part="path"]')).toHaveText("web/long.go");
       await expect(panel.locator('[data-part="line"][data-marked="true"]')).toHaveAttribute("data-line", "150");
+    });
+
+    await test.step("the end of a long file is clear of the sync line", async () => {
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      await page.route(
+        (url) => url.pathname === "/api/board" || url.pathname.endsWith("/answer"),
+        (route) => route.abort(),
+      );
+      await page.locator("#card-c2").getByRole("button", { name: "Yes (suggested)" }).click();
+      const sync = page.locator('[data-piece="sync"]');
+      await expect(sync).toContainText("the board may be out of date", { timeout: 10_000 });
+
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1280, height: 720 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await page.locator('#card-c1 [data-part="suggestion"] a[data-part="file-link"]').click();
+        await expect(panel).toHaveAttribute("data-state", "shown");
+        // The panel's own scroll to the marked line comes first.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+        });
+        await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+
+        const last = (await panel.locator('[data-part="line"]').last().boundingBox())!;
+        const line = (await sync.boundingBox())!;
+        expect
+          .soft(last.y + last.height, `the file's last line should end above the sync line, ${viewport.width} px wide`)
+          .toBeLessThanOrEqual(line.y);
+
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+      }
     });
   });
 });

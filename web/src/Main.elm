@@ -1279,7 +1279,8 @@ useTyped msg card model =
         )
 
 
-{-| Scrolls the page so the element is in view, and not at all if it already is.
+{-| Scrolls the page so the element is in view above the sync line, and not at
+all if it already is.
 -}
 scrollIntoView : String -> Cmd Msg
 scrollIntoView id =
@@ -1289,7 +1290,7 @@ scrollIntoView id =
                 Dom.getElement id
                     |> Task.andThen
                         (\found ->
-                            case scrollTarget viewport.viewport found.element of
+                            case scrollTarget (aboveSyncLine viewport.viewport) found.element of
                                 Just y ->
                                     Dom.setViewport viewport.viewport.x y
 
@@ -1298,6 +1299,21 @@ scrollIntoView id =
                         )
             )
         |> Task.attempt (\_ -> NoOp)
+
+
+{-| The viewport less the room at its bottom that is kept for the sync line.
+-}
+aboveSyncLine : { a | height : Float } -> { a | height : Float }
+aboveSyncLine viewport =
+    { viewport | height = viewport.height - syncRoom }
+
+
+{-| The room kept for the sync line at the bottom of the window, in pixels. It
+must match --sync-room in web/style.css.
+-}
+syncRoom : Float
+syncRoom =
+    94
 
 
 {-| Scrolls a scrollable element so a child of it is in view, and not at all if

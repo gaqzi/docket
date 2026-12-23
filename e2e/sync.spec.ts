@@ -7,7 +7,8 @@
 // pick in the browser's storage, shows and sends it after the reload, and takes
 // it out of storage once it lands. It ends with no connection at all: only a
 // browser shows that the sync line then covers nothing the owner reads or
-// presses.
+// presses, and that a card the owner is moved to, by mouse or by key, has its
+// controls clear of the line.
 //
 // The waits, the line's and the button's texts, refusals, Undo, the order of
 // queued changes, what is written to storage and what a page does with what it
@@ -166,6 +167,30 @@ const coveredByLine = (page: Page, targets: Record<string, Locator>) =>
     }),
   ).then((names) => names.flat());
 
+// The card's options, park, answer field and Use: how many there are, and those
+// a click at their centre would not hit.
+const controlsHit = (card: Locator) =>
+  card.evaluate((element) => {
+    const controls = Array.from(
+      element.querySelectorAll<HTMLElement>(".options button, .actions button, .actions textarea"),
+    );
+    const notHit = controls.filter((control) => {
+      const box = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return !control.contains(hit);
+    });
+    return {
+      controls: controls.length,
+      notHit: notHit.map((control) => control.textContent?.trim() || control.tagName.toLowerCase()),
+    };
+  });
+
+// Long enough for the page to draw and to make the scroll a move asks for.
+const frames = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+  });
+
 // The changes the page keeps in its storage for after a reload.
 const unsentIn = (page: Page) =>
   page.evaluate(() =>
@@ -216,6 +241,18 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
     });
     expect(posted.status(), "POST /api/asks should succeed").toBe(200);
     await expect(page.locator("#card-c5")).toBeVisible();
+    // c6 to c23: the stack the next step answers down.
+    const long = await request.post(`${server.url}/api/asks`, {
+      data: {
+        session: "s3",
+        project: "/work/shop",
+        source: "story-3",
+        briefing: "the long stack",
+        asks: Array.from({ length: 18 }, (_, i) => ({ question: `Which one, ${i + 1}?`, ...ask })),
+      },
+    });
+    expect(long.status(), "POST /api/asks should succeed").toBe(200);
+    await expect(page.locator("#card-c23")).toBeVisible();
     await page.route("**/api/**", (route) => route.abort());
     await page.locator("#card-c2").getByRole("button", { name: "yes (suggested)" }).click();
     const sync = page.locator('[data-piece="sync"]');
@@ -255,5 +292,51 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
         )
         .toEqual([]);
     }
+  });
+
+  await test.step("a card the owner is moved to has its options, park, field and Use clear of the line", async () => {
+    const card = (n: number) => page.locator(`#card-c${n}`);
+    const yes = (n: number) => card(n).getByRole("button", { name: "yes (suggested)" });
+    const moved: ({ at: string } & Awaited<ReturnType<typeof controlsHit>>)[] = [];
+    const lookAt = async (n: number, at: string) => {
+      await expect(card(n)).toHaveAttribute("data-place", "focused");
+      await frames(page);
+      moved.push({ at: `c${n}, ${at}`, ...(await controlsHit(card(n))) });
+    };
+    await yes(6).click();
+    await expect(card(7)).toHaveAttribute("data-place", "focused");
+
+    for (const { width, height, first } of [
+      { width: 390, height: 844, first: 7 },
+      { width: 1280, height: 720, first: 15 },
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (let n = first; n < first + 4; n++) {
+        await yes(n).click();
+        await lookAt(n + 1, `down by mouse, ${width} px wide`);
+      }
+      for (let n = first + 4; n < first + 8; n++) {
+        await page.keyboard.press("a");
+        await lookAt(n + 1, `down by key, ${width} px wide`);
+      }
+      expect(
+        await page.evaluate(() => window.scrollY),
+        `the page should have scrolled, ${width} px wide`,
+      ).toBeGreaterThan(0);
+
+      // The card above ends near the window's bottom, so moving up to it, which
+      // draws its controls, has to scroll.
+      const above = first + 7;
+      await card(above).evaluate((element) =>
+        window.scrollBy(0, element.getBoundingClientRect().bottom - (window.innerHeight - 10)),
+      );
+      await page.keyboard.press("k");
+      await lookAt(above, `up by key, ${width} px wide`);
+    }
+
+    expect(
+      moved.filter(({ controls, notHit }) => controls !== 5 || notHit.length > 0),
+      "cards with a control a click at its centre would not hit",
+    ).toEqual([]);
   });
 });

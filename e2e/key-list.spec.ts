@@ -7,7 +7,8 @@
 // report box and when the page draws the keys hint in web/tests/MainTest.elm;
 // its rows in web/tests/KeysTest.elm and PieceTest.elm. ? typed in a field is a
 // step in keyboard.spec.ts; the hint hidden on a touch screen is in
-// keycaps-by-device.spec.ts.
+// keycaps-by-device.spec.ts. The step at 560 px high proves that the list's
+// last row can be scrolled clear of the sync line.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -81,5 +82,21 @@ test("? opens the key list and ? again closes it", async ({ page }) => {
     await list(page).locator('[data-part="close"]').click();
 
     await expect(list(page)).toHaveCount(0);
+  });
+
+  await test.step("at 560 px high its last row is clear of the sync line", async () => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.route("**/api/cards/c1/answer", (route) => route.abort());
+    await card(page, "c1").getByRole("button", { name: "8080 (suggested)" }).click();
+    const sync = page.locator('[data-piece="sync"]');
+    await expect(sync).toBeVisible();
+    await page.keyboard.press("?");
+    await expect(list(page)).toBeVisible();
+
+    await list(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+
+    const last = (await list(page).locator('[data-part="row"]').last().boundingBox())!;
+    const line = (await sync.boundingBox())!;
+    expect(last.y + last.height, "the last row should end above the sync line").toBeLessThanOrEqual(line.y);
   });
 });

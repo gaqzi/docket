@@ -644,11 +644,17 @@ body {
 }
 
 /* The sync line sits at the bottom, clear of the heading and the Report
-   button. The page always keeps room for its longest form at phone width,
-   85px and the 8px under it, so that at the end of the page it covers nothing
-   and no card moves when it comes or goes. */
+   button. --sync-room is the room for its longest form at phone width, 85px
+   and the 8px under it. It is kept whether or not the line shows, so that no
+   card moves when the line comes or goes: the page ends with it, and the
+   panels and the key list stop above it. syncRoom in web/src/Main.elm, which
+   scrolls a card clear of the line, must match it. */
+:root {
+  --sync-room: 94px;
+}
+
 body {
-  padding-bottom: 94px;
+  padding-bottom: var(--sync-room);
 }
 
 .sync-line {
@@ -746,7 +752,7 @@ body {
   right: 340px;
   width: 480px;
   max-width: calc(100vw - 360px);
-  max-height: calc(100vh - 88px);
+  max-height: calc(100vh - 72px - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);
@@ -760,7 +766,7 @@ body {
   top: 8px;
   left: 8px;
   max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
+  max-height: calc(100vh - 8px - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);
@@ -864,7 +870,7 @@ body {
   right: 340px;
   width: 480px;
   max-width: calc(100vw - 360px);
-  max-height: calc(100vh - 88px);
+  max-height: calc(100vh - 72px - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);

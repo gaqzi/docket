@@ -14,6 +14,7 @@
 // The first test's last step, "a bead link still opens after typing in another
 // card", alone proves that after the owner types in c2, c1's why still shows a
 // bead id as a link that opens its bead and c2's field still holds the typing.
+// The step on the sync line proves that the panel ends above it.
 
 import { test, expect } from "@playwright/test";
 import {
@@ -162,6 +163,52 @@ test.describe("bead links", () => {
       await expect(panel).toHaveAttribute("data-state", "shown");
       await expect(panel.locator('[data-part="id"]')).toHaveText("sh-12");
       await expect(panel.locator('[data-part="title"]')).toHaveText("Ship the cart");
+    });
+
+    await test.step("the end of a long bead is clear of the sync line", async () => {
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      writeFileSync(
+        join(shop, ".fixture", "sh-12.json"),
+        JSON.stringify([
+          {
+            id: "sh-12",
+            title: "Ship the cart",
+            status: "open",
+            description: "Carts are kept a day.",
+            design: "",
+            acceptance_criteria: "",
+            notes: Array.from({ length: 100 }, (_, i) => `Note ${i + 1}.`).join("\n\n"),
+          },
+        ]),
+      );
+      await page.route(
+        (url) => url.pathname === "/api/board" || url.pathname.endsWith("/answer"),
+        (route) => route.abort(),
+      );
+      await page.locator("#card-c2").getByRole("button", { name: "Yes (suggested)" }).click();
+      const sync = page.locator('[data-piece="sync"]');
+      await expect(sync).toContainText("the board may be out of date", { timeout: 10_000 });
+
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 1280, height: 720 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await link("c1", "sh-12").click();
+        await expect(panel).toHaveAttribute("data-state", "shown");
+        await expect(panel.locator('[data-part="notes"]')).toContainText("Note 100.");
+        await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+
+        const last = (await panel.locator('[data-part="notes"]').boundingBox())!;
+        const line = (await sync.boundingBox())!;
+        expect
+          .soft(last.y + last.height, `the bead's last line should end above the sync line, ${viewport.width} px wide`)
+          .toBeLessThanOrEqual(line.y);
+
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+      }
     });
   });
 });

@@ -40,7 +40,8 @@ const (
 	fileWriteTimeout = 3 * time.Second
 )
 
-// The areas of a project a path can be in.
+// The areas of a project a path can be in. The scratch area is the project's
+// top-level tmp/ and .dispatch/ folders, shown without asking git.
 const (
 	areaProject  = "project"
 	areaScratch  = "scratch"
@@ -49,8 +50,8 @@ const (
 
 // filePlan is where a path asked for lies: Rel is the clean path below the
 // project, Area one of the areas above. Worktree names the worktree of a
-// worktree path, and Dotted tells that a part of a scratch path starts with a
-// dot.
+// worktree path, and Dotted tells that a part of a scratch path below its tmp/
+// or .dispatch/ folder starts with a dot.
 type filePlan struct {
 	Rel      string
 	Area     string
@@ -92,7 +93,7 @@ func planFilePath(project, path string) (filePlan, *fileRefusal) {
 	}
 	parts := strings.Split(rel, "/")
 	switch {
-	case len(parts) > 1 && parts[0] == "tmp":
+	case len(parts) > 1 && (parts[0] == "tmp" || parts[0] == ".dispatch"):
 		dotted := false
 		for _, part := range parts[1:] {
 			dotted = dotted || strings.HasPrefix(part, ".")

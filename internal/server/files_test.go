@@ -357,6 +357,15 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 		{"a missing file", func(f *fileEnv, p string) {}, "web/gone.go", 404, "web/gone.go was not found in {project}"},
 		{"a directory", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "web", 404, "web was not found in {project}"},
 		{"a dotted part under tmp", func(f *fileEnv, p string) { f.put(p, "tmp/.cache/a.txt", "a") }, "tmp/.cache/a.txt", 403, "tmp/.cache/a.txt has a part starting with a dot"},
+		{"a dotted file under .dispatch", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", ".dispatch/\n")
+			f.put(p, ".dispatch/dk-1/.env", "KEY=1")
+		}, ".dispatch/dk-1/.env", 403, ".dispatch/dk-1/.env has a part starting with a dot"},
+		{"a link under .dispatch to a file outside the project", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", ".dispatch/\n")
+			f.put(filepath.Dir(p), "secret.txt", "secret")
+			f.link(p, ".dispatch/dk-1/link.txt", "../../../secret.txt")
+		}, ".dispatch/dk-1/link.txt", 403, ".dispatch/dk-1/link.txt is a link, and docket does not follow links"},
 		{"a file git ignores", func(f *fileEnv, p string) {
 			f.put(p, ".gitignore", "config/.env\n")
 			f.put(p, "config/.env", "KEY=1")
@@ -435,7 +444,7 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 	}
 }
 
-func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_and_from_a_worktree_and_a_path_under_the_project_is_kept_as_asked(t *testing.T) {
+func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_from_dispatch_and_from_a_worktree_and_a_path_under_the_project_is_kept_as_asked(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
@@ -447,6 +456,10 @@ func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_and_from_a_worktree_an
 			f.put(p, ".gitignore", "tmp/\n.claude/\n")
 			f.put(p, "tmp/story.md", "Story")
 		}, "tmp/story.md", "Story"},
+		{"a file under .dispatch that the project ignores", func(f *fileEnv, p string) {
+			f.put(p, ".gitignore", ".dispatch/\n")
+			f.put(p, ".dispatch/dk-1-overview/ledger.md", "Ledger")
+		}, ".dispatch/dk-1-overview/ledger.md", "Ledger"},
 		{"an untracked file of a worktree that the project ignores", func(f *fileEnv, p string) {
 			f.put(p, ".gitignore", "tmp/\n.claude/\n")
 			f.gitInit(filepath.Join(p, ".claude/worktrees/w"))
@@ -493,28 +506,34 @@ func TestFiles_an_image_is_answered_as_base64_with_the_type_read_from_its_conten
 		path    string
 		content string
 		mime    string
+		// gitignore is the project's .gitignore, written only when set.
+		gitignore string
 	}{
-		{"a PNG", "img/shot.png", pngBytes, "image/png"},
-		{"a JPEG", "img/shot.jpg", jpegBytes, "image/jpeg"},
-		{"a GIF", "img/shot.gif", gifBytes, "image/gif"},
-		{"a WebP", "img/shot.webp", webpBytes, "image/webp"},
-		{"a PNG named like text", "img/shot.txt", pngBytes, "image/png"},
-		{"a lossless WebP", "img/lossless.webp", webpLossless(1, 1), "image/webp"},
-		{"an extended WebP", "img/extended.webp", webpExtended(1, 1), "image/webp"},
-		{"a PNG of exactly 40000000 pixels", "img/wide.png", pngSized(40000000, 1), "image/png"},
-		{"a JPEG of exactly 40000000 pixels", "img/full.jpg", jpegSized(8000, 5000), "image/jpeg"},
-		{"a GIF of exactly 40000000 pixels", "img/full.gif", gifSized(8000, 5000), "image/gif"},
-		{"a lossy WebP of exactly 40000000 pixels", "img/full.webp", webpLossy(8000, 5000), "image/webp"},
-		{"a lossless WebP of exactly 40000000 pixels", "img/full-lossless.webp", webpLossless(8000, 5000), "image/webp"},
-		{"an extended WebP of exactly 40000000 pixels", "img/full-extended.webp", webpExtended(8000, 5000), "image/webp"},
-		{"a lossy WebP at its largest 14-bit side", "img/tall.webp", webpLossy(16383, 1), "image/webp"},
-		{"an extended WebP at its widest 24-bit side", "img/wide.webp", webpExtended(16777216, 2), "image/webp"},
+		{"a PNG", "img/shot.png", pngBytes, "image/png", ""},
+		{"a JPEG", "img/shot.jpg", jpegBytes, "image/jpeg", ""},
+		{"a GIF", "img/shot.gif", gifBytes, "image/gif", ""},
+		{"a WebP", "img/shot.webp", webpBytes, "image/webp", ""},
+		{"a PNG named like text", "img/shot.txt", pngBytes, "image/png", ""},
+		{"a PNG under .dispatch that the project ignores", ".dispatch/dk-1-overview/feature/page.png", pngBytes, "image/png", ".dispatch/\n"},
+		{"a lossless WebP", "img/lossless.webp", webpLossless(1, 1), "image/webp", ""},
+		{"an extended WebP", "img/extended.webp", webpExtended(1, 1), "image/webp", ""},
+		{"a PNG of exactly 40000000 pixels", "img/wide.png", pngSized(40000000, 1), "image/png", ""},
+		{"a JPEG of exactly 40000000 pixels", "img/full.jpg", jpegSized(8000, 5000), "image/jpeg", ""},
+		{"a GIF of exactly 40000000 pixels", "img/full.gif", gifSized(8000, 5000), "image/gif", ""},
+		{"a lossy WebP of exactly 40000000 pixels", "img/full.webp", webpLossy(8000, 5000), "image/webp", ""},
+		{"a lossless WebP of exactly 40000000 pixels", "img/full-lossless.webp", webpLossless(8000, 5000), "image/webp", ""},
+		{"an extended WebP of exactly 40000000 pixels", "img/full-extended.webp", webpExtended(8000, 5000), "image/webp", ""},
+		{"a lossy WebP at its largest 14-bit side", "img/tall.webp", webpLossy(16383, 1), "image/webp", ""},
+		{"an extended WebP at its widest 24-bit side", "img/wide.webp", webpExtended(16777216, 2), "image/webp", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f := startFiles(t)
 			shop := f.project("shop")
+			if c.gitignore != "" {
+				f.put(shop, ".gitignore", c.gitignore)
+			}
 			f.put(shop, c.path, c.content)
 			f.ask("s1", shop)
 
@@ -649,19 +668,22 @@ func TestFiles_only_a_request_that_names_a_session_on_the_board_is_logged(t *tes
 	requireEqual(t, []string{"asks.posted"}, f.actions(), "no file.opened line for a 400 or an unknown session")
 }
 
-func TestFiles_a_project_that_is_not_a_work_tree_shows_nothing_outside_its_tmp_folder(t *testing.T) {
+func TestFiles_a_project_that_is_not_a_work_tree_shows_nothing_outside_its_tmp_and_dispatch_folders(t *testing.T) {
 	t.Parallel()
 	f := startFiles(t)
 	notes := f.plainProject("notes")
 	f.put(notes, "plans/a.md", "Plan A")
 	f.put(notes, "tmp/b.md", "Plan B")
+	f.put(notes, ".dispatch/dk-1-overview/ledger.md", "Ledger")
 	f.ask("s2", notes)
 
 	plain := f.open("s2", "plans/a.md")
 	tmp := f.open("s2", "tmp/b.md")
+	dispatch := f.open("s2", ".dispatch/dk-1-overview/ledger.md")
 
 	f.requireError(plain, 403, notes+" is not a git work tree")
 	f.requireJSON(`{"path":"tmp/b.md","kind":"text","text":"Plan B"}`, tmp, 200)
+	f.requireJSON(`{"path":".dispatch/dk-1-overview/ledger.md","kind":"text","text":"Ledger"}`, dispatch, 200)
 }
 
 func TestFiles_a_project_that_is_not_a_directory_is_refused_and_logged(t *testing.T) {

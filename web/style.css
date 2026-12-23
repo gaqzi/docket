@@ -757,6 +757,28 @@ body {
   }
 }
 
+/* A phone zooms the page in on a focused field whose text is under 16 pixels.
+   The selector takes every kind of text field, and !important beats whatever
+   class rule sizes one. */
+@media not ((hover: hover) and (pointer: fine)) {
+  input:not(
+      [type="button"],
+      [type="checkbox"],
+      [type="color"],
+      [type="file"],
+      [type="image"],
+      [type="radio"],
+      [type="range"],
+      [type="reset"],
+      [type="submit"]
+    ),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: 16px !important;
+  }
+}
+
 .bead-panel {
   position: fixed;
   top: 72px;

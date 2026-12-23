@@ -2,12 +2,17 @@
 // and its answer field at 390 pixels, long words that must wrap, the bead
 // panel and the report box 8 pixels inside each edge, where the narrow layout
 // starts (600 against 601 pixels), and the desktop report box that keeps its
-// width. These alone prove that layout; a layout is seen only by a browser. A
-// phone is a context with isMobile (which is what makes Chromium honour the
-// viewport tag), hasTouch and 390x844. That both shells carry the viewport
-// tag is a go test (internal/server/styleguide_test.go). park and Use on the
-// field's line in a wide window is answer-textarea.spec.ts; which keycaps
-// show on a touch screen is keycaps-by-device.spec.ts.
+// width. Also the size of the text in the answer field and the report box's
+// field: 16 pixels or more on the phone, upright and sideways, below which a
+// phone zooms in on the field, and 14 pixels in the answer field with a mouse,
+// at 1280 and 390. And 16 pixels or more on the phone in a text input added to
+// a card, the page having none of its own. These alone prove that layout and
+// those sizes; both are seen only by a browser. The zoom itself Chromium does
+// not show. A phone is a context with isMobile (which is what makes Chromium
+// honour the viewport tag), hasTouch and 390x844. That both shells carry the
+// viewport tag is a go test (internal/server/styleguide_test.go). park and Use
+// on the field's line in a wide window is answer-textarea.spec.ts; which
+// keycaps show on a touch screen is keycaps-by-device.spec.ts.
 
 import {
   test,
@@ -139,6 +144,9 @@ async function openAtWidth(page: Page, width: number) {
   await expect(card(page, "c1")).toContainText(question);
 }
 
+const fontSize = (l: Locator) =>
+  l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+
 type Box = { left: number; right: number; top: number; bottom: number };
 
 async function box(l: Locator): Promise<Box> {
@@ -225,6 +233,7 @@ test("a long path in a question does not push the page sideways", async ({
 
 test("a card and its answer field take the screen's width", async ({
   browser,
+  page: mouse,
 }) => {
   const { page, context } = await openOnPhone(browser);
 
@@ -280,6 +289,43 @@ test("a card and its answer field take the screen's width", async ({
   }
   await expectNoSidewaysScroll(page);
 
+  for (const width of [1280, 390]) {
+    await test.step(`with a mouse at ${width}, the field's text stays 14 pixels`, async () => {
+      await openAtWidth(mouse, width);
+
+      expect(await fontSize(field(mouse)), "the answer field's font size").toBe(14);
+    });
+  }
+
+  await test.step("the field's text is big enough not to zoom the phone", async () => {
+    expect(
+      await fontSize(field(page)),
+      "the answer field's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("a text input added to the card is big enough not to zoom the phone", async () => {
+    await card(page, "c1").evaluate((el) => {
+      const input = document.createElement("input");
+      input.type = "text";
+      el.append(input);
+    });
+
+    expect(
+      await fontSize(card(page, "c1").locator('input[type="text"]')),
+      "the added input's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("held sideways, the answer field's text is big enough not to zoom the phone", async () => {
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    expect(
+      await fontSize(field(page)),
+      "the answer field's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
   await context.close();
 });
 
@@ -319,6 +365,24 @@ test("the bead panel fits a phone", async ({ browser }) => {
       1,
     );
     await expectNoSidewaysScroll(page);
+  });
+
+  const reportText = page.locator('#report-box textarea[data-part="text"]');
+
+  await test.step("the report box's field is big enough not to zoom the phone", async () => {
+    expect(
+      await fontSize(reportText),
+      "the report field's font size",
+    ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("held sideways, the report box's field is big enough not to zoom the phone", async () => {
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    expect(
+      await fontSize(reportText),
+      "the report field's font size",
+    ).toBeGreaterThanOrEqual(16);
   });
 
   await context.close();

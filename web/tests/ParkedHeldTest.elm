@@ -124,6 +124,31 @@ heldCards =
                     , \_ -> cardIn "c1" (modelAfter (refusedMidPress ++ [ Main.PressEnded ])) |> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
                     ]
                     ()
+        , test "a refusal already shown stays through a press" <|
+            \_ ->
+                modelAfter
+                    [ Main.LaterPressed "c1"
+                    , Main.ChangeReplied "page-1:1" (Sync.Refused "card c1 was withdrawn")
+                    , Main.LaterPressed "c2"
+                    , Main.PressStarted
+                    ]
+                    |> Expect.all
+                        [ Main.pressesHeard >> .release >> Expect.equal True
+                        , cardIn "c1" >> Query.has [ attribute (Html.Attributes.attribute "data-part" "refused") ]
+                        ]
+        , test "a card being sent keeps its options disabled through a press" <|
+            \_ ->
+                modelAfter [ Main.AnswerPressed "c1" "8080", Main.SendPressed "orm-post", Main.PressStarted ]
+                    |> Expect.all
+                        [ Main.pressesHeard >> .release >> Expect.equal True
+                        , cardIn "c1"
+                            >> Query.find [ class "options" ]
+                            >> Query.findAll [ tag "button" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 2)
+                                , Query.each (Query.has [ attribute (Html.Attributes.disabled True) ])
+                                ]
+                        ]
         , test "both ends of a press are recorded for a report to replay" <|
             \_ ->
                 modelAfter [ Main.PressStarted, Main.PressEnded ]
@@ -247,11 +272,17 @@ events =
 snapshots : Test
 snapshots =
     describe "a snapshot"
-        [ test "brings back how the press found the cards" <|
+        [ test "brings back how the press found the cards, a typed answer included" <|
             \_ ->
                 let
                     model =
-                        modelAfter [ Main.LaterPressed "c1", Main.CardFocused "c5", Main.PressStarted ]
+                        modelAfter
+                            [ Main.TypedChanged "c2" "maybe"
+                            , Main.TypedUsed "c2"
+                            , Main.LaterPressed "c1"
+                            , Main.CardFocused "c5"
+                            , Main.PressStarted
+                            ]
                 in
                 model
                     |> Main.encodeModel

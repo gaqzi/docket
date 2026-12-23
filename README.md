@@ -47,9 +47,9 @@ After the development setup:
 While developing, `script/dev [docket flags]` starts docket (built as
 `script/server` builds it, with `-tailnet`) and rebuilds and restarts it
 when a source file is saved: a Go file that is not a test, `go.mod`,
-`go.sum`, `web/src`, `web/elm.json` or `web/style.css`. A build that
-fails leaves the previous docket serving. Reload the page after a
-restart.
+`go.sum`, `web/src`, `web/elm.json`, `web/style.css`,
+`web/manifest.webmanifest` or `web/icon-*.png`. A build that fails
+leaves the previous docket serving. Reload the page after a restart.
 
 ## Report what is wrong with what you see
 

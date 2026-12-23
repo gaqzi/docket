@@ -143,6 +143,10 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
+	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
+	mux.HandleFunc("GET /icon-180.png", servePNG(web.Icon180))
+	mux.HandleFunc("GET /icon-192.png", servePNG(web.Icon192))
+	mux.HandleFunc("GET /icon-512.png", servePNG(web.Icon512))
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("GET /api/files", s.getFile)
@@ -349,17 +353,25 @@ app.ports.reportStore.subscribe(runReportStore);
 </html>
 `
 
+// boardHead links what the board shell loads and what a phone installs it
+// from.
+const boardHead = `<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+`
+
 func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id)
 	}
-	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", report, "board")
+	writeShell(w, boardHead, report, "board")
 }
 
 // serveGuideShell answers with the shell that starts the page as the style
-// guide, which links the stylesheet as the board shell does.
+// guide, which links the stylesheet as the board shell does, and nothing to
+// install.
 func serveGuideShell(w http.ResponseWriter, _ *http.Request) {
 	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", []byte("null"), "style-guide")
 }
@@ -395,6 +407,18 @@ func serveApp(w http.ResponseWriter, _ *http.Request) {
 func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	_, _ = w.Write(web.Style)
+}
+
+func serveManifest(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	_, _ = w.Write(web.Manifest)
+}
+
+func servePNG(image []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(image)
+	}
 }
 
 // boardReply is the body of GET /api/board.

@@ -6,9 +6,10 @@
 #
 # Builds and starts the server as script/server does, with -tailnet and the
 # flags given, then checks once a second for a saved Go source (not a test),
-# go.mod, go.sum, web/src, web/elm.json or web/style.css. For each one it
-# prints `script/dev: <path> changed; rebuilding`, rebuilds web/app.js when it
-# is missing or older than web/src or web/elm.json (so a failed Elm build is
+# go.mod, go.sum, web/src, web/elm.json, web/style.css,
+# web/manifest.webmanifest or web/icon-*.png. For each one it prints
+# `script/dev: <path> changed; rebuilding`, rebuilds web/app.js when it is
+# missing or older than web/src or web/elm.json (so a failed Elm build is
 # retried on the next save of any path), builds the server to tmp/docket.new
 # and, only if that builds, stops the running docket and starts the new one. A
 # build that fails prints the compiler's output and leaves the previous docket
@@ -71,7 +72,8 @@ changed_paths() {
 		-type f -newer tmp/stamp \( \
 		\( -name '*.go' ! -name '*_test.go' \) -o \
 		-path ./go.mod -o -path ./go.sum -o \
-		-path './web/src/*' -o -path ./web/elm.json -o -path ./web/style.css \
+		-path './web/src/*' -o -path ./web/elm.json -o -path ./web/style.css -o \
+		-path ./web/manifest.webmanifest -o -path './web/icon-*.png' \
 		\) -print
 }
 

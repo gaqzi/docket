@@ -86,6 +86,8 @@ var devFiles = []string{
 	"internal/server/server_test.go",
 	"web/embed.go",
 	"web/style.css",
+	"web/manifest.webmanifest",
+	"web/icon-192.png",
 	"web/src/Main.elm",
 	"web/elm.json",
 	"web/tests/MainTest.elm",
@@ -341,6 +343,8 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 		{"go.mod", false},
 		{"go.sum", false},
 		{"web/style.css", false},
+		{"web/manifest.webmanifest", false},
+		{"web/icon-192.png", false},
 		{"web/src/Main.elm", true},
 		{"web/elm.json", true},
 	}

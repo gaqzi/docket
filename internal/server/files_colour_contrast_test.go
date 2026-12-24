@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -18,26 +19,22 @@ var codeInks = []string{
 func luminance(t *testing.T, palette []declaration, name string) float64 {
 	t.Helper()
 
-	for _, d := range palette {
-		if d.name != name {
-			continue
+	i := slices.IndexFunc(palette, func(d declaration) bool { return d.name == name })
+	require.GreaterOrEqual(t, i, 0, "expected the palette block to declare %s", name)
+	value := palette[i].value
+	require.Len(t, value, 7, "expected %s to be a #rrggbb colour, got %q", name, value)
+	rgb, err := strconv.ParseUint(value[1:], 16, 32)
+	require.NoError(t, err, "expected %s to be a #rrggbb colour, got %q", name, value)
+	linear := func(shift int) float64 {
+		c := float64(rgb>>shift&0xff) / 255
+		if c <= 0.04045 {
+			return c / 12.92
 		}
-		rgb, err := strconv.ParseUint(d.value[1:], 16, 32)
-		if err != nil || len(d.value) != 7 {
-			t.Fatalf("expected %s to be a #rrggbb colour, got %q", name, d.value)
-		}
-		linear := func(shift int) float64 {
-			c := float64(rgb>>shift&0xff) / 255
-			if c <= 0.04045 {
-				return c / 12.92
-			}
-			return math.Pow((c+0.055)/1.055, 2.4)
-		}
-		return 0.2126*linear(16) + 0.7152*linear(8) + 0.0722*linear(0)
-	}
-	t.Fatalf("expected the palette block to declare %s", name)
 
-	return 0
+		return math.Pow((c+0.055)/1.055, 2.4)
+	}
+
+	return 0.2126*linear(16) + 0.7152*linear(8) + 0.0722*linear(0)
 }
 
 // contrast is the WCAG contrast ratio of two variables' colours.

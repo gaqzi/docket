@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -49,9 +50,7 @@ func (f *fileEnv) openAccepting(session, path, accept string) wireReply {
 	ctx, cancel := context.WithTimeout(f.t.Context(), 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", f.srv.URL+filesURL(session, path), nil)
-	if err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, err, "expected a request for %s", path)
 	req.Header.Set("Docket-Page", "p1")
 	if accept != "" {
 		req.Header.Set("Accept-Encoding", accept)
@@ -59,14 +58,10 @@ func (f *fileEnv) openAccepting(session, path, accept string) wireReply {
 	transport := &http.Transport{DisableCompression: true}
 	defer transport.CloseIdleConnections()
 	res, err := transport.RoundTrip(req)
-	if err != nil {
-		f.t.Fatalf("expected %s to be answered: %v", path, err)
-	}
-	defer res.Body.Close()
+	require.NoError(f.t, err, "expected %s to be answered", path)
+	defer func() { _ = res.Body.Close() }()
 	wire, err := io.ReadAll(res.Body)
-	if err != nil {
-		f.t.Fatalf("expected the whole reply for %s: %v", path, err)
-	}
+	require.NoError(f.t, err, "expected the whole reply for %s", path)
 	encoding := res.Header.Get("Content-Encoding")
 
 	return wireReply{status: res.StatusCode, encoding: encoding, body: unpacked(f.t, encoding, wire)}
@@ -79,13 +74,10 @@ func unpacked(t *testing.T, encoding string, wire []byte) string {
 		return string(wire)
 	}
 	r, err := gzip.NewReader(bytes.NewReader(wire))
-	if err != nil {
-		t.Fatalf("expected a gzip body: %v", err)
-	}
+	require.NoError(t, err, "expected a gzip body")
+	defer func() { _ = r.Close() }()
 	body, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatalf("expected a whole gzip body: %v", err)
-	}
+	require.NoError(t, err, "expected a whole gzip body")
 
 	return string(body)
 }
@@ -173,9 +165,7 @@ func TestFiles_a_coloured_reply_of_16_KiB_keeps_its_tokens(t *testing.T) {
 	var body struct {
 		Tokens []json.RawMessage `json:"tokens"`
 	}
-	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
-		t.Fatalf("expected a JSON reply: %v", err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON reply")
 	require.Equal(t, []any{16384, true}, []any{len(got.body), len(body.Tokens) > 0}, "a reply of 16384 bytes, with tokens")
 }
 
@@ -204,12 +194,12 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 	}
 }
 
-// busyGoText is a Go file of about 96 KiB with many short tokens, its names and
+// busyGoText is a Go file of about 10 KiB with many short tokens, its names and
 // numbers varied so that it does not compress to next to nothing.
 func busyGoText() string {
 	var b strings.Builder
 	b.WriteString("package cart\n\nfunc total() {\n")
-	for i := uint32(1); b.Len() < 96<<10; i++ {
+	for i := uint32(1); b.Len() < 10<<10; i++ {
 		h := i * 2654435761
 		fmt.Fprintf(&b, "\tn%x = add(n%x, %d) // %x\n", h>>20, h&0xfff, h%9973, h)
 	}
@@ -221,17 +211,27 @@ func busyGoText() string {
 // smallBuffers shrinks the send buffer of each connection the server takes, so
 // that a reply does not fit in the kernel's buffers.
 func smallBuffers(t *testing.T) func(*httptest.Server) {
+	t.Helper()
+
 	return func(srv *httptest.Server) {
 		srv.Config.ConnState = func(c net.Conn, state http.ConnState) {
 			if state != http.StateNew {
 				return
 			}
-			if err := c.(*net.TCPConn).SetWriteBuffer(16 << 10); err != nil {
-				t.Error(err)
+			conn, ok := c.(*net.TCPConn)
+			if !ok {
+				t.Errorf("expected a TCP connection, got %T", c)
+				return
+			}
+			if err := conn.SetWriteBuffer(4 << 10); err != nil {
+				t.Errorf("expected to shrink the send buffer: %v", err)
 			}
 		}
 	}
 }
+
+// chunksPerSecond is how many pieces a second a slow reader takes a reply in.
+const chunksPerSecond = 20
 
 // readSlowly reads the file accepting gzip, through a small receive buffer at a
 // steady bytesPerSecond, and gives the unpacked body.
@@ -240,15 +240,13 @@ func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
 	ctx, cancel := context.WithTimeout(f.t.Context(), 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", f.srv.URL+filesURL(session, path), nil)
-	if err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, err, "expected a request for %s", path)
 	req.Header.Set("Docket-Page", "p1")
 	req.Header.Set("Accept-Encoding", "gzip")
 	dialer := net.Dialer{Control: func(_, _ string, c syscall.RawConn) error {
 		var setErr error
 		if err := c.Control(func(fd uintptr) {
-			setErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 16<<10)
+			setErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 4<<10)
 		}); err != nil {
 			return err
 		}
@@ -258,27 +256,28 @@ func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
 	defer transport.CloseIdleConnections()
 	start := time.Now()
 	res, err := transport.RoundTrip(req)
-	if err != nil {
-		f.t.Fatalf("expected %s to be answered: %v", path, err)
-	}
-	defer res.Body.Close()
+	require.NoError(f.t, err, "expected %s to be answered", path)
+	defer func() { _ = res.Body.Close() }()
+	// One chunk a tick: the ticker waits for nothing, it only sets the read rate.
+	ticker := time.NewTicker(time.Second / chunksPerSecond)
+	defer ticker.Stop()
 	var wire bytes.Buffer
 	for {
-		_, err := io.CopyN(&wire, res.Body, int64(bytesPerSecond/20))
-		if err == io.EOF {
+		_, err := io.CopyN(&wire, res.Body, int64(bytesPerSecond/chunksPerSecond))
+		if errors.Is(err, io.EOF) {
 			break
 		}
-		if err != nil {
-			f.t.Fatalf("expected the whole reply, got %d bytes in %v and then: %v", wire.Len(), time.Since(start), err)
-		}
-		time.Sleep(time.Until(start.Add(time.Duration(wire.Len()) * time.Second / time.Duration(bytesPerSecond))))
+		require.NoError(f.t, err, "expected the whole reply, got %d bytes in %v", wire.Len(), time.Since(start))
+		<-ticker.C
 	}
 
 	return unpacked(f.t, res.Header.Get("Content-Encoding"), wire.Bytes())
 }
 
-// At 100 KB a second the plain, uncompressed reply takes about a second, well
-// within the 3 s the server gives a write.
+// At 8 KB a second the plain, uncompressed reply of about 11 KB takes under a
+// second and a half, well within the 3 s the server gives a write; the coloured
+// one uncompressed, about 45 KB, does not get through in that time. The file is
+// small enough to be coloured in well under 1 s with the race detector on.
 func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *testing.T) {
 	t.Parallel()
 	text := busyGoText()
@@ -287,14 +286,12 @@ func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *tes
 	f.put(shop, "web/total.go", text)
 	f.ask("s1", shop)
 
-	body := f.readSlowly("s1", "web/total.go", 100_000)
+	body := f.readSlowly("s1", "web/total.go", 8_000)
 
 	var got struct {
 		Text   string            `json:"text"`
 		Tokens []json.RawMessage `json:"tokens"`
 	}
-	if err := json.Unmarshal([]byte(body), &got); err != nil {
-		t.Fatalf("expected a JSON reply: %v", err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(body), &got), "expected a JSON reply")
 	require.Equal(t, []any{text, true}, []any{got.Text, len(got.Tokens) > 0}, "the whole text, with tokens")
 }

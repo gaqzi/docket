@@ -111,7 +111,7 @@ func encodeJSON(body any) ([]byte, error) {
 // acceptsGzip reports whether the Accept-Encoding header lines name gzip with a
 // weight above nought.
 func acceptsGzip(header []string) bool {
-	for _, coding := range strings.Split(strings.Join(header, ","), ",") {
+	for coding := range strings.SplitSeq(strings.Join(header, ","), ",") {
 		name, params, _ := strings.Cut(coding, ";")
 		if !strings.EqualFold(strings.TrimSpace(name), "gzip") {
 			continue
@@ -138,5 +138,5 @@ func writeTextReply(w http.ResponseWriter, status int, reply encodedReply) {
 		w.Header().Set("Content-Encoding", "gzip")
 	}
 	w.WriteHeader(status)
-	_, _ = w.Write(reply.body)
+	_, _ = w.Write(reply.body) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }

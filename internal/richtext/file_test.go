@@ -2,8 +2,11 @@ package richtext_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/richtext"
 )
@@ -36,12 +39,8 @@ func merged(tokens [][2]string) [][2]string {
 func requireColoured(t *testing.T, tokens [][2]string) {
 	t.Helper()
 
-	for _, tok := range tokens {
-		if tok[0] != "" {
-			return
-		}
-	}
-	t.Fatalf("expected at least one token with a class, got %q", tokens)
+	coloured := slices.ContainsFunc(tokens, func(tok [2]string) bool { return tok[0] != "" })
+	require.True(t, coloured, "expected at least one token with a class, got %q", tokens)
 }
 
 // goFileTokens are the tokens of the Go sample whose lines end in eol.
@@ -91,9 +90,9 @@ func TestFileTokens_AGoFileHasItsTokensMergedByClassAndItsTextExact(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			got := richtext.NewColourer().FileTokens("web/cart.go", tt.body)
 
-			if !reflect.DeepEqual(tt.want, pairs(got)) {
-				t.Fatalf("expected the Go tokens %.2000q, got %.2000q", tt.want, pairs(got))
-			}
+			gotPairs := pairs(got)
+			same := reflect.DeepEqual(tt.want, gotPairs)
+			require.True(t, same, "expected the Go tokens %.2000q, got %.2000q", tt.want, gotPairs)
 		})
 	}
 }
@@ -170,9 +169,7 @@ func TestFileTokens_TheNameGivesTheLanguageOfACodeBlock(t *testing.T) {
 
 			got := richtext.NewColourer().FileTokens(tt.path, tt.body)
 
-			if !reflect.DeepEqual(want, pairs(got)) {
-				t.Fatalf("expected %q to be coloured as a %s block, %q, got %q", tt.path, tt.language, want, pairs(got))
-			}
+			require.Equal(t, want, pairs(got), "expected %q to be coloured as a %s block", tt.path, tt.language)
 		})
 	}
 }
@@ -201,9 +198,8 @@ func TestFileTokens_IsNilForAFileShownPlain(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := richtext.NewColourer().FileTokens(tt.path, tt.body)
 
-			if got != nil {
-				t.Fatalf("expected no tokens for %q, got %d tokens", tt.path, len(got))
-			}
+			none := got == nil
+			require.True(t, none, "expected no tokens for %q, got %d tokens", tt.path, len(got))
 		})
 	}
 }

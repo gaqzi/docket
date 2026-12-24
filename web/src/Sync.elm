@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, line, marks, notifyRefusal, notifying, placeRefusals, reply, restored, retryWait, sendRefusal, sendStack, sending, tick, toSend, turnNotifications, undo, unsettled, waiting, writes)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, marks, notifyRefusal, notifying, placeRefusals, progress, reply, restored, retryWait, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, waiting, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -924,11 +924,28 @@ discardRestored (Queue queue) =
         Queue queue
 
 
-{-| The line about the changes not yet taken; Nothing when there is none.
+{-| How many changes are not yet taken, and the seconds until the next attempt
+while one waits.
 -}
-line : Queue -> Maybe String
-line (Queue queue) =
-    case List.length queue.pending of
+progress : Queue -> { count : Int, wait : Maybe Int }
+progress (Queue queue) =
+    { count = List.length queue.pending
+    , wait =
+        case queue.phase of
+            Out ->
+                Nothing
+
+            Waiting seconds ->
+                Just seconds
+    }
+
+
+{-| The line for this many changes not yet taken, waiting this long; Nothing
+when there is none.
+-}
+sentence : { count : Int, wait : Maybe Int } -> Maybe String
+sentence unsent =
+    case unsent.count of
         0 ->
             Nothing
 
@@ -942,21 +959,21 @@ line (Queue queue) =
                     else
                         String.fromInt count ++ " changes"
             in
-            case queue.phase of
-                Out ->
+            case unsent.wait of
+                Nothing ->
                     Just ("Sending " ++ changes ++ "…")
 
-                Waiting seconds ->
+                Just seconds ->
                     let
-                        wait : String
-                        wait =
+                        waits : String
+                        waits =
                             if count == 1 then
                                 " waits"
 
                             else
                                 " wait"
                     in
-                    Just ("No connection: " ++ changes ++ wait ++ " to send. Retrying in " ++ String.fromInt seconds ++ " s.")
+                    Just ("No connection: " ++ changes ++ waits ++ " to send. Retrying in " ++ String.fromInt seconds ++ " s.")
 
 
 {-| The marks of the cards that have a change or a refusal on them, by card id.

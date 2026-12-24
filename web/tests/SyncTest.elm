@@ -325,7 +325,7 @@ suite =
             \_ ->
                 """{"made":1,"pending":[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}],"landed":[],"past":[],"refusals":{},"wait":0,"failures":0,"paused":false}"""
                     |> Decode.decodeString Sync.decoder
-                    |> Result.map Sync.line
+                    |> Result.map (Sync.progress >> Sync.sentence)
                     |> Expect.equal (Ok (Just "Sending 1 change…"))
         , test "a model saved before the queue still decodes" <|
             \_ ->

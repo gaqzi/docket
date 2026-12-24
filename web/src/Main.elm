@@ -851,7 +851,7 @@ cardAfter model offset =
                 |> Maybe.withDefault (startHere model)
 
 
-neighbour : String -> Int -> List String -> Maybe String
+neighbour : a -> Int -> List a -> Maybe a
 neighbour focused offset ids =
     ids
         |> List.indexedMap Tuple.pair
@@ -4983,7 +4983,7 @@ the page in place.
 -}
 viewSync : Sync.Queue -> Connection.State -> Html Msg
 viewSync queue connection =
-    case List.filterMap identity [ Sync.line queue, Connection.line connection ] of
+    case List.filterMap identity [ Sync.sentence (Sync.progress queue), Connection.line connection ] of
         [] ->
             text ""
 

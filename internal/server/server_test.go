@@ -1845,6 +1845,22 @@ func TestServer_a_body_cut_off_inside_a_part_is_an_invalid_form_not_an_over_size
 	}
 }
 
+func TestServer_an_attachment_that_cannot_be_stored_is_refused_naming_its_base_name_and_no_folder(t *testing.T) {
+	t.Parallel()
+	stderr := &syncBuffer{}
+	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
+	cutInsideTheAttachment := "--B\r\nContent-Disposition: form-data; name=\"files\"; filename=\"card.png\"\r\n\r\nhello"
+
+	got := e.exec(request{method: "POST", path: "/api/reports", body: cutInsideTheAttachment, headers: map[string]string{
+		"Content-Type": "multipart/form-data; boundary=B", "Docket-Page": "p1"}})
+
+	e.requireJSON(`{"error":"cannot store attachment card.png"}`, got, 500)
+	require.Contains(t, stderr.String(), "card.png", "expected stderr to name the attachment")
+	require.Contains(t, stderr.String(), "unexpected EOF", "expected stderr to name the cause")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+	require.Equal(t, []string(nil), e.reportFolderNames(), "expected no report folder left")
+}
+
 func TestServer_refuses_a_text_over_1_MiB_with_its_size(t *testing.T) {
 	e := fresh(t)
 

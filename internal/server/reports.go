@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"docket/internal/board"
+	"docket/internal/server/internal/attachment"
 )
 
 const (
@@ -239,7 +240,7 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 			if len(up.names) >= maxAttachments {
 				return upload{}, refused("a report holds at most %d attachments", maxAttachments)
 			}
-			n, err := store(filepath.Join(up.staging, name), p, maxAttachmentBytes-attached)
+			n, err := storeAttachment(filepath.Join(up.staging, name), p, maxAttachmentBytes-attached)
 			if err != nil {
 				return upload{}, err
 			}
@@ -279,29 +280,17 @@ func readCapped(r io.Reader, limit int) ([]byte, error) {
 	return b, nil
 }
 
-// store writes r to the file at dest and returns its size; a refusal when r
-// holds more than room bytes. A failure names only the file's base name; the
-// full cause stays reachable for the log.
-func store(dest string, r io.Reader, room int) (int, error) {
-	fail := func(err error) error {
-		return &publicError{text: "cannot store attachment " + filepath.Base(dest), cause: err}
-	}
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return 0, fail(err)
-	}
-	n, err := io.Copy(f, io.LimitReader(r, int64(room)+1))
-	if err != nil {
-		_ = f.Close()
-		return 0, fail(err)
-	}
-	if err := f.Close(); err != nil {
-		return 0, fail(err)
-	}
-	if n > int64(room) {
+// storeAttachment stores r at dest, taking at most room bytes, and returns its
+// size.
+func storeAttachment(dest string, r io.Reader, room int) (int, error) {
+	n, err := attachment.Store(dest, r, room)
+	if errors.Is(err, attachment.ErrTooLarge) {
 		return 0, refused("attachments over 32 MiB")
 	}
-	return int(n), nil
+	if lost, ok := errors.AsType[*attachment.StoreError](err); ok {
+		return 0, &publicError{text: lost.Error(), cause: lost.Err}
+	}
+	return n, err
 }
 
 func (s *server) getReport(w http.ResponseWriter, r *http.Request) {

@@ -80,6 +80,11 @@ view noop =
         , div [ class "samples" ] [ captioned "markdown" (flowing (Piece.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop } renderedSample)) ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
+        , h3 [] [ text "Connection line" ]
+        , div [ class "samples" ]
+            [ captioned "no connection"
+                (flowing (Piece.syncLine { message = "No connection since 15:34: the board may be out of date.", onReload = Just noop }))
+            ]
         ]
 
 

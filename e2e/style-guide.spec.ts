@@ -214,6 +214,15 @@ test("the guide paints its pieces from the palette", async ({ page }) => {
     await expect(notice).toHaveCSS("position", "static");
   });
 
+  await piece(page, "the connection line", async ({ ink }) => {
+    const line = figure(page, "no connection").locator('[data-piece="sync"]');
+    await expect(line).toHaveCSS("position", "static");
+    const reload = line.getByRole("button", { name: "Reload", exact: true });
+    await expect(reload).toHaveCSS("background-color", none);
+    await expect(reload).toHaveCSS("border-top-color", ink);
+    await expect(reload).toHaveCSS("font-weight", "700");
+  });
+
   await piece(page, "the keycap", async ({ ink }) => {
     const keycap = figure(page, "keycap").locator('[data-piece="keycap"]');
     await expect(keycap).toHaveText("a");

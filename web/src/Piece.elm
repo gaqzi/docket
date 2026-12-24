@@ -2063,17 +2063,24 @@ onShiftLetGo key =
 
 
 {-| The line at the bottom of the window about the changes on their way to docket
-and whether docket can be reached.
+and whether docket can be reached. With onReload it offers to load the page anew,
+on a row under the message.
 -}
-syncLine : String -> Html msg
-syncLine message =
+syncLine : { message : String, onReload : Maybe msg } -> Html msg
+syncLine config =
     div
         [ class "sync-line"
         , attribute "data-piece" "sync"
         , attribute "data-state" "default"
         , attribute "role" "status"
         ]
-        [ text message ]
+        (case config.onReload of
+            Nothing ->
+                [ text config.message ]
+
+            Just onReload ->
+                text (config.message ++ " ") :: br [] [] :: reloadOffer onReload
+        )
 
 
 {-| The line that says a report was filed.
@@ -2100,11 +2107,19 @@ reloadBar config =
         , attribute "data-piece" "reload"
         , attribute "data-state" "default"
         ]
-        [ text "A newer version is ready. "
-        , br [] []
-        , button [ onClick config.onReload ] [ text "Reload" ]
-        , text " (text you have typed but not sent is lost)"
-        ]
+        (text "A newer version is ready. "
+            :: br [] []
+            :: reloadOffer config.onReload
+        )
+
+
+{-| The "Reload" button and what a press of it loses.
+-}
+reloadOffer : msg -> List (Html msg)
+reloadOffer onReload =
+    [ button [ onClick onReload ] [ text "Reload" ]
+    , text " (text you have typed but not sent is lost)"
+    ]
 
 
 {-| The work section: a heading, then the given project pieces.

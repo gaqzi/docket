@@ -86,7 +86,7 @@ const whollyInView = async (page: Page, card: string) => {
 };
 
 // The room the page keeps for the sync line at the window's bottom.
-const syncRoom = 94;
+const syncRoom = 142;
 
 const frames = (page: Page, count: number) =>
   page.evaluate(

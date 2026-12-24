@@ -192,6 +192,14 @@ test("a report keeps what was on screen and its folder restores the page", async
   await card.getByText("Today", { exact: true }).click();
   await expect(card.locator("details[open]")).toHaveCount(1);
   await detailSettled;
+  // Opening the detail has the page jump to c1, too tall here for the room
+  // above the sync line, a few frames later. A scroll made before that jump
+  // lands would be undone by it.
+  await expect
+    .poll(async () => Math.abs((await card.boundingBox())!.y), {
+      message: "the page should rest with c1 at its top",
+    })
+    .toBeLessThanOrEqual(1);
   await c1Answer(page).fill("maybe 80");
   await page.evaluate(() => window.scrollTo(0, 150));
   expect(

@@ -702,15 +702,15 @@ body {
 }
 
 /* The sync line sits at the bottom, clear of the heading and the Report
-   button. --sync-room is the room for its longest form at phone width, 85px
+   button. --sync-room is the room for its longest form at phone width, 133px
    and the 8px under it. It is kept whether or not the line shows, so that no
    card moves when the line comes or goes: the page ends with it, and the
    panels and the key list stop above it. syncRoom in web/src/Main.elm, which
-   scrolls a card clear of the line, must match its 94px. While the reload bar
+   scrolls a card clear of the line, must match its 142px. While the reload bar
    shows, --bar-height below lifts the line and adds to the room. */
 :root {
   --bar-height: 0px;
-  --sync-room: calc(94px + var(--bar-height));
+  --sync-room: calc(142px + var(--bar-height));
 }
 
 body {
@@ -754,7 +754,8 @@ body {
   display: none;
 }
 
-.reload-bar button {
+.reload-bar button,
+.sync-line button {
   font: inherit;
   font-weight: 700;
   line-height: 20px;
@@ -783,6 +784,7 @@ body {
 
 .guide-flow .report-button,
 .guide-flow .reload-bar,
+.guide-flow .sync-line,
 .guide-flow .report-notice,
 .guide-flow .report-box {
   position: static;

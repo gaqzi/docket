@@ -325,6 +325,25 @@ suite =
                         , Query.find [ tag "button" ] >> Query.has [ exactText "Reload" ]
                         , Query.has [ exactText " (text you have typed but not sent is lost)" ]
                         ]
+        , test "the last section, Connection line, shows the line with its Reload button" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.findAll [ tag "h3" ] >> Query.index -1 >> Query.has [ exactText "Connection line" ]
+                        , Query.findAll [ tag "figure" ] >> sample -1 "no connection"
+                        , Query.findAll [ tag "figure" ]
+                            >> Query.index -1
+                            >> Query.find [ class "guide-flow" ]
+                            >> Query.find [ piece "sync" ]
+                            >> Query.children []
+                            >> Expect.all
+                                [ Query.count (Expect.equal 4)
+                                , Query.index 0 >> Query.has [ exactText "No connection since 15:34: the board may be out of date. " ]
+                                , Query.index 1 >> Query.has [ tag "br" ]
+                                , Query.index 2 >> Query.has [ tag "button", exactText "Reload" ]
+                                , Query.index 3 >> Query.has [ exactText " (text you have typed but not sent is lost)" ]
+                                ]
+                        ]
         , test "the reporter samples are drawn in a guide-flow wrapper" <|
             \_ ->
                 figures
@@ -435,15 +454,15 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -9 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -8 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -7 >> Query.has [ exactText "Key list" ]
-                        , Query.index -6 >> Query.has [ exactText "On the page" ]
-                        , Query.index -5 >> Query.has [ exactText "On a card" ]
-                        , Query.index -4 >> Query.has [ exactText "Bead panel" ]
-                        , Query.index -3 >> Query.has [ exactText "Work" ]
-                        , Query.index -2 >> Query.has [ exactText "Rendered text" ]
-                        , Query.index -1 >> Query.has [ exactText "Colours" ]
+                        , Query.index -10 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -9 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -8 >> Query.has [ exactText "Key list" ]
+                        , Query.index -7 >> Query.has [ exactText "On the page" ]
+                        , Query.index -6 >> Query.has [ exactText "On a card" ]
+                        , Query.index -5 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -4 >> Query.has [ exactText "Work" ]
+                        , Query.index -3 >> Query.has [ exactText "Rendered text" ]
+                        , Query.index -2 >> Query.has [ exactText "Colours" ]
                         ]
         , test "the keys hint sample is the keys hint piece, drawn in a guide-flow wrapper" <|
             \_ ->
@@ -513,8 +532,8 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -9 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -8 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -10 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -9 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->

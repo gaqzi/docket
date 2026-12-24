@@ -1,11 +1,13 @@
 module ConnectionTest exposing (suite)
 
 {-| What the page says when its board polls fail: the sentence in the sync line,
-the time of the last reply in it, and what a report keeps of it.
+the time of the last reply in it, the Reload button beside it, what a report
+keeps of it, and the poll made when the page is brought back.
 -}
 
 import Api
 import Board
+import Browser.Events exposing (Visibility(..))
 import Dict
 import Expect
 import Fixtures
@@ -16,6 +18,7 @@ import Json.Encode as Encode
 import Main
 import Sync
 import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
 import Time
@@ -165,13 +168,82 @@ suite =
                         \_ ->
                             start
                                 |> apply msgs
-                                |> syncLine (Just want)
+                                |> want
                 )
-                [ { name = "one failed poll leaves only the queue's text", start = loaded, msgs = [ pick, failed ], want = "Sending 1 change…" }
-                , { name = "the sentence follows the text of a change being sent", start = loaded, msgs = [ pick, failed, failed ], want = "Sending 1 change… " ++ since1534 }
-                , { name = "the sentence follows the text of a change waiting to be sent", start = loaded, msgs = [ pick, Main.ChangeReplied "page-1:1" Sync.Failed, failed, failed ], want = "No connection: 1 change waits to send. Retrying in 1 s. " ++ since1534 }
-                , { name = "the sentence with no time follows it too", start = storedPick, msgs = [ failed, failed ], want = "Sending 1 change… " ++ neverReplied }
-                , { name = "the sentence stays when the change has landed", start = loaded, msgs = [ pick, failed, failed, Main.ChangeReplied "page-1:1" (Sync.Landed 2) ], want = since1534 }
+                [ { name = "one failed poll leaves only the queue's text, with no Reload button", start = loaded, msgs = [ pick, failed ], want = plainLine "Sending 1 change…" }
+                , { name = "the sentence follows the text of a change being sent", start = loaded, msgs = [ pick, failed, failed ], want = reloadLine ("Sending 1 change… " ++ since1534) }
+                , { name = "the sentence follows the text of a change waiting to be sent", start = loaded, msgs = [ pick, changeFailed, failed, failed ], want = reloadLine ("No connection: 1 change waits to send. Retrying in 1 s. " ++ since1534) }
+                , { name = "a change waiting to be sent has a Reload button while every poll gets through", start = loaded, msgs = waitingFourSeconds, want = reloadLine "No connection: 1 change waits to send. Retrying in 4 s." }
+                , { name = "the Reload button stays in its place as the wait counts down", start = loaded, msgs = waitingFourSeconds ++ [ Main.RetryTicked ], want = reloadLine "No connection: 1 change waits to send. Retrying in 3 s." }
+                , { name = "the sentence with no time follows it too", start = storedPick, msgs = [ failed, failed ], want = reloadLine ("Sending 1 change… " ++ neverReplied) }
+                , { name = "the sentence stays when the change has landed", start = loaded, msgs = [ pick, failed, failed, Main.ChangeReplied "page-1:1" (Sync.Landed 2) ], want = reloadLine since1534 }
+                ]
+            )
+        , test "pressing Reload on the line asks for the reload" <|
+            \_ ->
+                loaded
+                    |> apply [ failed, failed ]
+                    |> viewOf
+                    |> Query.find [ syncPiece ]
+                    |> Query.find [ Selector.tag "button" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect Main.ReloadPressed
+        , test "pressing the rest of the line does nothing" <|
+            \_ ->
+                loaded
+                    |> apply [ failed, failed ]
+                    |> viewOf
+                    |> Query.find [ syncPiece ]
+                    |> Event.simulate Event.click
+                    |> Event.toResult
+                    |> Expect.err
+        , test "after 39 failed polls, one more sets off no command, so no reload" <|
+            \_ ->
+                loaded
+                    |> apply (List.repeat 39 failed)
+                    |> Main.update failed
+                    |> Tuple.second
+                    |> Expect.equal Cmd.none
+        , test "the line keeps its Reload button while the newer-version bar shows its own" <|
+            \_ ->
+                loaded
+                    |> apply [ Main.PageServed "build-2" Main.BoardUnchanged, failed, failed ]
+                    |> Expect.all
+                        [ reloadLine since1534
+                        , viewOf
+                            >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "reload") ]
+                            >> Query.find [ Selector.tag "button" ]
+                            >> Query.has [ Selector.exactText "Reload" ]
+                        ]
+        , test "a page restoring a report that showed the sentence shows its Reload button too" <|
+            \_ ->
+                restoring
+                    |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (apply [ failed, failed ] loaded) }) ]
+                    |> reloadLine since1534
+        , test "coming back to the page asks for the board alone, a change waiting to be sent or not" <|
+            \_ ->
+                Main.requestsFor (apply [ pick, changeFailed ] loaded) (Main.VisibilityChanged Visible)
+                    |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
+        , test "leaving the page asks for nothing" <|
+            \_ ->
+                Main.requestsFor loaded (Main.VisibilityChanged Hidden)
+                    |> Expect.equal []
+        , test "a page restoring a report asks for nothing on coming back" <|
+            \_ ->
+                Main.requestsFor restoring (Main.VisibilityChanged Visible)
+                    |> Expect.equal []
+        , describe "a change of visibility leaves the page as it was, its history included"
+            (List.map
+                (\{ name, visibility } ->
+                    test name <|
+                        \_ ->
+                            loaded
+                                |> Main.update (Main.VisibilityChanged visibility)
+                                |> Tuple.first
+                                |> Expect.equal loaded
+                )
+                [ { name = "coming back", visibility = Visible }
+                , { name = "leaving", visibility = Hidden }
                 ]
             )
         , test "the board shown stays as it was while polls fail" <|
@@ -285,6 +357,26 @@ loaded =
             ]
 
 
+{-| A page restoring a report that it has not loaded yet.
+-}
+restoring : Main.Model
+restoring =
+    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+        |> Tuple.first
+
+
+{-| A pick whose third try has failed, so that it waits 4 s to be sent again.
+-}
+waitingFourSeconds : List Main.Msg
+waitingFourSeconds =
+    [ pick, changeFailed, Main.RetryTicked, changeFailed, Main.RetryTicked, Main.RetryTicked, changeFailed ]
+
+
+changeFailed : Main.Msg
+changeFailed =
+    Main.ChangeReplied "page-1:1" Sync.Failed
+
+
 {-| A page that loaded with a pick in storage and has had no reply yet.
 -}
 storedPick : Main.Model
@@ -332,14 +424,42 @@ syncLine : Maybe String -> Main.Model -> Expect.Expectation
 syncLine want model =
     case want of
         Just line ->
-            viewOf model
-                |> Query.find [ syncPiece ]
-                |> Query.has [ Selector.exactText line ]
+            reloadLine line model
 
         Nothing ->
             viewOf model
                 |> Query.findAll [ syncPiece ]
                 |> Query.count (Expect.equal 0)
+
+
+{-| The line reads the sentences, then on a row of its own the Reload button and
+what a press of it loses.
+-}
+reloadLine : String -> Main.Model -> Expect.Expectation
+reloadLine sentences =
+    viewOf
+        >> Query.find [ syncPiece ]
+        >> Query.children []
+        >> Expect.all
+            [ Query.count (Expect.equal 4)
+            , Query.index 0 >> Query.has [ Selector.exactText (sentences ++ " ") ]
+            , Query.index 1 >> Query.has [ Selector.tag "br" ]
+            , Query.index 2 >> Query.has [ Selector.tag "button", Selector.exactText "Reload" ]
+            , Query.index 3 >> Query.has [ Selector.exactText " (text you have typed but not sent is lost)" ]
+            ]
+
+
+{-| The line reads the sentences and holds nothing else.
+-}
+plainLine : String -> Main.Model -> Expect.Expectation
+plainLine sentences =
+    viewOf
+        >> Query.find [ syncPiece ]
+        >> Query.children []
+        >> Expect.all
+            [ Query.count (Expect.equal 1)
+            , Query.index 0 >> Query.has [ Selector.exactText sentences ]
+            ]
 
 
 syncPiece : Selector

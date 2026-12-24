@@ -14,7 +14,8 @@
 // The first test's last step, "a bead link still opens after typing in another
 // card", alone proves that after the owner types in c2, c1's why still shows a
 // bead id as a link that opens its bead and c2's field still holds the typing.
-// The step on the sync line proves that the panel ends above it.
+// The step on the sync line proves that the panel ends above it, and alone that
+// a press on the line beside its Reload button closes the bead.
 // The test of closing an opened bead by a click outside it alone proves what
 // only a browser shows: that a click or a tap on a touch screen reaches the
 // page from empty ground and from an option that keeps its click to itself,
@@ -217,7 +218,8 @@ test.describe("bead links", () => {
           .soft(last.y + last.height, `the bead's last line should end above the sync line, ${viewport.width} px wide`)
           .toBeLessThanOrEqual(line.y);
 
-        await page.keyboard.press("Escape");
+        // The line's top left holds its sentences, not Reload.
+        await sync.click({ position: { x: 20, y: 10 } });
         await expect(panel).toHaveCount(0);
       }
     });

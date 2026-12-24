@@ -2,6 +2,7 @@ module MessageCodecTest exposing (suite)
 
 import Bead
 import Board
+import Browser.Events
 import Expect
 import Fixtures
 import Http
@@ -114,6 +115,8 @@ suite =
                 , ( "PushFound with no web push", Main.PushFound Nothing )
                 , ( "PushTurnedOn", Main.PushTurnedOn device )
                 , ( "PushTurnedOff", Main.PushTurnedOff device )
+                , ( "VisibilityChanged to visible", Main.VisibilityChanged Browser.Events.Visible )
+                , ( "VisibilityChanged to hidden", Main.VisibilityChanged Browser.Events.Hidden )
                 , ( "NoOp", Main.NoOp )
                 ]
             )

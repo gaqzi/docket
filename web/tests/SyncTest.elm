@@ -1647,7 +1647,9 @@ syncLine want model =
         Just line ->
             viewOf model
                 |> Query.find [ dataPiece "sync" ]
-                |> Query.has [ Selector.exactText line ]
+                |> Query.children []
+                |> Query.index 0
+                |> Query.has [ Selector.text line ]
 
         Nothing ->
             viewOf model

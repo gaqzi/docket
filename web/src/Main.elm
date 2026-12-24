@@ -224,6 +224,7 @@ type Msg
     | PushTurnedOff Push.Subscription
     | PageServed String Msg
     | ReloadPressed
+    | VisibilityChanged Browser.Events.Visibility
     | NoOp
 
 
@@ -252,6 +253,7 @@ subscriptions model =
     else
         Sub.batch
             [ Time.every pollInterval Tick
+            , Browser.Events.onVisibilityChange VisibilityChanged
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             , Ports.reportStored reportStoredMsg
@@ -1431,6 +1433,9 @@ isRecorded msg =
         ReloadPressed ->
             False
 
+        VisibilityChanged _ ->
+            False
+
         _ ->
             True
 
@@ -1669,11 +1674,11 @@ roomKept =
 
 
 {-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match the 94px in --sync-room in web/style.css, without the bar's height.
+must match the 142px in --sync-room in web/style.css, without the bar's height.
 -}
 syncRoom : Float
 syncRoom =
-    94
+    142
 
 
 {-| Scrolls a scrollable element so a child of it is in view, and not at all if
@@ -3632,6 +3637,9 @@ encodeMsg msg =
         ReloadPressed ->
             tagged "ReloadPressed" []
 
+        VisibilityChanged visibility ->
+            tagged "VisibilityChanged" [ ( "visible", Encode.bool (visibility == Browser.Events.Visible) ) ]
+
         NoOp ->
             tagged "NoOp" []
 
@@ -4007,6 +4015,9 @@ msgDecoder =
                     "PushTurnedOff" ->
                         Decode.map PushTurnedOff (Decode.field "subscription" Push.subscriptionDecoder)
 
+                    "VisibilityChanged" ->
+                        Decode.map (VisibilityChanged << visibilityFrom) (Decode.field "visible" Decode.bool)
+
                     "NoOp" ->
                         Decode.succeed NoOp
 
@@ -4298,11 +4309,13 @@ requestsFor model msg =
             []
 
         Tick _ ->
-            if model.restoring == Nothing then
-                [ nextBoardRequest model ]
+            boardCheck model
 
-            else
-                []
+        VisibilityChanged Browser.Events.Visible ->
+            boardCheck model
+
+        VisibilityChanged Browser.Events.Hidden ->
+            []
 
         DetailToggled _ _ _ ->
             []
@@ -4335,6 +4348,18 @@ titleRequests model msg =
     titleToAsk taken
         |> Maybe.map (\( id, project ) -> [ Api.beadRequest taken.page id project ])
         |> Maybe.withDefault []
+
+
+{-| The page's check for news of the board, which a page restoring a report
+does not make.
+-}
+boardCheck : Model -> List Api.Request
+boardCheck model =
+    if model.restoring == Nothing then
+        [ nextBoardRequest model ]
+
+    else
+        []
 
 
 {-| Asks for the changes since the board the page holds, or for the board.
@@ -4519,6 +4544,15 @@ boardReplyDecoder =
         Board.decoder
 
 
+visibilityFrom : Bool -> Browser.Events.Visibility
+visibilityFrom visible =
+    if visible then
+        Browser.Events.Visible
+
+    else
+        Browser.Events.Hidden
+
+
 recordedTagDecoder : Decoder (Maybe String)
 recordedTagDecoder =
     Decode.maybe (Decode.field "tag" Decode.string) |> Decode.map (Maybe.andThen validTag)
@@ -4632,7 +4666,15 @@ viewSync queue connection =
             text ""
 
         sentences ->
-            Piece.syncLine (String.join " " sentences)
+            Piece.syncLine
+                { message = String.join " " sentences
+                , onReload =
+                    if Sync.waiting queue || Connection.line connection /= Nothing then
+                        Just ReloadPressed
+
+                    else
+                        Nothing
+                }
 
 
 {-| The page's heading, with its word on notifications where docket and the

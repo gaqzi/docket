@@ -56,8 +56,8 @@ While developing, `script/dev [docket flags]` starts docket (built as
 when a source file is saved: a Go file that is not a test, `go.mod`,
 `go.sum`, `web/src`, `web/elm.json`, `web/style.css`,
 `web/manifest.webmanifest`, `web/sw.js` or `web/icon-*.png`. A build
-that fails leaves the previous docket serving. Reload the page after a
-restart.
+that fails leaves the previous docket serving. An open page offers to
+reload itself after a restart that changed the page files.
 
 ## Report what is wrong with what you see
 

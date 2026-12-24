@@ -48,14 +48,14 @@ function addressOf(child: ChildProcess, timeoutMs: number): Promise<string> {
 
 // Each server gets its own empty sessions directory (-sessions), so the real
 // ~/.claude/sessions never leaks in; args may override it.
-// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints.
+// args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints; binary is another docket build than global-setup's.
 export async function startServer(
   args: string[] = [],
   log?: string,
   env: NodeJS.ProcessEnv = {},
   addressTimeoutMs = 10_000,
+  binary = process.env.DOCKET_BINARY,
 ): Promise<Server> {
-  const binary = process.env.DOCKET_BINARY;
   if (!binary)
     throw new Error("DOCKET_BINARY is unset: global-setup did not run");
 

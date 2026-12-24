@@ -314,7 +314,7 @@ reloadAfter msg model =
             Sync.writes model.sync (apply [ msg ] model).sync
                 |> List.filterMap (Decode.decodeValue (Decode.field "add" Decode.value) >> Result.toMaybe)
     in
-    Main.init { page = "page-2", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity added)) }
+    Main.init { page = "page-2", pageBuild = "build-1", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity added)) }
         |> Tuple.first
 
 
@@ -322,7 +322,7 @@ reloadAfter msg model =
 -}
 restored : Main.Model -> Main.Model
 restored saved =
-    Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }
+    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
 

@@ -289,7 +289,7 @@ loaded =
 -}
 storedPick : Main.Model
 storedPick =
-    Main.init { page = "page-1", report = Nothing, view = "board", unsent = Just """[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}]""" }
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Just """[{"id":"page-0:1","card":"c1","action":{"type":"pick","answer":"8080"},"before":{"status":"open","answer":""},"shows":{"status":"answered","answer":"8080"}}]""" }
         |> Tuple.first
 
 

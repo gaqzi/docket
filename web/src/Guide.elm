@@ -58,6 +58,7 @@ view noop =
             , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
             , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
             , captioned "Filed r1" (flowing (Piece.notice "Filed r1"))
+            , captioned "newer version" (flowing (Piece.reloadBar { onReload = noop }))
             ]
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Piece.keycap "a") ]

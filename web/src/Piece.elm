@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
@@ -2012,6 +2012,24 @@ notice message =
         , attribute "data-state" "default"
         ]
         [ text message ]
+
+
+{-| The bar offering to load the newer page the server has, of which only
+"Reload" can be pressed.
+-}
+reloadBar : { onReload : msg } -> Html msg
+reloadBar config =
+    div
+        [ id "reload-bar"
+        , class "reload-bar"
+        , attribute "data-piece" "reload"
+        , attribute "data-state" "default"
+        ]
+        [ text "A newer version is ready. "
+        , br [] []
+        , button [ onClick config.onReload ] [ text "Reload" ]
+        , text " (text you have typed but not sent is lost)"
+        ]
 
 
 {-| The work section: a heading, then the given project pieces.

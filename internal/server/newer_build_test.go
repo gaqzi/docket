@@ -1,0 +1,90 @@
+// How an open page learns of a newer build: the id of the page files in the
+// shell and on each board reply, the files it is made from, and page files a
+// reload fetches anew. That other content gives another id is in
+// page_build_test.go; a restart with another
+// stylesheet, and the offer to reload, are in e2e/newer-version.spec.ts.
+
+package server_test
+
+import (
+	"net/http"
+	"regexp"
+	"testing"
+
+	"docket/internal/server"
+	"docket/web"
+)
+
+// pageBuildFlag is the id of the page files that the shell hands to the Elm app.
+var pageBuildFlag = regexp.MustCompile(`flags: \{[^}]*\bpageBuild: "([^"\\]+)"`)
+
+func pageBuildIn(t *testing.T, shell string) string {
+	t.Helper()
+	m := pageBuildFlag.FindStringSubmatch(shell)
+	if m == nil {
+		t.Fatal("expected the shell to carry a page build id string in its flags")
+	}
+	return m[1]
+}
+
+type polled struct {
+	status    int
+	pageBuild string
+}
+
+// poll is GET /api/board with match, when not empty, as If-None-Match.
+func (e *env) poll(match string) (polled, string) {
+	e.t.Helper()
+	req, err := http.NewRequest("GET", e.srv.URL+"/api/board", nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if match != "" {
+		req.Header.Set("If-None-Match", match)
+	}
+	res, err := e.srv.Client().Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	return polled{status: res.StatusCode, pageBuild: res.Header.Get("Docket-Page-Build")}, res.Header.Get("ETag")
+}
+
+func TestServer_a_200_and_a_304_board_reply_carry_the_page_build_id_of_the_shell(t *testing.T) {
+	t.Parallel()
+	e := withPortAsked(t)
+	id := pageBuildIn(t, e.do("GET", "/", "", "").body)
+
+	whole, tag := e.poll("")
+	unchanged, _ := e.poll(tag)
+
+	requireEqual(t, []polled{{200, id}, {304, id}}, []polled{whole, unchanged}, "the shell's page build id in Docket-Page-Build of both replies")
+}
+
+func TestServer_the_page_build_id_of_the_shell_is_made_from_the_served_page_files(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	want := server.PageBuild(server.Shell, server.BoardHead, web.App, web.Style)
+
+	got := pageBuildIn(t, e.do("GET", "/", "", "").body)
+
+	requireEqual(t, want, got, "the id of the shell template, the board head, app.js and style.css")
+}
+
+func TestServer_a_reload_revalidates_the_page_files(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	tests := []struct {
+		name, path string
+	}{
+		{"the app", "/app.js"},
+		{"the stylesheet", "/style.css"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, header := e.get(tt.path)
+
+			requireEqual(t, []any{200, "no-cache"}, []any{got.status, header.Get("Cache-Control")}, "status and Cache-Control of "+tt.path)
+		})
+	}
+}

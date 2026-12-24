@@ -76,7 +76,7 @@ suite =
                             let
                                 opened : Main.Model
                                 opened =
-                                    Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+                                    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
                                         |> Tuple.first
                             in
                             (Main.update (Main.ReportLoaded (Ok report)) opened |> Tuple.first).board.sessions
@@ -785,7 +785,7 @@ restoredRow row =
             let
                 restored : Main.Model
                 restored =
-                    Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+                    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
                         |> Tuple.first
 
                 filing : Main.Model

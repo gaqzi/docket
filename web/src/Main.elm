@@ -6,6 +6,7 @@ import Board exposing (Board, Card, Session, Status(..))
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
+import Browser.Navigation
 import Bytes.Encode
 import Connection
 import Dict exposing (Dict)
@@ -67,6 +68,8 @@ type alias Model =
     , marks : Dict String Sync.Mark
     , connection : Connection.State
     , push : Maybe Push.Found -- Nothing until the shell reports web push
+    , pageBuild : String
+    , newerPage : Bool -- the latest reply that named the page served named another than pageBuild
     }
 
 
@@ -140,6 +143,7 @@ changes not yet sent.
 -}
 type alias Flags =
     { page : String
+    , pageBuild : String
     , report : Maybe String
     , view : String
     , unsent : Maybe String
@@ -210,6 +214,8 @@ type Msg
     | PushFound (Maybe Push.Found)
     | PushTurnedOn Push.Subscription
     | PushTurnedOff Push.Subscription
+    | PageServed String Msg
+    | ReloadPressed
     | NoOp
 
 
@@ -856,6 +862,8 @@ init flags =
             , marks = Dict.empty
             , connection = Connection.initial
             , push = Nothing
+            , pageBuild = flags.pageBuild
+            , newerPage = False
             }
     in
     if model.screen == "style-guide" then
@@ -913,6 +921,18 @@ restore msgs model =
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
+    case msg of
+        PageServed id reply ->
+            updateUnwrapped reply { model | newerPage = id /= model.pageBuild }
+
+        _ ->
+            updateUnwrapped msg model
+
+
+{-| `update` for any message but PageServed.
+-}
+updateUnwrapped : Msg -> Model -> ( Model, Cmd Msg )
+updateUnwrapped msg model =
     let
         ( next, cmd ) =
             step msg (endPressOnKey msg (discardRestored msg model))
@@ -1241,6 +1261,9 @@ isRecorded msg =
         RetryTicked ->
             False
 
+        ReloadPressed ->
+            False
+
         _ ->
             True
 
@@ -1381,10 +1404,12 @@ scrollIntoView id =
     Dom.getViewport
         |> Task.andThen
             (\viewport ->
-                Dom.getElement id
+                Task.map2 (\found room -> ( found, room ))
+                    (Dom.getElement id)
+                    roomKept
                     |> Task.andThen
-                        (\found ->
-                            case scrollTarget (aboveSyncLine viewport.viewport) found.element of
+                        (\( found, room ) ->
+                            case scrollTarget (aboveSyncLine room viewport.viewport) found.element of
                                 Just y ->
                                     Dom.setViewport viewport.viewport.x y
 
@@ -1395,15 +1420,28 @@ scrollIntoView id =
         |> Task.attempt (\_ -> NoOp)
 
 
-{-| The viewport less the room at its bottom that is kept for the sync line.
+{-| The viewport less the given room at its bottom, which is kept for the sync
+line and the reload bar.
 -}
-aboveSyncLine : { a | height : Float } -> { a | height : Float }
-aboveSyncLine viewport =
-    { viewport | height = viewport.height - syncRoom }
+aboveSyncLine : Float -> { a | height : Float } -> { a | height : Float }
+aboveSyncLine room viewport =
+    { viewport | height = viewport.height - room }
+
+
+{-| The room the page keeps at the bottom of the window as it is drawn now: the
+sync line's, and under it the reload bar's height while that shows.
+-}
+roomKept : Task.Task x Float
+roomKept =
+    -- "reload-bar" is the id Piece.reloadBar gives the bar.
+    Dom.getElement "reload-bar"
+        |> Task.map (\bar -> syncRoom + bar.element.height)
+        -- The only error is that no bar is drawn.
+        |> Task.onError (\_ -> Task.succeed syncRoom)
 
 
 {-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match --sync-room in web/style.css.
+must match the 94px in --sync-room in web/style.css, without the bar's height.
 -}
 syncRoom : Float
 syncRoom =
@@ -1549,6 +1587,13 @@ step msg model =
 
         ReportDraggedOver ->
             ( model, Cmd.none )
+
+        -- update unwraps it before it gets here.
+        PageServed _ reply ->
+            step reply model
+
+        ReloadPressed ->
+            ( model, Browser.Navigation.reload )
 
         CardFocused card ->
             ( focusCard card model, Cmd.none )
@@ -2492,6 +2537,8 @@ restoreReport report model =
                 , sync = Sync.restored model.sync saved.sync
                 , reports = Outbox.restored model.reports saved.reports
                 , screen = model.screen
+                , pageBuild = model.pageBuild
+                , newerPage = model.newerPage
                 , boardTag = model.boardTag
                 , boardRestored = True
                 , beadsInFlight = model.beadsInFlight
@@ -3309,6 +3356,12 @@ encodeMsg msg =
         PressEnded ->
             tagged "PressEnded" []
 
+        PageServed _ reply ->
+            encodeMsg reply
+
+        ReloadPressed ->
+            tagged "ReloadPressed" []
+
         NoOp ->
             tagged "NoOp" []
 
@@ -3734,6 +3787,8 @@ modelDecoder =
                 , marks = Dict.empty
                 , connection = connection
                 , push = push
+                , pageBuild = ""
+                , newerPage = False
                 }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -4117,7 +4172,8 @@ isLowerHex c =
 
 {-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the whole board
 (BoardLoaded) or the changes to it (BoardChanged), as the reply marks itself,
-with the ETag it came with (header names are lowercased by elm/http).
+with the ETag it came with (header names are lowercased by elm/http). A 200 or
+304 that names the page served comes wrapped in PageServed.
 -}
 boardResponse : Http.Response String -> Msg
 boardResponse response =
@@ -4126,13 +4182,14 @@ boardResponse response =
             case Decode.decodeString boardReplyDecoder body of
                 Ok toMsg ->
                     toMsg (Dict.get "etag" metadata.headers |> Maybe.andThen validTag)
+                        |> namingPage metadata
 
                 Err e ->
                     BoardLoaded Nothing (Err (Http.BadBody (Decode.errorToString e)))
 
         Http.BadStatus_ metadata _ ->
             if metadata.statusCode == 304 then
-                BoardUnchanged
+                namingPage metadata BoardUnchanged
 
             else
                 BoardLoaded Nothing (Err (Http.BadStatus metadata.statusCode))
@@ -4145,6 +4202,13 @@ boardResponse response =
 
         Http.NetworkError_ ->
             BoardLoaded Nothing (Err Http.NetworkError)
+
+
+namingPage : Http.Metadata -> Msg -> Msg
+namingPage metadata msg =
+    Dict.get "docket-page-build" metadata.headers
+        |> Maybe.map (\id -> PageServed id msg)
+        |> Maybe.withDefault msg
 
 
 {-| The message a board reply makes once given its tag.
@@ -4400,6 +4464,11 @@ viewReporter model =
         , Maybe.map (viewReportBox (viewUnsent model)) model.reporter |> Maybe.withDefault (text "")
         , if model.keyList then
             Piece.keyList { onClose = KeyListClosed }
+
+          else
+            text ""
+        , if model.newerPage then
+            Piece.reloadBar { onReload = ReloadPressed }
 
           else
             text ""

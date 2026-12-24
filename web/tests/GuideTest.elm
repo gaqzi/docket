@@ -42,14 +42,15 @@ suite =
                         , sample 21 "with text"
                         , sample 22 "not filed"
                         , sample 23 "Filed r1"
-                        , sample 24 "keycap"
-                        , sample 25 "key list"
-                        , sample 26 "bead shown"
-                        , sample 27 "bead error"
-                        , sample 28 "bead title"
-                        , sample 29 "bead title error"
-                        , sample 30 "file shown"
-                        , sample 31 "file error"
+                        , sample 24 "newer version"
+                        , sample 25 "keycap"
+                        , sample 26 "key list"
+                        , sample 27 "bead shown"
+                        , sample 28 "bead error"
+                        , sample 29 "bead title"
+                        , sample 30 "bead title error"
+                        , sample 31 "file shown"
+                        , sample 32 "file error"
                         ]
         , test "each figure holds the card piece in the state its caption names" <|
             \_ ->
@@ -313,18 +314,29 @@ suite =
                         [ Query.has [ state "default" ]
                         , Query.has [ exactText "Filed r1" ]
                         ]
+        , test "the newer version sample is the reload piece in the default state" <|
+            \_ ->
+                figures
+                    |> Query.index 24
+                    |> Query.find [ piece "reload" ]
+                    |> Expect.all
+                        [ Query.has [ state "default" ]
+                        , Query.has [ exactText "A newer version is ready. " ]
+                        , Query.find [ tag "button" ] >> Query.has [ exactText "Reload" ]
+                        , Query.has [ exactText " (text you have typed but not sent is lost)" ]
+                        ]
         , test "the reporter samples are drawn in a guide-flow wrapper" <|
             \_ ->
                 figures
                     |> Expect.all
                         (List.map
                             (\( i, name ) -> Query.index i >> Query.find [ class "guide-flow" ] >> Query.has [ piece name ])
-                            [ ( 18, "report-button" ), ( 20, "report-box" ), ( 21, "report-box" ), ( 22, "report-box" ), ( 23, "notice" ) ]
+                            [ ( 18, "report-button" ), ( 20, "report-box" ), ( 21, "report-box" ), ( 22, "report-box" ), ( 23, "notice" ), ( 24, "reload" ) ]
                         )
         , test "the keycap sample is the keycap piece holding a" <|
             \_ ->
                 figures
-                    |> Query.index 24
+                    |> Query.index 25
                     |> Query.find [ piece "keycap" ]
                     |> Expect.all
                         [ Query.has [ state "default", exactText "a" ]
@@ -334,13 +346,13 @@ suite =
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 26 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "shown" ]
-                        , Query.index 27 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "error" ]
+                        [ Query.index 27 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "shown" ]
+                        , Query.index 28 >> Query.find [ piece "bead-panel" ] >> Query.has [ state "error" ]
                         ]
         , test "the shown bead sample holds a title, a status and a description" <|
             \_ ->
                 figures
-                    |> Query.index 26
+                    |> Query.index 27
                     |> Expect.all
                         [ Query.has [ part "id" ]
                         , Query.has [ part "title" ]
@@ -351,7 +363,7 @@ suite =
         , test "the error bead sample holds the sample error and no bead fields" <|
             \_ ->
                 figures
-                    |> Query.index 27
+                    |> Query.index 28
                     |> Expect.all
                         [ Query.find [ part "error" ] >> Query.has [ exactText "sh-99 was not found in /work/shop" ]
                         , Query.hasNot [ part "title" ]
@@ -361,15 +373,15 @@ suite =
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 28 >> Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
-                        , Query.index 29 >> Query.find [ piece "bead-title" ] >> Query.has [ state "error", exactText "sh-99 was not found in /work/shop" ]
+                        [ Query.index 29 >> Query.find [ piece "bead-title" ] >> Query.has [ state "title", exactText "Ship the cart" ]
+                        , Query.index 30 >> Query.find [ piece "bead-title" ] >> Query.has [ state "error", exactText "sh-99 was not found in /work/shop" ]
                         ]
         , test "the bead title samples are drawn in the page's flow, not placed at an anchor" <|
             \_ ->
                 figures
                     |> Expect.all
-                        [ Query.index 28 >> Query.hasNot [ class "bead-title-place" ]
-                        , Query.index 29 >> Query.hasNot [ class "bead-title-place" ]
+                        [ Query.index 29 >> Query.hasNot [ class "bead-title-place" ]
+                        , Query.index 30 >> Query.hasNot [ class "bead-title-place" ]
                         ]
         , test "the file panel samples are file-panel pieces, one shown as text and one as an error" <|
             \_ ->
@@ -442,7 +454,7 @@ suite =
         , test "the key list sample is the key-list piece, drawn in a guide-flow wrapper" <|
             \_ ->
                 figures
-                    |> Query.index 25
+                    |> Query.index 26
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ piece "key-list" ]
         , test "the Work section shows a project holding a session holding unit lines" <|

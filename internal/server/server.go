@@ -416,7 +416,7 @@ function reportPush(done) {
     .then((report) => report && app.ports.pushReported.send(report))
     .catch((err) => console.warn("web push failed", err));
 }
-const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, view: "%s", unsent: readUnsent()}});
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent()}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
@@ -432,6 +432,20 @@ const boardHead = `<link rel="stylesheet" href="/style.css">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 `
+
+// currentPageBuild is the id of the page files this binary serves.
+var currentPageBuild = pageBuild(shell, boardHead, web.App, web.Style)
+
+// pageBuild is the id of the page files: a hash of their content, so it changes
+// when one of them does and not with the Go build.
+func pageBuild(shell, head string, app, style []byte) string {
+	h := sha256.New()
+	for _, file := range [][]byte{[]byte(shell), []byte(head), app, style} {
+		sum := sha256.Sum256(file)
+		h.Write(sum[:])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
 
 func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 	report := []byte("null")
@@ -458,7 +472,7 @@ func writeShell(w http.ResponseWriter, head string, report []byte, view string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprintf(w, shell, head, page, report, view)
+	_, _ = fmt.Fprintf(w, shell, head, page, report, currentPageBuild, view)
 }
 
 // newPageID returns a random UUIDv4. The page cannot mint its own: browsers
@@ -474,11 +488,15 @@ func newPageID() string {
 
 func serveApp(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	// A reload after a newer build must not take a cached copy.
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(web.App)
 }
 
 func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	// A reload after a newer build must not take a cached copy.
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(web.Style)
 }
 
@@ -537,6 +555,8 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag)
+	// Beside the ETag, never in it: a new build leaves the board unchanged.
+	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	w.Header().Set("Cache-Control", "no-store")
 	if ifNoneMatchHits(match, etag) {
 		w.WriteHeader(http.StatusNotModified)

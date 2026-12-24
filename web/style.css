@@ -700,9 +700,11 @@ body {
    and the 8px under it. It is kept whether or not the line shows, so that no
    card moves when the line comes or goes: the page ends with it, and the
    panels and the key list stop above it. syncRoom in web/src/Main.elm, which
-   scrolls a card clear of the line, must match it. */
+   scrolls a card clear of the line, must match its 94px. While the reload bar
+   shows, --bar-height below lifts the line and adds to the room. */
 :root {
-  --sync-room: 94px;
+  --bar-height: 0px;
+  --sync-room: calc(94px + var(--bar-height));
 }
 
 body {
@@ -711,7 +713,7 @@ body {
 
 .sync-line {
   position: fixed;
-  bottom: 8px;
+  bottom: calc(8px + var(--bar-height));
   left: 8px;
   max-width: calc(100% - 120px);
   z-index: 20;
@@ -721,6 +723,46 @@ body {
   color: var(--ink);
   border: 1px solid var(--rule);
   border-radius: 2px;
+}
+
+/* The offer of a newer page, along the window's bottom edge. Its line break,
+   shown on a phone, puts Reload at the bar's left end, away from Send at a
+   lane's right; on a wider window the first lane's Send is right of the one
+   line. */
+.reload-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  /* Under the report box, which on a short window reaches down to it. */
+  z-index: 15;
+  padding: 4px 8px;
+  font-size: 13px;
+  line-height: 28px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border-top: 1px solid var(--ink);
+}
+
+.reload-bar br {
+  display: none;
+}
+
+.reload-bar button {
+  font: inherit;
+  font-weight: 700;
+  line-height: 20px;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 3px 10px;
+}
+
+/* The bar's height: its lines, its padding and its edge. The guide's sample
+   lies in the page, so it keeps no room. */
+:root:has(.reload-bar:not(.guide-flow *)) {
+  --bar-height: 37px;
 }
 
 .card .unsent,
@@ -734,6 +776,7 @@ body {
 }
 
 .guide-flow .report-button,
+.guide-flow .reload-bar,
 .guide-flow .report-notice,
 .guide-flow .report-box {
   position: static;
@@ -1173,6 +1216,21 @@ body {
     right: 8px;
     width: auto;
     max-width: none;
+  }
+
+  .reload-bar br {
+    display: inline;
+  }
+
+  :root:has(.reload-bar:not(.guide-flow *)) {
+    --bar-height: 65px;
+  }
+}
+
+/* Below 360px the text after Reload wraps, and the bar takes three lines. */
+@media (max-width: 359px) {
+  :root:has(.reload-bar:not(.guide-flow *)) {
+    --bar-height: 93px;
   }
 }
 

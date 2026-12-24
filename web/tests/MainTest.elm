@@ -30,7 +30,7 @@ suite =
                     |> Expect.atMost 1500
         , test "the style-guide view draws the guide, only the guide's report button, and its board sample and the lanes sample's two boards hold the project headings" <|
             \_ ->
-                Main.init { page = "page-1", report = Nothing, view = "style-guide", unsent = Nothing }
+                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing }
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -52,7 +52,7 @@ suite =
                     |> Expect.equal "(2) docket"
         , test "the style-guide screen's document title is docket whatever the board holds" <|
             \_ ->
-                Main.init { page = "page-1", report = Nothing, view = "style-guide", unsent = Nothing }
+                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing }
                     |> Tuple.first
                     |> (\m -> { m | board = { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ card ] ] } })
                     |> Main.document
@@ -2087,7 +2087,7 @@ suite =
                             ]
             , test "while a report restores the heading stays and no summary is shown" <|
                 \_ ->
-                    Main.init { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }
+                    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
                         |> Tuple.first
                         |> pageOf
                         |> Expect.all
@@ -2100,7 +2100,7 @@ suite =
 
 model : Main.Model
 model =
-    Main.init { page = "page-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
 
 
 {-| The requests set off when the page's first change, a Later on c1, lands.

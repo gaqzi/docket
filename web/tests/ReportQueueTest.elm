@@ -537,9 +537,9 @@ theStore =
                                 |> List.map (Encode.encode 0)
                                 |> Expect.equal expected
                 )
-                [ ( "the board", { page = "page-1", report = Nothing, view = "board", unsent = Nothing }, [ """{"list":true}""" ] )
-                , ( "a restored report", { page = "page-1", report = Just "r1", view = "board", unsent = Nothing }, [] )
-                , ( "the style guide", { page = "page-1", report = Nothing, view = "style-guide", unsent = Nothing }, [] )
+                [ ( "the board", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing }, [ """{"list":true}""" ] )
+                , ( "a restored report", { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }, [] )
+                , ( "the style guide", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing }, [] )
                 ]
             )
         , describe "answers as a message"
@@ -912,7 +912,7 @@ restored =
                 |> Decode.decodeValue Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
-    Main.init { page = "page-2", report = Just "r1", view = "board", unsent = Nothing }
+    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
         |> Tuple.first
         |> apply [ Main.ReportLoaded report ]
 

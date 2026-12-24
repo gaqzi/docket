@@ -118,3 +118,16 @@ type (
 func PlanFilePath(project, path string) (FilePlan, *FileRefusal) {
 	return planFilePath(project, path)
 }
+
+// PageBuild is pageBuild, the id of the page files that the shell and each
+// board reply carry.
+func PageBuild(shell, head string, app, style []byte) string {
+	return pageBuild(shell, head, app, style)
+}
+
+// Shell and BoardHead are the template and the links that the board shell is
+// written from.
+const (
+	Shell     = shell
+	BoardHead = boardHead
+)

@@ -835,21 +835,25 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 	t.Parallel()
 	const noSessions = `{"sessions":[]}`
 	const docketListed = `{"sessions":[{"session_id":"session:2","label":"docket"}]}`
+	const noServer = "Error: no server\n"
 	tests := []struct {
-		name  string
-		fails string
-		list  string
-		want  string
-		calls []string
+		name   string
+		fails  string
+		stderr string
+		list   string
+		want   string
+		calls  []string
 		// actions are those logged, the last one restart.failed.
 		actions []string
 	}{
-		{"the tab cannot be opened", "fail-window", docketListed, "rex could not open the tab: Error: no server",
+		{"the tab cannot be opened", "fail-window", noServer, docketListed, "rex could not open the tab: Error: no server",
 			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed"}},
-		{"the sessions cannot be listed", "fail-ls", docketListed, "rex could not list its sessions: Error: no server",
+		{"the sessions cannot be listed", "fail-ls", noServer, docketListed, "rex could not list its sessions: Error: no server",
 			[]string{"ls --json"}, []string{"handoff.complete", "restart.failed"}},
-		{"the session cannot be created", "fail-new", noSessions, "rex could not create session docket: Error: no server",
+		{"the session cannot be created", "fail-new", noServer, noSessions, "rex could not create session docket: Error: no server",
 			[]string{"ls --json", "new docket"}, []string{"handoff.complete", "restart.failed"}},
+		{"rex fails to open the tab and says nothing", "fail-window", "", docketListed, "rex could not open the tab: exit status 1",
+			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -857,7 +861,7 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.standIn("ls.json", tt.list)
-			e.standIn(tt.fails, "Error: no server\n")
+			e.standIn(tt.fails, tt.stderr)
 			calls, lines := len(e.commands()), len(e.lines())
 
 			e.poll(4 * time.Minute)
@@ -874,22 +878,131 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 	}
 }
 
-// 200 kB is over what Linux passes to a program as one argument.
-func TestServer_a_hand_off_too_big_for_rex_fails_the_restart_and_keeps_the_old_tab_and_the_file(t *testing.T) {
+// fileNotice is the hand-off of a first prompt too long to hold it, the
+// hand-off file's path written F, as shortened writes it.
+const fileNotice = "Your hand-off is in F. Read it and carry on from it."
+
+// overLimit is a hand-off that makes the first prompt after
+// "/workflow:majordomo " 102401 bytes long.
+var overLimit = strings.Repeat("x", 102_381)
+
+// newTabPrompt is the DOCKET_FIRST_PROMPT of the last tab rex was asked to open.
+func (e *rexEnv) newTabPrompt() string {
+	e.t.Helper()
+	for _, arg := range e.lastWindowNew() {
+		if prompt, ok := strings.CutPrefix(arg, "DOCKET_FIRST_PROMPT="); ok {
+			return prompt
+		}
+	}
+	e.t.Fatalf("expected a tab with a first prompt, got %q", e.commands())
+	return ""
+}
+
+// recordedPrompt is the first prompt of the last session.started line.
+func (e *rexEnv) recordedPrompt() string {
+	e.t.Helper()
+	prompt := ""
+	for _, l := range e.lines() {
+		if l.Action == "session.started" {
+			prompt, _ = l.Data["prompt"].(string)
+		}
+	}
+	return prompt
+}
+
+// shortened is prompt with the hand-off and the hand-off file's path named, so
+// that a failure does not print a hundred kilobytes.
+func shortened(prompt, handOff, file string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(prompt, handOff, "<hand-off>"), file, "F")
+}
+
+func TestServer_a_first_prompt_over_102400_bytes_names_the_hand_off_file_instead_of_holding_it(t *testing.T) {
 	t.Parallel()
-	e, logDir := landedEnv(t)
-	e.writeHandOff(logDir, "claude-1", strings.Repeat("x", 200_000)+"\nEND OF HANDOVER\n")
-	calls, lines := len(e.commands()), len(e.lines())
+	tests := []struct {
+		name    string
+		first   string
+		handOff string
+		want    string
+	}{
+		{"102400 bytes with the command", "/workflow:majordomo go", strings.Repeat("x", 102_380), "/workflow:majordomo <hand-off>"},
+		{"102401 bytes with the command", "/workflow:majordomo go", overLimit, "/workflow:majordomo " + fileNotice},
+		{"102400 bytes without a command", "go", strings.Repeat("x", 102_400), "<hand-off>"},
+		{"102401 bytes without a command", "go", strings.Repeat("x", 102_401), fileNotice},
+		{"102402 bytes in 51211 characters", "/workflow:majordomo go", strings.Repeat("é", 51_191), "/workflow:majordomo " + fileNotice},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logDir string
+			e := startRex(t, func(s *rexSetup) {
+				logDir = filepath.Dir(s.home)
+				s.logDir = logDir
+			})
+			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
+			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.landed("claude-1")
+			e.writeHandOff(logDir, "claude-1", tt.handOff+"\nEND OF HANDOVER\n")
+			file := handOffPath(logDir, "claude-1")
+
+			e.poll(0)
+
+			require.Equal(t, tt.want, shortened(e.newTabPrompt(), tt.handOff, file), "the new tab's first prompt")
+			require.Equal(t, tt.want, shortened(e.recordedPrompt(), tt.handOff, file), "the first prompt recorded")
+			_, err := os.Stat(file)
+			require.Equal(t, error(nil), err, "the hand-off file kept")
+		})
+	}
+}
+
+func TestServer_the_hand_off_file_of_a_relative_log_folder_is_named_in_full(t *testing.T) {
+	t.Parallel()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, logDir := landedEnv(t, func(s *rexSetup) {
+		if s.logDir, err = filepath.Rel(wd, s.logDir); err != nil {
+			t.Fatal(err)
+		}
+	})
+	e.writeHandOff(logDir, "claude-1", overLimit+"\nEND OF HANDOVER\n")
 
 	e.poll(0)
+
+	require.Equal(t, "/workflow:majordomo "+fileNotice, shortened(e.newTabPrompt(), overLimit, handOffPath(logDir, "claude-1")), "the new tab's first prompt")
+}
+
+func TestServer_a_resumed_restart_names_the_hand_off_file_of_a_first_prompt_too_long_to_hold_it(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", overLimit+"\nEND OF HANDOVER\n")
+	e.standIn("fail-window", "Error: no server\n")
+	e.poll(0)
+	e.removeStandIn("fail-window")
+	e.cutAfter("restart.opening")
+	file := handOffPath(logDir, "claude-1")
+
 	e.poll(time.Minute)
 
-	require.Equal(t, []string{"ls --json"}, e.newCommands(calls), "no tab opened or closed")
-	require.Equal(t, []string{"handoff.complete", "restart.opening", "restart.failed"}, e.newActions(lines), "the lines of the restart")
-	shown, _ := e.label("claude-1")["landNote"].(string)
-	require.Equal(t, true, strings.HasPrefix(shown, "restart failed: rex could not open the tab: ") && strings.Contains(shown, "argument list too long"), "the failure shown, got "+shown)
-	_, err := os.Stat(handOffPath(logDir, "claude-1"))
+	require.Equal(t, "/workflow:majordomo "+fileNotice, shortened(e.newTabPrompt(), overLimit, file), "the new tab's first prompt")
+	require.Equal(t, "/workflow:majordomo "+fileNotice, shortened(e.recordedPrompt(), overLimit, file), "the first prompt recorded")
+	_, err := os.Stat(file)
 	require.Equal(t, error(nil), err, "the hand-off file kept")
+}
+
+func TestServer_a_session_started_from_a_hand_off_file_keeps_the_command_and_names_its_own_file(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", overLimit+"\nEND OF HANDOVER\n")
+	e.poll(0)
+	e.requireOK(e.reportIn("claude-2", e.openedToken()))
+	e.restarted()
+	e.landed("claude-2")
+	e.writeHandOff(logDir, "claude-2", overLimit+"\nEND OF HANDOVER\n")
+
+	e.pollAfterLandOf("claude-2", 0)
+
+	require.Equal(t, "/workflow:majordomo "+fileNotice, shortened(e.newTabPrompt(), overLimit, handOffPath(logDir, "claude-2")), "the new tab's first prompt")
 }
 
 func TestServer_a_restart_queued_behind_a_start_has_its_whole_time_limit_for_rex(t *testing.T) {

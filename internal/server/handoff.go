@@ -19,6 +19,9 @@ const (
 	pollInterval = 2 * time.Second
 	// askAgainAfter is how long after a land docket asks for a missing hand-off.
 	askAgainAfter = 10 * time.Minute
+	// maxPromptBytes is the longest first prompt that holds a hand-off: rex is
+	// given it as one argument, and Linux takes at most 128 KiB in one.
+	maxPromptBytes = 102_400
 )
 
 // The lines a hand-off file is read by.
@@ -276,7 +279,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", s.failRestart(l.Session, err)
 	}
 	old := l.Started
-	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: successorPrompt(old.Prompt, l.HandOff)}
+	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session))}
 	if start.Window == "" {
 		if off, err := s.announceOpening(l.Session, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
@@ -297,12 +300,18 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 
 // successorPrompt is the first prompt of the session that replaces one started
 // with first: the hand-off, after the slash command first begins with, if any.
-func successorPrompt(first, handOff string) string {
+// When that is over maxPromptBytes, a request to read file, which holds the
+// hand-off, stands in the hand-off's place.
+func successorPrompt(first, handOff, file string) string {
+	command := ""
 	words := strings.Fields(first)
-	if len(words) == 0 || !strings.HasPrefix(words[0], "/") || words[0] == "/" {
-		return handOff
+	if len(words) > 0 && strings.HasPrefix(words[0], "/") && words[0] != "/" {
+		command = words[0] + " "
 	}
-	return words[0] + " " + handOff
+	if len(command)+len(handOff) > maxPromptBytes {
+		return command + "Your hand-off is in " + file + ". Read it and carry on from it."
+	}
+	return command + handOff
 }
 
 // findSuccessor makes sure the docket session exists and returns the window of

@@ -57,6 +57,7 @@ type alias Model =
     , beadsTried : Set String
     , titleAwaited : Maybe String
     , openBriefings : Set ( String, String )
+    , openWaiting : Set String
     , beadHover : Maybe BeadHover
     , file : Maybe FilePanel
     , scrollPending : Bool
@@ -162,6 +163,7 @@ type Msg
     | ReplyTimed Time.Posix
     | DetailToggled String String Bool
     | BriefingToggled String String Bool
+    | WaitingToggled String Bool
     | UnitToggled String String
     | ProjectToggled String
     | CardFocused String
@@ -844,6 +846,7 @@ init flags =
             , beadsTried = Set.empty
             , titleAwaited = Nothing
             , openBriefings = Set.empty
+            , openWaiting = Set.empty
             , beadHover = Nothing
             , file = Nothing
             , scrollPending = False
@@ -1481,7 +1484,7 @@ showBoard tag board model =
         layout =
             Layout.update board.sessions model.layout
     in
-    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False })
+    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })
     , case ( model.scrollPending, model.focused ) of
         ( True, Just card ) ->
             [ scrollIntoView ("card-" ++ card) ]
@@ -1489,6 +1492,18 @@ showBoard tag board model =
         _ ->
             []
     )
+
+
+{-| The sessions with an open message that the board shows still waiting, so
+that the message of a later wait starts folded.
+-}
+stillWaiting : Board -> Set String -> Set String
+stillWaiting board openWaiting =
+    board.sessions
+        |> List.filter (\session -> session.waiting /= Nothing)
+        |> List.map .session
+        |> Set.fromList
+        |> Set.intersect openWaiting
 
 
 {-| Places the refusals of stored changes on the board the page holds, and says
@@ -1667,6 +1682,13 @@ step msg model =
 
             else
                 ( { model | openBriefings = Set.remove ( session, source ) model.openBriefings }, Cmd.none )
+
+        WaitingToggled session isOpen ->
+            if isOpen then
+                ( { model | openWaiting = Set.insert session model.openWaiting }, Cmd.none )
+
+            else
+                ( { model | openWaiting = Set.remove session model.openWaiting }, Cmd.none )
 
         ProjectToggled project ->
             if Set.member project model.foldedProjects then
@@ -2770,6 +2792,7 @@ encodeModelWithBoard board model =
             ++ encodePressed model.pressed
             ++ encodeOpenUnits model.openUnits
             ++ encodeOpenBriefings model.openBriefings
+            ++ encodeOpenWaiting model.openWaiting
             ++ encodeFoldedProjects model.foldedProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
@@ -2869,6 +2892,18 @@ encodeOpenBriefings openBriefings =
                 openBriefings
           )
         ]
+
+
+{-| The sessions with an open waiting message; nothing when none is, as a page
+saved before them.
+-}
+encodeOpenWaiting : Set String -> List ( String, Encode.Value )
+encodeOpenWaiting openWaiting =
+    if Set.isEmpty openWaiting then
+        []
+
+    else
+        [ ( "openWaiting", Encode.set Encode.string openWaiting ) ]
 
 
 {-| How the shown cards were drawn when the press began; nothing outside a press,
@@ -3118,6 +3153,9 @@ encodeMsg msg =
 
         BriefingToggled session source isOpen ->
             tagged "BriefingToggled" [ ( "session", Encode.string session ), ( "source", Encode.string source ), ( "open", Encode.bool isOpen ) ]
+
+        WaitingToggled session isOpen ->
+            tagged "WaitingToggled" [ ( "session", Encode.string session ), ( "open", Encode.bool isOpen ) ]
 
         ProjectToggled project ->
             tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
@@ -3436,6 +3474,9 @@ msgDecoder =
                     "DetailToggled" ->
                         Decode.map3 DetailToggled (Decode.field "card" Decode.string) (Decode.field "title" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "WaitingToggled" ->
+                        Decode.map2 WaitingToggled (Decode.field "session" Decode.string) (Decode.field "open" Decode.bool)
+
                     "BriefingToggled" ->
                         Decode.map3 BriefingToggled (Decode.field "session" Decode.string) (Decode.field "source" Decode.string) (Decode.field "open" Decode.bool)
 
@@ -3651,7 +3692,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings pressed push ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push ->
             let
                 layout : Layout
                 layout =
@@ -3683,6 +3724,7 @@ modelDecoder =
                 , beadsTried = Set.empty
                 , titleAwaited = Nothing
                 , openBriefings = openBriefings
+                , openWaiting = openWaiting
                 , beadHover = beadHover
                 , file = file
                 , scrollPending = scrollPending
@@ -3736,6 +3778,7 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
+        |> andMap (Decode.oneOf [ Decode.field "openWaiting" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> andMap (Decode.oneOf [ Decode.field "pressed" (Decode.map Just (Decode.dict heldDecoder)), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
 
@@ -3918,6 +3961,9 @@ requestsFor model msg =
             []
 
         BriefingToggled _ _ _ ->
+            []
+
+        WaitingToggled _ _ ->
             []
 
         UnitToggled _ _ ->
@@ -4684,6 +4730,8 @@ viewSession model session sources =
         , project = session.project
         , onFile = FileOpened session.session
         , waiting = session.waiting
+        , waitingOpen = Set.member session.session model.openWaiting
+        , onToggleWaiting = WaitingToggled session.session
         }
 
 

@@ -435,6 +435,16 @@ body {
   color: var(--error-ink);
 }
 
+/* A long message, folded to its first line under the reason. */
+[data-part="waiting"] summary {
+  cursor: pointer;
+  line-height: 20px;
+}
+
+[data-part="waiting"] summary [data-part="first-line"] {
+  display: block;
+}
+
 .src {
   font-size: 14px;
 }

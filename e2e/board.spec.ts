@@ -18,9 +18,11 @@
 //
 // The waiting step alone proves that a waiting state posted to the server
 // reaches the flag and the last message, drawn as markdown, in that session's
-// stack in a real browser at a poll. Its cases, such as the flag leaving,
-// another waitingFor text, a session with no card and which message is sent,
-// are go test, elm-test and mod tests (decision dk-gzc).
+// stack in a real browser at a poll, and that a long message starts folded to
+// its first line and opens on a press of that line. Its cases, such as the flag
+// leaving, another waitingFor text, a session with no card, which message is
+// sent, a one-line message and folding again at the next wait, are go test,
+// elm-test and mod tests (decision dk-gzc).
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -224,12 +226,17 @@ test("the page's poll shows a new ask under its session without a reload", async
     await expect(page.locator('[data-place="typing"]')).toHaveCount(0);
   });
 
-  await test.step("a session waiting on a permission prompt is flagged in its stack with its last message", async () => {
+  await test.step("a session waiting on a permission prompt is flagged in its stack with its last message folded to its first line, which opens on a press", async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => `Migrate table ${i + 1}.`);
     const stateSet = await request.post(`${server.url}/api/sessions/s2/state`, {
       data: {
         status: "waiting",
         waitingFor: "permission prompt",
-        lastMessage: "I'll run the **migration** now.",
+        lastMessage: [
+          "I'll run the **migration** now.",
+          "",
+          ...steps.map((step, i) => `${i + 1}. ${step}`),
+        ].join("\n"),
         project: "/work/blog",
       },
     });
@@ -247,8 +254,17 @@ test("the page's poll shows a new ask under its session without a reload", async
         notYet,
       ),
     );
-    const message = waiting.locator('[data-part="rich-text"]');
-    await expect(message).toHaveText("I'll run the migration now.");
-    await expect(message.locator("strong")).toHaveText("migration");
+    const firstLine = waiting.locator('summary [data-part="first-line"]');
+    const rest = waiting.locator('[data-part="rest"]');
+    const items = rest.locator('[data-part="rich-text"] ol > li');
+    await expect(firstLine).toHaveText("I'll run the migration now.");
+    await expect(firstLine.locator("strong")).toHaveText("migration");
+    await expect(items).toHaveText(steps);
+    await expect(rest).toBeHidden();
+
+    await firstLine.click();
+
+    await drawn(page, () => expect(items.first()).toBeVisible(notYet));
+    await expect(items.last()).toBeVisible();
   });
 });

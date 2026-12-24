@@ -22,6 +22,7 @@ view noop =
             [ captioned "inactive" (sampleStack noop Inactive Nothing)
             , captioned "active" (sampleStack noop Active Nothing)
             , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
+            , captioned "waiting, long message" (sampleStack noop Inactive (Just sampleLongWaiting))
             ]
         , h3 [] [ text "Send" ]
         , div [ class "samples" ]
@@ -142,6 +143,14 @@ sampleWaiting =
     }
 
 
+sampleLongWaiting : Board.Waiting
+sampleLongWaiting =
+    { waitingFor = "permission prompt"
+    , message = "I'll run the **migration** now.\n\nThen the tests."
+    , messageDoc = sampleWaiting.messageDoc ++ [ Paragraph [ Text "Then the tests." ] ]
+    }
+
+
 sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
 sampleStack noop activity waiting =
     Piece.stack
@@ -169,6 +178,8 @@ sampleStack noop activity waiting =
         , project = "/work/shop"
         , onFile = \_ _ -> noop
         , waiting = waiting
+        , waitingOpen = False
+        , onToggleWaiting = \_ -> noop
         }
 
 

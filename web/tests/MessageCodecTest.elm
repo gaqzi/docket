@@ -45,6 +45,8 @@ suite =
                 , ( "DetailToggled closed", Main.DetailToggled "c1" "Today" False )
                 , ( "BriefingToggled open", Main.BriefingToggled "s1" "shop-42" True )
                 , ( "BriefingToggled closed", Main.BriefingToggled "s1" "shop-42" False )
+                , ( "WaitingToggled open", Main.WaitingToggled "s1" True )
+                , ( "WaitingToggled closed", Main.WaitingToggled "s1" False )
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ProjectToggled", Main.ProjectToggled "docket" )
                 , ( "ReportOpened", Main.ReportOpened )
@@ -110,6 +112,11 @@ suite =
                 , ( "NoOp", Main.NoOp )
                 ]
             )
+        , test "a WaitingToggled is recorded with its session and whether it is open" <|
+            \_ ->
+                Encode.object [ ( "type", Encode.string "WaitingToggled" ), ( "session", Encode.string "s1" ), ( "open", Encode.bool True ) ]
+                    |> Decode.decodeValue Main.msgDecoder
+                    |> Expect.equal (Ok (Main.WaitingToggled "s1" True))
         , test "a ReportRead Found is recorded without the page or the file objects, keeping the names" <|
             \_ ->
                 roundTripped readWithContent

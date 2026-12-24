@@ -654,6 +654,8 @@ stack :
     , project : String
     , onFile : String -> Maybe Int -> msg
     , waiting : Maybe Board.Waiting
+    , waitingOpen : Bool
+    , onToggleWaiting : Bool -> msg
     }
     -> Html msg
 stack config =
@@ -674,7 +676,7 @@ stack config =
             , viewCount { answered = config.answered, total = config.total }
             ]
          )
-            :: viewWaiting (linksOf config) config.waiting
+            :: viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
             ++ List.map (\source -> ( "source-" ++ source.key, viewSource (linksOf config) config.onToggleBriefing source )) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
@@ -683,29 +685,74 @@ stack config =
 {-| The flag of a waiting session under its key in the stack; nothing when it is
 not waiting.
 -}
-viewWaiting : Links msg -> Maybe Board.Waiting -> List ( String, Html msg )
-viewWaiting links held =
+viewWaiting : Links msg -> (Bool -> msg) -> Bool -> Maybe Board.Waiting -> List ( String, Html msg )
+viewWaiting links onToggle open held =
     case held of
         Nothing ->
             []
 
         Just waiting ->
-            [ ( "waiting"
-              , div [ attribute "data-part" "waiting" ]
-                    (div [ attribute "data-part" "waiting-for" ] [ text ("waiting: " ++ waiting.waitingFor) ]
-                        :: viewWaitingMessage links waiting.messageDoc
-                    )
-              )
-            ]
+            [ ( "waiting", lazyWaiting links onToggle open waiting ) ]
 
 
-viewWaitingMessage : Links msg -> RichText.Doc -> List (Html msg)
-viewWaitingMessage links doc =
-    if List.isEmpty doc then
-        []
+{-| The flag, drawn lazily like `lazyRichText`.
+-}
+lazyWaiting : Links msg -> (Bool -> msg) -> Bool -> Board.Waiting -> Html msg
+lazyWaiting links onToggle open waiting =
+    Html.map (fromFoldEvent links onToggle)
+        (lazyWaitingEvents waiting.waitingFor open waiting.messageDoc links.prefixes links.project)
 
-    else
-        [ lazyRichText links doc ]
+
+lazyWaitingEvents : String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
+lazyWaitingEvents =
+    Html.Lazy.lazy5 (\waitingFor open message prefixes project -> waitingEvents waitingFor open message prefixes project)
+
+
+{-| A message of one line is shown whole. A longer one is folded to its first
+line, or away entirely when it has none.
+-}
+waitingEvents : String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
+waitingEvents waitingFor open message prefixes project =
+    let
+        links : Links LinkEvent
+        links =
+            eventLinks prefixes project
+
+        flagAttribute : Attribute FoldEvent
+        flagAttribute =
+            attribute "data-part" "waiting"
+
+        reason : List (Html FoldEvent)
+        reason =
+            [ text ("waiting: " ++ waitingFor) ]
+
+        unfolded : List (Html FoldEvent) -> Html FoldEvent
+        unfolded below =
+            div [ flagAttribute ] (div [ attribute "data-part" "waiting-for" ] reason :: below)
+
+        folded : List (Html FoldEvent) -> RichText.Doc -> Html FoldEvent
+        folded line rest =
+            div [ flagAttribute ]
+                [ details
+                    (on "toggle" (Decode.map Toggled toggledOpen) :: openAttributes open)
+                    [ summary [] (span [ attribute "data-part" "waiting-for" ] reason :: line)
+                    , Html.map Followed (div [ attribute "data-part" "rest" ] [ richText links rest ])
+                    ]
+                ]
+    in
+    case RichText.firstLine message of
+        Just ( _, [] ) ->
+            unfolded [ Html.map Followed (richText links message) ]
+
+        Just ( line, rest ) ->
+            folded [ Html.map Followed (span [ attribute "data-part" "first-line" ] (viewInlines links line)) ] rest
+
+        Nothing ->
+            if List.isEmpty message then
+                unfolded []
+
+            else
+                folded [] message
 
 
 viewCount : { answered : Int, total : Int } -> Html msg
@@ -913,7 +960,8 @@ lazyBriefingEvents =
     Html.Lazy.lazy6 (\name title open briefing prefixes project -> briefingEvents name title open briefing prefixes project)
 
 
-{-| What a fold asks for: what a link in it does, or to open or close its rest.
+{-| What a fold, a source's briefing or a waiting message, asks for: what a
+link in it does, or to open or close its rest.
 -}
 type FoldEvent
     = Followed LinkEvent

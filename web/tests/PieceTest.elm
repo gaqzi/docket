@@ -579,27 +579,61 @@ stackWaitingSuite =
             \_ ->
                 stackWaiting Nothing
                     |> Query.hasNot [ part "waiting" ]
-        , test "the flag reads what the session waits for and shows its whole message as markdown" <|
+        , test "a long message is folded: the reason and the first line as markdown, the other blocks behind it" <|
             \_ ->
                 stackWaiting
-                    (Just
-                        { waitingFor = "permission prompt"
-                        , message = "I'll run **the migration** now.\n\nThen the tests."
-                        , messageDoc =
-                            [ RichText.Paragraph [ RichText.Text "I'll run ", RichText.Strong [ RichText.Text "the migration" ], RichText.Text " now." ]
-                            , RichText.Paragraph [ RichText.Text "Then the tests." ]
-                            ]
-                        }
+                    (messageOf
+                        [ RichText.Paragraph [ RichText.Text "I'll run ", RichText.Strong [ RichText.Text "the migration" ], RichText.Text " now." ]
+                        , RichText.Paragraph [ RichText.Text "Then ", RichText.Emphasis [ RichText.Text "the tests" ], RichText.Text "." ]
+                        ]
                     )
                     |> Query.find [ part "waiting" ]
+                    |> Query.find [ tag "details" ]
                     |> Expect.all
-                        [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
-                        , Query.find [ part "rich-text" ]
-                            >> Expect.all
-                                [ Query.find [ tag "strong" ] >> Query.has [ exactText "the migration" ]
-                                , Query.findAll [ tag "p" ] >> Query.count (Expect.equal 2)
-                                , Query.has [ text "Then the tests." ]
-                                ]
+                        [ Query.find [ tag "summary" ] >> Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Query.find [ tag "summary" ] >> Query.find [ part "first-line" ] >> Query.find [ tag "strong" ] >> Query.has [ exactText "the migration" ]
+                        , Query.find [ tag "summary" ] >> Query.hasNot [ text "the tests" ]
+                        , Query.find [ part "rest" ] >> Query.find [ part "rich-text" ] >> Query.find [ tag "em" ] >> Query.has [ exactText "the tests" ]
+                        , Query.find [ part "rest" ] >> Query.hasNot [ text "the migration" ]
+                        ]
+        , describe "a message with no first line is behind the reason alone, whole"
+            (List.map
+                (\( name, doc, shown ) ->
+                    test name <|
+                        \_ ->
+                            stackWaiting (messageOf doc)
+                                |> Query.find [ part "waiting" ]
+                                |> Query.find [ tag "details" ]
+                                |> Expect.all
+                                    [ Query.find [ tag "summary" ] >> Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                                    , Query.find [ tag "summary" ] >> Query.hasNot [ part "first-line" ]
+                                    , Query.find [ part "rest" ] >> Query.find [ part "rich-text" ] >> Query.has shown
+                                    ]
+                )
+                [ ( "one that starts with a table"
+                  , [ RichText.Table { align = [ RichText.AlignNone ], head = [ [ RichText.Text "Table" ] ], rows = [] } ]
+                  , [ tag "table" ]
+                  )
+                , ( "one that starts with a rule", [ RichText.Rule, RichText.Paragraph [ RichText.Text "After." ] ], [ tag "hr" ] )
+                , ( "one whose first line is blank", [ RichText.Paragraph [ RichText.Break, RichText.Text "After." ] ], [ text "After." ] )
+                ]
+            )
+        , test "a message of one line is shown as it is, with nothing to open" <|
+            \_ ->
+                stackWaiting (messageOf [ RichText.Paragraph [ RichText.Text "I'll run the migration now." ] ])
+                    |> Query.find [ part "waiting" ]
+                    |> Expect.all
+                        [ Query.find [ part "rich-text" ] >> Query.has [ text "I'll run the migration now." ]
+                        , Query.hasNot [ tag "details" ]
+                        , Query.hasNot [ part "first-line" ]
+                        ]
+        , test "bead ids in the first line and in the rest of a long message are links" <|
+            \_ ->
+                stackWaiting (messageOf [ RichText.Paragraph [ RichText.Text "Closing dk-7." ], RichText.Paragraph [ RichText.Text "Then dk-8." ] ])
+                    |> Query.find [ part "waiting" ]
+                    |> Expect.all
+                        [ Query.find [ part "first-line" ] >> Query.has [ part "bead-link" ]
+                        , Query.find [ part "rest" ] >> Query.has [ part "bead-link" ]
                         ]
         , test "a waiting session with no message has the flag and no text under it" <|
             \_ ->
@@ -608,13 +642,25 @@ stackWaitingSuite =
                     |> Expect.all
                         [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: input needed" ]
                         , Query.hasNot [ part "rich-text" ]
+                        , Query.hasNot [ tag "details" ]
                         ]
         , test "a bead id in the message is a link, as in a briefing" <|
             \_ ->
                 stackWaiting (Just { waitingFor = "permission prompt", message = "Closing dk-7.", messageDoc = RichText.fromText "Closing dk-7." })
                     |> Query.find [ part "waiting" ]
                     |> Query.has [ part "bead-link" ]
+        , test "an absolute path under the session's project is a file link in the message" <|
+            \_ ->
+                stackWaiting (messageOf (RichText.fromText "see /work/p/web/a.elm:3 now"))
+                    |> Query.find [ part "waiting" ]
+                    |> Query.find [ part "file-link" ]
+                    |> Query.has [ tag "a", exactText "/work/p/web/a.elm:3" ]
         ]
+
+
+messageOf : RichText.Doc -> Maybe Board.Waiting
+messageOf doc =
+    Just { waitingFor = "permission prompt", message = "as the doc reads", messageDoc = doc }
 
 
 stackWaiting : Maybe Board.Waiting -> Query.Single Msg
@@ -633,6 +679,8 @@ stackWaiting waiting =
         , onBeadHover = \_ _ -> BeadMsg
         , onBeadLeave = BeadMsg
         , onToggleBriefing = \_ _ -> BeadMsg
+        , waitingOpen = False
+        , onToggleWaiting = \_ -> BeadMsg
         , project = "/work/p"
         , onFile = \_ _ -> BeadMsg
         , waiting = waiting
@@ -809,6 +857,8 @@ stackIn activity name briefing answered =
         , onBeadHover = \_ _ -> BeadMsg
         , onBeadLeave = BeadMsg
         , onToggleBriefing = \_ _ -> BeadMsg
+        , waitingOpen = False
+        , onToggleWaiting = \_ -> BeadMsg
         , project = "/work/p"
         , onFile = \_ _ -> BeadMsg
         , waiting = Nothing
@@ -835,6 +885,8 @@ stackOfTwoSources =
         , onBeadHover = \_ _ -> BeadMsg
         , onBeadLeave = BeadMsg
         , onToggleBriefing = \_ _ -> BeadMsg
+        , waitingOpen = False
+        , onToggleWaiting = \_ -> BeadMsg
         , project = "/work/p"
         , onFile = \_ _ -> BeadMsg
         , waiting = Nothing

@@ -120,7 +120,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	token := newToken()
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(token)()
-	started, err := s.openSessionTab(ctx, token, req)
+	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -161,23 +161,28 @@ func (s *server) awaitOpening(token string) {
 	}
 }
 
-// openSessionTab has rex open the tab of a new claude session under the token,
-// and returns what was started.
-func (s *server) openSessionTab(ctx context.Context, token string, req startRequest) (board.Started, error) {
+// openSessionTab has rex open the tab of a new claude session, as the token,
+// directory, mode and prompt of start say, and returns start with its window.
+func (s *server) openSessionTab(ctx context.Context, start board.Started) (board.Started, error) {
 	if err := s.rex.ensureSession(ctx); err != nil {
 		return board.Started{}, err
 	}
-	dir := filepath.Join(s.workspace, req.Project)
+	return s.openTab(ctx, start)
+}
+
+// openTab is openSessionTab in a docket session that exists.
+func (s *server) openTab(ctx context.Context, start board.Started) (board.Started, error) {
 	window, err := s.rex.openWindow(ctx, tab{
-		label:   token,
-		dir:     dir,
-		env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + req.Prompt, "DOCKET_TAB=" + token, "DOCKET_URL=" + s.url},
-		command: []string{"claude", "--permission-mode", req.Mode, "-n", token},
+		label:   start.Token,
+		dir:     start.Dir,
+		env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
+		command: []string{"claude", "--permission-mode", start.Mode, "-n", start.Token},
 	})
 	if err != nil {
 		return board.Started{}, err
 	}
-	return board.Started{Token: token, Window: window, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt}, nil
+	start.Window = window
+	return start, nil
 }
 
 // newToken returns "dk-" and 8 random hex digits.

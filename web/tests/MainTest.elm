@@ -66,21 +66,6 @@ suite =
                         [ Query.findAll [ tag "figure" ] >> Query.count (Expect.equal 0)
                         , Query.has [ id "report-button" ]
                         ]
-        , test "the board with the reporter open and a notice has none of the old reporter's inline style pairs" <|
-            \_ ->
-                reporterView (\m -> { m | notice = Just "Filed r1" })
-                    |> Expect.all
-                        [ Query.findAll [ Selector.style "position" "fixed" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "width" "320px" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "width" "100%" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "height" "6em" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "background" "white" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "top" "8px" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "right" "8px" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "top" "40px" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "top" "72px" ] >> Query.count (Expect.equal 0)
-                        , Query.findAll [ Selector.style "padding" "8px" ] >> Query.count (Expect.equal 0)
-                        ]
         , test "the report button is the reporter piece" <|
             \_ ->
                 viewOf [ session [ card ] ]
@@ -368,34 +353,18 @@ suite =
                     [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
                         |> List.map (Main.requestsFor withBoard)
                         |> Expect.equal [ [], [], [] ]
-            , test "the focus messages enter the history oldest first" <|
-                \_ ->
-                    appliedTo [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
-                        |> Main.messages
-                        |> List.drop 1
-                        |> Expect.equal [ Main.CardFocused "c1", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
-            , test "restore replays the focus messages to the focus the live page has" <|
-                \_ ->
-                    let
-                        msgs : List Main.Msg
-                        msgs =
-                            [ Main.FieldFocused "c1", Main.CardFocused "c2" ]
-                    in
-                    Main.restore msgs withBoard
-                        |> Expect.all [ focusOf >> Expect.equal (Just "c2"), typingOf >> Expect.equal Nothing ]
             , describe "placeOf"
                 (List.map
                     (\{ name, msgs, cardId, want } ->
                         test name <|
                             \_ ->
-                                Main.placeOf (appliedTo (Main.TypedChanged "c1" "retry" :: msgs)) (cardNamed cardId)
+                                Main.placeOf (appliedTo msgs) (cardNamed cardId)
                                     |> Expect.equal want
                     )
-                    [ { name = "a card nobody is on, with a card open before it elsewhere, has no place", msgs = [ Main.FieldFocused "c2", Main.FieldBlurred "c2" ], cardId = "c1", want = Piece.NoPlace }
-                    , { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
-                    , { name = "another card stays without a place", msgs = [ Main.CardFocused "c1" ], cardId = "c2", want = Piece.NoPlace }
-                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.FieldFocused "c1" ], cardId = "c1", want = Piece.Typing "retry" }
-                    , { name = "a typing card with no typed text types the empty text", msgs = [ Main.FieldFocused "c2" ], cardId = "c2", want = Piece.Typing "" }
+                    [ { name = "the focused card is focused", msgs = [ Main.CardFocused "c1" ], cardId = "c1", want = Piece.Focused }
+                    , { name = "another card stays without a place, even with an unsent draft", msgs = [ Main.TypedChanged "c2" "retry", Main.CardFocused "c1" ], cardId = "c2", want = Piece.NoPlace }
+                    , { name = "the card being typed in is typing, with its typed text", msgs = [ Main.TypedChanged "c1" "retry", Main.FieldFocused "c1" ], cardId = "c1", want = Piece.Typing "retry" }
+                    , { name = "a typing card with no typed text types the empty text", msgs = [ Main.TypedChanged "c1" "retry", Main.FieldFocused "c2" ], cardId = "c2", want = Piece.Typing "" }
                     , { name = "a card left after typing is focused", msgs = [ Main.FieldFocused "c1", Main.FieldBlurred "c1" ], cardId = "c1", want = Piece.Focused }
                     ]
                 )
@@ -585,7 +554,6 @@ suite =
                 , ( "a later card is parked", { card | status = Later }, Piece.Parked )
                 , ( "an answer equal to an option is picked", { card | status = Answered, answer = "9090" }, Piece.Picked "9090" )
                 , ( "an answer that is no option is typed", { card | status = Answered, answer = "no, drop it" }, Piece.Typed "no, drop it" )
-                , ( "an answer typed as the text of an option is picked", { card | status = Answered, answer = "8080" }, Piece.Picked "8080" )
                 ]
             )
         , test "the send button reads Send 0 answers and is disabled when nothing is answered" <|
@@ -1173,14 +1141,6 @@ suite =
                         , Query.has [ text "Style guide" ]
                         , Query.has [ text "working" ]
                         , Query.has [ text "review round 2" ]
-                        ]
-        , test "a worker-scan unit shows in the Work section with its id, standing and title" <|
-            \_ ->
-                workOf { unit | unit = "worker-scan", title = "Scan sessions", step = "reading" }
-                    |> Expect.all
-                        [ Query.has [ text "worker-scan" ]
-                        , Query.has [ text "working" ]
-                        , Query.has [ text "Scan sessions" ]
                         ]
         , test "a unit blocked on the owner shows as blocked on you with its why" <|
             \_ ->

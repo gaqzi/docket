@@ -739,6 +739,7 @@ historyRows =
             , Main.ShiftPressed "report"
             , Main.ShiftReleased "report"
             , Main.DetailToggled "c1" "Today" True
+            , Main.CardFocused "c1"
             , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
             , Main.NoOp
             ]
@@ -752,6 +753,7 @@ historyRows =
             , Main.ShiftPressed "report"
             , Main.ShiftReleased "report"
             , Main.DetailToggled "c1" "Today" True
+            , Main.CardFocused "c1"
             , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
             , Main.NoOp
             ]

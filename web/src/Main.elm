@@ -173,6 +173,7 @@ type Msg
     | Tick Time.Posix
     | BacklogTick Time.Posix
     | BacklogLoaded (Result String Backlog)
+    | TabOpened String
     | ClockRead Int
     | ReplyTimed Time.Posix
     | DetailToggled String String Bool
@@ -272,6 +273,7 @@ subscriptions model =
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             , Ports.reportStored reportStoredMsg
             , Ports.pushReported pushReportedMsg
+            , Ports.screenAsked TabOpened
             , if Sync.counting model.sync || Outbox.counting model.reports then
                 Time.every 1000 (\_ -> RetryTicked)
 
@@ -1550,6 +1552,24 @@ isRecorded shown msg =
             True
 
 
+{-| Shows a tab's screen, which ends any typing; opening the screen already
+shown changes nothing in the model. The shell hears of both, as a report's
+address is not its screen's.
+-}
+openTab : String -> Msg -> Model -> ( Model, Cmd Msg )
+openTab screen msg model =
+    let
+        shown : Model
+        shown =
+            if screen == model.screen then
+                model
+
+            else
+                { model | screen = screen, typing = Nothing, pressed = Nothing, beadHover = Nothing }
+    in
+    ( shown, Cmd.batch [ Ports.showScreen { from = model.screen, to = screen }, commandsFor model msg ] )
+
+
 {-| Notes the title request the page is about to make, when there is one.
 -}
 markTitleAsked : Model -> Model
@@ -1904,11 +1924,14 @@ tagsDiffer held new =
 step : Msg -> Model -> ( Model, Cmd Msg )
 step msg model =
     case msg of
-        BoardLoaded _ _ ->
+        BoardLoaded _ (Ok _) ->
+            takeBoardAndAsk msg model
+
+        BoardLoaded _ (Err _) ->
             takeReplyAndAsk msg model
 
         BoardChanged _ _ ->
-            takeReplyAndAsk msg model
+            takeBoardAndAsk msg model
 
         BoardUnchanged ->
             ( { model | connection = Connection.success model.connection }, Cmd.none )
@@ -1917,11 +1940,14 @@ step msg model =
             ( { model | connection = Connection.replyTimed time model.connection }, Cmd.none )
 
         BacklogLoaded (Ok backlog) ->
-            ( { model | backlog = backlog }, Cmd.none )
+            ( { model | backlog = backlog }, Ports.screenRead "backlog" )
 
         BacklogLoaded (Err _) ->
             -- The backlog last shown stays, and the next tick reads again.
             ( model, Cmd.none )
+
+        TabOpened screen ->
+            openTab screen msg model
 
         ClockRead offset ->
             ( { model | connection = Connection.clockRead offset model.connection }, Cmd.none )
@@ -1950,7 +1976,7 @@ step msg model =
 
         GlideMeasured card offset ->
             ( model
-            , if model.focused == Just card then
+            , if model.screen == "board" && model.focused == Just card then
                 Ports.glide offset
 
               else
@@ -2265,6 +2291,18 @@ step msg model =
 focusCard : String -> Model -> Model
 focusCard card model =
     { model | focused = Just card, typing = typingAfterFocus card model.typing }
+
+
+{-| Takes in a reply that carries the board, and tells the shell the board has
+been read.
+-}
+takeBoardAndAsk : Msg -> Model -> ( Model, Cmd Msg )
+takeBoardAndAsk msg model =
+    let
+        ( taken, cmd ) =
+            takeReplyAndAsk msg model
+    in
+    ( taken, Cmd.batch [ cmd, Ports.screenRead "board" ] )
 
 
 {-| Takes in a board or title reply, and asks for the next source's title.
@@ -2944,13 +2982,23 @@ withReporter change model =
 
 
 {-| The messages a report carries: runs of typing cut to their last message,
-then the whole cut to the budget.
+then the whole cut to the budget. One filed on the backlog ends by opening its
+tab, which a replay needs once the history no longer holds the switch.
 -}
 reportMessages : Model -> List Msg
 reportMessages model =
-    withoutClosedImages model (messages model)
-        |> withoutTypingRuns
-        |> cutHistory (8 * 1024 * 1024)
+    let
+        kept : List Msg
+        kept =
+            withoutClosedImages model (messages model)
+                |> withoutTypingRuns
+                |> cutHistory (8 * 1024 * 1024)
+    in
+    if model.screen == "backlog" then
+        kept ++ [ TabOpened "backlog" ]
+
+    else
+        kept
 
 
 {-| What the report carries: the model, the messages cut to the budget, and the scroll.
@@ -3619,6 +3667,9 @@ encodeMsg msg =
         BacklogLoaded (Err error) ->
             tagged "BacklogLoaded" [ ( "error", Encode.string error ) ]
 
+        TabOpened screen ->
+            tagged "TabOpened" [ ( "screen", Encode.string screen ) ]
+
         ClockRead offset ->
             tagged "ClockRead" [ ( "offset", Encode.int offset ) ]
 
@@ -3973,6 +4024,9 @@ msgDecoder =
                                 , Decode.map Err (Decode.field "error" Decode.string)
                                 ]
                             )
+
+                    "TabOpened" ->
+                        Decode.map TabOpened (Decode.field "screen" Decode.string)
 
                     "ClockRead" ->
                         Decode.map ClockRead (Decode.field "offset" Decode.int)
@@ -4388,6 +4442,13 @@ requestsFor model msg =
         BacklogTick _ ->
             if model.restoring == Nothing then
                 backlogRequests model
+
+            else
+                []
+
+        TabOpened screen ->
+            if screen == "backlog" then
+                [ Api.backlogRequest model.page ]
 
             else
                 []
@@ -4843,7 +4904,7 @@ view model =
         viewApp model
 
 
-{-| What the board's and the backlog's page share, over the screen's own content.
+{-| What the Threads and Backlog tabs share, over the screen's own content.
 -}
 viewApp : Model -> Html Msg
 viewApp model =
@@ -4853,7 +4914,7 @@ viewApp model =
             :: viewBeadTitle model
             :: viewFilePanel model.file
             :: viewSync model.sync model.connection
-            :: viewMasthead model
+            :: viewHeader model
             :: (if model.screen == "backlog" then
                     viewBacklog model.backlog
 
@@ -4909,6 +4970,20 @@ viewSync queue connection =
                     else
                         Nothing
                 }
+
+
+{-| The page's heading over its tabs, in one element.
+-}
+viewHeader : Model -> Html Msg
+viewHeader model =
+    div []
+        [ viewMasthead model
+        , Piece.tabs
+            { current = model.screen
+            , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
+            , onOpen = TabOpened
+            }
+        ]
 
 
 {-| The page's heading, with its word on notifications where docket and the
@@ -5031,7 +5106,7 @@ viewReporter model =
         , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
         , Maybe.map (viewReportBox (shiftKey model reportBoxKey) (viewUnsent model)) model.reporter |> Maybe.withDefault (text "")
         , if model.keyList then
-            Piece.keyList { onClose = KeyListClosed }
+            viewKeyList model.screen
 
           else
             text ""
@@ -5041,6 +5116,17 @@ viewReporter model =
           else
             text ""
         ]
+
+
+{-| The list of the keys that work on the screen.
+-}
+viewKeyList : String -> Html Msg
+viewKeyList screen =
+    if screen == "backlog" then
+        Piece.backlogKeyList { onClose = KeyListClosed }
+
+    else
+        Piece.keyList { onClose = KeyListClosed }
 
 
 {-| The list of unsent reports; an empty node when there is none.

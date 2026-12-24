@@ -584,6 +584,25 @@ body {
   font-size: 14px;
 }
 
+[data-piece="tabs"] {
+  display: flex;
+  gap: 16px;
+  padding: 4px 8px 0;
+  white-space: nowrap;
+}
+
+[data-piece="tabs"] a {
+  padding: 4px 0;
+  color: var(--ink-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+[data-piece="tabs"] a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+
 .report-button {
   font: inherit;
   background: var(--card-ground);

@@ -124,8 +124,13 @@ test("each card shows its state in the system's colours", async ({ page }) => {
       "the figure should be at least twice a card question's size",
     ).toBeGreaterThanOrEqual(2 * question);
 
-    const figureBox = (await figure.boundingBox())!;
-    const labelBox = (await label.boundingBox())!;
+    // Both boxes are read at once: the page may still be gliding.
+    const [figureBox, labelBox] = await count.evaluate((el) =>
+      ["figure", "label"].map((part) => {
+        const box = el.querySelector(`[data-part="${part}"]`)!.getBoundingClientRect();
+        return { y: box.y, height: box.height };
+      }),
+    );
     expect(labelBox.y, "the label should sit below the figure").toBeGreaterThanOrEqual(
       figureBox.y + figureBox.height - 1,
     );

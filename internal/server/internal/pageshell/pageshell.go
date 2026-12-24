@@ -257,6 +257,76 @@ app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());
+// Each tab has its own address and keeps the scroll position it was left at,
+// across a reload too. A report's address is no tab's.
+const scrollStoreName = "docket-scroll";
+const onReport = () => new URLSearchParams(location.search).has("report");
+// The history entry of a report left by a tab says which screen it showed.
+const screenAt = () => (history.state && history.state.screen) || (location.pathname === "/backlog" ? "backlog" : "board");
+function readScroll() {
+  try {
+    return JSON.parse(sessionStorage.getItem(scrollStoreName)) || {};
+  } catch (err) {
+    console.warn("cannot read " + scrollStoreName, err);
+    return {};
+  }
+}
+const leftAt = readScroll();
+let shown = screenAt();
+// The screens whose content has been read, and so can be scrolled.
+const readScreens = new Set();
+// The shown screen's position, held until that screen's first read.
+let held = null;
+// One attempt, after the page's next draw, which Elm has asked for already.
+function scrollOnceDrawn(y) {
+  requestAnimationFrame(() => window.scrollTo(0, y));
+}
+function returnTo(screen) {
+  const y = leftAt[screen] || 0;
+  held = readScreens.has(screen) ? null : y;
+  if (held === null) scrollOnceDrawn(y);
+}
+app.ports.screenRead.subscribe((screen) => {
+  readScreens.add(screen);
+  if (screen !== shown || held === null) return;
+  scrollOnceDrawn(held);
+  held = null;
+});
+const position = () => held === null ? window.scrollY : held;
+// The browser restores an entry itself until a tab switch has set it to manual.
+if (history.scrollRestoration === "manual" && !onReport()) returnTo(shown);
+window.addEventListener("pagehide", () => {
+  if (onReport()) return;
+  leftAt[shown] = position();
+  try {
+    sessionStorage.setItem(scrollStoreName, JSON.stringify(leftAt));
+  } catch (err) {
+    console.warn("cannot store " + scrollStoreName, err);
+  }
+});
+// Back and Forward have already set the address, which must then be left alone.
+let popping = false;
+app.ports.showScreen.subscribe(({from, to}) => {
+  // The screen left is still drawn here. A glide on it ends where it has got to.
+  stopGlide();
+  leftAt[from] = position();
+  shown = to;
+  history.scrollRestoration = "manual";
+  const path = to === "backlog" ? "/backlog" : "/";
+  if (!popping && location.pathname + location.search !== path) {
+    history.replaceState({screen: from}, "");
+    history.pushState(null, "", path);
+  }
+  returnTo(to);
+});
+window.addEventListener("popstate", () => {
+  popping = true;
+  // Elm runs showScreen before send returns.
+  app.ports.screenAsked.send(screenAt());
+  popping = false;
+});
+// The service worker posts only for a pressed notification.
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", () => app.ports.screenAsked.send("board"));
 </script>
 </body>
 </html>

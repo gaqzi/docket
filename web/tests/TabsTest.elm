@@ -1,0 +1,700 @@
+module TabsTest exposing (suite)
+
+{-| The Threads and Backlog tabs: switching between them, what each shows, and
+which one a report restores.
+-}
+
+import Api
+import Backlog
+import Board exposing (Status(..))
+import Dict
+import Expect exposing (Expectation)
+import Fixtures
+import Html.Attributes
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import RichText
+import Test exposing (Test, describe, test)
+import Test.Html.Event as Event
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (Selector, attribute, exactText, tag, text)
+
+
+suite : Test
+suite =
+    describe "the Threads and Backlog tabs"
+        [ switching
+        , requests
+        , links
+        , clicks
+        , shared
+        , keys
+        , reports
+        , waitingSessions
+        ]
+
+
+switching : Test
+switching =
+    describe "opening a tab"
+        [ describe "changes the screen and the typing, and nothing else"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            row.from
+                                |> apply row.msgs
+                                |> Main.encodeModel
+                                |> Expect.equal (Main.encodeModel row.want)
+                )
+                [ { name = "going to the backlog from a field ends the typing and keeps the focus and the typed answer"
+                  , from = typingOnThreads
+                  , msgs = [ toBacklog ]
+                  , want = { typingOnThreads | screen = "backlog", typing = Nothing }
+                  }
+                , { name = "going to the backlog and back keeps the typed answer, the focused thread and the backlog read"
+                  , from = typingOnThreads
+                  , msgs = [ toBacklog, toThreads ]
+                  , want = { typingOnThreads | typing = Nothing }
+                  }
+                , { name = "opening the threads while they show changes nothing, and typing goes on"
+                  , from = typingOnThreads
+                  , msgs = [ toThreads ]
+                  , want = typingOnThreads
+                  }
+                , { name = "opening the backlog while it shows changes nothing"
+                  , from = onBacklog
+                  , msgs = [ toBacklog ]
+                  , want = onBacklog
+                  }
+                ]
+            )
+        , test "a group keeps its key when its first thread goes while the backlog shows" <|
+            \_ ->
+                opened "board"
+                    |> apply
+                        [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ]
+                        , toBacklog
+                        , laterBoard [ [ cardIn "c2" Open ] ]
+                        , toThreads
+                        ]
+                    |> .groupKeys
+                    |> Expect.equal (Dict.fromList [ ( "c2", "c1" ) ])
+        , test "a switch is recorded in the history" <|
+            \_ ->
+                opened "board"
+                    |> apply [ toBacklog ]
+                    |> Main.messages
+                    |> Expect.equal [ toBacklog ]
+        , test "a glide measured on the threads is not sent once the backlog shows" <|
+            \_ ->
+                typingOnThreads
+                    |> apply [ toBacklog ]
+                    |> Main.update (Main.GlideMeasured "c1" (Just 412))
+                    |> Tuple.second
+                    |> Expect.equal Cmd.none
+        , test "the backlog tab draws the beads last read and no threads" <|
+            \_ ->
+                typingOnThreads
+                    |> apply [ toBacklog ]
+                    |> viewing
+                    |> Expect.all
+                        [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                        , Query.hasNot [ piece "lanes" ]
+                        ]
+        ]
+
+
+requests : Test
+requests =
+    describe "what opening a tab asks the server for"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        Main.requestsFor row.from row.msg
+                            |> Expect.equal row.want
+            )
+            [ { name = "the backlog tab pressed on the threads reads the backlog"
+              , from = opened "board"
+              , msg = toBacklog
+              , want = [ Api.backlogRequest "page-1" ]
+              }
+            , { name = "the backlog tab pressed on the backlog reads it too"
+              , from = onBacklog
+              , msg = toBacklog
+              , want = [ Api.backlogRequest "page-1" ]
+              }
+            , { name = "the threads tab asks for nothing"
+              , from = onBacklog
+              , msg = toThreads
+              , want = []
+              }
+            ]
+        )
+
+
+links : Test
+links =
+    describe "the tabs"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        opened row.view
+                            |> apply row.msgs
+                            |> viewing
+                            |> tabsRead row.threads row.current
+            )
+            [ { name = "2 open and 1 parked thread over two sessions read Threads (3) on the backlog, with Backlog current"
+              , view = "backlog"
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Later ], [ cardIn "c3" Open ] ] ]
+              , threads = "Threads (3)"
+              , current = "/backlog"
+              }
+            , { name = "answered and sent threads are not counted, and Threads has no count and is current"
+              , view = "board"
+              , msgs = [ loadedBoard [ [ cardIn "c1" Answered, cardIn "c2" Sent ] ] ]
+              , threads = "Threads"
+              , current = "/"
+              }
+            , { name = "a pick not yet sent counts as answered"
+              , view = "board"
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Main.AnswerPressed "c1" "8080" ]
+              , threads = "Threads (1)"
+              , current = "/"
+              }
+            , { name = "the count follows a new board while the backlog shows"
+              , view = "board"
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open ] ], toBacklog, laterBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ] ]
+              , threads = "Threads (2)"
+              , current = "/backlog"
+              }
+            ]
+        )
+
+
+clicks : Test
+clicks =
+    describe "clicking a tab"
+        [ describe "a plain click opens the tab without following the link"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.view
+                                |> viewing
+                                |> clicked row.href plainClick
+                                |> Expect.all
+                                    [ Event.expect row.want
+                                    , Event.expectPreventDefault
+                                    ]
+                )
+                [ { name = "Backlog, from the threads", view = "board", href = "/backlog", want = toBacklog }
+                , { name = "Threads, from the backlog", view = "backlog", href = "/", want = toThreads }
+                , { name = "the current tab, which would otherwise reload the page", view = "board", href = "/", want = toThreads }
+                ]
+            )
+        , describe "any other click is left to the browser"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened "board"
+                                |> viewing
+                                |> clicked "/backlog" row.click
+                                |> Event.toResult
+                                |> Expect.err
+                )
+                [ { name = "with Ctrl held", click = { plainClick | ctrl = True } }
+                , { name = "with Meta held", click = { plainClick | meta = True } }
+                , { name = "with Shift held", click = { plainClick | shift = True } }
+                , { name = "with Alt held", click = { plainClick | alt = True } }
+                , { name = "with the middle button", click = { plainClick | button = 1 } }
+                ]
+            )
+        ]
+
+
+shared : Test
+shared =
+    describe "the page around the tabs"
+        [ describe "shows its heading, counts, tabs, connection line and newer page's bar, each with its Reload, Report button and keys hint on both, and Work on the threads only"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened "board"
+                                |> apply (Main.PageServed "build-2" Main.BoardUnchanged :: busy ++ row.msgs)
+                                |> viewing
+                                |> Expect.all
+                                    [ Query.find [ piece "masthead" ] >> Query.has [ text "1 open" ]
+                                    , Query.findAll [ piece "tabs" ] >> Query.count (Expect.equal 1)
+                                    , Query.find [ piece "sync" ] >> Query.has [ tag "button", text "Reload" ]
+                                    , Query.find [ piece "reload" ] >> Query.has [ tag "button", text "Reload" ]
+                                    , Query.has [ piece "report-button" ]
+                                    , Query.has [ part "keys-hint" ]
+                                    , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.work)
+                                    ]
+                )
+                [ { name = "the threads", msgs = [], work = 1 }
+                , { name = "the backlog", msgs = [ toBacklog ], work = 0 }
+                ]
+            )
+        , test "the browser title is the same on both tabs" <|
+            \_ ->
+                opened "board"
+                    |> apply [ loadedBoard [ [ cardIn "c1" Open ] ], toBacklog ]
+                    |> Main.document
+                    |> .title
+                    |> Expect.equal "(1) docket"
+        ]
+
+
+keys : Test
+keys =
+    describe "keys on the backlog tab"
+        [ describe "a key that acts on threads does nothing once the backlog shows"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                threads : Main.Model
+                                threads =
+                                    twoStacks |> apply [ Main.CardFocused row.focused ]
+
+                                decoded : Main.Model -> Result Decode.Error Main.Msg
+                                decoded model =
+                                    Decode.decodeValue (Main.cardKeyDecoder model) (keydown row.key row.shift)
+                            in
+                            ( Result.toMaybe (decoded threads) /= Nothing
+                            , Result.toMaybe (decoded (apply [ toBacklog ] threads))
+                            )
+                                |> Expect.equal ( True, Nothing )
+                )
+                [ { name = "S-s sends no stack", focused = "c2", key = "S", shift = True }
+                , { name = "u undoes nothing", focused = "c1", key = "u", shift = False }
+                , { name = "j moves no focus", focused = "c1", key = "j", shift = False }
+                , { name = "k moves no focus", focused = "c2", key = "k", shift = False }
+                , { name = "l moves no focus", focused = "c1", key = "l", shift = False }
+                , { name = "h moves no focus", focused = "c2", key = "h", shift = False }
+                , { name = "t opens no field", focused = "c1", key = "t", shift = False }
+                ]
+            )
+        , describe "a page key still works"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            Decode.decodeValue (Main.keyDecoder (apply [ toBacklog ] twoStacks)) (keydown row.key False)
+                                |> Expect.equal (Ok row.want)
+                )
+                [ { name = "~ opens the report box", key = "~", want = Main.ReportOpened }
+                , { name = "? toggles the key list", key = "?", want = Main.KeyListToggled }
+                , { name = "Esc asks to close", key = "Escape", want = Main.EscapePressed }
+                ]
+            )
+        , test "the key list shows only ~, ? and Esc, with no thread group" <|
+            \_ ->
+                opened "board"
+                    |> apply [ toBacklog, Main.KeyListToggled ]
+                    |> viewing
+                    |> Query.find [ piece "key-list" ]
+                    |> Expect.all
+                        [ Query.findAll [ part "group" ] >> Query.count (Expect.equal 1)
+                        , Query.hasNot [ exactText "On a thread" ]
+                        , Query.findAll [ part "row" ]
+                            >> Expect.all
+                                [ Query.count (Expect.equal 3)
+                                , Query.index 0 >> Query.has [ text "report" ]
+                                , Query.index 1 >> Query.has [ text "keys" ]
+                                , Query.index 2 >> Query.has [ text "close" ]
+                                ]
+                        ]
+        , test "the key list on the threads shows both groups" <|
+            \_ ->
+                opened "backlog"
+                    |> apply [ toThreads, Main.KeyListToggled ]
+                    |> viewing
+                    |> Query.find [ piece "key-list" ]
+                    |> Query.findAll [ part "group" ]
+                    |> Query.count (Expect.equal 2)
+        ]
+
+
+{-| Each report is filed after the board last emptied, so its messages hold
+neither the page's start nor a switch of tab.
+-}
+reports : Test
+reports =
+    describe "a report restores the tab that showed when it was filed"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        let
+                            filed : Encode.Value
+                            filed =
+                                opened row.view
+                                    |> apply (row.msgs ++ [ loadedBoard [] ])
+                                    |> Fixtures.filedPage { x = 0, y = 0 }
+                                    |> row.stored
+                        in
+                        case Decode.decodeValue Main.reportDecoder filed of
+                            Ok report ->
+                                Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                                    |> Tuple.first
+                                    |> apply [ Main.ReportLoaded (Ok report) ]
+                                    |> viewing
+                                    |> currentTab row.current
+
+                            Err error ->
+                                Expect.fail (Decode.errorToString error)
+            )
+            [ { name = "filed on the backlog, restored with its page", view = "backlog", msgs = [], stored = identity, current = "/backlog" }
+            , { name = "filed on the backlog, restored by replaying its messages", view = "backlog", msgs = [], stored = withoutPage, current = "/backlog" }
+            , { name = "filed after switching to the backlog, restored by replaying its messages", view = "board", msgs = [ toBacklog ], stored = withoutPage, current = "/backlog" }
+            , { name = "filed after switching to the threads, restored by replaying its messages", view = "backlog", msgs = [ toThreads ], stored = withoutPage, current = "/" }
+            ]
+        )
+
+
+waitingSessions : Test
+waitingSessions =
+    describe "a waiting session across the tabs"
+        [ test "its flag is not drawn on the backlog, and a message opened on the threads stays open there after a board that still has it waiting" <|
+            \_ ->
+                let
+                    away : Main.Model
+                    away =
+                        messageOpened
+                            |> apply [ toBacklog, boardAfter 1 waitingBoard ]
+                in
+                away
+                    |> Expect.all
+                        [ viewing >> Query.hasNot [ part "waiting-for" ]
+                        , apply [ toThreads ] >> viewing >> messageIsOpen
+                        ]
+        , test "a wait that ends while the backlog shows and starts again is drawn folded on the threads" <|
+            \_ ->
+                messageOpened
+                    |> apply
+                        [ toBacklog
+                        , boardAfter 1 (boardOf [ [ cardIn "c1" Open ] ])
+                        , boardAfter 2 waitingBoard
+                        , toThreads
+                        ]
+                    |> viewing
+                    |> Expect.all
+                        [ Query.has [ tag "details" ]
+                        , Query.hasNot [ openAttribute ]
+                        ]
+        , describe "a report filed on the backlog with a message opened on the threads restores on the backlog, the message still open on the threads"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                filed : Encode.Value
+                                filed =
+                                    messageOpened
+                                        |> apply [ toBacklog ]
+                                        |> Fixtures.filedPage { x = 0, y = 0 }
+                                        |> row.stored
+                            in
+                            case Decode.decodeValue Main.reportDecoder filed of
+                                Ok report ->
+                                    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                                        |> Tuple.first
+                                        |> apply [ Main.ReportLoaded (Ok report) ]
+                                        |> Expect.all
+                                            [ viewing >> currentTab "/backlog"
+                                            , apply [ toThreads ] >> viewing >> messageIsOpen
+                                            ]
+
+                                Err error ->
+                                    Expect.fail (Decode.errorToString error)
+                )
+                [ { name = "restored with its page", stored = identity }
+                , { name = "restored by replaying its messages", stored = withoutPage }
+                ]
+            )
+        ]
+
+
+{-| The threads, with the waiting session's message opened by the owner.
+-}
+messageOpened : Main.Model
+messageOpened =
+    opened "board"
+        |> apply [ boardAfter 0 waitingBoard, Main.WaitingToggled "s1" True ]
+
+
+{-| One session with a thread, waiting with a message long enough to fold.
+-}
+waitingBoard : Board.Board
+waitingBoard =
+    let
+        board : Board.Board
+        board =
+            boardOf [ [ cardIn "c1" Open ] ]
+
+        waiting : Board.Waiting
+        waiting =
+            { waitingFor = "permission prompt"
+            , message = "I'll run the migration now.\n\nBack up first."
+            , messageDoc =
+                [ RichText.Paragraph [ RichText.Text "I'll run the migration now." ]
+                , RichText.Paragraph [ RichText.Text "Back up first." ]
+                ]
+            }
+    in
+    { board | sessions = List.map (\session -> { session | waiting = Just waiting }) board.sessions }
+
+
+messageIsOpen : Query.Single msg -> Expectation
+messageIsOpen =
+    Query.findAll [ tag "details", openAttribute ]
+        >> Query.count (Expect.equal 1)
+
+
+openAttribute : Selector
+openAttribute =
+    attribute (Html.Attributes.attribute "open" "")
+
+
+toThreads : Main.Msg
+toThreads =
+    Main.TabOpened "board"
+
+
+toBacklog : Main.Msg
+toBacklog =
+    Main.TabOpened "backlog"
+
+
+opened : String -> Main.Model
+opened view =
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = view, unsent = Nothing, touch = False } |> Tuple.first
+
+
+onBacklog : Main.Model
+onBacklog =
+    opened "backlog" |> apply [ backlogArrives ]
+
+
+typingOnThreads : Main.Model
+typingOnThreads =
+    opened "board"
+        |> apply
+            [ loadedBoard [ [ cardIn "c1" Open ] ]
+            , backlogArrives
+            , Main.TypedChanged "c1" "4747"
+            , Main.FieldFocused "c1"
+            ]
+
+
+twoStacks : Main.Model
+twoStacks =
+    opened "board"
+        |> apply [ loadedBoard [ [ cardIn "c1" Open ], [ cardIn "c2" Answered ] ] ]
+
+
+{-| A board with a thread and a unit of work, then two polls that failed.
+-}
+busy : List Main.Msg
+busy =
+    let
+        board : Board.Board
+        board =
+            boardOf [ [ cardIn "c1" Open ] ]
+    in
+    [ Main.BoardLoaded Nothing (Ok { board | units = [ blockedUnit ] })
+    , Main.BoardLoaded Nothing (Err Http.NetworkError)
+    , Main.BoardLoaded Nothing (Err Http.NetworkError)
+    ]
+
+
+backlogArrives : Main.Msg
+backlogArrives =
+    """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[
+        {"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","labels":[],"ready":false}
+    ]}]}"""
+        |> Decode.decodeString Backlog.decoder
+        |> Result.mapError Decode.errorToString
+        |> Main.BacklogLoaded
+
+
+loadedBoard : List (List Board.Card) -> Main.Msg
+loadedBoard stacks =
+    Main.BoardLoaded Nothing (Ok (boardOf stacks))
+
+
+laterBoard : List (List Board.Card) -> Main.Msg
+laterBoard stacks =
+    boardAfter 1 (boardOf stacks)
+
+
+{-| The board as loaded that many changes after its first.
+-}
+boardAfter : Int -> Board.Board -> Main.Msg
+boardAfter changes board =
+    Main.BoardLoaded Nothing (Ok { board | seq = board.seq + changes })
+
+
+{-| A board with one session for each list of cards.
+-}
+boardOf : List (List Board.Card) -> Board.Board
+boardOf stacks =
+    let
+        board : Board.Board
+        board =
+            Fixtures.board
+    in
+    { board
+        | sessions =
+            List.indexedMap
+                (\place cards -> { session = "s" ++ String.fromInt (place + 1), project = "/work/p", cards = cards, waiting = Nothing })
+                stacks
+    }
+
+
+cardIn : String -> Status -> Board.Card
+cardIn id status =
+    let
+        card : Board.Card
+        card =
+            Fixtures.card
+    in
+    { card | id = id, status = status }
+
+
+blockedUnit : Board.Unit
+blockedUnit =
+    { unit = "dk-1"
+    , project = "/work/p"
+    , title = "A title"
+    , standing = "blocked"
+    , step = "a step"
+    , waitingOn = "human"
+    , until = ""
+    , why = "a why"
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    , session = "s1"
+    , sessionName = ""
+    }
+
+
+apply : List Main.Msg -> Main.Model -> Main.Model
+apply msgs model =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+
+
+viewing : Main.Model -> Query.Single Main.Msg
+viewing m =
+    Main.view m |> Query.fromHtml
+
+
+tabsRead : String -> String -> Query.Single msg -> Expectation
+tabsRead threads current =
+    Expect.all
+        [ Query.find [ piece "tabs" ]
+            >> Query.findAll [ tag "a" ]
+            >> Expect.all
+                [ Query.count (Expect.equal 2)
+                , Query.index 0 >> Query.has [ attribute (Html.Attributes.href "/"), exactText threads ]
+                , Query.index 1 >> Query.has [ attribute (Html.Attributes.href "/backlog"), exactText "Backlog" ]
+                ]
+        , currentTab current
+        ]
+
+
+{-| The tab with that address is marked as the current one, and only it.
+-}
+currentTab : String -> Query.Single msg -> Expectation
+currentTab current =
+    Query.find [ piece "tabs" ]
+        >> Query.findAll [ tag "a" ]
+        >> Expect.all
+            (List.indexedMap
+                (\place href ->
+                    Query.index place
+                        >> (if href == current then
+                                Query.has [ attribute (Html.Attributes.href href), ariaCurrent ]
+
+                            else
+                                Query.hasNot [ ariaCurrent ]
+                           )
+                )
+                [ "/", "/backlog" ]
+            )
+
+
+ariaCurrent : Selector
+ariaCurrent =
+    attribute (Html.Attributes.attribute "aria-current" "page")
+
+
+type alias Click =
+    { button : Int, ctrl : Bool, meta : Bool, shift : Bool, alt : Bool }
+
+
+plainClick : Click
+plainClick =
+    { button = 0, ctrl = False, meta = False, shift = False, alt = False }
+
+
+clicked : String -> Click -> Query.Single Main.Msg -> Event.Event Main.Msg
+clicked href click =
+    Query.find [ piece "tabs" ]
+        >> Query.find [ tag "a", attribute (Html.Attributes.href href) ]
+        >> Event.simulate
+            (Event.custom "click"
+                (Encode.object
+                    [ ( "button", Encode.int click.button )
+                    , ( "ctrlKey", Encode.bool click.ctrl )
+                    , ( "metaKey", Encode.bool click.meta )
+                    , ( "shiftKey", Encode.bool click.shift )
+                    , ( "altKey", Encode.bool click.alt )
+                    ]
+                )
+            )
+
+
+keydown : String -> Bool -> Encode.Value
+keydown key shift =
+    Encode.object
+        [ ( "key", Encode.string key )
+        , ( "ctrlKey", Encode.bool False )
+        , ( "altKey", Encode.bool False )
+        , ( "metaKey", Encode.bool False )
+        , ( "shiftKey", Encode.bool shift )
+        , ( "repeat", Encode.bool False )
+        , ( "target", Encode.object [ ( "tagName", Encode.string "BODY" ), ( "isContentEditable", Encode.bool False ) ] )
+        ]
+
+
+{-| The stored page without its snapshot, as a report that is replayed.
+-}
+withoutPage : Encode.Value -> Encode.Value
+withoutPage page =
+    Decode.decodeValue (Decode.keyValuePairs Decode.value) page
+        |> Result.withDefault []
+        |> List.filter (\( name, _ ) -> name /= "model" && name /= "restoreFrom")
+        |> Encode.object
+
+
+piece : String -> Selector
+piece name =
+    attribute (Html.Attributes.attribute "data-piece" name)
+
+
+part : String -> Selector
+part name =
+    attribute (Html.Attributes.attribute "data-part" name)

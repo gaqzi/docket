@@ -1,9 +1,9 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogKeyList, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
 import Board
-import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
+import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, nav, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
 import Html.Keyed as Keyed
@@ -1798,6 +1798,66 @@ summaryLine counts =
         ++ " parked"
 
 
+{-| The links to the Threads and Backlog tabs, the current screen's marked;
+Threads counts the threads waiting, when there are any. A plain click sends
+`onOpen` with the tab's screen; any other click is the browser's.
+-}
+tabs : { current : String, waiting : Maybe Int, onOpen : String -> msg } -> Html msg
+tabs config =
+    let
+        tab : { screen : String, address : String, name : String } -> Html msg
+        tab shown =
+            a
+                (href shown.address
+                    :: preventDefaultOn "click" (plainClick (config.onOpen shown.screen))
+                    :: (if shown.screen == config.current then
+                            [ attribute "aria-current" "page" ]
+
+                        else
+                            []
+                       )
+                )
+                [ text shown.name ]
+
+        threads : String
+        threads =
+            case config.waiting of
+                Just 0 ->
+                    "Threads"
+
+                Just waiting ->
+                    "Threads (" ++ String.fromInt waiting ++ ")"
+
+                Nothing ->
+                    "Threads"
+    in
+    nav [ attribute "data-piece" "tabs", attribute "data-state" "default" ]
+        [ tab { screen = "board", address = "/", name = threads }
+        , tab { screen = "backlog", address = "/backlog", name = "Backlog" }
+        ]
+
+
+{-| The message of a click with the main button and no modifier held, which
+keeps the browser from following the link; fails for any other click.
+-}
+plainClick : msg -> Decode.Decoder ( msg, Bool )
+plainClick msg =
+    Decode.map5 (\button ctrl meta shift alt -> button == 0 && not (ctrl || meta || shift || alt))
+        (Decode.field "button" Decode.int)
+        (Decode.field "ctrlKey" Decode.bool)
+        (Decode.field "metaKey" Decode.bool)
+        (Decode.field "shiftKey" Decode.bool)
+        (Decode.field "altKey" Decode.bool)
+        |> Decode.andThen
+            (\plain ->
+                if plain then
+                    Decode.succeed ( msg, True )
+
+                else
+                    Decode.fail "the browser takes this click"
+            )
+
+
 {-| The hint beside the Report button that names the key which shows the key list.
 -}
 keysHint : Html msg
@@ -1820,23 +1880,46 @@ with a Close button.
 -}
 keyList : { onClose : msg } -> Html msg
 keyList config =
+    keyPanel config.onClose
+        [ keyGroup "On the page" (rowsIn Keys.Page)
+        , keyGroup "On a thread" (rowsIn Keys.Card)
+        ]
+
+
+{-| The key list of the backlog tab, which shows no thread: only the report, key
+list and close keys work there.
+-}
+backlogKeyList : { onClose : msg } -> Html msg
+backlogKeyList config =
+    let
+        works : Keys.Row -> Bool
+        works row =
+            List.member (row.action 0) [ Keys.OpenReport, Keys.ToggleKeyList, Keys.Close ]
+    in
+    keyPanel config.onClose [ keyGroup "On the page" (List.filter works (rowsIn Keys.Page)) ]
+
+
+keyPanel : msg -> List (Html msg) -> Html msg
+keyPanel onClose groups =
     div
         [ class "key-list"
         , attribute "data-piece" "key-list"
         , attribute "data-state" "default"
         ]
-        [ div [ class "key-list-head" ] [ button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ] ]
-        , keyGroup "On the page" Keys.Page
-        , keyGroup "On a thread" Keys.Card
-        ]
-
-
-keyGroup : String -> Keys.Scope -> Html msg
-keyGroup heading scope =
-    div [ attribute "data-part" "group" ]
-        (h3 [] [ text heading ]
-            :: (Keys.table |> List.filter (\row -> row.scope == scope) |> List.map keyRow)
+        (div [ class "key-list-head" ] [ button [ attribute "data-part" "close", onClick onClose ] [ text "Close" ] ]
+            :: groups
         )
+
+
+rowsIn : Keys.Scope -> List Keys.Row
+rowsIn scope =
+    List.filter (\row -> row.scope == scope) Keys.table
+
+
+keyGroup : String -> List Keys.Row -> Html msg
+keyGroup heading rows =
+    div [ attribute "data-part" "group" ]
+        (h3 [] [ text heading ] :: List.map keyRow rows)
 
 
 keyRow : Keys.Row -> Html msg

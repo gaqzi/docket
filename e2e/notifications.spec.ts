@@ -3,7 +3,8 @@
 // button reaches the browser's permission and push subscription and reaches
 // docket, that "Notifying this device" holds across a docket restart and a
 // reload, and that the service worker docket serves shows a message and answers
-// a press by bringing docket forward, or opening it.
+// a press by bringing docket forward, or opening it, and that an open page on
+// its Backlog tab then shows Threads, keeping a typed answer.
 //
 // The browser's push subscription is stood in for in the page, so no push
 // service is reached; a press is raised inside the worker, with the browser's
@@ -306,6 +307,40 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
     await arrive("1 thread from dk-1");
 
     expect(await press(context, "1 thread from dk-1")).toEqual([["focus", `${origin}/`]]);
+  });
+
+  await test.step("a window on Backlog is brought forward showing Threads", async () => {
+    const posted = await page.request.post(`${server.url}/api/asks`, {
+      data: {
+        session: "s1",
+        project: "/work/shop",
+        source: "story-1",
+        kind: "story",
+        briefing: "the next step",
+        asks: [
+          {
+            question: "Which port?",
+            options: ["8080", "9090"],
+            recommendation: "8080",
+            why: "It is the simplest.",
+          },
+        ],
+      },
+    });
+    expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+    const field = page.locator("#card-c1").getByRole("textbox");
+    await field.fill("4747");
+    const tabs = page.locator('[data-piece="tabs"]');
+    await tabs.getByRole("link", { name: "Backlog", exact: true }).click();
+    await expect(page).toHaveURL(`${origin}/backlog`);
+    await arrive("1 thread from dk-3");
+
+    const asked = await press(context, "1 thread from dk-3");
+
+    expect(asked.map(([what]) => what)).toEqual(["focus"]);
+    await expect(page).toHaveURL(`${origin}/`);
+    await expect(tabs.locator('a[aria-current="page"]')).toHaveText(/^Threads/);
+    await expect(field).toHaveValue("4747");
   });
 
   await test.step("docket is opened at / when it is not open", async () => {

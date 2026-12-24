@@ -119,6 +119,8 @@ suite =
                 , ( "VisibilityChanged to visible", Main.VisibilityChanged Browser.Events.Visible )
                 , ( "VisibilityChanged to hidden", Main.VisibilityChanged Browser.Events.Hidden )
                 , ( "BacklogTick", Main.BacklogTick (Time.millisToPosix 1234567) )
+                , ( "TabOpened the backlog", Main.TabOpened "backlog" )
+                , ( "TabOpened the threads", Main.TabOpened "board" )
                 , ( "BacklogLoaded Ok", Main.BacklogLoaded backlogRead )
                 , ( "BacklogLoaded Err", Main.BacklogLoaded (Err "Cannot reach the server") )
                 , ( "NoOp", Main.NoOp )

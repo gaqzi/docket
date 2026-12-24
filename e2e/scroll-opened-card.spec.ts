@@ -179,7 +179,8 @@ test("opening a section of a card brings the whole card into view, and closing o
   });
 
   await test.step("Shift+A", async () => {
-    await openDocket(page, request);
+    // As for Shift+D, c2 stays shorter than the window.
+    await openDocket(page, request, 10);
     await opensIntoView(
       page,
       () => page.keyboard.press("Shift+A"),

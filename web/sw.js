@@ -7,7 +7,11 @@ self.addEventListener("push", (event) => {
 
 async function openDocket() {
   const windows = await self.clients.matchAll({type: "window", includeUncontrolled: true});
-  if (windows.length > 0) return windows[0].focus();
+  if (windows.length > 0) {
+    // The page shows its threads, whichever tab it was on.
+    windows[0].postMessage("threads");
+    return windows[0].focus();
+  }
   return self.clients.openWindow("/");
 }
 

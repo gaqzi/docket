@@ -216,6 +216,21 @@ reports =
                                 ]
                         )
                     |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "with the Backlog tab shown over the open file, the model is encoded as with the file plain and keeps its panel" <|
+            \_ ->
+                let
+                    onBacklog : FileContent -> Encode.Value
+                    onBacklog content =
+                        Main.encodeModel (loaded content |> update (Main.TabOpened "backlog"))
+                in
+                onBacklog (FileColoured source sourceTokens)
+                    |> Expect.all
+                        [ Encode.encode 0
+                            >> Expect.equal (Encode.encode 0 (onBacklog (FileShown source)))
+                        , Decode.decodeValue Main.modelDecoder
+                            >> Result.map (Main.view >> Query.fromHtml >> Query.has [ part "text" ])
+                            >> Result.withDefault (Expect.fail "the model did not decode")
+                        ]
         ]
 
 

@@ -72,6 +72,16 @@ const pageOffset = (page: Page, card: string) =>
     (el) => el.getBoundingClientRect().top + window.scrollY,
   );
 
+// The browser scrolls by whole pixels, so the card is put on one: a scroll to
+// a top between two can leave a fraction of it above the window.
+const putOnWholePixel = (page: Page, card: string) =>
+  place(page, card).evaluate((el) => {
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    // Added to the padding the page has, which keeps room for the top bar.
+    const padding = parseFloat(getComputedStyle(document.body).paddingTop);
+    document.body.style.paddingTop = `${padding + Math.ceil(top) - top}px`;
+  });
+
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
 const edges = (page: Page, card: string) =>
@@ -436,6 +446,7 @@ test("the page goes to the card docket moves the owner to", async ({
       (await edges(page, "c2")).bottom - (800 - syncRoom),
       "c2's place should be far enough down to take c1's top out of view",
     ).toBeGreaterThan(e1.top);
+    await putOnWholePixel(page, "c1");
     await answerAndConfirmMidGlide(page);
 
     await page.keyboard.press("k");
@@ -447,6 +458,7 @@ test("the page goes to the card docket moves the owner to", async ({
 
   await test.step("the page glides back to the card an undo reopens", async () => {
     await openDocket(page, request, { c3: "MMMMMMM ".repeat(500) });
+    await putOnWholePixel(page, "c1");
     await focusFirstCard(page);
     const taken = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.ok(),

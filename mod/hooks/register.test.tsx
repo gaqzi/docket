@@ -6,6 +6,9 @@ import { expect, mock, test } from 'claude-code/testing'
 // the mod's polling depends on (a batch waits until claimed, a poll can
 // fail first); the docket's own rules are pinned by its Go tests. An
 // unrouted request fails, so every call the mod makes is one the test set up.
+// The commands the mod runs, its waits between retries, are faked to end on a
+// later turn of the event loop and recorded among the requests as they end, so
+// a request sent before its wait is over shows out of order.
 
 const TOOL = 'mcp__docket__ask' as const
 const WITHDRAW = 'mcp__docket__withdraw' as const
@@ -30,7 +33,20 @@ const call = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 })
 
-type Request = { method: string; url: string; body: unknown }
+// A request to the docket, with its Docket-Change header and timeout, or a
+// command run.
+type Request = {
+  method: string
+  url: string
+  body: unknown
+  change: string | undefined
+  timeoutMs: number | undefined
+}
+
+const SLEPT: Request = { method: 'RUN', url: 'sleep 5', body: undefined, change: undefined, timeoutMs: undefined }
+
+// The ids the docket accepts: changePattern in internal/server/guards.go.
+const CHANGE = /^[A-Za-z0-9:-]{1,80}$/
 
 // What the fake docket holds: a batch until s1 claims it, and the failing
 // replies to give the next claims first (a thrown error, or a status).
@@ -59,10 +75,19 @@ function serve(
   mock.env(on, env)
   on('session.id', () => ({ value: 's1' }))
   on('session.root', () => ({ value: '/work/shop' }))
+  on('process.run', async (_, e) => {
+    await new Promise(ended => setTimeout(ended, 0))
+    seen.push({ ...SLEPT, url: e.argv.join(' ') })
+
+    return {
+      value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+    }
+  })
   on('http.fetch', (_, e) => {
     const method = e.init?.method ?? 'GET'
     const body = typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined
-    seen.push({ method, url: e.url, body })
+    const headers = e.init?.headers as Record<string, string> | undefined
+    seen.push({ method, url: e.url, body, change: headers?.['Docket-Change'], timeoutMs: e.init?.timeoutMs })
     const forced = fetching(e.url)
     if (forced !== undefined) return forced
     switch (`${method} ${e.url.slice(base.length)}`) {
@@ -275,31 +300,6 @@ test("the withdraw tool posts the session's cards and returns what was withdrawn
   })
 })
 
-test('the withdraw tool denies the call with the docket message when the docket refuses it', async ($, on) => {
-  const message = 'card c3 was posted by another session'
-  serve(on, docket(), [], {}, BASE, url =>
-    url === `${BASE}api/sessions/s1/withdraw` ? reply(409, { error: message }) : undefined,
-  )
-  mock.clock(on)
-
-  const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c3'] }))
-
-  expect(result).toEqual(message)
-})
-
-test('the withdraw tool is denied telling how to start the docket when it is unreachable', async ($, on) => {
-  serve(on, docket(), [], {}, BASE, () => {
-    throw new Error('connection refused')
-  })
-  mock.clock(on)
-
-  const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c1'] }))
-
-  expect(result).toEqual(
-    'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call withdraw again.',
-  )
-})
-
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
   const other = 'http://127.0.0.1:5959/'
   const seen: Request[] = []
@@ -415,49 +415,181 @@ test('the answers are submitted at the poll after the session starts, with no as
   expect(prompts).toEqual([{ text: ANSWERS, asUser: true }])
 })
 
-test('an ask call the docket refuses with a 400 is denied with the docket message exactly', async ($, on) => {
-  const message = 'Ask 1 needs a why: two or three lines on why the recommendation beats the others.'
-  serve(on, docket(), [], {}, BASE, url => (url === `${BASE}api/asks` ? reply(400, { error: message }) : undefined))
-  mock.clock(on)
+// A restart: the docket gives no answer to the first requests, then is back.
+// A request that passes its timeout rejects, as a refused connection does.
+const silent = (failures: number) => () => {
+  if (failures-- > 0) throw new Error('connection refused')
 
-  const result = answer(await $.tool.call(call()))
+  return undefined
+}
 
-  expect(result).toEqual(message)
-})
+const POSTED = {
+  session: 's1',
+  project: '/work/shop',
+  source: 'story-1',
+  briefing: 'The server config waits; the docs carry on.',
+  kind: 'security',
+  asks: [ASK],
+}
 
-test('an ask call the docket refuses without an error message is denied naming the status', async ($, on) => {
-  serve(on, docket(), [], {}, BASE, url => (url === `${BASE}api/asks` ? reply(500) : undefined))
-  mock.clock(on)
+const askRequest = { method: 'POST', url: `${BASE}api/asks`, body: POSTED, timeoutMs: 5000 }
+const withdrawRequest = {
+  method: 'POST',
+  url: `${BASE}api/sessions/s1/withdraw`,
+  body: { cards: ['c1'] },
+  timeoutMs: 5000,
+}
 
-  const result = answer(await $.tool.call(call()))
+const restarts = [
+  {
+    name: 'an ask call that gets no answer once goes through 5 s later',
+    input: call(),
+    failures: 1,
+    request: askRequest,
+    result: 'Queued c1. Answers arrive as one message.',
+  },
+  {
+    name: 'an ask call that gets no answer three times goes through on the third retry',
+    input: call(),
+    failures: 3,
+    request: askRequest,
+    result: 'Queued c1. Answers arrive as one message.',
+  },
+  {
+    name: 'a withdraw call that gets no answer three times goes through on the third retry',
+    input: { tool: WITHDRAW, cards: ['c1'] },
+    failures: 3,
+    request: withdrawRequest,
+    result: 'Withdrew c1. The owner no longer sees them, and their answers never arrive.',
+  },
+]
 
-  expect(result).toEqual('The docket refused the call: 500.')
-})
+for (const { name, input, failures, request, result } of restarts) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    serve(on, docket(), seen, {}, BASE, silent(failures))
+    mock.clock(on)
 
-test('an ask call is denied telling how to start the docket when it is unreachable', async ($, on) => {
-  serve(on, docket(), [], {}, BASE, () => {
-    throw new Error('connection refused')
+    const got = answer(await $.tool.call(input))
+
+    const attempt = { ...request, change: seen[0]?.change }
+    const retried = Array.from({ length: failures }, () => [attempt, SLEPT]).flat()
+    expect({ got, seen }).toEqual({ got: result, seen: [...retried, attempt] })
+    expect(attempt.change, 'every attempt should carry a Docket-Change id the docket accepts').toMatch(CHANGE)
   })
+}
+
+const downs = [
+  {
+    name: 'an ask call to a docket that stays down is denied after the third retry, telling how to start it',
+    input: call(),
+    env: {},
+    base: BASE,
+    request: askRequest,
+    denial: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call ask again.',
+  },
+  {
+    name: 'a withdraw call to a docket that stays down is denied after the third retry, telling how to start it',
+    input: { tool: WITHDRAW, cards: ['c1'] },
+    env: {},
+    base: BASE,
+    request: withdrawRequest,
+    denial: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call withdraw again.',
+  },
+  {
+    name: 'the denial for a docket that stays down names DOCKET_URL with a trailing slash',
+    input: call(),
+    env: { DOCKET_URL: 'http://127.0.0.1:5959' },
+    base: 'http://127.0.0.1:5959/',
+    request: { ...askRequest, url: 'http://127.0.0.1:5959/api/asks' },
+    denial: 'docket is not running at http://127.0.0.1:5959/. Start it with `docket`, then call ask again.',
+  },
+]
+
+for (const { name, input, env, base, request, denial } of downs) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    serve(on, docket(), seen, env, base, silent(Infinity))
+    mock.clock(on)
+
+    const got = answer(await $.tool.call(input))
+
+    const attempt = { ...request, change: seen[0]?.change }
+    expect({ got, seen }).toEqual({ got: denial, seen: [attempt, SLEPT, attempt, SLEPT, attempt, SLEPT, attempt] })
+  })
+}
+
+const refusals = [
+  {
+    name: "an ask call answered 400 is denied with the docket's message and not retried",
+    input: call(),
+    path: 'api/asks',
+    status: 400,
+    body: { error: 'broken' },
+    denial: 'broken',
+  },
+  {
+    name: "an ask call answered 500 is denied with the docket's message and not retried",
+    input: call(),
+    path: 'api/asks',
+    status: 500,
+    body: { error: 'broken' },
+    denial: 'broken',
+  },
+  {
+    name: 'an ask call refused without an error message is denied naming the status and not retried',
+    input: call(),
+    path: 'api/asks',
+    status: 500,
+    body: undefined,
+    denial: 'The docket refused the call: 500.',
+  },
+  {
+    name: "a withdraw call answered 409 is denied with the docket's message and not retried",
+    input: { tool: WITHDRAW, cards: ['c3'] },
+    path: 'api/sessions/s1/withdraw',
+    status: 409,
+    body: { error: 'card c3 was posted by another session' },
+    denial: 'card c3 was posted by another session',
+  },
+]
+
+for (const { name, input, path, status, body, denial } of refusals) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    serve(on, docket(), seen, {}, BASE, () => reply(status, body))
+    mock.clock(on)
+
+    const got = answer(await $.tool.call(input))
+
+    expect({ got, sent: seen.map(one => one.url) }).toEqual({ got: denial, sent: [`${BASE}${path}`] })
+  })
+}
+
+test('two identical ask calls and a withdraw call each carry a Docket-Change id of their own', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen)
   mock.clock(on)
 
-  const result = answer(await $.tool.call(call()))
+  await $.tool.call(call())
+  await $.tool.call(call())
+  await $.tool.call({ tool: WITHDRAW, cards: ['c1'] })
 
-  expect(result).toEqual(
-    'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call ask again.',
-  )
+  const ids = seen.map(one => one.change)
+  expect(ids).toEqual([expect.stringMatching(CHANGE), expect.stringMatching(CHANGE), expect.stringMatching(CHANGE)])
+  expect(new Set(ids).size, `each call should have its own id, got ${ids.join(', ')}`).toBe(3)
 })
 
-test('the unreachable denial names DOCKET_URL with a trailing slash', async ($, on) => {
-  serve(on, docket(), [], { DOCKET_URL: 'http://127.0.0.1:5959' }, 'http://127.0.0.1:5959/', () => {
-    throw new Error('connection refused')
-  })
-  mock.clock(on)
+test('a claim that gets no answer is left to the next poll, with no retry and no wait', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket({ failures: ['throw'] }), seen)
+  const clock = mock.clock(on)
+  await $.tool.call(call())
+  seen.splice(0)
 
-  const result = answer(await $.tool.call(call()))
+  await clock.advance(POLL_MS)
 
-  expect(result).toEqual(
-    'docket is not running at http://127.0.0.1:5959/. Start it with `docket`, then call ask again.',
-  )
+  expect(seen.map(one => one.url)).toEqual([`${BASE}api/sessions/s1/claim`])
 })
 
 // The switch: off in a new session, turned by /docket, held for the session.

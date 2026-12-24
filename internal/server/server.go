@@ -855,6 +855,10 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
+	id, ok := changeID(w, r)
+	if !ok {
+		return
+	}
 	var req askRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
 		writeBodyError(w, err)
@@ -866,17 +870,22 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// A resend returns here, so the owner is not notified again.
+	if s.answerResent(w, id) {
+		return
+	}
 	ids := s.board.NextCardIDs(len(req.Asks))
-	posted := board.Posted{Format: board.FormatKind, Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing}
+	posted := board.Posted{Mark: board.PostedMarkOf(id), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing}
 	for i, a := range req.Asks {
 		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
 			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})
 	}
-	if _, err := s.record(req.Session, board.ActionPosted, posted); err != nil {
+	line, err := s.record(req.Session, board.ActionPosted, posted)
+	if err != nil {
 		s.writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ids": ids, "url": s.url})
+	s.writeChangeReply(w, line)
 	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
 		fmt.Fprintf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
@@ -964,18 +973,23 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	var req board.Withdrawn
+	id, ok := changeID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Cards []string `json:"cards"`
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
 		writeBodyError(w, err)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.record(r.PathValue("session"), board.ActionWithdrawn, req); err != nil {
-		s.writeFailure(w, err)
+	if s.answerResent(w, id) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"withdrawn": req.Cards})
+	s.applyChange(w, r.PathValue("session"), board.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
 }
 
 func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
@@ -1028,10 +1042,10 @@ func (s *server) answerResent(w http.ResponseWriter, id string) bool {
 	return ok
 }
 
-// applyChange logs and applies a change from the page, and answers it. The
-// caller holds s.mu.
-func (s *server) applyChange(w http.ResponseWriter, page, action string, data any) {
-	line, err := s.record(page, action, data)
+// applyChange logs and applies a change from the page or a session, and answers
+// it. The caller holds s.mu.
+func (s *server) applyChange(w http.ResponseWriter, sender, action string, data any) {
+	line, err := s.record(sender, action, data)
 	if err != nil {
 		s.writeFailure(w, err)
 		return
@@ -1040,7 +1054,7 @@ func (s *server) applyChange(w http.ResponseWriter, page, action string, data an
 }
 
 func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
-	reply, err := changeReply(line)
+	reply, err := changeReply(line, s.url)
 	if err != nil {
 		s.writeFailure(w, err)
 		return
@@ -1051,25 +1065,38 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 }
 
 // changeReply is the reply to the change the line logged, the same when it is
-// first made and when it is resent.
-func changeReply(line log.Line) (map[string]string, error) {
+// first made and when it is resent. url is the page's address, which the reply
+// to posted asks carries.
+func changeReply(line log.Line, url string) (map[string]any, error) {
 	var d struct {
-		Card  string `json:"card"`
-		Batch string `json:"batch"`
-		ID    string `json:"id"`
+		Card  string   `json:"card"`
+		Cards []string `json:"cards"`
+		Batch string   `json:"batch"`
+		ID    string   `json:"id"`
+		Asks  []struct {
+			ID string `json:"id"`
+		} `json:"asks"`
 	}
 	if err := json.Unmarshal(line.Data, &d); err != nil {
 		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
 	}
 	switch line.Action {
+	case board.ActionPosted:
+		ids := make([]string, len(d.Asks))
+		for i, a := range d.Asks {
+			ids[i] = a.ID
+		}
+		return map[string]any{"ids": ids, "url": url}, nil
+	case board.ActionWithdrawn:
+		return map[string]any{"withdrawn": d.Cards}, nil
 	case board.ActionUndone:
-		return map[string]string{"card": d.Card}, nil
+		return map[string]any{"card": d.Card}, nil
 	case board.ActionSent:
-		return map[string]string{"batch": d.Batch}, nil
+		return map[string]any{"batch": d.Batch}, nil
 	case board.ActionReportFiled:
-		return map[string]string{"id": d.ID}, nil
+		return map[string]any{"id": d.ID}, nil
 	}
-	return map[string]string{}, nil
+	return map[string]any{}, nil
 }
 
 // record checks the line against the board, appends it to the log, and only

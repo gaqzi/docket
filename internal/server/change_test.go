@@ -1,8 +1,9 @@
-// A change the page sends with a Docket-Change header is applied once, however
-// often it is resent. The one black-box case is the resend of an answer whose
-// first reply was lost; the header's values, each endpoint, restarts, refusals,
-// copies arriving at once, two tabs sending one stored change and the log's
-// format are one rule each.
+// A change the page or a session sends with a Docket-Change header is applied
+// once, however often it is resent. The one black-box case here is the resend of
+// an answer whose first reply was lost; the header's values, each endpoint,
+// restarts, refusals, copies arriving at once, two tabs sending one stored change
+// and the log's format are one rule each. A session's resent asks, which notify
+// the phone once, are in repeat_test.go.
 
 package server_test
 
@@ -160,12 +161,14 @@ func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logge
 		{"an undo", answered, undoRequest(""), `{"card":"c1"}`, nil},
 		{"an undo that names its card", answered, undoRequest(`{"card":"c1"}`), `{"card":"c1"}`, nil},
 		{"a report", open, reportRequest(t, "slow on bus"), `{"id":"r1"}`, []string{"r1"}},
+		{"a withdraw", open, withdrawRequest(`{"cards":["c1"]}`), `{"withdrawn":["c1"]}`, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := twoCards(t)
 			e.given(tt.state...)
+			logStart := e.logged()
 
 			first := e.exec(changed("p1:4", tt.first))
 			before := e.logged()
@@ -173,6 +176,7 @@ func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logge
 
 			e.requireJSON(tt.reply, first, 200)
 			e.requireJSON(tt.reply, resent, 200)
+			requireEqual(t, len(logStart)+1, len(before), "one line logged by the first request")
 			requireEqual(t, before, e.logged(), "nothing logged by the resend")
 			requireEqual(t, 1, len(e.loggedData("p1:4")), "one line with change p1:4")
 			e.requireReportFolders(tt.folders...)
@@ -244,6 +248,7 @@ func TestServer_a_change_resent_after_a_restart_is_still_answered_once(t *testin
 		{"a send", bothAnswered, sendRequest("s1"), sendRequest("s2"), `{"batch":"b1"}`, nil},
 		{"an undo", bothAnswered, undoRequest(""), undoRequest(""), `{"card":"c2"}`, nil},
 		{"a report", nil, reportRequest(t, "slow on bus"), reportRequest(t, "second"), `{"id":"r1"}`, []string{"r1", "r2"}},
+		{"asks", nil, asksRequest(okCall(okAsk("Which port?"), okAsk("Which host?"))), asksRequest(okCall(okAsk("Which disk?"))), `{"ids":["c3","c4"],"url":"` + docketURL + `"}`, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -251,12 +256,14 @@ func TestServer_a_change_resent_after_a_restart_is_still_answered_once(t *testin
 			e := twoCards(t)
 			e.given(tt.state...)
 			e.given(changed("p1:4", tt.first), changed("p1:5", tt.second))
+			boardBefore := e.board()
 			e = e.restart()
 			before := e.logged()
 
 			got := e.exec(changed("p1:4", tt.first))
 
 			e.requireJSON(tt.reply, got, 200)
+			requireEqual(t, boardBefore, e.board(), "the board as it was before the restart and the resend")
 			requireEqual(t, before, e.logged(), "nothing logged by the resend")
 			requireEqual(t, 1, len(e.loggedData("p1:4")), "one line with change p1:4")
 			e.requireReportFolders(tt.folders...)
@@ -388,6 +395,8 @@ func TestServer_copies_of_a_change_arriving_at_once_log_one_line(t *testing.T) {
 		{"answers", nil, answerRequest("c1", "yes"), `{}`, nil},
 		{"sends", []request{answerRequest("c1", "yes")}, sendRequest("s1"), `{"batch":"b1"}`, nil},
 		{"reports", nil, reportRequest(t, "slow on bus"), `{"id":"r1"}`, []string{"r1"}},
+		{"asks", nil, asksRequest(okCall(okAsk("Which disk?"))), `{"ids":["c3"],"url":"` + docketURL + `"}`, nil},
+		{"withdraws", nil, withdrawRequest(`{"cards":["c1"]}`), `{"withdrawn":["c1"]}`, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -458,17 +467,24 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 		maps.Copy(data, wantLine("r1", "slow on bus"))
 		return data
 	}
+	asked := decodeMap(t, `{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"`+briefing+`","asks":[{"id":"c3","question":"Which disk?","options":["8080","9090"],`+
+		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)
+	ownMark := withdrawRequest(`{"cards":["c1"],"change":"k9","format":"change"}`)
 	tests := []struct {
 		name  string
 		state []request
 		send  request
 		want  map[string]any
+		// format is the line's format when the header was sent.
+		format string
 	}{
-		{"an answer", nil, answerRequest("c1", "yes"), map[string]any{"card": "c1", "answer": "yes"}},
-		{"a later", nil, laterRequest("c1"), map[string]any{"card": "c1"}},
-		{"an undo", answered, undoRequest(""), map[string]any{"card": "c1"}},
-		{"a send", answered, sendRequest("s1"), map[string]any{"session": "s1", "batch": "b1"}},
-		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{})},
+		{"an answer", nil, answerRequest("c1", "yes"), map[string]any{"card": "c1", "answer": "yes"}, "change"},
+		{"a later", nil, laterRequest("c1"), map[string]any{"card": "c1"}, "change"},
+		{"an undo", answered, undoRequest(""), map[string]any{"card": "c1"}, "change"},
+		{"a send", answered, sendRequest("s1"), map[string]any{"session": "s1", "batch": "b1"}, "change"},
+		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{}), "change"},
+		{"asks", nil, asksRequest(okCall(okAsk("Which disk?"))), asked, "kind-change"},
+		{"a withdraw whose body names a change", nil, ownMark, map[string]any{"cards": []any{"c1"}}, "change"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+" without the header", func(t *testing.T) {
@@ -485,7 +501,7 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 			e := twoCards(t)
 			e.given(tt.state...)
 			want := maps.Clone(tt.want)
-			maps.Copy(want, map[string]any{"change": "p1:4", "format": "change"})
+			maps.Copy(want, map[string]any{"change": "p1:4", "format": tt.format})
 
 			e.given(changed("p1:4", tt.send))
 
@@ -547,6 +563,8 @@ func TestServer_refuses_a_change_id_that_is_not_valid_and_logs_nothing(t *testin
 		{"on an undo", answered, undoRequest(""), "p1_4"},
 		{"on a send", answered, sendRequest("s1"), "p1_4"},
 		{"on a report", nil, reportRequest(t, "slow on bus"), "p1_4"},
+		{"on asks", nil, asksRequest(okCall(okAsk("Which disk?"))), "p1_4"},
+		{"on a withdraw", nil, withdrawRequest(`{"cards":["c1"]}`), "p1_4"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

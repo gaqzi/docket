@@ -7,6 +7,8 @@ import type { EngineInterface, Register } from 'claude-code'
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
 const POLL_MS = 3000
+const RETRIES = 3
+const RETRY_WAIT_SECONDS = 5
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
@@ -80,10 +82,11 @@ async function post(
   $: EngineInterface,
   path: string,
   body?: unknown,
+  change?: string,
 ): Promise<{ status: number; text: string }> {
   const res = await $.http.fetch(`${await base($)}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(change !== undefined && { 'Docket-Change': change }) },
     body: body === undefined ? undefined : JSON.stringify(body),
     timeoutMs: 5000,
   })
@@ -91,12 +94,34 @@ async function post(
   return { status: res.status, text: res.text }
 }
 
+// Posts until the docket answers, with any status, or the retries are spent, so
+// a call made while the server restarts goes through. Every attempt carries the
+// same change id, which lets the server apply it once. The waits run `sleep`:
+// $.clock waits would count against the hook's own time.
+async function postUntilAnswered(
+  $: EngineInterface,
+  path: string,
+  body: unknown,
+  change: string,
+): Promise<{ status: number; text: string }> {
+  for (let retry = 0; retry < RETRIES; retry++) {
+    try {
+      return await post($, path, body, change)
+    } catch {
+      // No answer: the request failed or timed out.
+      await $.process.run(['sleep', String(RETRY_WAIT_SECONDS)])
+    }
+  }
+
+  return post($, path, body, change)
+}
+
 async function call(
   $: EngineInterface,
   path: string,
-  body?: unknown,
+  body: unknown,
 ): Promise<{ status: number; body: any }> {
-  const res = await post($, path, body)
+  const res = await postUntilAnswered($, path, body, crypto.randomUUID())
 
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }

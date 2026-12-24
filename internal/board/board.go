@@ -29,15 +29,20 @@ const (
 	ActionFileOpened  = "file.opened"
 )
 
-// FormatKind is the Posted.Format value that says the line carries the kind of
-// work its asks come from.
-const FormatKind = "kind"
+// The Mark.Format values of an asks.posted line: formatKind says the line
+// carries the kind of work its asks come from, formatKindChange that it carries
+// a change id too.
+const (
+	formatKind       = "kind"
+	formatKindChange = "kind-change"
+)
 
 // Posted is the data of an asks.posted line. A line of the kind format has
-// Format set to FormatKind and a Kind; a line from before that format has
-// neither.
+// Format set to formatKind and a Kind; one of the kind-change format has Format
+// set to formatKindChange, a Kind and a Change; a line from before these formats
+// has none of them.
 type Posted struct {
-	Format   string `json:"format,omitempty"`
+	Mark
 	Project  string `json:"project"`
 	Source   string `json:"source"`
 	Kind     string `json:"kind,omitempty"`
@@ -68,8 +73,8 @@ type Ask struct {
 // formatChange is the Mark.Format of a line that carries a change id.
 const formatChange = "change"
 
-// Mark is the part of a line's data that names the change the page sent, so
-// that a resend is known. It is empty for a change sent with no id.
+// Mark is the part of a line's data that names the change the page or a session
+// sent, so that a resend is known. It is empty for a change sent with no id.
 type Mark struct {
 	Change string `json:"change,omitempty"`
 	Format string `json:"format,omitempty"`
@@ -81,6 +86,15 @@ func MarkOf(id string) Mark {
 		return Mark{}
 	}
 	return Mark{Change: id, Format: formatChange}
+}
+
+// PostedMarkOf returns the Format and Change of the asks.posted line for the
+// change id. For "", asks sent with no id, that is formatKind and no Change.
+func PostedMarkOf(id string) Mark {
+	if id == "" {
+		return Mark{Format: formatKind}
+	}
+	return Mark{Change: id, Format: formatKindChange}
 }
 
 // Answered is the data of a card.answered line.
@@ -111,6 +125,7 @@ type Sent struct {
 
 // Withdrawn is the data of a cards.withdrawn line.
 type Withdrawn struct {
+	Mark
 	Cards []string `json:"cards"`
 }
 
@@ -461,14 +476,14 @@ func (s *State) session(id string) *session {
 // plan checks the line against the state and returns the change it makes,
 // which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
-	var mark Mark
-	// An asks.posted line carries no Mark: its format field says something
-	// else, and readPosted checks it.
-	if l.Action != ActionPosted {
-		var err error
-		if mark, err = readMark(l); err != nil {
-			return nil, err
-		}
+	// An asks.posted line has formats of its own.
+	read := readMark
+	if l.Action == ActionPosted {
+		read = readPostedMark
+	}
+	mark, err := read(l)
+	if err != nil {
+		return nil, err
 	}
 	apply, err := s.planAction(l)
 	if err != nil || mark.Change == "" {
@@ -615,22 +630,33 @@ func (s *State) planAction(l log.Line) (func(), error) {
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }
 
+// readPostedMark returns the Mark of an asks.posted line, refusing what
+// readPosted refuses.
+func readPostedMark(l log.Line) (Mark, error) {
+	d, err := readPosted(l)
+	return d.Mark, err
+}
+
 // readPosted returns the data of an asks.posted line, refusing a format it does
-// not know and a line of the kind format that has no kind.
+// not know, a line of the kind or kind-change format that has no kind and a line
+// of the kind-change format that has no change.
 func readPosted(l log.Line) (Posted, error) {
 	var keys map[string]json.RawMessage
 	if err := decode(l, &keys); err != nil {
 		return Posted{}, err
 	}
-	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatKind) {
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatKind) && string(format) != strconv.Quote(formatKindChange) {
 		return Posted{}, refuse(Invalid, "unknown %s format %s", l.Action, format)
 	}
 	var d Posted
 	if err := decode(l, &d); err != nil {
 		return Posted{}, err
 	}
-	if d.Format == FormatKind && d.Kind == "" {
+	if d.Format != "" && d.Kind == "" {
 		return Posted{}, refuse(Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
+	}
+	if d.Format == formatKindChange && d.Change == "" {
+		return Posted{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
 	return d, nil
 }

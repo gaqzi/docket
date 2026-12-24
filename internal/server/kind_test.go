@@ -122,11 +122,28 @@ func TestServer_New_refuses_an_asks_posted_line_of_an_unknown_format_naming_the_
 	}
 }
 
-func TestServer_New_refuses_an_asks_posted_line_of_the_kind_format_with_no_kind_naming_the_line(t *testing.T) {
+func TestServer_New_refuses_an_asks_posted_line_that_lacks_what_its_format_says_naming_the_line(t *testing.T) {
 	t.Parallel()
-	lines := postedLine + kindLine("2", "c3", `"format":"kind","kind":"bug"`) + kindLine("3", "c4", `"format":"kind"`)
+	cases := []struct {
+		name    string
+		fields  string
+		missing string
+	}{
+		{"the kind format with no kind", `"format":"kind"`, "no kind"},
+		{"the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "no kind"},
+		{"the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "no change"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			lines := postedLine + kindLine("2", "c3", `"format":"kind","kind":"bug"`) + kindLine("3", "c4", c.fields)
 
-	err := refusedStart(t, lines)
+			err := refusedStart(t, lines)
 
-	requireErrorPrefix(t, err, "cannot read log line 3:")
+			requireErrorPrefix(t, err, "cannot read log line 3:")
+			if !strings.Contains(err.Error(), c.missing) {
+				t.Fatalf("expected the error to say %q, got %v", c.missing, err)
+			}
+		})
+	}
 }

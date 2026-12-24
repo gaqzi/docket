@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 type scrape struct {
@@ -28,25 +30,26 @@ func (s scrape) lines() []string { return strings.Split(s.body, "\n") }
 func (e *env) scrape() scrape {
 	e.t.Helper()
 	res, err := e.srv.Client().Get(e.srv.URL + "/metrics")
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(e.t, err, "expected GET /metrics to be answered")
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the metrics to be read")
 	return scrape{status: res.StatusCode, contentType: res.Header.Get("Content-Type"), body: string(b)}
 }
 
 func requireLine(t *testing.T, s scrape, want string) {
 	t.Helper()
-	for _, l := range s.lines() {
-		if l == want {
-			return
-		}
+	require.Contains(t, s.lines(), want, "expected a line %q in\n%s", want, s.body)
+}
+
+// requireBuckets checks that the scrape holds a bucket of GET /api/board for
+// every bound.
+func requireBuckets(t *testing.T, s scrape) {
+	t.Helper()
+	for _, le := range []string{"0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "5", "10"} {
+		require.Contains(t, s.body, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="`+le+`"} `,
+			"expected a bucket le=%q for GET /api/board", le)
 	}
-	t.Fatalf("expected a line %q in\n%s", want, s.body)
 }
 
 func TestServer_a_requests_duration_is_counted_under_its_route_pattern_and_code(t *testing.T) {
@@ -57,22 +60,14 @@ func TestServer_a_requests_duration_is_counted_under_its_route_pattern_and_code(
 
 	got := e.scrape()
 
-	requireEqual(t, 200, got.status, "GET /metrics to answer 200")
-	requireEqual(t, "text/plain; version=0.0.4; charset=utf-8", got.contentType, "the Prometheus text content type")
-	if !strings.Contains(got.body, "\n# HELP docket_http_request_seconds ") && !strings.HasPrefix(got.body, "# HELP docket_http_request_seconds ") {
-		t.Fatalf("expected a HELP line for docket_http_request_seconds in\n%s", got.body)
-	}
+	require.Equal(t, 200, got.status, "expected GET /metrics to answer 200")
+	require.Equal(t, "text/plain; version=0.0.4; charset=utf-8", got.contentType, "expected the Prometheus text content type")
+	require.Regexp(t, `(?m)^# HELP docket_http_request_seconds `, got.body, "expected a HELP line for docket_http_request_seconds")
 	requireLine(t, got, "# TYPE docket_http_request_seconds histogram")
 	requireLine(t, got, `docket_http_request_seconds_count{route="GET /api/board",code="200"} 2`)
 	requireLine(t, got, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 2`)
-	if !regexp.MustCompile(`(?m)^docket_http_request_seconds_sum\{route="GET /api/board",code="200"\} [0-9.e+-]+$`).MatchString(got.body) {
-		t.Fatalf("expected a sum line for GET /api/board in\n%s", got.body)
-	}
-	for _, le := range []string{"0.005", "0.01", "0.025", "0.05", "0.1", "0.25", "0.5", "1", "2.5", "5", "10"} {
-		if !strings.Contains(got.body, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="`+le+`"} `) {
-			t.Fatalf("expected a bucket le=%q for GET /api/board in\n%s", le, got.body)
-		}
-	}
+	require.Regexp(t, `(?m)^docket_http_request_seconds_sum\{route="GET /api/board",code="200"\} [0-9.e+-]+$`, got.body, "expected a sum line for GET /api/board")
+	requireBuckets(t, got)
 }
 
 func TestServer_a_path_with_an_id_is_labelled_by_its_pattern_never_the_raw_path(t *testing.T) {
@@ -83,9 +78,7 @@ func TestServer_a_path_with_an_id_is_labelled_by_its_pattern_never_the_raw_path(
 	got := e.scrape()
 
 	requireLine(t, got, `docket_http_request_seconds_count{route="POST /api/cards/{id}/answer",code="400"} 1`)
-	if strings.Contains(got.body, "c-17") {
-		t.Fatalf("expected no line to hold the raw id c-17 in\n%s", got.body)
-	}
+	require.NotContains(t, got.body, "c-17", "expected no line to hold the raw id c-17")
 }
 
 func TestServer_a_path_no_route_matches_is_labelled_unmatched(t *testing.T) {
@@ -96,15 +89,13 @@ func TestServer_a_path_no_route_matches_is_labelled_unmatched(t *testing.T) {
 	got := e.scrape()
 
 	requireLine(t, got, `docket_http_request_seconds_count{route="unmatched",code="404"} 1`)
-	if strings.Contains(got.body, "/no/such/path") {
-		t.Fatalf("expected no line to hold the raw path in\n%s", got.body)
-	}
+	require.NotContains(t, got.body, "/no/such/path", "expected no line to hold the raw path")
 }
 
 func TestServer_a_session_reports_post_is_counted_under_its_route(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	requireEqual(t, 200, e.fileReport(text("It hangs"), page(pageJSON)).status, "the report to be filed")
+	require.Equal(t, 200, e.fileReport(text("It hangs"), page(pageJSON)).status, "expected the report to be filed")
 
 	got := e.scrape()
 
@@ -114,7 +105,7 @@ func TestServer_a_session_reports_post_is_counted_under_its_route(t *testing.T) 
 func TestServer_a_request_that_never_writes_a_status_is_counted_as_200(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	requireEqual(t, 200, e.exec(request{method: "GET", path: "/debug/pprof/"}).status, "GET /debug/pprof/ to answer 200")
+	require.Equal(t, 200, e.exec(request{method: "GET", path: "/debug/pprof/"}).status, "expected GET /debug/pprof/ to answer 200")
 
 	got := e.scrape()
 
@@ -127,10 +118,8 @@ func TestServer_serves_an_index_of_the_profiles(t *testing.T) {
 
 	got := e.exec(request{method: "GET", path: "/debug/pprof/"})
 
-	requireEqual(t, 200, got.status, "GET /debug/pprof/ to answer 200")
-	if !strings.Contains(got.body, "goroutine") {
-		t.Fatalf("expected the index to list goroutine, got %q", got.body)
-	}
+	require.Equal(t, 200, got.status, "expected GET /debug/pprof/ to answer 200")
+	require.Contains(t, got.body, "goroutine", "expected the index to list goroutine")
 }
 
 func TestServer_serves_gzipped_profiles_of_the_running_server(t *testing.T) {
@@ -149,10 +138,9 @@ func TestServer_serves_gzipped_profiles_of_the_running_server(t *testing.T) {
 
 			got := e.exec(request{method: "GET", path: tt.path})
 
-			requireEqual(t, 200, got.status, "GET "+tt.path+" to answer 200")
-			if !strings.HasPrefix(got.body, "\x1f\x8b") || len(got.body) <= 2 {
-				t.Fatalf("expected GET %s to start with the gzip magic and hold a profile, got %d bytes", tt.path, len(got.body))
-			}
+			require.Equal(t, 200, got.status, "expected GET "+tt.path+" to answer 200")
+			require.True(t, strings.HasPrefix(got.body, "\x1f\x8b"), "expected GET %s to start with the gzip magic, got %d bytes", tt.path, len(got.body))
+			require.Greater(t, len(got.body), 2, "expected GET %s to hold a profile", tt.path)
 		})
 	}
 }
@@ -177,7 +165,7 @@ func TestServer_refuses_a_profile_from_a_browser_on_another_site(t *testing.T) {
 
 			got := e.exec(request{method: "GET", path: tt.path, headers: tt.headers})
 
-			requireEqual(t, 403, got.status, "GET "+tt.path+" with "+tt.name+" to be refused")
+			require.Equal(t, 403, got.status, "expected GET "+tt.path+" with "+tt.name+" to be refused")
 		})
 	}
 }
@@ -199,7 +187,7 @@ func TestServer_serves_a_profile_to_a_request_that_is_not_from_another_site(t *t
 		t.Run(tt.name, func(t *testing.T) {
 			got := e.exec(request{method: "GET", path: "/debug/pprof/heap", headers: tt.headers})
 
-			requireEqual(t, 200, got.status, "GET /debug/pprof/heap to be served")
+			require.Equal(t, 200, got.status, "expected GET /debug/pprof/heap to be served")
 		})
 	}
 }
@@ -210,7 +198,7 @@ func TestServer_leaves_a_get_outside_the_profiles_to_another_site(t *testing.T) 
 
 	got := e.exec(request{method: "GET", path: "/api/board", headers: map[string]string{"Sec-Fetch-Site": "cross-site"}})
 
-	requireEqual(t, 200, got.status, "GET /api/board with Sec-Fetch-Site cross-site to be served")
+	require.Equal(t, 200, got.status, "expected GET /api/board with Sec-Fetch-Site cross-site to be served")
 }
 
 func TestServer_refuses_a_profile_that_runs_longer_than_a_minute(t *testing.T) {
@@ -230,11 +218,9 @@ func TestServer_refuses_a_profile_that_runs_longer_than_a_minute(t *testing.T) {
 
 			res, err := client.Get(e.srv.URL + path)
 
-			if err != nil {
-				t.Fatalf("expected GET %s to be refused at once with 400, got %v", path, err)
-			}
-			defer res.Body.Close()
-			requireEqual(t, 400, res.StatusCode, "GET "+path+" to be refused")
+			require.NoError(t, err, "expected GET %s to be refused at once with 400", path)
+			defer func() { _ = res.Body.Close() }()
+			require.Equal(t, 400, res.StatusCode, "expected GET "+path+" to be refused")
 		})
 	}
 }
@@ -255,11 +241,9 @@ func TestServer_refuses_a_profile_whose_seconds_is_not_a_finite_number(t *testin
 
 			res, err := client.Get(e.srv.URL + path)
 
-			if err != nil {
-				t.Fatalf("expected GET %s to be refused at once with 400, got %v", path, err)
-			}
-			defer res.Body.Close()
-			requireEqual(t, 400, res.StatusCode, "GET "+path+" to be refused")
+			require.NoError(t, err, "expected GET %s to be refused at once with 400", path)
+			defer func() { _ = res.Body.Close() }()
+			require.Equal(t, 400, res.StatusCode, "expected GET "+path+" to be refused")
 		})
 	}
 }
@@ -273,7 +257,7 @@ func TestServer_refuses_metrics_and_profiles_to_a_foreign_host(t *testing.T) {
 
 			got := e.exec(request{method: "GET", path: path, host: "attacker.example"})
 
-			requireEqual(t, 403, got.status, "GET "+path+" from a foreign host to be refused")
+			require.Equal(t, 403, got.status, "expected GET "+path+" from a foreign host to be refused")
 		})
 	}
 }
@@ -281,13 +265,12 @@ func TestServer_refuses_metrics_and_profiles_to_a_foreign_host(t *testing.T) {
 func TestServer_does_not_count_a_request_the_host_guard_refuses(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	requireEqual(t, 403, e.exec(request{method: "GET", path: "/api/board", host: "attacker.example"}).status, "the foreign host to be refused")
+	require.Equal(t, 403, e.exec(request{method: "GET", path: "/api/board", host: "attacker.example"}).status, "expected the foreign host to be refused")
 
 	got := e.scrape()
 
-	if strings.Contains(got.body, `code="403"`) || strings.Contains(got.body, "/api/board") {
-		t.Fatalf("expected the refused request not to be counted in\n%s", got.body)
-	}
+	require.NotContains(t, got.body, `code="403"`, "expected the refused request not to be counted")
+	require.NotContains(t, got.body, "/api/board", "expected the refused request not to be counted")
 }
 
 func TestServer_logs_nothing_for_requesting_metrics_or_profiles(t *testing.T) {
@@ -299,7 +282,7 @@ func TestServer_logs_nothing_for_requesting_metrics_or_profiles(t *testing.T) {
 
 	got := e.logged()
 
-	requireEqual(t, []logged(nil), got, "no log line from /metrics or /debug/pprof/")
+	require.Equal(t, []logged(nil), got, "expected no log line from /metrics or /debug/pprof/")
 }
 
 func TestServer_before_any_scan_the_scan_metrics_are_zero(t *testing.T) {
@@ -319,9 +302,7 @@ func metricsFixture(t *testing.T) (srv *httptest.Server, cwd string) {
 	t.Helper()
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
-	if err := os.WriteFile(filepath.Join(sessions, "other.json"), []byte(`{"pid":1,"sessionId":"s-other","cwd":"/p/other"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(sessions, "other.json"), []byte(`{"pid":1,"sessionId":"s-other","cwd":"/p/other"}`), 0o644), "setup: write the other session file")
 	working := "version: 1\nstanding: working\nproject: /p/docket\ntitle: T\nstep: s\n" + liveRecord
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"), working)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10"), working)
@@ -332,14 +313,10 @@ func metricsFixture(t *testing.T) (srv *httptest.Server, cwd string) {
 func metricsScrape(t *testing.T, srv *httptest.Server) scrape {
 	t.Helper()
 	res, err := srv.Client().Get(srv.URL + "/metrics")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET /metrics to be answered")
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the metrics to be read")
 	return scrape{status: res.StatusCode, body: string(b)}
 }
 
@@ -355,21 +332,17 @@ func TestServer_a_scans_time_and_what_it_read_are_on_metrics(t *testing.T) {
 	requireLine(t, got, "docket_work_status_scan_dirs 2")
 	requireLine(t, got, "docket_work_status_scan_records 3")
 	m := regexp.MustCompile(`(?m)^docket_work_status_scan_seconds_sum ([0-9.e+-]+)$`).FindStringSubmatch(got.body)
-	if m == nil {
-		t.Fatalf("expected a scan sum line in\n%s", got.body)
-	}
-	if sum, err := strconv.ParseFloat(m[1], 64); err != nil || sum <= 0 {
-		t.Fatalf("expected the scan to take some time, got sum %q (%v)", m[1], err)
-	}
+	require.NotNil(t, m, "expected a scan sum line in\n%s", got.body)
+	sum, err := strconv.ParseFloat(m[1], 64)
+	require.NoError(t, err, "expected the scan sum to be a number, got %q", m[1])
+	require.Positive(t, sum, "expected the scan to take some time, got sum %q", m[1])
 }
 
 func TestServer_the_scan_counts_are_the_latest_scans_and_the_duration_counts_every_scan(t *testing.T) {
 	t.Parallel()
 	srv, cwd := metricsFixture(t)
 	boardUnits(t, srv)
-	if err := os.Remove(filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10")); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Remove(filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10")), "setup: remove a record")
 	time.Sleep(3200 * time.Millisecond)
 	boardUnits(t, srv)
 

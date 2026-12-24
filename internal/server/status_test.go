@@ -11,11 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/server"
@@ -29,15 +29,11 @@ type statusLine struct {
 func startOnLog(t *testing.T, logPath, sessions string) (*httptest.Server, *log.Log) {
 	t.Helper()
 	l, err := log.Open(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
 		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions})
-	if err != nil {
-		t.Fatalf("expected the server to start: %v", err)
-	}
+	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -52,19 +48,10 @@ func statusLines(t *testing.T, l *log.Log) []statusLine {
 			continue
 		}
 		var data map[string]string
-		if err := json.Unmarshal(line.Data, &data); err != nil {
-			t.Fatalf("expected status data to be a JSON object of strings, got %s: %v", line.Data, err)
-		}
+		require.NoError(t, json.Unmarshal(line.Data, &data), "expected status data to be a JSON object of strings, got %s", line.Data)
 		got = append(got, statusLine{Session: line.Session, Data: data})
 	}
 	return got
-}
-
-func requireStatusLines(t *testing.T, want, got []statusLine, msg string) {
-	t.Helper()
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected %s\nwant %+v\ngot  %+v", msg, want, got)
-	}
 }
 
 func unitRecord(unit, project, fields string) string {
@@ -82,7 +69,7 @@ func TestBoard_logs_one_status_line_on_the_first_sight_of_a_unit(t *testing.T) {
 	boardUnits(t, srv)
 
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
-	requireStatusLines(t, want, statusLines(t, l), "one status line for the first sight, with no why")
+	require.Equal(t, want, statusLines(t, l), "expected one status line for the first sight, with no why")
 }
 
 func TestBoard_logs_a_status_line_for_each_of_two_projects_holding_the_same_unit_id(t *testing.T) {
@@ -99,7 +86,7 @@ func TestBoard_logs_a_status_line_for_each_of_two_projects_holding_the_same_unit
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working"}},
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/other", "standing": "working"}},
 	}
-	requireStatusLines(t, want, statusLines(t, l), "one status line per project, in project order")
+	require.Equal(t, want, statusLines(t, l), "expected one status line per project, in project order")
 }
 
 func TestBoard_logs_one_status_line_when_a_unit_changes_standing(t *testing.T) {
@@ -119,7 +106,7 @@ func TestBoard_logs_one_status_line_when_a_unit_changes_standing(t *testing.T) {
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}},
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "blocked", "state": "waiting on the human", "why": "1 question"}},
 	}
-	requireStatusLines(t, want, statusLines(t, l), "a second line for the standing change")
+	require.Equal(t, want, statusLines(t, l), "expected a second line for the standing change")
 }
 
 func TestBoard_logs_no_status_line_when_only_the_step_changes(t *testing.T) {
@@ -136,7 +123,7 @@ func TestBoard_logs_no_status_line_when_only_the_step_changes(t *testing.T) {
 	boardUnits(t, srv)
 
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
-	requireStatusLines(t, want, statusLines(t, l), "only the first line, none for the step change")
+	require.Equal(t, want, statusLines(t, l), "expected only the first line, none for the step change")
 }
 
 func TestBoard_logs_no_status_line_after_a_restart_with_the_record_unchanged(t *testing.T) {
@@ -154,7 +141,7 @@ func TestBoard_logs_no_status_line_after_a_restart_with_the_record_unchanged(t *
 	boardUnits(t, second)
 
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
-	requireStatusLines(t, want, statusLines(t, l), "the first run's line only, none after the restart")
+	require.Equal(t, want, statusLines(t, l), "expected the first run's line only, none after the restart")
 }
 
 func TestBoard_logs_a_landed_status_line_for_a_unit_the_board_drops(t *testing.T) {
@@ -174,18 +161,14 @@ func TestBoard_logs_a_landed_status_line_for_a_unit_the_board_drops(t *testing.T
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "done", "state": "ready to land"}},
 		{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "landed"}},
 	}
-	requireStatusLines(t, want, statusLines(t, l), "a second line for the landing, though the board drops the unit")
-	if strings.Contains(string(units), "dk-9") {
-		t.Fatalf("expected the board not to list the landed unit with no leftovers, got %s", units)
-	}
+	require.Equal(t, want, statusLines(t, l), "expected a second line for the landing, though the board drops the unit")
+	require.NotContains(t, string(units), "dk-9", "expected the board not to list the landed unit with no leftovers")
 }
 
 func deadPID(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=NONE")
-	if err := cmd.Run(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, cmd.Run(), "setup: run a process that ends")
 	return cmd.Process.Pid
 }
 
@@ -197,12 +180,9 @@ func TestBoard_lists_a_stopped_unit_of_a_remembered_project_after_a_restart_with
 		"version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-dead\nsession pid: "+dead+"\n")
 	logPath := filepath.Join(t.TempDir(), "log.jsonl")
 	l, err := log.Open(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := l.Append("s-dead", "status", map[string]string{"unit": "dk-9", "project": project, "standing": "working", "state": "running"}); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
+	_, err = l.Append("s-dead", "status", map[string]string{"unit": "dk-9", "project": project, "standing": "working", "state": "running"})
+	require.NoError(t, err, "setup: log the earlier status line")
 	srv, _ := startOnLog(t, logPath, sessions)
 
 	raw := boardUnits(t, srv)
@@ -211,16 +191,12 @@ func TestBoard_lists_a_stopped_unit_of_a_remembered_project_after_a_restart_with
 		Unit    string `json:"unit"`
 		Stopped bool   `json:"stopped"`
 	}
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []struct {
 		Unit    string `json:"unit"`
 		Stopped bool   `json:"stopped"`
 	}{{Unit: "dk-9", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected dk-9 listed as stopped from the remembered project\nwant %+v\ngot  %+v", want, got)
-	}
+	require.Equal(t, want, got, "expected dk-9 listed as stopped from the remembered project")
 }
 
 func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_the_server_runs(t *testing.T) {
@@ -231,9 +207,7 @@ func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_
 	writeRecord(t, path, unitRecord("dk-9", project, "standing: working\nstate: running\n"))
 	srv, _ := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
 	boardUnits(t, srv)
-	if err := os.Remove(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Remove(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")), "setup: end the session")
 	writeRecord(t, path, "version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-live\nsession pid: "+strconv.Itoa(deadPID(t))+"\n")
 
 	time.Sleep(3200 * time.Millisecond)
@@ -244,13 +218,8 @@ func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_
 		Stopped bool   `json:"stopped"`
 	}
 	var got []unit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
-	want := []unit{{Unit: "dk-9", Stopped: true}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected dk-9 still listed, now stopped, after its last session ended\nwant %+v\ngot  %+v", want, got)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+	require.Equal(t, []unit{{Unit: "dk-9", Stopped: true}}, got, "expected dk-9 still listed, now stopped, after its last session ended")
 }
 
 func boardUnitNames(t *testing.T, srv *httptest.Server) []string {
@@ -259,9 +228,7 @@ func boardUnitNames(t *testing.T, srv *httptest.Server) []string {
 		Unit string `json:"unit"`
 	}
 	raw := boardUnits(t, srv)
-	if err := json.Unmarshal(raw, &units); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &units), "expected units to be a JSON list, got %s", raw)
 	names := []string{}
 	for _, u := range units {
 		names = append(names, u.Unit)
@@ -284,11 +251,9 @@ func TestBoard_does_not_remember_a_project_that_is_not_an_ancestor_of_its_record
 	second, l := startOnLog(t, logPath, sessions)
 	got := boardUnitNames(t, second)
 
-	if want := []string{"dk-9"}; !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the record under the session's directory, not the decoy of the foreign project\nwant %v\ngot  %v", want, got)
-	}
+	require.Equal(t, []string{"dk-9"}, got, "expected only the record under the session's directory, not the decoy of the foreign project")
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": elsewhere, "standing": "working"}}}
-	requireStatusLines(t, want, statusLines(t, l), "the status line to carry the project exactly as the record gave it")
+	require.Equal(t, want, statusLines(t, l), "expected the status line to carry the project exactly as the record gave it")
 }
 
 func TestBoard_remembers_nothing_for_a_record_with_no_project_line(t *testing.T) {
@@ -305,9 +270,7 @@ func TestBoard_remembers_nothing_for_a_record_with_no_project_line(t *testing.T)
 	second, l := startOnLog(t, logPath, sessions)
 	got := boardUnitNames(t, second)
 
-	if want := []string{"dk-9"}; !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the record under the session's directory, not the decoy in the process's directory\nwant %v\ngot  %v", want, got)
-	}
+	require.Equal(t, []string{"dk-9"}, got, "expected only the record under the session's directory, not the decoy in the process's directory")
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "standing": "working"}}}
-	requireStatusLines(t, want, statusLines(t, l), "the status line to leave out the project the record lacks")
+	require.Equal(t, want, statusLines(t, l), "expected the status line to leave out the project the record lacks")
 }

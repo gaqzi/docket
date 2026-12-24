@@ -21,12 +21,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/server"
@@ -67,16 +68,12 @@ func startWithSessions(t *testing.T, sessions string) *httptest.Server {
 func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer) (*httptest.Server, *failingLog) {
 	t.Helper()
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
 		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Stderr: stderr})
-	if err != nil {
-		t.Fatalf("expected the server to start: %v", err)
-	}
+	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -87,9 +84,7 @@ func liveSession(t *testing.T, sessions, cwd string) {
 	t.Helper()
 	pid := strconv.Itoa(os.Getpid())
 	body := `{"pid":` + pid + `,"sessionId":"s-live","cwd":"` + cwd + `"}`
-	if err := os.WriteFile(filepath.Join(sessions, pid+".json"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(sessions, pid+".json"), []byte(body), 0o644), "setup: write the session file")
 }
 
 // liveRecord names the session liveSession writes, so a record is not stopped.
@@ -97,27 +92,19 @@ var liveRecord = "session: s-live\nsession pid: " + strconv.Itoa(os.Getpid()) + 
 
 func writeRecord(t *testing.T, path, text string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755), "setup: make the folder of %s", path)
+	require.NoError(t, os.WriteFile(path, []byte(text), 0o644), "setup: write %s", path)
 }
 
 func boardUnits(t *testing.T, srv *httptest.Server) json.RawMessage {
 	t.Helper()
 	res, err := srv.Client().Get(srv.URL + "/api/board")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET /api/board to be answered")
+	defer func() { _ = res.Body.Close() }()
 	var board struct {
 		Units json.RawMessage `json:"units"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&board); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&board), "expected a JSON board")
 	return board.Units
 }
 
@@ -131,13 +118,9 @@ func TestBoard_lists_a_dispatchers_working_record_as_a_unit(t *testing.T) {
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []boardUnit{{Unit: "dk-9", Project: "docket", Title: "Style guide", Standing: "working", Step: "review round 2"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the working unit on the board\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the working unit on the board")
 }
 
 func TestBoard_leaves_out_a_record_whose_first_line_is_version_2_and_lists_units_as_an_empty_list(t *testing.T) {
@@ -151,22 +134,17 @@ func TestBoard_leaves_out_a_record_whose_first_line_is_version_2_and_lists_units
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []boardUnit{{Unit: "dk-7", Project: "docket", Title: "Seven", Standing: "working", Step: "reading"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected only the version 1 unit, with the version 2 record left out\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected only the version 1 unit, with the version 2 record left out")
 }
 
 func TestBoard_rescans_the_work_records_only_after_three_seconds(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
 	srv := startWithSessions(t, sessions)
-	if first := boardUnits(t, srv); string(first) != "[]" {
-		t.Fatalf("expected no units before any record, got %s", first)
-	}
+	first := boardUnits(t, srv)
+	require.Equal(t, "[]", string(first), "expected no units before any record")
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-6-w/work-status/dk-6"),
 		"version: 1\nunit: dk-6\nstanding: working\nproject: /p/docket\ntitle: Six\nstep: reading\n"+liveRecord)
 
@@ -174,45 +152,40 @@ func TestBoard_rescans_the_work_records_only_after_three_seconds(t *testing.T) {
 	time.Sleep(3200 * time.Millisecond)
 	later := boardUnits(t, srv)
 
-	if string(soon) != "[]" {
-		t.Fatalf("expected the new record to stay hidden within 3 s of the last scan, got %s", soon)
-	}
+	require.Equal(t, "[]", string(soon), "expected the new record to stay hidden within 3 s of the last scan")
 	var got []boardUnit
-	if err := json.Unmarshal(later, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", later, err)
-	}
+	require.NoError(t, json.Unmarshal(later, &got), "expected units to be a JSON list, got %s", later)
 	want := []boardUnit{{Unit: "dk-6", Project: "docket", Title: "Six", Standing: "working", Step: "reading"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the new record after 3 s\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the new record after 3 s")
 }
 
 func metricsBody(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	res, err := srv.Client().Get(srv.URL + "/metrics")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected GET /metrics to be answered")
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the metrics to be read")
 	return string(b)
 }
 
 func requireMetricLine(t *testing.T, body, want string) {
 	t.Helper()
-	for _, l := range strings.Split(body, "\n") {
-		if l == want {
-			return
-		}
-	}
-	t.Fatalf("expected a line %q in\n%s", want, body)
+	require.Contains(t, strings.Split(body, "\n"), want, "expected a line %q in\n%s", want, body)
 }
 
 func colonlessRecordPath(cwd string) string {
 	return filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+}
+
+type unitTitle struct{ Unit, Title string }
+
+func unitTitles(units []boardUnit) []unitTitle {
+	var titles []unitTitle
+	for _, u := range units {
+		titles = append(titles, unitTitle{u.Unit, u.Title})
+	}
+	return titles
 }
 
 func TestBoard_reports_a_record_line_with_no_colon_on_stderr_and_in_metrics_and_lists_the_unit(t *testing.T) {
@@ -227,22 +200,9 @@ func TestBoard_reports_a_record_line_with_no_colon_on_stderr_and_in_metrics_and_
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
-	type unitTitle struct{ Unit, Title string }
-	var gotTitles []unitTitle
-	for _, u := range got {
-		gotTitles = append(gotTitles, unitTitle{u.Unit, u.Title})
-	}
-	wantTitles := []unitTitle{{Unit: "dk-9", Title: "Style guide"}}
-	if !reflect.DeepEqual(wantTitles, gotTitles) {
-		t.Fatalf("expected the rest of the record to be read\nwant %#v\ngot  %#v", wantTitles, gotTitles)
-	}
-	wantReport := "work-status record " + path + " line 3 has no colon: \"standing working\"\n"
-	if stderr.String() != wantReport {
-		t.Fatalf("expected the stderr report\nwant %q\ngot  %q", wantReport, stderr.String())
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+	require.Equal(t, []unitTitle{{Unit: "dk-9", Title: "Style guide"}}, unitTitles(got), "expected the rest of the record to be read")
+	require.Equal(t, "work-status record "+path+" line 3 has no colon: \"standing working\"\n", stderr.String(), "expected the stderr report")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
 }
 
@@ -261,13 +221,9 @@ func TestBoard_reports_the_same_colonless_line_once_however_often_it_rescans(t *
 
 	rescanned := boardUnits(t, srv)
 
-	if !strings.Contains(string(rescanned), "Other") {
-		t.Fatalf("expected the second load to rescan and list the new record, got %s", rescanned)
-	}
+	require.Contains(t, string(rescanned), "Other", "expected the second load to rescan and list the new record")
 	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected the line reported once\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected the line reported once")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
 }
 
@@ -288,9 +244,7 @@ func TestBoard_reports_the_same_colonless_line_again_in_another_record(t *testin
 
 	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
 		"work-status record " + retryPath + " line 3 has no colon: \"standing working\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected one report per record path\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected one report per record path")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
 }
 
@@ -304,21 +258,15 @@ func TestBoard_reports_the_colonless_line_of_the_older_record_of_a_unit_that_a_n
 	writeRecord(t, newer, "version: 1\nunit: dk-1\nproject: /p/docket\nstanding: working\ntitle: Style guide\n")
 	olderTime := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	newerTime := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
-	if err := os.Chtimes(older, olderTime, olderTime); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(newer, newerTime, newerTime); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Chtimes(older, olderTime, olderTime), "setup: date the older record")
+	require.NoError(t, os.Chtimes(newer, newerTime, newerTime), "setup: date the newer record")
 	stderr := &syncBuffer{}
 	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 
 	boardUnits(t, srv)
 
 	want := "work-status record " + older + " line 4 has no colon: \"standing working\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected the older record's line reported once\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected the older record's line reported once")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 1")
 }
 
@@ -334,9 +282,7 @@ func TestBoard_escapes_control_characters_in_the_record_path_of_a_report(t *test
 	boardUnits(t, srv)
 
 	want := "work-status record " + cwd + `/.dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028` + " line 3 has no colon: \"standing working\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected the path escaped on one line\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected the path escaped on one line")
 }
 
 func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_rescans(t *testing.T) {
@@ -355,9 +301,7 @@ func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_resc
 
 	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
 		"work-status record " + path + " line 3 has no colon: \"standing done\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected both texts reported once each\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected both texts reported once each")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
 }
 
@@ -377,9 +321,7 @@ func TestBoard_reports_a_colonless_line_again_when_its_line_number_changes_betwe
 
 	want := "work-status record " + path + " line 3 has no colon: \"standing working\"\n" +
 		"work-status record " + path + " line 4 has no colon: \"standing working\"\n"
-	if stderr.String() != want {
-		t.Fatalf("expected the line reported once at each line number\nwant %q\ngot  %q", want, stderr.String())
-	}
+	require.Equal(t, want, stderr.String(), "expected the line reported once at each line number")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 2")
 }
 
@@ -393,9 +335,7 @@ func TestBoard_does_not_report_a_blank_line_in_a_record(t *testing.T) {
 
 	boardUnits(t, srv)
 
-	if stderr.String() != "" {
-		t.Fatalf("expected nothing on stderr for a blank line, got %q", stderr.String())
-	}
+	require.Empty(t, stderr.String(), "expected nothing on stderr for a blank line")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 0")
 }
 
@@ -417,15 +357,11 @@ func TestBoard_lists_a_unit_once_and_logs_one_status_line_when_a_main_checkout_s
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []boardUnit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected dk-1 once on the board\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected dk-1 once on the board")
 	wantLines := []statusLine{{"s-live", map[string]string{"unit": "dk-1", "project": "/p/docket", "standing": "working"}}}
-	requireStatusLines(t, wantLines, statusLines(t, l), "one status line for dk-1")
+	require.Equal(t, wantLines, statusLines(t, l), "expected one status line for dk-1")
 }
 
 func TestBoard_lists_the_record_modified_last_when_two_records_hold_one_unit(t *testing.T) {
@@ -436,24 +372,16 @@ func TestBoard_lists_the_record_modified_last_when_two_records_hold_one_unit(t *
 	newer := filepath.Join(cwd, ".dispatch/run2/work-status/dk-1")
 	writeRecord(t, older, unitRecord("dk-1", "/p/docket", "standing: working\ntitle: Style guide\n"))
 	writeRecord(t, newer, unitRecord("dk-1", "/p/docket", "standing: done\ntitle: Style guide\n"))
-	if err := os.Chtimes(older, time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(newer, time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Chtimes(older, time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)), "setup: date the older record")
+	require.NoError(t, os.Chtimes(newer, time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)), "setup: date the newer record")
 	srv := startWithSessions(t, sessions)
 
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []boardUnit{{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "done"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected dk-1 once, in the standing of the record modified last\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected dk-1 once, in the standing of the record modified last")
 }
 
 func TestBoard_lists_one_unit_name_of_two_projects_as_two_units(t *testing.T) {
@@ -469,16 +397,12 @@ func TestBoard_lists_one_unit_name_of_two_projects_as_two_units(t *testing.T) {
 	raw := boardUnits(t, srv)
 
 	var got []boardUnit
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []boardUnit{
 		{Unit: "dk-1", Project: "docket", Title: "Style guide", Standing: "working"},
 		{Unit: "dk-1", Project: "shop", Title: "Cart", Standing: "working"},
 	}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected dk-1 of each project\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected dk-1 of each project")
 }
 
 func TestBoard_carries_a_units_session_id_and_the_name_of_its_session_file(t *testing.T) {
@@ -493,14 +417,10 @@ func TestBoard_carries_a_units_session_id_and_the_name_of_its_session_file(t *te
 	raw := boardUnits(t, srv)
 
 	var got []map[string]any
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []map[string]any{{"unit": "dk-9", "project": "docket", "title": "T", "standing": "working", "step": "s",
 		"session": "s-live", "sessionName": "Docket main"}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected the unit to carry session and sessionName\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected the unit to carry session and sessionName")
 }
 
 func TestBoard_carries_session_and_sessionName_as_empty_strings_for_a_record_naming_no_session(t *testing.T) {
@@ -513,14 +433,10 @@ func TestBoard_carries_session_and_sessionName_as_empty_strings_for_a_record_nam
 	raw := boardUnits(t, srv)
 
 	var got []map[string]any
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	want := []map[string]any{{"unit": "dk-9", "project": "docket", "title": "T", "standing": "working", "step": "s",
 		"stopped": true, "session": "", "sessionName": ""}}
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected session and sessionName present as empty strings\nwant %#v\ngot  %#v", want, got)
-	}
+	require.Equal(t, want, got, "expected session and sessionName present as empty strings")
 }
 
 func TestBoard_carries_the_fields_a_units_standing_adds(t *testing.T) {
@@ -555,12 +471,8 @@ func TestBoard_carries_the_fields_a_units_standing_adds(t *testing.T) {
 			raw := boardUnits(t, srv)
 
 			var got []map[string]any
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatalf("expected units to be a JSON list, got %s: %v", raw, err)
-			}
-			if !reflect.DeepEqual([]map[string]any{want}, got) {
-				t.Fatalf("expected the unit with its standing's fields\nwant %#v\ngot  %#v", want, got)
-			}
+			require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+			require.Equal(t, []map[string]any{want}, got, "expected the unit with its standing's fields")
 		})
 	}
 }

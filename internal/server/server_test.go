@@ -82,6 +82,12 @@ type env struct {
 	srv     *httptest.Server
 	// clock is the server's clock, set by start and its variants.
 	clock *testClock
+	// stop closes the server, for the tests of Close; only startNotifying and
+	// startHung set it.
+	stop func()
+	// stopping tells the server it is stopping; only startWithStderr,
+	// startNotifying and startFilesWrapped set it.
+	stopping func()
 }
 
 func start(t *testing.T, path string) *env {
@@ -110,8 +116,9 @@ func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...strin
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
-	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, clock: clk}
+	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, clock: clk, stopping: h.Stopping}
 }
 
 func fresh(t *testing.T) *env {
@@ -1213,9 +1220,10 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.NoError(t, err, "expected a log of old-format report lines to start")
+	t.Cleanup(h.Close)
 }
 
 func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.T) {
@@ -1247,6 +1255,7 @@ func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	e := &env{t: t, srv: srv}
 	want := wantFiled("r1", "look")
@@ -2176,7 +2185,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
 	type started struct {
-		h   http.Handler
+		h   *server.Server
 		err error
 	}
 	done := make(chan started, 1)
@@ -2190,6 +2199,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 		group.Wait()
 		require.NoError(t, s.err, "expected the server to start")
 		srv.Config.Handler = s.h
+		t.Cleanup(s.h.Close)
 	case <-time.After(limit):
 		require.FailNow(t, fmt.Sprintf("expected the server to start within %v on the log, but it was still replaying it", limit))
 	}

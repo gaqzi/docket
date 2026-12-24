@@ -25,25 +25,30 @@ var prefixPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // prefixBook holds the issue prefix of each project the server has seen. A
 // project's prefix is looked up once, off the request that first showed the
-// project; a failed or empty lookup leaves the project without a prefix.
+// project; a failed or empty lookup leaves the project without a prefix, as
+// does one that the owner of the lookups ended or did not start.
 // It is safe for concurrent use.
 type prefixBook struct {
 	bd      string
 	timeout time.Duration
 	lookups chan struct{}
+	// work owns the goroutines of the lookups.
+	work *background
 
 	mu       sync.Mutex
 	seen     map[string]bool
 	prefixes map[string]string
 }
 
-func newPrefixBook(bd Bd) *prefixBook {
-	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: make(chan struct{}, maxBdRuns), seen: map[string]bool{}, prefixes: map[string]string{}}
+func newPrefixBook(bd Bd, work *background) *prefixBook {
+	// One place for each bd run allowed at once; a lookup that finds all taken waits for one, or for its end.
+	lookups := make(chan struct{}, maxBdRuns)
+	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: lookups, work: work, seen: map[string]bool{}, prefixes: map[string]string{}}
 }
 
 // observe starts, in the background, the prefix lookup of each project not
-// seen before. Blank projects are ignored.
-func (b *prefixBook) observe(projects []string) {
+// seen before. The lookups outlive ctx. Blank projects are ignored.
+func (b *prefixBook) observe(ctx context.Context, projects []string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, p := range projects {
@@ -51,14 +56,20 @@ func (b *prefixBook) observe(projects []string) {
 			continue
 		}
 		b.seen[p] = true
-		go b.lookUp(p)
+		b.work.start(ctx, func(ctx context.Context) { b.lookUp(ctx, p) })
 	}
 }
 
-func (b *prefixBook) lookUp(project string) {
-	b.lookups <- struct{}{}
+// lookUp waits for its turn, then asks bd for the project's prefix within the
+// time limit. It gives up when ctx ends.
+func (b *prefixBook) lookUp(ctx context.Context, project string) {
+	select {
+	case b.lookups <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
 	defer func() { <-b.lookups }()
-	ctx, cancel := context.WithTimeout(context.Background(), b.timeout)
+	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 	out, err := runBd(ctx, b.bd, project, "config", "get", "issue_prefix")
 	prefix := strings.TrimSpace(string(out))

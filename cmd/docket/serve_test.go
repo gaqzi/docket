@@ -88,9 +88,71 @@ func (l *lingeringListener) Addr() net.Addr { return &net.TCPAddr{} }
 
 func startServe(t *testing.T, handler http.Handler, listeners ...net.Listener) *running {
 	t.Helper()
+	return startServeStopping(t, func() {}, handler, listeners...)
+}
+
+// startServeStopping is startServe with what serve is to call as it stops.
+func startServeStopping(t *testing.T, stopping func(), handler http.Handler, listeners ...net.Listener) *running {
+	t.Helper()
 	return launch(t, nil, func(ctx context.Context) error {
-		return serve(ctx, listeners, handler)
+		return serve(ctx, listeners, handler, stopping)
 	})
+}
+
+// requireServed waits for an answer from the listener, after which the server
+// closes it when it is closed itself.
+func requireServed(t *testing.T, ln net.Listener) {
+	t.Helper()
+	// No connection is kept, so none is left when the test ends.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
+	res, err := client.Get("http://" + ln.Addr().String())
+	require.NoError(t, err, "expected the listener to be served")
+	require.NoError(t, res.Body.Close(), "expected the answer to close")
+}
+
+// dialling returns a stopping func that connects to the listener, and where
+// each call of it puts how that went.
+func dialling(ln net.Listener) (func(), <-chan error) {
+	// One place for the one call serve is to make.
+	dialled := make(chan error, 1)
+	return func() {
+		conn, err := net.Dial("tcp", ln.Addr().String())
+		if err == nil {
+			err = conn.Close()
+		}
+		dialled <- err
+	}, dialled
+}
+
+func TestServe_on_cancel_tells_that_it_is_stopping_while_the_listeners_are_still_open(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err, "expected to listen on a free port")
+	stopping, dialled := dialling(ln)
+	r := startServeStopping(t, stopping, http.NotFoundHandler(), ln)
+	requireServed(t, ln)
+
+	stopErr := r.stop(t)
+
+	require.NoError(t, stopErr, "expected serve to return nil on cancel")
+	require.Len(t, dialled, 1, "expected serve to have told that it is stopping")
+	require.NoError(t, <-dialled, "expected the listener to be open still")
+}
+
+func TestServe_on_a_failing_listener_tells_that_it_is_stopping_while_the_others_are_still_open(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err, "expected to listen on a free port")
+	stopping, dialled := dialling(ln)
+	fail := make(chan struct{})
+	broken := &brokenListener{after: fail, err: errors.New("broken listener")}
+	r := startServeStopping(t, stopping, http.NotFoundHandler(), ln, broken)
+	requireServed(t, ln)
+
+	close(fail)
+	serveErr := r.result(t, "expected serve to return when a listener fails")
+
+	require.ErrorIs(t, serveErr, broken.err, "expected serve to return the failing listener's error")
+	require.Len(t, dialled, 1, "expected serve to have told that it is stopping")
+	require.NoError(t, <-dialled, "expected the other listener to be open still")
 }
 
 // requireClosed requires ch to be closed within 5s.

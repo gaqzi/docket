@@ -188,7 +188,10 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	for _, ln := range listeners {
 		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
-	return serve(ctx, listeners, handler)
+	err = serve(ctx, listeners, handler, handler.Stopping)
+	// After the listeners have ended, so that no new request asks for more work.
+	handler.Close()
+	return err
 }
 
 func listenOn(addrs []string) ([]net.Listener, error) {
@@ -220,9 +223,10 @@ func closeAll(listeners []net.Listener) {
 }
 
 // serve serves handler on each listener until one fails, which returns its
-// error, or ctx is cancelled, which returns nil. Either way it closes the
-// server and returns once no listener is served any more.
-func serve(ctx context.Context, listeners []net.Listener, handler http.Handler) error {
+// error, or ctx is cancelled, which returns nil. Either way it calls stopping,
+// then closes the server and returns once no listener is served any more. What
+// handler still does in the background is left to the caller to end.
+func serve(ctx context.Context, listeners []net.Listener, handler http.Handler, stopping func()) error {
 	srv := &http.Server{Handler: handler}
 	// One place per listener, each of which sends once, so no send blocks
 	// although only the first error is received.
@@ -236,6 +240,8 @@ func serve(ctx context.Context, listeners []net.Listener, handler http.Handler) 
 	case err = <-failed:
 	case <-ctx.Done():
 	}
+	// Told first, as closing the connections wakes the requests still running.
+	stopping()
 	_ = srv.Close()
 	serving.Wait()
 	return err

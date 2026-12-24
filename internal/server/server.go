@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"docket/internal/board"
@@ -78,11 +79,18 @@ type server struct {
 	log        Log
 	board      *board.State
 	scans      metrics.Recorder
-	stderr     io.Writer
+	// stderr is where requests write; stopping silences it.
+	stderr io.Writer
+	// backgroundStderr is where the background work writes, stopping or not.
+	backgroundStderr io.Writer
+	// stopping says the connections are about to be cut.
+	stopping atomic.Bool
 	// reported holds each colonless record line already reported.
 	reported map[[sha256.Size]byte]bool
 
-	prefixes *prefixBook
+	// background owns the prefix lookups and the sends to push devices.
+	background *background
+	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
 	// reads limits the file reads in flight.
@@ -115,6 +123,25 @@ type server struct {
 	trusted map[string]bool
 }
 
+// Server is docket's HTTP handler. It is safe for concurrent use.
+type Server struct {
+	handler    http.Handler
+	background *background
+	stopping   *atomic.Bool
+}
+
+// ServeHTTP answers a request.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
+
+// Stopping tells the server that its connections are about to be cut. From
+// then on a request leaves no log line and prints nothing.
+func (s *Server) Stopping() { s.stopping.Store(true) }
+
+// Close ends the prefix lookups and the sends to push devices still running or
+// waiting, and returns once they have. None starts afterwards. Call it once no
+// more requests are to be served.
+func (s *Server) Close() { s.background.Close() }
+
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
 //
@@ -122,7 +149,7 @@ type server struct {
 // pageURL is the address of the page, given back to a session that posts asks.
 // reportsDir holds one folder per filed report; it must not be empty.
 // pushClient reaches the push services.
-func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (http.Handler, error) {
+func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (*Server, error) {
 	if reportsDir == "" {
 		return nil, errors.New("reports folder is empty")
 	}
@@ -137,9 +164,11 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if set.stderr == nil {
 		set.stderr = io.Discard
 	}
-	s := &server{stderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, clock: clk, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
+	owner := newBackground()
+	s := &server{background: owner, backgroundStderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, clock: clk, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd, owner), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
 		hosts: map[string]bool{}, push: pushClient}
+	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
 	}
@@ -195,7 +224,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), nil
+	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, stopping: &s.stopping}, nil
 }
 
 // timeRequests serves each request with next and records its route pattern,
@@ -609,7 +638,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	match := r.Header.Values("If-None-Match")
 	_, named := s.hostName(r)
-	body, lineID, reports, err := s.boardBody(since, match, named)
+	body, lineID, reports, err := s.boardBody(r.Context(), since, match, named)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
 		_, _ = io.WriteString(s.stderr, report)
@@ -697,8 +726,9 @@ func ifNoneMatchHits(values []string, etag string) bool {
 
 // boardBody builds the reply to a page at since (see cardsFor), the LineID of
 // its seq, and the stderr lines the scan it ran owes, for the caller to write.
-// named says the request came to a name that notifies.
-func (s *server) boardBody(since *uint64, match []string, named bool) (boardReply, string, []string, error) {
+// named says the request came to a name that notifies. The prefix lookups it
+// starts outlive ctx.
+func (s *server) boardBody(ctx context.Context, since *uint64, match []string, named bool) (boardReply, string, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
@@ -719,7 +749,7 @@ func (s *server) boardBody(since *uint64, match []string, named bool) (boardRepl
 		}
 		body.Units = work.Shown(s.units)
 	}
-	s.prefixes.observe(s.knownProjects(s.board.Projects()))
+	s.prefixes.observe(ctx, s.knownProjects(s.board.Projects()))
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
 	if named {
@@ -982,7 +1012,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The sends outlive the request.
-	s.notify(context.WithoutCancel(r.Context()), req.Session, message, s.notifiable())
+	s.notify(r.Context(), req.Session, message, s.notifiable())
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {
@@ -1189,16 +1219,31 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 	return map[string]any{}, nil
 }
 
-// record checks the line against the board, appends it to the log, and only
-// then applies it. The caller holds s.mu.
+// record checks a request's line and logs it, and refuses one the board takes
+// with errStopping once the server is stopping. The caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
-	raw, err := json.Marshal(data)
-	if err != nil {
-		return log.Line{}, fmt.Errorf("cannot encode %s data: %w", action, err)
-	}
-	if err := s.board.Check(log.Line{Session: session, Action: action, Data: raw}); err != nil {
+	if err := s.checkLine(session, action, data); err != nil {
 		return log.Line{}, err
 	}
+	if s.stopping.Load() {
+		return log.Line{}, errStopping
+	}
+	return s.appendLine(session, action, data)
+}
+
+// checkLine tells why the line cannot be logged: data does not encode, or the
+// board refuses it. The caller holds s.mu.
+func (s *server) checkLine(session, action string, data any) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("cannot encode %s data: %w", action, err)
+	}
+	return s.board.Check(log.Line{Session: session, Action: action, Data: raw})
+}
+
+// appendLine appends a line that checkLine passed to the log, and only then
+// applies it. The caller holds s.mu.
+func (s *server) appendLine(session, action string, data any) (log.Line, error) {
 	line, err := s.log.Append(session, action, data)
 	if err != nil {
 		return log.Line{}, &logWriteError{err}
@@ -1238,7 +1283,18 @@ func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return values[0], true
 }
 
+// writeFailure answers a request that failed with err. A line refused because
+// the server is stopping gets no answer, as the stop is about to cut its
+// connection.
 func (s *server) writeFailure(w http.ResponseWriter, err error) {
+	if errors.Is(err, errStopping) {
+		// A write deadline long past lets nothing out, and the connection is
+		// closed. A writer that takes no deadline is answered as for any
+		// failure.
+		if cut := http.NewResponseController(w).SetWriteDeadline(time.Unix(1, 0)); cut == nil {
+			return
+		}
+	}
 	var refusal *board.Refusal
 	if errors.As(err, &refusal) {
 		status := map[board.Kind]int{board.Invalid: http.StatusBadRequest, board.NotFound: http.StatusNotFound, board.Conflict: http.StatusConflict}[refusal.Kind]

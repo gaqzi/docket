@@ -84,6 +84,7 @@ func startClocked(t *testing.T, clk *testClock, sessions string, stderr io.Write
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return srv, fl
 }

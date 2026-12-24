@@ -42,6 +42,7 @@ func startOnLogClocked(t *testing.T, clk *testClock, logPath, sessions string) (
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
 	return srv, l
 }

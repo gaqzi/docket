@@ -181,16 +181,17 @@ func (s *server) notifiable() []board.Device {
 }
 
 // notify sends the message of the session's asks to each device, each on its
-// own goroutine that ends within sendTimeout. It does not wait for them.
+// own goroutine that outlives ctx and ends within sendTimeout, or when the
+// server is closed. It does not wait for them.
 func (s *server) notify(ctx context.Context, session string, message []byte, devices []board.Device) {
 	for _, d := range devices {
-		go s.send(ctx, session, message, d)
+		s.background.start(ctx, func(ctx context.Context) { s.send(ctx, session, message, d) })
 	}
 }
 
 // send sends message to the device. A device the push service no longer knows
-// is forgotten; any other failure is written to stderr, cut short, and not
-// tried again.
+// is forgotten; a send that was cancelled is dropped silently; any other
+// failure is written to stderr, cut short, and not tried again.
 func (s *server) send(ctx context.Context, session string, message []byte, d board.Device) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
@@ -199,8 +200,9 @@ func (s *server) send(ctx context.Context, session string, message []byte, d boa
 	if errors.Is(err, push.ErrGone) {
 		err = s.forget(session, d.Endpoint)
 	}
-	if err != nil {
-		fmt.Fprintf(s.stderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error())
+	// Only Close cancels a send, and docket prints nothing more as it stops.
+	if err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintf(s.backgroundStderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error())
 	}
 }
 
@@ -208,7 +210,13 @@ func (s *server) send(ctx context.Context, session string, message []byte, d boa
 func (s *server) forget(session, endpoint string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.record(session, board.ActionForgotten, board.Forgotten{Endpoint: endpoint}); err != nil {
+	// Appended though the server is stopping: no request waits for this.
+	data := board.Forgotten{Endpoint: endpoint}
+	err := s.checkLine(session, board.ActionForgotten, data)
+	if err == nil {
+		_, err = s.appendLine(session, board.ActionForgotten, data)
+	}
+	if err != nil {
 		return fmt.Errorf("cannot forget the device %s: %w", endpoint, err)
 	}
 	return nil

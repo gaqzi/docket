@@ -8,11 +8,14 @@
 // directory: ".prefix" for config get issue_prefix, "<id>.json" for show, a
 // ".fail" file holds the stderr text of a failing show and a ".slow" file makes
 // show outlast the server's bd time limit and a ".slowprefix" file does the same
-// for the prefix lookup, which would then answer if it were let run. Every call is appended to a log.
+// for the prefix lookup, which would then answer if it were let run; a
+// ".failprefix" file makes config get print the prefix and then fail. Every call
+// is appended to a log.
 
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,7 +41,7 @@ const standInBd = `#!/bin/sh
 echo "$PWD|$*" >> "$BD_LOG"
 if [ "$1" = config ] && [ "$2" = get ]; then
   if [ -f .slowprefix ]; then sleep 1; fi
-  if [ -f .prefix ]; then cat .prefix; exit 0; fi
+  if [ -f .prefix ]; then cat .prefix; if [ -f .failprefix ]; then exit 1; fi; exit 0; fi
   echo "Error: issue_prefix is not set" >&2
   exit 1
 fi
@@ -64,8 +67,9 @@ const (
 type beadEnv struct {
 	*env
 
-	root string
-	log  string
+	root    string
+	log     string
+	handler http.Handler
 }
 
 // startBead starts a server whose bd is the stand-in; the stand-in's log path
@@ -93,8 +97,9 @@ func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadE
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
-	return &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, log: logPath}
+	return &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, log: logPath, handler: h}
 }
 
 // project makes a directory under the test's root; a non-blank prefix is the
@@ -354,6 +359,20 @@ func TestBoard_lists_the_known_prefixes_sorted_and_an_empty_list_when_there_are_
 	b.awaitPrefixes("bl", "sh")
 }
 
+func TestBoard_gives_a_project_its_prefix_though_the_request_that_first_showed_it_was_cancelled(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	b.ask("s1", b.project("shop", "sh"))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	got := httptest.NewRecorder()
+
+	b.handler.ServeHTTP(got, httptest.NewRequestWithContext(ctx, http.MethodGet, b.srv.URL+"/api/board", nil))
+
+	require.Equal(t, 200, got.Code, "expected the cancelled board request to be served, got body %s", got.Body)
+	b.awaitPrefixes("sh")
+}
+
 func TestBoard_looks_a_prefix_up_once_per_project_and_never_again_after_a_failed_lookup(t *testing.T) {
 	t.Parallel()
 	b := startBead(t, "")
@@ -371,6 +390,34 @@ func TestBoard_looks_a_prefix_up_once_per_project_and_never_again_after_a_failed
 
 	require.Equal(t, []string{bare + "|config\x00get\x00issue_prefix", shop + "|config\x00get\x00issue_prefix"}, sorted(b.lookups()), "expected one lookup per project")
 	require.Equal(t, []string{"sh"}, b.prefixes(), "expected the project whose lookup failed to stay without a prefix")
+}
+
+func TestBoard_leaves_a_project_without_a_prefix_when_its_bd_prints_one_and_fails(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	shop := b.project("shop", "sh")
+	broken := b.project("broken", "br")
+	b.write(broken, ".failprefix", "")
+	b.ask("s1", shop)
+	b.ask("s2", broken)
+	b.awaitPrefixes("sh")
+	awaitLookups(b, 2)
+
+	b.neverOtherPrefixes(200*time.Millisecond, "sh")
+}
+
+func TestBoard_runs_a_queued_lookup_with_its_whole_time_limit_once_a_slot_is_free(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	// Four lookups that run past the limit hold every slot for longer than it.
+	b.askSlowProjects(4)
+	b.board()
+	awaitLookups(b, 4)
+	b.ask("s9", b.project("shop", "sh"))
+
+	b.board()
+
+	b.awaitPrefixes("sh")
 }
 
 func sorted(in []string) []string {

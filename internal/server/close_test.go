@@ -1,0 +1,334 @@
+// What Close does with the work the server has in the background: the prefix
+// lookups and the sends to push devices.
+//
+// The bd here never answers. It appends its process id to a file and then
+// sleeps far past every wait of these tests, under a time limit of a minute, so
+// that only Close can end it in time.
+
+package server_test
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/log"
+	"docket/internal/server"
+)
+
+const (
+	hungBd = `#!/bin/sh
+echo $$ >> 'RUNS'
+exec sleep 30
+`
+	// hungBdWithChild also leaves a child that holds its output.
+	hungBdWithChild = `#!/bin/sh
+sleep 30 &
+echo $! >> 'CHILDREN'
+echo $$ >> 'RUNS'
+exec sleep 30
+`
+)
+
+// closeLimit is how long Close may take.
+const closeLimit = 2 * time.Second
+
+// requireStops requires stop to return within closeLimit. It never waits for a
+// stuck one.
+func requireStops(t *testing.T, stop func()) {
+	t.Helper()
+	done := make(chan struct{})
+	var group sync.WaitGroup
+	group.Go(func() {
+		stop()
+		close(done)
+	})
+	select {
+	case <-done:
+		group.Wait()
+	case <-time.After(closeLimit):
+		require.FailNow(t, "expected Close to return within "+closeLimit.String())
+	}
+}
+
+// pidsIn reads the process ids the stand-in bd wrote to the file.
+func pidsIn(path string) ([]int, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var pids []int
+	for field := range strings.FieldsSeq(string(raw)) {
+		pid, err := strconv.Atoi(field)
+		if err != nil {
+			return nil, err
+		}
+		pids = append(pids, pid)
+	}
+	return pids, nil
+}
+
+// killAll kills what is left of the processes whose ids the files hold.
+func killAll(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		pids, err := pidsIn(path)
+		if err != nil {
+			t.Errorf("expected to read the process ids in %s: %v", path, err)
+		}
+		for _, pid := range pids {
+			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed
+		}
+	}
+}
+
+type hungEnv struct {
+	*env
+
+	runs   string
+	stderr *syncBuffer
+}
+
+// startHung starts a server whose bd is the script, with a session on the board
+// for each of the projects. No board has been asked for, so no lookup has
+// started.
+func startHung(t *testing.T, script string, projects int) *hungEnv {
+	t.Helper()
+	root := t.TempDir()
+	runs, children := filepath.Join(root, "runs"), filepath.Join(root, "children")
+	require.NoError(t, os.WriteFile(runs, nil, 0o644), "setup: write the file of runs")
+	require.NoError(t, os.WriteFile(children, nil, 0o644), "setup: write the file of children")
+	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children).Replace(script)
+	bd := filepath.Join(root, "bd")
+	require.NoError(t, os.WriteFile(bd, []byte(script), 0o755), "setup: write the stand-in bd")
+	l, err := log.Open(filepath.Join(root, "log.jsonl"))
+	require.NoError(t, err, "expected the log to open")
+	fl := &failingLog{Log: l}
+	stderr := &syncBuffer{}
+	srv := httptest.NewUnstartedServer(nil)
+	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: time.Minute}, pathGit, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithStderr(stderr))
+	require.NoError(t, err, "expected the server to start")
+	srv.Config.Handler = h
+	srv.Start()
+	stop := sync.OnceFunc(h.Close)
+	t.Cleanup(stop)
+	t.Cleanup(srv.Close)
+	// Registered last, so it runs first and frees a Close stuck on a bd.
+	t.Cleanup(func() { killAll(t, runs, children) })
+	e := &hungEnv{env: &env{t: t, log: fl, srv: srv, stop: stop}, runs: runs, stderr: stderr}
+	for i := range projects {
+		project := t.TempDir()
+		got := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project = "s"+strconv.Itoa(i), project }))
+		require.Equal(t, 200, got.status, "expected the ask to be posted, got body %s", got.body)
+	}
+	return e
+}
+
+// awaitRuns waits until bd has been started n times.
+func (e *hungEnv) awaitRuns(n int) {
+	e.t.Helper()
+	require.Eventually(e.t, func() bool {
+		pids, err := pidsIn(e.runs)
+		return err == nil && len(pids) >= n
+	}, 5*time.Second, 10*time.Millisecond, "expected %d bd runs to start", n)
+}
+
+// neverMoreRuns requires bd to be started no more than n times over a while.
+func (e *hungEnv) neverMoreRuns(n int) {
+	e.t.Helper()
+	require.Never(e.t, func() bool {
+		pids, err := pidsIn(e.runs)
+		return err != nil || len(pids) > n
+	}, 300*time.Millisecond, 10*time.Millisecond, "expected no more than %d bd runs", n)
+}
+
+// requireEnded requires every bd process that was started to be gone.
+func (e *hungEnv) requireEnded() {
+	e.t.Helper()
+	pids, err := pidsIn(e.runs)
+	require.NoError(e.t, err, "expected to read the ids of the bd processes")
+	for _, pid := range pids {
+		require.ErrorIs(e.t, syscall.Kill(pid, 0), syscall.ESRCH, "expected the bd process %d to have ended", pid)
+	}
+}
+
+func TestServer_Close_ends_the_running_and_the_queued_lookups_and_waits_for_them(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		script string
+	}{
+		{"a bd that never answers", hungBd},
+		{"a bd that leaves a child holding its output", hungBdWithChild},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startHung(t, tt.script, 6)
+			board := e.within(time.Second, "the board", e.tryBoard)
+			e.awaitRuns(4)
+			e.neverMoreRuns(4)
+
+			requireStops(t, e.stop)
+
+			e.requireEnded()
+			e.neverMoreRuns(4)
+			require.Equal(t, 200, board.status, "expected the board to be answered while its lookups run")
+			require.Empty(t, e.stderr.String(), "expected nothing on stderr")
+		})
+	}
+}
+
+func TestServer_Close_leaves_a_lookup_asked_for_afterwards_not_started(t *testing.T) {
+	t.Parallel()
+	e := startHung(t, hungBd, 1)
+	requireStops(t, e.stop)
+
+	got := e.board()
+
+	e.neverMoreRuns(0)
+	require.Equal(t, 200, got.status, "expected the board to be answered, got body %s", got.body)
+}
+
+// heldPush holds each send until it is cancelled, then until finish is called,
+// and then ends it with answer. A send that finish reaches before its cancel
+// fails.
+type heldPush struct {
+	answer   func(*http.Request) (*http.Response, error)
+	reached  chan struct{}
+	finished chan struct{}
+	finish   func()
+}
+
+func newHeldPush(answer func(*http.Request) (*http.Response, error)) *heldPush {
+	// One place for the one send of a test.
+	h := &heldPush{answer: answer, reached: make(chan struct{}, 1), finished: make(chan struct{})}
+	h.finish = sync.OnceFunc(func() { close(h.finished) })
+	return h
+}
+
+func (h *heldPush) RoundTrip(r *http.Request) (*http.Response, error) {
+	h.reached <- struct{}{}
+	select {
+	case <-r.Context().Done():
+	case <-h.finished:
+		return nil, errors.New("finished before the send was cancelled")
+	}
+	<-h.finished
+	return h.answer(r)
+}
+
+// requireStopsOnlyOnceFinished requires stop not to return while the send it
+// cancelled is still held, and to return within closeLimit once it is finished.
+func requireStopsOnlyOnceFinished(t *testing.T, stop func(), push *heldPush) {
+	t.Helper()
+	done := make(chan struct{})
+	var group sync.WaitGroup
+	group.Go(func() {
+		stop()
+		close(done)
+	})
+	require.Never(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, 200*time.Millisecond, 10*time.Millisecond, "expected Close to wait for the send")
+	push.finish()
+	select {
+	case <-done:
+		group.Wait()
+	case <-time.After(closeLimit):
+		require.FailNow(t, "expected Close to return within "+closeLimit.String())
+	}
+}
+
+func cancelled(r *http.Request) (*http.Response, error) { return nil, r.Context().Err() }
+
+func goneDevice(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusGone, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+}
+
+// startSending starts a server with one device and a send to it that push
+// holds.
+func startSending(t *testing.T, push *heldPush, stderr *syncBuffer) *env {
+	t.Helper()
+	e, p := notifying(t, withPush(&http.Client{Transport: push}), withStderr(stderr))
+	t.Cleanup(push.finish)
+	e.turnOn("p1:1", p.device(t, "phone"))
+	e.ask("s1", "story-1", "Which port?")
+	requireClosed(t, push.reached, "expected the send to start")
+	return e
+}
+
+// requireClosed requires a value on ch, or ch closed, within 5s.
+func requireClosed(t *testing.T, ch <-chan struct{}, message string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, message)
+	}
+}
+
+func TestServer_Close_ends_a_send_still_running_waits_for_it_and_prints_nothing(t *testing.T) {
+	t.Parallel()
+	push, stderr := newHeldPush(cancelled), &syncBuffer{}
+	e := startSending(t, push, stderr)
+
+	requireStopsOnlyOnceFinished(t, e.stop, push)
+
+	require.Empty(t, stderr.String(), "expected nothing on stderr for a send that Close ended")
+}
+
+func TestServer_Close_waits_for_a_device_found_gone_to_be_logged_as_forgotten(t *testing.T) {
+	t.Parallel()
+	push, stderr := newHeldPush(goneDevice), &syncBuffer{}
+	e := startSending(t, push, stderr)
+	e.stopping()
+
+	requireStopsOnlyOnceFinished(t, e.stop, push)
+
+	require.Len(t, e.lines(forgottenAction), 1, "expected one "+forgottenAction+" line when Close returned")
+	require.Empty(t, stderr.String(), "expected nothing on stderr")
+}
+
+func refusedSend(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusInternalServerError, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+}
+
+func TestServer_Close_still_prints_a_send_the_push_service_refused_as_docket_stops(t *testing.T) {
+	t.Parallel()
+	push, stderr := newHeldPush(refusedSend), &syncBuffer{}
+	e := startSending(t, push, stderr)
+	e.stopping()
+
+	requireStopsOnlyOnceFinished(t, e.stop, push)
+
+	require.True(t, strings.HasPrefix(stderr.String(), "cannot notify a device of the asks of session s1"),
+		"expected the refused send on stderr, got %q", stderr)
+}
+
+func TestServer_Close_leaves_a_send_asked_for_afterwards_not_started(t *testing.T) {
+	t.Parallel()
+	e, p := notifying(t)
+	e.turnOn("p1:1", p.device(t, "phone"))
+	requireStops(t, e.stop)
+
+	e.ask("s1", "story-1", "Which port?")
+
+	p.requireQuiet(t)
+}

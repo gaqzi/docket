@@ -114,6 +114,12 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filed := board.Filed{Mark: mark, ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
+	// Once stopping, the line would be refused, so no folder is moved or placed:
+	// docket may exit before the placed one is removed.
+	if s.stopping.Load() {
+		s.writeFailure(w, errStopping)
+		return
+	}
 	// The folder is placed before the report is recorded, so that a failure to
 	// place it never leaves a report filed behind a 500.
 	folder := filepath.Join(s.reportsDir, filed.ID)

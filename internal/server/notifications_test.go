@@ -30,6 +30,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -207,8 +208,10 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
+	stop := sync.OnceFunc(h.Close)
+	t.Cleanup(stop)
 	t.Cleanup(func() { closePromptly(t, srv, promptly) })
-	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
+	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, stop: stop, stopping: h.Stopping}
 }
 
 func notifying(t *testing.T, set ...func(*notifySetup)) (*env, *pushService) {
@@ -810,6 +813,56 @@ func TestServer_a_send_is_limited_to_10_seconds(t *testing.T) {
 	left := <-recorder.left
 	require.Greater(t, left, 8*time.Second, "expected the send to have a limit of 10s, got %v left", left)
 	require.LessOrEqual(t, left, 10*time.Second, "expected the send to have a limit of 10s, got %v left", left)
+}
+
+// unanswered is a push service that answers no send: each waits for its context.
+type unanswered struct{}
+
+func (unanswered) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+// serveAll has h serve each request, without a connection, and requires each to
+// succeed.
+func serveAll(t *testing.T, h http.Handler, requests ...request) {
+	t.Helper()
+	for _, r := range requests {
+		req := httptest.NewRequestWithContext(t.Context(), r.method, "http://"+r.host+r.path, strings.NewReader(r.body))
+		for name, value := range r.headers {
+			req.Header.Set(name, value)
+		}
+		got := httptest.NewRecorder()
+		h.ServeHTTP(got, req)
+		require.Equal(t, 200, got.Code, "expected %s %s to succeed, got body %s", r.method, r.path, got.Body)
+	}
+}
+
+func TestServer_a_send_that_runs_past_its_limit_of_10_seconds_is_written_to_stderr(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
+		require.NoError(t, err, "expected the log to open")
+		stderr := &syncBuffer{}
+		h, err := server.New(l, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, &http.Client{Transport: unanswered{}},
+			server.WithAddresses([]string{notifyHost + ":4747"}), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
+		require.NoError(t, err, "expected the server to start")
+		t.Cleanup(h.Close)
+		phone := device{Device: testsetup.NewDevice(t), endpoint: "https://push.invalid/device/phone"}
+		ask := jsonRequest("POST", "/api/asks", "", string(mustJSON(okCall(okAsk("Which port?")))))
+		ask.host = notifyHost + ":4747"
+		serveAll(t, h, onRequest(notifyHost, "p1:1", phone), ask)
+
+		<-time.After(10*time.Second - time.Nanosecond)
+		synctest.Wait()
+		before := stderr.String()
+		<-time.After(time.Nanosecond)
+		synctest.Wait()
+
+		require.Empty(t, before, "expected nothing on stderr before the send's 10s have passed")
+		require.True(t, strings.HasPrefix(stderr.String(), "cannot notify a device of the asks of session s1"),
+			"expected the failed send on stderr once its 10s have passed, got %q", stderr)
+	})
 }
 
 func TestServer_a_device_is_sent_to_only_when_its_host_name_is_given_at_this_start(t *testing.T) {

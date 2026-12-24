@@ -5,9 +5,13 @@ declare module 'claude-code' {
     mcp__docket__ask: { source?: unknown; asks?: unknown }
   }
 
-  // Whether the docket is on in this session, unset being off, and the last
-  // answer of its main turns, or the mark of one too long to keep.
+  // on: whether the docket is on in this session; unset is off.
+  // started: whether the session's first session.start has run.
+  // firstPrompt: the launch's first prompt, still to start; unset or empty is
+  // none.
+  // lastMessage: the last answer of its main turns, or the mark of one too long
+  // to keep.
   interface PluginState {
-    docket: { on: boolean; lastMessage: string | { long: string } }
+    docket: { on: boolean; started: boolean; firstPrompt: string; lastMessage: string | { long: string } }
   }
 }

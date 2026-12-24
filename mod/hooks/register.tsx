@@ -21,6 +21,10 @@ const SWITCH = { plugin: 'docket', key: 'on' } as const
 const LAST_MESSAGE = { plugin: 'docket', key: 'lastMessage' } as const
 // The engine refuses to keep a value of about 99,900 characters of JSON or more.
 const KEPT_MAX = 99_500
+// In $.state so that a plugin reload, which reloads the module, keeps them, and
+// written to last with the transcript so that a resume brings them back.
+const STARTED = { plugin: 'docket', key: 'started' } as const
+const FIRST_PROMPT = { plugin: 'docket', key: 'firstPrompt' } as const
 
 const text = { type: 'string' } as const
 
@@ -253,6 +257,92 @@ async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof
   }
 }
 
+// Turns the docket on or off; turning it on submits ON_PROMPT, deferred.
+async function turnDocket($: EngineInterface, on: boolean) {
+  await $.state.set(SWITCH, on, { lasts: 'transcript' })
+  await $.ui.invalidate('tool.offer')
+  if (on) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+}
+
+// On the session's first start, turns the docket on in a session launched with
+// DOCKET_START_ON=1 and keeps its first prompt for when that turn ends. It does
+// not run /docket on: the mod's own command.run hook does not hear a deferred
+// call, and a direct one is documented to reject during session.start.
+async function startOn($: EngineInterface) {
+  if ((await $.state.get(STARTED)).value === true) return
+  await $.state.set(STARTED, true, { lasts: 'transcript' })
+  if ((await $.env.get('DOCKET_START_ON')) !== '1') return
+  await $.state.set(FIRST_PROMPT, (await $.env.get('DOCKET_FIRST_PROMPT')) ?? '', { lasts: 'transcript' })
+  await turnDocket($, true)
+}
+
+// The command name and arguments of a prompt that, after any leading
+// whitespace, begins with a slash directly followed by a name.
+function slashCommand(prompt: string): { command: string; args: string } | undefined {
+  const slash = /^\/(\S+)\s*(.*)$/s.exec(prompt.trimStart())
+
+  return slash === null ? undefined : { command: slash[1]!, args: slash[2]! }
+}
+
+function withLeadIn(prompt: string): string {
+  return `First prompt: ${prompt}`
+}
+
+/**
+ * The words to submit for a first prompt whose command.run was rejected with
+ * failure: the prompt after a lead-in when the host says there is no such
+ * command, else undefined, as the command may exist.
+ */
+export function leadInFor(prompt: string, failure: unknown): string | undefined {
+  const name = slashCommand(prompt)?.command
+  if (name === undefined) return undefined
+  if (!String(failure).includes(`$.command.run: no command named /${name}`)) return undefined
+
+  return withLeadIn(prompt)
+}
+
+// Runs a slash command, or submits anything else as the owner's words. Leading
+// whitespace is ignored in telling which. A prompt that begins with a slash but
+// names no command goes in whole after a lead-in.
+async function runOrSubmit($: EngineInterface, prompt: string) {
+  const submit = (words: string) => $.prompt.submit({ text: words, asUser: true })
+  if (!prompt.trimStart().startsWith('/')) {
+    await submit(prompt)
+    return
+  }
+  const slash = slashCommand(prompt)
+  if (slash === undefined) {
+    await submit(withLeadIn(prompt))
+    return
+  }
+  try {
+    await $.command.run(slash)
+  } catch (err) {
+    const words = leadInFor(prompt, err)
+    if (words === undefined) throw err
+    await submit(words)
+  }
+}
+
+// Starts the first prompt as if the owner typed it, and tells them when it
+// could not be started.
+async function startAsTyped($: EngineInterface, prompt: string) {
+  try {
+    await runOrSubmit($, prompt)
+  } catch (err) {
+    await $.ui.toast(`The docket could not start the first prompt (${err}). It was: ${prompt}`)
+  }
+}
+
+// Starts the kept first prompt, once. Deferred for the same reason as above:
+// the turn waits on its turn.complete hooks.
+async function startFirstPrompt($: EngineInterface) {
+  const { value: prompt } = await $.state.get(FIRST_PROMPT)
+  if (prompt === undefined || prompt === '') return
+  await $.state.set(FIRST_PROMPT, '', { lasts: 'transcript' })
+  $.clock.after(0, () => void startAsTyped($, prompt))
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register(SPEC)
@@ -263,6 +353,7 @@ export const register: Register = on => {
       description: 'Put the session\'s asks on the docket',
       argumentHint: '[on|off]',
     })
+    await startOn($)
 
     return next(e)
   })
@@ -279,9 +370,14 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       const write = e.answer === '' ? undefined : remember($, e.answer)
       report($)
-      // The engine adds a kept value to the transcript once per turn, so the
-      // write has to land before the turn ends.
-      await write
+      try {
+        await startFirstPrompt($)
+      } finally {
+        // The engine adds a kept value to the transcript once per turn, so the
+        // write has to land before the turn ends, even a turn whose first
+        // prompt could not be started.
+        await write
+      }
     }
 
     return next(e)
@@ -305,9 +401,7 @@ export const register: Register = on => {
     if (arg !== '' && arg !== 'on' && arg !== 'off') return { text: USAGE }
     const now = arg === '' ? was : arg === 'on'
     if (now !== was) {
-      await $.state.set(SWITCH, now, { lasts: 'transcript' })
-      await $.ui.invalidate('tool.offer')
-      if (now) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+      await turnDocket($, now)
     }
 
     return { text: now ? IS_ON : IS_OFF }

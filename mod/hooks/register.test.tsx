@@ -1,5 +1,6 @@
 import type { EventResult, SessionState } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import * as rules from './register'
 
 // Sociable: the mod loaded by the engine's own host, with the docket
 // answered by a fake at the http.fetch boundary. The fake keeps only what
@@ -122,9 +123,12 @@ function serve(
   })
 }
 
+// What the mod starts in the session: a prompt it submits, or a slash
+// command it runs.
+type Started = { text: string; asUser: unknown } | { command: string; args: string }
+
 // Records each prompt the mod submits to the session.
-function prompting(on: Parameters<Parameters<typeof test>[1]>[1]) {
-  const prompts: Array<{ text: string; asUser: unknown }> = []
+function prompting(on: Parameters<Parameters<typeof test>[1]>[1], prompts: Started[] = []) {
   on('prompt.submit', (_, e): EventResult<'prompt.submit'> => {
     prompts.push({ text: `${e.text}`, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
 
@@ -658,9 +662,10 @@ async function session(
   fetching?: Parameters<typeof serve>[5],
   lookingUp?: Parameters<typeof serve>[6],
   held?: Conversation,
+  launch: { env?: Record<string, string>; log?: Started[] } = {},
 ) {
-  const prompts = prompting(on)
-  serve(on, state, seen, {}, BASE, fetching, lookingUp, held && (() => held.id))
+  const prompts = prompting(on, launch.log)
+  serve(on, state, seen, launch.env ?? {}, BASE, fetching, lookingUp, held && (() => held.id))
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
@@ -710,6 +715,7 @@ test('a new session does not offer the ask tool', async ($, on) => {
 
 test('turning the docket on offers the tool and submits the prompt as the user', async ($, on) => {
   const { prompts, clock, invalidated, writes } = await session($, on)
+  writes.splice(0)
 
   const text = await run($, 'on')
   await clock.settle()
@@ -810,7 +816,6 @@ for (const { state, args, message } of noChange) {
     expect({ text, prompts, invalidated }).toEqual({ text: message, prompts: [], invalidated: [] })
   })
 }
-
 // The session's state: what the engine says the session is doing, and the last
 // message of its main loop, posted whole on each change while the docket is on.
 
@@ -1079,6 +1084,7 @@ for (const { name, answer, value } of kept) {
   test(name, async ($, on) => {
     engine(on)
     const { clock, writes } = await session($, on)
+    writes.splice(0)
 
     await send($, turnEnds(answer))
     await clock.settle()
@@ -1392,4 +1398,431 @@ test("a swap's end does not wait for the docket to answer", async ($, on) => {
   await clock.settle()
 
   expect({ got, wasAnswered, posts: seen.length }).toEqual({ got: { sessionId: 's1' }, wasAnswered: false, posts: 1 })
+})
+
+// Start-on: a session docket launched turns the docket on as its first turn,
+// then starts the first prompt it was given as its second.
+
+const FIRST_PROMPT = '/workflow:majordomo fix the flaky test'
+const ON_TURN = { text: ON_PROMPT, asUser: true }
+
+const launchEnv = (overrides: Record<string, string> = {}): Record<string, string> => ({
+  DOCKET_START_ON: '1',
+  DOCKET_FIRST_PROMPT: FIRST_PROMPT,
+  ...overrides,
+})
+
+const turnEnd = { answer: 'Waiting for a task.', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as const
+
+// A session started with this environment, its start settled. Beneath the
+// mod, only workflow:majordomo runs. For any other name the host skips the
+// throwing hook, so the mod's call rejects with "no implementation for
+// command.run": a failure that is not the host saying there is no such command.
+async function launched(
+  $: Mod,
+  on: Hooked,
+  env: Record<string, string> = launchEnv(),
+) {
+  const log: Started[] = []
+  on('command.run', (_, e) => {
+    if (e.command !== 'workflow:majordomo') throw new Error(`unknown command ${e.command}`)
+    log.push({ command: e.command, args: e.args })
+
+    return { text: '' }
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const started = await session($, on, docket(), [], undefined, undefined, undefined, { env, log })
+  await started.clock.settle()
+  const complete = async (end: Parameters<Mod['turn']['complete']>[0] = turnEnd) => {
+    await $.turn.complete(end)
+    await started.clock.settle()
+  }
+
+  return { ...started, complete }
+}
+
+const bothOffered = async ($: Mod) => ({
+  ask: await offered($),
+  withdraw: await $.tool.offer({ tool: WITHDRAW, provider: { plugin: 'engine', tier: 'core' }, for: 'list' }),
+})
+
+test('a session started with DOCKET_START_ON 1 has the docket on as its first turn, and submits nothing else before it ends', async ($, on) => {
+  const { prompts } = await launched($, on)
+
+  expect({ started: prompts, offers: await bothOffered($) }).toEqual({
+    started: [ON_TURN],
+    offers: { ask: OFFERED, withdraw: OFFERED },
+  })
+})
+
+const secondTurns: Array<{ when: string; firstPrompt: Record<string, string>; second: Started[] }> = [
+  {
+    when: 'a slash command with arguments runs as if the owner typed it',
+    firstPrompt: { DOCKET_FIRST_PROMPT: FIRST_PROMPT },
+    second: [{ command: 'workflow:majordomo', args: 'fix the flaky test' }],
+  },
+  {
+    when: 'a slash command with no arguments runs bare',
+    firstPrompt: { DOCKET_FIRST_PROMPT: '/workflow:majordomo' },
+    second: [{ command: 'workflow:majordomo', args: '' }],
+  },
+  {
+    when: "a first prompt with no slash is submitted as the owner's words",
+    firstPrompt: { DOCKET_FIRST_PROMPT: 'fix the flaky test' },
+    second: [{ text: 'fix the flaky test', asUser: true }],
+  },
+  {
+    when: 'a slash followed by a space is submitted whole after a lead-in',
+    firstPrompt: { DOCKET_FIRST_PROMPT: '/ nosuch' },
+    second: [{ text: 'First prompt: / nosuch', asUser: true }],
+  },
+  {
+    when: 'a slash command after leading spaces runs as if the owner typed it',
+    firstPrompt: { DOCKET_FIRST_PROMPT: `  ${FIRST_PROMPT}` },
+    second: [{ command: 'workflow:majordomo', args: 'fix the flaky test' }],
+  },
+  {
+    when: 'a slash command after a newline runs as if the owner typed it',
+    firstPrompt: { DOCKET_FIRST_PROMPT: `\n${FIRST_PROMPT}` },
+    second: [{ command: 'workflow:majordomo', args: 'fix the flaky test' }],
+  },
+  {
+    when: 'a slash followed by a space, after leading spaces, is submitted unchanged after a lead-in',
+    firstPrompt: { DOCKET_FIRST_PROMPT: '  / nosuch' },
+    second: [{ text: 'First prompt:   / nosuch', asUser: true }],
+  },
+  { when: 'an empty first prompt starts no second turn', firstPrompt: { DOCKET_FIRST_PROMPT: '' }, second: [] },
+  { when: 'an unset first prompt starts no second turn', firstPrompt: {}, second: [] },
+]
+
+for (const { when, firstPrompt, second } of secondTurns) {
+  test(`when the first turn of a docket-launched session ends, ${when}`, async ($, on) => {
+    const { prompts, complete } = await launched($, on, { DOCKET_START_ON: '1', ...firstPrompt })
+
+    await complete()
+
+    expect({ started: prompts, offer: await offered($) }).toEqual({ started: [ON_TURN, ...second], offer: OFFERED })
+  })
+}
+
+// Only a value kept with the transcript comes back on a resume, in a new
+// process that still has the launch environment.
+test('a docket-launched session keeps with its transcript that it has started, and its first prompt until and after it is run', async ($, on) => {
+  const { writes, complete } = await launched($, on)
+
+  await complete()
+
+  // The last message, also written as the turn ends, is pinned by its own tests.
+  const startOnWrites = (writes as Array<{ key: string }>).filter(one => one.key !== 'lastMessage')
+
+  expect(startOnWrites).toEqual([
+    { key: 'started', value: true, lasts: 'transcript' },
+    { key: 'firstPrompt', value: FIRST_PROMPT, lasts: 'transcript' },
+    { key: 'on', value: true, lasts: 'transcript' },
+    { key: 'firstPrompt', value: '', lasts: 'transcript' },
+  ])
+})
+
+test('when a command fails for another reason than not existing, nothing is submitted and a toast gives the failure and the first prompt', async ($, on) => {
+  const toasts = toasting(on)
+  const { prompts, complete } = await launched($, on, launchEnv({ DOCKET_FIRST_PROMPT: '/broken fix it' }))
+
+  await complete()
+
+  const told = toasts.map(text => ({
+    failure: text.includes('no implementation for command.run'),
+    prompt: text.includes('/broken fix it'),
+  }))
+  expect({ started: prompts, told }).toEqual({ started: [ON_TURN], told: [{ failure: true, prompt: true }] })
+})
+
+// The test host cannot reject a command.run with a message of the test's
+// choosing, so what the mod does with the real host's "no command named" is
+// pinned on the rule, the words to submit for a first prompt whose run
+// failed, or none when the command may exist, and by the hand-made host below.
+const noCommand = (name: string) => new Error(`$.command.run: no command named /${name}`)
+
+const rejections: Array<{
+  when: string
+  prompt: string
+  failure: Error
+  words: string | undefined
+}> = [
+  {
+    when: 'a name the host says is no command is submitted whole after a lead-in',
+    prompt: '/nosuch fix it',
+    failure: noCommand('nosuch'),
+    words: 'First prompt: /nosuch fix it',
+  },
+  {
+    when: 'a file path is submitted whole after a lead-in',
+    prompt: '/home/ba/x is broken',
+    failure: noCommand('home/ba/x'),
+    words: 'First prompt: /home/ba/x is broken',
+  },
+  {
+    when: "a rejection the host prefixes with the mod's name still gets the lead-in",
+    prompt: '/nosuch fix it',
+    failure: new Error('docket: $.command.run: no command named /nosuch'),
+    words: 'First prompt: /nosuch fix it',
+  },
+  {
+    when: 'a command that failed for another reason gets no words',
+    prompt: '/nosuch fix it',
+    failure: new Error('no implementation for command.run'),
+    words: undefined,
+  },
+]
+
+for (const { when, prompt, failure, words } of rejections) {
+  test(`after a first prompt's command is rejected, ${when}`, () => {
+    expect(rules.leadInFor(prompt, failure)).toEqual(words)
+  })
+}
+
+// register called with a hand-made on and $, for what the test host cannot set
+// up: a command.run that rejects as the real host does, and a module loaded
+// over state an earlier load left. Only what the two hooks need is there, and
+// the deferred callbacks run when the test says.
+type Hook = ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<unknown>
+
+// `landing` holds each write of the last message until it resolves, and
+// `refused` rejects the read of the first prompt, or the write that clears it.
+type Holding = { landing?: Promise<void>; refused?: 'read' | 'clear' }
+
+function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, holding: Holding = {}) {
+  const prompts: Array<{ text: string; asUser: boolean }> = []
+  const toasts: string[] = []
+  const hooks: Record<string, Hook> = {}
+  const deferred: Array<() => void> = []
+  const env = launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
+  const $ = {
+    env: { get: async (name: string) => env[name] },
+    state: {
+      get: async ({ key }: { key: string }) => {
+        if (holding.refused === 'read' && key === 'firstPrompt') throw new Error('refused')
+
+        return { value: state[key] }
+      },
+      set: async ({ key }: { key: string }, value: unknown) => {
+        if (holding.refused === 'clear' && key === 'firstPrompt') throw new Error('refused')
+        if (key === 'lastMessage') await holding.landing
+        state[key] = value
+      },
+    },
+    tool: { register: async () => {} },
+    ui: { invalidate: async () => {}, toast: async (text: string) => void toasts.push(text) },
+    clock: { every: () => ({ cancel: () => {} }), after: (_: number, run: () => void) => void deferred.push(run) },
+    command: {
+      register: async () => {},
+      run: async ({ command }: { command: string }) => {
+        throw noCommand(command)
+      },
+    },
+    prompt: { submit: async (prompt: { text: string; asUser: boolean }) => void prompts.push(prompt) },
+  }
+  rules.register(((event: string, ...rest: unknown[]) => void (hooks[event] = rest.at(-1) as Hook)) as never)
+  // Runs what the mod deferred and lets its chain of resolved calls finish.
+  const settle = async () => {
+    for (const run of deferred.splice(0)) run()
+    for (let tick = 0; tick < 100; tick += 1) await null
+  }
+  const fire = async (event: 'session.start' | 'turn.complete', input: object = {}) => {
+    await hooks[event]!($, input, e => e)
+    await settle()
+  }
+
+  return { prompts, toasts, state, fire }
+}
+
+// This must stay the first test to call handMadeHost. A reload loses module
+// variables, and only the first of those tests finds them as a new load does.
+test('a session.start after a plugin reload turns nothing on and submits nothing', async () => {
+  const { prompts, state, fire } = handMadeHost(FIRST_PROMPT, { started: true })
+
+  await fire('session.start')
+
+  expect({ prompts, state }).toEqual({ prompts: [], state: { started: true } })
+})
+
+test('a resume with the first prompt not yet run runs it once, after the next completed turn, with the docket still off', async () => {
+  const { prompts, state, fire } = handMadeHost(FIRST_PROMPT, { started: true, firstPrompt: 'fix it', on: false })
+
+  await fire('session.start')
+  const beforeTurn = [...prompts]
+  await fire('turn.complete')
+  await fire('turn.complete')
+
+  expect({ beforeTurn, prompts, on: state.on }).toEqual({
+    beforeTurn: [],
+    prompts: [{ text: 'fix it', asUser: true }],
+    on: false,
+  })
+})
+
+const noSuchCommands = [
+  { what: 'an unknown name', firstPrompt: '/nosuch fix it' },
+  { what: 'a file path', firstPrompt: '/home/ba/x is broken' },
+  { what: 'an unknown name after leading spaces', firstPrompt: '  /nosuch fix it' },
+]
+
+for (const { what, firstPrompt } of noSuchCommands) {
+  test(`when the host says ${what} is no command, the second turn submits it after a lead-in as the owner's words`, async () => {
+    const { prompts, toasts, fire } = handMadeHost(firstPrompt)
+
+    await fire('session.start')
+    await fire('turn.complete')
+
+    expect({ prompts, toasts }).toEqual({
+      prompts: [ON_TURN, { text: `First prompt: ${firstPrompt}`, asUser: true }],
+      toasts: [],
+    })
+  })
+}
+
+const otherEnds: Array<{ how: string; end: Parameters<Mod['turn']['complete']>[0] }> = [
+  { how: 'interrupted', end: { ...turnEnd, isAborted: true, reason: 'aborted' } },
+  { how: 'refused', end: { ...turnEnd, reason: 'refusal', refusal: { category: null, explanation: null } } },
+  { how: 'ended by an API error', end: { ...turnEnd, reason: 'error' } },
+  { how: 'ended with an empty answer', end: { ...turnEnd, answer: '' } },
+]
+
+for (const { how, end } of otherEnds) {
+  test(`a first turn that was ${how} still starts the first prompt`, async ($, on) => {
+    const { prompts, complete } = await launched($, on)
+
+    await complete(end)
+
+    expect(prompts).toEqual([ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }])
+  })
+}
+
+test("a subagent's turn ending does not start the first prompt, and the session's own still does", async ($, on) => {
+  const { prompts, complete } = await launched($, on)
+
+  await complete({ ...turnEnd, agentId: 'a1' })
+  const afterSubagent = [...prompts]
+  await complete()
+
+  expect({ afterSubagent, started: prompts }).toEqual({
+    afterSubagent: [ON_TURN],
+    started: [ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }],
+  })
+})
+
+test('after the second turn, later turns start nothing, and /docket off then on submits only the on prompt', async ($, on) => {
+  const { prompts, clock, complete } = await launched($, on)
+  await complete()
+  const before = prompts.splice(0)
+
+  await complete()
+  await run($, 'off')
+  await run($, 'on')
+  await clock.settle()
+  await complete()
+
+  expect({ before, after: prompts }).toEqual({
+    before: [ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }],
+    after: [ON_TURN],
+  })
+})
+
+test('/docket off after a start-on turns the docket off', async ($, on) => {
+  const { prompts, clock } = await launched($, on)
+  const before = await offered($)
+
+  const text = await run($, 'off')
+  await clock.settle()
+
+  expect({ before, text, offers: await bothOffered($), started: prompts }).toEqual({
+    before: OFFERED,
+    text: IS_OFF,
+    offers: { ask: WITHDRAWN, withdraw: WITHDRAWN },
+    started: [ON_TURN],
+  })
+})
+
+// The second session.start alone: module variables keep their values here. The
+// reload test above loads the module over the state a reload finds.
+test('a second session.start turns nothing on and starts nothing', async ($, on) => {
+  const { prompts, clock, complete } = await launched($, on)
+  await complete()
+  await run($, 'off')
+  const before = [...prompts]
+  prompts.splice(0)
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  await complete()
+
+  expect({ before, after: prompts, offer: await offered($) }).toEqual({
+    before: [ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }],
+    after: [],
+    offer: WITHDRAWN,
+  })
+})
+
+const notLaunched: Array<{ startOn: string; env: Record<string, string> }> = [
+  { startOn: 'unset', env: { DOCKET_FIRST_PROMPT: FIRST_PROMPT } },
+  { startOn: '0', env: launchEnv({ DOCKET_START_ON: '0' }) },
+  { startOn: 'true', env: launchEnv({ DOCKET_START_ON: 'true' }) },
+]
+
+for (const { startOn, env } of notLaunched) {
+  test(`with DOCKET_START_ON ${startOn} the docket stays off and nothing is started`, async ($, on) => {
+    const { prompts, complete } = await launched($, on, env)
+
+    await complete()
+
+    expect({ started: prompts, offer: await offered($) }).toEqual({ started: [], offer: WITHDRAWN })
+  })
+}
+
+const refusedFirstPrompts = [
+  { what: 'reading the first prompt', refused: 'read' as const },
+  { what: 'clearing the first prompt', refused: 'clear' as const },
+]
+
+// The test host cannot show a test that a hook was skipped, so the hand-made
+// host shows the refusal as the rejection the engine would report.
+for (const { what, refused } of refusedFirstPrompts) {
+  test(`when ${what} is refused, the turn's end still waits for the answer's write to land, then reports the refusal`, async () => {
+    let land = () => {}
+    const landing = new Promise<void>(landed => {
+      land = landed
+    })
+    const { fire } = handMadeHost(FIRST_PROMPT, { started: true, firstPrompt: 'fix it', on: false }, { landing, refused })
+    let ended = 'not yet'
+    const turn = fire('turn.complete', turnEnd).then(
+      () => void (ended = 'without a failure'),
+      (failure: unknown) => void (ended = String(failure)),
+    )
+
+    await new Promise(waited => setTimeout(waited, 0))
+    const beforeTheWrite = ended
+    land()
+    await turn
+
+    expect({ beforeTheWrite, ended }).toEqual({ beforeTheWrite: 'not yet', ended: 'Error: refused' })
+  })
+}
+
+test("a turn's end starts the first prompt though the write of its answer has not landed", async ($, on) => {
+  engine(on)
+  let land = () => {}
+  const landing = new Promise<void>(landed => {
+    land = landed
+  })
+  const env = launchEnv({ DOCKET_FIRST_PROMPT: 'fix the flaky test' })
+  const { prompts, clock } = await session($, on, docket(), [], undefined, undefined, conversation({ landing }), { env })
+  await clock.settle()
+  const turn = $.turn.complete(turnEnd)
+
+  await new Promise(waited => setTimeout(waited, 100))
+  await clock.settle()
+  const beforeTheWrite = [...prompts]
+  land()
+  await turn
+
+  expect(beforeTheWrite).toEqual([ON_TURN, { text: 'fix the flaky test', asUser: true }])
 })

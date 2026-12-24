@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os/exec"
@@ -125,6 +126,9 @@ func (b *prefixBook) byProject() map[string]string {
 	return out
 }
 
+// bdTooLate is what the page reads when bd did not answer within its time.
+const bdTooLate = "bd did not answer in time"
+
 // runBd runs bd with an argument list in dir and returns its stdout. A failure
 // is a *bdError holding bd's stderr.
 func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) {
@@ -135,7 +139,7 @@ func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) 
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, &bdError{stderr: "bd did not answer in time", cause: ctx.Err()}
+			return nil, &bdError{stderr: bdTooLate, cause: ctx.Err()}
 		}
 		return nil, &bdError{stderr: stderr.String(), cause: err}
 	}
@@ -208,6 +212,24 @@ func firstLine(s string) string {
 	return strings.TrimSpace(line)
 }
 
+// notABeadList is what the page reads when bd's output cannot be parsed.
+const notABeadList = "bd answered with something that is not a bead list"
+
+// bdReason is what the page reads about a failed bd run: bd's first stderr
+// line. A run that wrote none is named with its cause, which is also written to
+// stderr.
+func bdReason(stderr io.Writer, failed *bdError, project string, args []string) string {
+	if line := firstLine(failed.stderr); line != "" {
+		return line
+	}
+	_, _ = fmt.Fprintf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	reason := "bd could not be started"
+	if exited, ok := errors.AsType[*exec.ExitError](failed.cause); ok {
+		reason = exited.Error()
+	}
+	return fmt.Sprintf("bd %s failed: %s", strings.Join(args, " "), reason)
+}
+
 // bead is the part of a bead the page shows.
 type bead struct {
 	ID                 string `json:"id"`
@@ -247,21 +269,12 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 			notFound()
 			return
 		}
-		message := firstLine(failed.stderr)
-		if message == "" {
-			_, _ = fmt.Fprintf(s.stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
-			reason := "bd could not be started"
-			if exited, ok := errors.AsType[*exec.ExitError](failed.cause); ok {
-				reason = exited.Error()
-			}
-			message = fmt.Sprintf("bd %s failed: %s", strings.Join(args, " "), reason)
-		}
-		writeError(w, http.StatusBadGateway, message)
+		writeError(w, http.StatusBadGateway, bdReason(s.stderr, failed, project, args))
 		return
 	}
 	var beads []bead
 	if err := json.Unmarshal(out, &beads); err != nil {
-		writeError(w, http.StatusBadGateway, "bd answered with something that is not a bead list")
+		writeError(w, http.StatusBadGateway, notABeadList)
 		return
 	}
 	if len(beads) == 0 {

@@ -580,38 +580,49 @@ suite =
                     ]
                 )
             ]
-        , describe "OptionDetailsKeyed"
-            [ test "shows the option's details on the card" <|
-                \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
-                        |> Tuple.first
-                        |> .optionDetails
-                        |> Expect.equal (Dict.fromList [ ( "c1", "o3" ) ])
-            , test "the same option again closes the box" <|
-                \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
-                        |> Tuple.first
-                        |> .optionDetails
-                        |> Expect.equal Dict.empty
-            , test "another option switches the box to it" <|
-                \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o1") (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
-                        |> Tuple.first
-                        |> .optionDetails
-                        |> Expect.equal (Dict.fromList [ ( "c1", "o1" ) ])
-            , test "leaves another card's box alone" <|
-                \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c2" "o3") (optionShown "c1" "o3" (focusedIn optionDetailed "c2"))
-                        |> Tuple.first
-                        |> .optionDetails
-                        |> Expect.equal (Dict.fromList [ ( "c1", "o3" ), ( "c2", "o3" ) ])
-            , test "closing leaves another card's box alone" <|
-                \_ ->
-                    Main.update (Main.OptionDetailsKeyed "c1" "o3") (optionShown "c2" "o1" (optionShown "c1" "o3" (focusedIn optionDetailed "c1")))
-                        |> Tuple.first
-                        |> .optionDetails
-                        |> Expect.equal (Dict.fromList [ ( "c2", "o1" ) ])
-            , test "keeps the focus where it was and picks nothing" <|
+        , describe "OptionDetailsKeyed shows, switches and closes the box"
+            (List.map
+                (\c ->
+                    test c.name <|
+                        \_ ->
+                            Main.update c.msg c.model
+                                |> optionDetailsAndScrolls
+                                |> Expect.equal ( c.optionDetails, c.scrolls )
+                )
+                [ { name = "shows the option's details on the card and scrolls to it"
+                  , msg = Main.OptionDetailsKeyed "c1" "o3"
+                  , model = focusedIn optionDetailed "c1"
+                  , optionDetails = Dict.fromList [ ( "c1", "o3" ) ]
+                  , scrolls = True
+                  }
+                , { name = "the same option again closes the box and does not scroll"
+                  , msg = Main.OptionDetailsKeyed "c1" "o3"
+                  , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
+                  , optionDetails = Dict.empty
+                  , scrolls = False
+                  }
+                , { name = "another option switches the box to it and scrolls"
+                  , msg = Main.OptionDetailsKeyed "c1" "o1"
+                  , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
+                  , optionDetails = Dict.fromList [ ( "c1", "o1" ) ]
+                  , scrolls = True
+                  }
+                , { name = "opening leaves another card's box alone"
+                  , msg = Main.OptionDetailsKeyed "c2" "o3"
+                  , model = optionShown "c1" "o3" (focusedIn optionDetailed "c2")
+                  , optionDetails = Dict.fromList [ ( "c1", "o3" ), ( "c2", "o3" ) ]
+                  , scrolls = True
+                  }
+                , { name = "closing leaves another card's box alone"
+                  , msg = Main.OptionDetailsKeyed "c1" "o3"
+                  , model = optionShown "c2" "o1" (optionShown "c1" "o3" (focusedIn optionDetailed "c1"))
+                  , optionDetails = Dict.fromList [ ( "c2", "o1" ) ]
+                  , scrolls = False
+                  }
+                ]
+            )
+        , describe "OptionDetailsKeyed leaves the rest alone"
+            [ test "keeps the focus where it was and picks nothing" <|
                 \_ ->
                     Main.update (Main.OptionDetailsKeyed "c1" "o3") (focusedIn optionDetailed "c1")
                         |> Tuple.first
@@ -627,65 +638,108 @@ suite =
                         |> .open
                         |> Expect.equal (Set.singleton ( "c1", "Plain" ))
             ]
-        , describe "Shift+D opens all of a card's details, option details included"
-            [ test "DetailsKeyed opens the details of every option and the plain ones" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (focusedIn optionDetailed "c1")
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.fromList [ ( "c1", "Why o3" ), ( "c1", "Why o1" ), ( "c1", "Plain" ) ])
-            ]
+        , describe "DetailToggled holds the section open or closed"
+            (List.map
+                (\c ->
+                    test c.name <|
+                        \_ ->
+                            Main.update c.msg c.model
+                                |> openAndScrolls
+                                |> Expect.equal ( c.open, c.scrolls )
+                )
+                [ { name = "a section the model did not hold open is held open and scrolls"
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , model = focusedIn detailed "c1"
+                  , open = Set.singleton ( "c1", "Today" )
+                  , scrolls = True
+                  }
+                , { name = "a second section of the card is held open too and scrolls"
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , model = opened [ ( "c1", "Later" ) ] (focusedIn detailed "c1")
+                  , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
+                  , scrolls = True
+                  }
+                , { name = "a section the model already held open, as drawn after S-d, a redraw or a restored report, does not scroll"
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
+                  , open = Set.singleton ( "c1", "Today" )
+                  , scrolls = False
+                  }
+                , { name = "a closed section is no longer held open and does not scroll"
+                  , msg = Main.DetailToggled "c1" "Today" False
+                  , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
+                  , open = Set.empty
+                  , scrolls = False
+                  }
+                ]
+            )
+        , describe "DetailsKeyed opens and closes all of the card's details"
+            (List.map
+                (\c ->
+                    test c.name <|
+                        \_ ->
+                            Main.update c.msg c.model
+                                |> openAndScrolls
+                                |> Expect.equal ( c.open, c.scrolls )
+                )
+                [ { name = "opens all of the card's details when none is open, and scrolls"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = focusedIn detailed "c1"
+                  , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
+                  , scrolls = True
+                  }
+                , { name = "opens the details of every option and the plain ones, and scrolls"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = focusedIn optionDetailed "c1"
+                  , open = Set.fromList [ ( "c1", "Why o3" ), ( "c1", "Why o1" ), ( "c1", "Plain" ) ]
+                  , scrolls = True
+                  }
+                , { name = "opens the rest when some are open, and scrolls"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
+                  , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ]
+                  , scrolls = True
+                  }
+                , { name = "closes all of the card's details when all are open, and does not scroll"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1")
+                  , open = Set.empty
+                  , scrolls = False
+                  }
+                , { name = "leaves another card's open details alone when opening"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c2", "Today" ) ] (focusedIn detailed "c1")
+                  , open = Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ]
+                  , scrolls = True
+                  }
+                , { name = "leaves another card's open details alone when closing"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ] (focusedIn detailed "c1")
+                  , open = Set.singleton ( "c2", "Today" )
+                  , scrolls = False
+                  }
+                , { name = "opens the details of a parked card, and scrolls"
+                  , msg = Main.DetailsKeyed "c2"
+                  , model = focusedIn detailed "c2"
+                  , open = Set.singleton ( "c2", "Today" )
+                  , scrolls = True
+                  }
+                , { name = "opens the details of an answered card, and scrolls"
+                  , msg = Main.DetailsKeyed "c4"
+                  , model = focusedIn detailed "c4"
+                  , open = Set.singleton ( "c4", "Today" )
+                  , scrolls = True
+                  }
+                , { name = "opens the details of a card in a session of two sources, and scrolls"
+                  , msg = Main.DetailsKeyed "c3"
+                  , model = focusedIn detailedTwoSources "c3"
+                  , open = Set.singleton ( "c3", "Today" )
+                  , scrolls = True
+                  }
+                ]
+            )
         , describe "DetailsKeyed"
-            [ test "opens all of the card's details when none is open" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ])
-            , test "opens the rest when some are open" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1"))
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ) ])
-            , test "closes all of the card's details when all are open" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1"))
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal Set.empty
-            , test "leaves another card's open details alone when opening" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1") (opened [ ( "c2", "Today" ) ] (focusedIn detailed "c1"))
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.fromList [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ])
-            , test "leaves another card's open details alone when closing" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c1")
-                        (opened [ ( "c1", "Today" ), ( "c1", "Later" ), ( "c2", "Today" ) ] (focusedIn detailed "c1"))
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.singleton ( "c2", "Today" ))
-            , test "opens the details of a parked card" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c2") (focusedIn detailed "c2")
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.singleton ( "c2", "Today" ))
-            , test "opens the details of an answered card" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c4") (focusedIn detailed "c4")
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.singleton ( "c4", "Today" ))
-            , test "opens the details of a card in a session of two sources" <|
-                \_ ->
-                    Main.update (Main.DetailsKeyed "c3") (focusedIn detailedTwoSources "c3")
-                        |> Tuple.first
-                        |> .open
-                        |> Expect.equal (Set.singleton ( "c3", "Today" ))
-            , test "keeps the focus where it was" <|
+            [ test "keeps the focus where it was" <|
                 \_ ->
                     Main.update (Main.DetailsKeyed "c1") (focusedIn detailed "c1")
                         |> Tuple.first
@@ -1249,6 +1303,16 @@ keyEvent k tagName editable mods =
                 ]
           )
         ]
+
+
+openAndScrolls : ( Main.Model, Cmd Main.Msg ) -> ( Set.Set ( String, String ), Bool )
+openAndScrolls ( model, cmd ) =
+    ( model.open, cmd /= Cmd.none )
+
+
+optionDetailsAndScrolls : ( Main.Model, Cmd Main.Msg ) -> ( Dict.Dict String String, Bool )
+optionDetailsAndScrolls ( model, cmd ) =
+    ( model.optionDetails, cmd /= Cmd.none )
 
 
 focusedOn : String -> Main.Model

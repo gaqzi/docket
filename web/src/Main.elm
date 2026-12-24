@@ -1618,14 +1618,14 @@ step msg model =
                 ( { model | open = List.foldl Set.remove model.open keys }, Cmd.none )
 
             else
-                ( { model | open = List.foldl Set.insert model.open keys }, Cmd.none )
+                ( { model | open = List.foldl Set.insert model.open keys }, scrollIntoView ("card-" ++ card) )
 
         OptionDetailsKeyed card option ->
             if Dict.get card model.optionDetails == Just option then
                 ( { model | optionDetails = Dict.remove card model.optionDetails }, Cmd.none )
 
             else
-                ( { model | optionDetails = Dict.insert card option model.optionDetails }, Cmd.none )
+                ( { model | optionDetails = Dict.insert card option model.optionDetails }, scrollIntoView ("card-" ++ card) )
 
         TypeKeyed card ->
             ( { model | focused = Just card, typing = Just card }
@@ -1649,7 +1649,14 @@ step msg model =
 
         DetailToggled card title isOpen ->
             if isOpen then
-                ( { model | open = Set.insert ( card, title ) model.open }, Cmd.none )
+                ( { model | open = Set.insert ( card, title ) model.open }
+                  -- Drawing a section the model holds open fires this too; only a click scrolls.
+                , if Set.member ( card, title ) model.open then
+                    Cmd.none
+
+                  else
+                    scrollIntoView ("card-" ++ card)
+                )
 
             else
                 ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )

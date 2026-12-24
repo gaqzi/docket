@@ -112,6 +112,18 @@ func TestServer_the_board_shell_passes_the_board_view_and_links_the_stylesheet(t
 	}, "the board view flag and the stylesheet link")
 }
 
+// The browser tests open a phone alone, so only the text of the query shows that
+// a computer is not taken for one.
+func TestServer_the_board_shell_tells_the_page_it_is_on_a_phone_unless_it_has_a_mouse(t *testing.T) {
+	e := fresh(t)
+
+	got := e.do("GET", "/", "", "")
+
+	requireEqual(t, true,
+		strings.Contains(got.body, `touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}`),
+		"the touch flag read from the stylesheet's touch query")
+}
+
 func TestServer_both_shells_carry_the_viewport_tag(t *testing.T) {
 	e := fresh(t)
 	tests := []struct {

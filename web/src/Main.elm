@@ -70,6 +70,9 @@ type alias Model =
     , push : Maybe Push.Found -- Nothing until the shell reports web push
     , pageBuild : String
     , newerPage : Bool -- the latest reply that named the page served named another than pageBuild
+    , touch : Bool -- this page's device is a phone, not saved
+    , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
+    , shiftPressed : Set String -- and of those it was pressed in since their text changed
     }
 
 
@@ -139,7 +142,7 @@ type alias Report =
 
 
 {-| What the page's shell starts it with: unsent is what storage holds of the
-changes not yet sent.
+changes not yet sent, and touch that the device has a touch screen and no mouse.
 -}
 type alias Flags =
     { page : String
@@ -147,6 +150,7 @@ type alias Flags =
     , report : Maybe String
     , view : String
     , unsent : Maybe String
+    , touch : Bool
     }
 
 
@@ -188,6 +192,8 @@ type Msg
     | ReportOpened
     | ReportClosed
     | ReportTyped String
+    | ShiftPressed String
+    | ShiftReleased String
     | ReportFilesPicked (List Outbox.Attachment)
     | ReportSubmitted
     | ReportScrolled Scroll
@@ -879,6 +885,9 @@ init flags =
             , push = Nothing
             , pageBuild = flags.pageBuild
             , newerPage = False
+            , touch = flags.touch
+            , shiftHeld = Set.empty
+            , shiftPressed = Set.empty
             }
     in
     if model.screen == "style-guide" then
@@ -967,7 +976,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            markCards next
+            markCards (unmarkChangedBoxes acted next)
 
         timed : Cmd Msg
         timed =
@@ -984,6 +993,43 @@ updateUnwrapped msg model =
         marked
     , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| Drops the Shift pressed in a box whose text the message changed, however it
+did. A mark the message brought, as a restored page's, stays.
+-}
+unmarkChangedBoxes : Model -> Model -> Model
+unmarkChangedBoxes before after =
+    { after
+        | shiftPressed =
+            Set.filter
+                (\box -> not (Set.member box before.shiftPressed) || boxText box before == boxText box after)
+                after.shiftPressed
+    }
+
+
+{-| The text of this box; nothing for one never typed in or closed.
+-}
+boxText : String -> Model -> Maybe String
+boxText box model =
+    if box == reportBoxKey then
+        Maybe.map .text model.reporter
+
+    else
+        Dict.get box model.typed
+
+
+{-| What Shift is remembered under for the report box, which has no card: an
+answer field goes by its card's id, and no card has this one.
+-}
+reportBoxKey : String
+reportBoxKey =
+    "report"
+
+
+reportTextId : String
+reportTextId =
+    "report-text"
 
 
 {-| How the page gets to a card: a glide when docket moves the owner, a jump
@@ -1904,6 +1950,12 @@ step msg model =
             else
                 ( model, Cmd.none )
 
+        ShiftPressed box ->
+            ( { model | shiftHeld = Set.insert box model.shiftHeld, shiftPressed = Set.insert box model.shiftPressed }, Cmd.none )
+
+        ShiftReleased box ->
+            ( { model | shiftHeld = Set.remove box model.shiftHeld }, Cmd.none )
+
         DetailToggled card title isOpen ->
             if isOpen then
                 ( { model | open = Set.insert ( card, title ) model.open }, Cmd.none )
@@ -2359,7 +2411,7 @@ sendReport upload =
 
 focusReportText : Cmd Msg
 focusReportText =
-    Task.attempt (\_ -> NoOp) (Dom.focus "report-text")
+    Task.attempt (\_ -> NoOp) (Dom.focus reportTextId)
 
 
 {-| What a press on the notify button asks of the shell: to end the subscription
@@ -2726,6 +2778,7 @@ restoreReport report model =
                 , screen = model.screen
                 , pageBuild = model.pageBuild
                 , newerPage = model.newerPage
+                , touch = model.touch
                 , boardTag = model.boardTag
                 , boardRestored = True
                 , beadsInFlight = model.beadsInFlight
@@ -3035,7 +3088,25 @@ encodeModelWithBoard board model =
             ++ encodeReports model.reports
             ++ encodeConnection model.connection
             ++ encodePush model.push
+            ++ encodeBoxes "shiftHeld" model.shiftHeld
+            ++ encodeBoxes "shiftPressed" model.shiftPressed
         )
+
+
+{-| A set of boxes; nothing when empty, as a page saved before them.
+-}
+encodeBoxes : String -> Set String -> List ( String, Encode.Value )
+encodeBoxes key boxes =
+    if Set.isEmpty boxes then
+        []
+
+    else
+        [ ( key, Encode.set Encode.string boxes ) ]
+
+
+boxesDecoder : String -> Decoder (Set String)
+boxesDecoder key =
+    Decode.oneOf [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
 
 
 {-| What the shell reported of web push; nothing before it did.
@@ -3516,6 +3587,12 @@ encodeMsg msg =
         ReportTyped typed ->
             tagged "ReportTyped" [ ( "text", Encode.string typed ) ]
 
+        ShiftPressed box ->
+            tagged "ShiftPressed" [ ( "box", Encode.string box ) ]
+
+        ShiftReleased box ->
+            tagged "ShiftReleased" [ ( "box", Encode.string box ) ]
+
         ReportFilesPicked files ->
             tagged "ReportFilesPicked" [ ( "names", Encode.list (Encode.string << .name) files ) ]
 
@@ -3855,6 +3932,12 @@ msgDecoder =
                     "EscapePressed" ->
                         Decode.succeed EscapePressed
 
+                    "ShiftPressed" ->
+                        Decode.map ShiftPressed (Decode.field "box" Decode.string)
+
+                    "ShiftReleased" ->
+                        Decode.map ShiftReleased (Decode.field "box" Decode.string)
+
                     "ReportTyped" ->
                         Decode.map ReportTyped (Decode.field "text" Decode.string)
 
@@ -3946,7 +4029,7 @@ and no bead requests in flight; a page saved before bead titles reads none.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed ->
             let
                 layout : Layout
                 layout =
@@ -3990,6 +4073,9 @@ modelDecoder =
                 , push = push
                 , pageBuild = ""
                 , newerPage = False
+                , touch = False
+                , shiftHeld = shiftHeld
+                , shiftPressed = shiftPressed
                 }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -4037,6 +4123,8 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "openWaiting" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> andMap (Decode.oneOf [ Decode.field "pressed" (Decode.map Just (Decode.dict heldDecoder)), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
+        |> andMap (boxesDecoder "shiftHeld")
+        |> andMap (boxesDecoder "shiftPressed")
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4665,7 +4753,7 @@ viewReporter model =
           else
             text ""
         , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
-        , Maybe.map (viewReportBox (viewUnsent model)) model.reporter |> Maybe.withDefault (text "")
+        , Maybe.map (viewReportBox (shiftKey model reportBoxKey) (viewUnsent model)) model.reporter |> Maybe.withDefault (text "")
         , if model.keyList then
             Piece.keyList { onClose = KeyListClosed }
 
@@ -4798,8 +4886,8 @@ viewFilePanel panel =
             text ""
 
 
-viewReportBox : Html Msg -> Reporter -> Html Msg
-viewReportBox unsent reporter =
+viewReportBox : Maybe (Piece.ShiftKey Msg) -> Html Msg -> Reporter -> Html Msg
+viewReportBox shift unsent reporter =
     Piece.reportBox
         { text = reporter.text
         , files = List.map .name reporter.files
@@ -4809,6 +4897,7 @@ viewReportBox unsent reporter =
         , onDragOver = ReportDraggedOver
         , onSubmit = ReportSubmitted
         , onCancel = ReportClosed
+        , shift = shift
         }
 
 
@@ -5020,13 +5109,17 @@ viewCard model session position card =
         typed : String
         typed =
             Maybe.withDefault "" (Dict.get card.id model.typed)
+
+        seat : Int
+        seat =
+            seatOf position (shiftKey model card.id)
     in
     case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
         ( Nothing, Just mark ) ->
-            lazyMarkedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session seat mark place typed model.open model.optionDetails model.board.prefixes
 
         ( Nothing, Nothing ) ->
-            lazyCardView session position card place typed model.open model.optionDetails model.board.prefixes
+            lazyCardView session seat card place typed model.open model.optionDetails model.board.prefixes
 
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
@@ -5040,27 +5133,72 @@ viewCard model session position card =
                     , refused = held.note.refused
                     }
             in
-            lazyMarkedCardView session position mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session seat mark place typed model.open model.optionDetails model.board.prefixes
+
+
+{-| A card's position and what its box is told of Shift, as one Int: lazy takes
+no more than eight arguments, and compares an Int by its value. fromSeat reads
+it back.
+-}
+seatOf : Int -> Maybe (Piece.ShiftKey Msg) -> Int
+seatOf position shift =
+    position * 8 + (shift |> Maybe.map shiftCode |> Maybe.withDefault 0)
+
+
+shiftCode : Piece.ShiftKey Msg -> Int
+shiftCode key =
+    4
+        + (if key.pressed then
+            1
+
+           else
+            0
+          )
+        + (if key.held then
+            2
+
+           else
+            0
+          )
+
+
+{-| The position seatOf was given, and what its Shift key said; nothing on a
+computer.
+-}
+fromSeat : Int -> ( Int, Maybe { pressed : Bool, held : Bool } )
+fromSeat seat =
+    let
+        code : Int
+        code =
+            modBy 8 seat
+    in
+    ( seat // 8
+    , if code < 4 then
+        Nothing
+
+      else
+        Just { pressed = modBy 2 code == 1, held = code >= 6 }
+    )
 
 
 lazyCardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
 lazyCardView =
-    Html.Lazy.lazy8 (\session position card place typed open optionDetails prefixes -> cardView session position card place typed open optionDetails prefixes)
+    Html.Lazy.lazy8 (\session seat card place typed open optionDetails prefixes -> cardView session seat card place typed open optionDetails prefixes)
 
 
 cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
-cardView session position card place typed open optionDetails prefixes =
-    Piece.card (cardConfig session position card place typed open optionDetails prefixes)
+cardView session seat card place typed open optionDetails prefixes =
+    Piece.card (cardConfig session seat card place typed open optionDetails prefixes)
 
 
 lazyMarkedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
 lazyMarkedCardView =
-    Html.Lazy.lazy8 (\session position mark place typed open optionDetails prefixes -> markedCardView session position mark place typed open optionDetails prefixes)
+    Html.Lazy.lazy8 (\session seat mark place typed open optionDetails prefixes -> markedCardView session seat mark place typed open optionDetails prefixes)
 
 
 markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
-markedCardView session position mark place typed open optionDetails prefixes =
-    Piece.notedCard mark (cardConfig session position mark.card place typed open optionDetails prefixes)
+markedCardView session seat mark place typed open optionDetails prefixes =
+    Piece.notedCard mark (cardConfig session seat mark.card place typed open optionDetails prefixes)
 
 
 cardConfig :
@@ -5073,8 +5211,13 @@ cardConfig :
     -> Dict String String
     -> List String
     -> Piece.CardConfig Msg
-cardConfig session position card place typed open optionDetails prefixes =
+cardConfig session seat card place typed open optionDetails prefixes =
+    let
+        ( position, shift ) =
+            fromSeat seat
+    in
     { position = position
+    , shift = Maybe.map (shiftKeyFor card.id) shift
     , card = card
     , answer = answerOf card
     , place = place
@@ -5100,6 +5243,22 @@ cardConfig session position card place typed open optionDetails prefixes =
     , onFile = FileOpened session.session
     , onPress = pressDecoder
     }
+
+
+{-| What this box is told of Shift; nothing on a computer.
+-}
+shiftKey : Model -> String -> Maybe (Piece.ShiftKey Msg)
+shiftKey model box =
+    if model.touch then
+        Just (shiftKeyFor box { pressed = Set.member box model.shiftPressed, held = Set.member box model.shiftHeld })
+
+    else
+        Nothing
+
+
+shiftKeyFor : String -> { pressed : Bool, held : Bool } -> Piece.ShiftKey Msg
+shiftKeyFor box state =
+    { pressed = state.pressed, held = state.held, onPress = ShiftPressed box, onRelease = ShiftReleased box }
 
 
 {-| Where the owner's attention is on a card, held to the shape the card had when

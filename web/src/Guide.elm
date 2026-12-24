@@ -239,6 +239,7 @@ sampleReportBox noop text_ unsent =
         , onDragOver = noop
         , onSubmit = noop
         , onCancel = noop
+        , shift = Nothing
         }
 
 
@@ -279,6 +280,7 @@ viewSampleCard noop position answer place detailsOpen kind =
         , onChip = noop
         , onFieldFocus = noop
         , onFieldBlur = noop
+        , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
         , prefixes = []

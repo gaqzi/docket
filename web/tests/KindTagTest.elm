@@ -143,6 +143,7 @@ heading answer place =
         , onFieldFocus = ()
         , onFieldBlur = ()
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = []
         , typed = ""
         , prefixes = []

@@ -488,7 +488,7 @@ window.addEventListener("click", (e) => {
   if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
   app.ports.clickedOutsideBead.send(null);
 }, {capture: true});
-const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent()}});
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);

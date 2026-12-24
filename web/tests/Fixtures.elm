@@ -1,4 +1,4 @@
-module Fixtures exposing (board, card, cardWithDetail, countReads, filedPage, fresh, session)
+module Fixtures exposing (board, card, cardWithDetail, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, session)
 
 import Board exposing (Status(..))
 import Expect
@@ -7,13 +7,43 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import RichText
+import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, exactText)
+import Test.Html.Selector exposing (attribute, exactText, id)
 
 
 fresh : Main.Model
 fresh =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
+
+
+{-| The page as fresh, open on a phone.
+-}
+phone : Main.Model
+phone =
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = True } |> Tuple.first
+
+
+{-| The message the drawn page's box sends for an event, an error when it sends
+none.
+-}
+onBox : String -> ( String, Encode.Value ) -> Main.Model -> Result String Main.Msg
+onBox box event model =
+    Main.view model
+        |> Query.fromHtml
+        |> Query.find [ id box ]
+        |> Event.simulate event
+        |> Event.toResult
+
+
+keyDown : String -> Bool -> ( String, Encode.Value )
+keyDown key shift =
+    Event.custom "keydown" (Encode.object [ ( "key", Encode.string key ), ( "shiftKey", Encode.bool shift ) ])
+
+
+keyUp : String -> ( String, Encode.Value )
+keyUp key =
+    Event.custom "keyup" (Encode.object [ ( "key", Encode.string key ), ( "shiftKey", Encode.bool False ) ])
 
 
 card : Board.Card

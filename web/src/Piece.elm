@@ -1,10 +1,10 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Bead exposing (Bead)
 import Board
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
-import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn)
+import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
 import Html.Keyed as Keyed
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
@@ -122,6 +122,18 @@ optionButtonId cardId index =
     "option-" ++ cardId ++ "-" ++ String.fromInt index
 
 
+{-| What a text box is told of the Shift key on a phone: whether it was pressed
+since the box's text last changed, whether it is held down, and what to send when
+it goes down and when it is let go.
+-}
+type alias ShiftKey msg =
+    { pressed : Bool
+    , held : Bool
+    , onPress : msg
+    , onRelease : msg
+    }
+
+
 {-| What one card is drawn from.
 -}
 type alias CardConfig msg =
@@ -141,6 +153,7 @@ type alias CardConfig msg =
     , onChip : msg
     , onFieldFocus : msg
     , onFieldBlur : msg
+    , shift : Maybe (ShiftKey msg) -- Nothing on a computer
     , optionKeys : List String
     , typed : String
     , prefixes : List String
@@ -287,7 +300,7 @@ viewActions : Bool -> Bool -> CardConfig msg -> Html msg
 viewActions locked focused config =
     div [ class "actions" ]
         ([ button [ id (parkButtonId config.card.id), onClick config.onPark, disabled locked ] (keycapIf focused Keys.Park ++ [ text "park" ])
-         , textarea [ id ("answer-" ++ config.card.id), rows 1, cols 20, placeholder (answerPlaceholder focused), onInput config.onType, onPlainEnter config.onEnter, on "focus" (Decode.succeed config.onFieldFocus), on "blur" (Decode.succeed config.onFieldBlur), value (fieldText config), disabled locked ] []
+         , textarea ([ id ("answer-" ++ config.card.id), rows 1, cols 20, placeholder (answerPlaceholder focused), onInput config.onType, on "focus" (Decode.succeed config.onFieldFocus), on "blur" (Decode.succeed config.onFieldBlur), value (fieldText config), disabled locked ] ++ onPlainEnter config.shift config.onEnter) []
          , button [ id (useButtonId config.card.id), onClick config.onUse, disabled locked ] [ text "Use" ]
          ]
             ++ viewHints config.place (not (List.isEmpty config.card.details))
@@ -1859,7 +1872,7 @@ reportButton config =
 
 
 {-| The report box: a text area, a drop area over a file input with the chosen
-file names, File, Cancel and what is unsent. Enter without Shift submits.
+file names, File, Cancel and what is unsent. Enter submits, as onPlainEnter has it.
 -}
 reportBox :
     { text : String
@@ -1870,6 +1883,7 @@ reportBox :
     , onDragOver : msg
     , onSubmit : msg
     , onCancel : msg
+    , shift : Maybe (ShiftKey msg)
     }
     -> Html msg
 reportBox config =
@@ -1880,12 +1894,13 @@ reportBox config =
         , attribute "data-state" (reportBoxState config.text)
         ]
         [ textarea
-            [ id "report-text"
-            , attribute "data-part" "text"
-            , value config.text
-            , onInput config.onType
-            , onPlainEnter config.onSubmit
-            ]
+            ([ id "report-text"
+             , attribute "data-part" "text"
+             , value config.text
+             , onInput config.onType
+             ]
+                ++ onPlainEnter config.shift config.onSubmit
+            )
             []
         , label
             [ attribute "data-part" "dropzone"
@@ -1974,19 +1989,77 @@ reportBoxState text_ =
         "empty"
 
 
-onPlainEnter : msg -> Attribute msg
-onPlainEnter msg =
-    preventDefaultOn "keydown"
-        (Keys.event
+{-| Saves with Enter in a text box, leaving any other Enter to the browser, which
+makes a new line. On a computer the event's Shift says which. A phone's keyboard
+turns Shift on by itself, so there the event's Shift says nothing: Enter saves
+unless Shift is held down or was pressed since the text last changed.
+-}
+onPlainEnter : Maybe (ShiftKey msg) -> msg -> List (Attribute msg)
+onPlainEnter shift save =
+    custom "keydown" (Keys.event |> Decode.andThen (textKeydown shift save))
+        :: (Maybe.map onShiftLetGo shift |> Maybe.withDefault [])
+
+
+textKeydown : Maybe (ShiftKey msg) -> msg -> Maybe String -> Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
+textKeydown shift save named =
+    let
+        saved : Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
+        saved =
+            Decode.succeed { message = save, stopPropagation = False, preventDefault = True }
+    in
+    case shift of
+        Just key ->
+            if named == Just "Shift" then
+                -- Shift stops going down here and coming up in onShiftLetGo: Elm
+                -- redraws at once only for an event that stops, so a fast Enter
+                -- after either finds the box told of the Shift.
+                Decode.succeed { message = key.onPress, stopPropagation = True, preventDefault = False }
+
+            else if savesOnPhone key named then
+                saved
+
+            else
+                Decode.fail "not an Enter that saves"
+
+        Nothing ->
+            if named == Keys.keyOf Keys.Use then
+                saved
+
+            else
+                Decode.fail "not a plain Enter"
+
+
+savesOnPhone : ShiftKey msg -> Maybe String -> Bool
+savesOnPhone key named =
+    not key.held
+        && not key.pressed
+        && (named == Keys.keyOf Keys.Use || named == Just "S-Enter")
+
+
+{-| Tells of Shift let go: by its keyup, or by the box losing focus while it is
+held, after which no keyup reaches the box.
+-}
+onShiftLetGo : ShiftKey msg -> List (Attribute msg)
+onShiftLetGo key =
+    [ stopPropagationOn "keyup"
+        (Decode.field "key" Decode.string
             |> Decode.andThen
-                (\named ->
-                    if named == Keys.keyOf Keys.Use then
-                        Decode.succeed ( msg, True )
+                (\name ->
+                    if name == "Shift" then
+                        Decode.succeed ( key.onRelease, True )
 
                     else
-                        Decode.fail "not a plain Enter"
+                        Decode.fail "not Shift"
                 )
         )
+    , on "focusout"
+        (if key.held then
+            Decode.succeed key.onRelease
+
+         else
+            Decode.fail "Shift is not held"
+        )
+    ]
 
 
 {-| The line at the bottom of the window about the changes on their way to docket

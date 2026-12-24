@@ -350,6 +350,7 @@ cardOf change =
         , onFieldFocus = OtherMsg
         , onFieldBlur = OtherMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = [ "dk" ]

@@ -179,6 +179,35 @@ suite =
             , test "there is no notice until something sets one" <|
                 \_ -> viewing fresh |> Query.hasNot [ id "report-notice" ]
             ]
+        , describe "Enter in the box on a phone"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            Fixtures.phone
+                                |> update Main.ReportOpened
+                                |> onReportBox (Event.input "The total is off.")
+                                |> (\m -> List.foldl onReportBox m row.since)
+                                |> enterInReportBox row.shiftKey
+                                |> Expect.equal row.want
+                )
+                [ { name = "Enter with the Shift the phone turned on by itself files the report"
+                  , since = []
+                  , shiftKey = True
+                  , want = { filed = Just "The total is off.", box = Just "The total is off." }
+                  }
+                , { name = "a tap on Shift then Enter files nothing and makes a new line"
+                  , since = [ Fixtures.keyDown "Shift" True, Fixtures.keyUp "Shift" ]
+                  , shiftKey = True
+                  , want = { filed = Nothing, box = Just "The total is off.\n" }
+                  }
+                , { name = "a letter typed after a tap on Shift lets Enter file again"
+                  , since = [ Fixtures.keyDown "Shift" True, Fixtures.keyUp "Shift", Event.input "The total is off.S" ]
+                  , shiftKey = True
+                  , want = { filed = Just "The total is off.S", box = Just "The total is off.S" }
+                  }
+                ]
+            )
         , describe "keyDecoder"
             [ test "~ outside a field opens the reporter" <|
                 \_ -> key "~" "BODY" False |> Expect.equal (Ok Main.ReportOpened)
@@ -641,6 +670,42 @@ suite =
         ]
 
 
+{-| The event on the report box, which changes nothing when the box sends no
+message.
+-}
+onReportBox : ( String, Encode.Value ) -> Main.Model -> Main.Model
+onReportBox event m =
+    Fixtures.onBox "report-text" event m
+        |> Result.map (\msg -> update msg m)
+        |> Result.withDefault m
+
+
+{-| What a keydown of Enter in the report box does: the text filing would store,
+and the box's text. An Enter the box sends nothing for is the browser's: it adds
+a new line to the text.
+-}
+enterInReportBox : Bool -> Main.Model -> { filed : Maybe String, box : Maybe String }
+enterInReportBox shift m =
+    let
+        boxOf : Main.Model -> Maybe String
+        boxOf =
+            .reporter >> Maybe.map .text
+    in
+    case Fixtures.onBox "report-text" (Fixtures.keyDown "Enter" shift) m of
+        Ok Main.ReportSubmitted ->
+            { filed =
+                Main.reportStoreFor m (Main.ReportScrolled { x = 0, y = 0 })
+                    |> List.head
+                    |> Maybe.andThen (Decode.decodeValue (Decode.at [ "put", "text" ] Decode.string) >> Result.toMaybe)
+            , box = boxOf m
+            }
+
+        _ ->
+            { filed = Nothing
+            , box = boxOf (onReportBox (Event.input (Maybe.withDefault "" (boxOf m) ++ "\n")) m)
+            }
+
+
 type alias HistoryRow =
     { name : String
     , sent : List Main.Msg
@@ -671,6 +736,8 @@ historyRows =
             , failedLoad
             , Main.ReportOpened
             , Main.ReportTyped "x"
+            , Main.ShiftPressed "report"
+            , Main.ShiftReleased "report"
             , Main.DetailToggled "c1" "Today" True
             , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
             , Main.NoOp
@@ -682,6 +749,8 @@ historyRows =
             , failedLoad
             , Main.ReportOpened
             , Main.ReportTyped "x"
+            , Main.ShiftPressed "report"
+            , Main.ShiftReleased "report"
             , Main.DetailToggled "c1" "Today" True
             , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
             , Main.NoOp
@@ -852,7 +921,7 @@ viewing m =
 
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False } |> Tuple.first
 
 
 withTypedAndDetail : Main.Model

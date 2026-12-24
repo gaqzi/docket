@@ -13,6 +13,13 @@
 // viewport tag is a go test (internal/server/styleguide_test.go). park and Use
 // on the field's line in a wide window is answer-textarea.spec.ts; which
 // keycaps show on a touch screen is keycaps-by-device.spec.ts.
+//
+// Also, on the phone, that the page is told it is one: Shift then Enter leaves a
+// new line in the answer field, and an Enter that carries Shift with no Shift
+// keydown before it, which an iPhone sends when it turns Shift on by itself,
+// answers the card. Chromium does not show the iPhone's keyboard. The other
+// cases, in both text boxes, and Enter on a computer are elm-test
+// (web/tests/PieceTest.elm, MainTest.elm, ReporterTest.elm).
 
 import {
   test,
@@ -324,6 +331,26 @@ test("a card and its answer field take the screen's width", async ({
       await fontSize(field(page)),
       "the answer field's font size",
     ).toBeGreaterThanOrEqual(16);
+  });
+
+  await test.step("Shift then Enter leaves a new line in the box", async () => {
+    await field(page).fill("port 8080");
+    await field(page).press("Shift");
+    await field(page).press("Enter");
+
+    await expect(field(page)).toHaveValue("port 8080\n");
+    await expect(card(page, "c1")).toHaveAttribute("data-state", "open");
+  });
+
+  await test.step("Enter with the phone's own Shift answers the card", async () => {
+    await field(page).fill("port 9090");
+    // press("Shift+Enter") would send a Shift keydown first, as a tap does.
+    await field(page).dispatchEvent("keydown", { key: "Enter", shiftKey: true });
+
+    await expect(card(page, "c1")).toHaveAttribute(
+      "data-state",
+      "answered, typed",
+    );
   });
 
   await context.close();

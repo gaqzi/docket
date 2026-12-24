@@ -54,6 +54,8 @@ suite =
                 , ( "ReportOpened", Main.ReportOpened )
                 , ( "ReportClosed", Main.ReportClosed )
                 , ( "ReportTyped", Main.ReportTyped "too small" )
+                , ( "ShiftPressed", Main.ShiftPressed "c1" )
+                , ( "ShiftReleased", Main.ShiftReleased "report" )
                 , ( "ReportFilesPicked with no files", Main.ReportFilesPicked [] )
                 , ( "ReportSubmitted", Main.ReportSubmitted )
                 , ( "ReportScrolled", Main.ReportScrolled { x = 1.5, y = 20 } )
@@ -257,6 +259,14 @@ suite =
                 Main.encodeMsg (Main.GlideMeasured "c2" Nothing)
                     |> Decode.decodeValue (Decode.field "type" Decode.string)
                     |> Expect.equal (Ok "GlideMeasured")
+        , test "ShiftPressed and ShiftReleased are tagged with their names and their box" <|
+            \_ ->
+                [ Main.ShiftPressed "c1", Main.ShiftReleased "report" ]
+                    |> List.map (Main.encodeMsg >> Encode.encode 0)
+                    |> Expect.equal
+                        [ """{"type":"ShiftPressed","box":"c1"}"""
+                        , """{"type":"ShiftReleased","box":"report"}"""
+                        ]
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])

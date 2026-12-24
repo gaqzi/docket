@@ -24,6 +24,8 @@ type Msg
     | TypedMsg String
     | UsedMsg
     | EnteredMsg
+    | ShiftPressedMsg
+    | ShiftReleasedMsg
     | ToggledMsg String Bool
     | SentMsg
     | OpenedMsg
@@ -53,6 +55,7 @@ suite =
         , mastheadSuite
         , reportButtonSuite
         , reportBoxSuite
+        , shiftSuite
         , noticeSuite
         , keyListSuite
         , keysHintSuite
@@ -1200,6 +1203,7 @@ cardWithoutDetails place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1243,6 +1247,7 @@ optionDetailsCardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1287,6 +1292,7 @@ optionDetailsOnDCardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
         , prefixes = []
@@ -1330,6 +1336,7 @@ optionDetailsOnECardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
         , prefixes = []
@@ -1359,34 +1366,39 @@ cardPlaced place =
 
 cardAt : Place -> (String -> Bool) -> Piece.Answer -> Query.Single Msg
 cardAt place details answer =
-    Piece.card
-        { position = 2
-        , card = Fixtures.cardWithDetail
-        , answer = answer
-        , place = place
-        , details = details
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
-        }
+    Piece.card (cardConfig place details answer)
         |> Query.fromHtml
+
+
+cardConfig : Place -> (String -> Bool) -> Piece.Answer -> Piece.CardConfig Msg
+cardConfig place details answer =
+    { position = 2
+    , card = Fixtures.cardWithDetail
+    , answer = answer
+    , place = place
+    , details = details
+    , optionDetails = Nothing
+    , onPick = PickedMsg
+    , onPark = ParkedMsg
+    , onType = TypedMsg
+    , onUse = UsedMsg
+    , onEnter = EnteredMsg
+    , onToggle = ToggledMsg
+    , onFocus = FocusedMsg
+    , onChip = ChipMsg
+    , onFieldFocus = FieldFocusedMsg
+    , onFieldBlur = FieldBlurredMsg
+    , onPress = Decode.fail "no press is heard"
+    , shift = Nothing
+    , optionKeys = [ "a", "b" ]
+    , typed = ""
+    , prefixes = []
+    , onBead = \_ -> BeadMsg
+    , onBeadHover = \_ _ -> BeadMsg
+    , onBeadLeave = BeadMsg
+    , project = "/work/p"
+    , onFile = \_ _ -> BeadMsg
+    }
 
 
 optionBoxCard : Maybe String -> Query.Single Msg
@@ -1412,6 +1424,7 @@ optionBoxCard shown =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
         , prefixes = []
@@ -1461,6 +1474,7 @@ cardTyped typed place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = typed
         , prefixes = []
@@ -1631,6 +1645,7 @@ reportBoxSuite =
                     , onDragOver = DraggedOverMsg
                     , onSubmit = SentMsg
                     , onCancel = CancelledMsg
+                    , shift = Nothing
                     }
                     |> Query.fromHtml
                     |> Expect.all
@@ -1702,6 +1717,7 @@ reportBoxSuite =
                     , onDragOver = DraggedOverMsg
                     , onSubmit = SentMsg
                     , onCancel = CancelledMsg
+                    , shift = Nothing
                     }
                     |> Query.fromHtml
                     |> Query.children []
@@ -1715,6 +1731,116 @@ reportBoxSuite =
                     |> Query.find [ id "report-files" ]
                     |> Query.has [ attribute (Html.Attributes.value "") ]
         ]
+
+
+{-| The two text boxes, each drawn with what it is told of the Shift key, and the
+message its Enter saves with.
+-}
+textBoxes : List { name : String, save : Msg, draw : Maybe (Piece.ShiftKey Msg) -> Query.Single Msg }
+textBoxes =
+    [ { name = "the answer field"
+      , save = EnteredMsg
+      , draw =
+            \shift ->
+                let
+                    config : Piece.CardConfig Msg
+                    config =
+                        cardConfig NoPlace (\_ -> False) Open
+                in
+                Piece.card { config | shift = shift }
+                    |> Query.fromHtml
+                    |> Query.find [ tag "textarea" ]
+      }
+    , { name = "the report box"
+      , save = SentMsg
+      , draw = \shift -> reportBoxWith "" shift |> Query.find [ id "report-text" ]
+      }
+    ]
+
+
+onAPhone : { pressed : Bool, held : Bool } -> Maybe (Piece.ShiftKey Msg)
+onAPhone key =
+    Just { pressed = key.pressed, held = key.held, onPress = ShiftPressedMsg, onRelease = ShiftReleasedMsg }
+
+
+shiftSuite : Test
+shiftSuite =
+    describe "Shift in the text boxes"
+        (List.map
+            (\textBox ->
+                describe textBox.name
+                    [ describe "Enter on a phone saves unless Shift is held down with it, or was pressed since the text last changed"
+                        (List.map
+                            (\row ->
+                                test row.name <|
+                                    \_ ->
+                                        textBox.draw (onAPhone { pressed = row.pressed, held = row.held })
+                                            |> Event.simulate (keydown "Enter" row.shiftKey)
+                                            |> row.expect textBox.save
+                            )
+                            [ { name = "no Shift saves", shiftKey = False, held = False, pressed = False, expect = savesWithNoNewLine }
+                            , { name = "the phone's own Shift saves", shiftKey = True, held = False, pressed = False, expect = savesWithNoNewLine }
+                            , { name = "Shift held down with Enter is left to the browser", shiftKey = True, held = True, pressed = False, expect = leftToTheBrowser }
+                            , { name = "a held Shift the event does not report is left to the browser", shiftKey = False, held = True, pressed = False, expect = leftToTheBrowser }
+                            , { name = "Shift tapped, then an Enter without it, is left to the browser", shiftKey = False, held = False, pressed = True, expect = leftToTheBrowser }
+                            , { name = "Shift tapped, then an Enter with it, is left to the browser", shiftKey = True, held = False, pressed = True, expect = leftToTheBrowser }
+                            ]
+                        )
+                    , test "on a phone, Shift going down sends onPress and stops, so Elm redraws before a fast Enter" <|
+                        \_ ->
+                            textBox.draw (onAPhone { pressed = False, held = False })
+                                |> Event.simulate (keydown "Shift" True)
+                                |> Expect.all [ Event.expect ShiftPressedMsg, Event.expectStopPropagation ]
+                    , test "on a phone, Shift coming up sends onRelease and stops, so Elm redraws before a fast Enter" <|
+                        \_ ->
+                            textBox.draw (onAPhone { pressed = True, held = True })
+                                |> Event.simulate (keyup "Shift" False)
+                                |> Expect.all [ Event.expect ShiftReleasedMsg, Event.expectStopPropagation ]
+                    , describe "what the box sends of the Shift key and of other keys"
+                        (List.map
+                            (\row ->
+                                test row.name <|
+                                    \_ ->
+                                        textBox.draw row.shift
+                                            |> Event.simulate row.event
+                                            |> Event.toResult
+                                            |> Result.toMaybe
+                                            |> Expect.equal row.want
+                            )
+                            [ { name = "on a phone, the box losing focus with Shift held sends onRelease", shift = onAPhone { pressed = True, held = True }, event = focusout, want = Just ShiftReleasedMsg }
+                            , { name = "on a phone, the box losing focus with Shift not held sends nothing", shift = onAPhone { pressed = True, held = False }, event = focusout, want = Nothing }
+                            , { name = "on a phone, a letter going down sends nothing", shift = onAPhone { pressed = False, held = False }, event = keydown "a" False, want = Nothing }
+                            , { name = "on a phone, a letter coming up sends nothing", shift = onAPhone { pressed = False, held = False }, event = keyup "a" False, want = Nothing }
+                            , { name = "on a computer, Shift going down sends nothing", shift = Nothing, event = keydown "Shift" True, want = Nothing }
+                            , { name = "on a computer, Shift coming up sends nothing", shift = Nothing, event = keyup "Shift" False, want = Nothing }
+                            , { name = "on a computer, a letter coming up sends nothing", shift = Nothing, event = keyup "a" False, want = Nothing }
+                            ]
+                        )
+                    ]
+            )
+            textBoxes
+        )
+
+
+savesWithNoNewLine : Msg -> Event.Event Msg -> Expect.Expectation
+savesWithNoNewLine save =
+    Expect.all [ Event.expect save, Event.expectPreventDefault ]
+
+
+leftToTheBrowser : Msg -> Event.Event Msg -> Expect.Expectation
+leftToTheBrowser _ =
+    Event.toResult >> Result.toMaybe >> Expect.equal Nothing
+
+
+keyup : String -> Bool -> ( String, Encode.Value )
+keyup k shift =
+    Event.custom "keyup"
+        (Encode.object [ ( "key", Encode.string k ), ( "shiftKey", Encode.bool shift ) ])
+
+
+focusout : ( String, Encode.Value )
+focusout =
+    Event.custom "focusout" (Encode.object [])
 
 
 noticeSuite : Test
@@ -1741,6 +1867,11 @@ reportButton =
 
 boxWith : String -> Query.Single Msg
 boxWith text_ =
+    reportBoxWith text_ Nothing
+
+
+reportBoxWith : String -> Maybe (Piece.ShiftKey Msg) -> Query.Single Msg
+reportBoxWith text_ shift =
     Piece.reportBox
         { text = text_
         , files = []
@@ -1750,6 +1881,7 @@ boxWith text_ =
         , onDragOver = DraggedOverMsg
         , onSubmit = SentMsg
         , onCancel = CancelledMsg
+        , shift = shift
         }
         |> Query.fromHtml
 

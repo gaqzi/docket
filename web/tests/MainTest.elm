@@ -13,6 +13,7 @@ import Main
 import Outbox
 import Piece
 import RichText
+import Set
 import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -30,7 +31,7 @@ suite =
                     |> Expect.atMost 1500
         , test "the style-guide view draws the guide, only the guide's report button, and its board sample and the lanes sample's two boards hold the project headings" <|
             \_ ->
-                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing }
+                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -52,7 +53,7 @@ suite =
                     |> Expect.equal "(2) docket"
         , test "the style-guide screen's document title is docket whatever the board holds" <|
             \_ ->
-                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing }
+                Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }
                     |> Tuple.first
                     |> (\m -> { m | board = { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ card ] ] } })
                     |> Main.document
@@ -2032,6 +2033,141 @@ suite =
                     List.map scrollPendingOf [ moved, unasked, answered, answersOwn, later ]
                         |> Expect.equal [ Ok False, Ok False, Ok True, Ok False, Ok False ]
             ]
+        , describe "Enter in a card's box, by device"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            gestured row.gestures (twoCardsOn row.page)
+                                |> Expect.equal row.want
+                )
+                [ { name = "on a phone, Enter with the Shift the phone turned on by itself answers the card and focuses the next"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both of them.", Enters "c1" True ]
+                  , want = answers "c1" "Both of them." (Just "c2")
+                  }
+                , { name = "on a phone, Enter alone answers the card"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", Enters "c1" False ]
+                  , want = answers "c1" "Both" (Just "c2")
+                  }
+                , { name = "on a phone, a tap on Shift then Enter makes a new line"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Enters "c1" True ]
+                  , want = holds "Both\n"
+                  }
+                , { name = "on a phone, a tap on Shift that turns the phone's own Shift off, then Enter, makes a new line"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both of them.", ShiftDown "c1", ShiftUp "c1", Enters "c1" False ]
+                  , want = holds "Both of them.\n"
+                  }
+                , { name = "on a phone, a letter typed after a tap on Shift lets Enter answer again"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Types "c1" "BothS", Enters "c1" True ]
+                  , want = answers "c1" "BothS" (Just "c2")
+                  }
+                , { name = "on a phone, a held Shift makes a new line at each of two Enters"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Enters "c1" True, Enters "c1" True, ShiftUp "c1" ]
+                  , want = holds "Both\n\n"
+                  }
+                , { name = "on a phone, a Shift pressed before the box lost focus still makes a new line"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Leaves "c1", Focuses "c1", Enters "c1" False ]
+                  , want = holds "Both\n"
+                  }
+                , { name = "on a phone, a Shift held as the box lost focus is not held once text is typed"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Leaves "c1", Focuses "c1", Types "c1" "Both.", Enters "c1" True ]
+                  , want = answers "c1" "Both." (Just "c2")
+                  }
+                , { name = "on a phone, a Shift tapped in one box does not count in another"
+                  , page = Fixtures.phone
+                  , gestures = [ Focuses "c1", Types "c1" "Both", Leaves "c1", Focuses "c2", Types "c2" "Port 8080", Leaves "c2", Focuses "c1", ShiftDown "c1", ShiftUp "c1", Leaves "c1", Focuses "c2", Enters "c2" False ]
+                  , want = { sent = [ Api.answerRequest "page-1" "page-1:1" "c2" "Port 8080" ], c1 = Just "Both", focused = Just "c2" }
+                  }
+                , { name = "on a computer, Enter answers the card"
+                  , page = model
+                  , gestures = [ Focuses "c1", Types "c1" "Both", Enters "c1" False ]
+                  , want = answers "c1" "Both" (Just "c2")
+                  }
+                , { name = "on a computer, Enter with Shift held makes a new line"
+                  , page = model
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", Enters "c1" True ]
+                  , want = holds "Both\n"
+                  }
+                , { name = "on a computer, Shift pressed and let go before Enter answers the card"
+                  , page = model
+                  , gestures = [ Focuses "c1", Types "c1" "Both", ShiftDown "c1", ShiftUp "c1", Enters "c1" False ]
+                  , want = answers "c1" "Both" (Just "c2")
+                  }
+                ]
+            )
+        , describe "what the page remembers of Shift"
+            [ test "a box that lost focus with Shift held no longer holds it, and still counts it as pressed" <|
+                \_ ->
+                    gesturedModel [ Focuses "c1", ShiftDown "c1", Leaves "c1" ] (twoCardsOn Fixtures.phone)
+                        |> shiftOf
+                        |> Expect.equal ( [], [ "c1" ] )
+            , test "a field filled from the card's typed chip no longer counts Shift as pressed" <|
+                \_ ->
+                    Fixtures.phone
+                        |> appliedTo2
+                            [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ { card | status = Answered, answer = "no, drop it" } ] ] })
+                            , Main.CardFocused "c1"
+                            , Main.ShiftPressed "c1"
+                            , Main.ShiftReleased "c1"
+                            , Main.ChipPressed "c1"
+                            ]
+                        |> (\m -> ( Dict.get "c1" m.typed, shiftOf m ))
+                        |> Expect.equal ( Just "no, drop it", ( [], [] ) )
+            , test "a field emptied by Use no longer counts Shift as pressed" <|
+                \_ ->
+                    twoCardsOn Fixtures.phone
+                        |> appliedTo2
+                            [ Main.TypedChanged "c1" "Both"
+                            , Main.ShiftPressed "c1"
+                            , Main.ShiftReleased "c1"
+                            , Main.TypedUsed "c1"
+                            ]
+                        |> shiftOf
+                        |> Expect.equal ( [], [] )
+            , test "a saved page brings back which boxes hold Shift and which had it pressed" <|
+                \_ ->
+                    twoCardsOn Fixtures.phone
+                        |> appliedTo2 [ Main.ShiftPressed "c1", Main.ShiftPressed "report", Main.ShiftReleased "report" ]
+                        |> Main.encodeModel
+                        |> Decode.decodeValue Main.modelDecoder
+                        |> Result.map shiftOf
+                        |> Expect.equal (Ok ( [ "c1" ], [ "c1", "report" ] ))
+            , test "a phone's page with no Shift to remember writes only the keys a page wrote before Shift was remembered" <|
+                \_ ->
+                    Main.encodeModel Fixtures.phone
+                        |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+                        |> Result.map (List.map Tuple.first >> List.sort)
+                        |> Expect.equal (Ok [ "bead", "board", "file", "focused", "keyList", "open", "optionDetails", "page", "scrollPending", "typed", "typing" ])
+            , test "a page saved before Shift was remembered decodes with none, and not as a phone's" <|
+                \_ ->
+                    Decode.decodeString Main.modelDecoder pageSavedBeforeShift
+                        |> Result.map (\m -> ( m.touch, shiftOf m ))
+                        |> Expect.equal (Ok ( False, ( [], [] ) ))
+            , describe "restoring a filed report keeps this page's device"
+                (List.map
+                    (\row ->
+                        test row.name <|
+                            \_ ->
+                                Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = row.here }
+                                    |> Tuple.first
+                                    |> appliedTo2 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = row.saved }) ]
+                                    |> .touch
+                                    |> Expect.equal row.here
+                    )
+                    [ { name = "a phone restoring a computer's page is still a phone", here = True, saved = Just model }
+                    , { name = "a computer restoring a phone's page is still a computer", here = False, saved = Just Fixtures.phone }
+                    , { name = "a phone replaying a report with no saved page is still a phone", here = True, saved = Nothing }
+                    ]
+                )
+            ]
         , describe "the summary line"
             [ test "the page shows the heading Docket and counts the mockup board's cards over both stacks" <|
                 \_ ->
@@ -2104,7 +2240,7 @@ suite =
                             ]
             , test "while a report restores the heading stays and no summary is shown" <|
                 \_ ->
-                    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing }
+                    Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                         |> Tuple.first
                         |> pageOf
                         |> Expect.all
@@ -2115,9 +2251,111 @@ suite =
         ]
 
 
+type Gesture
+    = Focuses String
+    | Leaves String
+    | Types String String
+    | ShiftDown String
+    | ShiftUp String
+      -- A keydown of Enter, with the event's shiftKey.
+    | Enters String Bool
+
+
+type alias Outcome =
+    { sent : List Api.Request, c1 : Maybe String, focused : Maybe String }
+
+
+answers : String -> String -> Maybe String -> Outcome
+answers id_ answer next =
+    { sent = [ Api.answerRequest "page-1" "page-1:1" id_ answer ], c1 = Nothing, focused = next }
+
+
+{-| Nothing answered, and c1 focused with this text in its box.
+-}
+holds : String -> Outcome
+holds text_ =
+    { sent = [], c1 = Just text_, focused = Just "c1" }
+
+
+twoCardsOn : Main.Model -> Main.Model
+twoCardsOn =
+    appliedTo2 [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2" } ] ] }) ]
+
+
+shiftOf : Main.Model -> ( List String, List String )
+shiftOf m =
+    ( Set.toList m.shiftHeld, Set.toList m.shiftPressed )
+
+
+gestured : List Gesture -> Main.Model -> Outcome
+gestured gestures start =
+    let
+        ( end, sent ) =
+            List.foldl gesture ( start, [] ) gestures
+    in
+    { sent = sent, c1 = Dict.get "c1" end.typed, focused = end.focused }
+
+
+gesturedModel : List Gesture -> Main.Model -> Main.Model
+gesturedModel gestures start =
+    List.foldl gesture ( start, [] ) gestures |> Tuple.first
+
+
+{-| One thing the owner does to a card's box on the drawn page, giving the model
+and the requests made so far. An Enter the box sends nothing for is the
+browser's: it adds a new line to the text.
+-}
+gesture : Gesture -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+gesture done soFar =
+    case done of
+        Focuses id_ ->
+            fire id_ (Event.custom "focus" (Encode.object [])) soFar
+
+        Leaves id_ ->
+            soFar
+                |> fire id_ (Event.custom "focusout" (Encode.object []))
+                |> fire id_ (Event.custom "blur" (Encode.object []))
+
+        Types id_ text_ ->
+            fire id_ (Event.input text_) soFar
+
+        ShiftDown id_ ->
+            fire id_ (Fixtures.keyDown "Shift" True) soFar
+
+        ShiftUp id_ ->
+            fire id_ (Fixtures.keyUp "Shift") soFar
+
+        Enters id_ shift ->
+            case Fixtures.onBox ("answer-" ++ id_) (Fixtures.keyDown "Enter" shift) (Tuple.first soFar) of
+                Ok msg ->
+                    sending msg soFar
+
+                Err _ ->
+                    fire id_ (Event.input (Maybe.withDefault "" (Dict.get id_ (Tuple.first soFar).typed) ++ "\n")) soFar
+
+
+{-| The event on a card's box, which changes nothing when the box sends no message.
+-}
+fire : String -> ( String, Encode.Value ) -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+fire id_ event soFar =
+    Fixtures.onBox ("answer-" ++ id_) event (Tuple.first soFar)
+        |> Result.map (\msg -> sending msg soFar)
+        |> Result.withDefault soFar
+
+
+sending : Main.Msg -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
+sending msg ( m, sent ) =
+    ( Main.update msg m |> Tuple.first, sent ++ Main.requestsFor m msg )
+
+
+pageSavedBeforeShift : String
+pageSavedBeforeShift =
+    """{"page":"page-1","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
+
+
 model : Main.Model
 model =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
 
 
 {-| The requests set off when the page's first change, a Later on c1, lands.

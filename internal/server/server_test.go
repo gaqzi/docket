@@ -20,9 +20,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/server"
@@ -38,6 +42,7 @@ func requireEqual(t *testing.T, want, got any, msg string) {
 // failingLog is a real log whose writes can be switched to fail.
 type failingLog struct {
 	*log.Log
+
 	fail bool
 	// onFail, when set, runs as a write fails.
 	onFail func()
@@ -84,16 +89,12 @@ func startAllowing(t *testing.T, path string, extra ...string) *env {
 func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...string) *env {
 	t.Helper()
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: append([]string{srv.Listener.Addr().String()}, extra...), Stderr: stderr})
-	if err != nil {
-		t.Fatalf("expected the server to start: %v", err)
-	}
+	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -125,11 +126,11 @@ type request struct {
 	body    string
 }
 
-func (e *env) exec(r request) reply {
-	e.t.Helper()
+// tryExec is exec for a goroutine: it returns the failure and asserts nothing.
+func (e *env) tryExec(r request) (reply, error) {
 	req, err := http.NewRequest(r.method, e.srv.URL+r.path, strings.NewReader(r.body))
 	if err != nil {
-		e.t.Fatal(err)
+		return reply{}, err
 	}
 	if r.host != "" {
 		req.Host = r.host
@@ -139,59 +140,69 @@ func (e *env) exec(r request) reply {
 	}
 	res, err := e.srv.Client().Do(req)
 	if err != nil {
-		e.t.Fatal(err)
+		return reply{}, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
 	if err != nil {
-		e.t.Fatal(err)
+		return reply{}, err
 	}
-	return reply{status: res.StatusCode, body: string(b)}
+	return reply{status: res.StatusCode, body: string(b)}, nil
+}
+
+func (e *env) exec(r request) reply {
+	e.t.Helper()
+	got, err := e.tryExec(r)
+	require.NoError(e.t, err, "expected %s %s to be answered", r.method, r.path)
+	return got
 }
 
 // port is the port the server listens on.
 func (e *env) port() string {
 	e.t.Helper()
 	u, err := url.Parse(e.srv.URL)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the server's URL to parse")
 	return u.Port()
 }
 
-func (e *env) do(method, path, page, body string) reply {
-	e.t.Helper()
+// jsonRequest is a request with a JSON content type, from the page when page is set.
+func jsonRequest(method, path, page, body string) request {
 	headers := map[string]string{"Content-Type": "application/json"}
 	if page != "" {
 		headers["Docket-Page"] = page
 	}
-	return e.exec(request{method: method, path: path, headers: headers, body: body})
+	return request{method: method, path: path, headers: headers, body: body}
+}
+
+func (e *env) do(method, path, page, body string) reply {
+	e.t.Helper()
+	return e.exec(jsonRequest(method, path, page, body))
+}
+
+// errorText checks the status and returns the error text of the JSON body.
+func (e *env) errorText(got reply, status int) string {
+	e.t.Helper()
+	require.Equal(e.t, status, got.status, "expected status %d with an error, got body %q", status, got.body)
+	var body struct {
+		Error string `json:"error"`
+	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &body), "expected status %d with an error, got body %q", status, got.body)
+	return body.Error
 }
 
 // requireRefused checks the status and that the error text contains want.
 func (e *env) requireRefused(got reply, status int, want string) {
 	e.t.Helper()
-	var body struct {
-		Error string `json:"error"`
-	}
-	if got.status != status || json.Unmarshal([]byte(got.body), &body) != nil || !strings.Contains(body.Error, want) {
-		e.t.Fatalf("expected status %d with an error containing %q, got %d %q", status, want, got.status, got.body)
-	}
+	require.Contains(e.t, e.errorText(got, status), want, "expected status %d with an error containing %q, got body %q", status, want, got.body)
 }
 
 func (e *env) requireJSON(want string, got reply, status int) {
 	e.t.Helper()
-	if got.status != status {
-		e.t.Fatalf("expected status %d, got %d with body %s", status, got.status, got.body)
-	}
+	require.Equal(e.t, status, got.status, "expected status %d, got body %s", status, got.body)
 	var w, g any
-	if err := json.Unmarshal([]byte(want), &w); err != nil {
-		e.t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(got.body), &g); err != nil {
-		e.t.Fatalf("expected a JSON body, got %q", got.body)
-	}
-	requireEqual(e.t, w, g, "the JSON body")
+	require.NoError(e.t, json.Unmarshal([]byte(want), &w), "expected the wanted body to be JSON")
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &g), "expected a JSON body, got %q", got.body)
+	require.Equal(e.t, w, g, "expected the JSON body")
 }
 
 const docketURL = "http://100.89.80.60:4747/"
@@ -247,18 +258,32 @@ func (c call) with(change func(*call)) call {
 	return c
 }
 
-func (e *env) postCall(c call) reply {
-	e.t.Helper()
+// tryPostCall is postCall for a goroutine.
+func (e *env) tryPostCall(c call) (reply, error) {
 	body, err := json.Marshal(c)
 	if err != nil {
-		e.t.Fatal(err)
+		return reply{}, err
 	}
-	return e.do("POST", "/api/asks", "", string(body))
+	return e.tryExec(jsonRequest("POST", "/api/asks", "", string(body)))
+}
+
+func (e *env) postCall(c call) reply {
+	e.t.Helper()
+	got, err := e.tryPostCall(c)
+	require.NoError(e.t, err, "expected the asks to be posted")
+	return got
+}
+
+// tryPost is post for a goroutine.
+func (e *env) tryPost(session, source, question string) (reply, error) {
+	return e.tryPostCall(okCall(okAsk(question)).with(func(c *call) { c.Session, c.Source = session, source }))
 }
 
 func (e *env) post(session, source, question string) reply {
 	e.t.Helper()
-	return e.postCall(okCall(okAsk(question)).with(func(c *call) { c.Session, c.Source = session, source }))
+	got, err := e.tryPost(session, source, question)
+	require.NoError(e.t, err, "expected the ask to be posted")
+	return got
 }
 
 func (e *env) later(card string) reply {
@@ -279,18 +304,14 @@ func (e *env) logged() []logged {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the log to be readable")
 	if len(raw) == 0 {
 		return nil
 	}
 	var lines []logged
 	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
-		if err := json.Unmarshal([]byte(l), &w); err != nil {
-			e.t.Fatalf("expected a JSON line, got %q", l)
-		}
+		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
 	}
 	return lines
@@ -313,9 +334,45 @@ func (e *env) claim(session string) reply {
 
 // board is every card of the board, sent and withdrawn included: the changes
 // since seq 0. What a page's first load holds is in board_since_test.go.
-func (e *env) board() reply { return e.do("GET", "/api/board?since=0", "", "") }
+func (e *env) board() reply {
+	e.t.Helper()
+	return e.exec(boardRequest())
+}
+
+// tryBoard is board for a goroutine.
+func (e *env) tryBoard() (reply, error) { return e.tryExec(boardRequest()) }
+
+func boardRequest() request { return jsonRequest("GET", "/api/board?since=0", "", "") }
 
 const answers1 = "c1: a\n"
+
+// wireLine is a log line's envelope as it is written.
+type wireLine struct {
+	Seq     int    `json:"seq"`
+	At      string `json:"at"`
+	Session string `json:"session"`
+	Action  string `json:"action"`
+}
+
+// wireLines reads the log, checks that each line's at is RFC 3339 in UTC, and
+// returns the lines with at blanked.
+func (e *env) wireLines() []wireLine {
+	e.t.Helper()
+	raw, err := os.ReadFile(e.path)
+	require.NoError(e.t, err, "expected the log to be readable")
+	var lines []wireLine
+	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		var w wireLine
+		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
+		at, err := time.Parse(time.RFC3339, w.At)
+		require.NoError(e.t, err, "expected at in RFC 3339 UTC, got %q", w.At)
+		require.True(e.t, strings.HasSuffix(w.At, "Z"), "expected at in RFC 3339 UTC, got %q", w.At)
+		require.Same(e.t, time.UTC, at.Location(), "expected at in RFC 3339 UTC, got %q", w.At)
+		w.At = ""
+		lines = append(lines, w)
+	}
+	return lines
+}
 
 func TestServer_an_ask_comes_back_to_its_session_once_and_every_action_is_a_log_line(t *testing.T) {
 	t.Parallel()
@@ -330,61 +387,41 @@ func TestServer_an_ask_comes_back_to_its_session_once_and_every_action_is_a_log_
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{}`, answered, 200)
 	e.requireJSON(`{"batch":"b1"}`, sent, 200)
-	text, _ := json.Marshal(answers1)
+	text, err := json.Marshal(answers1)
+	require.NoError(t, err, "expected the answers to marshal")
 	e.requireJSON(`{"batch":"b1","text":`+string(text)+`}`, first, 200)
-	requireEqual(t, reply{status: 204, body: ""}, second, "the second claim to return nothing")
+	require.Equal(t, reply{status: 204, body: ""}, second, "expected the second claim to return nothing")
 
-	type wireLine struct {
-		Seq     int    `json:"seq"`
-		At      string `json:"at"`
-		Session string `json:"session"`
-		Action  string `json:"action"`
-	}
-	raw, err := os.ReadFile(e.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []wireLine
-	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
-		var w wireLine
-		if err := json.Unmarshal([]byte(l), &w); err != nil {
-			t.Fatalf("expected a JSON line, got %q", l)
-		}
-		at, err := time.Parse(time.RFC3339, w.At)
-		if err != nil || !strings.HasSuffix(w.At, "Z") || at.Location() != time.UTC {
-			t.Fatalf("expected at in RFC 3339 UTC, got %q", w.At)
-		}
-		w.At = ""
-		got = append(got, w)
-	}
+	got := e.wireLines()
 	want := []wireLine{
 		{Seq: 1, Session: "s1", Action: "asks.posted"},
 		{Seq: 2, Session: "p1", Action: "card.answered"},
 		{Seq: 3, Session: "p1", Action: "session.sent"},
 		{Seq: 4, Session: "s1", Action: "batch.claimed"},
 	}
-	requireEqual(t, want, got, "four lines, seq 1 to 4, with action and session")
+	require.Equal(t, want, got, "expected four lines, seq 1 to 4, with action and session")
 }
 
 func TestServer_an_action_that_cannot_be_logged_fails_and_changes_nothing(t *testing.T) {
-	text, _ := json.Marshal(answers1)
+	text, err := json.Marshal(answers1)
+	require.NoError(t, err, "expected the answers to marshal")
 	tests := []struct {
 		name      string
 		setup     func(e *env)
 		act       func(e *env) reply
-		wantRetry func(e *env) string
+		wantRetry string
 	}{
 		{
 			name:      "posting asks",
-			setup:     func(e *env) {},
+			setup:     func(*env) {},
 			act:       func(e *env) reply { return e.post("s1", "story-1", "Which port?") },
-			wantRetry: func(e *env) string { return `{"ids":["c1"],"url":"` + docketURL + `"}` },
+			wantRetry: `{"ids":["c1"],"url":"` + docketURL + `"}`,
 		},
 		{
 			name:      "answering a card",
 			setup:     func(e *env) { e.post("s1", "story-1", "Which port?") },
 			act:       func(e *env) reply { return e.answer("c1", "8080") },
-			wantRetry: func(e *env) string { return `{}` },
+			wantRetry: `{}`,
 		},
 		{
 			name: "sending a session",
@@ -393,7 +430,7 @@ func TestServer_an_action_that_cannot_be_logged_fails_and_changes_nothing(t *tes
 				e.answer("c1", "8080")
 			},
 			act:       func(e *env) reply { return e.send("s1") },
-			wantRetry: func(e *env) string { return `{"batch":"b1"}` },
+			wantRetry: `{"batch":"b1"}`,
 		},
 		{
 			name: "claiming a batch",
@@ -403,7 +440,7 @@ func TestServer_an_action_that_cannot_be_logged_fails_and_changes_nothing(t *tes
 				e.send("s1")
 			},
 			act:       func(e *env) reply { return e.claim("s1") },
-			wantRetry: func(e *env) string { return `{"batch":"b1","text":` + string(text) + `}` },
+			wantRetry: `{"batch":"b1","text":` + string(text) + `}`,
 		},
 	}
 	for _, tt := range tests {
@@ -419,15 +456,10 @@ func TestServer_an_action_that_cannot_be_logged_fails_and_changes_nothing(t *tes
 			after := e.board()
 			retried := tt.act(e)
 
-			requireEqual(t, 500, failed.status, "a failed log write to be a 500")
-			var errBody struct {
-				Error string `json:"error"`
-			}
-			if err := json.Unmarshal([]byte(failed.body), &errBody); err != nil || !strings.HasPrefix(errBody.Error, "cannot write the log: ") {
-				t.Fatalf("expected error beginning %q, got %q", "cannot write the log: ", failed.body)
-			}
-			requireEqual(t, before, after, "the board unchanged by the failed action")
-			e.requireJSON(tt.wantRetry(e), retried, 200)
+			require.Equal(t, 500, failed.status, "expected a failed log write to be a 500")
+			require.True(t, strings.HasPrefix(e.errorText(failed, 500), "cannot write the log: "), "expected error beginning %q, got %q", "cannot write the log: ", failed.body)
+			require.Equal(t, before, after, "expected the board unchanged by the failed action")
+			e.requireJSON(tt.wantRetry, retried, 200)
 		})
 	}
 }
@@ -478,9 +510,10 @@ func TestServer_a_session_only_ever_claims_its_own_batch(t *testing.T) {
 	s2again := e.claim("s2")
 	s1 := e.claim("s1")
 
-	t2, _ := json.Marshal("c2: b\n")
+	t2, err := json.Marshal("c2: b\n")
+	require.NoError(t, err, "expected the batch's text to marshal")
 	e.requireJSON(`{"batch":"b2","text":`+string(t2)+`}`, s2, 200)
-	requireEqual(t, 204, s2again.status, "the second claim by s2 to return nothing")
+	require.Equal(t, 204, s2again.status, "expected the second claim by s2 to return nothing")
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(answers1))+`}`, s1, 200)
 }
 
@@ -496,7 +529,14 @@ func TestServer_claiming_one_session_leaves_another_sessions_answered_card_answe
 	claimed := e.claim("s3")
 	board := e.board()
 
-	requireEqual(t, 204, claimed.status, "claiming s3, which was never sent, to return nothing")
+	require.Equal(t, 204, claimed.status, "expected claiming s3, which was never sent, to return nothing")
+	statuses := cardStatuses(t, board.body)
+	require.Equal(t, map[string]string{"s1/c1": "sent", "s3/c2": "answered"}, statuses, "expected s1's card sent and s3's card still answered")
+}
+
+// cardStatuses is each card's status on the board, by session/card.
+func cardStatuses(t *testing.T, board string) map[string]string {
+	t.Helper()
 	var got struct {
 		Sessions []struct {
 			Session string `json:"session"`
@@ -506,20 +546,36 @@ func TestServer_claiming_one_session_leaves_another_sessions_answered_card_answe
 			} `json:"cards"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(board.body), &got); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal([]byte(board), &got), "expected a JSON board, got %q", board)
 	statuses := map[string]string{}
 	for _, s := range got.Sessions {
 		for _, c := range s.Cards {
 			statuses[s.Session+"/"+c.ID] = c.Status
 		}
 	}
-	requireEqual(t, map[string]string{"s1/c1": "sent", "s3/c2": "answered"}, statuses, "s1's card sent and s3's card still answered")
+	return statuses
 }
 
+// firstSessionCards decodes the cards of the board's first session.
+func firstSessionCards[C any](t *testing.T, board string) []C {
+	t.Helper()
+	var got struct {
+		Sessions []struct {
+			Cards []C `json:"cards"`
+		} `json:"sessions"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(board), &got), "expected a JSON board, got %q", board)
+	require.NotEmpty(t, got.Sessions, "expected a session on the board, got %q", board)
+	return got.Sessions[0].Cards
+}
+
+// mustJSON has no test to fail, as doubles and request builders call it, so it
+// panics on a value it cannot marshal.
 func mustJSON(v any) []byte {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic("invariant: mustJSON is given only values it can marshal")
+	}
 	return b
 }
 
@@ -588,13 +644,8 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 
 			got := e.do("POST", c.path, c.page, c.body)
 
-			var errBody struct {
-				Error string `json:"error"`
-			}
-			if got.status != 400 || json.Unmarshal([]byte(got.body), &errBody) != nil || errBody.Error == "" {
-				t.Fatalf("expected 400 with an error text, got %d %q", got.status, got.body)
-			}
-			requireEqual(t, before, e.board(), "the board unchanged by the refused input")
+			require.NotEmpty(t, e.errorText(got, 400), "expected 400 with an error text, got %q", got.body)
+			require.Equal(t, before, e.board(), "expected the board unchanged by the refused input")
 		})
 	}
 }
@@ -602,19 +653,14 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"card.exploded","data":{}}` + "\n"
-	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte(line), 0o600), "expected the log to be written")
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"), Build: reportBuild})
 
-	if err == nil || !strings.HasPrefix(err.Error(), "cannot read log line 1: ") {
-		t.Fatalf("expected error beginning %q, got %v", "cannot read log line 1: ", err)
-	}
+	require.Error(t, err, "expected error beginning %q", "cannot read log line 1: ")
+	require.True(t, strings.HasPrefix(err.Error(), "cannot read log line 1: "), "expected error beginning %q, got %v", "cannot read log line 1: ", err)
 }
 
 func TestServer_accepts_a_typed_answer_and_a_new_answer_on_a_later_card(t *testing.T) {
@@ -632,24 +678,9 @@ func TestServer_accepts_a_typed_answer_and_a_new_answer_on_a_later_card(t *testi
 	e.requireJSON(`{}`, typed, 200)
 	e.requireJSON(`{}`, marked, 200)
 	e.requireJSON(`{}`, again, 200)
-	var got struct {
-		Sessions []struct {
-			Cards []struct {
-				ID     string `json:"id"`
-				Status string `json:"status"`
-				Answer string `json:"answer"`
-			} `json:"cards"`
-		} `json:"sessions"`
-	}
-	if err := json.Unmarshal([]byte(b.body), &got); err != nil {
-		t.Fatalf("expected a JSON board, got %q", b.body)
-	}
 	type card struct{ ID, Status, Answer string }
-	var cards []card
-	for _, c := range got.Sessions[0].Cards {
-		cards = append(cards, card{c.ID, c.Status, c.Answer})
-	}
-	requireEqual(t, []card{{"c1", "answered", "7070"}, {"c2", "later", ""}}, cards, "c1 answered with the typed text and c2 later")
+	cards := firstSessionCards[card](t, b.body)
+	require.Equal(t, []card{{"c1", "answered", "7070"}, {"c2", "later", ""}}, cards, "expected c1 answered with the typed text and c2 later")
 }
 
 func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *testing.T) {
@@ -662,25 +693,30 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
 	e.requireJSON(`{}`, marked, 200)
 	lines := e.logged()
-	requireEqual(t, 2, len(lines), "two log lines")
+	require.Len(t, lines, 2, "expected two log lines")
 	var gotPosted, wantPosted, gotLater any
-	if err := json.Unmarshal(lines[0].Data, &gotPosted); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(`{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"the server story; the docs carry on","asks":[`+
+	require.NoError(t, json.Unmarshal(lines[0].Data, &gotPosted), "expected the asks.posted data to be JSON")
+	require.NoError(t, json.Unmarshal([]byte(`{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"the server story; the docs carry on","asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},`+
-		`{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`), &wantPosted); err != nil {
-		t.Fatal(err)
+		`{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`), &wantPosted), "expected the wanted data to be JSON")
+	require.NoError(t, json.Unmarshal(lines[1].Data, &gotLater), "expected the card.later data to be JSON")
+	require.Equal(t, "asks.posted", lines[0].Action, "expected the first line's action")
+	require.Equal(t, "s1", lines[0].Session, "expected the first line's session")
+	require.Equal(t, wantPosted, gotPosted, "expected the asks.posted data with briefing and every ask field")
+	require.Equal(t, "card.later", lines[1].Action, "expected the second line's action")
+	require.Equal(t, "p1", lines[1].Session, "expected the second line's session, the page")
+	require.Equal(t, map[string]any{"card": "c2"}, gotLater, "expected the card.later data")
+}
+
+// countAction is the number of lines with the action.
+func countAction(lines []logged, action string) int {
+	var n int
+	for _, l := range lines {
+		if l.Action == action {
+			n++
+		}
 	}
-	if err := json.Unmarshal(lines[1].Data, &gotLater); err != nil {
-		t.Fatal(err)
-	}
-	requireEqual(t, "asks.posted", lines[0].Action, "the first line's action")
-	requireEqual(t, "s1", lines[0].Session, "the first line's session")
-	requireEqual(t, wantPosted, gotPosted, "the asks.posted data with briefing and every ask field")
-	requireEqual(t, "card.later", lines[1].Action, "the second line's action")
-	requireEqual(t, "p1", lines[1].Session, "the second line's session, the page")
-	requireEqual(t, map[string]any{"card": "c2"}, gotLater, "the card.later data")
+	return n
 }
 
 func TestServer_a_second_send_answers_409_and_logs_one_session_sent(t *testing.T) {
@@ -693,13 +729,7 @@ func TestServer_a_second_send_answers_409_and_logs_one_session_sent(t *testing.T
 	second := e.send("s1")
 
 	e.requireJSON(`{"error":"nothing to send"}`, second, 409)
-	var sentLines int
-	for _, l := range e.logged() {
-		if l.Action == "session.sent" {
-			sentLines++
-		}
-	}
-	requireEqual(t, 1, sentLines, "one session.sent line")
+	require.Equal(t, 1, countAction(e.logged(), "session.sent"), "expected one session.sent line")
 }
 
 func TestServer_a_claimed_batch_is_not_handed_out_again_after_docket_restarts(t *testing.T) {
@@ -713,7 +743,7 @@ func TestServer_a_claimed_batch_is_not_handed_out_again_after_docket_restarts(t 
 	e = e.restart()
 	got := e.claim("s1")
 
-	requireEqual(t, reply{status: 204, body: ""}, got, "the claim after a restart to return nothing")
+	require.Equal(t, reply{status: 204, body: ""}, got, "expected the claim after a restart to return nothing")
 }
 
 func TestServer_sending_takes_the_answered_cards_and_the_claim_carries_only_them(t *testing.T) {
@@ -732,23 +762,9 @@ func TestServer_sending_takes_the_answered_cards_and_the_claim_carries_only_them
 	e.requireJSON(`{"batch":"b1"}`, sent, 200)
 	text := "c1: no, drop it\n"
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
-	var got struct {
-		Sessions []struct {
-			Cards []struct {
-				ID     string `json:"id"`
-				Status string `json:"status"`
-			} `json:"cards"`
-		} `json:"sessions"`
-	}
-	if err := json.Unmarshal([]byte(b.body), &got); err != nil {
-		t.Fatalf("expected a JSON board, got %q", b.body)
-	}
 	type card struct{ ID, Status string }
-	var cards []card
-	for _, c := range got.Sessions[0].Cards {
-		cards = append(cards, card{c.ID, c.Status})
-	}
-	requireEqual(t, []card{{"c1", "sent"}, {"c2", "later"}, {"c3", "open"}}, cards, "only the answered card sent")
+	cards := firstSessionCards[card](t, b.body)
+	require.Equal(t, []card{{"c1", "sent"}, {"c2", "later"}, {"c3", "open"}}, cards, "expected only the answered card sent")
 }
 
 func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T) {
@@ -859,8 +875,8 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 			got := e.postCall(c.call)
 
 			e.requireJSON(`{"error":`+string(mustJSON(c.want))+`}`, got, 400)
-			requireEqual(t, boardBefore, e.board(), "no card added")
-			requireEqual(t, logBefore, e.logged(), "nothing logged")
+			require.Equal(t, boardBefore, e.board(), "expected no card added")
+			require.Equal(t, logBefore, e.logged(), "expected nothing logged")
 		})
 	}
 }
@@ -869,9 +885,7 @@ func TestServer_the_url_in_the_answer_to_an_ask_is_the_configured_one_not_the_ho
 	t.Parallel()
 	e := fresh(t)
 	body, err := json.Marshal(okCall(okAsk("Which port?")))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the call to marshal")
 
 	got := e.exec(request{method: "POST", path: "/api/asks", host: "localhost:" + e.port(), headers: map[string]string{"Content-Type": "application/json"}, body: string(body)})
 
@@ -910,33 +924,22 @@ func (e *env) postReport(pageID string, parts ...part) reply {
 		} else {
 			dst, err = w.CreateFormField(p.name)
 		}
-		if err != nil {
-			e.t.Fatal(err)
-		}
-		if _, err := io.WriteString(dst, p.content); err != nil {
-			e.t.Fatal(err)
-		}
+		require.NoError(e.t, err, "expected the part %s to be made", p.name)
+		_, err = io.WriteString(dst, p.content)
+		require.NoError(e.t, err, "expected the part %s to be written", p.name)
 	}
-	if err := w.Close(); err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, w.Close(), "expected the form to be finished")
 	req, err := http.NewRequest("POST", e.srv.URL+"/api/reports", &body)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the report request to be made")
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	if pageID != "" {
 		req.Header.Set("Docket-Page", pageID)
 	}
 	res, err := e.srv.Client().Do(req)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(e.t, err, "expected the report to be answered")
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the report's reply to be read")
 	return reply{status: res.StatusCode, body: string(b)}
 }
 
@@ -952,9 +955,7 @@ func (e *env) reportFolderNames() []string {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the reports folder to be readable")
 	var names []string
 	for _, entry := range entries {
 		names = append(names, entry.Name())
@@ -965,9 +966,7 @@ func (e *env) reportFolderNames() []string {
 func (e *env) readFile(path string) string {
 	e.t.Helper()
 	b, err := os.ReadFile(path)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the file to be readable")
 	return string(b)
 }
 
@@ -985,9 +984,7 @@ type filedData struct {
 func decodeFiled(t *testing.T, raw string) filedData {
 	t.Helper()
 	var d filedData
-	if err := json.Unmarshal([]byte(raw), &d); err != nil {
-		t.Fatalf("expected the report data to be JSON, got %q", raw)
-	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &d), "expected the report data to be JSON, got %q", raw)
 	return d
 }
 
@@ -1019,9 +1016,7 @@ func wantLine(id, text string, attachments ...string) map[string]any {
 func decodeMap(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var m map[string]any
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		t.Fatalf("expected JSON, got %q", raw)
-	}
+	require.NoError(t, json.Unmarshal([]byte(raw), &m), "expected JSON, got %q", raw)
 	return m
 }
 
@@ -1029,9 +1024,7 @@ func decodeMap(t *testing.T, raw string) map[string]any {
 func (e *env) folderEntries(id string) []string {
 	e.t.Helper()
 	entries, err := os.ReadDir(filepath.Join(e.reports, id))
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the folder of report %s to be readable", id)
 	var names []string
 	for _, entry := range entries {
 		names = append(names, entry.Name())
@@ -1049,18 +1042,18 @@ func TestServer_a_filed_report_is_one_log_line_and_a_folder_holding_its_files_pa
 	e.requireJSON(`{"id":"r1"}`, first, 200)
 	e.requireJSON(`{"id":"r2"}`, second, 200)
 	lines := e.logged()
-	requireEqual(t, 3, len(lines), "the ask and two report lines in the log")
-	requireEqual(t, "p1", lines[1].Session, "the report line's session to be the page id")
-	requireEqual(t, "report.filed", lines[1].Action, "the report line's action")
-	requireEqual(t, wantLine("r1", "the suggested mark is easy to miss", "card.png"), decodeMap(t, string(lines[1].Data)), "the report line's data: the format marker and no model, messages or scroll")
-	requireEqual(t, wantLine("r2", "second"), decodeMap(t, string(lines[2].Data)), "the second report line's data, with no attachments as []")
-	requireEqual(t, []string{"card.png", "page.json", "seq"}, e.folderEntries("r1"), "r1's folder to hold its attachment, page.json and seq, and no log copy")
-	requireEqual(t, []string{"page.json", "seq"}, e.folderEntries("r2"), "r2's folder to hold page.json and seq")
-	requireEqual(t, decodeMap(t, pageJSON), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "r1's page.json to hold the page's model, messages and scroll")
-	requireEqual(t, "2\n", e.readFile(filepath.Join(e.reports, "r1", "seq")), "r1's seq to be its line's number and a newline")
-	requireEqual(t, "3\n", e.readFile(filepath.Join(e.reports, "r2", "seq")), "r2's seq to be its line's number and a newline")
-	requireEqual(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "the attachment stored under its base name")
-	requireEqual(t, []string{"r1", "r2"}, e.reportFolderNames(), "one folder per report")
+	require.Len(t, lines, 3, "expected the ask and two report lines in the log")
+	require.Equal(t, "p1", lines[1].Session, "expected the report line's session to be the page id")
+	require.Equal(t, "report.filed", lines[1].Action, "expected the report line's action")
+	require.Equal(t, wantLine("r1", "the suggested mark is easy to miss", "card.png"), decodeMap(t, string(lines[1].Data)), "expected the report line's data: the format marker and no model, messages or scroll")
+	require.Equal(t, wantLine("r2", "second"), decodeMap(t, string(lines[2].Data)), "expected the second report line's data, with no attachments as []")
+	require.Equal(t, []string{"card.png", "page.json", "seq"}, e.folderEntries("r1"), "expected r1's folder to hold its attachment, page.json and seq, and no log copy")
+	require.Equal(t, []string{"page.json", "seq"}, e.folderEntries("r2"), "expected r2's folder to hold page.json and seq")
+	require.Equal(t, decodeMap(t, pageJSON), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "expected r1's page.json to hold the page's model, messages and scroll")
+	require.Equal(t, "2\n", e.readFile(filepath.Join(e.reports, "r1", "seq")), "expected r1's seq to be its line's number and a newline")
+	require.Equal(t, "3\n", e.readFile(filepath.Join(e.reports, "r2", "seq")), "expected r2's seq to be its line's number and a newline")
+	require.Equal(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "expected the attachment stored under its base name")
+	require.Equal(t, []string{"r1", "r2"}, e.reportFolderNames(), "expected one folder per report")
 }
 
 func TestServer_a_report_keeps_the_restoreFrom_marker_of_its_page_as_sent(t *testing.T) {
@@ -1070,7 +1063,7 @@ func TestServer_a_report_keeps_the_restoreFrom_marker_of_its_page_as_sent(t *tes
 	got := e.fileReport(text("marked"), page(marked))
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
-	requireEqual(t, decodeMap(t, marked), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "r1's page.json to hold restoreFrom model beside the model, messages and scroll")
+	require.Equal(t, decodeMap(t, marked), decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "expected r1's page.json to hold restoreFrom model beside the model, messages and scroll")
 }
 
 func TestServer_a_report_posted_without_the_marker_stores_none(t *testing.T) {
@@ -1081,7 +1074,7 @@ func TestServer_a_report_posted_without_the_marker_stores_none(t *testing.T) {
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	stored := decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json")))
 	_, marked := stored["restoreFrom"]
-	requireEqual(t, false, marked, "r1's page.json to hold no restoreFrom key")
+	require.False(t, marked, "expected r1's page.json to hold no restoreFrom key")
 }
 
 // oldLine is a report.filed line in the format before the folder format.
@@ -1095,12 +1088,8 @@ func newLine(seq int, id, text, page string) string {
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700), "expected the folder of %s to be made", path)
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600), "expected %s to be written", path)
 }
 
 func TestServer_a_report_filed_before_the_folder_format_is_served_from_its_line_and_its_log_copy_is_untouched(t *testing.T) {
@@ -1112,12 +1101,12 @@ func TestServer_a_report_filed_before_the_folder_format_is_served_from_its_line_
 
 	got := e.do("GET", "/api/reports/r1", "p1", "")
 
-	requireEqual(t, 200, got.status, "the old report to be found")
+	require.Equal(t, 200, got.status, "expected the old report to be found")
 	d := decodeFiled(t, got.body)
-	requireEqual(t, "old", d.Text, "the old report's text from its line")
-	requireEqual(t, map[string]any{"open": true}, d.Model, "the old report's model from its line")
-	requireEqual(t, oldLine(1, "r1", "old"), e.readFile(filepath.Join(dir, "reports", "r1", "log.jsonl")), "the old report's log copy unchanged")
-	requireEqual(t, []string{"log.jsonl"}, e.folderEntries("r1"), "no page.json written for the old report")
+	require.Equal(t, "old", d.Text, "expected the old report's text from its line")
+	require.Equal(t, map[string]any{"open": true}, d.Model, "expected the old report's model from its line")
+	require.Equal(t, oldLine(1, "r1", "old"), e.readFile(filepath.Join(dir, "reports", "r1", "log.jsonl")), "expected the old report's log copy unchanged")
+	require.Equal(t, []string{"log.jsonl"}, e.folderEntries("r1"), "expected no page.json written for the old report")
 }
 
 func TestServer_a_log_holding_an_old_and_a_folder_format_report_starts_and_serves_both(t *testing.T) {
@@ -1131,13 +1120,13 @@ func TestServer_a_log_holding_an_old_and_a_folder_format_report_starts_and_serve
 	oldReport := e.do("GET", "/api/reports/r1", "p1", "")
 	newReport := e.do("GET", "/api/reports/r2", "p1", "")
 
-	requireEqual(t, 200, oldReport.status, "the old report to be found")
-	requireEqual(t, "old", decodeFiled(t, oldReport.body).Text, "the old report's text")
-	requireEqual(t, map[string]any{"open": true}, decodeFiled(t, oldReport.body).Model, "the old report's model")
-	requireEqual(t, 200, newReport.status, "the new report to be found")
+	require.Equal(t, 200, oldReport.status, "expected the old report to be found")
+	require.Equal(t, "old", decodeFiled(t, oldReport.body).Text, "expected the old report's text")
+	require.Equal(t, map[string]any{"open": true}, decodeFiled(t, oldReport.body).Model, "expected the old report's model")
+	require.Equal(t, 200, newReport.status, "expected the new report to be found")
 	want := wantFiled("r2", "look")
 	want.Attachments = []string{}
-	requireEqual(t, want, decodeFiled(t, newReport.body), "the new report's line merged with its page.json")
+	require.Equal(t, want, decodeFiled(t, newReport.body), "expected the new report's line merged with its page.json")
 }
 
 func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_line_and_value(t *testing.T) {
@@ -1145,15 +1134,12 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "tarball"))
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
 
-	if err == nil || !strings.Contains(err.Error(), "line 2") || !strings.Contains(err.Error(), "tarball") {
-		t.Fatalf("expected an error naming line 2 and %q, got %v", "tarball", err)
-	}
+	require.ErrorContains(t, err, "line 2", "expected an error naming line 2 and %q", "tarball")
+	require.ErrorContains(t, err, "tarball", "expected an error naming line 2 and %q", "tarball")
 }
 
 func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_is_served_merged_with_its_page(t *testing.T) {
@@ -1165,10 +1151,10 @@ func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_
 
 	got := e.do("GET", "/api/reports/r1", "p1", "")
 
-	requireEqual(t, 200, got.status, "the report to be found")
+	require.Equal(t, 200, got.status, "expected the report to be found")
 	want := wantFiled("r1", "look")
 	want.Attachments = []string{}
-	requireEqual(t, want, decodeFiled(t, got.body), "the line merged with its page.json though its page value is spelled with an escape")
+	require.Equal(t, want, decodeFiled(t, got.body), "expected the line merged with its page.json though its page value is spelled with an escape")
 }
 
 func TestServer_a_report_posted_with_extra_keys_in_its_page_keeps_only_model_messages_and_scroll(t *testing.T) {
@@ -1178,11 +1164,9 @@ func TestServer_a_report_posted_with_extra_keys_in_its_page_keeps_only_model_mes
 	got := e.do("GET", "/api/reports/r1", "p1", "")
 
 	e.requireJSON(`{"id":"r1"}`, filed, 200)
-	requireEqual(t, map[string]any{"model": map[string]any{}, "messages": []any{}, "scroll": map[string]any{}}, decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "page.json to hold only model, messages and scroll")
-	requireEqual(t, 200, got.status, "the report to be found")
-	if _, ok := decodeMap(t, got.body)["extra"]; ok {
-		t.Fatalf("expected the served report to carry no extra key, got %q", got.body)
-	}
+	require.Equal(t, map[string]any{"model": map[string]any{}, "messages": []any{}, "scroll": map[string]any{}}, decodeMap(t, e.readFile(filepath.Join(e.reports, "r1", "page.json"))), "expected page.json to hold only model, messages and scroll")
+	require.Equal(t, 200, got.status, "expected the report to be found")
+	require.NotContains(t, decodeMap(t, got.body), "extra", "expected the served report to carry no extra key, got %q", got.body)
 }
 
 func TestServer_a_folder_format_report_whose_page_json_is_missing_answers_500_and_writes_the_cause_to_stderr(t *testing.T) {
@@ -1194,13 +1178,10 @@ func TestServer_a_folder_format_report_whose_page_json_is_missing_answers_500_an
 
 	got := e.do("GET", "/api/reports/r1", "p1", "")
 
-	requireEqual(t, 500, got.status, "a missing page.json to be a 500")
-	if !strings.Contains(got.body, "cannot read the page of report r1") {
-		t.Fatalf("expected the body to say %q, got %q", "cannot read the page of report r1", got.body)
-	}
-	if !strings.Contains(stderr.String(), "page.json") || !strings.Contains(stderr.String(), "no such file") {
-		t.Fatalf("expected the cause on stderr, got %q", stderr.String())
-	}
+	require.Equal(t, 500, got.status, "expected a missing page.json to be a 500")
+	require.Contains(t, got.body, "cannot read the page of report r1", "expected the body to say the page cannot be read")
+	require.Contains(t, stderr.String(), "page.json", "expected the cause on stderr")
+	require.Contains(t, stderr.String(), "no such file", "expected the cause on stderr")
 }
 
 func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T) {
@@ -1208,15 +1189,11 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+oldLine(2, "r2", "older"))
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
 
-	if err != nil {
-		t.Fatalf("expected a log of old-format report lines to start, got %v", err)
-	}
+	require.NoError(t, err, "expected a log of old-format report lines to start")
 }
 
 func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.T) {
@@ -1230,10 +1207,10 @@ func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.
 	missing := e.do("GET", "/api/reports/r9", "p1", "")
 	next := e.fileReport(text("again"), page(pageJSON))
 
-	requireEqual(t, 200, before.status, "the report to be found")
-	requireEqual(t, want, decodeFiled(t, before.body), "the report's data")
-	requireEqual(t, 200, after.status, "the report to be found after a restart")
-	requireEqual(t, want, decodeFiled(t, after.body), "the report's data after a restart")
+	require.Equal(t, 200, before.status, "expected the report to be found")
+	require.Equal(t, want, decodeFiled(t, before.body), "expected the report's data")
+	require.Equal(t, 200, after.status, "expected the report to be found after a restart")
+	require.Equal(t, want, decodeFiled(t, after.body), "expected the report's data after a restart")
 	e.requireJSON(`{"error":"No report r9"}`, missing, 404)
 	e.requireJSON(`{"id":"r2"}`, next, 200)
 }
@@ -1245,12 +1222,10 @@ func TestServer_a_report_that_cannot_be_logged_fails_and_leaves_nothing(t *testi
 	failed := e.fileReport(text("look"), page(pageJSON), file("card.png", "PNG-1"))
 	e.log.fail = false
 
-	requireEqual(t, 500, failed.status, "a failed log write to be a 500")
-	if !strings.Contains(failed.body, "cannot write the log: ") {
-		t.Fatalf("expected an error beginning %q, got %q", "cannot write the log: ", failed.body)
-	}
-	requireEqual(t, []logged(nil), e.logged(), "nothing logged")
-	requireEqual(t, []string(nil), e.reportFolderNames(), "no report folder")
+	require.Equal(t, 500, failed.status, "expected a failed log write to be a 500")
+	require.Contains(t, failed.body, "cannot write the log: ", "expected an error beginning %q", "cannot write the log: ")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+	require.Equal(t, []string(nil), e.reportFolderNames(), "expected no report folder")
 	e.requireJSON(`{"id":"r1"}`, e.fileReport(text("look"), page(pageJSON)), 200)
 }
 
@@ -1287,15 +1262,9 @@ func TestServer_refuses_a_report_with_400_and_leaves_nothing_logged_or_written(t
 
 			got := e.postReport(tt.page, tt.parts...)
 
-			requireEqual(t, 400, got.status, "the refusal to be a 400")
-			var body struct {
-				Error string `json:"error"`
-			}
-			if err := json.Unmarshal([]byte(got.body), &body); err != nil || !strings.HasPrefix(body.Error, tt.want) {
-				t.Fatalf("expected an error beginning %q, got %q", tt.want, got.body)
-			}
-			requireEqual(t, []logged(nil), e.logged(), "nothing logged")
-			requireEqual(t, []string(nil), e.reportFolderNames(), "no report folder")
+			require.True(t, strings.HasPrefix(e.errorText(got, 400), tt.want), "expected an error beginning %q, got %q", tt.want, got.body)
+			require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+			require.Equal(t, []string(nil), e.reportFolderNames(), "expected no report folder")
 		})
 	}
 }
@@ -1305,11 +1274,9 @@ func TestServer_refuses_a_report_that_is_not_multipart(t *testing.T) {
 
 	got := e.do("POST", "/api/reports", "p1", "text=look")
 
-	requireEqual(t, 400, got.status, "the refusal to be a 400")
-	if !strings.Contains(got.body, "invalid form: ") {
-		t.Fatalf("expected an error beginning %q, got %q", "invalid form: ", got.body)
-	}
-	requireEqual(t, []logged(nil), e.logged(), "nothing logged")
+	require.Equal(t, 400, got.status, "expected the refusal to be a 400")
+	require.Contains(t, got.body, "invalid form: ", "expected an error beginning %q", "invalid form: ")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
 }
 
 func TestServer_accepts_a_report_of_files_that_are_exactly_32_MiB_and_one_with_a_file_and_no_text(t *testing.T) {
@@ -1318,7 +1285,7 @@ func TestServer_accepts_a_report_of_files_that_are_exactly_32_MiB_and_one_with_a
 	got := e.fileReport(text(""), page(pageJSON), file("a.bin", strings.Repeat("a", 20<<20)), file("b.bin", strings.Repeat("b", 12<<20)))
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
-	requireEqual(t, 12<<20, len(e.readFile(filepath.Join(e.reports, "r1", "b.bin"))), "the second attachment stored whole")
+	require.Len(t, e.readFile(filepath.Join(e.reports, "r1", "b.bin")), 12<<20, "expected the second attachment stored whole")
 }
 
 func TestServer_the_shell_passes_the_report_query_value_to_the_page(t *testing.T) {
@@ -1327,8 +1294,8 @@ func TestServer_the_shell_passes_the_report_query_value_to_the_page(t *testing.T
 	withReport := e.do("GET", "/?report=r1", "", "")
 	without := e.do("GET", "/", "", "")
 
-	requireEqual(t, true, strings.Contains(withReport.body, `"r1"`), "the shell to carry the report id")
-	requireEqual(t, false, strings.Contains(without.body, "r1"), "the shell to carry no report id without the query")
+	require.Contains(t, withReport.body, `"r1"`, "expected the shell to carry the report id")
+	require.NotContains(t, without.body, "r1", "expected the shell to carry no report id without the query")
 }
 
 // pageFlag is the page ID the shell hands to the Elm app.
@@ -1337,9 +1304,7 @@ var pageFlag = regexp.MustCompile(`flags: \{page: "([0-9a-f]{8}-[0-9a-f]{4}-4[0-
 func (e *env) shellPage() string {
 	e.t.Helper()
 	m := pageFlag.FindStringSubmatch(e.do("GET", "/", "", "").body)
-	if m == nil {
-		e.t.Fatal("expected the shell to carry a UUIDv4 page id in its flags")
-	}
+	require.NotNil(e.t, m, "expected the shell to carry a UUIDv4 page id in its flags")
 	return m[1]
 }
 
@@ -1348,7 +1313,7 @@ func TestServer_the_shell_carries_a_page_id_minted_by_the_server_and_no_randomUU
 
 	body := e.do("GET", "/", "", "").body
 
-	requireEqual(t, []bool{true, false}, []bool{pageFlag.MatchString(body), strings.Contains(body, "randomUUID")}, "a server-minted page id and no randomUUID")
+	require.Equal(t, []bool{true, false}, []bool{pageFlag.MatchString(body), strings.Contains(body, "randomUUID")}, "expected a server-minted page id and no randomUUID")
 }
 
 func TestServer_the_shell_mints_a_different_page_id_for_every_load(t *testing.T) {
@@ -1356,19 +1321,17 @@ func TestServer_the_shell_mints_a_different_page_id_for_every_load(t *testing.T)
 
 	first, second := e.shellPage(), e.shellPage()
 
-	requireEqual(t, true, first != second, "two loads to get different page ids")
+	require.NotEqual(t, first, second, "expected two loads to get different page ids")
 }
 
 func TestServer_the_shell_is_not_cacheable(t *testing.T) {
 	e := fresh(t)
 
 	res, err := e.srv.Client().Get(e.srv.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(t, err, "expected the shell to be answered")
+	defer func() { _ = res.Body.Close() }()
 
-	requireEqual(t, "no-store", res.Header.Get("Cache-Control"), "the shell's Cache-Control")
+	require.Equal(t, "no-store", res.Header.Get("Cache-Control"), "expected the shell's Cache-Control")
 }
 
 func TestServer_logs_a_write_from_the_page_under_the_page_id_the_shell_minted(t *testing.T) {
@@ -1379,15 +1342,15 @@ func TestServer_logs_a_write_from_the_page_under_the_page_id_the_shell_minted(t 
 	e.do("POST", "/api/cards/c1/later", page, "")
 
 	logs := e.logged()
-	requireEqual(t, page, logs[len(logs)-1].Session, "the session of the page's write")
+	require.Equal(t, page, logs[len(logs)-1].Session, "expected the session of the page's write")
 }
 
 // Request guards: a refused request changes nothing.
 
 func (e *env) requireUnchanged(board reply, log []logged) {
 	e.t.Helper()
-	requireEqual(e.t, board, e.board(), "the board unchanged by the refused request")
-	requireEqual(e.t, log, e.logged(), "nothing logged by the refused request")
+	require.Equal(e.t, board, e.board(), "expected the board unchanged by the refused request")
+	require.Equal(e.t, log, e.logged(), "expected nothing logged by the refused request")
 }
 
 func TestServer_refuses_a_request_with_a_foreign_host_with_403_and_changes_nothing(t *testing.T) {
@@ -1421,9 +1384,7 @@ func TestServer_accepts_the_localhost_host_on_its_own_port(t *testing.T) {
 
 	got := e.exec(request{method: "GET", path: "/api/board", host: "localhost:" + e.port()})
 
-	if got.status != 200 {
-		t.Fatalf("expected status 200 for host localhost:%s, got %d %q", e.port(), got.status, got.body)
-	}
+	require.Equal(t, 200, got.status, "expected status 200 for host localhost:%s, got body %q", e.port(), got.body)
 }
 
 func TestServer_refuses_a_state_changing_post_with_a_foreign_origin_with_403_and_changes_nothing(t *testing.T) {
@@ -1459,6 +1420,15 @@ func TestServer_refuses_a_state_changing_post_with_a_foreign_origin_with_403_and
 	}
 }
 
+// originHeaders are a JSON post's headers, with no Origin when origin is empty.
+func originHeaders(origin string) map[string]string {
+	headers := map[string]string{"Content-Type": "application/json"}
+	if origin != "" {
+		headers["Origin"] = origin
+	}
+	return headers
+}
+
 func TestServer_accepts_a_post_whose_origin_is_its_own_address_or_localhost_or_absent(t *testing.T) {
 	t.Parallel()
 	origins := map[string]func(*env) string{
@@ -1470,10 +1440,7 @@ func TestServer_accepts_a_post_whose_origin_is_its_own_address_or_localhost_or_a
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := fresh(t)
-			headers := map[string]string{"Content-Type": "application/json", "Origin": origin(e)}
-			if headers["Origin"] == "" {
-				delete(headers, "Origin")
-			}
+			headers := originHeaders(origin(e))
 
 			got := e.exec(request{method: "POST", path: "/api/asks", headers: headers, body: mustJSONString(okCall(okAsk("Q?")))})
 
@@ -1682,15 +1649,13 @@ func TestServer_accepts_a_report_of_20_attachments_and_one_whose_name_is_200_byt
 
 	e.requireJSON(`{"id":"r1"}`, twenty, 200)
 	e.requireJSON(`{"id":"r2"}`, named, 200)
-	requireEqual(t, "", e.readFile(filepath.Join(e.reports, "r2", long)), "the 200 byte name stored")
+	require.Empty(t, e.readFile(filepath.Join(e.reports, "r2", long)), "expected the 200 byte name stored")
 }
 
 func (e *env) requirePathFree500(got reply) {
 	e.t.Helper()
-	requireEqual(e.t, 500, got.status, "the failure to be a 500")
-	if strings.Contains(got.body, filepath.Dir(e.path)) {
-		e.t.Fatalf("expected the 500 body to hold no path, got %q", got.body)
-	}
+	require.Equal(e.t, 500, got.status, "expected the failure to be a 500")
+	require.NotContains(e.t, got.body, filepath.Dir(e.path), "expected the 500 body to hold no path")
 }
 
 func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_the_new_report_under_the_id(t *testing.T) {
@@ -1698,29 +1663,23 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 	stderr := &syncBuffer{}
 	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
 	earlier := filepath.Join(e.reports, "r1")
-	if err := os.MkdirAll(earlier, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(earlier, "card.png"), []byte("EARLIER"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(earlier, 0o700), "expected the earlier folder to be made")
+	require.NoError(t, os.WriteFile(filepath.Join(earlier, "card.png"), []byte("EARLIER"), 0o600), "expected the earlier file to be written")
 
 	got := e.fileReport(text("look"), page(pageJSON), file("card.png", "PNG-1"))
 
-	requireEqual(t, 200, got.status, "the report to be filed")
-	requireEqual(t, `{"id":"r1"}`, strings.TrimSpace(got.body), "the report filed as r1")
-	requireEqual(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "the new upload under r1")
+	require.Equal(t, reply{status: 200, body: `{"id":"r1"}`}, reply{status: got.status, body: strings.TrimSpace(got.body)}, "expected the report to be filed as r1")
+	require.Equal(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "expected the new upload under r1")
 	names := e.reportFolderNames()
-	if len(names) != 2 || names[0] != "r1" || !orphanName.MatchString(names[1]) {
-		t.Fatalf("expected the folders r1 and r1.orphan-<unix seconds>, got %v", names)
-	}
+	require.Len(t, names, 2, "expected the folders r1 and r1.orphan-<unix seconds>")
+	require.Equal(t, "r1", names[0], "expected the folders r1 and r1.orphan-<unix seconds>, got %v", names)
+	require.Regexp(t, orphanName, names[1], "expected the folders r1 and r1.orphan-<unix seconds>, got %v", names)
 	orphan := filepath.Join(e.reports, names[1])
-	requireEqual(t, "EARLIER", e.readFile(filepath.Join(orphan, "card.png")), "the earlier report's file kept in the orphan")
-	requireEqual(t, 1, len(e.logged()), "the report logged")
+	require.Equal(t, "EARLIER", e.readFile(filepath.Join(orphan, "card.png")), "expected the earlier report's file kept in the orphan")
+	require.Len(t, e.logged(), 1, "expected the report logged")
 	written := stderr.String()
-	if !strings.Contains(written, earlier) || !strings.Contains(written, orphan) {
-		t.Fatalf("expected stderr to name %s and %s, got %q", earlier, orphan, written)
-	}
+	require.Contains(t, written, earlier, "expected stderr to name %s and %s", earlier, orphan)
+	require.Contains(t, written, orphan, "expected stderr to name %s and %s", earlier, orphan)
 }
 
 var orphanName = regexp.MustCompile(`^r1\.orphan-[0-9]+$`)
@@ -1738,45 +1697,39 @@ func TestServer_a_report_whose_recording_fails_and_whose_folder_cannot_be_remove
 			t.Error(err)
 		}
 	}
-	t.Cleanup(func() { _ = os.Chmod(placed, 0o700) })
+	t.Cleanup(func() { require.NoError(t, os.Chmod(placed, 0o700), "expected %s to be writable again", placed) })
 
 	got := e.fileReport(text("look"), page(pageJSON))
 
 	e.requirePathFree500(got)
-	if !strings.Contains(got.body, "cannot write the log") {
-		t.Fatalf("expected the body to say the log cannot be written, got %q", got.body)
-	}
-	requireEqual(t, "unlinkat "+filepath.Join(placed, "stuck")+": permission denied\n", stderr.String(), "the removal failure on the stderr option")
+	require.Contains(t, got.body, "cannot write the log", "expected the body to say the log cannot be written")
+	require.Equal(t, "unlinkat "+filepath.Join(placed, "stuck")+": permission denied\n", stderr.String(), "expected the removal failure on the stderr option")
 }
 
 func TestServer_a_report_whose_reports_folder_cannot_be_created_answers_500_without_a_path(t *testing.T) {
 	stderr := &syncBuffer{}
 	e := startWithStderr(t, filepath.Join(t.TempDir(), "log.jsonl"), stderr)
-	if err := os.RemoveAll(e.reports); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(e.reports, []byte("not a folder"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.RemoveAll(e.reports), "expected the reports folder to be removed")
+	require.NoError(t, os.WriteFile(e.reports, []byte("not a folder"), 0o600), "expected a file in place of the reports folder")
 
 	got := e.fileReport(text("look"), page(pageJSON))
 
 	e.requirePathFree500(got)
-	requireEqual(t, []logged(nil), e.logged(), "nothing logged")
-	requireEqual(t, "cannot create the reports folder: mkdir "+e.reports+": not a directory\n", stderr.String(), "the public text and its cause on the stderr option")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
+	require.Equal(t, "cannot create the reports folder: mkdir "+e.reports+": not a directory\n", stderr.String(), "expected the public text and its cause on the stderr option")
 }
 
 func TestServer_a_report_whose_staging_folder_cannot_be_created_answers_500_without_a_path(t *testing.T) {
 	e := fresh(t)
-	if err := os.MkdirAll(e.reports, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(e.reports, 0o700) })
+	require.NoError(t, os.MkdirAll(e.reports, 0o500), "expected a reports folder that cannot be written")
+	t.Cleanup(func() {
+		require.NoError(t, os.Chmod(e.reports, 0o700), "expected the reports folder to be writable again")
+	})
 
 	got := e.fileReport(text("look"), page(pageJSON))
 
 	e.requirePathFree500(got)
-	requireEqual(t, []logged(nil), e.logged(), "nothing logged")
+	require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
 }
 
 func TestServer_a_host_without_a_port_is_accepted_only_for_an_allowed_address_on_port_80(t *testing.T) {
@@ -1797,7 +1750,7 @@ func TestServer_a_host_without_a_port_is_accepted_only_for_an_allowed_address_on
 		t.Run(c.host, func(t *testing.T) {
 			got := e.exec(request{method: "GET", path: "/api/board", host: c.host})
 
-			requireEqual(t, c.status, got.status, "the status for Host "+c.host)
+			require.Equal(t, c.status, got.status, "expected the status for Host "+c.host)
 		})
 	}
 }
@@ -1817,10 +1770,8 @@ func TestServer_a_body_cut_off_inside_a_part_is_an_invalid_form_not_an_over_size
 				"Content-Type": "multipart/form-data; boundary=B", "Docket-Page": "p1"}})
 
 			e.requireRefused(got, 400, "invalid form: ")
-			if strings.Contains(got.body, "is over") {
-				t.Fatalf("expected no size message for a cut off body, got %q", got.body)
-			}
-			requireEqual(t, []logged(nil), e.logged(), "nothing logged")
+			require.NotContains(t, got.body, "is over", "expected no size message for a cut off body")
+			require.Equal(t, []logged(nil), e.logged(), "expected nothing logged")
 		})
 	}
 }
@@ -1875,19 +1826,17 @@ func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_
 	e.requireJSON(`{"card":"c1"}`, got, 200)
 	e.requireJSON(withUndo(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), "c1"), e.board(), 200)
 	logs := e.logged()
-	requireEqual(t, before+1, len(logs), "one line added by the undo")
+	require.Len(t, logs, before+1, "expected one line added by the undo")
 	last := logs[len(logs)-1]
 	var data map[string]string
-	if err := json.Unmarshal(last.Data, &data); err != nil {
-		t.Fatalf("expected JSON data, got %q", last.Data)
-	}
+	require.NoError(t, json.Unmarshal(last.Data, &data), "expected JSON data, got %q", last.Data)
 	type line struct {
 		Seq     int
 		Session string
 		Action  string
 		Data    map[string]string
 	}
-	requireEqual(t, line{4, "p9", "card.undone", map[string]string{"card": "c1"}}, line{last.Seq, last.Session, last.Action, data}, "the line the undo logged")
+	require.Equal(t, line{4, "p9", "card.undone", map[string]string{"card": "c1"}}, line{last.Seq, last.Session, last.Action, data}, "expected the line the undo logged")
 }
 
 func TestServer_undo_under_another_page_id_restores_the_pick(t *testing.T) {
@@ -2061,7 +2010,7 @@ func TestServer_a_withdrawal_that_cannot_be_logged_fails_and_changes_nothing(t *
 
 	got := e.withdraw("s1", `["c1"]`)
 
-	requireEqual(t, 500, got.status, "the status of a withdrawal that could not be logged")
+	require.Equal(t, 500, got.status, "expected the status of a withdrawal that could not be logged")
 	e.log.fail = false
 	e.requireUnchanged(boardBefore, logBefore)
 }
@@ -2090,6 +2039,17 @@ func TestServer_refuses_an_answer_or_a_parking_of_a_withdrawn_card_and_changes_n
 	}
 }
 
+// dataOf is the data of each line with the action, in order.
+func dataOf(lines []logged, action string) []string {
+	var data []string
+	for _, l := range lines {
+		if l.Action == action {
+			data = append(data, string(l.Data))
+		}
+	}
+	return data
+}
+
 func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
@@ -2104,14 +2064,8 @@ func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed
 
 	text := "c1: a\nc2: db3, the new one\n"
 	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
-	var answers []string
-	for _, l := range lines {
-		if l.Action == "card.answered" {
-			answers = append(answers, string(l.Data))
-		}
-	}
-	requireEqual(t, []string{`{"card":"c1","answer":"8080"}`, `{"card":"c2","answer":"db3, the new one"}`}, answers,
-		"the log's card.answered lines to keep c1's option label as its answer")
+	answers := dataOf(lines, "card.answered")
+	require.Equal(t, []string{`{"card":"c1","answer":"8080"}`, `{"card":"c2","answer":"db3, the new one"}`}, answers, "expected the log's card.answered lines to keep c1's option label as its answer")
 }
 
 func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_sends(t *testing.T) {
@@ -2140,8 +2094,8 @@ func TestServer_logs_the_posted_texts_without_any_tree(t *testing.T) {
 
 	lines := e.logged()
 
-	requireEqual(t, 1, len(lines), "one line in the log")
-	requireEqual(t, false, strings.Contains(string(lines[0].Data), "Doc"), "the asks.posted data to carry no briefingDoc, whyDoc or bodyDoc")
+	require.Len(t, lines, 1, "expected one line in the log")
+	require.NotContains(t, string(lines[0].Data), "Doc", "expected the asks.posted data to carry no briefingDoc, whyDoc or bodyDoc")
 }
 
 // Rendering is bounded and happens before the log line is appended: a text
@@ -2151,14 +2105,13 @@ func TestServer_logs_the_posted_texts_without_any_tree(t *testing.T) {
 const promptly = 10 * time.Second
 
 // startPromptly starts a server over the log at path, or fails the test when
-// New has not returned within limit. It never waits for a stuck server to
-// close, so a hang fails the test instead of hanging it.
+// New has not returned within limit, or when the server has not closed within
+// limit at the end. It never waits for a stuck server, so a hang fails the test
+// instead of hanging it.
 func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	t.Helper()
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
@@ -2167,41 +2120,70 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 		err error
 	}
 	done := make(chan started, 1)
-	go func() {
+	var group sync.WaitGroup
+	group.Go(func() {
 		h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}})
 		done <- started{h, err}
-	}()
+	})
 	select {
 	case s := <-done:
-		if s.err != nil {
-			t.Fatalf("expected the server to start: %v", s.err)
-		}
+		group.Wait()
+		require.NoError(t, s.err, "expected the server to start")
 		srv.Config.Handler = s.h
 	case <-time.After(limit):
-		t.Fatalf("expected the server to start within %v on the log, but it was still replaying it", limit)
+		require.FailNow(t, fmt.Sprintf("expected the server to start within %v on the log, but it was still replaying it", limit))
 	}
 	srv.Start()
-	t.Cleanup(func() { go srv.Close() })
+	t.Cleanup(func() { closePromptly(t, srv, limit) })
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
+}
+
+// closePromptly closes the server, or fails the test when it has not closed
+// within limit. It never waits for a stuck server.
+func closePromptly(t *testing.T, srv *httptest.Server, limit time.Duration) {
+	t.Helper()
+	done := make(chan struct{})
+	var group sync.WaitGroup
+	group.Go(func() {
+		srv.Close()
+		close(done)
+	})
+	select {
+	case <-done:
+		group.Wait()
+	case <-time.After(limit):
+		require.FailNow(t, fmt.Sprintf("expected the server to close within %v, but it was not closed", limit))
+	}
 }
 
 // restartPromptly stops the server and starts one on the same log.
 func (e *env) restartPromptly(limit time.Duration) *env {
 	e.t.Helper()
-	go e.srv.Close()
+	closePromptly(e.t, e.srv, limit)
 	return startPromptly(e.t, e.path, limit)
 }
 
 // within runs the request and fails the test when it is not answered in time.
-func (e *env) within(limit time.Duration, what string, do func() reply) reply {
+// do runs in a goroutine, so it returns its failure instead of asserting.
+func (e *env) within(limit time.Duration, what string, do func() (reply, error)) reply {
 	e.t.Helper()
-	done := make(chan reply, 1)
-	go func() { done <- do() }()
+	type answered struct {
+		reply reply
+		err   error
+	}
+	done := make(chan answered, 1)
+	var group sync.WaitGroup
+	group.Go(func() {
+		r, err := do()
+		done <- answered{r, err}
+	})
 	select {
-	case r := <-done:
-		return r
+	case a := <-done:
+		group.Wait()
+		require.NoError(e.t, a.err, "expected %s to be answered", what)
+		return a.reply
 	case <-time.After(limit):
-		e.t.Fatalf("expected %s to be answered within %v", what, limit)
+		require.FailNow(e.t, fmt.Sprintf("expected %s to be answered within %v", what, limit))
 		return reply{}
 	}
 }
@@ -2221,15 +2203,13 @@ type docCard struct {
 
 func (e *env) cards(got reply) []docCard {
 	e.t.Helper()
-	requireEqual(e.t, 200, got.status, "GET /api/board to answer 200, body "+shorten(got.body))
+	require.Equal(e.t, 200, got.status, "expected GET /api/board to answer 200, body "+shorten(got.body))
 	var b struct {
 		Sessions []struct {
 			Cards []docCard `json:"cards"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(got.body), &b); err != nil {
-		e.t.Fatalf("expected a JSON board: %v", err)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &b), "expected a JSON board")
 	var all []docCard
 	for _, s := range b.Sessions {
 		all = append(all, s.Cards...)
@@ -2264,13 +2244,9 @@ func jsonDepth(v any) int {
 func decodeAny(t *testing.T, v any) int {
 	t.Helper()
 	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the tree to marshal")
 	var x any
-	if err := json.Unmarshal(raw, &x); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(raw, &x), "expected the tree to decode")
 	return jsonDepth(x)
 }
 
@@ -2290,14 +2266,14 @@ func TestServer_a_code_fence_whose_lexer_hangs_or_panics_is_answered_shown_and_s
 			e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
 			why := "```" + c.fence + "\n" + c.code + "\n```"
 
-			posted := e.within(promptly, "the post", func() reply {
-				return e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Why = why })))
+			posted := e.within(promptly, "the post", func() (reply, error) {
+				return e.tryPostCall(okCall(okAsk("Q?").with(func(a *ask) { a.Why = why })))
 			})
 
 			e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-			requireEqual(t, c.code, joinedCode(e.cards(e.within(promptly, "the board", e.board))), "the card's code tokens to join to the code")
+			require.Equal(t, c.code, joinedCode(e.cards(e.within(promptly, "the board", e.tryBoard))), "expected the card's code tokens to join to the code")
 			again := e.restartPromptly(promptly)
-			requireEqual(t, c.code, joinedCode(again.cards(again.within(promptly, "the board", again.board))), "the card's code tokens to join to the code after a restart")
+			require.Equal(t, c.code, joinedCode(again.cards(again.within(promptly, "the board", again.tryBoard))), "expected the card's code tokens to join to the code after a restart")
 		})
 	}
 }
@@ -2314,8 +2290,8 @@ func TestServer_deeply_nested_quotes_are_accepted_and_the_board_stays_200_and_sh
 	t.Parallel()
 	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
 	deep := func(n int) string { return strings.Repeat(">", n) + "a" }
-	posted := e.within(promptly, "the post", func() reply {
-		return e.postCall(okCall(okAsk("Q?").with(func(a *ask) {
+	posted := e.within(promptly, "the post", func() (reply, error) {
+		return e.tryPostCall(okCall(okAsk("Q?").with(func(a *ask) {
 			a.Why = deep(2000)
 			a.Details = []detail{{Title: "Deep", Body: deep(5200)}}
 		})).with(func(c *call) { c.Briefing = deep(5200) }))
@@ -2327,12 +2303,19 @@ func TestServer_deeply_nested_quotes_are_accepted_and_the_board_stays_200_and_sh
 	again := e.restartPromptly(promptly)
 	afterRestart := again.cards(again.board())
 
-	for _, cards := range [][]docCard{first, second, afterRestart} {
-		requireEqual(t, 1, len(cards), "the card to be on the board")
-		requireEqual(t, true, decodeAny(t, cards[0].BriefingDoc) < 200, "the briefing's tree to be shallower than 200 levels")
-		requireEqual(t, true, decodeAny(t, cards[0].WhyDoc) < 200, "the why's tree to be shallower than 200 levels")
-		requireEqual(t, true, decodeAny(t, cards[0].Details[0].BodyDoc) < 200, "the detail body's tree to be shallower than 200 levels")
-	}
+	requireShallowCard(t, first)
+	requireShallowCard(t, second)
+	requireShallowCard(t, afterRestart)
+}
+
+// requireShallowCard checks that the board holds one card whose trees are all
+// shallower than 200 levels.
+func requireShallowCard(t *testing.T, cards []docCard) {
+	t.Helper()
+	require.Len(t, cards, 1, "expected the card to be on the board")
+	require.Less(t, decodeAny(t, cards[0].BriefingDoc), 200, "expected the briefing's tree to be shallower than 200 levels")
+	require.Less(t, decodeAny(t, cards[0].WhyDoc), 200, "expected the why's tree to be shallower than 200 levels")
+	require.Less(t, decodeAny(t, cards[0].Details[0].BodyDoc), 200, "expected the detail body's tree to be shallower than 200 levels")
 }
 
 func TestServer_a_table_of_many_columns_and_rows_is_accepted_and_the_board_stays_small_and_fast(t *testing.T) {
@@ -2341,17 +2324,26 @@ func TestServer_a_table_of_many_columns_and_rows_is_accepted_and_the_board_stays
 	header := "a" + strings.Repeat("|a", 2499) + "\n"
 	delimiter := "-" + strings.Repeat("|-", 2499) + "\n"
 	body := header + delimiter + strings.Repeat("a\n", 4999)
-	posted := e.within(promptly, "the post", func() reply {
-		return e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Details = []detail{{Title: "Bomb", Body: body}} })))
+	posted := e.within(promptly, "the post", func() (reply, error) {
+		return e.tryPostCall(okCall(okAsk("Q?").with(func(a *ask) { a.Details = []detail{{Title: "Bomb", Body: body}} })))
 	})
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 	began := time.Now()
 
-	got := e.within(promptly, "the board", e.board)
+	got := e.within(promptly, "the board", e.tryBoard)
 
-	requireEqual(t, 200, got.status, "GET /api/board to answer 200")
-	requireEqual(t, true, len(got.body) < 1<<20, "the board to be under 1 MB (cells bounded before parsing, not the 37.7 MB board), got "+fmt.Sprint(len(got.body))+" bytes")
-	requireEqual(t, true, time.Since(began) < 3*time.Second, "the board to be answered in under 3 seconds")
+	require.Equal(t, 200, got.status, "expected GET /api/board to answer 200")
+	require.Less(t, len(got.body), 1<<20, "expected the board to be under 1 MB (cells bounded before parsing, not the 37.7 MB board)")
+	require.Less(t, time.Since(began), 3*time.Second, "expected the board to be answered in under 3 seconds")
+}
+
+// briefingDocs is each card's briefing tree.
+func briefingDocs(cards []docCard) []any {
+	var docs []any
+	for _, c := range cards {
+		docs = append(docs, c.BriefingDoc)
+	}
+	return docs
 }
 
 func TestServer_one_briefing_of_a_call_gives_every_card_the_same_tree(t *testing.T) {
@@ -2362,12 +2354,10 @@ func TestServer_one_briefing_of_a_call_gives_every_card_the_same_tree(t *testing
 
 	cards := e.cards(e.board())
 
-	requireEqual(t, 8, len(cards), "eight cards on the board")
-	for _, c := range cards {
-		requireEqual(t, cards[0].BriefingDoc, c.BriefingDoc, "each card of the call to carry the same briefing tree")
-	}
-	requireEqual(t, `[{"inlines":[{"kind":"text","text":"the server story; the docs carry on"}],"kind":"paragraph"}]`,
-		mustJSONString(cards[0].BriefingDoc), "the briefing's tree")
+	require.Len(t, cards, 8, "expected eight cards on the board")
+	require.Equal(t, slices.Repeat([]any{cards[0].BriefingDoc}, len(cards)), briefingDocs(cards), "expected each card of the call to carry the same briefing tree")
+	text := map[string]any{"kind": "text", "text": briefing}
+	require.Equal(t, []any{map[string]any{"kind": "paragraph", "inlines": []any{text}}}, cards[0].BriefingDoc, "expected the briefing's tree")
 }
 
 func TestServer_starts_on_a_log_holding_a_300000_byte_briefing_and_shows_it_as_plain_text(t *testing.T) {
@@ -2380,28 +2370,43 @@ func TestServer_starts_on_a_log_holding_a_300000_byte_briefing_and_shows_it_as_p
 
 	e := startPromptly(t, path, 5*time.Second)
 
-	cards := e.cards(e.within(5*time.Second, "the board", e.board))
+	cards := e.cards(e.within(5*time.Second, "the board", e.tryBoard))
 	doc := mustJSONString(cards[0].BriefingDoc)
-	requireEqual(t, 1, len(cards), "the card on the board")
-	requireEqual(t, true, strings.HasPrefix(doc, `[{"inlines":[{"kind":"text"`), "the briefing to be a paragraph of text, got "+shorten(doc))
-	requireEqual(t, false, strings.Contains(doc, `"kind":"link"`), "the briefing to hold no link, as it is over the render bound")
+	count := len(cards)
+	require.Equal(t, 1, count, "expected the card on the board")
+	require.True(t, strings.HasPrefix(doc, `[{"inlines":[{"kind":"text"`), "expected the briefing to be a paragraph of text, got "+shorten(doc))
+	linkless := !strings.Contains(doc, `"kind":"link"`)
+	require.True(t, linkless, "expected the briefing to hold no link, as it is over the render bound; got links in a tree of %d bytes", len(doc))
+}
+
+// numberedAsks is n asks with distinct questions, each with the why.
+func numberedAsks(n int, why string) []ask {
+	var asks []ask
+	for i := range n {
+		asks = append(asks, okAsk(fmt.Sprintf("Q%d?", i)).with(func(a *ask) { a.Why = why }))
+	}
+	return asks
+}
+
+// requireTablesOnFirst checks that the why is a table on the first n cards and
+// on no other.
+func requireTablesOnFirst(t *testing.T, cards []docCard, n int) {
+	t.Helper()
+	for i, c := range cards {
+		require.Equal(t, i < n, c.WhyDoc[0].Kind == "table", "expected the why of card %d to be a table exactly when it is one of the first %d (each costs 100 of 4,096 after the briefing's 1)", i+1, n)
+	}
 }
 
 func TestServer_a_call_of_many_small_tables_shows_the_first_as_tables_and_the_rest_as_plain_text_within_the_cell_budget(t *testing.T) {
 	t.Parallel()
 	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
 	table := "|a|b|\n|-|-|" + strings.Repeat("\n|1|2|", 23)
-	var asks []ask
-	for i := range 60 {
-		asks = append(asks, okAsk(fmt.Sprintf("Q%d?", i)).with(func(a *ask) { a.Why = table }))
-	}
-	posted := e.within(promptly, "the post", func() reply { return e.postCall(okCall(asks...)) })
-	requireEqual(t, 200, posted.status, "the post of 60 asks to answer 200")
+	asks := numberedAsks(60, table)
+	posted := e.within(promptly, "the post", func() (reply, error) { return e.tryPostCall(okCall(asks...)) })
+	require.Equal(t, 200, posted.status, "expected the post of 60 asks to answer 200")
 
-	cards := e.cards(e.within(promptly, "the board", e.board))
+	cards := e.cards(e.within(promptly, "the board", e.tryBoard))
 
-	requireEqual(t, 60, len(cards), "sixty cards on the board")
-	for i, c := range cards {
-		requireEqual(t, i < 40, c.WhyDoc[0].Kind == "table", fmt.Sprintf("the why of card %d to be a table exactly when it is one of the first 40 (each costs 100 of 4,096 after the briefing's 1)", i+1))
-	}
+	require.Len(t, cards, 60, "expected sixty cards on the board")
+	requireTablesOnFirst(t, cards, 40)
 }

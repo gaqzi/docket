@@ -709,9 +709,9 @@ func TestServer_a_push_service_that_never_answers_holds_up_neither_the_ask_nor_t
 	p.hang(phone)
 	e.turnOn("p1:1", phone)
 
-	posted := e.within(time.Second, "the ask", func() reply { return e.post("s1", "story-1", "Which port?") })
+	posted := e.within(time.Second, "the ask", func() (reply, error) { return e.tryPost("s1", "story-1", "Which port?") })
 	p.await(t)
-	board := e.within(time.Second, "the board", e.board)
+	board := e.within(time.Second, "the board", e.tryBoard)
 
 	requireEqual(t, []any{200, true}, []any{posted.status, strings.Contains(board.body, "Which port?")}, "the ask answered and on the board")
 }

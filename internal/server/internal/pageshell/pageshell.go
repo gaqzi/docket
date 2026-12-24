@@ -1,0 +1,281 @@
+// Package pageshell holds the HTML that starts the page, and makes the id of
+// the page files that the shell and each board reply carry.
+package pageshell
+
+import (
+	"crypto/sha256"
+	"fmt"
+)
+
+// Template is the shell, a format of the head links, the page id, the report,
+// the page build id and the view.
+const Template = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docket</title>
+%s</head>
+<body>
+<div id="app"></div>
+<script src="/app.js"></script>
+<script>
+// The page's changes not yet sent, kept for a reload. Each write reads the key
+// again and touches only its own entry, so that two tabs never drop each
+// other's. Storage that is blocked or full leaves the page working.
+const unsentKey = "docket.unsent";
+function readUnsent() {
+  try {
+    return localStorage.getItem(unsentKey);
+  } catch (err) {
+    console.warn("cannot read " + unsentKey, err);
+    return null;
+  }
+}
+function writeUnsent(write) {
+  let held;
+  try {
+    held = JSON.parse(readUnsent());
+  } catch (err) {
+    console.warn("replacing unreadable " + unsentKey, err);
+  }
+  if (!Array.isArray(held)) held = [];
+  const id = write.remove || (write.add || write.replace).id;
+  const at = held.findIndex((change) => change && change.id === id);
+  if (write.add) held.push(write.add);
+  else if (at < 0) return;
+  else if (write.replace) held[at] = write.replace;
+  else held.splice(at, 1);
+  try {
+    localStorage.setItem(unsentKey, JSON.stringify(held));
+  } catch (err) {
+    console.warn("cannot write " + unsentKey, err);
+  }
+}
+// The reports not yet filed, files and page snapshot included, kept for a
+// reload. A report that blocked or full storage would not take is held for this
+// load only.
+const reportStoreName = "docket-reports";
+const unstored = new Map();
+function inReportStore(mode, run) {
+  return new Promise((done, fail) => {
+    const open = indexedDB.open(reportStoreName);
+    open.onupgradeneeded = () => open.result.createObjectStore(reportStoreName, {keyPath: "id"});
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      // A throw here would not reject the promise by itself, and every later
+      // operation would wait for it.
+      try {
+        const transaction = db.transaction(reportStoreName, mode);
+        const request = run(transaction.objectStore(reportStoreName));
+        transaction.oncomplete = () => { db.close(); done(request.result); };
+        transaction.onabort = () => { db.close(); fail(transaction.error); };
+      } catch (err) {
+        db.close();
+        fail(err);
+      }
+    };
+  });
+}
+async function listReports() {
+  let held = [];
+  try {
+    held = await inReportStore("readonly", (store) => store.getAll());
+  } catch (err) {
+    console.warn("cannot list " + reportStoreName, err);
+  }
+  const reports = held.concat(Array.from(unstored.values())).sort((a, b) => a.at - b.at);
+  return {listed: reports.map((r) => ({id: r.id, text: r.text, files: r.files.map((f) => f.name)}))};
+}
+async function readReport(id) {
+  let record = unstored.get(id);
+  try {
+    record = record || await inReportStore("readonly", (store) => store.get(id));
+  } catch (err) {
+    console.warn("cannot read report " + id, err);
+    return {read: {id, unread: true}};
+  }
+  if (!record) return {read: {id, gone: true}};
+  return {read: {id, found: {page: record.page, refPage: record.refPage, files: record.files}}};
+}
+// When the report was first stored, which orders the list after a reload.
+async function storedAt(id) {
+  try {
+    const held = unstored.get(id) || await inReportStore("readonly", (store) => store.get(id));
+    if (held) return held.at;
+  } catch (err) {
+    console.warn("cannot read report " + id, err);
+  }
+  return Date.now();
+}
+async function putReport(report) {
+  const record = {...report, at: await storedAt(report.id)};
+  try {
+    await inReportStore("readwrite", (store) => store.put(record));
+    unstored.delete(record.id);
+  } catch (err) {
+    console.warn("cannot store report " + record.id, err);
+    unstored.set(record.id, record);
+  }
+}
+async function removeReport(id) {
+  unstored.delete(id);
+  try {
+    await inReportStore("readwrite", (store) => store.delete(id));
+  } catch (err) {
+    console.warn("cannot remove report " + id, err);
+  }
+}
+async function runReportOperation(operation) {
+  if (operation.put) await putReport(operation.put);
+  else if (operation.remove) await removeReport(operation.remove);
+  else if (operation.read) app.ports.reportStored.send(await readReport(operation.read));
+  else app.ports.reportStored.send(await listReports());
+}
+// One operation at a time, in the order the page asked for them.
+let reportOperations = Promise.resolve();
+function runReportStore(operations) {
+  for (const operation of operations) {
+    reportOperations = reportOperations
+      .then(() => runReportOperation(operation))
+      .catch((err) => console.warn("report storage operation failed", err));
+  }
+}
+// Web push, which Elm cannot reach: the page asks to turn it on or off and is
+// told what the browser did.
+const webPush = window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushManager() {
+  return (await navigator.serviceWorker.ready).pushManager;
+}
+async function findPush() {
+  if (!webPush) return {found: null};
+  await navigator.serviceWorker.register("/sw.js");
+  const held = await (await pushManager()).getSubscription();
+  return {found: {blocked: Notification.permission === "denied", subscription: held && held.toJSON()}};
+}
+async function turnOnPush(key) {
+  // Asked before anything is awaited: an iPhone asks only inside the press.
+  const permission = await Notification.requestPermission();
+  if (permission === "denied") return findPush();
+  if (permission !== "granted") return null;
+  const manager = await pushManager();
+  const held = await manager.getSubscription();
+  if (held) await held.unsubscribe();
+  const bytes = atob(key.replace(/-/g, "+").replace(/_/g, "/"));
+  const applicationServerKey = Uint8Array.from(bytes, (c) => c.charCodeAt(0));
+  const made = await manager.subscribe({userVisibleOnly: true, applicationServerKey});
+  return {turnedOn: made.toJSON()};
+}
+async function turnOffPush() {
+  const held = await (await pushManager()).getSubscription();
+  if (!held) return findPush();
+  const ended = held.toJSON();
+  await held.unsubscribe();
+  return {turnedOff: ended};
+}
+function reportPush(done) {
+  done
+    .then((report) => report && app.ports.pushReported.send(report))
+    .catch((err) => console.warn("web push failed", err));
+}
+// The glide to a card is the browser's smooth scroll. A touch and a press on the
+// page's scroll bar stop one, and the owner's wheel is taken over while one is
+// under way. glidingTo is where a glide under way ends.
+let glidingTo = null;
+function endGlide() {
+  glidingTo = null;
+  window.removeEventListener("wheel", wheelDuringGlide);
+}
+function glidedThere() {
+  if (glidingTo !== null && Math.abs(window.scrollY - glidingTo) < 1) endGlide();
+}
+function stopGlide() {
+  if (glidingTo === null) return;
+  endGlide();
+  window.scrollTo({top: window.scrollY, behavior: "instant"});
+}
+// Whether an element between the target and the page has a scroll of its own
+// that can move the way the wheel turns.
+function scrollsItself(target, dx, dy) {
+  const canMove = (overflow, at, size, shown, delta) =>
+    (overflow === "auto" || overflow === "scroll") && ((delta < 0 && at > 0) || (delta > 0 && at + shown < size - 1));
+  for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (canMove(style.overflowY, el.scrollTop, el.scrollHeight, el.clientHeight, dy)) return true;
+    if (canMove(style.overflowX, el.scrollLeft, el.scrollWidth, el.clientWidth, dx)) return true;
+  }
+  return false;
+}
+// The pixels in one unit of a wheel event's delta: a pixel, a line or a page.
+function wheelUnit(mode) {
+  if (mode === WheelEvent.DOM_DELTA_LINE) return 40;
+  if (mode === WheelEvent.DOM_DELTA_PAGE) return window.innerHeight;
+  return 1;
+}
+// Chromium drops a wheel notch that lands during a smooth scroll, so the page is
+// scrolled by it here. A zoom and an element's own scroll are the browser's.
+function wheelDuringGlide(e) {
+  if (e.ctrlKey || scrollsItself(e.target, e.deltaX, e.deltaY)) return;
+  e.preventDefault();
+  stopGlide();
+  const unit = wheelUnit(e.deltaMode);
+  window.scrollBy({left: e.deltaX * unit, top: e.deltaY * unit, behavior: "instant"});
+}
+function glide(y) {
+  if (y === null) return stopGlide();
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!still) {
+    // The page scrolls no further than its end.
+    glidingTo = Math.min(y, document.documentElement.scrollHeight - window.innerHeight);
+    window.addEventListener("wheel", wheelDuringGlide, {passive: false});
+    glidedThere();
+  } else endGlide();
+  window.scrollTo({top: y, behavior: still ? "instant" : "smooth"});
+}
+window.addEventListener("scroll", glidedThere, {passive: true});
+window.addEventListener("touchstart", stopGlide, {passive: true});
+window.addEventListener("pointerdown", (e) => {
+  if (e.clientX >= document.documentElement.clientWidth) stopGlide();
+}, {passive: true});
+// A click outside an open bead closes it. It is heard in the capture phase, as
+// options and links keep their clicks to themselves. A press that began inside
+// is not such a click, wherever it was let go; a key's click (detail 0) has no
+// press. The page listens only while a bead is open.
+const keepsBeadOpen = '[data-piece="bead-panel"], [data-piece="report-box"], [data-piece="report-button"]';
+let pressKeepsBeadOpen = false;
+window.addEventListener("pointerdown", (e) => {
+  pressKeepsBeadOpen = e.target.closest(keepsBeadOpen) !== null;
+}, {capture: true, passive: true});
+window.addEventListener("click", (e) => {
+  if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
+  app.ports.clickedOutsideBead.send(null);
+}, {capture: true});
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
+app.ports.storeUnsent.subscribe(writeUnsent);
+app.ports.reportStore.subscribe(runReportStore);
+app.ports.glide.subscribe(glide);
+app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
+reportPush(findPush());
+</script>
+</body>
+</html>
+`
+
+// BoardHead links what the board shell loads and what a phone installs it
+// from.
+const BoardHead = `<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+`
+
+// BuildID is the id of the page files: a hash of their content, so it changes
+// when one of them does and not with the Go build.
+func BuildID(shell, head string, app, style []byte) string {
+	h := sha256.New()
+	for _, file := range [][]byte{[]byte(shell), []byte(head), app, style} {
+		sum := sha256.Sum256(file)
+		h.Write(sum[:])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}

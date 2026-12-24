@@ -4,6 +4,8 @@ import (
 	"math"
 	"strconv"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // codeInks are the palette's colours for the text of a coloured file.
@@ -77,7 +79,7 @@ func TestServer_the_marked_line_of_a_coloured_file_lowers_no_code_inks_contrast(
 		t.Run(tt.name, func(t *testing.T) {
 			got := inksLoweredOnMarked(t, tt.palette)
 
-			requireEqual(t, []string(nil), got, "no code ink with less contrast on --code-marked than on --code-ground")
+			require.Equal(t, []string(nil), got, "no code ink with less contrast on --code-marked than on --code-ground")
 		})
 	}
 }
@@ -98,7 +100,7 @@ func TestServer_the_stylesheet_paints_a_coloured_file_from_the_code_variables(t 
 		t.Run(tt.name, func(t *testing.T) {
 			got := declaredFor(css.body, tt.selector, tt.property)
 
-			requireEqual(t, []string{tt.want}, got, "the "+tt.property+" of "+tt.selector)
+			require.Equal(t, []string{tt.want}, got, "the "+tt.property+" of "+tt.selector)
 		})
 	}
 }

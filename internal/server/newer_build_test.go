@@ -1,8 +1,8 @@
 // How an open page learns of a newer build: the id of the page files in the
 // shell and on each board reply, the files it is made from, and page files a
 // reload fetches anew. That other content gives another id is in
-// page_build_test.go; a restart with another
-// stylesheet, and the offer to reload, are in e2e/newer-version.spec.ts.
+// internal/pageshell/pageshell_test.go; a restart with another stylesheet, and
+// the offer to reload, are in e2e/newer-version.spec.ts.
 
 package server_test
 
@@ -11,8 +11,7 @@ import (
 	"regexp"
 	"testing"
 
-	"docket/internal/server"
-	"docket/web"
+	"docket/internal/server/internal/pageshell"
 
 	"github.com/stretchr/testify/require"
 )
@@ -60,10 +59,12 @@ func TestServer_a_200_and_a_304_board_reply_carry_the_page_build_id_of_the_shell
 func TestServer_the_page_build_id_of_the_shell_is_made_from_the_served_page_files(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
-	want := server.PageBuild(server.Shell, server.BoardHead, web.App, web.Style)
+	app, _ := e.get("/app.js")
+	style, _ := e.get("/style.css")
 
 	got := pageBuildIn(t, e.do("GET", "/", "", "").body)
 
+	want := pageshell.BuildID(pageshell.Template, pageshell.BoardHead, []byte(app.body), []byte(style.body))
 	require.Equal(t, want, got, "expected the id of the shell template, the board head, app.js and style.css")
 }
 

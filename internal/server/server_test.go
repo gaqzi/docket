@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -33,13 +32,6 @@ import (
 	"docket/internal/log"
 	"docket/internal/server"
 )
-
-func requireEqual(t *testing.T, want, got any, msg string) {
-	t.Helper()
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf("expected %s\nwant %#v\ngot  %#v", msg, want, got)
-	}
-}
 
 // The bd and git a test's server runs when it brings no stand-in: those on
 // PATH, with the limit docket gives them.

@@ -1,8 +1,8 @@
 // Black-box budget: these are the rules the file route's review rounds added,
-// each one test or one table: a file in a merge conflict, a file swapped
-// between the look and the open, an answer nobody reads, a page id that is not
-// short, and a project that is "/". git's reading of its own list is a table
-// of its own.
+// each one test or one table: a file in a merge conflict, an answer nobody
+// reads, a page id that is not short, and a project that is "/". The swaps
+// between a look and an open, and git's reading of its own list, are tested in
+// internal/projectfile.
 
 package server_test
 
@@ -19,35 +19,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"docket/internal/server"
 )
-
-func TestFiles_gitListsOnly_reads_the_list_of_one_path_once_or_once_per_stage(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name   string
-		output string
-		rel    string
-		want   bool
-	}{
-		{"the path once", "web/cart.go\x00", "web/cart.go", true},
-		{"nothing", "", "web/cart.go", false},
-		{"the path three times", "web/cart.go\x00web/cart.go\x00web/cart.go\x00", "web/cart.go", true},
-		{"another path only", "web/other.go\x00", "web/cart.go", false},
-		{"the path and another", "web/cart.go\x00web/other.go\x00", "web/cart.go", false},
-		{"the path without its NUL", "web/cart.go", "web/cart.go", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := server.GitListsOnly([]byte(c.output), c.rel)
-
-			require.Equal(t, c.want, got, "expected whether git lists only the path")
-		})
-	}
-}
 
 // gitIn runs the real git in dir with no configuration but a name.
 func gitIn(t *testing.T, dir string, args ...string) {
@@ -83,57 +55,6 @@ func TestFiles_a_tracked_file_in_a_merge_conflict_is_shown(t *testing.T) {
 
 	require.Equal(t, 200, got.status, "expected the conflicted file to be shown")
 	require.Contains(t, f.requireShown(got).Text, "<<<<<<<", "expected the text with its conflict markers")
-}
-
-func TestFiles_a_file_swapped_for_a_link_between_the_look_and_the_open_does_not_show_what_it_points_at(t *testing.T) {
-	t.Parallel()
-	f := startFiles(t)
-	shop := f.project("shop")
-	f.put(shop, ".gitignore", "config/\n")
-	f.put(shop, "config/.env", "KEY=secret-9")
-	f.put(shop, "web/swaplink.go", "package swap")
-	f.ask("s1", shop)
-	server.BeforeFileOpen("web/swaplink.go", func() {
-		path := filepath.Join(shop, "web/swaplink.go")
-		if err := os.Remove(path); err != nil {
-			t.Error(err)
-			return
-		}
-		if err := os.Symlink("../config/.env", path); err != nil {
-			t.Error(err)
-		}
-	})
-
-	got := f.open("s1", "web/swaplink.go")
-
-	require.NotEqual(t, 200, got.status, "expected the swapped file not to be answered with 200")
-	require.NotContains(t, got.body, "secret-9", "expected the answer to hold nothing of the ignored file")
-}
-
-func TestFiles_a_file_swapped_for_a_named_pipe_between_the_look_and_the_open_is_refused_at_once_and_frees_its_slot(t *testing.T) {
-	t.Parallel()
-	f := startFiles(t)
-	shop := f.project("shop")
-	f.put(shop, "web/swapfifo.go", "package swap")
-	f.put(shop, "web/cart.go", cartText)
-	f.ask("s1", shop)
-	pipe := filepath.Join(shop, "web/swapfifo.go")
-	t.Cleanup(func() { freePipe(t, pipe) })
-	server.BeforeFileOpen("web/swapfifo.go", func() {
-		if err := os.Remove(pipe); err != nil {
-			t.Error(err)
-			return
-		}
-		if err := syscall.Mkfifo(pipe, 0o644); err != nil {
-			t.Error(err)
-		}
-	})
-
-	got := f.openWithin(3*time.Second, "s1", "web/swapfifo.go", "expected the pipe to be refused at once")
-
-	require.NotEqual(t, 200, got.status, "expected the pipe not to be answered with 200")
-	later := f.open("s1", "web/cart.go")
-	require.Equal(t, 200, later.status, "expected a later read to find its slot free")
 }
 
 func TestFiles_clients_that_never_read_their_answers_do_not_hold_the_read_slots_for_long(t *testing.T) {

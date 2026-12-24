@@ -5,13 +5,17 @@
 // rows of another, and the rest are the order of the checks, the git argument
 // lists, a project that is not a work tree, a project that is not a directory,
 // the log lines of every answer, a log that cannot be written, a failing git
-// (502), a slow git (502) and a busy server (503). The path and area rules are
-// in files_plan_test.go.
+// (502), a slow git (502) and a busy server (503), a refused read freeing its
+// slot, and a folder or file that cannot be entered or opened (500). The path
+// and area rules, and the swaps between a look and an open, are tested in
+// internal/projectfile; one swap is made here too, for the reply and the log
+// line of its 409.
 //
 // git is a stand-in shell script that appends each call to a log and then runs
 // the real git; markers in the directory it runs in make it fail (".gitfail"
 // holds the stderr text), outlast the git time limit (".gitslow") or wait
-// until ".release" exists (".gitblock").
+// until ".release" exists (".gitblock"). A web/cart.go.new in that directory is
+// renamed over web/cart.go, as a save does.
 
 package server_test
 
@@ -43,6 +47,7 @@ import (
 
 const standInGit = `#!/bin/sh
 echo "$PWD|$*" >> 'LOG'
+if [ -f "$PWD/web/cart.go.new" ]; then mv "$PWD/web/cart.go.new" "$PWD/web/cart.go"; fi
 if [ -f "$PWD/.gitfail" ]; then cat "$PWD/.gitfail" >&2; exit 1; fi
 if [ -f "$PWD/.gitslow" ]; then exec sleep 3; fi
 if [ -f "$PWD/.gitblock" ]; then
@@ -285,17 +290,6 @@ func freePipe(t *testing.T, pipe string) {
 	require.NoError(t, w.Close(), "expected the pipe to close")
 }
 
-// appendText adds text to the end of the file; it asserts nothing, for a hook
-// that runs off the test's goroutine.
-func appendText(path, text string) error {
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	_, err = file.WriteString(text)
-	return errors.Join(err, file.Close())
-}
-
 // gitCalls lists the stand-in's calls, each "<dir>|<arguments>".
 func (f *fileEnv) gitCalls() []string {
 	f.t.Helper()
@@ -476,6 +470,20 @@ func TestFiles_a_path_outside_the_project_is_refused_and_runs_no_git(t *testing.
 	f.requireError(got, 403, "../secret.txt is outside "+shop)
 	require.Equal(t, []string(nil), f.gitCalls(), "expected no git run")
 	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "../secret.txt", Status: 403}}}, f.opened(), "expected the refusal logged")
+}
+
+func TestFiles_a_file_saved_while_git_is_asked_is_answered_409_and_logged_as_409(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, "web/cart.go.new", "package saved")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "web/cart.go")
+
+	f.requireError(got, 409, "web/cart.go changed while docket was reading it, try again")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 409}}}, f.opened(), "expected the refusal logged with 409")
 }
 
 func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_message(t *testing.T) {
@@ -706,23 +714,6 @@ func TestFiles_a_file_of_exactly_the_cap_is_shown(t *testing.T) {
 	require.Len(t, body.Text, 1048576, "expected the whole file's text")
 }
 
-func TestFiles_a_file_that_grows_past_the_cap_after_it_is_looked_at_is_refused(t *testing.T) {
-	t.Parallel()
-	f := startFiles(t)
-	shop := f.project("shop")
-	f.put(shop, "logs/grows.log", strings.Repeat("a", 1000))
-	f.ask("s1", shop)
-	server.OnFileStat("logs/grows.log", func() {
-		if err := appendText(filepath.Join(shop, "logs/grows.log"), strings.Repeat("a", 2097152)); err != nil {
-			t.Error(err)
-		}
-	})
-
-	got := f.open("s1", "logs/grows.log")
-
-	f.requireError(got, 413, "logs/grows.log is 1048577 bytes, over the 1048576 bytes docket shows")
-}
-
 func TestFiles_a_worktree_file_is_asked_of_the_worktrees_git_with_the_path_below_it(t *testing.T) {
 	t.Parallel()
 	f := startFiles(t)
@@ -882,17 +873,120 @@ func TestFiles_a_fifth_read_is_refused_with_503_after_the_checks_that_precede_th
 	f.put(shop, "web/cart.go", cartText)
 	f.put(shop, ".gitblock", "")
 	f.ask("s1", shop)
+	gone := filepath.Join(f.root, "projects", "gone")
+	f.ask("s2", gone)
 	reads := f.openSeveral(4, "s1", "web/cart.go")
 	f.awaitGitCalls(4)
 
 	outside := f.open("s1", "../x")
+	noProject := f.open("s2", "web/cart.go")
 	busy := f.open("s1", "web/cart.go")
 	f.put(shop, ".release", "")
 
 	f.requireError(outside, 403, "../x is outside "+shop)
+	f.requireError(noProject, 403, gone+" is not a directory")
 	f.requireError(busy, 503, "too many files are being read, try again")
 	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each read that held a slot to be answered")
-	require.Equal(t, map[int]int{200: 4, 403: 1, 503: 1}, f.openedStatuses(), "expected each answer logged with its status, the 503 too")
+	require.Equal(t, map[int]int{200: 4, 403: 2, 503: 1}, f.openedStatuses(), "expected each answer logged with its status, the 503 too")
+}
+
+// openInTurn reads the file n times, one after the other, and lists the
+// statuses.
+func (f *fileEnv) openInTurn(n int, session, path string) []int {
+	f.t.Helper()
+	var statuses []int
+	for range n {
+		statuses = append(statuses, f.openWithin(3*time.Second, session, path, "expected the read to be refused at once").status)
+	}
+	return statuses
+}
+
+func TestFiles_a_read_refused_after_it_took_a_slot_frees_it(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		setup  func(t *testing.T, f *fileEnv, project string)
+		path   string
+		status int
+	}{
+		{"a named pipe under tmp", func(t *testing.T, _ *fileEnv, p string) {
+			t.Helper()
+			pipe := filepath.Join(p, "tmp", "pipe.txt")
+			require.NoError(t, os.MkdirAll(filepath.Dir(pipe), 0o755), "expected the pipe's folder to be made")
+			require.NoError(t, syscall.Mkfifo(pipe, 0o644), "expected the pipe to be made")
+			t.Cleanup(func() { freePipe(t, pipe) })
+		}, "tmp/pipe.txt", 415},
+		{"a missing file", func(t *testing.T, _ *fileEnv, _ string) { t.Helper() }, "web/gone.go", 404},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			f.put(shop, "web/cart.go", cartText)
+			c.setup(t, f, shop)
+			f.ask("s1", shop)
+
+			refused := f.openInTurn(5, "s1", c.path)
+			later := f.open("s1", "web/cart.go")
+
+			require.Equal(t, []int{c.status, c.status, c.status, c.status, c.status}, refused, "expected each read to be refused, none as busy")
+			require.Equal(t, 200, later.status, "expected a later read to find a slot free")
+		})
+	}
+}
+
+func TestFiles_a_path_outside_a_project_that_is_not_a_directory_is_refused_as_outside(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	gone := filepath.Join(f.root, "projects", "gone")
+	f.ask("s1", gone)
+
+	got := f.open("s1", "../x")
+
+	f.requireError(got, 403, "../x is outside "+gone)
+}
+
+// skipAsRoot skips the test for root, which the permissions of a file do not
+// stop.
+func skipAsRoot(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root enters any folder and opens any file")
+	}
+}
+
+func TestFiles_a_folder_of_the_path_that_cannot_be_entered_answers_500_with_the_reason_and_not_a_retry(t *testing.T) {
+	t.Parallel()
+	skipAsRoot(t)
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "tmp/locked/out.txt", "plain")
+	locked := filepath.Join(shop, "tmp/locked")
+	require.NoError(t, os.Chmod(locked, 0), "expected the folder to be locked")
+	t.Cleanup(func() { require.NoError(t, os.Chmod(locked, 0o755), "expected the folder to be unlocked") })
+	f.ask("s1", shop)
+
+	got := f.open("s1", "tmp/locked/out.txt")
+
+	require.Equal(t, 500, got.status, "expected the status of a folder that cannot be entered")
+	require.True(t, strings.HasPrefix(got.body, `{"error":"cannot look at tmp/locked/out.txt in `+shop+`: `), "expected the error to name the path and the project, got %s", got.body)
+	require.Contains(t, got.body, "permission denied", "expected the error to give the reason")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "tmp/locked/out.txt", Status: 500}}}, f.opened(), "expected the refusal logged with 500")
+}
+
+func TestFiles_a_file_that_cannot_be_opened_answers_500_with_the_reason(t *testing.T) {
+	t.Parallel()
+	skipAsRoot(t)
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "tmp/locked.txt", "plain")
+	require.NoError(t, os.Chmod(filepath.Join(shop, "tmp/locked.txt"), 0), "expected the file to be locked")
+	f.ask("s1", shop)
+
+	got := f.open("s1", "tmp/locked.txt")
+
+	f.requireError(got, 500, "cannot open tmp/locked.txt: openat locked.txt: permission denied")
 }
 
 // logEntry is one line for appendLines to write.

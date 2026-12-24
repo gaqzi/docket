@@ -72,8 +72,8 @@ type Options struct {
 	Git string
 	// GitTimeout limits each git run; zero means 5 seconds.
 	GitTimeout time.Duration
-	// Hosts are the names given with -host. Notifications can be turned on and
-	// are sent only at these names.
+	// Hosts are the names that notify: notifications can be turned on and are
+	// sent only at these names.
 	Hosts []string
 	// Push is the client that reaches the push services; nil means
 	// http.DefaultClient.
@@ -111,10 +111,10 @@ type server struct {
 	units       []work.Unit
 	located     []work.Located
 	scannedAt   time.Time
-	// hosts holds the -host names, lower case.
+	// hosts holds the names that notify (Options.Hosts), lower case.
 	hosts map[string]bool
 	push  *http.Client
-	// signer signs push messages; nil when there are no -host names.
+	// signer signs push messages; nil when no name notifies.
 	signer *ecdsa.PrivateKey
 	// tokens are the signatures of signer that messages reuse.
 	tokens push.Tokens
@@ -509,7 +509,7 @@ type boardReply struct {
 	Whole bool `json:"whole,omitempty"`
 	// Undo is the card an undo would take back, blank when there is none.
 	Undo string `json:"undo,omitempty"`
-	// Notifications is set only for a request at a -host name.
+	// Notifications is set only for a request at a name that notifies.
 	Notifications *notificationsReply `json:"notifications,omitempty"`
 }
 
@@ -607,7 +607,7 @@ func ifNoneMatchHits(values []string, etag string) bool {
 
 // boardBody builds the reply to a page at since (see cardsFor), the LineID of
 // its seq, and the stderr lines the scan it ran owes, for the caller to write.
-// named says the request came to a -host name.
+// named says the request came to a name that notifies.
 func (s *server) boardBody(since *uint64, match []string, named bool) (boardReply, string, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

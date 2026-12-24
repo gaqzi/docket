@@ -327,6 +327,14 @@ func TestHTTPSHosts_are_only_the_looked_up_ts_net_names_on_the_port_with_a_3_in_
 	}
 }
 
+func TestTSNetNames_are_the_hosts_under_ts_net_without_the_port(t *testing.T) {
+	got := listen.TSNetNames([]string{"127.0.0.1:4747", "coder.feist-wage.ts.net:4747", "coder:4747", "attacker.example:4747"})
+
+	if want := []string{"coder.feist-wage.ts.net"}; !slices.Equal(want, got) {
+		t.Fatalf("expected %v, got %v", want, got)
+	}
+}
+
 func TestURL(t *testing.T) {
 	loopback := up("127.0.0.1")
 	tests := []struct {

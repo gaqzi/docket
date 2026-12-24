@@ -65,8 +65,8 @@ func (s *server) signingKey() (*ecdsa.PrivateKey, error) {
 	return key, nil
 }
 
-// hostName returns the name of the request's Host, and whether it is one of the
-// -host names.
+// hostName returns the name of the request's Host, and whether it is a name that
+// notifies.
 func (s *server) hostName(r *http.Request) (string, bool) {
 	name, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
@@ -76,8 +76,8 @@ func (s *server) hostName(r *http.Request) (string, bool) {
 	return name, s.hosts[name]
 }
 
-// notifications returns what the board tells a page at a -host name. The caller
-// holds s.mu.
+// notifications returns what the board tells a page at a name that notifies. The
+// caller holds s.mu.
 func (s *server) notifications() (*notificationsReply, error) {
 	public, err := s.signer.PublicKey.Bytes()
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	host, named := s.hostName(r)
 	if req.On && !named {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name, not %q", host))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("notifications can be turned on only at a -host name or, with -tailnet, docket's own .ts.net name, not %q", host))
 		return
 	}
 	s.mu.Lock()
@@ -174,7 +174,7 @@ func askMessage(source string, count int, first string) ([]byte, error) {
 	return message.Bytes(), nil
 }
 
-// notifiable lists the devices turned on at a name given with -host at this
+// notifiable lists the devices turned on at a name that notifies at this
 // start. The caller holds s.mu.
 func (s *server) notifiable() []board.Device {
 	return slices.DeleteFunc(s.board.Devices(), func(d board.Device) bool { return !s.hosts[d.Host] })

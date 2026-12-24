@@ -47,8 +47,9 @@ After the development setup:
 3. Open the page at http://127.0.0.1:4747/.
 
 Notifications of new asks on a phone need the page opened over HTTPS,
-which you set up, at a name docket was started with as `-host`, and on
-an iPhone docket installed on the home screen.
+which you set up, at a name docket was started with as `-host` or, with
+`-tailnet`, at this machine's own `.ts.net` name, and on an iPhone
+docket installed on the home screen.
 
 While developing, `script/dev [docket flags]` starts docket (built as
 `script/server` builds it, with `-tailnet`) and rebuilds and restarts it

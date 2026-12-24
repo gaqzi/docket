@@ -170,7 +170,7 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 			wantExit: 0,
 			wantErr: "Usage of docket:\n" +
 				"  -host value\n" +
-				"    \textra host name to accept as Host, without a port; may be repeated\n" +
+				"    \textra host name to accept as Host and to notify at, without a port; -tailnet covers docket's own .ts.net name; may be repeated\n" +
 				"  -listen value\n" +
 				"    \thost to listen on instead of the default 127.0.0.1, without a port; may be repeated\n" +
 				"  -log string\n" +

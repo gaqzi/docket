@@ -497,20 +497,22 @@ func TestServer_a_refused_turning_on_answers_400_and_logs_nothing(t *testing.T) 
 	at := notifyHost + ":4747"
 	offCurve := base64.RawURLEncoding.EncodeToString(append([]byte{4}, make([]byte, 64)...))
 	auth := func(length int) string { return base64.RawURLEncoding.EncodeToString(make([]byte, length)) }
+	const onlyAt = "notifications can be turned on only at a -host name or, with -tailnet, docket's own .ts.net name, not "
 	tests := []struct {
 		name                         string
 		host, endpoint, p256dh, auth string
 		names                        []string
+		wantError                    string
 	}{
-		{"an address that is not https", at, "http://push.invalid/device/1", d.P256dh(), d.Auth(), []string{notifyHost}},
-		{"no p256dh key", at, endpoint, "", d.Auth(), []string{notifyHost}},
-		{"no auth key", at, endpoint, d.P256dh(), "", []string{notifyHost}},
-		{"a p256dh that is no P-256 point", at, endpoint, offCurve, d.Auth(), []string{notifyHost}},
-		{"an auth of 15 bytes", at, endpoint, d.P256dh(), auth(15), []string{notifyHost}},
-		{"an auth of 17 bytes", at, endpoint, d.P256dh(), auth(17), []string{notifyHost}},
-		{"from localhost", "localhost", endpoint, d.P256dh(), d.Auth(), []string{notifyHost}},
-		{"from a name not given with -host", otherHost + ":4747", endpoint, d.P256dh(), d.Auth(), []string{notifyHost}},
-		{"on a server started without -host", at, endpoint, d.P256dh(), d.Auth(), nil},
+		{"an address that is not https", at, "http://push.invalid/device/1", d.P256dh(), d.Auth(), []string{notifyHost}, ""},
+		{"no p256dh key", at, endpoint, "", d.Auth(), []string{notifyHost}, ""},
+		{"no auth key", at, endpoint, d.P256dh(), "", []string{notifyHost}, ""},
+		{"a p256dh that is no P-256 point", at, endpoint, offCurve, d.Auth(), []string{notifyHost}, ""},
+		{"an auth of 15 bytes", at, endpoint, d.P256dh(), auth(15), []string{notifyHost}, ""},
+		{"an auth of 17 bytes", at, endpoint, d.P256dh(), auth(17), []string{notifyHost}, ""},
+		{"from localhost", "localhost", endpoint, d.P256dh(), d.Auth(), []string{notifyHost}, onlyAt + `"localhost"`},
+		{"from a name not given with -host", otherHost + ":4747", endpoint, d.P256dh(), d.Auth(), []string{notifyHost}, onlyAt + `"other.example.ts.net"`},
+		{"on a server started without -host", at, endpoint, d.P256dh(), d.Auth(), nil, onlyAt + `"docket.example.ts.net"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -519,7 +521,7 @@ func TestServer_a_refused_turning_on_answers_400_and_logs_nothing(t *testing.T) 
 			before := e.logged()
 			got := e.exec(turnRequest(e.hostWithPort(tt.host), "p1:1", true, tt.endpoint, tt.p256dh, tt.auth))
 
-			e.requireRefused(got, 400, "")
+			e.requireRefused(got, 400, tt.wantError)
 			requireEqual(t, before, e.logged(), "nothing logged")
 		})
 	}

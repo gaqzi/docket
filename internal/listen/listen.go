@@ -131,7 +131,7 @@ func Hosts(listenAddrs []string, ifaces []Interface, lookup func(netip.Addr) []s
 			}
 			for _, name := range lookup(a) {
 				name = strings.TrimSuffix(name, ".")
-				if !strings.HasSuffix(strings.ToLower(name), ".ts.net") {
+				if !isTSNet(name) {
 					continue
 				}
 				add(name, port)
@@ -145,6 +145,23 @@ func Hosts(listenAddrs []string, ifaces []Interface, lookup func(netip.Addr) []s
 	return out
 }
 
+// TSNetNames returns the host of each host:port pair whose host ends in
+// .ts.net, without the port.
+func TSNetNames(hostPorts []string) []string {
+	var out []string
+	for _, hostPort := range hostPorts {
+		if host, _, err := net.SplitHostPort(hostPort); err == nil && isTSNet(host) {
+			out = append(out, host)
+		}
+	}
+	return out
+}
+
+// isTSNet reports whether name ends in .ts.net, in any case.
+func isTSNet(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".ts.net")
+}
+
 // HTTPSHosts returns the host:port names a browser sends as Host through the
 // owner's HTTPS mapping to the bound addresses: each looked-up .ts.net name
 // Hosts gives, on its port with a 3 in front. That is the owner's convention
@@ -154,7 +171,7 @@ func HTTPSHosts(bound []string, ifaces []Interface, lookup func(netip.Addr) []st
 	var out []string
 	for _, hostPort := range Hosts(bound, ifaces, lookup, nil) {
 		host, port, err := net.SplitHostPort(hostPort)
-		if err != nil || !strings.HasSuffix(strings.ToLower(host), ".ts.net") {
+		if err != nil || !isTSNet(host) {
 			continue
 		}
 		httpsPort := "3" + port

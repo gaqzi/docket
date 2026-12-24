@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -110,7 +111,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		})
 	}
 	hostFlag("listen", &hosts, "host to listen on instead of the default 127.0.0.1, without a port; may be repeated")
-	hostFlag("host", &names, "extra host name to accept as Host, without a port; may be repeated")
+	hostFlag("host", &names, "extra host name to accept as Host and to notify at, without a port; -tailnet covers docket's own .ts.net name; may be repeated")
 	if err := flags.Parse(args); err != nil {
 		if bad != nil {
 			return *bad
@@ -147,17 +148,20 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		bound[i] = ln.Addr().String()
 	}
 	// The requested addresses too: a -listen name is what a browser sends as Host.
-	addresses := append(listen.Hosts(bound, ifaces, lookup, names), listen.Hosts(addrs, ifaces, lookup, names)...)
+	own := listen.Hosts(bound, ifaces, lookup, names)
+	addresses := slices.Concat(own, listen.Hosts(addrs, ifaces, lookup, names))
 	var httpsHosts []string
+	notifyAt := names
 	if *tailnet {
 		httpsHosts = listen.HTTPSHosts(bound, ifaces, lookup)
+		notifyAt = append(notifyAt, listen.TSNetNames(own)...)
 	}
 	handler, err := server.New(server.Options{
 		Log:         l,
 		URL:         listen.URL(ifaces, listeners[0].Addr().String()),
 		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
 		Addresses:   addresses,
-		Hosts:       names,
+		Hosts:       notifyAt,
 		HTTPSHosts:  httpsHosts,
 		SessionsDir: *sessionsDir,
 		Stderr:      stderr,

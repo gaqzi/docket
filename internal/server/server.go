@@ -130,6 +130,7 @@ type server struct {
 type Server struct {
 	handler    http.Handler
 	background *background
+	colours    *richtext.Colourer
 	stopping   *atomic.Bool
 }
 
@@ -140,10 +141,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 // then on a request leaves no log line and prints nothing.
 func (s *Server) Stopping() { s.stopping.Store(true) }
 
-// Close ends the prefix lookups and the sends to push devices still running or
-// waiting, and returns once they have. None starts afterwards. Call it once no
-// more requests are to be served.
-func (s *Server) Close() { s.background.Close() }
+// Close ends the prefix lookups, the sends to push devices and the colouring of
+// files still running or waiting, and returns once they have. None starts
+// afterwards, so a file read later is answered plain. Call it once no more
+// requests are to be served.
+func (s *Server) Close() {
+	s.background.Close()
+	s.colours.Close()
+}
 
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
@@ -228,7 +233,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, stopping: &s.stopping}, nil
+	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, colours: s.colours, stopping: &s.stopping}, nil
 }
 
 // timeRequests serves each request with next and records its route pattern,

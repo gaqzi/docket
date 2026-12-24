@@ -153,6 +153,21 @@ func holdEverySlot(t *testing.T, pool *lexing.Pool) []func() {
 	t.Helper()
 
 	t.Cleanup(func() { requireEverySlotFree(t, pool) })
+
+	return giveUpOnEverySlot(t, pool)
+}
+
+// releaseAll frees each of the lexers.
+func releaseAll(releases []func()) {
+	for _, release := range releases {
+		release()
+	}
+}
+
+// giveUpOnEverySlot is holdEverySlot with no wait for the slots at the end.
+func giveUpOnEverySlot(t *testing.T, pool *lexing.Pool) []func() {
+	t.Helper()
+
 	var releases []func()
 	for range atOnce {
 		_, release := giveUpOnBlocked(t, pool)
@@ -306,4 +321,157 @@ func TestPool_Lex_the_slowest_listed_lexer_is_left_at_the_limit_on_the_worst_inp
 			requireEverySlotFree(t, pool)
 		})
 	}
+}
+
+// lexLater runs Lex beside the test, which waits for it at its end.
+func lexLater(t *testing.T, pool *lexing.Pool, lexer chroma.Lexer, body string, limit time.Duration) <-chan lexed {
+	t.Helper()
+
+	done := make(chan lexed, 1)
+	var lexes sync.WaitGroup
+	lexes.Go(func() {
+		tokens, ok := pool.Lex(lexer, body, limit)
+		done <- lexed{tokens: tokens, ok: ok}
+	})
+	t.Cleanup(func() { lexes.Wait() })
+
+	return done
+}
+
+// closeLater closes the pool beside the test, which waits for that at its end.
+// The channel holds a value once Close has returned.
+func closeLater(t *testing.T, pool *lexing.Pool) <-chan struct{} {
+	t.Helper()
+
+	closed := make(chan struct{}, 1)
+	var closing sync.WaitGroup
+	closing.Go(func() {
+		pool.Close()
+		closed <- struct{}{}
+	})
+	t.Cleanup(func() { closing.Wait() })
+
+	return closed
+}
+
+// requireAtOnce waits for what lexLater gives, well within the lexing's limit.
+func requireAtOnce(t *testing.T, done <-chan lexed) lexed {
+	t.Helper()
+
+	select {
+	case got := <-done:
+		return got
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "expected Lex to return at Close, it did not within 2s")
+	}
+
+	return lexed{}
+}
+
+func TestPool_Close_stops_an_iterating_lexer_at_its_next_token_and_waits_for_it(t *testing.T) {
+	pool := lexing.NewPool()
+	// One place for each: that it runs, and that it was stopped.
+	running, stopped := make(chan struct{}, 1), make(chan struct{}, 1)
+	lexer := fakeLexer{tokenise: func(string) (iter.Seq[chroma.Token], error) {
+		return func(yield func(chroma.Token) bool) {
+			tick := time.NewTicker(5 * time.Millisecond)
+			defer tick.Stop()
+			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); <-tick.C {
+				if !yield(chroma.Token{Value: "a"}) {
+					stopped <- struct{}{}
+					return
+				}
+				select {
+				case running <- struct{}{}:
+				default:
+				}
+			}
+		}, nil
+	}}
+	done := lexLater(t, pool, lexer, strings.Repeat("a", 1<<20), 5*time.Second)
+	requireReceived(t, running, 1, "iterators running")
+
+	closed := closeLater(t, pool)
+
+	requireReceived(t, closed, 1, "returns of Close")
+	require.Len(t, stopped, 1, "expected the iterator to be stopped by the time Close returns")
+	require.False(t, requireAtOnce(t, done).ok, "expected no tokens from a lexer stopped at Close")
+}
+
+func TestPool_Close_lets_a_caller_waiting_for_colours_go_at_once(t *testing.T) {
+	pool := lexing.NewPool()
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	done := lexLater(t, pool, blockingLexer(entered, release), "a", 5*time.Second)
+	t.Cleanup(free)
+	requireEntered(t, entered, 1)
+
+	closed := closeLater(t, pool)
+
+	require.False(t, requireAtOnce(t, done).ok, "expected no tokens from a lexer still in Tokenise at Close")
+	free()
+	requireReceived(t, closed, 1, "returns of Close")
+}
+
+func TestPool_Close_waits_for_a_lexer_given_up_on_until_its_Tokenise_returns(t *testing.T) {
+	pool := lexing.NewPool()
+	_, release := giveUpOnBlocked(t, pool)
+
+	closed := closeLater(t, pool)
+
+	require.Never(t, func() bool { return len(closed) > 0 }, 200*time.Millisecond, 5*time.Millisecond,
+		"expected Close to wait while the lexer is in Tokenise")
+	release()
+	requireReceived(t, closed, 1, "returns of Close")
+}
+
+func TestPool_Close_lets_a_caller_waiting_for_a_slot_go_at_once_with_no_lexer_run(t *testing.T) {
+	pool := lexing.NewPool()
+	var releases []func()
+	t.Cleanup(func() { releaseAll(releases) })
+	releases = giveUpOnEverySlot(t, pool)
+	ran := make(chan struct{}, 1)
+	lexer := fakeLexer{tokenise: func(string) (iter.Seq[chroma.Token], error) {
+		ran <- struct{}{}
+		return func(func(chroma.Token) bool) {}, nil
+	}}
+	done := lexLater(t, pool, lexer, "", 5*time.Second)
+	require.Never(t, func() bool { return len(done) > 0 }, 100*time.Millisecond, 5*time.Millisecond,
+		"expected the fifth call to wait for a slot")
+
+	closed := closeLater(t, pool)
+
+	require.False(t, requireAtOnce(t, done).ok, "expected nothing for a call still waiting for a slot at Close")
+	require.Empty(t, ran, "expected no lexer to run")
+	releaseAll(releases)
+	requireReceived(t, closed, 1, "returns of Close")
+}
+
+// lexTimes asks the closed pool n times, so that an answer left to chance shows.
+func lexTimes(t *testing.T, pool *lexing.Pool, lexer chroma.Lexer, n int) []bool {
+	t.Helper()
+
+	var oks []bool
+	for range n {
+		oks = append(oks, lexTimed(t, pool, lexer, "func", 10*time.Second).ok)
+	}
+
+	return oks
+}
+
+func TestPool_Close_called_twice_leaves_later_work_not_started(t *testing.T) {
+	pool := lexing.NewPool()
+	// Room for every call, should each run its lexer.
+	ran := make(chan struct{}, 20)
+	lexer := fakeLexer{tokenise: func(string) (iter.Seq[chroma.Token], error) {
+		ran <- struct{}{}
+		return keywordLexer().tokenise("func")
+	}}
+
+	pool.Close()
+	pool.Close()
+	got := lexTimes(t, pool, lexer, 20)
+
+	require.Equal(t, make([]bool, 20), got, "expected no call after Close to succeed")
+	require.Empty(t, ran, "expected no lexer to run after Close")
 }

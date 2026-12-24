@@ -97,6 +97,19 @@ func TestFiles_a_go_file_is_answered_with_its_tokens_as_classes_and_UTF_16_lengt
 		reply{status: got.status, body: got.body}, 200)
 }
 
+func TestServer_Close_leaves_a_go_file_asked_for_afterwards_plain(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.ask("s1", shop)
+
+	f.closeServer()
+	got := f.openAccepting("s1", "web/cart.go", "")
+
+	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, cartText)+`}`, reply{status: got.status, body: got.body}, 200)
+}
+
 func TestFiles_a_text_reply_is_gzipped_only_for_a_request_that_accepts_gzip(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

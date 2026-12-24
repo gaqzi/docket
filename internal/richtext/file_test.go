@@ -203,3 +203,11 @@ func TestFileTokens_IsNilForAFileShownPlain(t *testing.T) {
 		})
 	}
 }
+
+func TestColourer_Close_leaves_a_file_asked_for_afterwards_plain(t *testing.T) {
+	c := richtext.NewColourer()
+
+	c.Close()
+
+	require.Nil(t, c.FileTokens("a.go", "func main() {}"), "expected no tokens after Close")
+}

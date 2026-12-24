@@ -106,3 +106,11 @@ func TestColourer_Tokens_files_given_up_on_still_count_among_the_four_lexed_at_o
 	require.Equal(t, []highlight.Token(nil), got, "expected no tokens with four files still being lexed")
 	require.Empty(t, lexer.entered, "expected the fifth file not to be lexed")
 }
+
+func TestColourer_Close_leaves_a_file_asked_for_afterwards_plain(t *testing.T) {
+	c := filecolour.New(highlight.Listed)
+
+	c.Close()
+
+	require.Equal(t, []highlight.Token(nil), c.Tokens("a.go", "func main() {}"), "expected no tokens after Close")
+}

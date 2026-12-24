@@ -22,7 +22,12 @@ func NewColourer() *Colourer {
 // It returns nil, for the file to be shown plain, when the name gives no
 // language, when body is empty or over 256 KiB, when the lexer fails or would
 // change the text, or when it takes over a second, the wait included while four
-// files are already being lexed.
+// files are already being lexed, or when the Colourer is closed.
 func (c *Colourer) FileTokens(filePath, body string) []Token {
 	return tokensOf(c.files.Tokens(filePath, body))
 }
+
+// Close ends the colouring still running or waited for, and returns once its
+// lexing has ended. Every file asked for afterwards is shown plain. It may be
+// called more than once.
+func (c *Colourer) Close() { c.files.Close() }

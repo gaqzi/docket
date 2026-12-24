@@ -73,6 +73,8 @@ type fileEnv struct {
 	pids     atomic.Int64
 	// reads are the goroutines of openLater.
 	reads sync.WaitGroup
+	// closeServer ends the server's background work, as a stop does.
+	closeServer func()
 }
 
 func startFiles(t *testing.T) *fileEnv {
@@ -125,7 +127,7 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	srv.Start()
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
-	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), reports: filepath.Join(root, "reports"), log: fl, srv: srv, stopping: h.Stopping}, root: root, gitLog: gitLog, stderr: stderr, clock: clk, sessions: sessions}
+	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), reports: filepath.Join(root, "reports"), log: fl, srv: srv, stopping: h.Stopping}, root: root, gitLog: gitLog, stderr: stderr, clock: clk, sessions: sessions, closeServer: h.Close}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(f.Close)

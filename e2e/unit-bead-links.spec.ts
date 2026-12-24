@@ -102,7 +102,7 @@ test.describe("a unit's bead id", () => {
   test("clicking a unit's id opens its bead and leaves its details hidden", async ({
     page,
   }) => {
-    await page.goto(`${server.url}/`);
+    await page.goto(`${server.url}/work`);
     const unit = page.locator('#work [data-piece="unit"]', {
       has: page.locator('[data-part="id"]', { hasText: /^dk-1$/ }),
     });

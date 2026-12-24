@@ -262,7 +262,7 @@ reportPush(findPush());
 const scrollStoreName = "docket-scroll";
 const onReport = () => new URLSearchParams(location.search).has("report");
 // The history entry of a report left by a tab says which screen it showed.
-const screenPaths = {board: "/", backlog: "/backlog"};
+const screenPaths = {board: "/", work: "/work", backlog: "/backlog"};
 const screenAt = () => (history.state && history.state.screen) ||
   Object.keys(screenPaths).find((screen) => screenPaths[screen] === location.pathname) || "board";
 function readScroll() {
@@ -288,9 +288,12 @@ function returnTo(screen) {
   held = readScreens.has(screen) ? null : y;
   if (held === null) scrollOnceDrawn(y);
 }
-app.ports.screenRead.subscribe((screen) => {
-  readScreens.add(screen);
-  if (screen !== shown || held === null) return;
+// The screens that draw each content the page reads.
+const screensDrawing = {board: ["board", "work"], backlog: ["backlog"]};
+app.ports.screenRead.subscribe((content) => {
+  const screens = screensDrawing[content];
+  screens.forEach((screen) => readScreens.add(screen));
+  if (!screens.includes(shown) || held === null) return;
   scrollOnceDrawn(held);
   held = null;
 });

@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -1798,11 +1798,12 @@ summaryLine counts =
         ++ " parked"
 
 
-{-| The links to the Threads and Backlog tabs, the current screen's marked;
-Threads counts the threads waiting, when there are any. A plain click sends
+{-| The links to the Threads, Work and Backlog tabs, the current screen's marked;
+Threads counts the threads waiting and Work the units blocked on the owner in
+their terminal, when there are any. A plain click sends
 `onOpen` with the tab's screen; any other click is the browser's.
 -}
-tabs : { current : String, waiting : Maybe Int, onOpen : String -> msg } -> Html msg
+tabs : { current : String, waiting : Maybe Int, blocked : Int, onOpen : String -> msg } -> Html msg
 tabs config =
     let
         tab : { screen : String, address : String, name : String } -> Html msg
@@ -1830,9 +1831,18 @@ tabs config =
 
                 Nothing ->
                     "Threads"
+
+        workName : String
+        workName =
+            if config.blocked == 0 then
+                "Work"
+
+            else
+                "Work (" ++ String.fromInt config.blocked ++ " blocked)"
     in
     nav [ attribute "data-piece" "tabs", attribute "data-state" "default" ]
         [ tab { screen = "board", address = "/", name = threads }
+        , tab { screen = "work", address = "/work", name = workName }
         , tab { screen = "backlog", address = "/backlog", name = "Backlog" }
         ]
 
@@ -2242,6 +2252,13 @@ backlogProject config =
                     config.beads
                 )
         ]
+
+
+{-| What Work reads when the board has no units.
+-}
+noAgents : Html msg
+noAgents =
+    p [ attribute "data-piece" "no-agents", attribute "data-state" "default" ] [ text "No agents at work" ]
 
 
 {-| The work section: a heading, then the given project pieces.

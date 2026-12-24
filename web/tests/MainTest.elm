@@ -925,7 +925,7 @@ suite =
                         ]
         , test "the board's Work section is the work piece holding a project, a session and one unit piece per unit, in the board's order" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ workUnit "dk-1", workUnit "dk-2" ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ workUnit "dk-1", workUnit "dk-2" ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -959,7 +959,7 @@ suite =
                             }
                         )
                     )
-                    model
+                    onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -988,7 +988,7 @@ suite =
                             }
                         )
                     )
-                    model
+                    onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1004,7 +1004,7 @@ suite =
                     |> Event.expect (Main.UnitToggled "docket" "dk-9")
         , test "clicking a unit's id sends BeadOpened with the id and the unit's project name" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [ "dk" ], units = [ unit ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [ "dk" ], units = [ unit ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
@@ -1040,7 +1040,7 @@ suite =
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
+                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork |> Tuple.first
                 in
                 Expect.all
                     [ detailsCount
@@ -1050,7 +1050,7 @@ suite =
                     withUnit
         , test "toggling one unit leaves another's details hidden" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit, { unit | unit = "dk-10" } ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit, { unit | unit = "dk-10" } ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-9")
                     |> Tuple.first
@@ -1060,7 +1060,7 @@ suite =
                     |> Query.count (Expect.equal 1)
         , test "toggling a unit issues no request" <|
             \_ ->
-                Main.requestsFor model (Main.UnitToggled "docket" "dk-9")
+                Main.requestsFor onWork (Main.UnitToggled "docket" "dk-9")
                     |> Expect.equal []
         , test "a unit opened stays open when a later board is polled in" <|
             \_ ->
@@ -1073,7 +1073,7 @@ suite =
                     second =
                         { unit | unit = "dk-2", step = "writing" }
                 in
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ first, second ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ first, second ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-2")
                     |> Tuple.first
@@ -1088,7 +1088,7 @@ suite =
                         ]
         , test "the open units survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-9")
                     |> Tuple.first
@@ -1098,7 +1098,7 @@ suite =
                     |> Result.withDefault (Expect.fail "the model did not decode")
         , test "a saved model without openUnits decodes with every unit closed" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
@@ -1130,7 +1130,7 @@ suite =
 
                     withUnit : Main.Model
                     withUnit =
-                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model |> Tuple.first
+                        Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork |> Tuple.first
                 in
                 Expect.all
                     [ unfolded
@@ -1140,7 +1140,7 @@ suite =
                     withUnit
         , test "toggling a project issues no request" <|
             \_ ->
-                Main.requestsFor model (Main.ProjectToggled "docket")
+                Main.requestsFor onWork (Main.ProjectToggled "docket")
                     |> Expect.equal []
         , test "a folded project stays folded with its summary following a polled board, and another project stays unfolded" <|
             \_ ->
@@ -1149,7 +1149,7 @@ suite =
                     board seq standing =
                         Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ], sessions = [] }
                 in
-                Main.update (Main.BoardLoaded Nothing (board 1 "working")) model
+                Main.update (Main.BoardLoaded Nothing (board 1 "working")) onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1182,7 +1182,7 @@ suite =
                             }
                         )
                     )
-                    model
+                    onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1193,7 +1193,7 @@ suite =
                     |> Query.has [ exactText "3 threads waiting" ]
         , test "units opened before a fold show their details again after the project is unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.UnitToggled "docket" "dk-2")
                     |> Tuple.first
@@ -1210,7 +1210,7 @@ suite =
                         ]
         , test "the folded projects survive encodeModel and modelDecoder" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1230,10 +1230,10 @@ suite =
                     , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
                     , \m -> Main.update (Main.ProjectToggled "docket") m |> Tuple.first |> Main.update (Main.ProjectToggled "docket") |> Tuple.first |> foldedKey |> Expect.equal (Ok Nothing)
                     ]
-                    model
+                    onWork
         , test "a saved model without foldedProjects decodes with every project unfolded" <|
             \_ ->
-                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) model
+                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [] })) onWork
                     |> Tuple.first
                     |> Main.update (Main.ProjectToggled "docket")
                     |> Tuple.first
@@ -1348,15 +1348,13 @@ suite =
         , test "a board with the same seq but different units replaces the units" <|
             \_ ->
                 withBoard
+                    |> Main.update (Main.TabOpened "work")
+                    |> Tuple.first
                     |> Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [ session [ card ] ] }))
                     |> Tuple.first
                     |> Main.view
                     |> Query.fromHtml
                     |> Query.has [ id "work", text "dk-9" ]
-        , test "a board with no units draws no Work section" <|
-            \_ ->
-                viewOf [ session [ card ] ]
-                    |> Query.hasNot [ id "work" ]
         , test "a unit shows in the Work section with its id, project, standing, title and step" <|
             \_ ->
                 workOf unit
@@ -2413,15 +2411,14 @@ suite =
                       )
                     ]
                 )
-            , test "the heading and the summary sit above the Work section and the lanes" <|
+            , test "the heading and the summary sit right above the lanes, with no Work section between them" <|
                 \_ ->
                     Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
                         |> Tuple.first
                         |> pageOf
                         |> Query.children []
                         |> Expect.all
-                            [ Query.index -3 >> Query.has [ dataPiece "masthead" ]
-                            , Query.index -2 >> Query.has [ dataPiece "work" ]
+                            [ Query.index -2 >> Query.has [ dataPiece "masthead" ]
                             , Query.index -1 >> Query.has [ dataPiece "lanes" ]
                             ]
             , test "while a report restores the heading stays and no summary is shown" <|
@@ -2542,6 +2539,11 @@ pageSavedBeforeShift =
 model : Main.Model
 model =
     Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
+
+
+onWork : Main.Model
+onWork =
+    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "work", unsent = Nothing, touch = False } |> Tuple.first
 
 
 {-| The requests set off when the page's first change, a Later on c1, lands.
@@ -2740,7 +2742,7 @@ unitOf id project sessionId name =
 
 closedWorkOf : Board.Unit -> Query.Single Main.Msg
 closedWorkOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ u ], sessions = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ u ], sessions = [] })) onWork
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml
@@ -2751,7 +2753,7 @@ closedWorkOf u =
 -}
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ u ], sessions = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ u ], sessions = [] })) onWork
         |> Tuple.first
         |> Main.update (Main.UnitToggled u.project u.unit)
         |> Tuple.first
@@ -3171,7 +3173,7 @@ appliedTo2 msgs start =
 
 workBeadLink : Query.Single Main.Msg
 workBeadLink =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [ "dk" ], units = [ unit ], sessions = [] })) model
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [ "dk" ], units = [ unit ], sessions = [] })) onWork
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml

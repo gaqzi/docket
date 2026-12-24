@@ -109,7 +109,7 @@ test("the Work section reads project, then session, then units", async ({
 }) => {
   const own = await startWithTree();
   try {
-    await page.goto(`${own.url}/`);
+    await page.goto(`${own.url}/work`);
 
     const projects = page.locator('#work [data-piece="work-project"]');
     await expect(projects).toHaveCount(1);
@@ -135,7 +135,7 @@ test("clicking a unit's line shows its details and leaves the others hidden", as
 }) => {
   const own = await startWithTree();
   try {
-    await page.goto(`${own.url}/`);
+    await page.goto(`${own.url}/work`);
     const details = (id: string) => unitOf(page, id).locator('[data-part="details"]');
     const project = page.locator('#work [data-piece="work-project"]');
     const header = project.locator('[data-part="header"]');
@@ -270,7 +270,7 @@ test("a Work line is one line high and a project at most 800 wide", async ({
   });
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`${own.url}/`);
+    await page.goto(`${own.url}/work`);
     const docket = projectOf(page, "docket");
 
     await test.step("a long unit title", async () => {
@@ -417,7 +417,7 @@ test("a marked header line has its name and a 3 pixel bar in --error-ink", async
 }) => {
   const own = await startWithProjects();
   try {
-    await page.goto(`${own.url}/`);
+    await page.goto(`${own.url}/work`);
 
     for (const [scheme, ink, inkText] of [
       ["light", "rgb(192, 40, 28)", "rgb(17, 17, 17)"],

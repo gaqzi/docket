@@ -1,17 +1,17 @@
-// Browser test of switching between the Threads and Backlog tabs. It alone
-// proves what only a browser shows of the switch: a typed answer still in its
-// field after a trip to the backlog, the address with Back and Forward, the
+// Browser test of switching between the Threads, Work and Backlog tabs. It
+// alone proves what only a browser shows of the switch: a typed answer still in
+// its field after a trip to the backlog, the address with Back and Forward, the
 // address when a tab leaves a report reopened on Backlog and Back to it, each
 // tab's scroll position, kept across a reload, and left alone when a list
 // shorter on return grows again, the tabs on one line at 375 pixels, a pick
 // not yet sent kept across a reload of /backlog and sent from there, a click
-// outside a bead opened on Backlog, and a glide left for Backlog.
+// outside a bead opened on Work or Backlog, and a glide left for Backlog.
 //
-// The tabs' links, count and current mark, which clicks are left to the
-// browser, the keys and the key list on Backlog, what each tab shows, when the
-// backlog is read, and reports are tested in web/tests. A pressed notification
-// showing Threads is a step of notifications.spec.ts, and what the backlog
-// lists is backlog.spec.ts.
+// The tabs' links, counts and current mark, which clicks are left to the
+// browser, the keys and the key list on Work and Backlog, what each tab shows,
+// when the backlog is read, and reports are tested in web/tests. A pressed
+// notification showing Threads is a step of notifications.spec.ts, what Work
+// lists is work.spec.ts, and what the backlog lists is backlog.spec.ts.
 
 import {
   test,
@@ -77,7 +77,7 @@ const post = async (
   expect(posted.status(), "POST /api/asks should succeed").toBe(200);
 };
 
-// Both tabs are made several windows tall, so each can be left scrolled.
+// Every tab is made several windows tall, so each can be left scrolled.
 test.beforeEach(async ({ request }) => {
   tmp = mkdtempSync(join(tmpdir(), "docket-tabs-"));
   const bin = join(tmp, "bin");
@@ -102,6 +102,36 @@ test.beforeEach(async ({ request }) => {
   server = await startServer([], undefined, {
     PATH: `${bin}:${process.env.PATH}`,
   });
+
+  // The units Work lists, under one running session. The first is blocked on the
+  // owner, so the Work tab has its longest name.
+  writeFileSync(
+    join(server.sessions, `${process.pid}.json`),
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: "s-work",
+      name: "Docket dispatch",
+      cwd: alpha,
+    }),
+  );
+  const records = join(alpha, ".dispatch/tabs/work-status");
+  mkdirSync(records, { recursive: true });
+  for (let n = 1; n <= 80; n++) {
+    writeFileSync(
+      join(records, `al-${n}`),
+      [
+        "version: 1",
+        `project: ${alpha}`,
+        `title: Unit ${n}`,
+        ...(n === 1
+          ? ["standing: blocked", "waiting on: human"]
+          : ["standing: working"]),
+        "session: s-work",
+        `session pid: ${process.pid}`,
+        "",
+      ].join("\n"),
+    );
+  }
 
   await post(request, [
     ask("Which port?", "It is the simplest."),
@@ -130,6 +160,8 @@ test.afterEach(() => {
 const tabs = (page: Page) => page.locator('[data-piece="tabs"]');
 const threadsTab = (page: Page) =>
   tabs(page).getByRole("link", { name: /^Threads( \(\d+\))?$/ });
+const workTab = (page: Page) =>
+  tabs(page).getByRole("link", { name: /^Work( \(\d+ blocked\))?$/ });
 const backlogTab = (page: Page) =>
   tabs(page).getByRole("link", { name: "Backlog", exact: true });
 const thread = (page: Page) => page.locator("#card-c1");
@@ -142,8 +174,9 @@ const where = async (page: Page) => ({
   path: new URL(page.url()).pathname + new URL(page.url()).search,
   current: (
     await tabs(page).locator('a[aria-current="page"]').allTextContents()
-  ).map((name) => name.replace(/ \(\d+\)$/, "")),
+  ).map((name) => name.replace(/ \(\d+( blocked)?\)$/, "")),
   threads: await thread(page).isVisible(),
+  work: await page.locator("#work").isVisible(),
   backlog: await beads(page).isVisible(),
 });
 
@@ -151,12 +184,21 @@ const onThreads = {
   path: "/",
   current: ["Threads"],
   threads: true,
+  work: false,
+  backlog: false,
+};
+const onWork = {
+  path: "/work",
+  current: ["Work"],
+  threads: false,
+  work: true,
   backlog: false,
 };
 const onBacklog = {
   path: "/backlog",
   current: ["Backlog"],
   threads: false,
+  work: false,
   backlog: true,
 };
 
@@ -200,7 +242,7 @@ const answeredInLog = () =>
     .filter((line) => line.action === "card.answered")
     .map((line) => line.data.card);
 
-test("the owner switches between the threads and the backlog by tab", async ({
+test("the owner switches between the threads, Work and the backlog by tab", async ({
   page,
   request,
 }) => {
@@ -246,6 +288,11 @@ test("the owner switches between the threads and the backlog by tab", async ({
     await threadsTab(page).click();
     await shows(page, onThreads);
 
+    await page.goBack();
+    await shows(page, onReopened);
+
+    await workTab(page).click();
+    await shows(page, onWork);
     await page.goBack();
     await shows(page, onReopened);
 
@@ -324,6 +371,31 @@ test("the owner switches between the threads and the backlog by tab", async ({
     expect(await scrollY(page), "the page should not move").toBe(end);
   });
 
+  await test.step("Work has its own address and keeps its place", async () => {
+    await page.goto(`${server.url}/`);
+    await shows(page, onThreads);
+    await scrollTo(page, 500);
+    await workTab(page).dispatchEvent("click");
+    await shows(page, onWork);
+    await expect.poll(() => scrollY(page)).toBe(0);
+
+    await scrollTo(page, 700);
+    await threadsTab(page).dispatchEvent("click");
+    await shows(page, onThreads);
+    await expect.poll(() => scrollY(page)).toBe(500);
+    await workTab(page).dispatchEvent("click");
+    await shows(page, onWork);
+    await expect.poll(() => scrollY(page)).toBe(700);
+
+    await page.reload();
+    await shows(page, onWork);
+    await expect.poll(() => scrollY(page)).toBe(700);
+    await page.goBack();
+    await shows(page, onThreads);
+    await page.goForward();
+    await shows(page, onWork);
+  });
+
   await test.step("the tabs fit on one line at 375 px wide", async () => {
     await page.setViewportSize({ width: 375, height: 800 });
 
@@ -352,7 +424,7 @@ test("the owner switches between the threads and the backlog by tab", async ({
           ),
         };
       });
-    expect(layout).toEqual({ linesPerTab: [1, 1], rows: 1, inside: true });
+    expect(layout).toEqual({ linesPerTab: [1, 1, 1], rows: 1, inside: true });
     await page.setViewportSize({ width: 1280, height: 600 });
   });
 
@@ -376,9 +448,22 @@ test("the owner switches between the threads and the backlog by tab", async ({
     expect(answeredInLog(), "one card.answered line for c1").toEqual(["c1"]);
   });
 
-  await test.step("a click outside a bead opened on Backlog closes it and still does what it did", async () => {
-    await page.goto(`${server.url}/backlog`);
+  await test.step("a click outside a bead opened on Work or Backlog closes it and still does what it did", async () => {
     const panel = page.locator('[data-piece="bead-panel"]');
+    const unitBead = (id: string) =>
+      page.locator('#work [data-part="id"]').getByText(id, { exact: true });
+    await page.goto(`${server.url}/work`);
+    await unitBead("al-2").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-2");
+
+    await unitBead("al-3").click();
+    await expect(panel.locator('[data-part="id"]')).toHaveText("al-3");
+
+    await backlogTab(page).click();
+    await shows(page, onBacklog);
+    await expect(panel).toHaveCount(0);
+
+    await page.goto(`${server.url}/backlog`);
     const bead = (id: string) => beads(page).getByText(id, { exact: true });
     await bead("al-1").click();
     await expect(panel.locator('[data-part="id"]')).toHaveText("al-1");

@@ -51,8 +51,9 @@ read (screenRead). Sent while the old screen is still drawn.
 port showScreen : { from : String, to : String } -> Cmd msg
 
 
-{-| Tells the shell that a screen's content, empty or not, has been read: the
-board's or the backlog's. A scroll position is returned to only from then on.
+{-| Tells the shell that content, empty or not, has been read: the board's,
+which Threads and Work both draw, or the backlog's. A screen's scroll position
+is returned to only from then on.
 -}
 port screenRead : String -> Cmd msg
 

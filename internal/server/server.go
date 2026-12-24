@@ -251,6 +251,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", serveBoardShell)
+	mux.HandleFunc("GET /work", serveWorkShell)
 	mux.HandleFunc("GET /backlog", serveBacklogShell)
 	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
@@ -334,6 +335,10 @@ var currentPageBuild = pageshell.BuildID(pageshell.Template, pageshell.BoardHead
 
 func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 	serveAppShell(w, r, "board")
+}
+
+func serveWorkShell(w http.ResponseWriter, r *http.Request) {
+	serveAppShell(w, r, "work")
 }
 
 func serveBacklogShell(w http.ResponseWriter, r *http.Request) {

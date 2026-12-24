@@ -215,14 +215,14 @@ beside =
                         , Query.hasNot [ piece "work" ]
                         , Query.has [ id "report-button" ]
                         ]
-        , test "the board page draws the asks and no backlog" <|
+        , test "the board page draws the asks, no work tree and no backlog" <|
             \_ ->
                 opened "board" Nothing
                     |> update (Main.BoardLoaded Nothing (Ok busyBoard))
                     |> viewing
                     |> Expect.all
                         [ Query.has [ id "card-c1" ]
-                        , Query.has [ piece "work" ]
+                        , Query.hasNot [ piece "work" ]
                         , Query.hasNot [ piece "backlog-project" ]
                         ]
         , test "on the backlog page a card key answers no hidden card" <|

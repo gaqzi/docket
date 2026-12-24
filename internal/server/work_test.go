@@ -9,7 +9,7 @@
 // line is reported once however often it rescans, again when its text changes,
 // again when its line number changes, and again for the same text in another
 // record; a blank line is not reported; a control character in the record path
-// is escaped so one report stays one line.
+// is escaped so one report stays one line. The shell of /work is one more test.
 
 package server_test
 
@@ -493,4 +493,14 @@ func TestBoard_carries_the_fields_a_units_standing_adds(t *testing.T) {
 			require.Equal(t, []map[string]any{want}, got, "expected the unit with its standing's fields")
 		})
 	}
+}
+
+func TestWork_the_page_at_work_is_the_board_shell_with_the_work_view(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+
+	got := e.do("GET", "/work", "", "")
+
+	require.Equal(t, 200, got.status, "expected the shell to be served at /work, got body %s", got.body)
+	require.Equal(t, []bool{true, true}, []bool{pageFlag.MatchString(got.body), strings.Contains(got.body, `view: "work"`)}, "expected a page id and the work view in the flags of /work")
 }

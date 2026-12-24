@@ -63,20 +63,28 @@ sentSuite =
 
 blockedSuite : Test
 blockedSuite =
-    describe "only a unit blocked on the owner counts as blocked"
+    describe "a unit counts as blocked only when it is blocked on the owner and its session has no waiting thread"
         (List.map
-            (\{ name, given, title } ->
+            (\{ name, cards, units, title } ->
                 test name <|
                     \_ ->
-                        boardWith [ cardIn Open ] [ given ]
+                        boardWith cards units
                             |> Title.fromBoard
                             |> Expect.equal title
             )
-            [ { name = "blocked, waiting on human", given = blockedOnYou, title = "(1, 1 blocked) docket" }
-            , { name = "blocked, waiting on human, its session gone", given = { blockedOnYou | stopped = True }, title = "(1) docket" }
-            , { name = "blocked until 14:30", given = { blockedOnYou | waitingOn = "", until = "14:30" }, title = "(1) docket" }
-            , { name = "working", given = { blockedOnYou | standing = "working", waitingOn = "" }, title = "(1) docket" }
-            , { name = "ready to land", given = { blockedOnYou | standing = "done", waitingOn = "" }, title = "(1) docket" }
+            [ { name = "blocked, waiting on human", cards = [ cardIn Open ], units = [ blockedOnYou ], title = "(1, 1 blocked) docket" }
+            , { name = "blocked, waiting on human, its session gone", cards = [ cardIn Open ], units = [ { blockedOnYou | stopped = True } ], title = "(1) docket" }
+            , { name = "blocked until 14:30", cards = [ cardIn Open ], units = [ { blockedOnYou | waitingOn = "", until = "14:30" } ], title = "(1) docket" }
+            , { name = "working", cards = [ cardIn Open ], units = [ { blockedOnYou | standing = "working", waitingOn = "" } ], title = "(1) docket" }
+            , { name = "ready to land", cards = [ cardIn Open ], units = [ { blockedOnYou | standing = "done", waitingOn = "" } ], title = "(1) docket" }
+            , { name = "blocked, its session having no thread", cards = [ cardIn Open ], units = [ { blockedOnYou | session = "s2" } ], title = "(1, 1 blocked) docket" }
+            , { name = "blocked, its session having an open thread", cards = [ cardIn Open ], units = [ { blockedOnYou | session = "s1" } ], title = "(1) docket" }
+            , { name = "blocked, its session having a parked thread", cards = [ cardIn Later ], units = [ { blockedOnYou | session = "s1" } ], title = "(1) docket" }
+            , { name = "blocked, its session having an answered thread not yet sent", cards = [ cardIn Answered ], units = [ { blockedOnYou | session = "s1" } ], title = "docket" }
+            , { name = "blocked, its session having only a sent thread", cards = [ cardIn Sent ], units = [ { blockedOnYou | session = "s1" } ], title = "(1 blocked) docket" }
+            , { name = "blocked, its session having only a withdrawn thread", cards = [ cardIn Withdrawn ], units = [ { blockedOnYou | session = "s1" } ], title = "(1 blocked) docket" }
+            , { name = "blocked, the waiting thread being of a session whose id only starts with its own", cards = [ cardIn Open ], units = [ { blockedOnYou | session = "s" } ], title = "(1, 1 blocked) docket" }
+            , { name = "two blocked, one's session having a waiting thread", cards = [ cardIn Open ], units = [ { blockedOnYou | session = "s1" }, { blockedOnYou | unit = "dk-2", session = "s2" } ], title = "(1, 1 blocked) docket" }
             ]
         )
 

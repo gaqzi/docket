@@ -649,6 +649,7 @@ suite =
                         live : Main.Model
                         live =
                             fresh
+                                |> update (Main.TabOpened "work")
                                 |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
                                 |> update (Main.ProjectToggled "shop")
                                 |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ sentCard, openCard ])))
@@ -660,10 +661,10 @@ suite =
                                 |> Result.mapError Decode.errorToString
                     in
                     update (Main.ReportLoaded loaded) restoring
-                        |> viewing
                         |> Expect.all
-                            [ Query.has [ id "card-c2" ]
-                            , Query.find [ attribute (Html.Attributes.attribute "data-piece" "work-project") ]
+                            [ update (Main.TabOpened "board") >> viewing >> Query.has [ id "card-c2" ]
+                            , viewing
+                                >> Query.find [ attribute (Html.Attributes.attribute "data-piece" "work-project") ]
                                 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "folded") ]
                             ]
             ]

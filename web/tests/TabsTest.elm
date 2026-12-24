@@ -1,7 +1,7 @@
 module TabsTest exposing (suite)
 
-{-| The Threads and Backlog tabs: switching between them, what each shows, and
-which one a report restores.
+{-| The Threads, Work and Backlog tabs: switching between them, what each shows,
+the Work tab's count, and which one a report restores.
 -}
 
 import Api
@@ -24,8 +24,10 @@ import Test.Html.Selector exposing (Selector, attribute, exactText, tag, text)
 
 suite : Test
 suite =
-    describe "the Threads and Backlog tabs"
+    describe "the Threads, Work and Backlog tabs"
         [ switching
+        , screens
+        , noAgents
         , requests
         , links
         , clicks
@@ -107,6 +109,77 @@ switching =
         ]
 
 
+screens : Test
+screens =
+    describe "what the threads and Work show of a board with a thread and two units"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        opened row.view
+                            |> apply row.msgs
+                            |> viewing
+                            |> Expect.all
+                                [ Query.findAll [ attribute (Html.Attributes.id "card-c1") ] >> Query.count (Expect.equal row.threads)
+                                , Query.findAll [ piece "lanes" ] >> Query.count (Expect.equal row.threads)
+                                , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.tree)
+                                , Query.findAll [ piece "unit" ] >> Query.count (Expect.equal row.units)
+                                ]
+            )
+            [ { name = "the landing page shows the thread and no project tree", view = "board", msgs = [ oneBlocked ], threads = 1, tree = 0, units = 0 }
+            , { name = "Work shows the tree with both units and no thread", view = "work", msgs = [ oneBlocked ], threads = 0, tree = 1, units = 2 }
+            , { name = "the Work tab pressed on the threads leaves them for the tree", view = "board", msgs = [ oneBlocked, toWork ], threads = 0, tree = 1, units = 2 }
+            , { name = "a pressed notification leaves Work for the threads", view = "work", msgs = [ oneBlocked, toThreads ], threads = 1, tree = 0, units = 0 }
+            ]
+            ++ [ test "a folded project and an opened unit are as left after trips to the other tabs" <|
+                    \_ ->
+                        opened "work"
+                            |> apply
+                                [ boardWithUnits 1 [] [ blockedUnit, { blockedUnit | unit = "dk-2", project = "/work/q" } ]
+                                , Main.UnitToggled "/work/p" "dk-1"
+                                , Main.ProjectToggled "/work/q"
+                                , toThreads
+                                , toBacklog
+                                , toWork
+                                ]
+                            |> viewing
+                            |> Expect.all
+                                [ Query.hasNot [ piece "lanes" ]
+                                , Query.findAll [ part "details" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ piece "work-project" ]
+                                    >> Expect.all
+                                        [ Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "unfolded") ]
+                                        , Query.index 1 >> Query.has [ attribute (Html.Attributes.attribute "data-state" "folded") ]
+                                        ]
+                                ]
+               ]
+        )
+
+
+noAgents : Test
+noAgents =
+    describe "the line \"No agents at work\""
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        opened row.view
+                            |> apply row.msgs
+                            |> viewing
+                            |> Query.findAll [ exactText "No agents at work" ]
+                            |> Query.count (Expect.equal row.lines)
+            )
+            [ { name = "is not on Work before the first board arrives", view = "work", msgs = [], lines = 0 }
+            , { name = "is not on Work when the first read of the board failed", view = "work", msgs = [ Main.BoardLoaded Nothing (Err Http.NetworkError) ], lines = 0 }
+            , { name = "is on Work once a board with no units arrives", view = "work", msgs = [ boardWithUnits 1 [] [] ], lines = 1 }
+            , { name = "is on Work once the board of an empty log arrives, at seq 0", view = "work", msgs = [ boardWithUnits 0 [] [] ], lines = 1 }
+            , { name = "is not on Work while a unit is listed", view = "work", msgs = [ oneBlocked ], lines = 0 }
+            , { name = "comes to Work when a later board drops the last unit", view = "work", msgs = [ oneBlocked, boardWithUnits 2 [] [] ], lines = 1 }
+            , { name = "is not on the threads with no units", view = "board", msgs = [ boardWithUnits 1 [] [] ], lines = 0 }
+            ]
+        )
+
+
 requests : Test
 requests =
     describe "what opening a tab asks the server for"
@@ -146,31 +219,84 @@ links =
                         opened row.view
                             |> apply row.msgs
                             |> viewing
-                            |> tabsRead row.threads row.current
+                            |> tabsRead row.threads row.work row.current
             )
             [ { name = "2 open and 1 parked thread over two sessions read Threads (3) on the backlog, with Backlog current"
               , view = "backlog"
               , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Later ], [ cardIn "c3" Open ] ] ]
               , threads = "Threads (3)"
+              , work = "Work"
               , current = "/backlog"
               }
             , { name = "answered and sent threads are not counted, and Threads has no count and is current"
               , view = "board"
               , msgs = [ loadedBoard [ [ cardIn "c1" Answered, cardIn "c2" Sent ] ] ]
               , threads = "Threads"
+              , work = "Work"
               , current = "/"
               }
             , { name = "a pick not yet sent counts as answered"
               , view = "board"
               , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Main.AnswerPressed "c1" "8080" ]
               , threads = "Threads (1)"
+              , work = "Work"
               , current = "/"
               }
             , { name = "the count follows a new board while the backlog shows"
               , view = "board"
               , msgs = [ loadedBoard [ [ cardIn "c1" Open ] ], toBacklog, laterBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ] ]
               , threads = "Threads (2)"
+              , work = "Work"
               , current = "/backlog"
+              }
+            , { name = "a unit blocked with no waiting thread reads Work (1 blocked) on the threads"
+              , view = "board"
+              , msgs = [ oneBlocked ]
+              , threads = "Threads (1)"
+              , work = "Work (1 blocked)"
+              , current = "/"
+              }
+            , { name = "a unit blocked with no waiting thread reads Work (1 blocked) on Work, with Work current"
+              , view = "work"
+              , msgs = [ oneBlocked ]
+              , threads = "Threads (1)"
+              , work = "Work (1 blocked)"
+              , current = "/work"
+              }
+            , { name = "a unit blocked with no waiting thread reads Work (1 blocked) on the backlog"
+              , view = "backlog"
+              , msgs = [ oneBlocked ]
+              , threads = "Threads (1)"
+              , work = "Work (1 blocked)"
+              , current = "/backlog"
+              }
+            , { name = "the Work count follows a new board while the backlog shows"
+              , view = "board"
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open ] ], toBacklog, boardWithUnits 2 [ [ cardIn "c1" Open ] ] [ { blockedUnit | session = "s2" } ] ]
+              , threads = "Threads (1)"
+              , work = "Work (1 blocked)"
+              , current = "/backlog"
+              }
+            , { name = "the Work count goes when a new board has the unit working again"
+              , view = "work"
+              , msgs = [ oneBlocked, boardWithUnits 2 [ [ cardIn "c1" Open ] ] [ { blockedUnit | standing = "working", waitingOn = "" } ] ]
+              , threads = "Threads (1)"
+              , work = "Work"
+              , current = "/work"
+              }
+            , { name = "a pick not yet sent leaves its session's unit waiting on docket"
+              , view = "board"
+              , msgs = [ boardWithUnits 1 [ [ cardIn "c1" Open ] ] [ blockedUnit ], Main.AnswerPressed "c1" "8080" ]
+              , threads = "Threads"
+              , work = "Work"
+              , current = "/"
+              }
+            , { name = "a unit blocked in a waiting session with no waiting thread reads Work (1 blocked)"
+              , view = "board"
+              , msgs = [ waitingBlocked ]
+              , threads = "Threads"
+              , work = "Work (1 blocked)"
+              , current = "/"
               }
             ]
         )
@@ -193,6 +319,8 @@ clicks =
                                     ]
                 )
                 [ { name = "Backlog, from the threads", view = "board", href = "/backlog", want = toBacklog }
+                , { name = "Work, from the threads", view = "board", href = "/work", want = toWork }
+                , { name = "Threads, from Work", view = "work", href = "/", want = toThreads }
                 , { name = "Threads, from the backlog", view = "backlog", href = "/", want = toThreads }
                 , { name = "the current tab, which would otherwise reload the page", view = "board", href = "/", want = toThreads }
                 ]
@@ -221,7 +349,7 @@ clicks =
 shared : Test
 shared =
     describe "the page around the tabs"
-        [ describe "shows its heading, counts, tabs, connection line and newer page's bar, each with its Reload, Report button and keys hint on both, and Work on the threads only"
+        [ describe "shows its heading, counts, tabs, connection line and newer page's bar, each with its Reload, Report button and keys hint on all three, and the Work section on Work only"
             (List.map
                 (\row ->
                     test row.name <|
@@ -239,24 +367,50 @@ shared =
                                     , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.work)
                                     ]
                 )
-                [ { name = "the threads", msgs = [], work = 1 }
+                [ { name = "the threads", msgs = [], work = 0 }
+                , { name = "Work", msgs = [ toWork ], work = 1 }
                 , { name = "the backlog", msgs = [ toBacklog ], work = 0 }
                 ]
             )
-        , test "the browser title is the same on both tabs" <|
-            \_ ->
-                opened "board"
-                    |> apply [ loadedBoard [ [ cardIn "c1" Open ] ], toBacklog ]
-                    |> Main.document
-                    |> .title
-                    |> Expect.equal "(1) docket"
+        , describe "the browser title counts the blocked unit the same on every tab"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.view
+                                |> apply [ oneBlocked ]
+                                |> Main.document
+                                |> .title
+                                |> Expect.equal "(1, 1 blocked) docket"
+                )
+                [ { name = "the threads", view = "board" }
+                , { name = "Work", view = "work" }
+                , { name = "the backlog", view = "backlog" }
+                ]
+            )
         ]
 
 
 keys : Test
 keys =
-    describe "keys on the backlog tab"
-        [ describe "a key that acts on threads does nothing once the backlog shows"
+    describe "keys on the tabs that show no thread"
+        (List.map keysOn [ { tab = "Work", to = toWork }, { tab = "the backlog", to = toBacklog } ]
+            ++ [ test "the key list on the threads shows both groups" <|
+                    \_ ->
+                        opened "backlog"
+                            |> apply [ toThreads, Main.KeyListToggled ]
+                            |> viewing
+                            |> Query.find [ piece "key-list" ]
+                            |> Query.findAll [ part "group" ]
+                            |> Query.count (Expect.equal 2)
+               ]
+        )
+
+
+keysOn : { tab : String, to : Main.Msg } -> Test
+keysOn { tab, to } =
+    describe ("on " ++ tab)
+        [ describe "a key that acts on threads does nothing once it shows"
             (List.map
                 (\row ->
                     test row.name <|
@@ -271,17 +425,20 @@ keys =
                                     Decode.decodeValue (Main.cardKeyDecoder model) (keydown row.key row.shift)
                             in
                             ( Result.toMaybe (decoded threads) /= Nothing
-                            , Result.toMaybe (decoded (apply [ toBacklog ] threads))
+                            , Result.toMaybe (decoded (apply [ to ] threads))
                             )
                                 |> Expect.equal ( True, Nothing )
                 )
                 [ { name = "S-s sends no stack", focused = "c2", key = "S", shift = True }
+                , { name = "a answers nothing", focused = "c1", key = "a", shift = False }
                 , { name = "u undoes nothing", focused = "c1", key = "u", shift = False }
                 , { name = "j moves no focus", focused = "c1", key = "j", shift = False }
                 , { name = "k moves no focus", focused = "c2", key = "k", shift = False }
                 , { name = "l moves no focus", focused = "c1", key = "l", shift = False }
                 , { name = "h moves no focus", focused = "c2", key = "h", shift = False }
                 , { name = "t opens no field", focused = "c1", key = "t", shift = False }
+                , { name = "S-d opens no details", focused = "c1", key = "D", shift = True }
+                , { name = "S-a opens no option details", focused = "c1", key = "A", shift = True }
                 ]
             )
         , describe "a page key still works"
@@ -289,7 +446,7 @@ keys =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Decode.decodeValue (Main.keyDecoder (apply [ toBacklog ] twoStacks)) (keydown row.key False)
+                            Decode.decodeValue (Main.keyDecoder (apply [ to ] twoStacks)) (keydown row.key False)
                                 |> Expect.equal (Ok row.want)
                 )
                 [ { name = "~ opens the report box", key = "~", want = Main.ReportOpened }
@@ -300,7 +457,7 @@ keys =
         , test "the key list shows only ~, ? and Esc, with no thread group" <|
             \_ ->
                 opened "board"
-                    |> apply [ toBacklog, Main.KeyListToggled ]
+                    |> apply [ to, Main.KeyListToggled ]
                     |> viewing
                     |> Query.find [ piece "key-list" ]
                     |> Expect.all
@@ -314,14 +471,6 @@ keys =
                                 , Query.index 2 >> Query.has [ text "close" ]
                                 ]
                         ]
-        , test "the key list on the threads shows both groups" <|
-            \_ ->
-                opened "backlog"
-                    |> apply [ toThreads, Main.KeyListToggled ]
-                    |> viewing
-                    |> Query.find [ piece "key-list" ]
-                    |> Query.findAll [ part "group" ]
-                    |> Query.count (Expect.equal 2)
         ]
 
 
@@ -354,7 +503,10 @@ reports =
                             Err error ->
                                 Expect.fail (Decode.errorToString error)
             )
-            [ { name = "filed on the backlog, restored with its page", view = "backlog", msgs = [], stored = identity, current = "/backlog" }
+            [ { name = "filed on Work, restored with its page", view = "work", msgs = [], stored = identity, current = "/work" }
+            , { name = "filed on Work, restored by replaying its messages", view = "work", msgs = [], stored = withoutPage, current = "/work" }
+            , { name = "filed after switching to Work, restored by replaying its messages", view = "board", msgs = [ toWork ], stored = withoutPage, current = "/work" }
+            , { name = "filed on the backlog, restored with its page", view = "backlog", msgs = [], stored = identity, current = "/backlog" }
             , { name = "filed on the backlog, restored by replaying its messages", view = "backlog", msgs = [], stored = withoutPage, current = "/backlog" }
             , { name = "filed after switching to the backlog, restored by replaying its messages", view = "board", msgs = [ toBacklog ], stored = withoutPage, current = "/backlog" }
             , { name = "filed after switching to the threads, restored by replaying its messages", view = "backlog", msgs = [ toThreads ], stored = withoutPage, current = "/" }
@@ -437,11 +589,27 @@ messageOpened =
 -}
 waitingBoard : Board.Board
 waitingBoard =
+    asWaiting (boardOf [ [ cardIn "c1" Open ] ])
+
+
+{-| Session s1 is waiting and its only thread is sent; dk-1, under it, is
+blocked on the owner.
+-}
+waitingBlocked : Main.Msg
+waitingBlocked =
     let
         board : Board.Board
         board =
-            boardOf [ [ cardIn "c1" Open ] ]
+            asWaiting (boardOf [ [ cardIn "c1" Sent ] ])
+    in
+    Main.BoardLoaded Nothing (Ok { board | units = [ blockedUnit ] })
 
+
+{-| The board with every session waiting with a message long enough to fold.
+-}
+asWaiting : Board.Board -> Board.Board
+asWaiting board =
+    let
         waiting : Board.Waiting
         waiting =
             { waitingFor = "permission prompt"
@@ -471,6 +639,11 @@ toThreads =
     Main.TabOpened "board"
 
 
+toWork : Main.Msg
+toWork =
+    Main.TabOpened "work"
+
+
 toBacklog : Main.Msg
 toBacklog =
     Main.TabOpened "backlog"
@@ -497,10 +670,21 @@ typingOnThreads =
             ]
 
 
+{-| Two threads in a session each; c1 has a detail for its first option.
+-}
 twoStacks : Main.Model
 twoStacks =
+    let
+        card : Board.Card
+        card =
+            cardIn "c1" Open
+
+        detailed : Board.Card
+        detailed =
+            { card | details = [ { title = "Today", body = "We use 8080.", bodyDoc = RichText.fromText "We use 8080.", option = Just "8080" } ] }
+    in
     opened "board"
-        |> apply [ loadedBoard [ [ cardIn "c1" Open ], [ cardIn "c2" Answered ] ] ]
+        |> apply [ loadedBoard [ [ detailed ], [ cardIn "c2" Answered ] ] ]
 
 
 {-| A board with a thread and a unit of work, then two polls that failed.
@@ -516,6 +700,28 @@ busy =
     , Main.BoardLoaded Nothing (Err Http.NetworkError)
     , Main.BoardLoaded Nothing (Err Http.NetworkError)
     ]
+
+
+{-| Session s1 has an open thread; dk-1 is blocked on the owner and dk-2 works,
+both under session s2, which has none.
+-}
+oneBlocked : Main.Msg
+oneBlocked =
+    boardWithUnits 1
+        [ [ cardIn "c1" Open ] ]
+        [ { blockedUnit | session = "s2" }
+        , { blockedUnit | unit = "dk-2", standing = "working", waitingOn = "", session = "s2" }
+        ]
+
+
+boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Main.Msg
+boardWithUnits seq stacks units =
+    let
+        board : Board.Board
+        board =
+            boardOf stacks
+    in
+    Main.BoardLoaded Nothing (Ok { board | seq = seq, units = units })
 
 
 backlogArrives : Main.Msg
@@ -601,15 +807,16 @@ viewing m =
     Main.view m |> Query.fromHtml
 
 
-tabsRead : String -> String -> Query.Single msg -> Expectation
-tabsRead threads current =
+tabsRead : String -> String -> String -> Query.Single msg -> Expectation
+tabsRead threads work current =
     Expect.all
         [ Query.find [ piece "tabs" ]
             >> Query.findAll [ tag "a" ]
             >> Expect.all
-                [ Query.count (Expect.equal 2)
+                [ Query.count (Expect.equal 3)
                 , Query.index 0 >> Query.has [ attribute (Html.Attributes.href "/"), exactText threads ]
-                , Query.index 1 >> Query.has [ attribute (Html.Attributes.href "/backlog"), exactText "Backlog" ]
+                , Query.index 1 >> Query.has [ attribute (Html.Attributes.href "/work"), exactText work ]
+                , Query.index 2 >> Query.has [ attribute (Html.Attributes.href "/backlog"), exactText "Backlog" ]
                 ]
         , currentTab current
         ]
@@ -632,7 +839,7 @@ currentTab current =
                                 Query.hasNot [ ariaCurrent ]
                            )
                 )
-                [ "/", "/backlog" ]
+                [ "/", "/work", "/backlog" ]
             )
 
 

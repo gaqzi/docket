@@ -44,6 +44,7 @@ type alias Model =
     , slots : List Slots.Slot -- where the page draws what it shows, not saved
     , boardTag : Maybe String
     , boardRestored : Bool
+    , boardArrived : Bool -- a whole board has been read, even an empty log's at seq 0
     , typed : Dict String String
     , open : Set ( String, String )
     , openUnits : Set ( String, String )
@@ -899,6 +900,7 @@ init flags =
             , groupKeys = Dict.empty
             , boardTag = Nothing
             , boardRestored = False
+            , boardArrived = False
             , typed = Dict.empty
             , open = Set.empty
             , openUnits = Set.empty
@@ -949,7 +951,7 @@ readClock =
         |> Task.perform identity
 
 
-{-| The stored changes, on the board's and the backlog's page; restoring a report triggers
+{-| The stored changes, on every tab's page; restoring a report triggers
 nothing, so it leaves them in storage.
 -}
 initialQueue : Flags -> Sync.Queue
@@ -961,8 +963,8 @@ initialQueue flags =
         Sync.empty
 
 
-{-| The operations on the stored reports that the page starts with: the board's
-and the backlog's page list them.
+{-| The operations on the stored reports that the page starts with: every tab's
+page lists them.
 -}
 reportStoreAtStart : Flags -> List Encode.Value
 reportStoreAtStart flags =
@@ -2338,7 +2340,7 @@ takeReply msg model =
             let
                 held : Model
                 held =
-                    { model | sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
+                    { model | boardArrived = True, sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
@@ -3273,6 +3275,7 @@ encodeModelWithBoard board model =
             ++ encodeBoxes "shiftPressed" model.shiftPressed
             ++ encodeScreen model.screen
             ++ encodeBacklog model.backlog
+            ++ encodeBoardArrived model.board.seq model.boardArrived
         )
 
 
@@ -3290,6 +3293,18 @@ encodeBoxes key boxes =
 boxesDecoder : String -> Decoder (Set String)
 boxesDecoder key =
     Decode.oneOf [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
+
+
+{-| That an empty log's board has been read. A seq above 0 says by itself that a
+board has been, so nothing else is written, as by a page saved before the flag.
+-}
+encodeBoardArrived : Int -> Bool -> List ( String, Encode.Value )
+encodeBoardArrived seq arrived =
+    if arrived && seq == 0 then
+        [ ( "boardArrived", Encode.bool True ) ]
+
+    else
+        []
 
 
 {-| The screen, unless it is the board's, which a page saved without one is.
@@ -4274,7 +4289,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -4287,6 +4302,7 @@ modelDecoder =
                         , groupKeys = Dict.empty
                         , boardTag = Nothing
                         , boardRestored = False
+                        , boardArrived = boardArrived || board.seq > 0
                         , typed = typed
                         , open = open
                         , openUnits = openUnits
@@ -4371,6 +4387,7 @@ modelDecoder =
         |> andMap (boxesDecoder "shiftPressed")
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
         |> andMap (Decode.oneOf [ Decode.field "backlog" Backlog.decoder, Decode.succeed Backlog.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4926,19 +4943,20 @@ viewScreen model =
         "backlog" ->
             viewBacklog model.backlog
 
+        "work" ->
+            [ viewWork model ]
+
         _ ->
             viewBoard model
 
 
 viewBoard : Model -> List (Html Msg)
 viewBoard model =
-    viewWork model
-        :: (if model.restoring == Nothing then
-                [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
+    if model.restoring == Nothing then
+        [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
 
-            else
-                []
-           )
+    else
+        []
 
 
 viewBacklog : Backlog -> List (Html Msg)
@@ -4987,6 +5005,7 @@ viewHeader model =
         , Piece.tabs
             { current = model.screen
             , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
+            , blocked = List.length (Board.blockedInTerminal (drawnBoard model))
             , onOpen = TabOpened
             }
         ]
@@ -5052,11 +5071,14 @@ countShown sessions =
 
 viewWork : Model -> Html Msg
 viewWork model =
-    if List.isEmpty model.board.units then
-        text ""
+    if not (List.isEmpty model.board.units) then
+        Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build (drawnBoard model)) }
+
+    else if model.boardArrived then
+        Piece.noAgents
 
     else
-        Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build (drawnBoard model)) }
+        text ""
 
 
 viewWorkProject : Model -> WorkTree.Project -> Html Msg

@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, Waiting, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, Waiting, blockedInTerminal, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -48,6 +48,25 @@ type alias Unit =
 blockedOnOwner : Unit -> Bool
 blockedOnOwner u =
     not u.stopped && u.standing == "blocked" && u.waitingOn == "human"
+
+
+{-| The units blocked on the owner whose session has no thread that waits on
+docket: one open, parked, or answered and not yet sent.
+-}
+blockedInTerminal : Board -> List Unit
+blockedInTerminal board =
+    let
+        waits : Card -> Bool
+        waits card =
+            card.status == Open || card.status == Later || card.status == Answered
+
+        waitingSessions : List String
+        waitingSessions =
+            board.sessions
+                |> List.filter (\s -> List.any waits s.cards)
+                |> List.map .session
+    in
+    List.filter (\u -> blockedOnOwner u && not (List.member u.session waitingSessions)) board.units
 
 
 type alias Session =

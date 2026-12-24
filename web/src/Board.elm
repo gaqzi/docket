@@ -74,6 +74,7 @@ type alias Session =
     , project : String
     , cards : List Card
     , waiting : Maybe Waiting -- Nothing unless the session is waiting
+    , firstPrompt : Maybe String -- set for a session docket started
     }
 
 
@@ -155,6 +156,7 @@ mergeSession changed =
             { old
                 | cards = List.foldl mergeCard old.cards changed.cards
                 , waiting = keepEqual old.waiting changed.waiting
+                , firstPrompt = changed.firstPrompt
             }
         )
         changed
@@ -248,11 +250,12 @@ optionalString name =
 
 sessionDecoder : Decoder Session
 sessionDecoder =
-    Decode.map4 Session
+    Decode.map5 Session
         (Decode.field "session" Decode.string)
         (Decode.field "project" Decode.string)
         (Decode.field "cards" (Decode.list cardDecoder))
         waitingFieldDecoder
+        (Decode.maybe (Decode.field "firstPrompt" Decode.string))
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -451,6 +454,7 @@ encodeSession cardEncoder session =
          , ( "cards", Encode.list cardEncoder session.cards )
          ]
             ++ (session.waiting |> Maybe.map (\waiting -> [ ( "waiting", encodeWaiting waiting ) ]) |> Maybe.withDefault [])
+            ++ (session.firstPrompt |> Maybe.map (\prompt -> [ ( "firstPrompt", Encode.string prompt ) ]) |> Maybe.withDefault [])
         )
 
 

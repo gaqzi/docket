@@ -38,8 +38,10 @@ After the development setup:
    without a port) to accept another name as the Host of a request,
    `-port N` to change the port (default 4747) and `-log FILE` to change
    the session log (default `$XDG_STATE_HOME/docket/log.jsonl`, else
-   `~/.local/state/docket/log.jsonl`). The page is built into the
-   server: run
+   `~/.local/state/docket/log.jsonl`). A session docket starts runs in a
+   Rex tab: `-rex PROGRAM` picks the rex program (default `rex` on PATH)
+   and `-workspace DIR` the folder of projects (default `~/workspace`).
+   The page is built into the server: run
    `cd web && ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js`
    first if `web/app.js` is missing.
 2. Load the mod in a Claude Code session:
@@ -65,9 +67,10 @@ Press `~` outside a text field, or press the Report button, to open the
 reporter on the page. Type what is wrong (a bug, or just your opinion of
 the UX), attach screenshots or a recording with the file input, and
 press Enter (Shift+Enter starts a new line, Esc closes the box and files
-nothing; with a bead open, the first Esc closes the bead). Attachments
-together may not pass 32 MiB, must have different names and may not be
-named `log.jsonl`, `page.json` or `seq`.
+nothing; with a bead or the start form open, Esc closes those first, the
+bead before the form). Attachments together may not pass 32 MiB, must
+have different names and may not be named `log.jsonl`, `page.json` or
+`seq`.
 
 Filing empties the box at once, for the next report. Until docket has
 filed it, a report is listed as "Not sent yet" and kept in the browser,

@@ -4,7 +4,7 @@ import Api
 import Board exposing (Status(..))
 import Dict
 import Expect
-import Fixtures
+import Fixtures exposing (Child(..), childrenAre)
 import Html.Attributes
 import Http
 import Json.Decode as Decode
@@ -2807,7 +2807,7 @@ session cards =
 
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
-    { session = id, project = project, cards = cards, waiting = Nothing }
+    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing }
 
 
 {-| Session s1 waiting for this, with these cards.
@@ -2879,36 +2879,6 @@ answeredC1 =
 sentC1 : Board.Card
 sentC1 =
     { answeredC1 | status = Sent }
-
-
-{-| What one child of a list on the page is: the empty text node of a slot
-that holds nothing, or a node the selector finds something in.
--}
-type Child
-    = Empty
-    | Holds Selector
-
-
-childrenAre : List Child -> Query.Single msg -> Expect.Expectation
-childrenAre want =
-    Query.children []
-        >> Expect.all
-            (Query.count (Expect.equal (List.length want))
-                :: List.indexedMap (\index child -> Query.index index >> childIs child) want
-            )
-
-
-childIs : Child -> Query.Single msg -> Expect.Expectation
-childIs child =
-    case child of
-        Empty ->
-            Expect.all
-                [ Query.has [ exactText "" ]
-                , Query.children [] >> Query.count (Expect.equal 0)
-                ]
-
-        Holds selector ->
-            Query.has [ selector ]
 
 
 focusedOnC3 : List Board.Session -> Main.Model

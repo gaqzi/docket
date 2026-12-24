@@ -626,7 +626,7 @@ sessions invoiceCards =
         c5 =
             open "c5"
     in
-    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing }
+    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
       , cards =
@@ -634,6 +634,7 @@ sessions invoiceCards =
             , { c5 | status = Later, options = [ "chart", "gist" ], recommendation = "chart" }
             ]
       , waiting = Nothing
+      , firstPrompt = Nothing
       }
     ]
 
@@ -652,7 +653,7 @@ changed cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing } ]
         }
 
 
@@ -668,7 +669,7 @@ undoable cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing } ]
         }
 
 

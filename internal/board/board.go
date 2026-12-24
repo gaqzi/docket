@@ -225,13 +225,15 @@ type CardDetail struct {
 	Option  string           `json:"option,omitempty"`
 }
 
-// SessionView is one session's cards.
+// SessionView is one session's cards. FirstPrompt is empty unless docket
+// started the session.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Cards   []Card `json:"cards"`
 	// Waiting is nil unless the session is waiting.
-	Waiting *Waiting `json:"waiting,omitempty"`
+	Waiting     *Waiting `json:"waiting,omitempty"`
+	FirstPrompt string   `json:"firstPrompt,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -273,6 +275,11 @@ type session struct {
 	project string
 	cards   []*entry
 	batches []*batch
+	// tab is the token of the tab docket started the session in, linked the
+	// seq of the line that linked them; zero values for any other session.
+	tab         string
+	firstPrompt string
+	linked      int
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
@@ -297,11 +304,13 @@ type State struct {
 	// signingKey and devices are what the notifications lines leave.
 	signingKey string
 	devices    []Device
+	// starts holds each tab docket opened, by token.
+	starts map[string]Started
 }
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, starts: map[string]Started{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -344,13 +353,14 @@ func (s *State) LastChange() (string, bool) {
 	return s.changes[len(s.changes)-1].card.card.ID, true
 }
 
-// Knows reports whether the session has posted any ask.
+// Knows reports whether the board holds the session: it has posted an ask or
+// was linked to a tab docket started.
 func (s *State) Knows(id string) bool {
 	return s.session(id) != nil
 }
 
-// Project returns the project directory of the session, and whether the
-// session has posted any ask.
+// Project returns the project directory of the session, and whether the board
+// holds the session.
 func (s *State) Project(id string) (string, bool) {
 	sess := s.session(id)
 	if sess == nil {
@@ -420,11 +430,11 @@ func (s *State) Shown() View {
 
 // ChangedSince returns the cards changed by a line after seq, whatever their
 // status, under their sessions; a session with none is left out unless its
-// state changed after seq. Its lists are never nil.
+// state changed or it was linked after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.linked > seq {
 			sv.Waiting = s.waiting(sess.id)
 			v.Sessions = append(v.Sessions, sv)
 		}
@@ -443,7 +453,7 @@ func (s *State) Projects() []string {
 
 // view is the session with copies of the cards that keep picks.
 func (s *session) view(keep func(*entry) bool) SessionView {
-	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}}
+	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt}
 	for _, e := range s.cards {
 		if !keep(e) {
 			continue
@@ -656,6 +666,10 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planNotification(l)
 	case ActionSessionState:
 		return s.planSessionState(l)
+	case ActionStarted:
+		return s.planStarted(l)
+	case ActionLinked:
+		return s.planLinked(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

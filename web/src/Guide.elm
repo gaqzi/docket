@@ -57,6 +57,7 @@ view noop =
                     (Piece.bar
                         { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, ready = Just 12, onOpen = \_ -> noop }
                         , hint = True
+                        , start = Piece.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
                         }
                     )

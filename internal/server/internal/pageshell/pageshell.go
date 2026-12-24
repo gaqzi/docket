@@ -176,6 +176,17 @@ async function turnOffPush() {
   await held.unsubscribe();
   return {turnedOff: ended};
 }
+// Focus for what is drawn after the page asked: Elm draws in the next animation
+// frame, which it asks for before this runs. Focus that has left the start
+// button and the page's body is the owner's, and stays.
+function focusUnmoved(id) {
+  requestAnimationFrame(() => {
+    const held = document.activeElement;
+    if (held !== document.body && held.id !== "start-button") return;
+    const wanted = document.getElementById(id);
+    if (wanted) wanted.focus();
+  });
+}
 function reportPush(done) {
   done
     .then((report) => report && app.ports.pushReported.send(report))
@@ -257,6 +268,7 @@ const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
+app.ports.focusUnmoved.subscribe(focusUnmoved);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());
 // Each tab has its own address and keeps the scroll position it was left at,

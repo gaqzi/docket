@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, unsentWrites, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -29,6 +29,7 @@ import Priorities
 import Push
 import Set exposing (Set)
 import Slots
+import Start
 import Sync
 import Task
 import Time
@@ -83,6 +84,7 @@ type alias Model =
     , touch : Bool -- this page's device is a phone, not saved
     , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
+    , start : Start.State
     }
 
 
@@ -243,6 +245,13 @@ type Msg
     | PageServed String Msg
     | ReloadPressed
     | VisibilityChanged Browser.Events.Visibility
+    | StartOpened
+    | StartClosed
+    | ProjectsLoaded (Result String (List String))
+    | StartProjectPicked String
+    | StartModePicked String
+    | StartPromptTyped String
+    | StartSubmitted
     | NoOp
 
 
@@ -285,7 +294,7 @@ subscriptions model =
             , Ports.reportStored reportStoredMsg
             , Ports.pushReported pushReportedMsg
             , Ports.screenAsked TabOpened
-            , if Sync.counting model.sync || Outbox.counting model.reports || Priorities.counting model.priorities then
+            , if Sync.counting model.sync || Outbox.counting model.reports || Priorities.counting model.priorities || Start.counting model.start then
                 Time.every 1000 (\_ -> RetryTicked)
 
               else
@@ -494,24 +503,28 @@ pageKeyDecoder model =
 
 {-| The decoder for the keys of what has the focus: a card's on the threads, a
 bead's on the backlog. It skips keys typed in fields and keys with Ctrl, Alt or
-Meta held.
+Meta held, and keys on the focused start form.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
-    case model.screen of
-        "board" ->
-            shownCardKeyDecoder model
+    outsideStartForm
+        |> Decode.andThen
+            (\() ->
+                case model.screen of
+                    "board" ->
+                        shownCardKeyDecoder model
 
-        "backlog" ->
-            case model.choosing of
-                Just bead ->
-                    choiceKeyDecoder bead
+                    "backlog" ->
+                        case model.choosing of
+                            Just bead ->
+                                choiceKeyDecoder bead
 
-                Nothing ->
-                    beadKeyDecoder model
+                            Nothing ->
+                                beadKeyDecoder model
 
-        _ ->
-            Decode.fail "this screen shows no card or bead"
+                    _ ->
+                        Decode.fail "this screen shows no card or bead"
+            )
 
 
 {-| With a bead's choices open, a digit of theirs sets its priority and any
@@ -1041,6 +1054,22 @@ neighbour focused offset ids =
         |> Maybe.andThen (\i -> List.head (List.drop i ids))
 
 
+{-| Succeeds only when the key event's target is not the start form itself,
+which holds the focus while its start waits.
+-}
+outsideStartForm : Decoder ()
+outsideStartForm =
+    Decode.oneOf [ Decode.at [ "target", "id" ] Decode.string, Decode.succeed "" ]
+        |> Decode.andThen
+            (\target ->
+                if target == "start-box" then
+                    Decode.fail "the start form has the focus"
+
+                else
+                    Decode.succeed ()
+            )
+
+
 {-| Succeeds only when the key event's target is not a field being typed in:
 not an input, textarea or select, and not content-editable.
 -}
@@ -1101,7 +1130,7 @@ init flags =
             , file = Nothing
             , scrollPending = False
             , keyList = False
-            , sync = initialQueue flags
+            , sync = Sync.fromStorage (storedAtStart flags)
             , reports = Outbox.empty
             , marks = Dict.empty
             , priorities = initialPriorities flags
@@ -1112,13 +1141,17 @@ init flags =
             , touch = flags.touch
             , shiftHeld = Set.empty
             , shiftPressed = Set.empty
+            , start = Start.fromStorage (storedAtStart flags)
             }
     in
     if model.screen == "style-guide" then
         ( model, Cmd.none )
 
     else
-        ( model, Cmd.batch [ storeReports (reportStoreAtStart flags), commandsFor model Started, readClock ] )
+        ( model
+        , storingFirst (unsentWritesAtStart flags)
+            (Cmd.batch [ storeReports (reportStoreAtStart flags), commandsFor model Started, readClock ])
+        )
 
 
 {-| Asks for the page's zone, which the time of the last reply is shown in.
@@ -1129,19 +1162,27 @@ readClock =
         |> Task.perform identity
 
 
-{-| The stored changes, on every tab's page; restoring a report triggers
-nothing, so it leaves them in storage.
+{-| What the page takes from storage, on every tab's page; restoring a report
+triggers nothing, so it leaves storage alone.
 -}
-initialQueue : Flags -> Sync.Queue
-initialQueue flags =
+storedAtStart : Flags -> String
+storedAtStart flags =
     if startsFromStorage flags then
-        Sync.fromStorage (Maybe.withDefault "" flags.unsent)
+        Maybe.withDefault "" flags.unsent
 
     else
-        Sync.empty
+        ""
 
 
-{-| The stored priority changes, kept and left alone as initialQueue's are.
+{-| The writes to the storage of what is not yet sent that loading the page
+causes.
+-}
+unsentWritesAtStart : Flags -> List Encode.Value
+unsentWritesAtStart flags =
+    Start.loadWrites (storedAtStart flags)
+
+
+{-| The stored priority changes, kept and left alone as storedAtStart's are.
 -}
 initialPriorities : Flags -> Priorities.Queue
 initialPriorities flags =
@@ -1234,7 +1275,7 @@ updateUnwrapped msg model =
 
       else
         marked
-    , storingFirst (queueWrites model marked) timed
+    , storingFirst (unsentWrites msg model marked) timed
     )
 
 
@@ -1290,13 +1331,6 @@ forgetSlots before model =
 
     else
         model
-
-
-{-| The writes to storage that update makes for the message.
--}
-unsentWrites : Model -> Msg -> List Encode.Value
-unsentWrites model msg =
-    queueWrites model (Tuple.first (update msg model))
 
 
 {-| The writes that take storage from one model's two queues of changes to the
@@ -1432,6 +1466,27 @@ cardToScroll msg before after =
 
         _ ->
             Nothing
+
+
+{-| The writes to the storage of what is not yet sent that the message causes.
+-}
+unsentWritesFor : Model -> Msg -> List Encode.Value
+unsentWritesFor model msg =
+    unsentWrites msg model (Tuple.first (update msg model))
+
+
+unsentWrites : Msg -> Model -> Model -> List Encode.Value
+unsentWrites msg before after =
+    queueWrites before after
+        ++ (case msg of
+                -- The report's start state replaces the page's, which says
+                -- nothing about what this browser has yet to send.
+                ReportLoaded _ ->
+                    []
+
+                _ ->
+                    Start.writes before.start after.start
+           )
 
 
 {-| A card key ends a press under way. A drag sends no mouseup, so the press
@@ -2256,31 +2311,45 @@ step msg model =
                     ( model, Cmd.none )
 
         ChangeReplied id reply ->
-            case Sync.reply id reply model.board model.sync of
-                Just ( queue, replied, _ ) ->
-                    let
-                        answered : Model
-                        answered =
-                            keepRefusedTyping reply replied { model | sync = queue }
-                    in
-                    -- Before the first board nothing says what is on it.
-                    ( if model.board.seq > 0 then
-                        noteHeldRefusals answered
-
-                      else
-                        answered
-                    , commandsFor model msg
-                    )
+            case Start.reply id reply model.start of
+                Just start ->
+                    ( { model | start = start }, commandsFor model msg )
 
                 Nothing ->
-                    ( { model | priorities = Tuple.first (priorityChange model msg) }, commandsFor model msg )
+                    takeChangeReply id reply model
+
+        StartOpened ->
+            let
+                opened : Start.State
+                opened =
+                    Start.open model.start
+            in
+            ( { model | start = opened }, Cmd.batch [ commandsFor model msg, focusStartForm opened ] )
+
+        StartClosed ->
+            ( { model | start = Start.close model.start }, Cmd.none )
+
+        ProjectsLoaded projects ->
+            ( { model | start = Start.listed projects model.start }, focusFirstListed model.start )
+
+        StartProjectPicked project ->
+            ( { model | start = Start.pickProject project model.start }, Cmd.none )
+
+        StartModePicked mode ->
+            ( { model | start = Start.pickMode mode model.start }, Cmd.none )
+
+        StartPromptTyped prompt ->
+            ( { model | start = Start.typePrompt prompt model.start }, Cmd.none )
+
+        StartSubmitted ->
+            ( { model | start = Tuple.first (Start.submit model.page model.start) }, commandsFor model msg )
 
         RetryTicked ->
             let
                 ( ticked, reportCmd ) =
                     applyReportChange msg model
             in
-            ( { ticked | sync = queuedBy model msg, priorities = Tuple.first (priorityChange model msg) }, Cmd.batch [ commandsFor model msg, reportCmd ] )
+            ( { ticked | sync = queuedBy model msg, priorities = Tuple.first (priorityChange model msg), start = Tuple.first (Start.tick model.start) }, Cmd.batch [ commandsFor model msg, reportCmd ] )
 
         SendPressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
@@ -2414,6 +2483,9 @@ step msg model =
 
             else if model.bead /= Nothing then
                 ( { model | bead = Nothing }, Cmd.none )
+
+            else if model.start.shown then
+                ( { model | start = Start.close model.start }, Cmd.none )
 
             else if model.reporter /= Nothing then
                 ( { model | reporter = Nothing }, Cmd.none )
@@ -2604,6 +2676,30 @@ priorityRequest page change =
 beadRowId : Backlog.Ref -> String
 beadRowId bead =
     "bead-" ++ bead.project ++ "-" ++ bead.id
+
+
+{-| Takes docket's answer to a change of the queue.
+-}
+takeChangeReply : String -> Sync.Reply -> Model -> ( Model, Cmd Msg )
+takeChangeReply id reply model =
+    case Sync.reply id reply model.board model.sync of
+        Just ( queue, replied, _ ) ->
+            let
+                answered : Model
+                answered =
+                    keepRefusedTyping reply replied { model | sync = queue }
+            in
+            -- Before the first board nothing says what is on it.
+            ( if model.board.seq > 0 then
+                noteHeldRefusals answered
+
+              else
+                answered
+            , commandsFor model (ChangeReplied id reply)
+            )
+
+        Nothing ->
+            ( { model | priorities = Tuple.first (priorityChange model (ChangeReplied id reply)) }, commandsFor model (ChangeReplied id reply) )
 
 
 {-| The model with the owner's attention on that card.
@@ -2885,6 +2981,35 @@ sendReport upload =
         Err _ ->
             Task.succeed (ReportReplied upload.id (Outbox.Refused "The stored files cannot be read"))
                 |> Task.perform identity
+
+
+{-| Focuses the opened start form: its first field, or the form itself while
+its start waits and no field can be changed.
+-}
+focusStartForm : Start.State -> Cmd Msg
+focusStartForm start =
+    Task.attempt (\_ -> NoOp)
+        (Dom.focus
+            (if start.wait == Nothing then
+                "start-first-field"
+
+             else
+                "start-box"
+            )
+        )
+
+
+{-| Focuses the first field when the projects arrive for a form that was opened
+without any to choose from. A form that holds a refusal may have opened by
+itself, so its focus is left alone.
+-}
+focusFirstListed : Start.State -> Cmd Msg
+focusFirstListed before =
+    if before.shown && before.wait == Nothing && before.refused == Nothing && Start.unlisted before then
+        Ports.focusUnmoved "start-first-field"
+
+    else
+        Cmd.none
 
 
 focusReportText : Cmd Msg
@@ -3267,6 +3392,7 @@ restoreReport report model =
                 , sync = Sync.restored model.sync saved.sync
                 , priorities = Priorities.restored model.priorities saved.priorities
                 , reports = Outbox.restored model.reports saved.reports
+                , start = Start.restored model.start saved.start
                 , pageBuild = model.pageBuild
                 , newerPage = model.newerPage
                 , touch = model.touch
@@ -3292,6 +3418,7 @@ restoreReport report model =
                 , sync = Sync.restored model.sync replayed.sync
                 , priorities = Priorities.restored model.priorities replayed.priorities
                 , reports = Outbox.restored model.reports replayed.reports
+                , start = Start.restored model.start replayed.start
                 , beadsInFlight = model.beadsInFlight
                 , beadsTried = model.beadsTried
                 , titleAwaited = model.titleAwaited
@@ -3375,6 +3502,9 @@ retypes : Msg -> Msg -> Bool
 retypes later earlier =
     case ( later, earlier ) of
         ( ReportTyped _, ReportTyped _ ) ->
+            True
+
+        ( StartPromptTyped _, StartPromptTyped _ ) ->
             True
 
         ( TypedChanged card _, TypedChanged before _ ) ->
@@ -3598,6 +3728,7 @@ encodeModelWithBoard board model =
             ++ encodeScreen model.screen
             ++ encodeBacklog model.backlog
             ++ encodeBoardArrived model.board.seq model.boardArrived
+            ++ encodeStart model.start
         )
 
 
@@ -3656,6 +3787,15 @@ encodePush : Maybe Push.Found -> List ( String, Encode.Value )
 encodePush push =
     push
         |> Maybe.map (\found -> [ ( "push", Push.encodeFound found ) ])
+        |> Maybe.withDefault []
+
+
+{-| The start form and its start; nothing when it holds nothing.
+-}
+encodeStart : Start.State -> List ( String, Encode.Value )
+encodeStart start =
+    Start.encode start
+        |> Maybe.map (\value -> [ ( "start", value ) ])
         |> Maybe.withDefault []
 
 
@@ -4241,6 +4381,30 @@ encodeMsg msg =
         VisibilityChanged visibility ->
             tagged "VisibilityChanged" [ ( "visible", Encode.bool (visibility == Browser.Events.Visible) ) ]
 
+        StartOpened ->
+            tagged "StartOpened" []
+
+        StartClosed ->
+            tagged "StartClosed" []
+
+        ProjectsLoaded (Ok projects) ->
+            tagged "ProjectsLoaded" [ ( "projects", Encode.list Encode.string projects ) ]
+
+        ProjectsLoaded (Err error) ->
+            tagged "ProjectsLoaded" [ ( "error", Encode.string error ) ]
+
+        StartProjectPicked project ->
+            tagged "StartProjectPicked" [ ( "project", Encode.string project ) ]
+
+        StartModePicked mode ->
+            tagged "StartModePicked" [ ( "mode", Encode.string mode ) ]
+
+        StartPromptTyped prompt ->
+            tagged "StartPromptTyped" [ ( "text", Encode.string prompt ) ]
+
+        StartSubmitted ->
+            tagged "StartSubmitted" []
+
         NoOp ->
             tagged "NoOp" []
 
@@ -4648,6 +4812,32 @@ msgDecoder =
                     "VisibilityChanged" ->
                         Decode.map (VisibilityChanged << visibilityFrom) (Decode.field "visible" Decode.bool)
 
+                    "StartOpened" ->
+                        Decode.succeed StartOpened
+
+                    "StartClosed" ->
+                        Decode.succeed StartClosed
+
+                    "ProjectsLoaded" ->
+                        Decode.map ProjectsLoaded
+                            (Decode.oneOf
+                                [ Decode.map Ok (Decode.field "projects" (Decode.list Decode.string))
+                                , Decode.map Err (Decode.field "error" Decode.string)
+                                ]
+                            )
+
+                    "StartProjectPicked" ->
+                        Decode.map StartProjectPicked (Decode.field "project" Decode.string)
+
+                    "StartModePicked" ->
+                        Decode.map StartModePicked (Decode.field "mode" Decode.string)
+
+                    "StartPromptTyped" ->
+                        Decode.map StartPromptTyped (Decode.field "text" Decode.string)
+
+                    "StartSubmitted" ->
+                        Decode.succeed StartSubmitted
+
                     "NoOp" ->
                         Decode.succeed NoOp
 
@@ -4671,7 +4861,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -4721,6 +4911,7 @@ modelDecoder =
                         , touch = False
                         , shiftHeld = shiftHeld
                         , shiftPressed = shiftPressed
+                        , start = start
                         }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -4776,6 +4967,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "focusedBead" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4843,6 +5035,13 @@ requestsFor model msg =
                 Nothing ->
                     List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
                         ++ List.filterMap (Maybe.map (priorityRequest model.page)) [ Priorities.toSend model.priorities ]
+                        ++ startRequests model.page (Start.toSend model.start)
+                        ++ (if model.start.shown && Start.unlisted model.start then
+                                [ Api.projectsRequest model.page ]
+
+                            else
+                                []
+                           )
                         ++ [ nextBoardRequest model ]
                         ++ [ Api.backlogRequest model.page ]
 
@@ -4876,23 +5075,32 @@ requestsFor model msg =
             changeRequests model msg
 
         RetryTicked ->
-            changeRequests model msg ++ priorityRequests model msg
+            changeRequests model msg
+                ++ priorityRequests model msg
+                ++ startRequests model.page (Tuple.second (Start.tick model.start))
 
         PriorityChosen _ _ ->
             priorityRequests model msg
 
         ChangeReplied id reply ->
-            case Sync.reply id reply model.board model.sync of
-                Just ( _, _, next ) ->
-                    if reply == Sync.Failed then
-                        []
+            case Start.reply id reply model.start of
+                Just start ->
+                    startRequests model.page (Start.toSend start)
+                        ++ (if needsProjects reply start then
+                                [ Api.projectsRequest model.page ]
 
-                    else
-                        List.filterMap (Maybe.map (changeRequest model.page)) [ next ]
-                            ++ [ nextBoardRequest model ]
+                            else
+                                []
+                           )
 
                 Nothing ->
-                    priorityRequests model msg
+                    queuedRequests model id reply
+
+        StartOpened ->
+            [ Api.projectsRequest model.page ]
+
+        StartSubmitted ->
+            startRequests model.page (Tuple.second (Start.submit model.page model.start))
 
         BeadOpened id project ->
             [ Api.beadRequest model.page id project ]
@@ -4995,6 +5203,48 @@ requestsFor model msg =
             []
 
 
+{-| What the reply to a queued change sets off: the next change and the board.
+-}
+queuedRequests : Model -> String -> Sync.Reply -> List Api.Request
+queuedRequests model id reply =
+    case Sync.reply id reply model.board model.sync of
+        Just ( _, _, next ) ->
+            if reply == Sync.Failed then
+                []
+
+            else
+                List.filterMap (Maybe.map (changeRequest model.page)) [ next ]
+                    ++ [ nextBoardRequest model ]
+
+        Nothing ->
+            priorityRequests model (ChangeReplied id reply)
+
+
+{-| Whether the reply to a start leaves the form open without its projects: a
+refusal opens it, and a held start given back leaves it shown with none waiting.
+-}
+needsProjects : Sync.Reply -> Start.State -> Bool
+needsProjects reply start =
+    let
+        opened : Bool
+        opened =
+            case reply of
+                Sync.Refused _ ->
+                    True
+
+                _ ->
+                    start.shown && start.wait == Nothing
+    in
+    opened && Start.unlisted start
+
+
+startRequests : String -> Maybe Start.Pending -> List Api.Request
+startRequests page start =
+    start
+        |> Maybe.map (\s -> [ Api.startRequest page s.id { project = s.project, mode = s.mode, prompt = s.prompt } ])
+        |> Maybe.withDefault []
+
+
 {-| The title request the page makes once the message is applied.
 -}
 titleRequests : Model -> Msg -> List Api.Request
@@ -5051,21 +5301,26 @@ commandsFor model msg =
 send : Model -> Msg -> Api.Request -> Cmd Msg
 send model msg request =
     let
-        -- A change's request names it, whichever message sent it. The backlog's
-        -- read goes out beside the board's, under the same message.
+        -- A change's request names it, whichever message sent it, and more than
+        -- one message asks for the projects. The backlog's read goes out beside
+        -- the board's, under the same message.
         expect : Http.Expect Msg
         expect =
-            request.headers
-                |> List.filter (Tuple.first >> (==) "Docket-Change")
-                |> List.head
-                |> Maybe.map (Tuple.second >> expectChange)
-                |> Maybe.withDefault
-                    (if request.url == (Api.backlogRequest model.page).url then
-                        Http.expectStringResponse BacklogLoaded Api.backlogResult
+            if request == Api.projectsRequest model.page then
+                expectProjects
 
-                     else
-                        expectOfMsg model msg
-                    )
+            else
+                request.headers
+                    |> List.filter (Tuple.first >> (==) "Docket-Change")
+                    |> List.head
+                    |> Maybe.map (Tuple.second >> expectChange)
+                    |> Maybe.withDefault
+                        (if request.url == (Api.backlogRequest model.page).url then
+                            Http.expectStringResponse BacklogLoaded Api.backlogResult
+
+                         else
+                            expectOfMsg model msg
+                        )
     in
     sendExpecting expect request
 
@@ -5110,6 +5365,11 @@ sendExpecting expect request =
         , timeout = request.timeout
         , tracker = Nothing
         }
+
+
+expectProjects : Http.Expect Msg
+expectProjects =
+    Http.expectStringResponse ProjectsLoaded Api.projectsResult
 
 
 expectChange : String -> Http.Expect Msg
@@ -5478,6 +5738,7 @@ viewBar model =
                 , onOpen = TabOpened
                 }
         , hint = model.typing == Nothing && model.reporter == Nothing
+        , start = Piece.startButton { unsent = model.start.wait /= Nothing && not model.start.shown, onOpen = StartOpened }
         , onReport = ReportOpened
         }
 
@@ -5612,6 +5873,7 @@ viewReporter model =
 
           else
             text ""
+        , viewStart model.start
         ]
 
 
@@ -5624,6 +5886,29 @@ viewKeyList screen =
 
     else
         Piece.keyList { onClose = KeyListClosed }
+
+
+{-| The start form; an empty node while it is hidden.
+-}
+viewStart : Start.State -> Html Msg
+viewStart start =
+    if start.shown then
+        Piece.startBox
+            { projects = start.projects
+            , project = start.project
+            , mode = start.mode
+            , prompt = start.prompt
+            , waiting = start.wait /= Nothing
+            , refused = start.refused
+            , onProject = StartProjectPicked
+            , onMode = StartModePicked
+            , onPrompt = StartPromptTyped
+            , onSubmit = StartSubmitted
+            , onClose = StartClosed
+            }
+
+    else
+        text ""
 
 
 {-| The list of unsent reports; an empty node when there is none.
@@ -5815,7 +6100,7 @@ shownProjects model =
 
 
 {-| A stack with the cards the page draws; Nothing when the board holds none of
-them.
+them in a session docket did not start.
 -}
 shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
 shownStack model project ( id, groups ) =
@@ -5825,7 +6110,8 @@ shownStack model project ( id, groups ) =
         |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
         |> Maybe.andThen
             (\( s, shown ) ->
-                if List.isEmpty shown then
+                -- A session docket started keeps its stack with no card.
+                if List.isEmpty shown && s.firstPrompt == Nothing then
                     Nothing
 
                 else
@@ -5953,7 +6239,10 @@ viewSession model session sources slots =
             , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
             }
     in
-    Piece.stack
+    (session.firstPrompt
+        |> Maybe.map Piece.startedStack
+        |> Maybe.withDefault Piece.stack
+    )
         { session = session.session
         , activity =
             if List.any (\c -> model.typing == Just c.id) shown then
@@ -5980,7 +6269,14 @@ viewSession model session sources slots =
         , onToggleBriefing = BriefingToggled session.session
         , project = session.project
         , onFile = FileOpened session.session
-        , waiting = session.waiting
+
+        -- A stack with no card is not flagged.
+        , waiting =
+            if List.isEmpty shown then
+                Nothing
+
+            else
+                session.waiting
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
         }

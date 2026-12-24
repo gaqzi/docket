@@ -10,6 +10,10 @@ const WITHDRAW = 'mcp__docket__withdraw'
 const POLL_MS = 3000
 const RETRIES = 3
 const RETRY_WAIT_SECONDS = 5
+const POST_TIMEOUT_MS = 5000
+// The docket answers a started post only once the tab's start has ended, which
+// it limits to 8 seconds.
+const STARTED_TIMEOUT_MS = 10000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
@@ -91,12 +95,13 @@ async function post(
   path: string,
   body?: unknown,
   change?: string,
+  timeoutMs = POST_TIMEOUT_MS,
 ): Promise<{ status: number; text: string }> {
   const res = await $.http.fetch(`${await base($)}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(change !== undefined && { 'Docket-Change': change }) },
     body: body === undefined ? undefined : JSON.stringify(body),
-    timeoutMs: 5000,
+    timeoutMs,
   })
 
   return { status: res.status, text: res.text }
@@ -111,17 +116,18 @@ async function postUntilAnswered(
   path: string,
   body: unknown,
   change: string,
+  timeoutMs = POST_TIMEOUT_MS,
 ): Promise<{ status: number; text: string }> {
   for (let retry = 0; retry < RETRIES; retry++) {
     try {
-      return await post($, path, body, change)
+      return await post($, path, body, change, timeoutMs)
     } catch {
       // No answer: the request failed or timed out.
       await $.process.run(['sleep', String(RETRY_WAIT_SECONDS)])
     }
   }
 
-  return post($, path, body, change)
+  return post($, path, body, change, timeoutMs)
 }
 
 async function call(
@@ -264,16 +270,47 @@ async function turnDocket($: EngineInterface, on: boolean) {
   if (on) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
 }
 
+type Launch = { startOn: string | undefined; firstPrompt: string | undefined; tab: string | undefined }
+
+// Reads what docket launched this process with, then unsets it, so that a
+// claude started inside this session does not inherit it. An unset that is
+// refused leaves its variable set and does not stop the start.
+async function takeLaunch($: EngineInterface): Promise<Launch> {
+  const launch = {
+    startOn: await $.env.get('DOCKET_START_ON'),
+    firstPrompt: await $.env.get('DOCKET_FIRST_PROMPT'),
+    tab: await $.env.get('DOCKET_TAB'),
+  }
+  await $.env.set('DOCKET_START_ON', undefined).catch(() => {})
+  await $.env.set('DOCKET_FIRST_PROMPT', undefined).catch(() => {})
+  await $.env.set('DOCKET_TAB', undefined).catch(() => {})
+
+  return launch
+}
+
 // On the session's first start, turns the docket on in a session launched with
 // DOCKET_START_ON=1 and keeps its first prompt for when that turn ends. It does
 // not run /docket on: the mod's own command.run hook does not hear a deferred
 // call, and a direct one is documented to reject during session.start.
-async function startOn($: EngineInterface) {
+async function startOn($: EngineInterface, launch: Launch) {
   if ((await $.state.get(STARTED)).value === true) return
   await $.state.set(STARTED, true, { lasts: 'transcript' })
-  if ((await $.env.get('DOCKET_START_ON')) !== '1') return
-  await $.state.set(FIRST_PROMPT, (await $.env.get('DOCKET_FIRST_PROMPT')) ?? '', { lasts: 'transcript' })
+  if (launch.startOn !== '1') return
+  await $.state.set(FIRST_PROMPT, launch.firstPrompt ?? '', { lasts: 'transcript' })
   await turnDocket($, true)
+}
+
+// Tells docket which of the tabs it opened this session is in; a session in
+// any other tab posts nothing.
+async function postStartedTab($: EngineInterface, tab: string | undefined) {
+  if (!tab) return
+  try {
+    const id = await $.session.id()
+    const path = `api/sessions/${encodeURIComponent(id)}/started`
+    await postUntilAnswered($, path, { tab }, crypto.randomUUID(), STARTED_TIMEOUT_MS)
+  } catch {
+    // The docket stayed down through the retries; the session runs without it.
+  }
 }
 
 // The command name and arguments of a prompt that, after any leading
@@ -353,7 +390,10 @@ export const register: Register = on => {
       description: 'Put the session\'s asks on the docket',
       argumentHint: '[on|off]',
     })
-    await startOn($)
+    const launch = await takeLaunch($)
+    await startOn($, launch)
+    // Deferred: the reply can take as long as the tab's start.
+    $.clock.after(0, () => void postStartedTab($, launch.tab))
 
     return next(e)
   })

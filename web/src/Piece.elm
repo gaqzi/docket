@@ -1,10 +1,10 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
 import Board
-import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, nav, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
-import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, placeholder, rel, rows, src, start, style, target, type_, value)
+import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, fieldset, h1, h2, h3, hr, img, input, label, legend, li, nav, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
+import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
 import Html.Keyed as Keyed
 import Html.Lazy
@@ -653,7 +653,27 @@ sendingLabel count =
 with its line, the folded rest of its briefing and its cards, and its send
 button.
 -}
-stack :
+stack : StackConfig msg -> Html msg
+stack =
+    stackUnder []
+
+
+{-| The stack of a session docket started: under its heading it says so and
+shows the first prompt.
+-}
+startedStack : String -> StackConfig msg -> Html msg
+startedStack firstPrompt =
+    stackUnder
+        [ ( "started"
+          , div [ attribute "data-part" "started" ]
+                [ div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
+                , div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ]
+                ]
+          )
+        ]
+
+
+type alias StackConfig msg =
     { session : String
     , activity : Activity
     , sources : List ( String, Maybe (Source msg) )
@@ -673,12 +693,14 @@ stack :
     , waitingOpen : Bool
     , onToggleWaiting : Bool -> msg
     }
-    -> Html msg
-stack config =
+
+
+stackUnder : List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading config =
     -- Keyed, and a source that left or a flag not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
-    -- "head", "waiting" and "send".
+    -- "head", "started", "waiting" and "send".
     Keyed.node "section"
         [ class "stack"
         , attribute "data-piece" "stack"
@@ -693,7 +715,8 @@ stack config =
             , viewCount { answered = config.answered, total = config.total }
             ]
          )
-            :: viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
+            :: heading
+            ++ viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
             :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
@@ -1971,9 +1994,9 @@ keyRowCaps row =
 
 
 {-| The bar fixed at the top of the window: the page's heading, the tabs, the
-keys hint when asked for, and the Report button.
+keys hint when asked for, the start button and the Report button.
 -}
-bar : { tabs : Html msg, hint : Bool, onReport : msg } -> Html msg
+bar : { tabs : Html msg, hint : Bool, start : Html msg, onReport : msg } -> Html msg
 bar config =
     div [ id "bar", attribute "data-piece" "bar", attribute "data-state" "default" ]
         [ h1 [] [ text "Docket" ]
@@ -1983,7 +2006,141 @@ bar config =
 
           else
             text ""
+        , config.start
         , reportButton { onOpen = config.onReport }
+        ]
+
+
+{-| The button that opens the start form, marked while a start waits out of
+sight.
+-}
+startButton : { unsent : Bool, onOpen : msg } -> Html msg
+startButton config =
+    button
+        [ id "start-button"
+        , class "start-button"
+        , attribute "data-piece" "start-button"
+        , attribute "data-state" "default"
+        , onClick config.onOpen
+        ]
+        (text "Start a session"
+            :: (if config.unsent then
+                    [ span [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ] ]
+
+                else
+                    []
+               )
+        )
+
+
+{-| The form that starts a session: a project, a mode and a first prompt. While
+its start waits for docket nothing on it can be changed or sent.
+-}
+startBox :
+    { projects : Result String (List String)
+    , project : String
+    , mode : String
+    , prompt : String
+    , waiting : Bool
+    , refused : Maybe String
+    , onProject : String -> msg
+    , onMode : String -> msg
+    , onPrompt : String -> msg
+    , onSubmit : msg
+    , onClose : msg
+    }
+    -> Html msg
+startBox config =
+    let
+        choice : List (Html.Attribute msg) -> String -> String -> (String -> msg) -> String -> Html msg
+        choice extra group chosen onPick option =
+            label []
+                [ input
+                    ([ type_ "radio"
+                     , name group
+                     , value option
+                     , checked (option == chosen)
+                     , disabled config.waiting
+                     , onClick (onPick option)
+                     ]
+                        ++ extra
+                    )
+                    []
+                , text option
+                ]
+
+        listed : List String
+        listed =
+            Result.withDefault [] config.projects
+
+        -- A waiting start shows its project even when the list does not.
+        offered : List String
+        offered =
+            if config.waiting && not (List.member config.project listed) then
+                listed ++ [ config.project ]
+
+            else
+                listed
+    in
+    div
+        [ id "start-box"
+        , class "start-box"
+        , attribute "data-piece" "start-box"
+        , attribute "data-state" "default"
+
+        -- A waiting form has no field to focus and takes the focus itself.
+        , tabindex -1
+        ]
+        [ fieldset []
+            (legend [] [ text "Project" ]
+                :: List.indexedMap
+                    (\index ->
+                        choice
+                            (if index == 0 then
+                                [ id "start-first-field" ]
+
+                             else
+                                []
+                            )
+                            "start-project"
+                            config.project
+                            config.onProject
+                    )
+                    offered
+                ++ (case config.projects of
+                        Ok _ ->
+                            []
+
+                        Err why ->
+                            [ div [ class "refused" ] [ text why ] ]
+                   )
+            )
+        , fieldset []
+            (legend [] [ text "Mode" ]
+                :: List.map (choice [] "start-mode" config.mode config.onMode) [ "auto", "bypassPermissions" ]
+            )
+        , textarea
+            [ id "start-prompt"
+            , attribute "aria-label" "First prompt"
+            , placeholder "First prompt"
+            , value config.prompt
+            , disabled config.waiting
+            , onInput config.onPrompt
+            ]
+            []
+        , button [ id "start-submit", attribute "data-part" "submit", disabled config.waiting, onClick config.onSubmit ] [ text "Start" ]
+        , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+        , if config.waiting then
+            div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ]
+
+          else
+            text ""
+        , case config.refused of
+            Just why ->
+                div [ attribute "data-part" "refused", class "refused" ] [ text why ]
+
+            Nothing ->
+                text ""
         ]
 
 

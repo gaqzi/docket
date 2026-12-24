@@ -37,6 +37,10 @@ const stopLimit = 5 * time.Second
 // accepted as the listeners closed is tracked before the close.
 const silentLimit = 100 * time.Millisecond
 
+// rexLimit ends the rex runs of one start together. It is inside the 10 seconds
+// the page waits for a reply.
+const rexLimit = 8 * time.Second
+
 // usageError is a mistake in the command line, which exits with status 2.
 type usageError struct{ msg string }
 
@@ -128,6 +132,8 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	tailnet := flags.Bool("tailnet", false, "also listen on the Tailscale addresses")
 	logPath := flags.String("log", defaultLogPath(), "session log file")
 	sessionsDir := flags.String("sessions", defaultSessionsDir(), "folder of Claude Code session files")
+	rexProgram := flags.String("rex", "rex", "rex program that opens the tab of a started session")
+	workspace := flags.String("workspace", defaultWorkspace(), "folder of the projects a session can be started in")
 	var hosts, names []string
 	var bad *usageError
 	hostFlag := func(name string, into *[]string, usage string) {
@@ -194,6 +200,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		filepath.Join(filepath.Dir(*logPath), "reports"),
 		server.Bd{Path: "bd", Limit: programLimit},
 		server.Git{Path: "git", Limit: programLimit},
+		server.Rex{Path: *rexProgram, Limit: rexLimit},
 		http.DefaultClient,
 		server.WithBuild(server.BuildLabel(debug.ReadBuildInfo())),
 		server.WithAddresses(addresses),
@@ -202,6 +209,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithSessionsDir(*sessionsDir),
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
+		server.WithWorkspace(*workspace),
 	)
 	if err != nil {
 		closeAll(listeners)
@@ -334,4 +342,12 @@ func defaultSessionsDir() string {
 		return ""
 	}
 	return filepath.Join(home, ".claude", "sessions")
+}
+
+func defaultWorkspace() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "workspace")
 }

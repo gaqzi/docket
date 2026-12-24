@@ -49,6 +49,10 @@ suite =
                 Api.backlogRequest "page-1"
                     |> .timeout
                     |> Expect.equal (Just 30000)
+        , test "the projects reply is the listed names in order" <|
+            \_ ->
+                Api.projectsResult (Http.GoodStatus_ { metadata | statusCode = 200 } """{"projects":["docket","shop"]}""")
+                    |> Expect.equal (Ok [ "docket", "shop" ])
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->

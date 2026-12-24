@@ -310,6 +310,7 @@ linking =
                   }
                 ]
           , waiting = Nothing
+          , firstPrompt = Nothing
           }
         ]
     }

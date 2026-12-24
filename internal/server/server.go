@@ -84,6 +84,14 @@ type Git struct {
 	Limit time.Duration
 }
 
+// Rex is the rex program, which opens a started session's tab.
+type Rex struct {
+	Path string
+	// Limit ends together all the runs of one start, counted from the request's
+	// arrival.
+	Limit time.Duration
+}
+
 // unitsMaxAge is how old the last scan may be before a request rescans.
 const unitsMaxAge = 3 * time.Second
 
@@ -155,6 +163,15 @@ type server struct {
 	// ancestor of a record found there, or, after a replay, one that still
 	// holds a record of the unit logged for it.
 	trusted map[string]bool
+
+	// startMu lets one start run at a time, so that a resend waits for the
+	// first; it is taken before mu.
+	startMu   sync.Mutex
+	workspace string
+	rex       rex
+	// opening holds, by token, a channel for each start now running, closed
+	// when it ends; guarded by mu.
+	opening map[string]chan struct{}
 }
 
 // Server is docket's HTTP handler. It is safe for concurrent use.
@@ -191,7 +208,7 @@ func (s *Server) Close() {
 // pageURL is the address of the page, given back to a session that posts asks.
 // reportsDir holds one folder per filed report; it must not be empty.
 // pushClient reaches the push services.
-func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (*Server, error) {
+func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, rexRuns Rex, pushClient *http.Client, opts ...Option) (*Server, error) {
 	if reportsDir == "" {
 		return nil, errors.New("reports folder is empty")
 	}
@@ -201,6 +218,10 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	if set.build == "" {
 		set.build = BuildLabel(debug.ReadBuildInfo())
+	}
+	workspace, err := absoluteWorkspace(set.workspace)
+	if err != nil {
+		return nil, err
 	}
 	prom := metrics.NewPrometheus()
 	if set.stderr == nil {
@@ -237,6 +258,9 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		trusted:     map[string]bool{},
 		hosts:       map[string]bool{},
 		push:        pushClient,
+		workspace:   workspace,
+		rex:         rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
+		opening:     map[string]chan struct{}{},
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -291,6 +315,9 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
+	mux.HandleFunc("GET /api/projects", s.getProjects)
+	mux.HandleFunc("POST /api/sessions/start", s.postStart)
+	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
@@ -1027,6 +1054,9 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 		Asks  []struct {
 			ID string `json:"id"`
 		} `json:"asks"`
+		// Token and Window are those of a started session.
+		Token  string `json:"token"`
+		Window string `json:"window"`
 	}
 	if err := json.Unmarshal(line.Data, &d); err != nil {
 		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
@@ -1046,6 +1076,8 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 		return map[string]any{"batch": d.Batch}, nil
 	case board.ActionReportFiled:
 		return map[string]any{"id": d.ID}, nil
+	case board.ActionStarted:
+		return map[string]any{"token": d.Token, "window": d.Window}, nil
 	}
 	return map[string]any{}, nil
 }

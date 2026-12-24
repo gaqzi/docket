@@ -673,7 +673,7 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 			l, err := log.Open(path, func(int, int) {})
 			require.NoError(t, err, "expected the log to open")
 
-			_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+			_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
 
 			requireErrorPrefix(t, err, "cannot read log line 3:")
 		})

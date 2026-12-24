@@ -1,0 +1,826 @@
+// Black-box budget: a start that opens a tab whose session reports in and shows
+// on the board is the happy path of the start boundary, and a tab rex cannot
+// open (the first row of the rex failures) is the unhappy path. Each further
+// rule is one test: the projects list, the token and mode, creating the rex
+// session, resends, refusals, the time limit and the page's, the log write, linking a session,
+// the board and replaying the log. e2e/start-session.spec.ts starts the server
+// with the -rex and -workspace flags and checks their effect; only their default
+// values are untested outside the help text, in cmd/docket/main_test.go.
+//
+// rex is a stand-in shell script, testdata/rex, that prints what the installed rex prints and
+// records the arguments of every call. In its directory, a "fail-ls",
+// "fail-new" or "fail-window" file holds the stderr text of that failing call,
+// "ls.json" replaces the session list, "slow-ls" makes ls outlast the server's
+// rex time limit, "delay" holds the seconds each call takes and "hold" keeps
+// "window new" running until it is removed. With a "hang" file a call adds its
+// process id to "pids" and never answers.
+
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/log"
+	"docket/internal/server"
+)
+
+const firstPrompt = "/workflow:majordomo fix the flaky test"
+
+var tokenPattern = regexp.MustCompile(`^dk-[0-9a-f]{8}$`)
+
+// rexEnv is a server with the stand-in rex, a home folder and a workspace
+// folder under it that holds the project "docket".
+type rexEnv struct {
+	*env
+	// home is the server's home folder.
+	home      string
+	workspace string
+	// rex is the stand-in's directory.
+	rex   string
+	setup rexSetup
+}
+
+// rexSetup is what a rexEnv hands its server.
+type rexSetup struct {
+	home      string
+	workspace string
+	rex       server.Rex
+}
+
+// startRex starts a server whose rex is the stand-in, after change has altered
+// the setup. bd is a program that does not exist, so no test runs the real one.
+func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
+	t.Helper()
+	root := t.TempDir()
+	e := &rexEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl")}, home: filepath.Join(root, "home"), rex: filepath.Join(root, "rex")}
+	e.workspace = filepath.Join(e.home, "workspace")
+	e.mkdir(filepath.Join(e.workspace, "docket"))
+	e.mkdir(e.rex)
+	linkStandInRex(t, e.rex)
+	e.reports = filepath.Join(root, "reports")
+	e.setup = rexSetup{home: e.home, workspace: e.workspace,
+		rex: server.Rex{Path: filepath.Join(e.rex, "rex"), Limit: 8 * time.Second}}
+	for _, c := range change {
+		c(&e.setup)
+	}
+	e.serve()
+	return e
+}
+
+// linkStandInRex puts the stand-in rex in dir. It is a symlink to a committed
+// script: executing a file the test has just written can fail with "text file
+// busy" while parallel tests fork.
+func linkStandInRex(t *testing.T, dir string) {
+	t.Helper()
+	script, err := filepath.Abs(filepath.Join("testdata", "rex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(script, filepath.Join(dir, "rex")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// serve starts a server on the env's log with its setup.
+func (e *rexEnv) serve() {
+	e.t.Helper()
+	l, err := log.Open(e.path, func(int, int) {})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.log = &failingLog{Log: l}
+	e.srv = httptest.NewUnstartedServer(nil)
+	e.clock = &testClock{}
+	noBd := server.Bd{Path: filepath.Join(filepath.Dir(e.path), "no-bd"), Limit: pathBd.Limit}
+	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
+		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace))
+	if err != nil {
+		e.t.Fatalf("expected the server to start: %v", err)
+	}
+	e.srv.Config.Handler = h
+	e.srv.Start()
+	e.stop, e.stopping = sync.OnceFunc(h.Close), h.Stopping
+	e.t.Cleanup(e.stop)
+	e.t.Cleanup(e.srv.Close)
+}
+
+func (e *rexEnv) restarted() {
+	e.t.Helper()
+	e.srv.Close()
+	e.serve()
+}
+
+func (e *rexEnv) mkdir(dir string) {
+	e.t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// standIn writes a file that steers the stand-in rex.
+func (e *rexEnv) standIn(name, content string) {
+	e.t.Helper()
+	writeFile(e.t, filepath.Join(e.rex, name), content)
+}
+
+func (e *rexEnv) removeStandIn(name string) {
+	e.t.Helper()
+	if err := os.Remove(filepath.Join(e.rex, name)); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// rexCalls lists the arguments of each call of the stand-in, in order.
+func (e *rexEnv) rexCalls() [][]string {
+	e.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(e.rex, "calls"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var calls [][]string
+	for _, c := range strings.Split(strings.TrimSuffix(string(raw), "\x1e"), "\x1e") {
+		calls = append(calls, strings.Split(strings.TrimSuffix(c, "\x1f"), "\x1f"))
+	}
+	return calls
+}
+
+// commands is the first two arguments of each rex call.
+func (e *rexEnv) commands() []string {
+	e.t.Helper()
+	var commands []string
+	for _, c := range e.rexCalls() {
+		commands = append(commands, strings.Join(c[:min(2, len(c))], " "))
+	}
+	return commands
+}
+
+func (e *rexEnv) awaitCommand(command string) {
+	e.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		for _, c := range e.commands() {
+			if c == command {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("expected rex to be asked %q, got %q", command, e.commands())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func windowArgs(token, dir, mode, prompt string) []string {
+	return []string{"window", "new", "-s", "docket", token, "-c", dir, "--focus=false", "--json",
+		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + token,
+		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode, "-n", token}
+}
+
+func startRequest(change, project, mode, prompt string) request {
+	return changed(change, pageRequest("/api/sessions/start", mustJSONString(map[string]string{"project": project, "mode": mode, "prompt": prompt})))
+}
+
+func okStart() request { return startRequest("p1:1", "docket", "auto", firstPrompt) }
+
+type startReply struct {
+	Token  string `json:"token"`
+	Window string `json:"window"`
+}
+
+// started sends the start r, requires it to succeed and returns its reply.
+func (e *rexEnv) started(r request) startReply {
+	e.t.Helper()
+	got := e.exec(r)
+	var reply startReply
+	if got.status != 200 || json.Unmarshal([]byte(got.body), &reply) != nil || !tokenPattern.MatchString(reply.Token) {
+		e.t.Fatalf("expected the start to answer 200 with a token dk-<8 hex digits>, got %d %s", got.status, got.body)
+	}
+	return reply
+}
+
+// reportIn is the mod's post of the Claude session id running in the tab.
+func (e *rexEnv) reportIn(session, tab string) reply {
+	e.t.Helper()
+	return e.do("POST", "/api/sessions/"+session+"/started", "", mustJSONString(map[string]string{"tab": tab}))
+}
+
+// linked starts a session in docket and has the Claude session id report in.
+func (e *rexEnv) linked(session string) startReply {
+	e.t.Helper()
+	start := e.started(okStart())
+	if got := e.reportIn(session, start.Token); got.status != 200 {
+		e.t.Fatalf("expected the session to be linked, got %d %s", got.status, got.body)
+	}
+	return start
+}
+
+func (e *rexEnv) load() reply { return e.do("GET", "/api/board", "", "") }
+
+// loadedBoard is the JSON of a first load at seq with the sessions.
+func (e *rexEnv) loadedBoard(seq int, sessions ...map[string]any) string {
+	return mustJSONString(map[string]any{"seq": seq, "sessions": append([]map[string]any{}, sessions...),
+		"home": e.home, "units": []any{}, "prefixes": []any{}, "whole": true})
+}
+
+func (e *rexEnv) linkedSession(session string) map[string]any {
+	return map[string]any{"session": session, "project": filepath.Join(e.workspace, "docket"), "cards": []any{}, "firstPrompt": firstPrompt}
+}
+
+type loggedLine struct {
+	Session string
+	Action  string
+	Data    map[string]any
+}
+
+func (e *rexEnv) lines() []loggedLine {
+	e.t.Helper()
+	var lines []loggedLine
+	for _, l := range e.logged() {
+		lines = append(lines, loggedLine{l.Session, l.Action, decodeMap(e.t, string(l.Data))})
+	}
+	return lines
+}
+
+func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once_it_reports_in(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	dir := filepath.Join(e.workspace, "docket")
+
+	posted := e.exec(okStart())
+	var start startReply
+	if err := json.Unmarshal([]byte(posted.body), &start); err != nil || !tokenPattern.MatchString(start.Token) {
+		t.Fatalf("expected a token dk-<8 hex digits>, got %d %s", posted.status, posted.body)
+	}
+	calls := e.rexCalls()
+	before := e.load()
+	linked := e.reportIn("claude-1", start.Token)
+	after := e.load()
+
+	e.requireJSON(`{"token":"`+start.Token+`","window":"window:w1"}`, posted, 200)
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(start.Token, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
+	e.requireJSON(e.loadedBoard(1), before, 200)
+	e.requireJSON(`{}`, linked, 200)
+	require.Equal(t, []loggedLine{
+		{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": start.Token, "window": "window:w1",
+			"project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}},
+		{"claude-1", "session.linked", map[string]any{"tab": start.Token}},
+	}, e.lines(), "one line for the start and one for the link")
+	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), after, 200)
+}
+
+func TestServer_each_start_opens_a_tab_of_its_own_token_in_the_mode_asked(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	dir := filepath.Join(e.workspace, "docket")
+
+	first := e.started(okStart())
+	second := e.started(startRequest("p1:2", "docket", "bypassPermissions", firstPrompt))
+
+	if first.Token == second.Token {
+		t.Fatalf("expected two starts to get two tokens, both got %s", first.Token)
+	}
+	require.Equal(t, "window:w2", second.Window, "the second start's own window")
+	require.Equal(t, [][]string{
+		{"ls", "--json"}, windowArgs(first.Token, dir, "auto", firstPrompt),
+		{"ls", "--json"}, windowArgs(second.Token, dir, "bypassPermissions", firstPrompt),
+	}, e.rexCalls(), "the rex calls of both starts")
+}
+
+func TestServer_rex_is_asked_to_create_the_docket_session_only_when_it_lists_none(t *testing.T) {
+	t.Parallel()
+	missing := []string{"ls --json", "new docket", "window new"}
+	tests := []struct {
+		name string
+		list string
+		want []string
+	}{
+		{"docket listed after another session", `{"sessions":[{"session_id":"session:1","label":"shy-savanna"},{"session_id":"session:2","label":"docket"}]}`, []string{"ls --json", "window new"}},
+		{"only another session", `{"sessions":[{"session_id":"session:1","label":"shy-savanna"}]}`, missing},
+		{"an empty list", `{"sessions":[]}`, missing},
+		{"a null list", `{"sessions":null}`, missing},
+		{"no list", `{}`, missing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.standIn("ls.json", tt.list)
+
+			e.started(okStart())
+
+			require.Equal(t, tt.want, e.commands(), "the rex calls of the start")
+		})
+	}
+}
+
+// sendWithSeq sends r and returns its reply and Docket-Seq header.
+func (e *rexEnv) sendWithSeq(r request) (reply, string) {
+	e.t.Helper()
+	res, err := e.srv.Client().Do(e.newRequest(r, strings.NewReader(r.body)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return reply{status: res.StatusCode, body: string(body)}, res.Header.Get("Docket-Seq")
+}
+
+func TestServer_a_resent_start_gets_the_first_reply_and_asks_rex_for_nothing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		between func(e *rexEnv)
+		again   request
+	}{
+		{"sent again", func(*rexEnv) {}, okStart()},
+		{"after a restart", func(e *rexEnv) { e.restarted() }, okStart()},
+		{"with a body that would be refused", func(*rexEnv) {}, startRequest("p1:1", "nope", "default", "")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			first, firstSeq := e.sendWithSeq(okStart())
+			e.started(startRequest("p1:2", "docket", "auto", "another"))
+			tt.between(e)
+			calls, lines := e.rexCalls(), e.logged()
+
+			resent, resentSeq := e.sendWithSeq(tt.again)
+
+			require.Equal(t, 200, first.status, "the first start to succeed")
+			require.Equal(t, first, resent, "the first start's reply")
+			require.Equal(t, []string{"1", "1"}, []string{firstSeq, resentSeq}, "Docket-Seq of the first start's line")
+			require.Equal(t, calls, e.rexCalls(), "no rex call for the resend")
+			require.Equal(t, lines, e.logged(), "nothing logged by the resend")
+		})
+	}
+}
+
+// inBackground sends r on its own goroutine under ctx.
+func (e *rexEnv) inBackground(ctx context.Context, r request) <-chan sentReply {
+	e.t.Helper()
+	req := e.newRequest(r, strings.NewReader(r.body)).WithContext(ctx)
+	replies := make(chan sentReply, 1)
+	go func() { replies <- e.roundTrip(req) }()
+	return replies
+}
+
+func TestServer_a_resend_after_the_connection_dropped_during_a_start_opens_one_tab(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.standIn("hold", "")
+	ctx, drop := context.WithCancel(t.Context())
+	first := e.inBackground(ctx, okStart())
+	e.awaitCommand("window new")
+	drop()
+	<-first
+
+	resend := e.inBackground(t.Context(), okStart())
+	// Time for a server that does not make the resend wait to ask rex again.
+	time.Sleep(500 * time.Millisecond)
+	e.removeStandIn("hold")
+	got := e.received(resend)
+
+	require.Equal(t, []string{"ls --json", "window new"}, e.commands(), "one tab opened")
+	e.requireJSON(`{"token":"`+e.rexCalls()[1][4]+`","window":"window:w1"}`, got, 200)
+	require.Equal(t, 1, len(e.logged()), "one session.started line")
+}
+
+func TestServer_a_running_start_does_not_hold_up_the_board(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.standIn("hold", "")
+	start := e.inBackground(t.Context(), okStart())
+	e.awaitCommand("window new")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	board := e.received(e.inBackground(ctx, request{method: "GET", path: "/api/board"}))
+	e.removeStandIn("hold")
+	started := e.received(start)
+
+	require.Equal(t, http.StatusOK, board.status, "the board to answer while rex runs")
+	require.Equal(t, http.StatusOK, started.status, "the start to succeed")
+}
+
+func TestServer_refuses_a_start_without_asking_rex(t *testing.T) {
+	t.Parallel()
+	const badMode = "mode must be auto or bypassPermissions"
+	const badProject = "project must be a directory in ~/workspace/"
+	const noPrompt = "a first prompt is needed"
+	tests := []struct {
+		name    string
+		project string
+		mode    string
+		prompt  string
+		want    string
+	}{
+		{"the default mode", "docket", "default", "fix it", badMode},
+		{"an absolute path", "/tmp/x", "auto", "fix it", badProject},
+		{"a path out of the folder", "../etc", "auto", "fix it", badProject},
+		{"no such directory", "nope", "auto", "fix it", badProject},
+		{"a hidden directory", ".beads", "auto", "fix it", badProject},
+		{"no project", "", "auto", "fix it", badProject},
+		{"a nested directory", "docket/web", "auto", "fix it", badProject},
+		{"a file", "notes.txt", "auto", "fix it", badProject},
+		{"an empty prompt", "docket", "auto", "", noPrompt},
+		{"a blank prompt", "docket", "auto", " \n\t ", noPrompt},
+		{"the mode before the project and the prompt", "nope", "default", "", badMode},
+		{"the project before the prompt", "nope", "auto", "", badProject},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.mkdir(filepath.Join(e.workspace, ".beads"))
+			e.mkdir(filepath.Join(e.workspace, "docket", "web"))
+			writeFile(t, filepath.Join(e.workspace, "notes.txt"), "notes\n")
+
+			got := e.exec(startRequest("p1:1", tt.project, tt.mode, tt.prompt))
+
+			e.requireJSON(mustJSONString(map[string]string{"error": tt.want}), got, 400)
+			require.Equal(t, [][]string(nil), e.rexCalls(), "no rex call")
+			require.Equal(t, []logged(nil), e.logged(), "nothing logged")
+		})
+	}
+}
+
+func TestServer_a_refused_project_names_a_workspace_outside_the_home_folder_in_full(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// suffix makes the workspace from the home folder's path.
+		suffix string
+	}{
+		{"a folder beside the home folder", "/../projects"},
+		{"a folder whose name only begins like the home folder's", "-projects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var workspace string
+			e := startRex(t, func(o *rexSetup) {
+				workspace = filepath.Clean(o.home + tt.suffix)
+				o.workspace = workspace
+			})
+			e.mkdir(workspace)
+
+			got := e.exec(startRequest("p1:1", "nope", "auto", "fix it"))
+
+			e.requireJSON(mustJSONString(map[string]string{"error": "project must be a directory in " + workspace + "/"}), got, 400)
+		})
+	}
+}
+
+func TestServer_a_start_rex_fails_is_answered_400_logs_nothing_and_can_be_retried(t *testing.T) {
+	t.Parallel()
+	const noSessions = `{"sessions":[]}`
+	const docketListed = `{"sessions":[{"session_id":"session:2","label":"docket"}]}`
+	tests := []struct {
+		name  string
+		fails string
+		list  string
+		want  string
+		calls []string
+	}{
+		{"the tab cannot be opened", "fail-window", docketListed, "rex could not open the tab: Error: no server", []string{"ls --json", "window new"}},
+		{"the session cannot be created", "fail-new", noSessions, "rex could not create session docket: Error: no server", []string{"ls --json", "new docket"}},
+		{"the sessions cannot be listed", "fail-ls", noSessions, "rex could not list its sessions: Error: no server", []string{"ls --json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.standIn("ls.json", tt.list)
+			e.standIn(tt.fails, "Error: no server\n")
+
+			failed := e.exec(okStart())
+			calls, lines := e.commands(), e.logged()
+			e.removeStandIn(tt.fails)
+			retried := e.exec(okStart())
+
+			e.requireJSON(mustJSONString(map[string]string{"error": tt.want}), failed, 400)
+			require.Equal(t, tt.calls, calls, "the rex calls of the failed start")
+			require.Equal(t, []logged(nil), lines, "nothing logged by the failed start")
+			require.Equal(t, 200, retried.status, "the retry to start the session")
+			require.Equal(t, 1, len(e.logged()), "one line, of the retry")
+		})
+	}
+}
+
+func TestServer_a_rex_run_over_its_time_limit_fails_the_start(t *testing.T) {
+	t.Parallel()
+	e := startRex(t, func(o *rexSetup) { o.rex.Limit = 500 * time.Millisecond })
+	e.standIn("slow-ls", "")
+
+	got := e.exec(okStart())
+
+	e.requireRefused(got, 400, "rex could not list its sessions: ")
+	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
+}
+
+func TestServer_Close_ends_a_rex_run_under_way_and_waits_for_it(t *testing.T) {
+	t.Parallel()
+	e := startRex(t, func(o *rexSetup) { o.rex.Limit = time.Minute })
+	e.standIn("hang", "")
+	pids := filepath.Join(e.rex, "pids")
+	e.standIn("pids", "")
+	t.Cleanup(func() { killAll(t, pids) })
+	start := e.inBackground(t.Context(), okStart())
+	awaitCount(t, 1, "rex runs", func() (int, error) {
+		ids, err := pidsIn(pids)
+		return len(ids), err
+	})
+
+	requireStops(t, e.stop)
+
+	ids, err := pidsIn(pids)
+	require.NoError(t, err, "expected to read the id of the rex process")
+	require.ErrorIs(t, syscall.Kill(ids[0], 0), syscall.ESRCH, "expected the rex process %d to have ended", ids[0])
+	e.received(start)
+}
+
+// pageLimit is how long the page waits for a reply: web/src/Api.elm.
+const pageLimit = 10 * time.Second
+
+// Each rex run takes 6 s: under the page's limit alone, over it with one more.
+func TestServer_a_start_and_one_queued_behind_it_are_refused_before_the_page_gives_up(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.standIn("delay", "6")
+	page, cancel := context.WithTimeout(t.Context(), pageLimit)
+	defer cancel()
+
+	first := e.inBackground(page, okStart())
+	e.awaitCommand("ls --json")
+	second := e.inBackground(page, startRequest("p1:2", "docket", "auto", firstPrompt))
+	got := e.received(first)
+	queued := e.received(second)
+
+	e.requireRefused(got, 400, "rex could not open the tab: ")
+	e.requireRefused(queued, 400, "rex could not ")
+	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
+}
+
+// The tab is open by then, and the page retries a 5xx, which would open another.
+func TestServer_a_start_whose_log_write_fails_is_answered_400(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.log.fail = true
+
+	got := e.exec(okStart())
+
+	e.requireRefused(got, 400, "")
+}
+
+func TestServer_lists_the_directories_of_the_workspace_sorted_without_hidden_ones(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.mkdir(filepath.Join(e.workspace, "zoo"))
+	e.mkdir(filepath.Join(e.workspace, "atlas", "nested"))
+	e.mkdir(filepath.Join(e.workspace, ".beads"))
+	writeFile(t, filepath.Join(e.workspace, "notes.txt"), "notes\n")
+
+	got := e.do("GET", "/api/projects", "", "")
+
+	e.requireJSON(`{"projects":["atlas","docket","zoo"]}`, got, 200)
+}
+
+func TestServer_lists_an_empty_workspace_as_an_empty_list(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	if err := os.Remove(filepath.Join(e.workspace, "docket")); err != nil {
+		t.Fatal(err)
+	}
+
+	got := e.do("GET", "/api/projects", "", "")
+
+	e.requireJSON(`{"projects":[]}`, got, 200)
+}
+
+func TestServer_refuses_a_report_from_a_tab_it_did_not_open(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		tab  string
+	}{
+		{"a token no start holds", "dk-00000000"},
+		{"an empty tab from a session on the board and never linked", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.started(okStart())
+			asked := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session = "claude-1" }))
+			require.Equal(t, 200, asked.status, "the ask to be posted")
+			board, lines := e.load(), e.logged()
+
+			got := e.reportIn("claude-1", tt.tab)
+
+			e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + tt.tab}), got, 404)
+			require.Equal(t, lines, e.logged(), "nothing logged")
+			require.Equal(t, board, e.load(), "the board unchanged")
+		})
+	}
+}
+
+func (e *rexEnv) actions() []string {
+	e.t.Helper()
+	var actions []string
+	for _, l := range e.logged() {
+		actions = append(actions, l.Action)
+	}
+	return actions
+}
+
+func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// during steers the stand-in while "window new" is running.
+		during func(e *rexEnv)
+		status int
+		// body is the report's reply for the tab of the token.
+		body    func(token string) map[string]string
+		actions []string
+	}{
+		{"the start succeeds and the session is linked after it", func(*rexEnv) {}, 200,
+			func(string) map[string]string { return map[string]string{} }, []string{"session.started", "session.linked"}},
+		{"the start fails and the report is refused", func(e *rexEnv) { e.standIn("fail-window", "Error: no server\n") }, 404,
+			func(token string) map[string]string {
+				return map[string]string{"error": "no session was started as tab " + token}
+			}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.standIn("hold", "")
+			start := e.inBackground(t.Context(), okStart())
+			e.awaitCommand("window new")
+			token := e.rexCalls()[1][4]
+
+			report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/started", mustJSONString(map[string]string{"tab": token})))
+			// Time for a server that does not make the report wait to answer it.
+			time.Sleep(500 * time.Millisecond)
+			tt.during(e)
+			e.removeStandIn("hold")
+			got := e.received(report)
+			e.received(start)
+
+			e.requireJSON(mustJSONString(tt.body(token)), got, tt.status)
+			require.Equal(t, tt.actions, e.actions(), "the logged actions, in order")
+		})
+	}
+}
+
+func TestServer_a_repeated_report_from_a_linked_session_logs_nothing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		between func(e *rexEnv)
+	}{
+		{"at once", func(*rexEnv) {}},
+		{"after a restart", func(e *rexEnv) { e.restarted() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			start := e.linked("claude-1")
+			tt.between(e)
+			lines := e.logged()
+
+			got := e.reportIn("claude-1", start.Token)
+
+			e.requireJSON(`{}`, got, 200)
+			require.Equal(t, lines, e.logged(), "nothing logged by the repeat")
+		})
+	}
+}
+
+func TestServer_a_session_reporting_in_after_a_restart_is_still_linked(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	start := e.started(okStart())
+	e.restarted()
+
+	got := e.reportIn("claude-1", start.Token)
+
+	e.requireJSON(`{}`, got, 200)
+	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), e.load(), 200)
+}
+
+func TestServer_a_restarted_server_still_shows_a_linked_session(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.linked("claude-1")
+
+	e.restarted()
+
+	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), e.load(), 200)
+}
+
+func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		since string
+		shown bool
+	}{
+		{"linked after the seq", "1", true},
+		{"linked at the seq", "2", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.linked("claude-1")
+
+			got := e.do("GET", "/api/board?since="+tt.since, "", "")
+
+			sessions := []map[string]any{e.linkedSession("claude-1")}
+			if !tt.shown {
+				sessions = []map[string]any{}
+			}
+			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "prefixes": []any{}}), got, 200)
+		})
+	}
+}
+
+type startedSession struct {
+	Session     string      `json:"session"`
+	Project     string      `json:"project"`
+	FirstPrompt *string     `json:"firstPrompt"`
+	Cards       []sinceCard `json:"cards"`
+}
+
+func (e *env) startedSessions() []startedSession {
+	e.t.Helper()
+	got := e.do("GET", "/api/board", "", "")
+	var board struct {
+		Sessions []startedSession `json:"sessions"`
+	}
+	if got.status != 200 || json.Unmarshal([]byte(got.body), &board) != nil {
+		e.t.Fatalf("expected a JSON board, got %d %q", got.status, got.body)
+	}
+	return board.Sessions
+}
+
+func TestServer_a_linked_session_keeps_its_first_prompt_when_it_posts_an_ask(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.linked("claude-1")
+	dir := filepath.Join(e.workspace, "docket")
+
+	posted := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project = "claude-1", dir }))
+
+	require.Equal(t, 200, posted.status, "the ask to be posted")
+	prompt := firstPrompt
+	want := []startedSession{{Session: "claude-1", Project: dir, FirstPrompt: &prompt, Cards: []sinceCard{{"c1", "open"}}}}
+	require.Equal(t, want, e.startedSessions(), "the one session, with its card and first prompt")
+}
+
+func TestServer_starts_on_a_log_of_older_lines_and_start_and_link_lines(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.srv.Close()
+	dir := filepath.Join(e.workspace, "docket")
+	writeFile(t, e.path, postedLine+
+		answeredLine("2", `{"card":"c1","answer":"yes"}`)+
+		`{"seq":3,"at":"2026-12-24T10:00:00Z","session":"p1","action":"session.started","data":{"change":"p1:1","format":"change","token":"dk-b59ae005","window":"window:w7","project":"docket","dir":"`+dir+`","mode":"auto","prompt":"`+firstPrompt+`"}}`+"\n"+
+		`{"seq":4,"at":"2026-12-24T10:00:01Z","session":"claude-1","action":"session.linked","data":{"tab":"dk-b59ae005"}}`+"\n")
+
+	e.serve()
+	sessions := e.startedSessions()
+	resent := e.exec(okStart())
+
+	prompt := firstPrompt
+	require.Equal(t, 2, len(sessions), "the older session and the linked one")
+	require.Equal(t, (*string)(nil), sessions[0].FirstPrompt, "no first prompt for the older session")
+	require.Equal(t, []sinceCard{{"c1", "answered"}, {"c2", "open"}}, sessions[0].Cards, "the older lines' cards")
+	require.Equal(t, startedSession{Session: "claude-1", Project: dir, FirstPrompt: &prompt, Cards: []sinceCard{}}, sessions[1], "the linked session")
+	e.requireJSON(`{"token":"dk-b59ae005","window":"window:w7"}`, resent, 200)
+}

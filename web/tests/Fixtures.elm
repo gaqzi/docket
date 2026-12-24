@@ -1,4 +1,4 @@
-module Fixtures exposing (board, card, cardWithDetail, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, session)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, session, storageWrite)
 
 import Board exposing (Status(..))
 import Expect
@@ -9,7 +9,7 @@ import Main
 import RichText
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (attribute, exactText, id)
+import Test.Html.Selector exposing (Selector, attribute, exactText, id)
 
 
 fresh : Main.Model
@@ -71,7 +71,7 @@ cardWithDetail =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing }
+    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing }
 
 
 board : Board.Board
@@ -107,3 +107,74 @@ countReads figure =
             [ Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-part" "figure"), exactText figure ]
             , Query.index 1 >> Query.has [ attribute (Html.Attributes.attribute "data-part" "label"), exactText "answered" ]
             ]
+
+
+{-| Storage after one write, done as the page's shell does it.
+-}
+storageWrite : Encode.Value -> List Encode.Value -> List Encode.Value
+storageWrite value held =
+    let
+        same : String -> Encode.Value -> Bool
+        same id entry =
+            idOf entry == id
+    in
+    case
+        ( Decode.decodeValue (Decode.field "add" Decode.value) value
+        , Decode.decodeValue (Decode.field "replace" Decode.value) value
+        , Decode.decodeValue (Decode.field "remove" Decode.string) value
+        )
+    of
+        ( Ok added, _, _ ) ->
+            held ++ [ added ]
+
+        ( _, Ok replacement, _ ) ->
+            List.map
+                (\entry ->
+                    if same (idOf replacement) entry then
+                        replacement
+
+                    else
+                        entry
+                )
+                held
+
+        ( _, _, Ok id ) ->
+            List.filter (not << same id) held
+
+        _ ->
+            held
+
+
+idOf : Encode.Value -> String
+idOf =
+    Decode.decodeValue (Decode.field "id" Decode.string) >> Result.withDefault ""
+
+
+{-| What one child of a list on the page is: the empty text node of a slot
+that holds nothing, or a node the selector finds something in.
+-}
+type Child
+    = Empty
+    | Holds Selector
+
+
+childrenAre : List Child -> Query.Single msg -> Expect.Expectation
+childrenAre want =
+    Query.children []
+        >> Expect.all
+            (Query.count (Expect.equal (List.length want))
+                :: List.indexedMap (\index child -> Query.index index >> childIs child) want
+            )
+
+
+childIs : Child -> Query.Single msg -> Expect.Expectation
+childIs child =
+    case child of
+        Empty ->
+            Expect.all
+                [ Query.has [ exactText "" ]
+                , Query.children [] >> Query.count (Expect.equal 0)
+                ]
+
+        Holds selector ->
+            Query.has [ selector ]

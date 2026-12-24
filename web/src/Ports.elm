@@ -1,4 +1,4 @@
-port module Ports exposing (clickedOutsideBead, glide, push, pushReported, reportStore, reportStored, screenAsked, screenRead, showScreen, storeUnsent)
+port module Ports exposing (clickedOutsideBead, focusUnmoved, glide, push, pushReported, reportStore, reportStored, screenAsked, screenRead, showScreen, storeUnsent)
 
 {-| What the page asks of its shell.
 -}
@@ -18,8 +18,14 @@ report button.
 port clickedOutsideBead : (() -> msg) -> Sub msg
 
 
-{-| Makes one of Sync.writes' or Priorities.writes' writes to the changes kept
-in storage.
+{-| Focuses the element with this id once it is drawn, unless the owner has
+moved the focus since opening the start form.
+-}
+port focusUnmoved : String -> Cmd msg
+
+
+{-| Makes one of Sync.writes', Priorities.writes' or Start.writes' writes to the
+changes kept in storage.
 -}
 port storeUnsent : Encode.Value -> Cmd msg
 

@@ -204,7 +204,7 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	for _, change := range set {
 		change(&setup)
 	}
-	h, err := server.New(fl, setup.clock, docketURL, reports, pathBd, pathGit, setup.push, setup.opts...)
+	h, err := server.New(fl, setup.clock, docketURL, reports, pathBd, pathGit, noRex, setup.push, setup.opts...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -844,7 +844,7 @@ func TestServer_a_send_that_runs_past_its_limit_of_10_seconds_is_written_to_stde
 		l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 		require.NoError(t, err, "expected the log to open")
 		stderr := &syncBuffer{}
-		h, err := server.New(l, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, &http.Client{Transport: unanswered{}},
+		h, err := server.New(l, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, noRex, &http.Client{Transport: unanswered{}},
 			server.WithAddresses([]string{notifyHost + ":4747"}), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 		require.NoError(t, err, "expected the server to start")
 		t.Cleanup(h.Close)
@@ -977,7 +977,7 @@ func TestServer_a_key_pair_that_cannot_be_written_is_in_neither_the_error_nor_st
 	unwritable := &unwritableKeys{Log: l}
 	stderr := &syncBuffer{}
 
-	_, err = server.New(unwritable, &testClock{}, "", t.TempDir(), pathBd, pathGit, http.DefaultClient, server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
+	_, err = server.New(unwritable, &testClock{}, "", t.TempDir(), pathBd, pathGit, noRex, http.DefaultClient, server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	require.NotNil(t, unwritable.tried, "expected the key pair to be written at the start")
 	requireNoSecret(t, privateStart(t, unwritable.tried), "the error and stderr", errorText(err)+stderr.String())
@@ -1001,7 +1001,7 @@ func TestServer_a_keys_line_that_cannot_be_used_is_not_quoted_in_the_error_or_on
 	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 
-	_, err = server.New(l, &testClock{}, "", e.reports, pathBd, pathGit, p.srv.Client(), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
+	_, err = server.New(l, &testClock{}, "", e.reports, pathBd, pathGit, noRex, p.srv.Client(), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	requireNoSecret(t, hidden, "the error and stderr", errorText(err)+stderr.String())
 }

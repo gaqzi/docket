@@ -68,6 +68,27 @@ func (b *background) register(ctx context.Context) (context.Context, uint64) {
 	return ctx, id
 }
 
+// hold returns a context that keeps the values of ctx and that only Close and
+// release cancel. Close returns only once release is called. After Close the
+// context is already cancelled.
+func (b *background) hold(ctx context.Context) (held context.Context, release func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	held, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	if b.closed {
+		cancel()
+		return held, cancel
+	}
+	id := b.started
+	b.started++
+	b.cancels[id] = cancel
+	b.running.Add(1)
+	return held, func() {
+		b.end(id)
+		b.running.Done()
+	}
+}
+
 // end releases the context of a piece of work that has returned.
 func (b *background) end(id uint64) {
 	b.mu.Lock()

@@ -1,0 +1,34 @@
+#!/bin/sh
+# The stand-in rex of start_test.go. Tests run it through a symlink in a
+# directory of their own, which is where it reads and writes.
+d="${0%/*}"
+{ printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
+if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi
+fail() {
+  if [ -f "$d/fail-$1" ]; then cat "$d/fail-$1" >&2; exit 1; fi
+}
+# The sleep holds none of the pipes, so killing this script ends the run at once.
+if [ -f "$d/delay" ]; then sleep "$(cat "$d/delay")" </dev/null >/dev/null 2>&1 & wait $!; fi
+case "$1 $2" in
+"ls --json")
+  if [ -f "$d/slow-ls" ]; then exec sleep 3; fi
+  fail ls
+  if [ -f "$d/ls.json" ]; then cat "$d/ls.json"; exit 0; fi
+  echo '{"sessions":[{"session_id":"session:01a2941a-4de7-7c11-a53c-b4cd6852093a","label":"docket"}]}'
+  ;;
+"new docket")
+  fail new
+  echo "session:01a2941a-4de7-7c11-a53c-b4cd6852093a"
+  ;;
+"window new")
+  i=0
+  while [ -f "$d/hold" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+  fail window
+  echo >> "$d/windows"
+  printf '{"window_id":"window:w%s"}\n' $(wc -l < "$d/windows")
+  ;;
+*)
+  echo "Error: unknown command" >&2
+  exit 2
+  ;;
+esac

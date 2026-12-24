@@ -64,19 +64,37 @@ const reply = (status: number, body?: unknown) => ({
   },
 })
 
-// Answers the mod's requests as the docket would, recording each.
+// What an env.set answers: made, held by the engine (which resolves), or
+// refused by a hook (which rejects the caller).
+type SetReply = { value: { deny?: string } } | { deny: string }
+
+// Answers the mod's requests as the docket would, recording each. Returns the
+// process's environment, which the mod's env.set changes unless `setting`
+// answers in its place.
 function serve(
   on: Parameters<Parameters<typeof test>[1]>[1],
   state: Docket,
   seen: Request[],
   env: Record<string, string> = {},
   base = BASE,
-  fetching: (url: string) => ReturnType<typeof reply> | Promise<ReturnType<typeof reply>> | undefined = () =>
-    undefined,
+  fetching: (
+    url: string,
+    timeoutMs?: number,
+  ) => ReturnType<typeof reply> | Promise<ReturnType<typeof reply>> | undefined = () => undefined,
   lookingUp: () => Promise<void> | void = () => undefined,
   sessionId: () => string = () => 's1',
+  setting: (name: string, value: string | undefined) => SetReply | undefined = () => undefined,
 ) {
-  mock.env(on, env)
+  const variables = { ...env }
+  on('env.get', (_, e) => ({ value: variables[e.name] }))
+  on('env.set', (_, e) => {
+    const forced = setting(e.name, e.value)
+    if (forced !== undefined) return forced
+    if (e.value === undefined) delete variables[e.name]
+    else variables[e.name] = e.value
+
+    return { value: {} }
+  })
   on('session.id', async () => {
     await lookingUp()
 
@@ -100,7 +118,7 @@ function serve(
     const body = typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined
     const headers = e.init?.headers as Record<string, string> | undefined
     seen.push({ method, url: e.url, body, change: headers?.['Docket-Change'], timeoutMs: e.init?.timeoutMs })
-    const forced = fetching(e.url)
+    const forced = fetching(e.url, e.init?.timeoutMs)
     if (forced !== undefined) return forced
     switch (`${method} ${e.url.slice(base.length)}`) {
       case 'POST api/sessions/s1/state':
@@ -110,6 +128,8 @@ function serve(
         return reply(200, { ids: state.ids, url: base })
       case 'POST api/sessions/s1/withdraw':
         return reply(200, { withdrawn: (body as { cards: string[] }).cards })
+      case 'POST api/sessions/s1/started':
+        return reply(200, {})
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
         if (failure === 'throw') throw new Error('connection refused')
@@ -121,6 +141,8 @@ function serve(
     }
     throw new Error(`unrouted ${method} ${e.url}`)
   })
+
+  return variables
 }
 
 // What the mod starts in the session: a prompt it submits, or a slash
@@ -653,6 +675,13 @@ const conversation = (overrides: Partial<Conversation> = {}): Conversation => ({
   ...overrides,
 })
 
+type Wire = {
+  seen?: Request[]
+  base?: string
+  fetching?: Parameters<typeof serve>[5]
+  setting?: Parameters<typeof serve>[8]
+}
+
 // A session with the mod loaded, started, and the docket answering claims.
 async function session(
   $: Mod,
@@ -662,10 +691,20 @@ async function session(
   fetching?: Parameters<typeof serve>[5],
   lookingUp?: Parameters<typeof serve>[6],
   held?: Conversation,
-  launch: { env?: Record<string, string>; log?: Started[] } = {},
+  launch: Wire & { env?: Record<string, string>; log?: Started[] } = {},
 ) {
   const prompts = prompting(on, launch.log)
-  serve(on, state, seen, launch.env ?? {}, BASE, fetching, lookingUp, held && (() => held.id))
+  const variables = serve(
+    on,
+    state,
+    launch.seen ?? seen,
+    launch.env ?? {},
+    launch.base,
+    launch.fetching ?? fetching,
+    lookingUp,
+    held && (() => held.id),
+    launch.setting,
+  )
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
@@ -695,7 +734,7 @@ async function session(
   })
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
 
-  return { prompts, clock, invalidated, writes }
+  return { prompts, clock, invalidated, writes, variables }
 }
 
 const offered = ($: Mod) =>
@@ -1422,6 +1461,7 @@ async function launched(
   $: Mod,
   on: Hooked,
   env: Record<string, string> = launchEnv(),
+  wire: Wire = {},
 ) {
   const log: Started[] = []
   on('command.run', (_, e) => {
@@ -1431,7 +1471,7 @@ async function launched(
     return { text: '' }
   })
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  const started = await session($, on, docket(), [], undefined, undefined, undefined, { env, log })
+  const started = await session($, on, docket(), [], undefined, undefined, undefined, { env, log, ...wire })
   await started.clock.settle()
   const complete = async (end: Parameters<Mod['turn']['complete']>[0] = turnEnd) => {
     await $.turn.complete(end)
@@ -1597,7 +1637,14 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
   const deferred: Array<() => void> = []
   const env = launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
   const $ = {
-    env: { get: async (name: string) => env[name] },
+    env: {
+      get: async (name: string) => env[name],
+      set: async (name: string) => {
+        delete env[name]
+
+        return {}
+      },
+    },
     state: {
       get: async ({ key }: { key: string }) => {
         if (holding.refused === 'read' && key === 'firstPrompt') throw new Error('refused')
@@ -1826,3 +1873,185 @@ test("a turn's end starts the first prompt though the write of its answer has no
 
   expect(beforeTheWrite).toEqual([ON_TURN, { text: 'fix the flaky test', asUser: true }])
 })
+
+// The started post: a session in a tab docket opened tells docket, at its
+// start, which tab it is.
+
+const TAB = 'dk-b59ae005'
+const startedPost = (url: string): Request => ({
+  method: 'POST',
+  url,
+  body: { tab: TAB },
+  change: undefined,
+  timeoutMs: 10000,
+})
+
+// Every attempt at one post carries the first one's Docket-Change id, which
+// differs per run.
+const attemptsOfOne = (expected: Request[], seen: Request[]) =>
+  expected.map(one => (one.method === 'RUN' ? one : { ...one, change: seen[0]?.change }))
+
+const startPosts: Array<{ when: string; env: Record<string, string>; base: string; posted: Request[] }> = [
+  {
+    when: 'with DOCKET_TAB set posts its tab to the docket',
+    env: { DOCKET_TAB: TAB },
+    base: BASE,
+    posted: [startedPost('http://127.0.0.1:4747/api/sessions/s1/started')],
+  },
+  {
+    when: 'with DOCKET_URL ending in a slash posts its tab there',
+    env: { DOCKET_TAB: TAB, DOCKET_URL: 'http://127.0.0.1:5959/' },
+    base: 'http://127.0.0.1:5959/',
+    posted: [startedPost('http://127.0.0.1:5959/api/sessions/s1/started')],
+  },
+  {
+    when: 'with DOCKET_URL ending in no slash posts its tab there',
+    env: { DOCKET_TAB: TAB, DOCKET_URL: 'http://127.0.0.1:5959' },
+    base: 'http://127.0.0.1:5959/',
+    posted: [startedPost('http://127.0.0.1:5959/api/sessions/s1/started')],
+  },
+  { when: 'with DOCKET_TAB unset posts nothing', env: {}, base: BASE, posted: [] },
+  { when: 'with DOCKET_TAB empty posts nothing', env: { DOCKET_TAB: '' }, base: BASE, posted: [] },
+]
+
+for (const { when, env, base, posted } of startPosts) {
+  test(`a session starting ${when}`, async ($, on) => {
+    const seen: Request[] = []
+
+    const { clock } = await session($, on, docket(), [], undefined, undefined, undefined, { env, seen, base })
+    await clock.settle()
+
+    expect(seen).toEqual(attemptsOfOne(posted, seen))
+    expect(
+      seen.map(one => one.change),
+      'the post should carry a Docket-Change id the docket accepts',
+    ).toEqual(posted.map(() => expect.stringMatching(CHANGE)))
+  })
+}
+
+test('a started post that gets no answer goes through 5 s later with the same Docket-Change id', async ($, on) => {
+  const seen: Request[] = []
+  const attempt = startedPost(`${BASE}api/sessions/s1/started`)
+
+  const { clock } = await session($, on, docket(), seen, silent(1), undefined, undefined, { env: { DOCKET_TAB: TAB } })
+  await clock.settle()
+
+  expect(seen).toEqual(attemptsOfOne([attempt, SLEPT, attempt], seen))
+  expect(seen[0]?.change).toMatch(CHANGE)
+})
+
+const lost = startedPost(`${BASE}api/sessions/s1/started`)
+
+const lostPosts: Array<{ how: string; fetching: () => ReturnType<typeof reply>; posted: Request[] }> = [
+  {
+    how: 'gets no answer through the retries',
+    fetching: () => {
+      throw new Error('connection refused')
+    },
+    posted: [lost, SLEPT, lost, SLEPT, lost, SLEPT, lost],
+  },
+  {
+    how: 'is refused',
+    fetching: () => reply(404, { error: `no session was started as tab ${TAB}` }),
+    posted: [lost],
+  },
+]
+
+for (const { how, fetching, posted } of lostPosts) {
+  test(`a docket-launched session whose started post ${how} still has the docket turned on`, async ($, on) => {
+    const seen: Request[] = []
+
+    const { prompts, clock } = await session($, on, docket(), seen, fetching, undefined, undefined, { env: launchEnv({ DOCKET_TAB: TAB }) })
+    await clock.settle()
+
+    expect({ posted: seen, started: prompts, offer: await offered($) }).toEqual({
+      posted: attemptsOfOne(posted, seen),
+      started: [ON_TURN],
+      offer: OFFERED,
+    })
+  })
+}
+
+// The server answers a started post only once the tab's start has ended, which
+// its deadline of 8 s bounds.
+test('only the started post is given longer than the server takes to end a start', async ($, on) => {
+  const limits: Record<string, number | undefined> = {}
+  const fetching = (url: string, timeoutMs?: number) => {
+    limits[url.slice(BASE.length)] = timeoutMs
+
+    return undefined
+  }
+
+  const { clock } = await session($, on, docket(), [], fetching, undefined, undefined, { env: { DOCKET_TAB: TAB } })
+  await clock.advance(POLL_MS)
+
+  const started = limits['api/sessions/s1/started'] ?? 0
+  expect({ startedOutlastsTheServer: started > 8000, claim: limits['api/sessions/s1/claim'] }).toEqual({
+    startedOutlastsTheServer: true,
+    claim: 5000,
+  })
+})
+
+// What a session docket launched is started with. A process it starts later
+// must inherit none of the three, and keeps the rest.
+const LAUNCH_NAMES = ['DOCKET_FIRST_PROMPT', 'DOCKET_START_ON', 'DOCKET_TAB']
+const INHERITED = { DOCKET_URL: BASE }
+const tabEnv = () => launchEnv({ DOCKET_TAB: TAB, ...INHERITED })
+const tabPost = startedPost(`${BASE}api/sessions/s1/started`)
+const FIRST_TURNS: Started[] = [ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }]
+// The requests but the state posts, which a turn's end also makes and their own
+// tests pin.
+const butStatePosts = (seen: Request[]) => seen.filter(one => one.url !== `${BASE}api/sessions/s1/state`)
+
+test('a docket-launched session unsets its launch variables once it has read them', async ($, on) => {
+  const seen: Request[] = []
+  const { prompts, variables, complete } = await launched($, on, tabEnv(), { seen })
+
+  await complete()
+
+  expect({ variables, started: prompts, posted: butStatePosts(seen) }).toEqual({
+    variables: INHERITED,
+    started: FIRST_TURNS,
+    posted: attemptsOfOne([tabPost], seen),
+  })
+})
+
+test('a start of a session already marked started, with the launch variables set again, unsets them and starts nothing', async ($, on) => {
+  const { prompts, clock, variables, complete } = await launched($, on, tabEnv())
+  await complete()
+  prompts.splice(0)
+  // As a new process resuming the session finds its environment.
+  Object.assign(variables, tabEnv())
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  await complete()
+
+  expect({ variables, started: prompts }).toEqual({ variables: INHERITED, started: [] })
+})
+
+const refusedUnsets: Array<{ how: string; refusal: SetReply }> = [
+  { how: 'held by the engine', refusal: { value: { deny: 'launch-only' } } },
+  { how: 'refused by a hook, which rejects the call', refusal: { deny: 'launch-only' } },
+]
+
+for (const { how, refusal } of refusedUnsets) {
+  test(`when each unset of a launch variable is ${how}, the session still starts as launched`, async ($, on) => {
+    const seen: Request[] = []
+    const asked: Array<{ name: string; value: string | undefined }> = []
+    const setting = (name: string, value: string | undefined) => {
+      asked.push({ name, value })
+
+      return refusal
+    }
+    const { prompts, complete } = await launched($, on, tabEnv(), { seen, setting })
+
+    await complete()
+
+    expect({ asked: asked.map(one => `${one.name}=${one.value}`).sort(), started: prompts, posted: butStatePosts(seen) }).toEqual({
+      asked: LAUNCH_NAMES.map(name => `${name}=undefined`),
+      started: FIRST_TURNS,
+      posted: attemptsOfOne([tabPost], seen),
+    })
+  })
+}

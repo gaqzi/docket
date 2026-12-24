@@ -21,7 +21,7 @@ suite =
     describe "a lane's heading"
         [ test "the mockup board's projects read from the home folder" <|
             \_ ->
-                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ], waiting = Nothing } ] ]
+                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ], waiting = Nothing, firstPrompt = Nothing } ] ]
                     |> Query.findAll [ part "project" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
@@ -71,6 +71,7 @@ suite =
                           , project = "/home/ba/workspace/shop"
                           , cards = [ { card | question = "See /home/ba/workspace/shop/web/cart.go:3" } ]
                           , waiting = Nothing
+                          , firstPrompt = Nothing
                           }
                         ]
                     ]
@@ -104,7 +105,7 @@ card =
 
 stackIn : String -> Board.Session
 stackIn project =
-    { session = "s1", project = project, cards = [ card ], waiting = Nothing }
+    { session = "s1", project = project, cards = [ card ], waiting = Nothing, firstPrompt = Nothing }
 
 
 loaded : String -> List Board.Session -> Main.Msg

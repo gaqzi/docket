@@ -77,8 +77,8 @@ decoder =
         )
 
 
-{-| Brings the layout up to the sessions: what has no unsent card is dropped,
-what is new is added after what stays, in the board's order.
+{-| Brings the layout up to the sessions: what has no unsent card is dropped, but
+for the stack of a session docket started, and what is new is added after what stays, in the board's order.
 -}
 update : List Board.Session -> Layout -> Layout
 update sessions layout =
@@ -87,12 +87,16 @@ update sessions layout =
         live =
             List.filterMap
                 (\s ->
-                    case List.filter (\c -> c.status /= Sent && c.status /= Withdrawn) s.cards of
-                        [] ->
-                            Nothing
+                    let
+                        cards : List Board.Card
+                        cards =
+                            List.filter (\c -> c.status /= Sent && c.status /= Withdrawn) s.cards
+                    in
+                    if List.isEmpty cards && s.firstPrompt == Nothing then
+                        Nothing
 
-                        cards ->
-                            Just ( s, cards )
+                    else
+                        Just ( s, cards )
                 )
                 sessions
 

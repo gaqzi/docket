@@ -398,11 +398,13 @@ linking =
                   }
                 ]
           , waiting = Nothing
+          , firstPrompt = Nothing
           }
         , { session = "s2"
           , project = "/work/blog"
           , cards = [ { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the blog", question = "Which title? sh-12 has a hint" } ]
           , waiting = Nothing
+          , firstPrompt = Nothing
           }
         ]
     }

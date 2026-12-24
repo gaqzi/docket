@@ -195,7 +195,7 @@ func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, http.DefaultClient,
+	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, noRex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	var handler http.Handler = h

@@ -1067,48 +1067,7 @@ storageAfter msgs model held =
                 next =
                     apply [ msg ] model
             in
-            storageAfter rest next (List.foldl write held (Sync.writes model.sync next.sync))
-
-
-{-| Storage after one write, done as the page's shell does it.
--}
-write : Encode.Value -> List Encode.Value -> List Encode.Value
-write value held =
-    let
-        same : String -> Encode.Value -> Bool
-        same id entry =
-            idOf entry == id
-    in
-    case
-        ( Decode.decodeValue (Decode.field "add" Decode.value) value
-        , Decode.decodeValue (Decode.field "replace" Decode.value) value
-        , Decode.decodeValue (Decode.field "remove" Decode.string) value
-        )
-    of
-        ( Ok added, _, _ ) ->
-            held ++ [ added ]
-
-        ( _, Ok replacement, _ ) ->
-            List.map
-                (\entry ->
-                    if same (idOf replacement) entry then
-                        replacement
-
-                    else
-                        entry
-                )
-                held
-
-        ( _, _, Ok id ) ->
-            List.filter (not << same id) held
-
-        _ ->
-            held
-
-
-idOf : Encode.Value -> String
-idOf =
-    Decode.decodeValue (Decode.field "id" Decode.string) >> Result.withDefault ""
+            storageAfter rest next (List.foldl Fixtures.storageWrite held (Sync.writes model.sync next.sync))
 
 
 {-| The writes a message sets off, as "add <id>", "replace <id>" or
@@ -1355,7 +1314,7 @@ twoStacks =
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
-                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing }
+                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing, firstPrompt = Nothing }
                     ]
                 }
             )

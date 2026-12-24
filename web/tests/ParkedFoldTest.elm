@@ -322,6 +322,7 @@ sessions =
             , { invoice | id = "c3" }
             ]
       , waiting = Nothing
+      , firstPrompt = Nothing
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -330,6 +331,7 @@ sessions =
             , { parkedCard | source = orm.source }
             ]
       , waiting = Nothing
+      , firstPrompt = Nothing
       }
     ]
 

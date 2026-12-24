@@ -243,10 +243,14 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 				"    \tsession log file (default \"/state/docket/log.jsonl\")\n" +
 				"  -port int\n" +
 				"    \tport to listen on (default 4747)\n" +
+				"  -rex string\n" +
+				"    \trex program that opens the tab of a started session (default \"rex\")\n" +
 				"  -sessions string\n" +
 				"    \tfolder of Claude Code session files (default \"/home/nobody/.claude/sessions\")\n" +
 				"  -tailnet\n" +
-				"    \talso listen on the Tailscale addresses\n",
+				"    \talso listen on the Tailscale addresses\n" +
+				"  -workspace string\n" +
+				"    \tfolder of the projects a session can be started in (default \"/home/nobody/workspace\")\n",
 		},
 		{
 			name:     "an unknown flag",

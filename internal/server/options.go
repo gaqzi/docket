@@ -16,6 +16,7 @@ type options struct {
 	sessionsDir string
 	stderr      io.Writer
 	home        string
+	workspace   string
 }
 
 type buildOption string
@@ -75,3 +76,11 @@ func (h homeOption) apply(o *options) { o.home = string(h) }
 // WithHome gives the home folder the board reply carries, as given; blank, the
 // default, when there is none.
 func WithHome(dir string) Option { return homeOption(dir) }
+
+type workspaceOption string
+
+func (w workspaceOption) apply(o *options) { o.workspace = string(w) }
+
+// WithWorkspace names the folder whose directories are the projects a session
+// can be started in; blank, the default, means there are none.
+func WithWorkspace(dir string) Option { return workspaceOption(dir) }

@@ -1,4 +1,6 @@
-// Browser tests of the page's layout on a phone: the layout viewport, a card
+// Browser tests of the page's layout on a phone: the layout viewport, the start
+// button clear of the bar's heading and the masthead's summary, with and without
+// its "Not sent yet" mark, a card
 // and its answer field at 390 pixels, long words that must wrap, the bead
 // panel and the report box 8 pixels inside each edge, where the narrow layout
 // starts (600 against 601 pixels), and the desktop report box that keeps its
@@ -14,7 +16,8 @@
 // on the field's line in a wide window is answer-textarea.spec.ts; which
 // keycaps show on a touch screen is keycaps-by-device.spec.ts. The steps on
 // the bar alone prove its rows at 375, 800 and 801 with long tab names, each
-// name whole on one line at 375 and 801, and that the bead panel and the report
+// name whole on one line at 375 and 801, the start button, with and without its
+// mark, on the heading's row at 375 and in the one row at 801, and that the bead panel and the report
 // box open below it on the phone.
 //
 // Also, on the phone, that the page is told it is one: Shift then Enter leaves a
@@ -174,6 +177,88 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(w.scroll, "the page should not scroll sideways").toBe(w.client);
 }
 
+// Whether the bar's start button is whole on the screen and covers none of the
+// text of the bar's heading and the masthead's summary line.
+async function expectHeadingAndSummaryClear(page: Page) {
+  const button = page.locator('[data-piece="start-button"]');
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const b = await box(button);
+  for (const [name, text] of [
+    ["heading", bar(page).getByRole("heading", { name: "Docket" })],
+    ["summary line", page.locator('[data-piece="masthead"] [data-part="summary"]')],
+  ] as const) {
+    await expect(text).toBeVisible();
+    const covered = await text.evaluate((el, b) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return [...range.getClientRects()].some(
+        (r) =>
+          r.left < b.right &&
+          r.right > b.left &&
+          r.top < b.bottom &&
+          r.bottom > b.top,
+      );
+    }, b);
+    expect(covered, `the start button should not cover the ${name}`).toBe(false);
+  }
+}
+
+// Reloads the page holding a stored start that never gets through, so that the
+// hidden form's mark stays on the start button.
+async function reloadWithUnsentStart(page: Page) {
+  await page.route("**/api/sessions/start", (route) => route.abort());
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "docket.unsent",
+      JSON.stringify([
+        { id: "p:s1", start: { project: "docket", mode: "auto", prompt: "go" } },
+      ]),
+    ),
+  );
+
+  await page.reload();
+
+  await expect(page.locator('[data-piece="start-button"]')).toContainText("Not sent yet");
+}
+
+// The heading, the start button and Report share the bar's first row, side by
+// side, and the tabs are below them.
+async function expectButtonsOnFirstRow(page: Page) {
+  const { title, start, links, report } = await barBoxes(page);
+  for (const [name, button] of [
+    ["the start button", start],
+    ["Report", report],
+  ] as const) {
+    expect(button.top, `Docket and ${name} should share a row`).toBeLessThan(title.bottom);
+    expect(title.top, `Docket and ${name} should share a row`).toBeLessThan(button.bottom);
+    expect(button.top, `${name} should be inside the window`).toBeGreaterThanOrEqual(0);
+    for (const link of links) {
+      expect(link.top, `the tabs should be below ${name}`).toBeGreaterThanOrEqual(button.bottom - 0.5);
+    }
+  }
+  expect(start.left, "the start button should be clear of Docket").toBeGreaterThanOrEqual(title.right - 0.5);
+  expect(start.right, "the start button should be clear of Report").toBeLessThanOrEqual(report.left + 0.5);
+  await expectNoSidewaysScroll(page);
+}
+
+// The start button's words and its mark, one entry each, take as many lines as
+// startLines says: the mark is a second line of the button, and neither wraps.
+async function expectOneRow(page: Page, startLines: number[]) {
+  const { title, start, links, report } = await barBoxes(page);
+  for (const link of links) expectTextFits(link);
+  expect
+    .soft(start.textLines, "neither the start button's words nor its mark should wrap")
+    .toEqual(startLines);
+  for (const part of [...links, report]) {
+    expect.soft(part.lines, "nothing in the bar should wrap").toBe(1);
+  }
+  for (const part of [...links, start, report]) {
+    expect(part.top, "the bar should be one row").toBeLessThan(title.bottom);
+    expect(part.bottom, "the bar should be one row").toBeGreaterThan(title.top);
+  }
+  await expectNoSidewaysScroll(page);
+}
+
 test("the page fits a phone's width", async ({ browser, request, page: mouse }) => {
   const { page, context } = await openOnPhone(browser);
 
@@ -189,13 +274,31 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
   ).toBe("16px");
   await expectNoSidewaysScroll(page);
 
-  await test.step("at 375 the long tab names are on one line, under Docket and Report", async () => {
+  const opener = page.getByRole("button", { name: /^Start a session/ });
+
+  await test.step("the start button leaves the heading and summary clear", async () => {
+    await expect(opener).not.toContainText("Not sent yet");
+
+    await expectHeadingAndSummaryClear(page);
+  });
+
+  await test.step("marked as not sent, the start button still leaves them clear", async () => {
+    await reloadWithUnsentStart(page);
+
+    await expect(card(page, "c1")).toContainText(question);
+    await expectHeadingAndSummaryClear(page);
+  });
+
+  await test.step("at 375 the long tab names are on one line, under Docket and the buttons", async () => {
     for (let i = 0; i < 11; i++) await postQuestion(request, "s1", `Which one, ${i + 2}?`);
     await showLongTabNames(page);
     await page.setViewportSize({ width: 375, height: 812 });
 
+    // Without the stored start of the step above.
+    await page.evaluate(() => localStorage.removeItem("docket.unsent"));
     await page.reload();
 
+    await expect(opener).not.toContainText("Not sent yet");
     await expectTabNames(page);
     const { title, links, report } = await barBoxes(page);
     for (const link of links) {
@@ -208,7 +311,14 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
     expect(report.top, "Docket and Report should share a row").toBeLessThan(title.bottom);
     expect(title.top, "Docket and Report should share a row").toBeLessThan(report.bottom);
     await expect(bar(page).locator('[data-piece="tabs"] a').first()).toHaveCSS("font-size", "13px");
-    await expectNoSidewaysScroll(page);
+    await expectButtonsOnFirstRow(page);
+
+    await test.step("with the start button marked as not sent", async () => {
+      await reloadWithUnsentStart(page);
+
+      await expectTabNames(page);
+      await expectButtonsOnFirstRow(page);
+    });
   });
 
   await test.step("with a mouse the bar is one row at 801 and two at 800", async () => {
@@ -217,14 +327,14 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
     await expectTabNames(mouse);
 
     await test.step("801", async () => {
-      const { title, links, report } = await barBoxes(mouse);
-      for (const link of links) expectTextFits(link);
-      for (const part of [...links, report]) {
-        expect.soft(part.lines, "nothing in the bar should wrap").toBe(1);
-        expect(part.top, "the bar should be one row").toBeLessThan(title.bottom);
-        expect(part.bottom, "the bar should be one row").toBeGreaterThan(title.top);
-      }
-      await expectNoSidewaysScroll(mouse);
+      await expectOneRow(mouse, [1]);
+    });
+
+    await test.step("801 with the start button marked as not sent", async () => {
+      await reloadWithUnsentStart(mouse);
+
+      await expectTabNames(mouse);
+      await expectOneRow(mouse, [1, 1]);
     });
 
     await test.step("800", async () => {
@@ -310,6 +420,14 @@ const barBoxes = (page: Page) =>
     const tabs = Array.from(el.querySelectorAll('[data-piece="tabs"] a'));
     return {
       title: of(el.querySelector("h1")!),
+      start: {
+        ...of(el.querySelector("#start-button")!),
+        textLines: Array.from(el.querySelector("#start-button")!.childNodes, (node) => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getClientRects().length;
+        }),
+      },
       report: of(el.querySelector("#report-button")!),
       links: tabs.map((tab, i) => {
         const text = document.createRange();

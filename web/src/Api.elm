@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -105,6 +105,60 @@ docketSeq metadata =
 sendRequest : String -> String -> String -> Request
 sendRequest page changeId session =
     changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
+
+
+{-| Starts a claude session, under the change id that docket applies once.
+-}
+startRequest : String -> String -> { project : String, mode : String, prompt : String } -> Request
+startRequest page changeId start =
+    changeRequest page
+        changeId
+        "/api/sessions/start"
+        (Just
+            (Encode.object
+                [ ( "project", Encode.string start.project )
+                , ( "mode", Encode.string start.mode )
+                , ( "prompt", Encode.string start.prompt )
+                ]
+            )
+        )
+
+
+{-| Asks for the projects a session can start in.
+-}
+projectsRequest : String -> Request
+projectsRequest page =
+    { method = "GET"
+    , url = "/api/projects"
+    , headers = pageHeaders page
+    , body = Nothing
+    , timeout = Nothing
+    }
+
+
+{-| Reads the server's answer to the projects request: Ok the names, Err the
+error text.
+-}
+projectsResult : Http.Response String -> Result String (List String)
+projectsResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString (Decode.field "projects" (Decode.list Decode.string)) body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata body ->
+            Decode.decodeString (Decode.field "error" Decode.string) body
+                |> Result.withDefault ("The server refused to list the projects (status " ++ String.fromInt metadata.statusCode ++ ")")
+                |> Err
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
 
 
 {-| Reads the board: all the page shows when since is 0, otherwise what changed

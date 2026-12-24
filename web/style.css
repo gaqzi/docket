@@ -648,7 +648,8 @@ body:has(> div > [data-piece="bar"]) {
   }
 }
 
-.report-button {
+.report-button,
+.start-button {
   font: inherit;
   background: var(--card-ground);
   color: var(--ink);
@@ -662,6 +663,124 @@ body:has(> div > [data-piece="bar"]) {
 .report-button .k {
   margin-right: 0;
   margin-left: 8px;
+}
+
+/* A waiting start's mark goes under the button's words, so the bar is no wider
+   for it. */
+.start-button {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.start-button:has([data-part="unsent"]) {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.1;
+}
+
+.start-button [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+/* The one-row bar with long tab names is wider than a window just past the
+   two-row break. */
+@media (min-width: 801px) and (max-width: 899px) {
+  [data-piece="bar"] {
+    column-gap: 8px;
+  }
+
+  [data-piece="tabs"] {
+    gap: 10px;
+    font-size: 13px;
+  }
+}
+
+.start-box {
+  position: fixed;
+  top: var(--below-bar);
+  right: 8px;
+  z-index: 20;
+  width: 320px;
+  max-height: calc(100vh - var(--below-bar) - var(--sync-room));
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.start-box fieldset {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.start-box legend {
+  font-weight: 700;
+}
+
+.start-box label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.start-box textarea {
+  font: inherit;
+  width: 100%;
+  height: 6em;
+  margin-bottom: 8px;
+  background: var(--field-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+}
+
+.start-box button {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 10px;
+  min-height: 32px;
+  margin-right: 8px;
+}
+
+.start-box button:disabled {
+  opacity: 0.5;
+}
+
+.start-box [data-part="submit"] {
+  font-weight: 700;
+}
+
+.start-box [data-part="unsent"] {
+  margin-top: 8px;
+  color: var(--ink-muted);
+}
+
+.start-box .refused {
+  margin-top: 8px;
+  color: var(--error-ink);
+  overflow-wrap: anywhere;
+}
+
+[data-part="started"] {
+  padding: 4px 10px 8px;
+  overflow-wrap: anywhere;
+}
+
+[data-part="started-label"] {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+[data-part="first-prompt"] {
+  white-space: pre-wrap;
 }
 
 .report-notice {
@@ -1422,6 +1541,7 @@ body {
   }
 
   .report-box,
+  .start-box,
   .unsent-reports,
   .bead-panel,
   .file-panel {

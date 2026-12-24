@@ -1,6 +1,6 @@
 module PriorityStorageTest exposing (suite)
 
-{-| Priority changes kept in the page's storage. Main.unsentWrites gives the
+{-| Priority changes kept in the page's storage. Main.unsentWritesFor gives the
 writes update makes to it for a message, each as the shell takes it:
 {"add": change}, {"replace": change} or {"remove": id}.
 -}
@@ -137,7 +137,7 @@ suite =
                                 }
                             )
                 in
-                ( changesSent restoring Main.Started, Main.unsentWrites restoring arrives )
+                ( changesSent restoring Main.Started, Main.unsentWritesFor restoring arrives )
                     |> Expect.equal ( [], [] )
         ]
 
@@ -159,7 +159,7 @@ session =
 
 doing : Main.Msg -> Session -> Session
 doing msg ( model, held ) =
-    ( apply [ msg ] model, List.foldl write held (Main.unsentWrites model msg) )
+    ( apply [ msg ] model, List.foldl write held (Main.unsentWritesFor model msg) )
 
 
 {-| Storage after one write, done as the page's shell does it.

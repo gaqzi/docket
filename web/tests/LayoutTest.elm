@@ -19,13 +19,30 @@ suite =
         , appearSuite
         , goneSuite
         , staySuite
+        , startedSuite
         , groupKeysSuite
         ]
 
 
+startedSuite : Test
+startedSuite =
+    describe "a session docket started"
+        (List.map
+            (\( name, cards ) ->
+                test name <|
+                    \_ ->
+                        shownFrom [ { session = "s1", project = "/work/shop", cards = cards, waiting = Nothing, firstPrompt = Just "fix it" } ]
+                            |> Expect.equal [ ( "/work/shop", [ ( "s1", [] ) ] ) ]
+            )
+            [ ( "keeps a stack with no card", [] )
+            , ( "keeps a stack once all its cards are sent", [ withStatus Sent "c1" "build" ] )
+            ]
+        )
+
+
 post : String -> String -> List Board.Card -> Board.Session
 post sessionId project cards =
-    { session = sessionId, project = project, cards = cards, waiting = Nothing }
+    { session = sessionId, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing }
 
 
 unsent : String -> String -> Board.Card

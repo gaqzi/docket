@@ -34,10 +34,12 @@ import (
 )
 
 // The bd and git a test's server runs when it brings no stand-in: those on
-// PATH, with the limit docket gives them.
+// PATH, with the limit docket gives them. Its rex is a path that does not
+// exist, so that no test runs the real one.
 var (
 	pathBd  = server.Bd{Path: "bd", Limit: 5 * time.Second}
 	pathGit = server.Git{Path: "git", Limit: 5 * time.Second}
+	noRex   = server.Rex{Path: "/nonexistent/rex", Limit: 8 * time.Second}
 )
 
 // failingLog is a real log whose writes can be switched to fail.
@@ -103,7 +105,7 @@ func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...strin
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
 	clk := &testClock{}
-	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, http.DefaultClient,
+	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses(append([]string{srv.Listener.Addr().String()}, extra...)), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -666,7 +668,7 @@ func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, http.DefaultClient)
+	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, noRex, http.DefaultClient)
 
 	require.ErrorContains(t, err, "reports folder", "expected New to refuse a blank reports folder")
 }
@@ -678,7 +680,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.Error(t, err, "expected error beginning %q", "cannot read log line 1: ")
 	require.True(t, strings.HasPrefix(err.Error(), "cannot read log line 1: "), "expected error beginning %q, got %v", "cannot read log line 1: ", err)
@@ -1157,7 +1159,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.ErrorContains(t, err, "line 2", "expected an error naming line 2 and %q", "tarball")
 	require.ErrorContains(t, err, "tarball", "expected an error naming line 2 and %q", "tarball")
@@ -1212,7 +1214,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
-	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.NoError(t, err, "expected a log of old-format report lines to start")
 	t.Cleanup(h.Close)
@@ -1242,7 +1244,7 @@ func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *
 	l, err := log.Open(filepath.Join(dir, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient,
+	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient,
 		server.WithAddresses([]string{srv.Listener.Addr().String()}))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -2200,7 +2202,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	done := make(chan started, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
+		h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
 		done <- started{h, err}
 	})
 	select {

@@ -39,7 +39,7 @@ func startDeaf(t *testing.T, stderr *closedStderr, sessions string, git server.G
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, git, http.DefaultClient,
+	h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, git, noRex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h

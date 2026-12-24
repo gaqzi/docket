@@ -25,6 +25,7 @@ import Piece
 import Ports
 import Push
 import Set exposing (Set)
+import Slots
 import Sync
 import Task
 import Time
@@ -38,6 +39,7 @@ type alias Model =
     , board : Board
     , layout : Layout
     , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
+    , slots : List Slots.Slot -- where the page draws what it shows, not saved
     , boardTag : Maybe String
     , boardRestored : Bool
     , typed : Dict String String
@@ -854,6 +856,7 @@ init flags =
             , screen = flags.view
             , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
             , layout = Layout.empty
+            , slots = []
             , groupKeys = Dict.empty
             , boardTag = Nothing
             , boardRestored = False
@@ -978,7 +981,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            markCards (unmarkChangedBoxes acted next)
+            forgetSlots model (updateSlots (layoutAgainIfMarksChanged model (markCards (unmarkChangedBoxes acted next))))
 
         timed : Cmd Msg
         timed =
@@ -995,6 +998,60 @@ updateUnwrapped msg model =
         marked
     , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| Lays the page out again when the message changed the marks, which hide and
+show cards.
+-}
+layoutAgainIfMarksChanged : Model -> Model -> Model
+layoutAgainIfMarksChanged before model =
+    if before.marks /= model.marks then
+        layoutDrawn model
+
+    else
+        model
+
+
+{-| Brings the layout up to the cards the page draws, so that the order the
+keyboard goes holds no hidden card.
+-}
+layoutDrawn : Model -> Model
+layoutDrawn model =
+    let
+        layout : Layout
+        layout =
+            Layout.update (drawnBoard model).sessions model.layout
+    in
+    { model | layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout }
+
+
+{-| Brings the slots up to what the page now shows.
+-}
+updateSlots : Model -> Model
+updateSlots model =
+    { model | slots = Slots.update (List.map (seenProject model) (shownProjects model)) model.slots }
+
+
+seenProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> Slots.Seen
+seenProject model ( project, members ) =
+    let
+        seenGroup : ( Card, List Card ) -> Slots.Seen
+        seenGroup ( first, cards ) =
+            Slots.Seen (groupKeyOf model first) (List.map (\c -> Slots.Seen c.id []) cards)
+    in
+    Slots.Seen project (List.map (\( session, groups ) -> Slots.Seen session.session (List.map seenGroup groups)) members)
+
+
+{-| Drops the empty slots when the message put a board on the page and found no
+shown card focused: a card that is not drawn has no field to blur.
+-}
+forgetSlots : Model -> Model -> Model
+forgetSlots before model =
+    if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && before.board /= model.board then
+        { model | slots = Slots.forget model.slots }
+
+    else
+        model
 
 
 {-| Drops the Shift pressed in a box whose text the message changed, however it
@@ -1747,15 +1804,13 @@ scrollTarget viewport element =
 
 
 {-| Puts the board on the page, which ends the wait of a scroll pending on it.
+The marks are brought up to the board before it is laid out, so that a card they
+no longer hide takes its place in the same pass as the board's new cards, not
+after them.
 -}
 showBoard : Maybe String -> Board -> Model -> Model
 showBoard tag board model =
-    let
-        layout : Layout
-        layout =
-            Layout.update board.sessions model.layout
-    in
-    dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })
+    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })))
 
 
 {-| The sessions with an open message that the board shows still waiting, so
@@ -4063,53 +4118,51 @@ modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
         (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed ->
-            let
-                layout : Layout
-                layout =
-                    Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
-            in
-            markCards
-                { page = page
-                , screen = "board"
-                , board = board
-                , layout = layout
-                , groupKeys = Layout.groupKeys Dict.empty layout
-                , boardTag = Nothing
-                , boardRestored = False
-                , typed = typed
-                , open = open
-                , openUnits = openUnits
-                , foldedProjects = foldedProjects
-                , optionDetails = optionDetails
-                , focused = focused
-                , typing = typing
-                , pressed = pressed
-                , history = []
-                , restoring = Nothing
-                , notice = Nothing
-                , reporter = Nothing
-                , bead = bead
-                , beadTitles = beadTitles
-                , beadsInFlight = Set.empty
-                , beadsTried = Set.empty
-                , titleAwaited = Nothing
-                , openBriefings = openBriefings
-                , openWaiting = openWaiting
-                , beadHover = beadHover
-                , file = file
-                , scrollPending = scrollPending
-                , keyList = keyList
-                , sync = queue
-                , reports = reports
-                , marks = Dict.empty
-                , connection = connection
-                , push = push
-                , pageBuild = ""
-                , newerPage = False
-                , touch = False
-                , shiftHeld = shiftHeld
-                , shiftPressed = shiftPressed
-                }
+            updateSlots <|
+                layoutDrawn <|
+                    markCards
+                        { page = page
+                        , screen = "board"
+                        , board = board
+                        , layout = Maybe.withDefault Layout.empty savedLayout
+                        , slots = []
+                        , groupKeys = Dict.empty
+                        , boardTag = Nothing
+                        , boardRestored = False
+                        , typed = typed
+                        , open = open
+                        , openUnits = openUnits
+                        , foldedProjects = foldedProjects
+                        , optionDetails = optionDetails
+                        , focused = focused
+                        , typing = typing
+                        , pressed = pressed
+                        , history = []
+                        , restoring = Nothing
+                        , notice = Nothing
+                        , reporter = Nothing
+                        , bead = bead
+                        , beadTitles = beadTitles
+                        , beadsInFlight = Set.empty
+                        , beadsTried = Set.empty
+                        , titleAwaited = Nothing
+                        , openBriefings = openBriefings
+                        , openWaiting = openWaiting
+                        , beadHover = beadHover
+                        , file = file
+                        , scrollPending = scrollPending
+                        , keyList = keyList
+                        , sync = queue
+                        , reports = reports
+                        , marks = Dict.empty
+                        , connection = connection
+                        , push = push
+                        , pageBuild = ""
+                        , newerPage = False
+                        , touch = False
+                        , shiftHeld = shiftHeld
+                        , shiftPressed = shiftPressed
+                        }
         )
         |> andMap (Decode.field "page" Decode.string)
         |> andMap (Decode.field "board" Board.decoder)
@@ -4669,7 +4722,7 @@ viewBoard model =
             :: viewMasthead model
             :: viewWork model
             :: (if model.restoring == Nothing then
-                    [ Piece.lanes (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)) ]
+                    [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
 
                 else
                     []
@@ -5019,14 +5072,15 @@ shownProjects model =
         |> List.filter (not << List.isEmpty << Tuple.second)
 
 
-{-| A stack with the cards the page draws; Nothing when a landed Send left none.
+{-| A stack with the cards the page draws; Nothing when the board holds none of
+them.
 -}
 shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
 shownStack model project ( id, groups ) =
     model.board.sessions
         |> List.filter (\s -> s.session == id && s.project == project)
         |> List.head
-        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup model s) groups ))
+        |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
         |> Maybe.andThen
             (\( s, shown ) ->
                 if List.isEmpty shown then
@@ -5037,12 +5091,11 @@ shownStack model project ( id, groups ) =
             )
 
 
-shownGroup : Model -> Session -> ( String, List String ) -> Maybe ( Card, List Card )
-shownGroup model session ( _, ids ) =
+shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
+shownGroup session ( _, ids ) =
     case
         ids
             |> List.filterMap (\id -> List.head (List.filter (\c -> c.id == id) session.cards))
-            |> List.filter (not << isGone << drawnCard model)
     of
         first :: rest ->
             Just ( first, first :: rest )
@@ -5069,11 +5122,43 @@ shownCardsInOrder model =
         |> List.concatMap (Tuple.second >> List.concatMap Tuple.second)
 
 
-viewProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> Html Msg
-viewProject model ( project, members ) =
+{-| The key of the source group that the card leads.
+-}
+groupKeyOf : Model -> Card -> String
+groupKeyOf model first =
+    Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
+
+
+{-| Each slot under its key, with what is drawn for its name inside its own
+slots; Nothing for an empty slot.
+-}
+inSlots : List Slots.Slot -> List ( String, List Slots.Slot -> a ) -> List ( String, Maybe a )
+inSlots slots drawn =
+    let
+        drawnAt : { key : String, name : String, live : Bool, inside : List Slots.Slot } -> Maybe a
+        drawnAt slot =
+            if slot.live then
+                drawn
+                    |> List.filter (\( name, _ ) -> name == slot.name)
+                    |> List.head
+                    |> Maybe.map (\( _, draw ) -> draw slot.inside)
+
+            else
+                Nothing
+    in
+    List.map (\(Slots.Slot slot) -> ( slot.key, drawnAt slot )) slots
+
+
+orEmptyNodes : List ( String, Maybe (Html Msg) ) -> List ( String, Html Msg )
+orEmptyNodes =
+    List.map (Tuple.mapSecond (Maybe.withDefault (text "")))
+
+
+viewProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> List Slots.Slot -> Html Msg
+viewProject model ( project, members ) slots =
     Piece.board
         { project = fromHome model.board.home project
-        , stacks = List.map (\( s, sources ) -> ( s.session, viewSession model s sources )) members
+        , stacks = orEmptyNodes (inSlots slots (List.map (\( s, sources ) -> ( s.session, viewSession model s sources )) members))
         }
 
 
@@ -5104,8 +5189,8 @@ fromHome home path =
         path
 
 
-viewSession : Model -> Session -> List ( Card, List Card ) -> Html Msg
-viewSession model session sources =
+viewSession : Model -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html Msg
+viewSession model session sources slots =
     let
         shown : List Card
         shown =
@@ -5116,6 +5201,15 @@ viewSession model session sources =
             shown
                 |> List.indexedMap (\index c -> ( c.id, index + 1 ))
                 |> Dict.fromList
+
+        viewGroup : ( Card, List Card ) -> List Slots.Slot -> Piece.Source Msg
+        viewGroup ( first, members ) cardSlots =
+            { name = first.source
+            , title = Dict.get first.source model.beadTitles
+            , briefing = first.briefingDoc
+            , open = Set.member ( session.session, first.source ) model.openBriefings
+            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            }
     in
     Piece.stack
         { session = session.session
@@ -5131,20 +5225,7 @@ viewSession model session sources =
 
             else
                 Piece.Inactive
-        , sources =
-            List.map
-                (\( first, members ) ->
-                    ( Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
-                    , Just
-                        { name = first.source
-                        , title = Dict.get first.source model.beadTitles
-                        , briefing = first.briefingDoc
-                        , open = Set.member ( session.session, first.source ) model.openBriefings
-                        , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
-                        }
-                    )
-                )
-                sources
+        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf model first, viewGroup group )) sources)
         , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (Sync.sending session.session model.sync)

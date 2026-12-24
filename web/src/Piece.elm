@@ -674,9 +674,10 @@ stack :
     }
     -> Html msg
 stack config =
-    -- Keyed so a source keeps its DOM nodes when one source ahead of it goes.
-    -- That holds for one going at a time, not for two adjacent ones at once.
-    -- The prefix keeps a source's key apart from "head", "waiting" and "send".
+    -- Keyed, and a source that left or a flag not shown stays as an empty node:
+    -- Elm's keyed diff moves what follows two neighbours that go at once, which
+    -- blurs the field typed in. The prefix keeps a source's key apart from
+    -- "head", "waiting" and "send".
     Keyed.node "section"
         [ class "stack"
         , attribute "data-piece" "stack"
@@ -692,22 +693,17 @@ stack config =
             ]
          )
             :: viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
-            ++ List.map (viewPlace (linksOf config) config.onToggleBriefing) config.sources
+            :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
 
 
-{-| The flag of a waiting session under its key in the stack; nothing when it is
-not waiting.
+{-| The flag of a waiting session under its key in the stack; an empty node when
+it is not waiting.
 -}
-viewWaiting : Links msg -> (Bool -> msg) -> Bool -> Maybe Board.Waiting -> List ( String, Html msg )
+viewWaiting : Links msg -> (Bool -> msg) -> Bool -> Maybe Board.Waiting -> ( String, Html msg )
 viewWaiting links onToggle open held =
-    case held of
-        Nothing ->
-            []
-
-        Just waiting ->
-            [ ( "waiting", lazyWaiting links onToggle open waiting ) ]
+    ( "waiting", Maybe.withDefault (text "") (Maybe.map (lazyWaiting links onToggle open) held) )
 
 
 {-| The flag, drawn lazily like `lazyRichText`.
@@ -851,8 +847,8 @@ linksOf config =
 
 {-| A source under its key in the stack; an empty node for Nothing.
 -}
-viewPlace : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
-viewPlace links onToggle ( key, held ) =
+viewSourceSlot : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
+viewSourceSlot links onToggle ( key, held ) =
     ( "source-" ++ key, Maybe.withDefault (text "") (Maybe.map (viewSource links onToggle) held) )
 
 

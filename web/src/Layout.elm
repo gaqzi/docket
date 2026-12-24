@@ -116,7 +116,8 @@ update sessions layout =
 {-| For every card id in the layout, the key of its group, which tells the group
 apart from every other. A group keeps the key one of its cards had; one with
 none takes its first card's id. Kept keys are given out first, and a key already
-taken is lengthened until it is not.
+taken is lengthened until it is not. A new group also takes no key that was in
+use before, so it is not mistaken for the group that had it.
 -}
 groupKeys : Dict String String -> Layout -> Dict String String
 groupKeys previous layout =
@@ -142,7 +143,9 @@ groupKeys previous layout =
                 |> List.filter (\ids -> had ids == Nothing)
                 |> List.filterMap (\ids -> Maybe.map (\first -> ( first, ids )) (List.head ids))
     in
-    List.foldl giveKey ( Set.empty, Dict.empty ) (kept ++ new)
+    List.foldl giveKey ( Set.empty, Dict.empty ) kept
+        |> Tuple.mapFirst (Set.union (Set.fromList (Dict.values previous)))
+        |> (\given -> List.foldl giveKey given new)
         |> Tuple.second
 
 

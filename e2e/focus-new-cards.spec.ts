@@ -18,10 +18,23 @@
 // types", alone proves that when s1 withdraws c3, of a source ahead of c4's in
 // the same stack, c3 goes, c4's field keeps the focus and its words and takes
 // more, and c4's card, stack and lane and c5's card are not rebuilt.
-// The last step, "the card that opened the field's source group is withdrawn
-// while the owner types", alone proves that when c10 has joined c5's group and
-// s1 withdraws c5, c5 goes and c10's field keeps the focus and its words and
-// takes more.
+// The step after that, "the card that opened the field's source group is
+// withdrawn while the owner types", alone proves that when c10 has joined c5's
+// group and s1 withdraws c5, c5 goes and c10's field keeps the focus and its
+// words and takes more.
+// The steps after it have the owner typing in c3's field, which s3 of
+// /work/shop posted after what is ahead of it, and each takes a server and a
+// page load of its own, but for the last. Each alone proves that the field has
+// not lost the focus at any moment, which its blur listener tells, since the
+// focus at the end would not. The four "two neighbours ahead go in one board
+// update" steps say so for two cards of one source, two sources, two lanes and
+// two stacks, where the field also keeps its words and cursor, takes a letter
+// there and c3 stays open. The one for two stacks runs after the other three
+// and the next two steps: one says so when the waiting flag goes with the
+// source behind it, the other when the owner's own Send takes the two cards
+// ahead. The last, "a stack that went comes back", goes on from the page the two
+// stacks left and says so when one of them returns, which is shown below c3.
+// The keyed lists are what move or keep the field, and no Elm test can see that.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -78,6 +91,71 @@ async function answerAndSend(request: APIRequestContext, session: string, card: 
     headers: { "Docket-Page": "reader" },
   });
   expect(sent.status(), `sending ${session}'s stack should succeed`).toBe(200);
+}
+
+// Withdraws the session's cards.
+async function withdraw(request: APIRequestContext, session: string, ...cards: string[]) {
+  const withdrawn = await request.post(`${server.url}/api/sessions/${session}/withdraw`, { data: { cards } });
+  expect(withdrawn.status(), `${session} withdrawing ${cards.join(" and ")} should succeed`).toBe(200);
+}
+
+async function setState(request: APIRequestContext, session: string, state: object) {
+  const set = await request.post(`${server.url}/api/sessions/${session}/state`, { data: state });
+  expect(set.status(), `setting ${session}'s state should succeed`).toBe(200);
+}
+
+type Ahead = [session: string, project: string, source: string];
+
+// Starts a new server, posts the cards ahead and then s3's c3, and loads the
+// page. What beforeC3 does comes between the two.
+async function loadWithC3After(
+  page: Page,
+  request: APIRequestContext,
+  ahead: Ahead[],
+  beforeC3: () => Promise<void> = async () => {},
+) {
+  server = await startServer();
+  servers.push(server);
+  for (const [session, project, source] of ahead) await post(request, session, project, source, "Which port?");
+  await beforeC3();
+  await post(request, "s3", "/work/shop", "deploy", "Which host?");
+  await page.goto(`${server.url}/`);
+  await expect(page.locator("#card-c3")).toContainText("Which host?");
+}
+
+const field3 = (page: Page) => page.locator("#card-c3 textarea");
+
+// Types in c3's field, leaves the cursor after "the old" and counts the field's blurs from then on.
+async function typeInC3(page: Page) {
+  await field3(page).click();
+  await page.keyboard.type("the old host");
+  for (let i = 0; i < " host".length; i++) await page.keyboard.press("ArrowLeft");
+  await expect(field3(page)).toHaveValue("the old host");
+  await field3(page).evaluate((field) => {
+    (window as any).__blurs = 0;
+    field.addEventListener("blur", () => (window as any).__blurs++);
+  });
+}
+
+async function expectNeverBlurred(page: Page) {
+  const blurs = await page.evaluate(() => (window as any).__blurs);
+  expect(blurs, "c3's field should not have lost the focus at any moment").toBe(0);
+  await expect(field3(page), "c3's field should have the focus").toBeFocused();
+}
+
+// Holds the page's board requests while the changes are made, so that one update brings them all.
+async function inOneUpdate(page: Page, changes: () => Promise<void>) {
+  const boardRequests = /\/api\/board/;
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(boardRequests, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await changes();
+  release();
+  await page.clock.runFor(1500);
+  await page.unroute(boardRequests);
 }
 
 // Marks c4's card, stack and lane, so that a later look tells whether they are the same elements.
@@ -244,5 +322,94 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
     await expect(field, "c10's field should keep its words").toHaveValue("main");
     await page.keyboard.type("line");
     await expect(field, "typing more should append to c10's field").toHaveValue("mainline");
+  });
+
+  async function twoNeighboursGo(ahead: string, c1: Ahead, c2: Ahead) {
+    await test.step(`two neighbours ahead go in one board update: two ${ahead}`, async () => {
+      await loadWithC3After(page, request, [c1, c2]);
+      expect(await precedes(page, "card-c1", "card-c3"), "c1 should be ahead of c3").toBe(true);
+      expect(await precedes(page, "card-c2", "card-c3"), "c2 should be ahead of c3").toBe(true);
+      await typeInC3(page);
+
+      await inOneUpdate(page, async () => {
+        await withdraw(request, c1[0], "c1");
+        await withdraw(request, c2[0], "c2");
+      });
+
+      await expect(page.locator("#card-c1"), "c1 should be gone from the page").toHaveCount(0);
+      await expect(page.locator("#card-c2"), "c2 should be gone from the page").toHaveCount(0);
+      await expectNeverBlurred(page);
+      await page.keyboard.type("a");
+      await expect(field3(page), "a letter should land at the cursor").toHaveValue("the olda host");
+      await expect(page.locator("#card-c3"), "c3 should still be open").toHaveAttribute("data-state", "open");
+    });
+  }
+
+  await twoNeighboursGo("cards of c3's source", ["s3", "/work/shop", "deploy"], ["s3", "/work/shop", "deploy"]);
+  await twoNeighboursGo("sources of c3's stack", ["s3", "/work/shop", "build"], ["s3", "/work/shop", "lint"]);
+  await twoNeighboursGo("lanes", ["s1", "/work/cafe", "build"], ["s2", "/work/till", "build"]);
+
+  await test.step("the waiting flag goes together with a source", async () => {
+    // A card withdrawn before the load takes the id c2, so that c3 is c3 here too.
+    await loadWithC3After(page, request, [["s3", "/work/shop", "build"]], async () => {
+      await post(request, "s9", "/work/shop", "spare", "Which title?");
+      await withdraw(request, "s9", "c2");
+    });
+    await setState(request, "s3", { status: "waiting", waitingFor: "permission prompt", project: "/work/shop" });
+    await page.clock.runFor(1500);
+    await expect(page.locator('[data-part="waiting"]'), "s3 should be flagged as waiting").toHaveCount(1);
+    await typeInC3(page);
+
+    await inOneUpdate(page, async () => {
+      await setState(request, "s3", { status: "busy", project: "/work/shop" });
+      await withdraw(request, "s3", "c1");
+    });
+
+    await expect(page.locator('[data-part="waiting"]'), "the flag should be gone").toHaveCount(0);
+    await expect(page.locator("#card-c1"), "c1 should be gone from the page").toHaveCount(0);
+    await expectNeverBlurred(page);
+  });
+
+  await test.step("the owner's own Send lands while they type", async () => {
+    await loadWithC3After(page, request, [
+      ["s3", "/work/shop", "deploy"],
+      ["s3", "/work/shop", "deploy"],
+    ]);
+    const sends = /\/send$/;
+    let confirm = () => {};
+    const held = new Promise<void>((done) => (confirm = done));
+    await page.route(sends, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.keyboard.press("j");
+    await expect(page.locator("#card-c1")).toHaveAttribute("data-place", "focused");
+    await page.keyboard.press("a");
+    await expect(page.locator("#card-c2")).toHaveAttribute("data-place", "focused");
+    await page.keyboard.press("a");
+    await expect(page.locator("#card-c3")).toHaveAttribute("data-place", "focused");
+    await page.keyboard.press("Shift+S");
+    await typeInC3(page);
+    await expect(page.locator("#card-c1"), "c1 should be on the page until the send is confirmed").toHaveCount(1);
+
+    confirm();
+    await page.clock.runFor(1500);
+
+    await expect(page.locator("#card-c1"), "c1 should be gone from the page").toHaveCount(0);
+    await expect(page.locator("#card-c2"), "c2 should be gone from the page").toHaveCount(0);
+    await expectNeverBlurred(page);
+    await page.unroute(sends);
+  });
+
+  await twoNeighboursGo("stacks of c3's lane", ["s1", "/work/shop", "build"], ["s2", "/work/shop", "build"]);
+
+  // Goes on from the page the two stacks left: c1 and c2 are gone and the owner is typing in c3's field.
+  await test.step("a stack that went comes back", async () => {
+    await post(request, "s1", "/work/shop", "build", newQuestion);
+    await page.clock.runFor(1500);
+
+    await expect(page.locator("#card-c4"), "c4 should be shown").toContainText(newQuestion);
+    expect(await precedes(page, "card-c3", "card-c4"), "c4 should be shown below c3").toBe(true);
+    await expectNeverBlurred(page);
   });
 });

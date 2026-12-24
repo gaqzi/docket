@@ -313,12 +313,238 @@ suite =
                 Decode.decodeValue Main.modelDecoder (Main.encodeModel kept)
                     |> Result.map (\restored -> List.map Tuple.first restored.layout)
                     |> Expect.equal (Ok [ "/work/shop", "/work/till" ])
+        , test "a page saved without a layout decodes with its cards shown" <|
+            \_ ->
+                startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
+                    |> Main.encodeModel
+                    |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+                    |> Result.map (List.filter (\( name, _ ) -> name /= "layout") >> Encode.object)
+                    |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+                    |> Result.withDefault model
+                    |> pageOf
+                    |> cardsDrawn [ "c1", "c3" ]
         , test "the park button on a card sends LaterPressed" <|
             \_ ->
                 viewOf [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "park" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.LaterPressed "c1")
+        , describe "empty slots"
+            [ describe "keep what comes after them where it is"
+                (List.map
+                    (\row ->
+                        test row.name <|
+                            \_ ->
+                                pageOf row.page
+                                    |> row.list
+                                    |> childrenAre row.want
+                    )
+                    [ { name = "a lane that left while a card is focused leaves an empty node before the next lane"
+                      , page =
+                            focusedOnC3 [ sessionIn "s1" "/work/cafe" [ cardNamed "c1" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ dataPiece "lanes" ]
+                      , want = [ Empty, Holds (dataPiece "board") ]
+                      }
+                    , { name = "a stack that left while a card is focused leaves an empty node before the next stack"
+                      , page =
+                            focusedOnC3 [ sessionIn "s1" "/work/shop" [ cardNamed "c1" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ class "board-stacks" ]
+                      , want = [ Empty, Holds (dataPiece "stack") ]
+                      }
+                    , { name = "a flag and a source that left while a card is focused leave empty nodes before the next source"
+                      , page =
+                            focusedOnC3 [ flagged (sessionIn "s3" "/work/shop" [ { card | id = "c1", source = "build" }, cardNamed "c3" ]) ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ dataPiece "stack" ]
+                      , want = [ Holds (class "shead"), Empty, Empty, Holds (dataPart "source"), Holds (dataPiece "send") ]
+                      }
+                    , { name = "a card that left while a card is focused leaves an empty node before the next card"
+                      , page =
+                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ dataPart "source" ]
+                      , want = [ Holds (dataPart "briefing"), Empty, Holds (id "card-c3") ]
+                      }
+                    , { name = "the focused card and the card before it, taken by one update, leave two empty nodes before the next card"
+                      , page =
+                            startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c2", cardNamed "c3" ] ]
+                                |> appliedTo2 [ Main.CardFocused "c2" ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ dataPart "source" ]
+                      , want = [ Holds (dataPart "briefing"), Empty, Empty, Holds (id "card-c3") ]
+                      }
+                    , { name = "a card that left while no card is focused leaves no empty node"
+                      , page =
+                            startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                      , list = Query.find [ dataPart "source" ]
+                      , want = [ Holds (dataPart "briefing"), Holds (id "card-c3") ]
+                      }
+                    , { name = "a page decoded from a saved model draws its cards with no empty nodes"
+                      , page =
+                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                                |> decodedFrom
+                      , list = Query.find [ dataPart "source" ]
+                      , want = [ Holds (dataPart "briefing"), Holds (id "card-c3") ]
+                      }
+                    ]
+                )
+            , test "the empty slots left while c3 was focused are gone after a board update with no card focused" <|
+                \_ ->
+                    let
+                        left : Main.Model
+                        left =
+                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c2", cardNamed "c3" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+
+                        unfocused : Main.Model
+                        unfocused =
+                            left |> appliedTo2 [ Main.SendKeyed "s3", Main.NoOp ]
+
+                        updated : Main.Model
+                        updated =
+                            unfocused
+                                |> appliedTo2 [ boardAt 3 [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ] ]
+                    in
+                    ( pageOf unfocused, pageOf updated )
+                        |> Expect.all
+                            [ Tuple.first
+                                >> Query.find [ dataPart "source" ]
+                                >> childrenAre [ Holds (dataPart "briefing"), Empty, Empty, Holds (id "card-c3") ]
+                            , Tuple.second
+                                >> Query.find [ dataPart "source" ]
+                                >> childrenAre [ Holds (dataPart "briefing"), Holds (id "card-c3") ]
+                            ]
+            , test "the empty slots left while c3 was focused are gone after a board update that follows c3's clicked Send landing" <|
+                \_ ->
+                    let
+                        answeredC3 : Board.Card
+                        answeredC3 =
+                            { answeredC1 | id = "c3" }
+
+                        landed : Main.Model
+                        landed =
+                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, cardNamed "c4" ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, cardNamed "c4" ] ]
+                                |> appliedTo2 [ Main.SendPressed "s3", Main.ChangeReplied "page-1:1" (Sync.Landed 3) ]
+
+                        updated : Main.Model
+                        updated =
+                            landed
+                                |> appliedTo2
+                                    [ Main.BoardChanged Nothing
+                                        { notifications = Nothing
+                                        , undo = Nothing
+                                        , seq = 3
+                                        , home = ""
+                                        , prefixes = []
+                                        , units = []
+                                        , sessions = [ sessionIn "s3" "/work/shop" [ { answeredC3 | status = Sent } ] ]
+                                        }
+                                    ]
+                    in
+                    ( pageOf landed, pageOf updated )
+                        |> Expect.all
+                            [ Tuple.first
+                                >> Query.find [ dataPart "source" ]
+                                >> childrenAre [ Holds (dataPart "briefing"), Empty, Empty, Holds (id "card-c4") ]
+                            , Tuple.second
+                                >> Query.find [ dataPart "source" ]
+                                >> childrenAre [ Holds (dataPart "briefing"), Holds (id "card-c4") ]
+                            ]
+            ]
+        , describe "after the owner's Send, cards are drawn in the order the keyboard goes, on the page and on one restored from it"
+            (List.map orderRow
+                [ { name = "a stack that a confirmed Send emptied, and a new card brought back, is drawn and kept last"
+                  , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            ]
+                  , want = [ "c3", "c4" ]
+                  , startsAt = "c3"
+                  }
+                , { name = "a lane that a confirmed Send emptied, and a new card brought back, is drawn and kept last"
+                  , before = [ sessionIn "s1" "/work/cafe" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , boardAt 3 [ sessionIn "s1" "/work/cafe" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            ]
+                  , want = [ "c3", "c4" ]
+                  , startsAt = "c3"
+                  }
+                , { name = "a source that a confirmed Send emptied, and a new card brought back, is drawn and kept last in its stack"
+                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ { sentC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c4", source = "build" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            ]
+                  , want = [ "c2", "c4", "c3" ]
+                  , startsAt = "c2"
+                  }
+                , { name = "a new card of a source whose other card a confirmed Send took is drawn and kept after the card that stayed"
+                  , before = [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c2" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c2", cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            ]
+                  , want = [ "c2", "c4", "c3" ]
+                  , startsAt = "c2"
+                  }
+                , { name = "a Send refused after a new card arrived while it was pending leaves every card where it was"
+                  , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , boardAt 3 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            , Main.ChangeReplied "page-1:1" (Sync.Refused "no")
+                            ]
+                  , want = [ "c1", "c4", "c3" ]
+                  , startsAt = "c4"
+                  }
+                , { name = "a sent card that an older board shows again with a new card is drawn and kept last, ahead of the new one"
+                  , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 3)
+                            , boardAt 2 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                            ]
+                  , want = [ "c3", "c1", "c4" ]
+                  , startsAt = "c3"
+                  }
+                , { name = "a sent card that an older board shows again, without the card that stayed in its source, is drawn and kept after the other source"
+                  , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c3", source = "build" } ] ]
+                  , steps =
+                        appliedTo2
+                            [ Main.SendKeyed "s1"
+                            , Main.ChangeReplied "page-1:1" (Sync.Landed 3)
+                            , boardAt 2 [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ] ]
+                            ]
+                  , want = [ "c2", "c1" ]
+                  , startsAt = "c2"
+                  }
+                , { name = "a sent card that shows again when a restored page drops its saved changes is drawn and kept last"
+                  , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
+                  , steps =
+                        appliedTo2 [ Main.SendKeyed "s1", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ]
+                            >> (\sent -> appliedTo2 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (decodedFrom sent) }), Main.UndoKeyed ] model)
+                  , want = [ "c3", "c1" ]
+                  , startsAt = "c3"
+                  }
+                ]
+            )
         , describe "focus"
             [ test "CardFocused sets focused and leaves typing empty" <|
                 \_ ->
@@ -2591,6 +2817,106 @@ waitingSession waitingFor cards =
             session cards
     in
     { base | waiting = Just { waitingFor = waitingFor, message = "I'll run the migration now.", messageDoc = RichText.fromText "I'll run the migration now." } }
+
+
+{-| A page before the Send's steps and what it holds after them: the card ids in
+page order, and the card the first j goes to.
+-}
+type alias OrderRow =
+    { name : String
+    , before : List Board.Session
+    , steps : Main.Model -> Main.Model
+    , want : List String
+    , startsAt : String
+    }
+
+
+orderRow : OrderRow -> Test
+orderRow row =
+    test row.name <|
+        \_ ->
+            startBoardOf row.before
+                |> row.steps
+                |> Expect.all
+                    [ pageOf >> cardsDrawn row.want
+                    , .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
+                    , pageOf >> placeOn row.startsAt "start here"
+                    , decodedFrom >> pageOf >> cardsDrawn row.want
+                    ]
+
+
+cardsDrawn : List String -> Query.Single msg -> Expect.Expectation
+cardsDrawn ids =
+    Query.findAll [ dataPiece "card" ]
+        >> Expect.all
+            (Query.count (Expect.equal (List.length ids))
+                :: List.indexedMap (\index cardId -> Query.index index >> Query.has [ id ("card-" ++ cardId) ]) ids
+            )
+
+
+{-| The page decoded from what this one saves.
+-}
+decodedFrom : Main.Model -> Main.Model
+decodedFrom m =
+    Main.encodeModel m
+        |> Decode.decodeValue Main.modelDecoder
+        |> Result.withDefault model
+
+
+boardAt : Int -> List Board.Session -> Main.Msg
+boardAt seq sessions =
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = sessions })
+
+
+answeredC1 : Board.Card
+answeredC1 =
+    { card | id = "c1", status = Answered, answer = "8080" }
+
+
+sentC1 : Board.Card
+sentC1 =
+    { answeredC1 | status = Sent }
+
+
+{-| What one child of a list on the page is: the empty text node of a slot
+that holds nothing, or a node the selector finds something in.
+-}
+type Child
+    = Empty
+    | Holds Selector
+
+
+childrenAre : List Child -> Query.Single msg -> Expect.Expectation
+childrenAre want =
+    Query.children []
+        >> Expect.all
+            (Query.count (Expect.equal (List.length want))
+                :: List.indexedMap (\index child -> Query.index index >> childIs child) want
+            )
+
+
+childIs : Child -> Query.Single msg -> Expect.Expectation
+childIs child =
+    case child of
+        Empty ->
+            Expect.all
+                [ Query.has [ exactText "" ]
+                , Query.children [] >> Query.count (Expect.equal 0)
+                ]
+
+        Holds selector ->
+            Query.has [ selector ]
+
+
+focusedOnC3 : List Board.Session -> Main.Model
+focusedOnC3 sessions =
+    startBoardOf sessions
+        |> appliedTo2 [ Main.CardFocused "c3" ]
+
+
+flagged : Board.Session -> Board.Session
+flagged base =
+    { base | waiting = (waitingSession "permission prompt" []).waiting }
 
 
 pageOf : Main.Model -> Query.Single Main.Msg

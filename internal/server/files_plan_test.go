@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/server"
 )
 
@@ -57,8 +59,8 @@ func TestPlanFilePath_names_the_relative_path_and_the_area_of_a_path_or_refuses_
 		t.Run(c.name, func(t *testing.T) {
 			got, refusal := server.PlanFilePath(project, c.path)
 
-			requireEqual(t, c.refusal, refusal, "the refusal")
-			requireEqual(t, c.want, got, "the plan")
+			require.Equal(t, c.refusal, refusal, "expected the refusal")
+			require.Equal(t, c.want, got, "expected the plan")
 		})
 	}
 }

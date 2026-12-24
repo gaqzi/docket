@@ -18,6 +18,8 @@ package server_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +27,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/server"
@@ -54,12 +57,15 @@ const cartText = "package cart\n\n// Carts are kept a day.\n"
 // fileEnv is a server with the stand-in git and the log of its calls.
 type fileEnv struct {
 	*env
+
 	root   string
 	gitLog string
 	stderr *syncBuffer
 	// sessions is the server's sessions directory; pids numbers the files in it.
 	sessions string
 	pids     atomic.Int64
+	// reads are the goroutines of openLater.
+	reads sync.WaitGroup
 }
 
 func startFiles(t *testing.T) *fileEnv {
@@ -82,37 +88,25 @@ func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handl
 // run on the server before it starts.
 func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler, prepare func(*httptest.Server)) *fileEnv {
 	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
+	realGit, err := exec.LookPath("git")
+	require.NoError(t, err, "expected git to be on the path")
 	root := t.TempDir()
 	gitLog := filepath.Join(root, "git.log")
 	script := strings.Replace(standInGit, `'LOG'`, `'`+gitLog+`'`, 1)
-	script = strings.Replace(script, `'REAL'`, `'`+real+`'`, 1)
+	script = strings.Replace(script, `'REAL'`, `'`+realGit+`'`, 1)
 	git := filepath.Join(root, "git")
-	if err := os.WriteFile(git, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(gitLog, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(git, []byte(script), 0o755), "expected the stand-in git to be written")
+	require.NoError(t, os.WriteFile(gitLog, nil, 0o644), "expected the git log to be written")
 	sessions := filepath.Join(root, "sessions")
-	if err := os.MkdirAll(sessions, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(sessions, 0o755), "expected the sessions directory to be made")
 	l, err := log.Open(filepath.Join(root, "log.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(root, "reports"), Build: reportBuild,
 		Addresses: []string{srv.Listener.Addr().String()}, Git: git, GitTimeout: timeout, SessionsDir: sessions, Stderr: stderr})
-	if err != nil {
-		t.Fatalf("expected the server to start: %v", err)
-	}
+	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	if wrap != nil {
 		srv.Config.Handler = wrap(h)
@@ -122,7 +116,16 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, gitLog: gitLog, stderr: stderr, sessions: sessions}
+	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, gitLog: gitLog, stderr: stderr, sessions: sessions}
+	// Registered last here, so it runs after the test's own cleanups, which
+	// free a held read, and before the server closes.
+	t.Cleanup(f.Close)
+	return f
+}
+
+// Close waits for the reads of openLater.
+func (f *fileEnv) Close() {
+	f.reads.Wait()
 }
 
 // project makes a git work tree under the test's root.
@@ -137,33 +140,32 @@ func (f *fileEnv) project(name string) string {
 func (f *fileEnv) plainProject(name string) string {
 	f.t.Helper()
 	dir := filepath.Join(f.root, "projects", name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, os.MkdirAll(dir, 0o755), "expected the project directory to be made")
 	return dir
 }
 
 func (f *fileEnv) gitInit(dir string) {
 	f.t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, os.MkdirAll(dir, 0o755), "expected the work tree's directory to be made")
 	cmd := exec.Command("git", "init", "-q", dir)
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		f.t.Fatalf("expected git init to work: %v %s", err, out)
-	}
+	out, err := cmd.CombinedOutput()
+	require.NoError(f.t, err, "expected git init to work: %s", out)
 }
 
 // put writes a file of the directory, making its folders.
 func (f *fileEnv) put(dir, rel, content string) {
 	f.t.Helper()
 	path := filepath.Join(dir, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		f.t.Fatal(err)
+	require.NoError(f.t, os.MkdirAll(filepath.Dir(path), 0o755), "expected the file's folders to be made")
+	require.NoError(f.t, os.WriteFile(path, []byte(content), 0o644), "expected the file to be written")
+}
+
+// putIfSet is put, when there is content to write.
+func (f *fileEnv) putIfSet(dir, rel, content string) {
+	f.t.Helper()
+	if content != "" {
+		f.put(dir, rel, content)
 	}
 }
 
@@ -171,12 +173,8 @@ func (f *fileEnv) put(dir, rel, content string) {
 func (f *fileEnv) link(dir, rel, target string) {
 	f.t.Helper()
 	path := filepath.Join(dir, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := os.Symlink(target, path); err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, os.MkdirAll(filepath.Dir(path), 0o755), "expected the link's folders to be made")
+	require.NoError(f.t, os.Symlink(target, path), "expected the link to be made")
 }
 
 // ask puts a session of the project on the board, and a session file that
@@ -192,9 +190,7 @@ func (f *fileEnv) ask(session, project string) {
 func (f *fileEnv) askWithoutFile(session, project string) {
 	f.t.Helper()
 	got := f.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project, c.Source = session, project, "src" }))
-	if got.status != 200 {
-		f.t.Fatalf("expected the ask to be posted, got %d %s", got.status, got.body)
-	}
+	require.Equal(f.t, 200, got.status, "expected the ask to be posted, got %s", got.body)
 }
 
 // sessionFile writes a session file with the body, under a new pid's name.
@@ -202,17 +198,13 @@ func (f *fileEnv) sessionFile(body string) {
 	f.t.Helper()
 	pid := f.pids.Add(1)
 	path := filepath.Join(f.sessions, strconv.FormatInt(pid, 10)+".json")
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, os.WriteFile(path, []byte(body), 0o644), "expected the session file to be written")
 }
 
 func jsonString(t *testing.T, s string) string {
 	t.Helper()
 	b, err := json.Marshal(s)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the string to marshal")
 	return string(b)
 }
 
@@ -230,43 +222,175 @@ func filesURL(session, path string) string {
 func (f *fileEnv) openLater(session, path string) <-chan int {
 	status := make(chan int, 1)
 	req, err := http.NewRequest("GET", f.srv.URL+filesURL(session, path), nil)
-	if err != nil {
-		f.t.Fatal(err)
-	}
+	require.NoError(f.t, err, "expected the request to be made")
 	req.Header.Set("Docket-Page", "p1")
-	go func() {
+	f.reads.Go(func() {
 		res, err := f.srv.Client().Do(req)
 		if err != nil {
 			status <- -1
 			return
 		}
-		res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		status <- res.StatusCode
-	}()
+	})
 	return status
+}
+
+// openSeveral reads the file n times at once, as openLater does.
+func (f *fileEnv) openSeveral(n int, session, path string) []<-chan int {
+	var reads []<-chan int
+	for range n {
+		reads = append(reads, f.openLater(session, path))
+	}
+	return reads
+}
+
+// statusesOf waits for each read and lists its status.
+func statusesOf(reads []<-chan int) []int {
+	var statuses []int
+	for _, read := range reads {
+		statuses = append(statuses, <-read)
+	}
+	return statuses
+}
+
+// openWithin reads the file as the page p1 does, and fails the test with about
+// when no answer comes within d.
+func (f *fileEnv) openWithin(d time.Duration, session, path, about string) reply {
+	f.t.Helper()
+	client := &http.Client{Timeout: d}
+	req, err := http.NewRequest("GET", f.srv.URL+filesURL(session, path), nil)
+	require.NoError(f.t, err, "expected the request to be made")
+	req.Header.Set("Docket-Page", "p1")
+	res, err := client.Do(req)
+	require.NoError(f.t, err, about)
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	require.NoError(f.t, err, about)
+	return reply{status: res.StatusCode, body: string(body)}
+}
+
+// freePipe opens the pipe for both ends, which frees a server that opened it,
+// so that the server can close.
+func freePipe(t *testing.T, pipe string) {
+	t.Helper()
+	w, err := os.OpenFile(pipe, os.O_RDWR, 0)
+	if err != nil {
+		return
+	}
+	require.NoError(t, w.Close(), "expected the pipe to close")
+}
+
+// appendText adds text to the end of the file; it asserts nothing, for a hook
+// that runs off the test's goroutine.
+func appendText(path, text string) error {
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = file.WriteString(text)
+	return errors.Join(err, file.Close())
 }
 
 // gitCalls lists the stand-in's calls, each "<dir>|<arguments>".
 func (f *fileEnv) gitCalls() []string {
 	f.t.Helper()
+	calls, err := f.readGitCalls()
+	require.NoError(f.t, err, "expected the git log to be readable")
+	return calls
+}
+
+// readGitCalls is gitCalls for a wait: it returns its failure and asserts
+// nothing.
+func (f *fileEnv) readGitCalls() ([]string, error) {
 	raw, err := os.ReadFile(f.gitLog)
+	if err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n"), nil
+}
+
+// awaitCount waits until count reaches n. An error of count ends the wait at
+// once.
+func (f *fileEnv) awaitCount(n int, what string, count func() (int, error)) {
+	f.t.Helper()
+	var seen lastSeen
+	var failed error
+	require.Eventually(f.t, func() bool {
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		var got int
+		got, failed = count()
+		seen.set("%d", got)
+		return failed != nil || got >= n
+	}, 5*time.Second, 20*time.Millisecond, "expected %d %s within 5s, last saw %s", n, what, &seen)
+	require.NoError(f.t, failed, "expected the %s to be readable", what)
+}
+
+// awaitGitCalls waits until the stand-in has logged n calls.
+func (f *fileEnv) awaitGitCalls(n int) {
+	f.t.Helper()
+	f.awaitCount(n, "git calls", func() (int, error) {
+		calls, err := f.readGitCalls()
+		return len(calls), err
+	})
+}
+
+// awaitOpened waits until the log holds n file.opened lines.
+func (f *fileEnv) awaitOpened(n int) {
+	f.t.Helper()
+	f.awaitCount(n, "file.opened lines", f.countOpened)
+}
+
+// countOpened counts the file.opened lines for a wait: it returns its failure
+// and asserts nothing.
+func (f *fileEnv) countOpened() (int, error) {
+	raw, err := os.ReadFile(f.path)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && len(raw) == 0) {
+		return 0, nil
+	}
 	if err != nil {
-		f.t.Fatal(err)
+		return 0, err
 	}
-	if len(raw) == 0 {
-		return nil
+	n := 0
+	for text := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		var line logged
+		if err := json.Unmarshal([]byte(text), &line); err != nil {
+			return n, fmt.Errorf("expected a JSON line, got %q: %w", text, err)
+		}
+		if line.Action != "file.opened" {
+			continue
+		}
+		var d openedData
+		if err := json.Unmarshal(line.Data, &d); err != nil {
+			return n, fmt.Errorf("expected file.opened data to be JSON, got %s: %w", line.Data, err)
+		}
+		n++
 	}
-	return strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	return n, nil
 }
 
 func (f *fileEnv) requireError(got reply, status int, want string) {
 	f.t.Helper()
-	var body struct {
-		Error string `json:"error"`
-	}
-	if got.status != status || json.Unmarshal([]byte(got.body), &body) != nil || body.Error != want {
-		f.t.Fatalf("expected status %d with the error %q, got %d %q", status, want, got.status, got.body)
-	}
+	require.Equal(f.t, want, f.errorText(got, status), "expected status %d with the error %q, got body %q", status, want, got.body)
+}
+
+// shownFile is the answer that shows a file.
+type shownFile struct {
+	Path string `json:"path"`
+	Kind string `json:"kind"`
+	Type string `json:"type"`
+	Data string `json:"data"`
+	Text string `json:"text"`
+}
+
+// requireShown checks that the reply is a 200 with a JSON body and returns it.
+func (f *fileEnv) requireShown(got reply) shownFile {
+	f.t.Helper()
+	require.Equal(f.t, 200, got.status, "expected status 200 with a JSON body, got %.200q", got.body)
+	var body shownFile
+	require.NoError(f.t, json.Unmarshal([]byte(got.body), &body), "expected a JSON body, got %d bytes: %.200q", len(got.body), got.body)
+	return body
 }
 
 type openedData struct {
@@ -292,12 +416,20 @@ func (f *fileEnv) opened() []openedLine {
 			continue
 		}
 		var d openedData
-		if err := json.Unmarshal(l.Data, &d); err != nil {
-			f.t.Fatalf("expected file.opened data to be JSON, got %s", l.Data)
-		}
+		require.NoError(f.t, json.Unmarshal(l.Data, &d), "expected file.opened data to be JSON, got %s", l.Data)
 		out = append(out, openedLine{Session: l.Session, Data: d})
 	}
 	return out
+}
+
+// openedStatuses counts the file.opened lines by their status.
+func (f *fileEnv) openedStatuses() map[int]int {
+	f.t.Helper()
+	statuses := map[int]int{}
+	for _, l := range f.opened() {
+		statuses[l.Data.Status]++
+	}
+	return statuses
 }
 
 func (f *fileEnv) actions() []string {
@@ -324,8 +456,8 @@ func TestFiles_a_file_of_the_projects_git_is_read_with_its_path_kept_as_asked_an
 	got := f.open("s1", "web/cart.txt")
 
 	f.requireJSON(`{"path":"web/cart.txt","kind":"text","text":"package cart\n\n// Carts are kept a day.\n"}`, got, 200)
-	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.txt", Status: 200}}}, f.opened(), "one file.opened line of the page")
-	requireEqual(t, []string{shop + "|" + gitPrefix + "rev-parse --show-toplevel", shop + "|" + gitPrefix + "--literal-pathspecs " + gitShow + "web/cart.txt"}, f.gitCalls(), "git asked with argument lists, in the project")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.txt", Status: 200}}}, f.opened(), "expected one file.opened line of the page")
+	require.Equal(t, []string{shop + "|" + gitPrefix + "rev-parse --show-toplevel", shop + "|" + gitPrefix + "--literal-pathspecs " + gitShow + "web/cart.txt"}, f.gitCalls(), "expected git asked with argument lists, in the project")
 }
 
 func TestFiles_a_path_outside_the_project_is_refused_and_runs_no_git(t *testing.T) {
@@ -338,8 +470,8 @@ func TestFiles_a_path_outside_the_project_is_refused_and_runs_no_git(t *testing.
 	got := f.open("s1", "../secret.txt")
 
 	f.requireError(got, 403, "../secret.txt is outside "+shop)
-	requireEqual(t, []string(nil), f.gitCalls(), "no git run")
-	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "../secret.txt", Status: 403}}}, f.opened(), "the refusal logged")
+	require.Equal(t, []string(nil), f.gitCalls(), "expected no git run")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "../secret.txt", Status: 403}}}, f.opened(), "expected the refusal logged")
 }
 
 func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_message(t *testing.T) {
@@ -351,7 +483,7 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 		status int
 		want   string
 	}{
-		{"an absolute path elsewhere", func(f *fileEnv, p string) {}, "/etc/hosts", 403, "/etc/hosts is outside {project}"},
+		{"an absolute path elsewhere", func(_ *fileEnv, _ string) {}, "/etc/hosts", 403, "/etc/hosts is outside {project}"},
 		{"a link", func(f *fileEnv, p string) {
 			f.put(p, "config/.env", "KEY=1")
 			f.link(p, "web/out.txt", "../config/.env")
@@ -364,7 +496,7 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 			f.put(p, "config/.env", "KEY=1")
 			f.link(p, "tmp/out.txt", "../config/.env")
 		}, "tmp/out.txt", 403, "tmp/out.txt is a link, and docket does not follow links"},
-		{"a missing file", func(f *fileEnv, p string) {}, "web/gone.go", 404, "web/gone.go was not found in {project}"},
+		{"a missing file", func(_ *fileEnv, _ string) {}, "web/gone.go", 404, "web/gone.go was not found in {project}"},
 		{"a directory", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "web", 404, "web was not found in {project}"},
 		{"a dotted part under tmp", func(f *fileEnv, p string) { f.put(p, "tmp/.cache/a.txt", "a") }, "tmp/.cache/a.txt", 403, "tmp/.cache/a.txt has a part starting with a dot"},
 		{"a dotted file under .dispatch", func(f *fileEnv, p string) {
@@ -449,7 +581,7 @@ func TestFiles_a_file_docket_may_not_show_is_refused_with_its_own_status_and_mes
 			got := f.open("s1", path)
 
 			f.requireError(got, c.status, strings.ReplaceAll(c.want, "{project}", shop))
-			requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: path, Status: c.status}}}, f.opened(), "the refusal logged with its status")
+			require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: path, Status: c.status}}}, f.opened(), "expected the refusal logged with its status")
 		})
 	}
 }
@@ -493,9 +625,7 @@ func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_from_dispatch_and_from
 			got := f.open("s1", path)
 
 			want, err := json.Marshal(map[string]string{"path": path, "kind": "text", "text": c.want})
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "expected the wanted body to marshal")
 			f.requireJSON(string(want), got, 200)
 		})
 	}
@@ -541,32 +671,20 @@ func TestFiles_an_image_is_answered_as_base64_with_the_type_read_from_its_conten
 			t.Parallel()
 			f := startFiles(t)
 			shop := f.project("shop")
-			if c.gitignore != "" {
-				f.put(shop, ".gitignore", c.gitignore)
-			}
+			f.putIfSet(shop, ".gitignore", c.gitignore)
 			f.put(shop, c.path, c.content)
 			f.ask("s1", shop)
 
 			got := f.open("s1", c.path)
 
-			var body struct {
-				Path string `json:"path"`
-				Kind string `json:"kind"`
-				Type string `json:"type"`
-				Data string `json:"data"`
-			}
-			if got.status != 200 || json.Unmarshal([]byte(got.body), &body) != nil {
-				t.Fatalf("expected status 200 with a JSON body, got %d %q", got.status, got.body)
-			}
+			body := f.requireShown(got)
 			data, err := base64.StdEncoding.DecodeString(body.Data)
-			if err != nil {
-				t.Fatalf("expected data to be base64, got %q", body.Data)
-			}
-			requireEqual(t, c.path, body.Path, "the path as asked")
-			requireEqual(t, "image", body.Kind, "the image kind")
-			requireEqual(t, c.mime, body.Type, "the type read from the content")
-			requireEqual(t, c.content, string(data), "the file's bytes")
-			requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: c.path, Status: 200}}}, f.opened(), "the image logged as a shown file")
+			require.NoError(t, err, "expected data to be base64, got %q", body.Data)
+			require.Equal(t, c.path, body.Path, "expected the path as asked")
+			require.Equal(t, "image", body.Kind, "expected the image kind")
+			require.Equal(t, c.mime, body.Type, "expected the type read from the content")
+			require.Equal(t, c.content, string(data), "expected the file's bytes")
+			require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: c.path, Status: 200}}}, f.opened(), "expected the image logged as a shown file")
 		})
 	}
 }
@@ -580,15 +698,8 @@ func TestFiles_a_file_of_exactly_the_cap_is_shown(t *testing.T) {
 
 	got := f.open("s1", "logs/full.log")
 
-	var body struct {
-		Path string `json:"path"`
-		Kind string `json:"kind"`
-		Text string `json:"text"`
-	}
-	if got.status != 200 || json.Unmarshal([]byte(got.body), &body) != nil {
-		t.Fatalf("expected status 200 with a JSON body, got %d (%d bytes)", got.status, len(got.body))
-	}
-	requireEqual(t, 1048576, len(body.Text), "the whole file's text")
+	body := f.requireShown(got)
+	require.Len(t, body.Text, 1048576, "expected the whole file's text")
 }
 
 func TestFiles_a_file_that_grows_past_the_cap_after_it_is_looked_at_is_refused(t *testing.T) {
@@ -598,13 +709,7 @@ func TestFiles_a_file_that_grows_past_the_cap_after_it_is_looked_at_is_refused(t
 	f.put(shop, "logs/grows.log", strings.Repeat("a", 1000))
 	f.ask("s1", shop)
 	server.OnFileStat("logs/grows.log", func() {
-		file, err := os.OpenFile(filepath.Join(shop, "logs/grows.log"), os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer file.Close()
-		if _, err := file.WriteString(strings.Repeat("a", 2097152)); err != nil {
+		if err := appendText(filepath.Join(shop, "logs/grows.log"), strings.Repeat("a", 2097152)); err != nil {
 			t.Error(err)
 		}
 	})
@@ -625,8 +730,8 @@ func TestFiles_a_worktree_file_is_asked_of_the_worktrees_git_with_the_path_below
 
 	got := f.open("s1", ".claude/worktrees/w/web/new.go")
 
-	requireEqual(t, 200, got.status, "the worktree file to be shown")
-	requireEqual(t, true, slices.Contains(f.gitCalls(), w+"|"+gitPrefix+"--literal-pathspecs "+gitShow+"web/new.go"), "git asked in the worktree for the path below it")
+	require.Equal(t, 200, got.status, "expected the worktree file to be shown")
+	require.Contains(t, f.gitCalls(), w+"|"+gitPrefix+"--literal-pathspecs "+gitShow+"web/new.go", "expected git asked in the worktree for the path below it")
 }
 
 func TestFiles_a_request_is_refused_before_any_git_runs_when_its_form_session_path_or_file_is_wrong(t *testing.T) {
@@ -661,7 +766,7 @@ func TestFiles_a_request_is_refused_before_any_git_runs_when_its_form_session_pa
 	f.requireError(directory, 404, "web was not found in "+shop)
 	f.requireError(dotted, 403, "tmp/.cache/a.txt has a part starting with a dot")
 	f.requireError(worktreeMissing, 404, ".claude/worktrees/w/none.go was not found in "+shop)
-	requireEqual(t, []string(nil), f.gitCalls(), "no git run before the area step")
+	require.Equal(t, []string(nil), f.gitCalls(), "expected no git run before the area step")
 }
 
 func TestFiles_only_a_request_that_names_a_session_on_the_board_is_logged(t *testing.T) {
@@ -675,7 +780,7 @@ func TestFiles_only_a_request_that_names_a_session_on_the_board_is_logged(t *tes
 	f.open("s1", "a\x00b")
 	f.open("s9", "web/cart.go")
 
-	requireEqual(t, []string{"asks.posted"}, f.actions(), "no file.opened line for a 400 or an unknown session")
+	require.Equal(t, []string{"asks.posted"}, f.actions(), "expected no file.opened line for a 400 or an unknown session")
 }
 
 func TestFiles_a_project_that_is_not_a_work_tree_shows_nothing_outside_its_tmp_and_dispatch_folders(t *testing.T) {
@@ -704,10 +809,10 @@ func TestFiles_a_project_that_is_not_a_directory_is_refused_and_logged(t *testin
 
 	got := f.open("s1", "web/cart.go")
 
-	requireEqual(t, 403, got.status, "a project that is no directory to be refused with 403")
-	requireEqual(t, true, strings.Contains(got.body, gone), "the refusal to name the project")
-	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: gone, Path: "web/cart.go", Status: 403}}}, f.opened(), "the refusal logged")
-	requireEqual(t, []string(nil), f.gitCalls(), "no git run")
+	require.Equal(t, 403, got.status, "expected a project that is no directory to be refused with 403")
+	require.Contains(t, got.body, gone, "expected the refusal to name the project")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: gone, Path: "web/cart.go", Status: 403}}}, f.opened(), "expected the refusal logged")
+	require.Equal(t, []string(nil), f.gitCalls(), "expected no git run")
 }
 
 func TestFiles_a_log_that_cannot_be_written_answers_500_and_not_the_file(t *testing.T) {
@@ -721,7 +826,7 @@ func TestFiles_a_log_that_cannot_be_written_answers_500_and_not_the_file(t *test
 	got := f.open("s1", "web/cart.go")
 
 	f.requireError(got, 500, "cannot write the log")
-	requireEqual(t, true, strings.Contains(f.stderr.String(), "disk full"), "the cause on the stderr option")
+	require.Contains(t, f.stderr.String(), "disk full", "expected the cause on the stderr option")
 }
 
 func TestFiles_a_git_failure_answers_502_without_its_stderr_and_logs_the_first_line_of_it(t *testing.T) {
@@ -735,8 +840,8 @@ func TestFiles_a_git_failure_answers_502_without_its_stderr_and_logs_the_first_l
 	got := f.open("s1", "web/cart.go")
 
 	f.requireError(got, 502, "git could not list the files in "+shop)
-	requireEqual(t, false, strings.Contains(got.body, "boom"), "the response to hold nothing of git's stderr")
-	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 502, GitError: "fatal: boom"}}}, f.opened(), "the failure logged with git's first stderr line")
+	require.NotContains(t, got.body, "boom", "expected the response to hold nothing of git's stderr")
+	require.Equal(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 502, GitError: "fatal: boom"}}}, f.opened(), "expected the failure logged with git's first stderr line")
 }
 
 func TestFiles_a_git_failure_without_stderr_answers_the_same_502_and_is_written_to_the_servers_stderr(t *testing.T) {
@@ -750,7 +855,7 @@ func TestFiles_a_git_failure_without_stderr_answers_the_same_502_and_is_written_
 	got := f.open("s1", "web/cart.go")
 
 	f.requireError(got, 502, "git could not list the files in "+shop)
-	requireEqual(t, true, strings.Contains(f.stderr.String(), "git"), "the failure on the stderr option")
+	require.Contains(t, f.stderr.String(), "git", "expected the failure on the stderr option")
 }
 
 func TestFiles_a_git_that_outlasts_its_time_limit_answers_502(t *testing.T) {
@@ -773,14 +878,8 @@ func TestFiles_a_fifth_read_is_refused_with_503_after_the_checks_that_precede_th
 	f.put(shop, "web/cart.go", cartText)
 	f.put(shop, ".gitblock", "")
 	f.ask("s1", shop)
-	var reads []<-chan int
-	for range 4 {
-		reads = append(reads, f.openLater("s1", "web/cart.go"))
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for len(f.gitCalls()) < 4 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
+	reads := f.openSeveral(4, "s1", "web/cart.go")
+	f.awaitGitCalls(4)
 
 	outside := f.open("s1", "../x")
 	busy := f.open("s1", "web/cart.go")
@@ -788,37 +887,36 @@ func TestFiles_a_fifth_read_is_refused_with_503_after_the_checks_that_precede_th
 
 	f.requireError(outside, 403, "../x is outside "+shop)
 	f.requireError(busy, 503, "too many files are being read, try again")
-	for _, read := range reads {
-		requireEqual(t, 200, <-read, "a read that held a slot to be answered")
+	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each read that held a slot to be answered")
+	require.Equal(t, map[int]int{200: 4, 403: 1, 503: 1}, f.openedStatuses(), "expected each answer logged with its status, the 503 too")
+}
+
+// logEntry is one line for appendLines to write.
+type logEntry struct {
+	session, action string
+	data            any
+}
+
+func appendLines(t *testing.T, l *log.Log, entries ...logEntry) {
+	t.Helper()
+	for _, e := range entries {
+		_, err := l.Append(e.session, e.action, e.data)
+		require.NoError(t, err, "expected the %s line to be appended", e.action)
 	}
-	statuses := map[int]int{}
-	for _, l := range f.opened() {
-		statuses[l.Data.Status]++
-	}
-	requireEqual(t, map[int]int{200: 4, 403: 1, 503: 1}, statuses, "each answer logged with its status, the 503 too")
 }
 
 func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	posted := json.RawMessage(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)
-	for _, a := range []struct {
-		session, action string
-		data            any
-	}{
-		{"s1", "asks.posted", posted},
-		{"p1", "file.opened", map[string]any{"session": "s1", "project": "/work/shop", "path": "web/cart.go", "status": 200}},
-		{"p1", "card.answered", map[string]string{"card": "c1", "answer": "8080"}},
-	} {
-		if _, err := l.Append(a.session, a.action, a.data); err != nil {
-			t.Fatal(err)
-		}
-	}
+	appendLines(t, l,
+		logEntry{"s1", "asks.posted", posted},
+		logEntry{"p1", "file.opened", map[string]any{"session": "s1", "project": "/work/shop", "path": "web/cart.go", "status": 200}},
+		logEntry{"p1", "card.answered", map[string]string{"card": "c1", "answer": "8080"}},
+	)
 
 	e := start(t, path)
 
@@ -850,34 +948,14 @@ func TestFiles_a_named_pipe_under_tmp_is_refused_at_once_as_not_text(t *testing.
 	f := startFiles(t)
 	shop := f.project("shop")
 	pipe := filepath.Join(shop, "tmp", "pipe.txt")
-	if err := os.MkdirAll(filepath.Dir(pipe), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		// Frees a server that opened the pipe, so that the server can close.
-		if w, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
-			w.Close()
-		}
-	})
+	require.NoError(t, os.MkdirAll(filepath.Dir(pipe), 0o755), "expected the pipe's folder to be made")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o644), "expected the pipe to be made")
+	t.Cleanup(func() { freePipe(t, pipe) })
 	f.ask("s1", shop)
-	client := &http.Client{Timeout: 3 * time.Second}
-	req, err := http.NewRequest("GET", f.srv.URL+filesURL("s1", "tmp/pipe.txt"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Docket-Page", "p1")
 
-	res, err := client.Do(req)
+	got := f.openWithin(3*time.Second, "s1", "tmp/pipe.txt", "expected the pipe to be refused at once")
 
-	if err != nil {
-		t.Fatalf("expected the pipe to be refused at once, got %v", err)
-	}
-	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	f.requireError(reply{status: res.StatusCode, body: string(body)}, 415, "tmp/pipe.txt is not text or an image docket shows")
+	f.requireError(got, 415, "tmp/pipe.txt is not text or an image docket shows")
 }
 
 func TestFiles_a_project_inside_a_work_tree_shows_its_own_files(t *testing.T) {
@@ -901,9 +979,7 @@ func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_
 	f.gitInit(w)
 	f.put(w, "web/new.txt", "package new")
 	alias := filepath.Join(f.root, "alias")
-	if err := os.Symlink(filepath.Join(f.root, "projects"), alias); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Symlink(filepath.Join(f.root, "projects"), alias), "expected the link to the projects to be made")
 	viaLink := filepath.Join(alias, "shop")
 	f.ask("s1", viaLink)
 
@@ -916,6 +992,7 @@ func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_
 // when it starts to answer.
 type gateWriter struct {
 	http.ResponseWriter
+
 	entered chan<- struct{}
 	release <-chan struct{}
 	once    sync.Once
@@ -936,8 +1013,23 @@ func (g *gateWriter) Write(b []byte) (int, error) {
 	return g.ResponseWriter.Write(b)
 }
 
+// requireEntered takes n signals from entered, waiting up to d for each.
+func requireEntered(t *testing.T, entered <-chan struct{}, n int, d time.Duration) {
+	t.Helper()
+	for i := range n {
+		select {
+		case <-entered:
+		case <-time.After(d):
+			require.FailNow(t, fmt.Sprintf("expected %d reads to reach the writing of their answers, got %d", n, i))
+		}
+	}
+}
+
 func TestFiles_a_read_holds_its_slot_until_its_answer_is_written(t *testing.T) {
 	t.Parallel()
+	// One signal from each of the four reads that can hold a slot; the fifth,
+	// of another path, does not pass the gate. A writer that found it full
+	// would block.
 	entered := make(chan struct{}, 4)
 	release := make(chan struct{})
 	var releaseOnce sync.Once
@@ -954,23 +1046,12 @@ func TestFiles_a_read_holds_its_slot_until_its_answer_is_written(t *testing.T) {
 	shop := f.project("shop")
 	f.put(shop, "web/cart.go", cartText)
 	f.ask("s1", shop)
-	var reads []<-chan int
-	for range 4 {
-		reads = append(reads, f.openLater("s1", "web/cart.go"))
-	}
-	for range 4 {
-		select {
-		case <-entered:
-		case <-time.After(5 * time.Second):
-			t.Fatal("expected four reads to reach the writing of their answers")
-		}
-	}
+	reads := f.openSeveral(4, "s1", "web/cart.go")
+	requireEntered(t, entered, 4, 5*time.Second)
 
 	busy := f.open("s1", "web/other.go")
 	open()
 
 	f.requireError(busy, 503, "too many files are being read, try again")
-	for _, read := range reads {
-		requireEqual(t, 200, <-read, "a read that held a slot to be answered")
-	}
+	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each read that held a slot to be answered")
 }

@@ -1,18 +1,20 @@
 package main_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,10 +58,53 @@ func (c closingIdle) Run() int {
 	return code
 }
 
-// killAndWait ends a started binary.
-func killAndWait(cmd *exec.Cmd) {
+// kill ends a started binary.
+func kill(cmd *exec.Cmd) {
 	_ = cmd.Process.Kill() //nolint:errcheck // the process may have exited already (agreed cleanup-failure-dropped)
-	_ = cmd.Wait()         //nolint:errcheck // a killed process always reports an error (agreed cleanup-failure-dropped)
+}
+
+// wait releases a killed binary, once nothing reads its pipes any more.
+func wait(cmd *exec.Cmd) {
+	_ = cmd.Wait() //nolint:errcheck // a killed process always reports an error (agreed cleanup-failure-dropped)
+}
+
+var startUpLine = regexp.MustCompile(`^docket on (http://[0-9.]+:[1-9]\d*)/\n$`)
+
+// startListening starts cmd, which is to listen, and returns the base URL from
+// the start-up line it prints first. The binary is killed when the test ends.
+func startListening(t *testing.T, cmd *exec.Cmd) string {
+	t.Helper()
+	stderr, err := cmd.StderrPipe()
+	require.NoError(t, err, "expected a pipe for the binary's stderr")
+	require.NoError(t, cmd.Start(), "expected the binary to start")
+	// One place for the one send, so it does not block when nobody receives.
+	first := make(chan string, 1)
+	var reading sync.WaitGroup
+	reading.Go(func() {
+		out := bufio.NewReader(stderr)
+		line, err := out.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			t.Errorf("expected to read the binary's first line: %v", err)
+		}
+		first <- line
+		if _, err := io.Copy(io.Discard, out); err != nil {
+			t.Errorf("expected to read the rest of the binary's stderr: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		kill(cmd)
+		reading.Wait()
+		wait(cmd)
+	})
+	select {
+	case line := <-first:
+		m := startUpLine.FindStringSubmatch(line)
+		require.NotNil(t, m, "expected a start-up line first, the binary printed %q", line)
+		return m[1]
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "expected a start-up line within 5s")
+		return ""
+	}
 }
 
 // requireExit requires err to be a run that ended with the exit status code.
@@ -125,8 +170,7 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 			defer cancel()
 			cmd := exec.CommandContext(ctx, bin, "-port", "0")
 			cmd.Env = tt.env
-			require.NoError(t, cmd.Start(), "expected the binary to start")
-			t.Cleanup(func() { killAndWait(cmd) })
+			startListening(t, cmd)
 
 			created := func() bool {
 				_, err := os.Stat(tt.want)
@@ -234,8 +278,8 @@ func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *test
 	}
 }
 
-// startDocket starts the binary on a free port with the log at logFile and
-// returns its base URL once GET /api/board is served.
+// startDocket starts the binary on a port the system picks with the log at
+// logFile and returns its base URL once GET /api/board is served.
 func startDocket(t *testing.T, logFile string) string {
 	t.Helper()
 	return startDocketWithEnv(t, nil, logFile)
@@ -245,18 +289,11 @@ func startDocket(t *testing.T, logFile string) string {
 // nil inherits the test's.
 func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err, "expected to listen on a free port")
-	addr, ok := l.Addr().(*net.TCPAddr)
-	require.True(t, ok, "expected a TCP address, got %v", l.Addr())
-	require.NoError(t, l.Close(), "expected the free port to be released")
-	base := fmt.Sprintf("http://127.0.0.1:%d", addr.Port)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", fmt.Sprint(addr.Port), "-log", logFile, "-sessions", t.TempDir())
+	cmd := exec.CommandContext(ctx, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", logFile, "-sessions", t.TempDir())
 	cmd.Env = env
-	require.NoError(t, cmd.Start(), "expected the binary to start")
-	t.Cleanup(func() { killAndWait(cmd) })
+	base := startListening(t, cmd)
 	served := func() bool {
 		res, err := http.Get(base + "/api/board")
 		if err != nil {

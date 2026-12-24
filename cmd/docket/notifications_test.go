@@ -35,40 +35,36 @@ func boardAt(t *testing.T, address, host string) boardAnswer {
 	return boardAnswer{res.StatusCode, publicKey.ReplaceAllString(got.Notifications.Key, "a public key")}
 }
 
-// startForPort starts docket like startOnWildcard, but returns the port from
-// its start-up line, so that port can be 0.
-func startForPort(t *testing.T, port string, flags ...string) string {
+// startForPort starts docket like startOnFourDigitPort, but on a port the system
+// picks, which it returns from the start-up line.
+func startForPort(t *testing.T, flags ...string) string {
 	t.Helper()
-	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", port}, flags...)...)
-	r.waitForLines(t, 1)
-	lines := r.stderr.lines()
-	require.Len(t, lines, 1, "expected the only output line %q", "docket on http://0.0.0.0:<port>/")
-	m := wildcardStartLine.FindStringSubmatch(lines[0])
-	require.NotNil(t, m, "expected the only output line %q, got %q", "docket on http://0.0.0.0:<port>/", lines)
-	return m[1]
+	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", "0"}, flags...)...)
+	port := r.waitForPort(t)
+	require.Equal(t, []string{"docket on http://0.0.0.0:" + port + "/"}, r.stderr.lines(), "expected only this output line")
+	return port
 }
 
 func TestRun_the_board_holds_the_notification_key_only_at_a_name_that_notifies(t *testing.T) {
-	// Only a row on the https port needs four digits; concurrent runs collide
-	// on the ports fourDigitPort picks, so the other rows let the system pick.
-	anyPort := func(*testing.T) string { return "0" }
+	// Only a row on the https port needs four digits, which the system does not
+	// promise, so the other rows let it pick.
 	tests := []struct {
 		name  string
-		port  func(*testing.T) string
+		start func(*testing.T, ...string) string
 		flags []string
 		// host ends in a prefix that the listen port completes.
 		host string
 		want string
 	}{
-		{name: "a -host name", port: anyPort, flags: []string{"-host", "docket.example.ts.net"}, host: "docket.example.ts.net:", want: "a public key"},
-		{name: "the ts.net name on the https port with tailnet", port: fourDigitPort, flags: []string{"-tailnet"}, host: "coder.feist-wage.ts.net:3", want: "a public key"},
-		{name: "a -host name beside tailnet", port: anyPort, flags: []string{"-tailnet", "-host", "other.example.ts.net"}, host: "other.example.ts.net:", want: "a public key"},
-		{name: "a loopback address with tailnet", port: anyPort, flags: []string{"-tailnet"}, host: "127.0.0.1:", want: ""},
-		{name: "the ts.net name without tailnet", port: anyPort, host: "coder.feist-wage.ts.net:", want: ""},
+		{name: "a -host name", start: startForPort, flags: []string{"-host", "docket.example.ts.net"}, host: "docket.example.ts.net:", want: "a public key"},
+		{name: "the ts.net name on the https port with tailnet", start: startOnFourDigitPort, flags: []string{"-tailnet"}, host: "coder.feist-wage.ts.net:3", want: "a public key"},
+		{name: "a -host name beside tailnet", start: startForPort, flags: []string{"-tailnet", "-host", "other.example.ts.net"}, host: "other.example.ts.net:", want: "a public key"},
+		{name: "a loopback address with tailnet", start: startForPort, flags: []string{"-tailnet"}, host: "127.0.0.1:", want: ""},
+		{name: "the ts.net name without tailnet", start: startForPort, host: "coder.feist-wage.ts.net:", want: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := startForPort(t, tt.port(t), tt.flags...)
+			p := tt.start(t, tt.flags...)
 
 			got := boardAt(t, "127.0.0.1:"+p, tt.host+p)
 

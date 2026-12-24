@@ -934,8 +934,21 @@ update msg model =
 updateUnwrapped : Msg -> Model -> ( Model, Cmd Msg )
 updateUnwrapped msg model =
     let
-        ( next, cmd ) =
-            step msg (endPressOnKey msg (discardRestored msg model))
+        acted : Model
+        acted =
+            endPressOnKey msg (discardRestored msg model)
+
+        ( next, stepped ) =
+            step msg acted
+
+        cmd : Cmd Msg
+        cmd =
+            case cardToScroll msg acted next of
+                Just card ->
+                    Cmd.batch [ stepped, scrollIntoView ("card-" ++ card) ]
+
+                Nothing ->
+                    stepped
 
         marked : Model
         marked =
@@ -956,6 +969,84 @@ updateUnwrapped msg model =
         marked
     , storingFirst (Sync.writes model.sync marked.sync) timed
     )
+
+
+{-| The card the message has the page scroll to, told from the models before and
+after it: the one moved to with a key, answered or set aside, reopened by an
+undo, or with a section just opened, and the focused one once the board an answer
+waited for is shown.
+-}
+cardToScroll : Msg -> Model -> Model -> Maybe String
+cardToScroll msg before after =
+    let
+        movedOn : () -> Maybe String
+        movedOn () =
+            changeOf before msg |> Maybe.andThen (\_ -> after.focused)
+
+        -- Drawing a section the model holds open fires DetailToggled too, which
+        -- opens nothing.
+        withMoreOpen : String -> Maybe String
+        withMoreOpen card =
+            if Set.size after.open > Set.size before.open then
+                Just card
+
+            else
+                Nothing
+
+        shownAfterAnswer : () -> Maybe String
+        shownAfterAnswer () =
+            if before.scrollPending && not after.scrollPending then
+                after.focused
+
+            else
+                Nothing
+    in
+    case msg of
+        CardMoved card ->
+            Just card
+
+        AnswerPressed _ _ ->
+            movedOn ()
+
+        OptionKeyed _ _ ->
+            movedOn ()
+
+        LaterPressed _ ->
+            movedOn ()
+
+        ParkKeyed _ ->
+            movedOn ()
+
+        TypedUsed _ ->
+            movedOn ()
+
+        TypedKeyed _ ->
+            movedOn ()
+
+        UndoKeyed ->
+            undoOf before |> Maybe.andThen Tuple.first
+
+        DetailsKeyed card ->
+            withMoreOpen card
+
+        DetailToggled card _ _ ->
+            withMoreOpen card
+
+        OptionDetailsKeyed card option ->
+            if Dict.get card after.optionDetails == Just option then
+                Just card
+
+            else
+                Nothing
+
+        BoardLoaded _ _ ->
+            shownAfterAnswer ()
+
+        BoardChanged _ _ ->
+            shownAfterAnswer ()
+
+        _ ->
+            Nothing
 
 
 {-| A card key ends a press under way. A drag sends no mouseup, so the press
@@ -1332,10 +1423,14 @@ typingAfterFocus card typing =
 {-| After an answer, focus moves to the card after the answered one, or to the
 answered one when there is none after it.
 -}
-moveOn : String -> Model -> ( Model, Cmd Msg )
+moveOn : String -> Model -> Model
 moveOn card model =
-    step (CardMoved (Maybe.withDefault card (cardAfter { model | focused = Just card } 1))) model
-        |> Tuple.mapFirst (\moved -> { moved | scrollPending = True })
+    let
+        moved : Model
+        moved =
+            focusCard (Maybe.withDefault card (cardAfter { model | focused = Just card } 1)) model
+    in
+    { moved | scrollPending = True }
 
 
 {-| Sends a pick or a park, however it was made, and moves on from its card.
@@ -1345,10 +1440,11 @@ or send again, so the card's buttons are blurred.
 sendAndMoveOn : Msg -> String -> Model -> ( Model, Cmd Msg )
 sendAndMoveOn msg card model =
     let
-        ( moved, scroll ) =
+        moved : Model
+        moved =
             moveOn card model
     in
-    ( { moved | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, scroll, blurButtons card model ] )
+    ( { moved | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, blurButtons card model ] )
 
 
 blurButtons : String -> Model -> Cmd Msg
@@ -1388,11 +1484,11 @@ useTyped msg card model =
 
     else
         let
-            ( moved, sendAndScroll ) =
+            ( moved, sendAndBlur ) =
                 sendAndMoveOn msg card model
         in
         ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
-        , Cmd.batch [ sendAndScroll, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
+        , Cmd.batch [ sendAndBlur, Task.attempt (\_ -> NoOp) (Dom.blur (answerFieldId card)) ]
         )
 
 
@@ -1513,23 +1609,16 @@ scrollTarget viewport element =
         Nothing
 
 
-{-| Puts the board on the page, and gives the scroll that waited for it, if any.
+{-| Puts the board on the page, which ends the wait of a scroll pending on it.
 -}
-showBoard : Maybe String -> Board -> Model -> ( Model, List (Cmd Msg) )
+showBoard : Maybe String -> Board -> Model -> Model
 showBoard tag board model =
     let
         layout : Layout
         layout =
             Layout.update board.sessions model.layout
     in
-    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })
-    , case ( model.scrollPending, model.focused ) of
-        ( True, Just card ) ->
-            [ scrollIntoView ("card-" ++ card) ]
-
-        _ ->
-            []
-    )
+    dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })
 
 
 {-| The sessions with an open message that the board shows still waiting, so
@@ -1605,7 +1694,7 @@ step msg model =
             ( { model | pressed = Nothing }, Cmd.none )
 
         CardMoved card ->
-            moveToCard card model
+            ( focusCard card model, Cmd.none )
 
         AnswerPressed card _ ->
             unlessLocked card (sendAndMoveOn msg card) model
@@ -1623,12 +1712,13 @@ step msg model =
             case undoOf model of
                 Just ( card, ( queue, _ ) ) ->
                     let
-                        ( moved, scroll ) =
+                        moved : Model
+                        moved =
                             card
-                                |> Maybe.map (\id -> moveToCard id model)
-                                |> Maybe.withDefault ( model, Cmd.none )
+                                |> Maybe.map (\id -> focusCard id model)
+                                |> Maybe.withDefault model
                     in
-                    ( { moved | sync = queue }, Cmd.batch [ commandsFor model msg, scroll ] )
+                    ( { moved | sync = queue }, commandsFor model msg )
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -1678,14 +1768,14 @@ step msg model =
                 ( { model | open = List.foldl Set.remove model.open keys }, Cmd.none )
 
             else
-                ( { model | open = List.foldl Set.insert model.open keys }, scrollIntoView ("card-" ++ card) )
+                ( { model | open = List.foldl Set.insert model.open keys }, Cmd.none )
 
         OptionDetailsKeyed card option ->
             if Dict.get card model.optionDetails == Just option then
                 ( { model | optionDetails = Dict.remove card model.optionDetails }, Cmd.none )
 
             else
-                ( { model | optionDetails = Dict.insert card option model.optionDetails }, scrollIntoView ("card-" ++ card) )
+                ( { model | optionDetails = Dict.insert card option model.optionDetails }, Cmd.none )
 
         TypeKeyed card ->
             ( { model | focused = Just card, typing = Just card }
@@ -1709,14 +1799,7 @@ step msg model =
 
         DetailToggled card title isOpen ->
             if isOpen then
-                ( { model | open = Set.insert ( card, title ) model.open }
-                  -- Drawing a section the model holds open fires this too; only a click scrolls.
-                , if Set.member ( card, title ) model.open then
-                    Cmd.none
-
-                  else
-                    scrollIntoView ("card-" ++ card)
-                )
+                ( { model | open = Set.insert ( card, title ) model.open }, Cmd.none )
 
             else
                 ( { model | open = Set.remove ( card, title ) model.open }, Cmd.none )
@@ -1902,19 +1985,13 @@ focusCard card model =
     { model | focused = Just card, typing = typingAfterFocus card model.typing }
 
 
-{-| Focuses that card and scrolls it into view.
--}
-moveToCard : String -> Model -> ( Model, Cmd Msg )
-moveToCard card model =
-    ( focusCard card model, scrollIntoView ("card-" ++ card) )
-
-
 {-| Takes in a board or title reply, and asks for the next source's title.
 -}
 takeReplyAndAsk : Msg -> Model -> ( Model, Cmd Msg )
 takeReplyAndAsk msg model =
     let
-        ( taken, scroll ) =
+        taken : Model
+        taken =
             takeReply msg model
 
         -- The answer is for the bead asked about next, not for one the message
@@ -1927,13 +2004,13 @@ takeReplyAndAsk msg model =
     in
     -- One flat batch: with nothing to send it equals Cmd.none, which a batch
     -- holding commandsFor's batch would not.
-    ( markTitleAsked taken, Cmd.batch (scroll ++ asks) )
+    ( markTitleAsked taken, Cmd.batch asks )
 
 
-{-| What a board or title reply changes, with the scroll it sets off. It makes no
-request: the title to ask for is read from its result.
+{-| What a board or title reply changes. It makes no request: the title to ask
+for is read from its result.
 -}
-takeReply : Msg -> Model -> ( Model, List (Cmd Msg) )
+takeReply : Msg -> Model -> Model
 takeReply msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
@@ -1945,13 +2022,13 @@ takeReply msg model =
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
             if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && not (tagsDiffer model.boardTag tag) then
-                ( noteHeldRefusals { held | boardTag = tag }, [] )
+                noteHeldRefusals { held | boardTag = tag }
 
             else
                 showBoard tag board (dropMissingFocus board { held | boardRestored = False })
 
         BoardLoaded _ (Err error) ->
-            ( { model | connection = Connection.failure error model.connection }, [] )
+            { model | connection = Connection.failure error model.connection }
 
         BoardChanged tag changes ->
             let
@@ -1960,16 +2037,16 @@ takeReply msg model =
                     { model | connection = Connection.success model.connection }
             in
             if isStale changes model.board then
-                ( replied, [] )
+                replied
 
             else
                 showBoard tag (Board.merge changes model.board) replied
 
         BeadTitled id result ->
-            ( keepBeadTitle id result (endTitleRequest id model), [] )
+            keepBeadTitle id result (endTitleRequest id model)
 
         _ ->
-            ( model, [] )
+            model
 
 
 {-| Notes that the bead's title request has had its reply.
@@ -4038,7 +4115,7 @@ titleRequests model msg =
     let
         taken : Model
         taken =
-            Tuple.first (takeReply msg model)
+            takeReply msg model
     in
     titleToAsk taken
         |> Maybe.map (\( id, project ) -> [ Api.beadRequest taken.page id project ])

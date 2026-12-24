@@ -139,6 +139,7 @@ heading answer place =
         , onEnter = ()
         , onToggle = \_ _ -> ()
         , onFocus = ()
+        , onChip = ()
         , onFieldFocus = ()
         , onFieldBlur = ()
         , onPress = Decode.fail "no press is heard"

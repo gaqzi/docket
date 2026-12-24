@@ -138,6 +138,7 @@ type alias CardConfig msg =
     , onEnter : msg
     , onToggle : String -> Bool -> msg
     , onFocus : msg
+    , onChip : msg
     , onFieldFocus : msg
     , onFieldBlur : msg
     , optionKeys : List String
@@ -158,6 +159,7 @@ type alias CardConfig msg =
 A parked card the owner is not on folds to its question, and a click on it sends
 `onFocus`. An answered card shows park, its field and Use only while the owner is
 on it, and without them a click on it sends `onFocus` too.
+A click on the chip of a typed answer sends `onChip` and goes on to the card.
 While its controls are hidden it also sends what `onPress` decodes from its own
 mousedown, as the press can change which cards are drawn with them.
 -}
@@ -269,7 +271,7 @@ viewBody drawn locked config =
         ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (textLinks config) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
            ]
         ++ viewOptionDetails (textLinks config) (lazyRichText (linksOf config)) config.card.id config.card.details config.optionDetails
-        ++ viewTyped drawn.typed
+        ++ viewTyped config.onChip drawn.typed
         -- An empty text stands in for hidden controls, so Elm does not rebuild the
         -- details below them, which would drop a summary's focus.
         ++ [ if drawn.controls then
@@ -515,11 +517,11 @@ onPickClick picked =
     custom "click" (Decode.succeed { message = picked, stopPropagation = True, preventDefault = False })
 
 
-viewTyped : Maybe String -> List (Html msg)
-viewTyped chip =
+viewTyped : msg -> Maybe String -> List (Html msg)
+viewTyped onChip chip =
     case chip of
         Just typed ->
-            [ div [ class "chip-typed" ] [ span [ class "chip-name" ] [ text "Typed" ], text (" " ++ typed ++ " ✓") ] ]
+            [ div [ class "chip-typed", onClick onChip ] [ span [ class "chip-name" ] [ text "Typed" ], text (" " ++ typed ++ " ✓") ] ]
 
         Nothing ->
             []

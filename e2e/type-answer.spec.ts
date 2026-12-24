@@ -1,15 +1,22 @@
-// Browser tests of typing an answer from the keyboard: only a browser shows that
-// t puts the cursor in the focused card's field without typing itself there,
-// that Enter, Escape and Use leave the cursor and the focus where the page
-// says, and that a used two-line answer keeps its new line on the server and
-// shows on two lines in its chip. Which message t and Escape give for a model,
-// when they are ignored, and what a typed or blank answer does to the focus
-// and the requests are tested in web/tests/KeyboardTest.elm. Shift+Enter in
-// the field is answer-textarea.spec.ts; other keys typed in a field are in
-// keyboard.spec.ts. The step on a second Use click alone proves that a Use
-// click on a card already answered by typing leaves no browser focus on it.
+// Browser tests of typing an answer from the keyboard and of editing a typed
+// one: only a browser shows that t puts the cursor in the focused card's field
+// without typing itself there, that Enter, Escape and Use leave the cursor and
+// the focus where the page says, and that a used two-line answer keeps its new
+// line on the server and shows on two lines in its chip. It alone proves that a
+// click on the chip of another card puts the typed text back in that card's box
+// with the cursor after its last letter, that the changed text reaches the
+// server, that t and a click on the box put it back too, and that the chip
+// shows a pointer. Which message t and Escape give for a model, when they are
+// ignored, and what a typed or blank answer does to the focus and the requests
+// are tested in web/tests/KeyboardTest.elm; what t, the chip and the box put in
+// the box for each state of a card in web/tests/KeyboardTest.elm and
+// web/tests/MainTest.elm, and the chip's view in web/tests/PieceTest.elm.
+// Shift+Enter in the field is answer-textarea.spec.ts; other keys typed in a
+// field are in keyboard.spec.ts. The step on a second Use click alone proves
+// that a Use click on a card already answered by typing leaves no browser focus
+// on it.
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, APIRequestContext, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -42,6 +49,17 @@ test.afterEach(() => {
 
 const card = (page: Page, id: string) => page.locator(`#card-${id}`);
 const field = (page: Page, id: string) => card(page, id).getByRole("textbox");
+
+const chip = (page: Page, id: string) => card(page, id).locator("div.chip-typed");
+
+async function answerOf(request: APIRequestContext, id: string) {
+  const board = await (await request.get(`${server.url}/api/board`)).json();
+  const cards = board.sessions.flatMap((x: { cards: { id: string; answer: string }[] }) => x.cards);
+  return cards.find((c: { id: string }) => c.id === id)?.answer;
+}
+
+const selection = (box: Locator) =>
+  box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]);
 
 async function focusFirst(page: Page) {
   await page.goto(`${server.url}/`);
@@ -88,16 +106,11 @@ test("t puts the cursor in the focused card's field", async ({ page, request }) 
     await expect(card(page, "c2")).toHaveAttribute("data-state", "answered, typed");
     await expect(card(page, "c3")).toHaveAttribute("data-place", "focused");
     await expect
-      .poll(async () => {
-        const board = await (await request.get(`${server.url}/api/board`)).json();
-        const cards = board.sessions.flatMap((x: { cards: { id: string; answer: string }[] }) => x.cards);
-        return cards.find((c: { id: string }) => c.id === "c2")?.answer;
-      }, "GET /api/board should show c2 answered with Ledger, a newline and or Journal")
+      .poll(() => answerOf(request, "c2"), "GET /api/board should show c2 answered with Ledger, a newline and or Journal")
       .toBe("Ledger\nor Journal");
-    const chip = card(page, "c2").locator("div.chip-typed");
-    await expect(chip).toHaveCSS("white-space", "pre-wrap");
-    await expect(chip, "the break falls between Ledger and or Journal").toHaveText("Typed Ledger\nor Journal ✓", { useInnerText: true });
-    const lines = await chip.evaluate((el) => {
+    await expect(chip(page, "c2")).toHaveCSS("white-space", "pre-wrap");
+    await expect(chip(page, "c2"), "the break falls between Ledger and or Journal").toHaveText("Typed Ledger\nor Journal ✓", { useInnerText: true });
+    const lines = await chip(page, "c2").evaluate((el) => {
       const r = document.createRange();
       r.selectNodeContents(el);
       return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
@@ -118,6 +131,53 @@ test("t puts the cursor in the focused card's field", async ({ page, request }) 
     await expect(card(page, "c2").locator(".chip-typed")).toContainText("Journal");
     await expect(card(page, "c3")).toHaveAttribute("data-place", "focused");
     await expect(page.locator("#card-c2:focus-within")).toHaveCount(0);
+  });
+});
+
+test("a click on another card's typed chip edits the answer", async ({ page, request }) => {
+  await focusFirst(page);
+  await page.keyboard.press("t");
+  await expect(field(page, "c1")).toBeFocused();
+  await field(page, "c1").fill("Ledger\nor Journal");
+  await page.keyboard.press("Enter");
+  await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
+  await expect.soft(chip(page, "c1"), "the chip shows a pointer under a mouse").toHaveCSS("cursor", "pointer");
+
+  await chip(page, "c1").click();
+
+  await expect(field(page, "c1")).toHaveValue("Ledger\nor Journal");
+  await expect(field(page, "c1")).toBeFocused();
+  await expect.poll(() => selection(field(page, "c1")), "the cursor is after the last letter").toEqual([17, 17]);
+  await page.keyboard.type(" (or both)");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => answerOf(request, "c1"), "GET /api/board should show c1 answered with the changed text")
+    .toBe("Ledger\nor Journal (or both)");
+  await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
+
+  await test.step("t puts the text back with the cursor after its last letter", async () => {
+    await page.keyboard.press("k");
+    await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
+    await expect(field(page, "c1")).toHaveValue("");
+
+    await page.keyboard.press("t");
+
+    await expect(field(page, "c1")).toHaveValue("Ledger\nor Journal (or both)");
+    await expect(field(page, "c1")).toBeFocused();
+    await expect.poll(() => selection(field(page, "c1"))).toEqual([27, 27]);
+  });
+
+  await test.step("a click on the box puts the text back and keeps the cursor in it", async () => {
+    // Sending the text unchanged empties the box again.
+    await page.keyboard.press("Enter");
+    await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
+    await page.keyboard.press("k");
+    await expect(field(page, "c1")).toHaveValue("");
+
+    await field(page, "c1").click();
+
+    await expect(field(page, "c1")).toHaveValue("Ledger\nor Journal (or both)");
+    await expect(field(page, "c1")).toBeFocused();
   });
 });
 

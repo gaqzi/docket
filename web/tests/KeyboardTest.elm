@@ -12,6 +12,8 @@ import RichText
 import Set
 import Sync
 import Test exposing (Test, describe, test)
+import Test.Html.Query as Query
+import Test.Html.Selector exposing (class, id, text)
 
 
 suite : Test
@@ -937,6 +939,137 @@ suite =
                     Main.requestsFor (focusedOn "c1") (Main.TypeKeyed "c1")
                         |> Expect.equal []
             ]
+        , describe "what t, the chip and the box taking the cursor put in the box, and where the cursor is"
+            (List.map
+                (\{ name, before, msg, want, typing } ->
+                    test name <|
+                        \_ ->
+                            let
+                                after : Main.Model
+                                after =
+                                    applied [ msg ] before
+                            in
+                            { typed = after.typed, focused = after.focused, typing = after.typing }
+                                |> Expect.equal { typed = Dict.fromList want, focused = Just "c1", typing = typing }
+                )
+                [ { name = "t puts the typed answer in a box with nothing typed"
+                  , before = ledgerAnswered
+                  , msg = Main.TypeKeyed "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "the box taking the cursor puts the typed answer in it"
+                  , before = ledgerAnswered
+                  , msg = Main.FieldFocused "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "a tap on the chip puts the typed answer in the box"
+                  , before = ledgerAnswered
+                  , msg = Main.ChipPressed "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "t puts in an answer still waiting to be sent, over the board's"
+                  , before = applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Port 8080", Main.TypedKeyed "c1" ] ledgerAnswered
+                  , msg = Main.TypeKeyed "c1"
+                  , want = [ ( "c1", "Port 8080" ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "t keeps the text the box holds"
+                  , before = neitherInBox
+                  , msg = Main.TypeKeyed "c1"
+                  , want = [ ( "c1", "Neither" ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "the box taking the cursor keeps the text it holds"
+                  , before = neitherInBox
+                  , msg = Main.FieldFocused "c1"
+                  , want = [ ( "c1", "Neither" ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "a tap on the chip keeps the text the box holds"
+                  , before = neitherInBox
+                  , msg = Main.ChipPressed "c1"
+                  , want = [ ( "c1", "Neither" ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "the box taking the cursor leaves an emptied box empty"
+                  , before = emptiedBox
+                  , msg = Main.FieldFocused "c1"
+                  , want = [ ( "c1", "" ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "t fills an emptied box again"
+                  , before = emptiedBox
+                  , msg = Main.TypeKeyed "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "a tap on the chip fills an emptied box again"
+                  , before = emptiedBox
+                  , msg = Main.ChipPressed "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "after Enter on an emptied box, the box taking the cursor fills it again"
+                  , before = applied [ Main.TypedKeyed "c1", Main.TypingLeft "c1" ] emptiedBox
+                  , msg = Main.FieldFocused "c1"
+                  , want = [ ( "c1", ledger ) ]
+                  , typing = Just "c1"
+                  }
+                , { name = "t leaves a locked card's box empty, with the cursor not in it"
+                  , before = ledgerLocked
+                  , msg = Main.TypeKeyed "c1"
+                  , want = []
+                  , typing = Nothing
+                  }
+                , { name = "a tap on the chip leaves a locked card's box empty, with the cursor not in it"
+                  , before = ledgerLocked
+                  , msg = Main.ChipPressed "c1"
+                  , want = []
+                  , typing = Nothing
+                  }
+                , { name = "t puts nothing in an open card's box"
+                  , before = threeOpen
+                  , msg = Main.TypeKeyed "c1"
+                  , want = []
+                  , typing = Just "c1"
+                  }
+                , { name = "t puts nothing in the box of a card answered with an option"
+                  , before = withCards [ answered "c1" ]
+                  , msg = Main.TypeKeyed "c1"
+                  , want = []
+                  , typing = Just "c1"
+                  }
+                , { name = "t puts nothing in a parked card's box"
+                  , before = withCards [ later "c1" ]
+                  , msg = Main.TypeKeyed "c1"
+                  , want = []
+                  , typing = Just "c1"
+                  }
+                ]
+            )
+        , test "a tap on the chip of another card focuses it and takes the cursor" <|
+            \_ ->
+                applied [ Main.CardFocused "c2", Main.ChipPressed "c1", Main.CardFocused "c1" ] ledgerAnswered
+                    |> focusAndTyping
+                    |> Expect.equal (Ok ( Just "c1", Just "c1" ))
+        , test "Enter on the text t put back answers with it again and moves on" <|
+            \_ ->
+                clicked (applied [ Main.TypeKeyed "c1" ] ledgerAnswered) (Main.TypedKeyed "c1")
+                    |> Expect.equal { sent = [ Api.answerRequest "page-1" "page-1:1" "c1" ledger ], focused = Just "c2", typing = Nothing, typed = "" }
+        , test "leaving the box after an edit keeps the answer as it was, and the edited text in the box" <|
+            \_ ->
+                applied [ Main.TypeKeyed "c1", Main.TypedChanged "c1" (ledger ++ " (or both)"), Main.TypingLeft "c1" ] ledgerAnswered
+                    |> Expect.all
+                        [ Main.view
+                            >> Query.fromHtml
+                            >> Query.find [ id "card-c1" ]
+                            >> Query.find [ class "chip-typed" ]
+                            >> Query.has [ text (" " ++ ledger ++ " ✓") ]
+                        , .typed >> Expect.equal (Dict.fromList [ ( "c1", ledger ++ " (or both)" ) ])
+                        ]
         , describe "TypingLeft"
             [ test "ends typing and keeps focus" <|
                 \_ ->
@@ -1301,6 +1434,31 @@ openAndScrolls ( model, cmd ) =
 optionDetailsAndScrolls : ( Main.Model, Cmd Main.Msg ) -> ( Dict.Dict String String, Bool )
 optionDetailsAndScrolls ( model, cmd ) =
     ( model.optionDetails, cmd /= Cmd.none )
+
+
+ledger : String
+ledger =
+    "Ledger\nor Journal"
+
+
+ledgerAnswered : Main.Model
+ledgerAnswered =
+    withCards [ { card | id = "c1", status = Answered, answer = ledger }, open "c2" ]
+
+
+neitherInBox : Main.Model
+neitherInBox =
+    applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" "Neither", Main.TypingLeft "c1" ] ledgerAnswered
+
+
+emptiedBox : Main.Model
+emptiedBox =
+    applied [ Main.TypeKeyed "c1", Main.TypedChanged "c1" "", Main.TypingLeft "c1" ] ledgerAnswered
+
+
+ledgerLocked : Main.Model
+ledgerLocked =
+    applied [ Main.CardFocused "c1", Main.SendPressed "s1" ] ledgerAnswered
 
 
 focusedOn : String -> Main.Model

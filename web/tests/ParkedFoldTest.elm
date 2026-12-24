@@ -282,6 +282,7 @@ pieceOf card answer place =
         , onEnter = Other
         , onToggle = \_ _ -> Other
         , onFocus = Focused_
+        , onChip = Focused_
         , onFieldFocus = Other
         , onFieldBlur = Other
         , onPress = Decode.fail "no press is heard"

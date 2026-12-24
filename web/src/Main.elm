@@ -182,6 +182,7 @@ type Msg
     | OptionDetailsKeyed String String
     | TypeKeyed String
     | TypingLeft String
+    | ChipPressed String
     | FieldFocused String
     | FieldBlurred String
     | ReportOpened
@@ -1503,6 +1504,32 @@ isLocked model card =
         |> Maybe.withDefault False
 
 
+{-| Fills the card's box and puts the cursor in it.
+-}
+typeIn : String -> Model -> ( Model, Cmd Msg )
+typeIn card model =
+    ( fillBox card { model | focused = Just card, typing = Just card }
+    , Task.attempt (\_ -> NoOp) (Dom.focus (answerFieldId card))
+    )
+
+
+{-| Puts the card's typed answer back in its box, to be edited. A box keeps any
+text it holds, and a locked card's gets none.
+-}
+fillBox : String -> Model -> Model
+fillBox card model =
+    if typedIn model card /= "" || isLocked model card then
+        model
+
+    else
+        case Maybe.map (drawnCard model >> answerOf) (shownCard model card) of
+            Just (Piece.Typed answer) ->
+                { model | typed = Dict.insert card answer model.typed }
+
+            _ ->
+                model
+
+
 {-| Sends the typed answer and moves on, leaving the field. A blank field only
 clears it.
 -}
@@ -1846,9 +1873,10 @@ step msg model =
                 ( { model | optionDetails = Dict.insert card option model.optionDetails }, Cmd.none )
 
         TypeKeyed card ->
-            ( { model | focused = Just card, typing = Just card }
-            , Task.attempt (\_ -> NoOp) (Dom.focus (answerFieldId card))
-            )
+            unlessLocked card (typeIn card) model
+
+        ChipPressed card ->
+            unlessLocked card (typeIn card) model
 
         TypingLeft card ->
             ( { model | typing = Nothing }
@@ -1856,7 +1884,18 @@ step msg model =
             )
 
         FieldFocused card ->
-            ( { model | focused = Just card, typing = Just card }, Cmd.none )
+            let
+                inField : Model
+                inField =
+                    { model | focused = Just card, typing = Just card }
+            in
+            -- An emptied box stays empty, as coming back to the window gives it
+            -- the cursor too.
+            if Dict.get card model.typed == Just "" then
+                ( inField, Cmd.none )
+
+            else
+                ( fillBox card inField, Cmd.none )
 
         FieldBlurred card ->
             if model.typing == Just card then
@@ -3406,6 +3445,9 @@ encodeMsg msg =
         CardFocused card ->
             tagged "CardFocused" [ ( "card", Encode.string card ) ]
 
+        ChipPressed card ->
+            tagged "ChipPressed" [ ( "card", Encode.string card ) ]
+
         FieldFocused card ->
             tagged "FieldFocused" [ ( "card", Encode.string card ) ]
 
@@ -3731,6 +3773,9 @@ msgDecoder =
 
                     "OptionKeyed" ->
                         Decode.map2 OptionKeyed (Decode.field "card" Decode.string) (Decode.field "option" Decode.string)
+
+                    "ChipPressed" ->
+                        Decode.map ChipPressed (Decode.field "card" Decode.string)
 
                     "FieldFocused" ->
                         Decode.map FieldFocused (Decode.field "card" Decode.string)
@@ -4117,6 +4162,9 @@ requestsFor model msg =
             []
 
         TypeKeyed _ ->
+            []
+
+        ChipPressed _ ->
             []
 
         TypingLeft _ ->
@@ -5039,6 +5087,7 @@ cardConfig session position card place typed open optionDetails prefixes =
     , onEnter = TypedKeyed card.id
     , onToggle = DetailToggled card.id
     , onFocus = CardFocused card.id
+    , onChip = ChipPressed card.id
     , onFieldFocus = FieldFocused card.id
     , onFieldBlur = FieldBlurred card.id
     , optionKeys = Keys.optionKeys

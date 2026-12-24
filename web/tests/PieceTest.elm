@@ -31,6 +31,7 @@ type Msg
     | DraggedOverMsg
     | CancelledMsg
     | FocusedMsg
+    | ChipMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
     | BeadMsg
@@ -243,6 +244,15 @@ cardSuite =
                         |> Expect.all
                             [ Query.has [ text "Typed" ]
                             , Query.has [ text "7070 ✓" ]
+                            ]
+            , test "a click on the chip sends onChip and goes on to the card" <|
+                \_ ->
+                    cardIn (Typed "7070")
+                        |> Query.find [ class "chip-typed" ]
+                        |> Event.simulate Event.click
+                        |> Expect.all
+                            [ Event.expect ChipMsg
+                            , Event.expectNotStopPropagation
                             ]
             , test "the label Answered is shown" <|
                 \_ ->
@@ -1186,6 +1196,7 @@ cardWithoutDetails place =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1228,6 +1239,7 @@ optionDetailsCardAt place =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1271,6 +1283,7 @@ optionDetailsOnDCardAt place =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1313,6 +1326,7 @@ optionDetailsOnECardAt place =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1359,6 +1373,7 @@ cardAt place details answer =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1393,6 +1408,7 @@ optionBoxCard shown =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
@@ -1441,6 +1457,7 @@ cardTyped typed place =
         , onEnter = EnteredMsg
         , onToggle = ToggledMsg
         , onFocus = FocusedMsg
+        , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"

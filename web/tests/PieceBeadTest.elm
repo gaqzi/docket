@@ -384,6 +384,7 @@ cardWithPrefixes prefixes change =
         , onEnter = OtherMsg
         , onToggle = \_ _ -> OtherMsg
         , onFocus = OtherMsg
+        , onChip = OtherMsg
         , onFieldFocus = OtherMsg
         , onFieldBlur = OtherMsg
         , onPress = Decode.fail "no press is heard"

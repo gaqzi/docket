@@ -81,6 +81,7 @@ suite =
                 , ( "DetailsKeyed", Main.DetailsKeyed "c1" )
                 , ( "OptionDetailsKeyed", Main.OptionDetailsKeyed "c1" "7070" )
                 , ( "TypeKeyed", Main.TypeKeyed "c1" )
+                , ( "ChipPressed", Main.ChipPressed "c1" )
                 , ( "TypingLeft", Main.TypingLeft "c1" )
                 , ( "FieldFocused", Main.FieldFocused "c1" )
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
@@ -201,13 +202,14 @@ suite =
                     |> Expect.equal (Ok (Main.Tick (Time.millisToPosix 42)))
         , test "the focus messages are tagged with the card's id" <|
             \_ ->
-                [ Main.CardFocused "c2", Main.CardMoved "c3", Main.FieldFocused "c1", Main.FieldBlurred "c1" ]
+                [ Main.CardFocused "c2", Main.CardMoved "c3", Main.FieldFocused "c1", Main.FieldBlurred "c1", Main.ChipPressed "c2" ]
                     |> List.map (Main.encodeMsg >> Encode.encode 0)
                     |> Expect.equal
                         [ """{"type":"CardFocused","card":"c2"}"""
                         , """{"type":"CardMoved","card":"c3"}"""
                         , """{"type":"FieldFocused","card":"c1"}"""
                         , """{"type":"FieldBlurred","card":"c1"}"""
+                        , """{"type":"ChipPressed","card":"c2"}"""
                         ]
         , test "OptionDetailsKeyed is tagged with the card's id and the option's text" <|
             \_ ->

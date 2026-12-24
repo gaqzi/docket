@@ -276,6 +276,7 @@ viewSampleCard noop position answer place detailsOpen kind =
         , onEnter = noop
         , onToggle = \_ _ -> noop
         , onFocus = noop
+        , onChip = noop
         , onFieldFocus = noop
         , onFieldBlur = noop
         , optionKeys = [ "a", "b", "c", "d" ]

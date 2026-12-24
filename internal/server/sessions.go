@@ -14,15 +14,14 @@ import (
 	"docket/internal/board"
 )
 
-// absoluteWorkspace returns the workspace folder as an absolute path, and ""
-// for "".
-func absoluteWorkspace(dir string) (string, error) {
+// absoluteFolder returns the named folder as an absolute path, and "" for "".
+func absoluteFolder(name, dir string) (string, error) {
 	if dir == "" {
 		return "", nil
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return "", fmt.Errorf("cannot make the workspace folder %s absolute: %w", dir, err)
+		return "", fmt.Errorf("cannot make the %s folder %s absolute: %w", name, dir, err)
 	}
 	return abs, nil
 }

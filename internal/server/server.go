@@ -219,7 +219,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if set.build == "" {
 		set.build = BuildLabel(debug.ReadBuildInfo())
 	}
-	workspace, err := absoluteWorkspace(set.workspace)
+	workspace, err := absoluteFolder("workspace", set.workspace)
 	if err != nil {
 		return nil, err
 	}

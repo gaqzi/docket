@@ -418,7 +418,7 @@ func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_chan
 	status, body := postWithdraw(t, base, "s1", `["c1","c3"]`)
 
 	require.Equal(t, 409, status, "expected 409 naming c3 as another session's, got %q", body)
-	require.Contains(t, body, "card c3 was posted by another session", "expected 409 naming c3 as another session's")
+	require.Contains(t, body, "thread c3 was posted by another session", "expected 409 naming c3 as another session's")
 	wantCards := []cardState{{"c1", "open", ""}, {"c3", "open", ""}}
 	require.Equal(t, wantCards, cardStates(t, base), "expected both cards still open")
 	require.Equal(t, linesBefore, readLogLines(t, logFile), "expected no line appended")

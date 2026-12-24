@@ -118,7 +118,7 @@ heldCards =
                 let
                     refusedMidPress : List Main.Msg
                     refusedMidPress =
-                        [ Main.LaterPressed "c1", Main.PressStarted, Main.ChangeReplied "page-1:1" (Sync.Refused "card c1 was withdrawn") ]
+                        [ Main.LaterPressed "c1", Main.PressStarted, Main.ChangeReplied "page-1:1" (Sync.Refused "thread c1 was withdrawn") ]
                 in
                 Expect.all
                     [ \_ -> cardIn "c1" (modelAfter refusedMidPress) |> Query.hasNot [ attribute (Html.Attributes.attribute "data-part" "refused") ]
@@ -129,7 +129,7 @@ heldCards =
             \_ ->
                 modelAfter
                     [ Main.LaterPressed "c1"
-                    , Main.ChangeReplied "page-1:1" (Sync.Refused "card c1 was withdrawn")
+                    , Main.ChangeReplied "page-1:1" (Sync.Refused "thread c1 was withdrawn")
                     , Main.LaterPressed "c2"
                     , Main.PressStarted
                     ]
@@ -205,7 +205,7 @@ answeredWhileParked =
               , drawn = isFolded
               }
             , { name = "is folded again when docket refuses the answer"
-              , msgs = answering ++ [ Main.ChangeReplied "page-1:1" (Sync.Refused "card c5 was sent") ]
+              , msgs = answering ++ [ Main.ChangeReplied "page-1:1" (Sync.Refused "thread c5 was sent") ]
               , state = "parked"
               , drawn = isFolded
               }

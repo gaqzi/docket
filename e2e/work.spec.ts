@@ -377,7 +377,7 @@ test("a Work line is one line high and a project at most 800 wide", async ({
       });
       expect(posted.status(), "POST /api/asks should succeed").toBe(200);
       const counts = [header, line].map((of) => of.locator('[data-part="waiting"]'));
-      for (const count of counts) await expect(count).toHaveText("1 ask waiting");
+      for (const count of counts) await expect(count).toHaveText("1 thread waiting");
 
       expect(await heights(), "a count should not make its line taller").toEqual(
         without,

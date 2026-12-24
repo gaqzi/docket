@@ -566,7 +566,7 @@ func (s *State) planAction(l log.Line) (func(), error) {
 			return nil, refuse(Conflict, "nothing to undo")
 		}
 		if last != d.Card {
-			return nil, refuse(Conflict, "card %s is not the last change; %s is", d.Card, last)
+			return nil, refuse(Conflict, "thread %s is not the last change; %s is", d.Card, last)
 		}
 		return s.undo, nil
 	case ActionSent:
@@ -677,22 +677,22 @@ func readPosted(l log.Line) (Posted, error) {
 // is unknown, named twice, another session's, sent or withdrawn.
 func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 	if len(ids) == 0 {
-		return nil, refuse(Invalid, "withdraw needs at least one card")
+		return nil, refuse(Invalid, "withdraw needs at least one thread")
 	}
 	var cards []*entry
 	for _, id := range ids {
 		e, ok := s.cards[id]
 		switch {
 		case !ok:
-			return nil, refuse(NotFound, "unknown card %s", id)
+			return nil, refuse(NotFound, "unknown thread %s", id)
 		case slices.Contains(cards, e):
-			return nil, refuse(Invalid, "card %s is named twice", id)
+			return nil, refuse(Invalid, "thread %s is named twice", id)
 		case e.session.id != session:
-			return nil, refuse(Conflict, "card %s was posted by another session", id)
+			return nil, refuse(Conflict, "thread %s was posted by another session", id)
 		case e.card.Status == "sent":
-			return nil, refuse(Conflict, "card %s was already sent", id)
+			return nil, refuse(Conflict, "thread %s was already sent", id)
 		case e.card.Status == "withdrawn":
-			return nil, refuse(Conflict, "card %s was already withdrawn", id)
+			return nil, refuse(Conflict, "thread %s was already withdrawn", id)
 		}
 		cards = append(cards, e)
 	}
@@ -705,11 +705,11 @@ func (s *State) unsentCard(id string) (*entry, error) {
 	e, ok := s.cards[id]
 	switch {
 	case !ok:
-		return nil, refuse(NotFound, "unknown card %s", id)
+		return nil, refuse(NotFound, "unknown thread %s", id)
 	case e.card.Status == "sent":
-		return nil, refuse(Conflict, "card %s already sent", id)
+		return nil, refuse(Conflict, "thread %s already sent", id)
 	case e.card.Status == "withdrawn":
-		return nil, refuse(Conflict, "card %s was withdrawn", id)
+		return nil, refuse(Conflict, "thread %s was withdrawn", id)
 	}
 	return e, nil
 }

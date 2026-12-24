@@ -476,7 +476,7 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 		text  string
 	}{
 		{"nothing was picked", []log.Line{two}, undone(2, "c1"), "nothing to undo"},
-		{"the card is not the last one picked", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090")}, undone(4, "c1"), "card c1 is not the last change; c2 is"},
+		{"the card is not the last one picked", []log.Line{two, answered(2, "c1", "8080"), answered(3, "c2", "9090")}, undone(4, "c1"), "thread c1 is not the last change; c2 is"},
 		{"the last pick was already undone", []log.Line{two, answered(2, "c1", "8080"), undone(3, "c1")}, undone(4, "c1"), "nothing to undo"},
 		{"the pick was sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1")}, undone(4, "c1"), "nothing to undo"},
 		{"an earlier pick was sent and the later one is gone with it", []log.Line{two, answered(2, "c2", "9090"), answered(3, "c1", "8080"), sent(4, "s1", "b1")}, undone(5, "c2"), "nothing to undo"},
@@ -692,15 +692,15 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 		kind board.Kind
 		text string
 	}{
-		{"a card of another session", withdrawn(6, "s1", `["c4"]`), board.Conflict, "card c4 was posted by another session"},
-		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "card c1 was already sent"},
-		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), board.Conflict, "card c3 was already withdrawn"},
-		{"an unknown card", withdrawn(6, "s1", `["c9"]`), board.NotFound, "unknown card c9"},
-		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), board.Invalid, "card c2 is named twice"},
-		{"no cards", withdrawn(6, "s1", `[]`), board.Invalid, "withdraw needs at least one card"},
-		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), board.Conflict, "card c4 was posted by another session"},
-		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), board.NotFound, "unknown card c9"},
-		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), board.Conflict, "card c4 was posted by another session"},
+		{"a card of another session", withdrawn(6, "s1", `["c4"]`), board.Conflict, "thread c4 was posted by another session"},
+		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "thread c1 was already sent"},
+		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), board.Conflict, "thread c3 was already withdrawn"},
+		{"an unknown card", withdrawn(6, "s1", `["c9"]`), board.NotFound, "unknown thread c9"},
+		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), board.Invalid, "thread c2 is named twice"},
+		{"no cards", withdrawn(6, "s1", `[]`), board.Invalid, "withdraw needs at least one thread"},
+		{"one refused card among cards that could be withdrawn", withdrawn(6, "s1", `["c2","c4"]`), board.Conflict, "thread c4 was posted by another session"},
+		{"the first refused card in the order named", withdrawn(6, "s1", `["c2","c9","c4"]`), board.NotFound, "unknown thread c9"},
+		{"the first refused card in the order named, reversed", withdrawn(6, "s1", `["c4","c9"]`), board.Conflict, "thread c4 was posted by another session"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -758,8 +758,8 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
 			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind")
-			require.Equal(t, "card c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
-			require.Equal(t, "card c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")
+			require.Equal(t, "thread c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
+			require.Equal(t, "thread c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")
 			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}

@@ -160,9 +160,9 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 
 // askMessage is the message that tells of one call of asks.
 func askMessage(source string, count int, first string) ([]byte, error) {
-	noun := "asks"
+	noun := "threads"
 	if count == 1 {
-		noun = "ask"
+		noun = "thread"
 	}
 	var message bytes.Buffer
 	encoder := json.NewEncoder(&message)

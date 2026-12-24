@@ -994,7 +994,7 @@ suite =
                     |> Query.fromHtml
                     |> Query.find [ dataPiece "work-session" ]
                     |> Query.find [ dataPart "waiting" ]
-                    |> Query.has [ exactText "2 asks waiting" ]
+                    |> Query.has [ exactText "2 threads waiting" ]
         , test "clicking a unit's line sends UnitToggled with its project and unit" <|
             \_ ->
                 closedWorkOf unit
@@ -1190,7 +1190,7 @@ suite =
                     |> Query.fromHtml
                     |> Query.find [ dataPiece "work-project" ]
                     |> Query.find [ dataPart "waiting" ]
-                    |> Query.has [ exactText "3 asks waiting" ]
+                    |> Query.has [ exactText "3 threads waiting" ]
         , test "units opened before a fold show their details again after the project is unfolded" <|
             \_ ->
                 Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ], sessions = [] })) model

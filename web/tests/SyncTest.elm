@@ -137,20 +137,20 @@ suite =
             \_ ->
                 apply [ pick "c1", pick "c2" ] start
                     |> Expect.all
-                        [ \m -> Main.requestsFor m (refused 1 "card c1 was withdrawn") |> Expect.equal [ answer 2 "c2" "8080", nextBoard ]
-                        , apply [ refused 1 "card c1 was withdrawn" ] >> cardShows "c1" "open" 0
-                        , apply [ refused 1 "card c1 was withdrawn" ]
+                        [ \m -> Main.requestsFor m (refused 1 "thread c1 was withdrawn") |> Expect.equal [ answer 2 "c2" "8080", nextBoard ]
+                        , apply [ refused 1 "thread c1 was withdrawn" ] >> cardShows "c1" "open" 0
+                        , apply [ refused 1 "thread c1 was withdrawn" ]
                             >> viewOf
                             >> Query.find [ Selector.id "card-c1" ]
                             >> Query.find [ dataPart "refused" ]
-                            >> Query.has [ Selector.exactText "Not applied: card c1 was withdrawn" ]
+                            >> Query.has [ Selector.exactText "Not applied: thread c1 was withdrawn" ]
                         ]
         , describe "a refusal's mark on its card"
             (List.map
                 (\{ name, msgs, want } ->
                     test name <|
                         \_ ->
-                            apply ([ pick "c1", refused 1 "card c1 was withdrawn" ] ++ msgs) start
+                            apply ([ pick "c1", refused 1 "thread c1 was withdrawn" ] ++ msgs) start
                                 |> viewOf
                                 |> Query.find [ Selector.id "card-c1" ]
                                 |> Query.findAll [ dataPart "refused" ]
@@ -168,7 +168,7 @@ suite =
                 (\{ name, typedSince, want } ->
                     test name <|
                         \_ ->
-                            apply ([ Main.TypedChanged "c1" "keep it", Main.TypedUsed "c1" ] ++ typedSince ++ [ refused 1 "card c1 already sent" ]) start
+                            apply ([ Main.TypedChanged "c1" "keep it", Main.TypedUsed "c1" ] ++ typedSince ++ [ refused 1 "thread c1 already sent" ]) start
                                 |> viewOf
                                 |> Query.find [ Selector.id "card-c1" ]
                                 |> Query.find [ Selector.tag "textarea" ]
@@ -287,14 +287,14 @@ suite =
                             ]
             , test "of a pick made over one since refused shows the board's state" <|
                 \_ ->
-                    apply [ pick "c1", Main.AnswerPressed "c1" "9090", refused 1 "card c1 was withdrawn", Main.UndoKeyed ] start
+                    apply [ pick "c1", Main.AnswerPressed "c1" "9090", refused 1 "thread c1 was withdrawn", Main.UndoKeyed ] start
                         |> cardShows "c1" "open" 1
             , test "queued behind a pick that is refused is dropped with it" <|
                 \_ ->
                     apply [ pick "c1", Main.UndoKeyed ] start
                         |> Expect.all
-                            [ \m -> Main.requestsFor m (refused 1 "card c1 was withdrawn") |> Expect.equal [ nextBoard ]
-                            , apply [ refused 1 "card c1 was withdrawn" ] >> syncLine Nothing
+                            [ \m -> Main.requestsFor m (refused 1 "thread c1 was withdrawn") |> Expect.equal [ nextBoard ]
+                            , apply [ refused 1 "thread c1 was withdrawn" ] >> syncLine Nothing
                             ]
             ]
         , describe "the encoded model's queue decodes to the one saved"
@@ -307,7 +307,7 @@ suite =
                                 |> Expect.equal (Ok saved.sync)
                 )
                 [ { name = "with pick history, a landed change, a refusal and a failed wait"
-                  , saved = apply [ pick "c1", refused 1 "card c1 was withdrawn", pick "c2", landed 2 2, pick "c3", failed 3 ] start
+                  , saved = apply [ pick "c1", refused 1 "thread c1 was withdrawn", pick "c2", landed 2 2, pick "c3", failed 3 ] start
                   }
                 , { name = "with nothing pending but picks made"
                   , saved = apply [ pick "c1", landed 1 2, changes 2 [ answered "c1" "8080" ] ] start
@@ -477,7 +477,7 @@ sendSuite =
                         ]
         , test "a pick refused before it goes out drops its card from it" <|
             \_ ->
-                apply [ pick "c1", pick "c2", send, refused 1 "card c1 was withdrawn" ] start
+                apply [ pick "c1", pick "c2", send, refused 1 "thread c1 was withdrawn" ] start
                     |> Expect.all
                         [ sendShows (sending "Sending 1 answer…")
                         , unsentText "c1" Nothing
@@ -487,9 +487,9 @@ sendSuite =
             \_ ->
                 apply [ pick "c1", Main.AnswerPressed "c1" "9090", send ] start
                     |> Expect.all
-                        [ apply [ refused 1 "card c1 was busy" ] >> sendShows (sending "Sending 1 answer…")
-                        , apply [ refused 1 "card c1 was busy" ] >> unsentText "c1" (Just "Sending")
-                        , requestsAlong [ refused 1 "card c1 was busy", landed 2 2 ]
+                        [ apply [ refused 1 "thread c1 was busy" ] >> sendShows (sending "Sending 1 answer…")
+                        , apply [ refused 1 "thread c1 was busy" ] >> unsentText "c1" (Just "Sending")
+                        , requestsAlong [ refused 1 "thread c1 was busy", landed 2 2 ]
                             >> Expect.equal [ [ answer 2 "c1" "9090", nextBoard ], [ sendRequest 3, nextBoard ] ]
                         ]
         , describe "whose every card was dropped by refused picks before it went out is dropped"
@@ -507,43 +507,43 @@ sendSuite =
                 )
                 [ { name = "when it took one pick"
                   , before = [ pick "c1", send ]
-                  , reply = refused 1 "card c1 was withdrawn"
+                  , reply = refused 1 "thread c1 was withdrawn"
                   , want = [ nextBoard ]
                   , button = nothingAnswered
                   , line = Nothing
-                  , refusals = [ "Not applied: card c1 was withdrawn" ]
+                  , refusals = [ "Not applied: thread c1 was withdrawn" ]
                   }
                 , { name = "when the last of its two picks is refused"
-                  , before = [ pick "c1", pick "c2", send, refused 1 "card c1 was withdrawn" ]
-                  , reply = refused 2 "card c2 was withdrawn"
+                  , before = [ pick "c1", pick "c2", send, refused 1 "thread c1 was withdrawn" ]
+                  , reply = refused 2 "thread c2 was withdrawn"
                   , want = [ nextBoard ]
                   , button = nothingAnswered
                   , line = Nothing
-                  , refusals = [ "Not applied: card c1 was withdrawn", "Not applied: card c2 was withdrawn" ]
+                  , refusals = [ "Not applied: thread c1 was withdrawn", "Not applied: thread c2 was withdrawn" ]
                   }
                 , { name = "when both picks of its one card are refused"
-                  , before = [ pick "c1", Main.AnswerPressed "c1" "9090", send, refused 1 "card c1 was busy" ]
-                  , reply = refused 2 "card c1 was withdrawn"
+                  , before = [ pick "c1", Main.AnswerPressed "c1" "9090", send, refused 1 "thread c1 was busy" ]
+                  , reply = refused 2 "thread c1 was withdrawn"
                   , want = [ nextBoard ]
                   , button = nothingAnswered
                   , line = Nothing
-                  , refusals = [ "Not applied: card c1 was withdrawn" ]
+                  , refusals = [ "Not applied: thread c1 was withdrawn" ]
                   }
                 , { name = "when another change is queued ahead of it"
                   , before = [ pick "c1", Main.LaterPressed "c2", send ]
-                  , reply = refused 1 "card c1 was withdrawn"
+                  , reply = refused 1 "thread c1 was withdrawn"
                   , want = [ Api.laterRequest "page-1" "page-1:2" "c2", nextBoard ]
                   , button = nothingAnswered
                   , line = Just "Sending 1 change…"
-                  , refusals = [ "Not applied: card c1 was withdrawn" ]
+                  , refusals = [ "Not applied: thread c1 was withdrawn" ]
                   }
                 , { name = "when another change is queued behind it"
                   , before = [ pick "c1", send, pick "c2" ]
-                  , reply = refused 1 "card c1 was withdrawn"
+                  , reply = refused 1 "thread c1 was withdrawn"
                   , want = [ answer 3 "c2" "8080", nextBoard ]
                   , button = ready "Send 1 answer"
                   , line = Just "Sending 1 change…"
-                  , refusals = [ "Not applied: card c1 was withdrawn" ]
+                  , refusals = [ "Not applied: thread c1 was withdrawn" ]
                   }
                 ]
             )
@@ -579,7 +579,7 @@ sendSuite =
                 , { name = "while it is queued behind another change", page = apply [ pick "c1", send ] start, locked = [ "c1" ], enabled = [ "c2", "c3" ] }
                 , { name = "while it waits to be sent again", page = apply [ send, failed 1 ] twoAnswered, locked = [ "c1", "c2" ], enabled = [ "c3" ] }
                 , { name = "on its own stack only", page = apply [ send ] twoStacks, locked = [ "c1" ], enabled = [ "c4" ] }
-                , { name = "without a card a refused pick dropped from it", page = apply [ pick "c1", pick "c2", send, refused 1 "card c1 was withdrawn" ] start, locked = [ "c2" ], enabled = [ "c1", "c3" ] }
+                , { name = "without a card a refused pick dropped from it", page = apply [ pick "c1", pick "c2", send, refused 1 "thread c1 was withdrawn" ] start, locked = [ "c2" ], enabled = [ "c1", "c3" ] }
                 , { name = "not when it was saved in a restored report", page = savedModel [ send ] twoAnswered, locked = [], enabled = [ "c1", "c2", "c3" ] }
                 , { name = "until it is refused", page = apply [ send, refused 1 "nothing to send" ] twoAnswered, locked = [], enabled = [ "c1", "c2", "c3" ] }
                 , { name = "until Undo removes it before any attempt", page = apply [ pick "c1", send, Main.UndoKeyed ] start, locked = [], enabled = [ "c1", "c2", "c3" ] }
@@ -805,7 +805,7 @@ storageSuite =
                 , { name = "a Send is added", page = twoAnswered, msg = send, want = [ "add page-1:1" ] }
                 , { name = "an Undo of a change that is out is added", page = apply [ pick "c1" ] start, msg = Main.UndoKeyed, want = [ "add page-1:2" ] }
                 , { name = "a change that landed is removed", page = apply [ pick "c1" ] start, msg = landed 1 2, want = [ "remove page-1:1" ] }
-                , { name = "a refused change is removed", page = apply [ pick "c1" ] start, msg = refused 1 "card c1 was withdrawn", want = [ "remove page-1:1" ] }
+                , { name = "a refused change is removed", page = apply [ pick "c1" ] start, msg = refused 1 "thread c1 was withdrawn", want = [ "remove page-1:1" ] }
                 , { name = "a failed attempt writes nothing", page = apply [ pick "c1" ] start, msg = failed 1, want = [] }
                 , { name = "a resend writes nothing", page = apply [ pick "c1", failed 1 ] start, msg = Main.RetryTicked, want = [] }
                 , { name = "Undo removes a queued change", page = apply [ pick "c1", pick "c2" ] start, msg = Main.UndoKeyed, want = [ "remove page-1:2" ] }
@@ -814,17 +814,17 @@ storageSuite =
                 , { name = "Undo leaves a Notify that is the only change", page = apply [ notify, failed 1 ] start, msg = Main.UndoKeyed, want = [] }
                 , { name = "a refusal removes the Undo it drops too"
                   , page = apply [ pick "c1", Main.UndoKeyed ] start
-                  , msg = refused 1 "card c1 was withdrawn"
+                  , msg = refused 1 "thread c1 was withdrawn"
                   , want = [ "remove page-1:1", "remove page-1:2" ]
                   }
                 , { name = "a refusal removes the Send it leaves with no card"
                   , page = apply [ pick "c1", send ] start
-                  , msg = refused 1 "card c1 was withdrawn"
+                  , msg = refused 1 "thread c1 was withdrawn"
                   , want = [ "remove page-1:1", "remove page-1:2" ]
                   }
                 , { name = "a refusal replaces the Send that loses its card"
                   , page = apply [ pick "c1", pick "c2", send ] start
-                  , msg = refused 1 "card c1 was withdrawn"
+                  , msg = refused 1 "thread c1 was withdrawn"
                   , want = [ "remove page-1:1", "replace page-1:3" ]
                   }
                 , { name = "a tick on a restored report writes nothing", page = restored, msg = Main.RetryTicked, want = [] }
@@ -865,7 +865,7 @@ storageSuite =
                         ]
         , test "a Send that lost a refused pick's card comes back without it" <|
             \_ ->
-                reloadAfter [ pick "c1", pick "c2", send, refused 1 "card c1 was withdrawn" ] start
+                reloadAfter [ pick "c1", pick "c2", send, refused 1 "thread c1 was withdrawn" ] start
                     |> apply [ whole 1 [ open "c1", open "c2" ] ]
                     |> Expect.all
                         [ sendShows (sending "Sending 1 answer…")
@@ -951,33 +951,33 @@ storageSuite =
                 )
                 [ { name = "after the board, its card gone, says why in the page notice"
                   , unsent = stored [ storedPick 1 "c1" "8080" ]
-                  , msgs = [ whole 1 [ open "c2" ], refused 1 "card c1 was withdrawn" ]
-                  , want = Just "Not applied: card c1 was withdrawn"
+                  , msgs = [ whole 1 [ open "c2" ], refused 1 "thread c1 was withdrawn" ]
+                  , want = Just "Not applied: thread c1 was withdrawn"
                   }
                 , { name = "before the board, its card gone, says why in the page notice"
                   , unsent = stored [ storedPick 1 "c1" "8080" ]
-                  , msgs = [ refused 1 "card c1 was withdrawn", whole 1 [ open "c2" ] ]
-                  , want = Just "Not applied: card c1 was withdrawn"
+                  , msgs = [ refused 1 "thread c1 was withdrawn", whole 1 [ open "c2" ] ]
+                  , want = Just "Not applied: thread c1 was withdrawn"
                   }
                 , { name = "with its card withdrawn on the board says why in the page notice"
                   , unsent = stored [ storedPick 1 "c1" "8080" ]
-                  , msgs = [ whole 1 [ withdrawnCard "c1", open "c2" ], refused 1 "card c1 was withdrawn" ]
-                  , want = Just "Not applied: card c1 was withdrawn"
+                  , msgs = [ whole 1 [ withdrawnCard "c1", open "c2" ], refused 1 "thread c1 was withdrawn" ]
+                  , want = Just "Not applied: thread c1 was withdrawn"
                   }
                 , { name = "says why once, however many boards follow"
                   , unsent = stored [ storedPick 1 "c1" "8080" ]
-                  , msgs = [ refused 1 "card c1 was withdrawn", whole 1 [ open "c2" ], changes 2 [ open "c2" ], whole 3 [ open "c2" ] ]
-                  , want = Just "Not applied: card c1 was withdrawn"
+                  , msgs = [ refused 1 "thread c1 was withdrawn", whole 1 [ open "c2" ], changes 2 [ open "c2" ], whole 3 [ open "c2" ] ]
+                  , want = Just "Not applied: thread c1 was withdrawn"
                   }
                 , { name = "is followed by a further one's reason, after the board"
                   , unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ]
-                  , msgs = [ whole 1 [ open "c3" ], refused 1 "card c1 was withdrawn", refused 2 "card c2 was withdrawn" ]
-                  , want = Just "Not applied: card c1 was withdrawn · Not applied: card c2 was withdrawn"
+                  , msgs = [ whole 1 [ open "c3" ], refused 1 "thread c1 was withdrawn", refused 2 "thread c2 was withdrawn" ]
+                  , want = Just "Not applied: thread c1 was withdrawn · Not applied: thread c2 was withdrawn"
                   }
                 , { name = "is followed by a further one's reason, before the board"
                   , unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ]
-                  , msgs = [ refused 1 "card c1 was withdrawn", refused 2 "card c2 was withdrawn", whole 1 [ open "c3" ] ]
-                  , want = Just "Not applied: card c1 was withdrawn · Not applied: card c2 was withdrawn"
+                  , msgs = [ refused 1 "thread c1 was withdrawn", refused 2 "thread c2 was withdrawn", whole 1 [ open "c3" ] ]
+                  , want = Just "Not applied: thread c1 was withdrawn · Not applied: thread c2 was withdrawn"
                   }
                 , { name = "as a Send, after the board, its stack gone, says why in the page notice"
                   , unsent = stored [ storedSend 1 [ "c1" ] ]
@@ -1003,11 +1003,11 @@ storageSuite =
                                     , viewOf
                                         >> Query.find [ Selector.id "card-c1" ]
                                         >> Query.find [ dataPart "refused" ]
-                                        >> Query.has [ Selector.exactText "Not applied: card c1 was busy" ]
+                                        >> Query.has [ Selector.exactText "Not applied: thread c1 was busy" ]
                                     ]
                 )
-                [ { name = "when the reply follows the board", msgs = [ whole 1 [ open "c1" ], refused 1 "card c1 was busy" ] }
-                , { name = "when the reply comes before the board", msgs = [ refused 1 "card c1 was busy", whole 1 [ open "c1" ] ] }
+                [ { name = "when the reply follows the board", msgs = [ whole 1 [ open "c1" ], refused 1 "thread c1 was busy" ] }
+                , { name = "when the reply comes before the board", msgs = [ refused 1 "thread c1 was busy", whole 1 [ open "c1" ] ] }
                 ]
             )
         , describe "a stored Send refused with its stack on the board says why by the button only"
@@ -1033,7 +1033,7 @@ storageSuite =
                         [ whole 1 [ open "c1" ]
                         , pick "c1"
                         , changes 2 [ withdrawnCard "c1" ]
-                        , Main.ChangeReplied "page-2:1" (Sync.Refused "card c1 was withdrawn")
+                        , Main.ChangeReplied "page-2:1" (Sync.Refused "thread c1 was withdrawn")
                         ]
                     |> .notice
                     |> Expect.equal Nothing

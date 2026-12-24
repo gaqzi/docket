@@ -730,27 +730,27 @@ func (r askRequest) firstFieldViolation() string {
 // firstShapeViolation returns the text of the first missing part of the call, or "".
 func (r askRequest) firstShapeViolation() string {
 	if r.Source == "" || len(r.Asks) == 0 {
-		return "An ask call needs a source and at least one ask."
+		return "A call that opens threads needs a source and at least one thread, and each thread must ask the owner something: a question with options."
 	}
 	if r.Briefing == "" {
-		return "An ask call needs briefing: where the work stands and what waits on the answers."
+		return "A call that opens threads needs a briefing: where the work stands and what waits on the answers."
 	}
 	if strings.TrimSpace(r.Kind) == "" {
-		return "An ask call needs a kind: security, bug, review, story, or a short tag of your own."
+		return "A call that opens threads needs a kind: security, bug, review, story, or a short tag of your own."
 	}
 	for i, a := range r.Asks {
 		n := i + 1
 		switch {
 		case a.Question == "" || a.Recommendation == "":
-			return fmt.Sprintf("Ask %d needs a question and a recommendation.", n)
+			return fmt.Sprintf("Entry %d in asks: a thread must ask something, so it needs a question and a recommendation.", n)
 		case len(a.Options) < 2 || len(a.Options) > 9:
-			return fmt.Sprintf("Ask %d needs two to nine options: put the one you suggest first, the same choice as its recommendation.", n)
+			return fmt.Sprintf("Entry %d in asks: a thread needs two to nine options that could settle its question; put the one you suggest first, the same choice as its recommendation.", n)
 		case a.Why == "":
-			return fmt.Sprintf("Ask %d needs a why: two or three lines on why the recommendation beats the others.", n)
+			return fmt.Sprintf("Entry %d in asks: a thread needs a why, two or three lines on why the recommendation beats the others.", n)
 		case len(a.Details) > 8:
-			return fmt.Sprintf("Ask %d has more than eight details.", n)
+			return fmt.Sprintf("Entry %d in asks: the thread has more than eight details.", n)
 		case hasDetailForUnlistedOption(a.Details, a.Options):
-			return fmt.Sprintf("Ask %d has a detail for an option it does not list.", n)
+			return fmt.Sprintf("Entry %d in asks: the thread has a detail for an option it does not list.", n)
 		}
 	}
 	if r.Project == "" {

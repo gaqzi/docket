@@ -289,9 +289,9 @@ test("a message that reaches the phone is shown", async ({ page, context }) => {
   const deliver = await pusherTo(context, page);
   await turnOn(page);
 
-  await deliver({ title: "1 ask from dk-1", body: "Which port?" });
+  await deliver({ title: "1 thread from dk-1", body: "Which port?" });
 
-  await expect.poll(() => shown(page)).toEqual([{ title: "1 ask from dk-1", body: "Which port?" }]);
+  await expect.poll(() => shown(page)).toEqual([{ title: "1 thread from dk-1", body: "Which port?" }]);
 });
 
 test("a pressed notification leads to docket", async ({ page, context }) => {
@@ -303,15 +303,15 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
   };
 
   await test.step("docket is brought forward when it is open", async () => {
-    await arrive("1 ask from dk-1");
+    await arrive("1 thread from dk-1");
 
-    expect(await press(context, "1 ask from dk-1")).toEqual([["focus", `${origin}/`]]);
+    expect(await press(context, "1 thread from dk-1")).toEqual([["focus", `${origin}/`]]);
   });
 
   await test.step("docket is opened at / when it is not open", async () => {
-    await arrive("1 ask from dk-2");
+    await arrive("1 thread from dk-2");
     await page.close();
 
-    expect(await press(context, "1 ask from dk-2")).toEqual([["open", `${origin}/`]]);
+    expect(await press(context, "1 thread from dk-2")).toEqual([["open", `${origin}/`]]);
   });
 });

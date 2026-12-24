@@ -258,7 +258,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
     (registered[0] as { description: string }).description,
     'the tool description should say how a pick and a typed answer arrive',
   ).toContain(
-    "The call returns at once; the answers arrive later as one user message with one line per card id: a picked option as its letter in that ask's options, a for the first, b for the second and so on, and a typed answer as the owner's words, in double quotes when it is one of those letters. Carry on meanwhile with work that does not depend on them.",
+    "The call returns at once; the answers arrive later as one user message with one line per thread id: a picked option as its letter in that ask's options, a for the first, b for the second and so on, and a typed answer as the owner's words, in double quotes when it is one of those letters. Carry on meanwhile with work that does not depend on them.",
   )
   expect(
     (registered[0] as { description: string }).description,
@@ -292,7 +292,7 @@ test('the withdraw tool is registered with its cards field and its description',
     | undefined
   expect({ description: withdraw?.description, inputSchema: withdraw?.inputSchema }).toEqual({
     description:
-      "Withdraws asks this session put on the docket that it no longer needs answered, such as asks made stale by a fix or a change of plan. cards: the card ids, as the ask tool returned them. Only this session's cards that the owner has not yet sent can be withdrawn; a call withdraws all of them or none. The owner no longer sees them, and their answers never arrive.",
+      "Withdraws asks this session put on the docket that it no longer needs answered, such as asks made stale by a fix or a change of plan. cards: the thread ids, as the ask tool returned them. Only this session's threads that the owner has not yet sent can be withdrawn; a call withdraws all of them or none. The owner no longer sees them, and their answers never arrive.",
     inputSchema: {
       type: 'object',
       properties: { cards: { type: 'array', items: { type: 'string' }, minItems: 1 } },
@@ -563,8 +563,8 @@ const refusals = [
     input: { tool: WITHDRAW, cards: ['c3'] },
     path: 'api/sessions/s1/withdraw',
     status: 409,
-    body: { error: 'card c3 was posted by another session' },
-    denial: 'card c3 was posted by another session',
+    body: { error: 'thread c3 was posted by another session' },
+    denial: 'thread c3 was posted by another session',
   },
 ]
 

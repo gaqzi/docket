@@ -113,7 +113,7 @@ func TestServer_a_staging_folder_that_cannot_be_removed_is_left_and_the_report_a
 				t.Helper()
 				return []part{page(modelPage(t, tag, boardOf(1, `{"cardRef":"c9","status":"sent"}`), ""))}
 			},
-			409, `{"error":"page names card c9 that docket does not have"}`},
+			409, `{"error":"page names thread c9 that docket does not have"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

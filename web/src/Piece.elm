@@ -1827,7 +1827,7 @@ keyList config =
         ]
         [ div [ class "key-list-head" ] [ button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ] ]
         , keyGroup "On the page" Keys.Page
-        , keyGroup "On a card" Keys.Card
+        , keyGroup "On a thread" Keys.Card
         ]
 
 
@@ -2298,10 +2298,10 @@ workSession config =
 waitingText : Int -> String
 waitingText count =
     if count == 1 then
-        "1 ask waiting"
+        "1 thread waiting"
 
     else
-        String.fromInt count ++ " asks waiting"
+        String.fromInt count ++ " threads waiting"
 
 
 {-| One unit of work, drawn from its board record: a row holding its icon, its

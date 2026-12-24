@@ -244,7 +244,7 @@ conflicts =
                 apply (fileWith "one" [] ++ [ found first ]) Fixtures.fresh
                     |> Expect.all
                         [ \m -> ops m (replied first conflict) |> Expect.equal []
-                        , apply [ replied first conflict ] >> entriesShow [ ( "one", "Not filed: page names card c2 that docket does not have" ) ]
+                        , apply [ replied first conflict ] >> entriesShow [ ( "one", "Not filed: page names thread c2 that docket does not have" ) ]
                         ]
         , test "leaves the next report to be sent by reference" <|
             \_ ->
@@ -845,7 +845,7 @@ readBoth report =
 
 conflict : Outbox.Reply
 conflict =
-    Outbox.Conflicted "page names card c2 that docket does not have"
+    Outbox.Conflicted "page names thread c2 that docket does not have"
 
 
 {-| A report sent by reference and answered 409.

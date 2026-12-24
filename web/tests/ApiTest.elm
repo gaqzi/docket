@@ -54,7 +54,7 @@ suite =
                 )
                 [ { name = "a success is landed at its Docket-Seq", response = Http.GoodStatus_ { metadata | statusCode = 200, headers = Dict.fromList [ ( "docket-seq", "7" ) ] } "{}", want = Sync.Landed 7 }
                 , { name = "a success without the header is landed at 0", response = Http.GoodStatus_ { metadata | statusCode = 200 } "{}", want = Sync.Landed 0 }
-                , { name = "a 409 is refused with the server's text", response = Http.BadStatus_ { metadata | statusCode = 409 } """{"error":"card c1 was withdrawn"}""", want = Sync.Refused "card c1 was withdrawn" }
+                , { name = "a 409 is refused with the server's text", response = Http.BadStatus_ { metadata | statusCode = 409 } """{"error":"thread c1 was withdrawn"}""", want = Sync.Refused "thread c1 was withdrawn" }
                 , { name = "a 408 failed", response = Http.BadStatus_ { metadata | statusCode = 408 } "", want = Sync.Failed }
                 , { name = "a 429 failed", response = Http.BadStatus_ { metadata | statusCode = 429 } """{"error":"slow down"}""", want = Sync.Failed }
                 , { name = "a 500 failed", response = Http.BadStatus_ { metadata | statusCode = 500 } """{"error":"disk full"}""", want = Sync.Failed }
@@ -239,7 +239,7 @@ suite =
                 , ( "of 400 is refused with the server's error text", bad 400 """{"error":"attachments over 32 MiB"}""", Outbox.Refused "attachments over 32 MiB" )
                 , ( "of 400 for attachment names is refused with the server's error text", bad 400 """{"error":"attachment names must differ and none may be log.jsonl"}""", Outbox.Refused "attachment names must differ and none may be log.jsonl" )
                 , ( "of 499 without an error text is refused naming the status", bad 499 "oops", Outbox.Refused "The server refused the report (status 499)" )
-                , ( "of 409 is conflicted with the server's error text", bad 409 """{"error":"page names card c2 that docket does not have"}""", Outbox.Conflicted "page names card c2 that docket does not have" )
+                , ( "of 409 is conflicted with the server's error text", bad 409 """{"error":"page names thread c2 that docket does not have"}""", Outbox.Conflicted "page names thread c2 that docket does not have" )
                 , ( "of 408 is failed", bad 408 "", Outbox.Failed )
                 , ( "of 429 is failed", bad 429 """{"error":"slow down"}""", Outbox.Failed )
                 , ( "of 500 is failed", bad 500 """{"error":"cannot place the folder of report r1"}""", Outbox.Failed )

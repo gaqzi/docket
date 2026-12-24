@@ -1931,14 +1931,14 @@ keyListSuite =
                         [ attribute (Html.Attributes.attribute "data-piece" "key-list")
                         , attribute (Html.Attributes.attribute "data-state" "default")
                         ]
-        , test "it has two groups, On the page first and On a card second, each headed by an h3" <|
+        , test "it has two groups, On the page first and On a thread second, each headed by an h3" <|
             \_ ->
                 keyList
                     |> Query.findAll [ part "group" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
                         , Query.index 0 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On the page" ]
-                        , Query.index 1 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On a card" ]
+                        , Query.index 1 >> Query.find [ tag "h3" ] >> Query.has [ exactText "On a thread" ]
                         ]
         , test "the first group holds the page's rows and the second a card's, in the table's order" <|
             \_ ->
@@ -1947,7 +1947,7 @@ keyListSuite =
                     |> Expect.all
                         [ Query.index 0 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Page)))
                         , Query.index 1 >> Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length (rowsOf Keys.Card)))
-                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next card" ]
+                        , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
                         , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 7 >> Query.has [ containing [ keycapLabelled "?" ], text "keys" ]
                         , Query.index 0 >> Query.findAll [ part "row" ] >> Query.index 8 >> Query.has [ containing [ keycapLabelled "Esc" ], text "close" ]
                         , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
@@ -1974,12 +1974,12 @@ keyListSuite =
                 )
                 Keys.table
             )
-        , test "the row of j reads j, then next card" <|
+        , test "the row of j reads j, then next thread" <|
             \_ ->
                 rowAt 0
                     |> Expect.all
                         [ Query.findAll [ keycapPiece ] >> Query.count (Expect.equal 1)
-                        , Query.has [ containing [ keycapLabelled "j" ], text "next card" ]
+                        , Query.has [ containing [ keycapLabelled "j" ], text "next thread" ]
                         ]
         , test "the pick row reads a to g pick an option, two keycaps with to between" <|
             \_ ->

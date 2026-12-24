@@ -283,11 +283,11 @@ func TestServer_a_refused_change_is_not_remembered(t *testing.T) {
 		error   string
 		logFail bool
 	}{
-		{"an answer to a sent card", sent, answerRequest("c1", "yes"), 409, "card c1 already sent", false},
-		{"a later of a sent card", sent, laterRequest("c1"), 409, "card c1 already sent", false},
+		{"an answer to a sent card", sent, answerRequest("c1", "yes"), 409, "thread c1 already sent", false},
+		{"a later of a sent card", sent, laterRequest("c1"), 409, "thread c1 already sent", false},
 		{"a send with nothing to send", nil, sendRequest("s1"), 409, "nothing to send", false},
 		{"an undo with nothing to undo", nil, undoRequest(""), 409, "nothing to undo", false},
-		{"an undo naming a card that is not last", []request{answerRequest("c1", "yes")}, undoRequest(`{"card":"c2"}`), 409, "card c2 is not the last change; c1 is", false},
+		{"an undo naming a card that is not last", []request{answerRequest("c1", "yes")}, undoRequest(`{"card":"c2"}`), 409, "thread c2 is not the last change; c1 is", false},
 		{"an answer body that cannot be parsed", nil, pageRequest("/api/cards/c1/answer", "{"), 400, "", false},
 		{"a report with no text", nil, reportRequest(t, " "), 400, "a report needs text or a file", false},
 		{"an answer whose log write fails", nil, answerRequest("c1", "yes"), 500, "cannot write the log", true},
@@ -599,7 +599,7 @@ func TestServer_undo_naming_a_card_takes_back_only_the_last_change(t *testing.T)
 	boardAfter, logAfter := e.board(), e.logged()
 	last := e.exec(undoRequest(`{"card":"c7"}`))
 
-	e.requireJSON(`{"error":"card c5 is not the last change; c7 is"}`, earlier, 409)
+	e.requireJSON(`{"error":"thread c5 is not the last change; c7 is"}`, earlier, 409)
 	require.Equal(t, boardBefore, boardAfter, "expected the board unchanged by the refused undo")
 	require.Equal(t, logBefore, logAfter, "expected nothing logged by the refused undo")
 	e.requireJSON(`{"card":"c7"}`, last, 200)

@@ -161,10 +161,10 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 	var ref cardRef
 	known := []string{"open", "later", "answered", "sent", "withdrawn"}
 	if err := json.Unmarshal(sent, &ref); err != nil {
-		return cardRef{}, refused("page is not valid: cannot decode the reference to card %s: %v", fields["cardRef"], err)
+		return cardRef{}, refused("page is not valid: cannot decode the reference to thread %s: %v", fields["cardRef"], err)
 	}
 	if ref.Ref == nil || !slices.Contains(known, ref.Status) {
-		return cardRef{}, refused("page is not valid: cannot use the reference to card %s, status sent: %s",
+		return cardRef{}, refused("page is not valid: cannot use the reference to thread %s, status sent: %s",
 			fields["cardRef"], fields["status"])
 	}
 	return ref, nil
@@ -175,7 +175,7 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 	card, ok := held.Card(*ref.Ref)
 	if !ok {
-		return nil, &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page names card %s that docket does not have", *ref.Ref)}
+		return nil, &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page names thread %s that docket does not have", *ref.Ref)}
 	}
 	card.Status = ref.Status
 	if ref.Status != "sent" && ref.Status != "withdrawn" {

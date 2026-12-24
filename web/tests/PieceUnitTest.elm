@@ -162,20 +162,20 @@ foldSuite =
                         , Query.children [] >> Query.index 0 >> Query.has [ exactText "▸" ]
                         , Query.children [] >> Query.index 1 >> Query.has [ dataPart "name" ]
                         , Query.children [] >> Query.index 2 >> Query.has [ dataPart "summary" ]
-                        , Query.children [] >> Query.index 3 >> Query.has [ dataPart "waiting", exactText "2 asks waiting" ]
+                        , Query.children [] >> Query.index 3 >> Query.has [ dataPart "waiting", exactText "2 threads waiting" ]
                         ]
-        , test "a folded project with one ask waiting says 1 ask waiting" <|
+        , test "a folded project with one thread waiting says 1 thread waiting" <|
             \_ ->
                 projectWith "docket" [] True 1 []
                     |> header
                     |> Query.find [ dataPart "waiting" ]
-                    |> Query.has [ exactText "1 ask waiting" ]
+                    |> Query.has [ exactText "1 thread waiting" ]
         , test "a folded project with nothing waiting shows no waiting part" <|
             \_ ->
                 projectWith "docket" [] True 0 []
                     |> header
                     |> Query.hasNot [ dataPart "waiting" ]
-        , test "an unfolded project shows no waiting part even with asks waiting" <|
+        , test "an unfolded project shows no waiting part even with threads waiting" <|
             \_ ->
                 projectWith "docket" [] False 3 []
                     |> header
@@ -241,18 +241,18 @@ sessionSuite =
                 session "Docket dispatch" 0 []
                     |> Query.fromHtml
                     |> Query.hasNot [ dataPart "waiting" ]
-        , test "a session with one waiting ask says 1 ask waiting" <|
+        , test "a session with one waiting thread says 1 thread waiting" <|
             \_ ->
                 session "Docket dispatch" 1 []
                     |> Query.fromHtml
                     |> Query.find [ dataPart "waiting" ]
-                    |> Query.has [ exactText "1 ask waiting" ]
-        , test "a session with two waiting asks says 2 asks waiting" <|
+                    |> Query.has [ exactText "1 thread waiting" ]
+        , test "a session with two waiting threads says 2 threads waiting" <|
             \_ ->
                 session "Docket dispatch" 2 []
                     |> Query.fromHtml
                     |> Query.find [ dataPart "waiting" ]
-                    |> Query.has [ exactText "2 asks waiting" ]
+                    |> Query.has [ exactText "2 threads waiting" ]
         ]
 
 

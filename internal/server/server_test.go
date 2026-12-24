@@ -610,14 +610,14 @@ func TestServer_answers_an_error_with_its_status_and_text(t *testing.T) {
 		wantStatus int
 		wantError  string
 	}{
-		{"answering an unknown card", posted, "POST", "/api/cards/c9/answer", "p1", `{"answer":"8080"}`, 404, "unknown card c9"},
+		{"answering an unknown card", posted, "POST", "/api/cards/c9/answer", "p1", `{"answer":"8080"}`, 404, "unknown thread c9"},
 		{"sending for an unknown session", posted, "POST", "/api/sessions/s9/send", "p1", "", 404, "unknown session s9"},
 		{"claiming for an unknown session", posted, "POST", "/api/sessions/s9/claim", "", "", 404, "unknown session s9"},
-		{"answering a card that is already sent", sentCard, "POST", "/api/cards/c1/answer", "p1", `{"answer":"9090"}`, 409, "card c1 already sent"},
+		{"answering a card that is already sent", sentCard, "POST", "/api/cards/c1/answer", "p1", `{"answer":"9090"}`, 409, "thread c1 already sent"},
 		{"sending with nothing answered", posted, "POST", "/api/sessions/s1/send", "p1", "", 409, "nothing to send"},
 		{"answering without the page header", posted, "POST", "/api/cards/c1/answer", "", `{"answer":"8080"}`, 400, "missing Docket-Page header"},
-		{"later for an unknown card", posted, "POST", "/api/cards/c9/later", "p1", "", 404, "unknown card c9"},
-		{"later for a card that is already sent", sentCard, "POST", "/api/cards/c1/later", "p1", "", 409, "card c1 already sent"},
+		{"later for an unknown card", posted, "POST", "/api/cards/c9/later", "p1", "", 404, "unknown thread c9"},
+		{"later for a card that is already sent", sentCard, "POST", "/api/cards/c1/later", "p1", "", 409, "thread c1 already sent"},
 		{"later without the page header", posted, "POST", "/api/cards/c1/later", "", "", 400, "missing Docket-Page header"},
 		{"an empty answer", posted, "POST", "/api/cards/c1/answer", "p1", `{"answer":""}`, 400, "answer is empty"},
 		{"sending without the page header", posted, "POST", "/api/sessions/s1/send", "", "", 400, "missing Docket-Page header"},
@@ -826,16 +826,16 @@ func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *t
 	ten := []string{"o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9", "o10"}
 	nine := []detail{{"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}, {"d", "b", ""}}
 	const (
-		needSource    = "An ask call needs a source and at least one ask."
-		needBriefing  = "An ask call needs briefing: where the work stands and what waits on the answers."
-		needQuestion1 = "Ask 1 needs a question and a recommendation."
-		needQuestion2 = "Ask 2 needs a question and a recommendation."
-		needOptions1  = "Ask 1 needs two to nine options: put the one you suggest first, the same choice as its recommendation."
-		needWhy1      = "Ask 1 needs a why: two or three lines on why the recommendation beats the others."
-		badOption1    = "Ask 1 has a detail for an option it does not list."
-		badOption2    = "Ask 2 has a detail for an option it does not list."
-		tooMany1      = "Ask 1 has more than eight details."
-		needKind      = "An ask call needs a kind: security, bug, review, story, or a short tag of your own."
+		needSource    = "A call that opens threads needs a source and at least one thread, and each thread must ask the owner something: a question with options."
+		needBriefing  = "A call that opens threads needs a briefing: where the work stands and what waits on the answers."
+		needQuestion1 = "Entry 1 in asks: a thread must ask something, so it needs a question and a recommendation."
+		needQuestion2 = "Entry 2 in asks: a thread must ask something, so it needs a question and a recommendation."
+		needOptions1  = "Entry 1 in asks: a thread needs two to nine options that could settle its question; put the one you suggest first, the same choice as its recommendation."
+		needWhy1      = "Entry 1 in asks: a thread needs a why, two or three lines on why the recommendation beats the others."
+		badOption1    = "Entry 1 in asks: the thread has a detail for an option it does not list."
+		badOption2    = "Entry 2 in asks: the thread has a detail for an option it does not list."
+		tooMany1      = "Entry 1 in asks: the thread has more than eight details."
+		needKind      = "A call that opens threads needs a kind: security, bug, review, story, or a short tag of your own."
 	)
 	kindOf := func(kind any) call {
 		return okCall(okAsk("Q1?")).with(func(c *call) { c.Kind = kind })
@@ -2054,11 +2054,11 @@ func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothin
 		status int
 		text   string
 	}{
-		{"an unknown card", `["c9"]`, 404, "unknown card c9"},
-		{"a sent card", `["c1"]`, 409, "card c1 was already sent"},
-		{"a card already withdrawn", `["c2"]`, 409, "card c2 was already withdrawn"},
-		{"a card named twice", `["c3","c3"]`, 400, "card c3 is named twice"},
-		{"no cards", `[]`, 400, "withdraw needs at least one card"},
+		{"an unknown card", `["c9"]`, 404, "unknown thread c9"},
+		{"a sent card", `["c1"]`, 409, "thread c1 was already sent"},
+		{"a card already withdrawn", `["c2"]`, 409, "thread c2 was already withdrawn"},
+		{"a card named twice", `["c3","c3"]`, 400, "thread c3 is named twice"},
+		{"no cards", `[]`, 400, "withdraw needs at least one thread"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -2111,7 +2111,7 @@ func TestServer_refuses_an_answer_or_a_parking_of_a_withdrawn_card_and_changes_n
 
 			got := c.act(e)
 
-			e.requireRefused(got, 409, "card c1 was withdrawn")
+			e.requireRefused(got, 409, "thread c1 was withdrawn")
 			e.requireUnchanged(boardBefore, logBefore)
 		})
 	}

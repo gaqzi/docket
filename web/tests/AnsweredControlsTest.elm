@@ -348,7 +348,7 @@ listening =
             , { name = "no press once the answer has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, changed [ answered "c2" "8080" ] ], start = False, release = False }
             , { name = "no press once it has landed and a whole board lacks the card", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, loaded 2 [ open "c3" ] ], start = False, release = False }
             , { name = "still a press when only a poll has shown the card answered", msgs = [ Main.AnswerPressed "c2" "8080", changed [ answered "c2" "8080" ] ], start = True, release = False }
-            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", Main.ChangeReplied "page-1:1" (Sync.Refused "card c2 was sent") ], start = False, release = False }
+            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", Main.ChangeReplied "page-1:1" (Sync.Refused "thread c2 was sent") ], start = False, release = False }
             , { name = "still a press after a changes reply that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", changed [ open "c2" ] ], start = True, release = False }
             , { name = "still a press after a whole board that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", loaded 2 [ open "c2", open "c3" ] ], start = True, release = False }
             , { name = "a press while an undo is on its way", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, Main.CardFocused "c3" ], start = True, release = False }

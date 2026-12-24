@@ -59,8 +59,8 @@ type alias Row =
 -}
 table : List Row
 table =
-    [ single Page "j" "next card" NextCard
-    , single Page "k" "previous card" PreviousCard
+    [ single Page "j" "next thread" NextCard
+    , single Page "k" "previous thread" PreviousCard
     , single Page "l" "next stack" NextStack
     , single Page "h" "previous stack" PreviousStack
     , single Page "u" "go back" GoBack

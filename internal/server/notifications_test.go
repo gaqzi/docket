@@ -589,10 +589,10 @@ func TestServer_one_call_of_asks_sends_one_message_with_their_count_source_and_f
 		want      map[string]string
 	}{
 		{"three asks", "review-reports", []string{"Which port?", "Which host?", "Which log?"},
-			map[string]string{"title": "3 asks from review-reports", "body": "Which port?"}},
+			map[string]string{"title": "3 threads from review-reports", "body": "Which port?"}},
 		{"one ask, its source and question as long as allowed and of characters HTML escapes",
 			strings.Repeat("&", 200), []string{strings.Repeat("<", 500)},
-			map[string]string{"title": "1 ask from " + strings.Repeat("&", 200), "body": strings.Repeat("<", 500)}},
+			map[string]string{"title": "1 thread from " + strings.Repeat("&", 200), "body": strings.Repeat("<", 500)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

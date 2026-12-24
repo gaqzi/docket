@@ -113,8 +113,8 @@ suite =
                 \_ ->
                     List.map (\row -> { scope = row.scope, keys = row.keys, shown = row.shown, meaning = row.meaning }) Keys.table
                         |> Expect.equal
-                            [ { scope = Page, keys = [ "j" ], shown = Each, meaning = "next card" }
-                            , { scope = Page, keys = [ "k" ], shown = Each, meaning = "previous card" }
+                            [ { scope = Page, keys = [ "j" ], shown = Each, meaning = "next thread" }
+                            , { scope = Page, keys = [ "k" ], shown = Each, meaning = "previous thread" }
                             , { scope = Page, keys = [ "l" ], shown = Each, meaning = "next stack" }
                             , { scope = Page, keys = [ "h" ], shown = Each, meaning = "previous stack" }
                             , { scope = Page, keys = [ "u" ], shown = Each, meaning = "go back" }

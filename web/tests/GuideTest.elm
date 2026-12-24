@@ -475,7 +475,7 @@ suite =
                         , Query.index -9 >> Query.has [ exactText "Keycap" ]
                         , Query.index -8 >> Query.has [ exactText "Key list" ]
                         , Query.index -7 >> Query.has [ exactText "On the page" ]
-                        , Query.index -6 >> Query.has [ exactText "On a card" ]
+                        , Query.index -6 >> Query.has [ exactText "On a thread" ]
                         , Query.index -5 >> Query.has [ exactText "Bead panel" ]
                         , Query.index -4 >> Query.has [ exactText "Work" ]
                         , Query.index -3 >> Query.has [ exactText "Rendered text" ]

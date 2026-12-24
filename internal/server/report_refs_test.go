@@ -135,13 +135,13 @@ func TestServer_a_report_whose_references_docket_cannot_resolve_gets_409_and_fil
 				t.Helper()
 				return modelPage(t, held.second, boardOf(2, ref("c9")), "")
 			},
-			"page names card c9 that docket does not have"},
+			"page names thread c9 that docket does not have"},
 		{"a message's board names a card docket does not hold",
 			func(t *testing.T, held tags) string {
 				t.Helper()
 				return modelPage(t, held.second, boardOf(2, ref("c1")), taggedMessage(t, "BoardChanged", held.second, boardOf(2, ref("c7"))))
 			},
-			"page names card c7 that docket does not have"},
+			"page names thread c7 that docket does not have"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,10 +177,10 @@ func TestServer_a_report_with_a_card_reference_docket_cannot_use_gets_400_and_fi
 		facts []string
 	}{
 		{"a status that does not decode", boardOf(1, `{"cardRef":"c1","status":7}`),
-			[]string{"cannot decode the reference to card", "c1", "status of type string"}},
+			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, "status of type string"}},
 		{"an answer that does not decode", boardOf(1, `{"cardRef":"c1","status":"open","answer":7}`),
-			[]string{"cannot decode the reference to card", "c1", "answer of type string"}},
-		{"a status no card has", boardOf(1, `{"cardRef":"c1","status":"done"}`), []string{"c1", "done"}},
+			[]string{`page is not valid: cannot decode the reference to thread \"c1\": `, "answer of type string"}},
+		{"a status no card has", boardOf(1, `{"cardRef":"c1","status":"done"}`), []string{`page is not valid: cannot use the reference to thread \"c1\", status sent: \"done\"`}},
 		{"no status", boardOf(1, `{"cardRef":"c1"}`), []string{"c1"}},
 		{"a board with no seq", `{"sessions":[{"session":"s1","project":"/work/shop","cards":[{"cardRef":"c1","status":"open","answer":""}]}],"units":[],"prefixes":[]}`,
 			[]string{"page is not valid: board seq"}},

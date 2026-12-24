@@ -19,12 +19,13 @@
 // The waiting step alone proves that a waiting state posted to the server
 // reaches the flag and the last message, drawn as markdown, in that session's
 // stack in a real browser at a poll, and that a long message starts folded to
-// its first line and opens on a press of that line. Its cases, such as the flag
+// its first line and opens on a press of that line, and that the flag keeps its
+// box and text size there, folded and opened. Its cases, such as the flag
 // leaving, another waitingFor text, a session with no card, which message is
 // sent, a one-line message and folding again at the next wait, are go test,
 // elm-test and mod tests (decision dk-gzc).
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -52,6 +53,20 @@ const drawn = (page: Page, assertion: () => Promise<void>) =>
     await page.clock.runFor(16);
     await assertion();
   }).toPass();
+
+// The flag's computed box and text size.
+const flagStyle = (flag: Locator) =>
+  flag.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      marginTop: style.marginTop,
+      marginBottom: style.marginBottom,
+      padding: style.padding,
+      borderLeft: style.borderLeft,
+      backgroundColor: style.backgroundColor,
+      fontSize: style.fontSize,
+    };
+  });
 
 // Runs the held clock up to the given time after the load.
 const runUntil = async (page: Page, sinceLoad: number) => {
@@ -261,10 +276,21 @@ test("the page's poll shows a new ask under its session without a reload", async
     await expect(firstLine.locator("strong")).toHaveText("migration");
     await expect(items).toHaveText(steps);
     await expect(rest).toBeHidden();
+    // The colours are the light palette's error ink and card ground.
+    const boxed = {
+      marginTop: "12px",
+      marginBottom: "12px",
+      padding: "8px 12px",
+      borderLeft: "4px solid rgb(192, 40, 28)",
+      backgroundColor: "rgb(246, 246, 244)",
+      fontSize: "14px",
+    };
+    expect(await flagStyle(waiting), "the folded flag's style").toEqual(boxed);
 
     await firstLine.click();
 
     await drawn(page, () => expect(items.first()).toBeVisible(notYet));
     await expect(items.last()).toBeVisible();
+    expect(await flagStyle(waiting), "the opened flag's style").toEqual(boxed);
   });
 });

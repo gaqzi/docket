@@ -2,8 +2,9 @@
 // They alone prove the wiring from records on disk through the server's scan and
 // /api/board to the tree in the page, that real clicks on a unit's title, icon
 // and line button and on a project's header reach their toggles, and the CSS:
-// one-line headers and unit lines, the 800 and 600 pixel widths and the mark's
-// colour and bar in both schemes.
+// one-line headers and unit lines, waiting counts that add no height or box
+// style to their lines, the 800 and 600 pixel widths and the mark's colour and
+// bar in both schemes.
 // Tested elsewhere: the records' parsing, scan, standings, order, landed filter
 // and listing once are go test (internal/work/scan_test.go,
 // internal/server/work_test.go and status_test.go). The tree's grouping and
@@ -344,6 +345,67 @@ test("a Work line is one line high and a project at most 800 wide", async ({
       expect(phone?.width, "a project should be the page's width at 600px").toBe(
         work?.width,
       );
+    });
+
+    await test.step("a waiting count", async () => {
+      // docket is still folded, so its header takes a count; shop's session
+      // line is in sight.
+      const header = docket.locator('[data-part="header"]');
+      const line = projectOf(page, "shop").locator(".session-line");
+      const heights = async () => ({
+        header: (await header.boundingBox())?.height,
+        sessionLine: (await line.boundingBox())?.height,
+      });
+      const without = await heights();
+
+      const posted = await page.request.post(`${own.url}/api/asks`, {
+        data: {
+          session: "s-1a2b3c4d5e",
+          project: "/p/docket",
+          source: "story-1",
+          kind: "story",
+          briefing: "the fold story",
+          asks: [
+            {
+              question: "Fold by default?",
+              options: ["Yes", "No"],
+              recommendation: "Yes",
+              why: "less to read",
+            },
+          ],
+        },
+      });
+      expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+      const counts = [header, line].map((of) => of.locator('[data-part="waiting"]'));
+      for (const count of counts) await expect(count).toHaveText("1 ask waiting");
+
+      expect(await heights(), "a count should not make its line taller").toEqual(
+        without,
+      );
+      for (const count of counts) {
+        const { style, lineFontSize } = await count.evaluate((el) => {
+          const s = getComputedStyle(el);
+          return {
+            style: {
+              border: s.borderWidth,
+              margin: s.margin,
+              padding: s.padding,
+              background: s.backgroundColor,
+              fontWeight: s.fontWeight,
+              fontSize: s.fontSize,
+            },
+            lineFontSize: getComputedStyle(el.parentElement as HTMLElement).fontSize,
+          };
+        });
+        expect(style, "a count should be bold text in its line and no box").toEqual({
+          border: "0px",
+          margin: "0px",
+          padding: "0px",
+          background: "rgba(0, 0, 0, 0)",
+          fontWeight: "700",
+          fontSize: lineFontSize,
+        });
+      }
     });
   } finally {
     own.stop();

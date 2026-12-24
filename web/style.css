@@ -427,7 +427,7 @@ body {
   line-height: 1.15;
 }
 
-[data-part="waiting"] {
+[data-piece="stack"] > [data-part="waiting"] {
   margin: 12px 0;
   padding: 8px 12px;
   border-left: 4px solid var(--error-ink);

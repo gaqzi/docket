@@ -617,9 +617,18 @@ async function session($: Mod, on: Hooked, state: Docket = docket()) {
 
     return { value: undefined }
   })
+  // Claude Code brings a kept value back on a restart, and drops it on /clear
+  // or a rewind to before it, so the test records what the mod asks of each
+  // write.
+  const writes: unknown[] = []
+  on('state.set', (_, e, next) => {
+    writes.push({ key: e.key, value: e.value, lasts: e.lasts })
+
+    return next(e)
+  })
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
 
-  return { prompts, clock, invalidated }
+  return { prompts, clock, invalidated, writes }
 }
 
 const offered = ($: Mod) =>
@@ -638,34 +647,37 @@ test('a new session does not offer the ask tool', async ($, on) => {
 })
 
 test('turning the docket on offers the tool and submits the prompt as the user', async ($, on) => {
-  const { prompts, clock, invalidated } = await session($, on)
+  const { prompts, clock, invalidated, writes } = await session($, on)
 
   const text = await run($, 'on')
   await clock.settle()
 
-  expect({ text, offer: await offered($), prompts, invalidated }).toEqual({
+  expect({ text, offer: await offered($), prompts, invalidated, writes }).toEqual({
     text: IS_ON,
     offer: OFFERED,
     prompts: [{ text: ON_PROMPT, asUser: true }],
     invalidated: [TOOL_OFFER],
+    writes: [{ key: 'on', value: true, lasts: 'transcript' }],
   })
 })
 
 test('turning the docket off withdraws the tool and submits no prompt', async ($, on) => {
-  const { prompts, clock, invalidated } = await session($, on)
+  const { prompts, clock, invalidated, writes } = await session($, on)
   await run($, 'on')
   await clock.settle()
   prompts.splice(0)
   invalidated.splice(0)
+  writes.splice(0)
 
   const text = await run($, 'off')
   await clock.settle()
 
-  expect({ text, offer: await offered($), prompts, invalidated }).toEqual({
+  expect({ text, offer: await offered($), prompts, invalidated, writes }).toEqual({
     text: IS_OFF,
     offer: WITHDRAWN,
     prompts: [],
     invalidated: [TOOL_OFFER],
+    writes: [{ key: 'on', value: false, lasts: 'transcript' }],
   })
 })
 

@@ -207,7 +207,7 @@ export const register: Register = on => {
     if (arg !== '' && arg !== 'on' && arg !== 'off') return { text: USAGE }
     const now = arg === '' ? was : arg === 'on'
     if (now !== was) {
-      await $.state.set(SWITCH, now)
+      await $.state.set(SWITCH, now, { lasts: 'transcript' })
       await $.ui.invalidate('tool.offer')
       if (now) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
     }

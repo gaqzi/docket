@@ -273,6 +273,24 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   })
 })
 
+test('the registered ask tool tells a session never to ask the docket for tool permissions', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on, docket(), [])
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+  on('command.register', () => ({ value: { command: 'docket' } }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const ask = registered.find(spec => (spec as { name: string }).name === 'ask') as { description: string } | undefined
+  expect(ask?.description).toContain('The owner cannot grant tool permissions from the docket; never ask for one there.')
+})
+
 test('the withdraw tool is registered with its cards field and its description', async ($, on) => {
   const registered: unknown[] = []
   serve(on, docket(), [])

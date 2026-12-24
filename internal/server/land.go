@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path/filepath"
 
 	"docket/internal/board"
 )
@@ -19,9 +18,37 @@ const (
 // landMessage is what docket types into the tab of a landing session, whose
 // hand-off goes in the handovers folder of logDir.
 func landMessage(logDir, session string) string {
-	handOff := filepath.Join(logDir, "handovers", session+".md")
-	return "land the plane. When the landing is finished, write your hand-off to " + handOff +
-		" with the Write tool: what the next session should do, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+	return "land the plane. When the landing is finished, write your hand-off to " + handOffPath(logDir, session) + handOffRules
+}
+
+// errWaiting is why docket types nothing into a session waiting on the owner.
+var errWaiting = errors.New("the session is waiting on the owner")
+
+// typeIntoSession types line into the session's block. It fails with
+// errWaiting, without pressing Enter, when the session is waiting; pasted says
+// that the line was pasted before that. It takes mu.
+func (s *server) typeIntoSession(ctx context.Context, session, block, line string) (pasted bool, err error) {
+	notWaiting := func() error {
+		if s.isWaiting(session) {
+			return errWaiting
+		}
+		return nil
+	}
+	if err := notWaiting(); err != nil {
+		return false, err
+	}
+	err = s.rex.typeLine(ctx, block, line, func() error {
+		pasted = true
+		return notWaiting()
+	})
+	return pasted, err
+}
+
+// isWaiting reports whether the session waits on the owner. It takes mu.
+func (s *server) isWaiting(session string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.IsWaiting(session)
 }
 
 // postLand types "land the plane" into the tab of the session. A refusal and a
@@ -31,9 +58,13 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
+	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
 	ctx, cancel := s.rex.startContext(r.Context(), "a land")
 	defer cancel()
-	session := r.PathValue("session")
 	window, release, err := s.beginLand(session)
 	if err != nil {
 		s.writeLandFailure(w, err)
@@ -91,18 +122,23 @@ func (s *server) land(ctx context.Context, session, window string) (typed bool, 
 	if err := s.recordLandRequest(session); err != nil {
 		return false, err
 	}
-	if err := s.rex.typeLine(ctx, block, landMessage(s.logDir, session)); err != nil {
-		if logErr := s.recordLand(session, board.ActionLandFailed); logErr != nil {
+	err = removeHandOff(handOffPath(s.logDir, session))
+	if err == nil {
+		_, err = s.typeIntoSession(ctx, session, block, landMessage(s.logDir, session))
+	}
+	if err != nil {
+		if logErr := s.recordSession(session, board.ActionLandFailed, struct{}{}); logErr != nil {
 			err = fmt.Errorf("%w; and cannot log %s of session %s: %v", err, board.ActionLandFailed, session, logErr)
 		}
 		return false, &publicError{text: cannotTypeText, cause: err}
 	}
-	return true, s.recordLand(session, board.ActionLandTyped)
+	return true, s.recordSession(session, board.ActionLandTyped, struct{}{})
 }
 
 // recordLandRequest records that the session asks to land, unless
-// board.State.LandWindow now refuses it: a card can be posted while rex looks
-// for the tab. It takes mu, so that none is posted between check and line.
+// board.State.LandWindow now refuses it or the session is waiting: either can
+// change while rex looks for the tab. It takes mu, so that neither changes
+// between check and line.
 func (s *server) recordLandRequest(session string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,14 +146,17 @@ func (s *server) recordLandRequest(session string) error {
 	if _, err := s.board.LandWindow(session, false); err != nil {
 		return err
 	}
+	if s.board.IsWaiting(session) {
+		return &publicError{text: cannotTypeText, cause: errWaiting}
+	}
 	_, err := s.record(session, board.ActionLandRequested, struct{}{})
 	return err
 }
 
-// recordLand records a land line of the session. It takes mu.
-func (s *server) recordLand(session, action string) error {
+// recordSession records a line of the session. It takes mu.
+func (s *server) recordSession(session, action string, data any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.record(session, action, struct{}{})
+	_, err := s.record(session, action, data)
 	return err
 }

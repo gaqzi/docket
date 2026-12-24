@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"docket/internal/board"
 )
@@ -151,14 +152,38 @@ func (s *server) markOpening(token string) (done func()) {
 	}
 }
 
-// awaitOpening returns once no start of the token's tab is running.
+// pendingCheck is how often a wait looks whether a pending restart has settled.
+const pendingCheck = 50 * time.Millisecond
+
+// awaitOpening returns once no start of the token's tab is running or pending.
+// A restart still pending after the rex time limit, as one can be after a docket
+// restart, drops the connection: the mod posts again only when it gets no
+// answer.
 func (s *server) awaitOpening(token string) {
-	s.mu.Lock()
-	ended, running := s.opening[token]
-	s.mu.Unlock()
-	if running {
-		<-ended
+	limit := time.After(s.rex.timeout)
+	for {
+		ended, pending := s.openingState(token)
+		if !pending {
+			if ended != nil {
+				<-ended
+			}
+			return
+		}
+		select {
+		case <-limit:
+			panic(http.ErrAbortHandler)
+		case <-time.After(pendingCheck):
+		}
 	}
+}
+
+// openingState returns the channel closed when the running start of the token's
+// tab ends, nil when none runs, and whether a restart is pending for it. It
+// takes mu.
+func (s *server) openingState(token string) (ended <-chan struct{}, pending bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opening[token], s.board.RestartPending(token)
 }
 
 // openSessionTab has rex open the tab of a new claude session, as the token,
@@ -193,7 +218,8 @@ func newToken() string {
 }
 
 // postStarted links the Claude session id to the tab it runs in. A report that
-// arrives while the tab's start is running waits for that start to end.
+// arrives while the tab's start is running or pending waits as awaitOpening
+// does.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -205,6 +231,10 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
 	s.awaitOpening(req.Tab)
 	s.mu.Lock()
 	defer s.mu.Unlock()

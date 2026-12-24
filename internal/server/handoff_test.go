@@ -1,0 +1,1530 @@
+// Black-box budget: none; each test is one server rule of what docket does
+// after it typed a land: the poll of the hand-off file (Server.Poll, which the
+// binary's run is tested to start in cmd/docket), Server.Watch which repeats
+// it, the restart of the session from the file and what the board shows
+// meanwhile.
+//
+// rex is the stand-in of start_test.go. The session claude-1 is linked in
+// window:w1 (block:b1), so a restart opens window:w2.
+
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	handedOff   = "carry on with dk-mt7.6"
+	handOffFile = handedOff + "\nEND OF HANDOVER\n"
+	nothingFile = "NOTHING TO HAND OVER\nEND OF HANDOVER\n"
+
+	busy = `{"status":"busy","project":"/work/shop"}`
+
+	waitingForHandOff = "waiting for hand-off"
+	openFailed        = "restart failed: rex could not open the tab: Error: no server"
+	closeFailed       = "rex could not close the tab: Error: no server"
+	askFailed         = "rex could not ask for the hand-off: Error: no server"
+)
+
+var (
+	restartCommands = []string{"ls --json", "window new", "window close"}
+	typingCommands  = []string{"window ls", "send -s", "send-key -s"}
+)
+
+func askAgainMessage(logDir, session string) string {
+	return "Write your hand-off to " + logDir + "/handovers/" + session +
+		".md with the Write tool: what the next session should do, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+}
+
+func closeArgs(window string) []string {
+	return []string{"window", "close", "-s", "docket", window}
+}
+
+// landedEnv is a server whose session claude-1 docket has typed a land into,
+// and the log's folder.
+func landedEnv(t *testing.T, change ...func(*rexSetup)) (*rexEnv, string) {
+	t.Helper()
+	var logDir string
+	e := startRex(t, append([]func(*rexSetup){func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	}}, change...)...)
+	e.linked("claude-1")
+	e.landed("claude-1")
+	return e, logDir
+}
+
+func handOffPath(logDir, session string) string {
+	return filepath.Join(logDir, "handovers", session+".md")
+}
+
+func (e *rexEnv) writeHandOff(logDir, session, content string) {
+	e.t.Helper()
+	writeFile(e.t, handOffPath(logDir, session), content)
+}
+
+// typedAt is when the last land.typed line of the session was written.
+func (e *rexEnv) typedAt(session string) time.Time {
+	e.t.Helper()
+	raw, err := os.ReadFile(e.path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var at time.Time
+	for _, text := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+		var l struct {
+			At      time.Time `json:"at"`
+			Session string    `json:"session"`
+			Action  string    `json:"action"`
+		}
+		if err := json.Unmarshal([]byte(text), &l); err != nil {
+			e.t.Fatalf("expected a log line, got %q: %v", text, err)
+		}
+		if l.Session == session && l.Action == "land.typed" {
+			at = l.At
+		}
+	}
+	if at.IsZero() {
+		e.t.Fatalf("expected a land.typed line of %s", session)
+	}
+	return at
+}
+
+// clockAt holds the server's clock at after the land of claude-1 was typed,
+// until the returned func is called.
+func (e *rexEnv) clockAt(after time.Duration) (release func()) {
+	e.t.Helper()
+	e.clock.hold(e.typedAt("claude-1").Add(after))
+	return func() { e.clock.hold(time.Time{}) }
+}
+
+// poll is one poll of the hand-off files, after the land of claude-1 was typed.
+func (e *rexEnv) poll(after time.Duration) {
+	e.t.Helper()
+	defer e.clockAt(after)()
+	e.docket.Poll()
+}
+
+// label is what the board says of the session's landing: "landing" and
+// "landNote", each only when the board holds it.
+func (e *rexEnv) label(session string) map[string]any {
+	e.t.Helper()
+	got := e.load()
+	var b struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if got.status != 200 || json.Unmarshal([]byte(got.body), &b) != nil {
+		e.t.Fatalf("expected a JSON board, got %d %q", got.status, got.body)
+	}
+	for _, s := range b.Sessions {
+		if s["session"] == session {
+			label := map[string]any{}
+			for _, k := range []string{"landing", "landNote"} {
+				if v, ok := s[k]; ok {
+					label[k] = v
+				}
+			}
+			return label
+		}
+	}
+	e.t.Fatalf("expected the board to hold %s, got %s", session, got.body)
+	return nil
+}
+
+var (
+	landingLabel = map[string]any{"landing": true}
+	noLabel      = map[string]any{}
+)
+
+func note(text string) map[string]any { return map[string]any{"landNote": text} }
+
+// openedToken is the token of the last tab rex was asked to open.
+func (e *rexEnv) openedToken() string {
+	e.t.Helper()
+	token := ""
+	for _, c := range e.rexCalls() {
+		if len(c) > 4 && c[0] == "window" && c[1] == "new" {
+			token = c[4]
+		}
+	}
+	if !tokenPattern.MatchString(token) {
+		e.t.Fatalf("expected rex to have opened a tab labelled dk-<8 hex digits>, got %q", e.rexCalls())
+	}
+	return token
+}
+
+// newLines is the lines logged after the first n.
+func (e *rexEnv) newLines(n int) []loggedLine {
+	e.t.Helper()
+	return append([]loggedLine{}, e.lines()[n:]...)
+}
+
+func (e *rexEnv) newActions(n int) []string {
+	e.t.Helper()
+	return append([]string{}, e.actions()[n:]...)
+}
+
+func (e *rexEnv) newCommands(n int) []string {
+	e.t.Helper()
+	return append([]string{}, e.commands()[n:]...)
+}
+
+func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_old_tab(t *testing.T) {
+	t.Parallel()
+	var logDir string
+	e := startRex(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	})
+	old := e.started(startRequest("p1:1", "docket", "bypassPermissions", firstPrompt))
+	e.requireOK(e.reportIn("claude-1", old.Token))
+	e.landed("claude-1")
+	dir := filepath.Join(e.workspace, "docket")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls, lines := len(e.rexCalls()), len(e.lines())
+
+	e.poll(4 * time.Minute)
+	token := e.openedToken()
+	gotCalls, gotLines, shown := e.rexCallsAfter(calls), e.newLines(lines), e.load()
+	e.poll(10 * time.Minute)
+	e.poll(time.Hour)
+
+	if token == old.Token {
+		t.Fatalf("expected a token of its own, got the old one %s", token)
+	}
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", handedOff), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
+	require.Equal(t, []loggedLine{
+		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
+		{"claude-1", "restart.opening", map[string]any{"tab": token}},
+		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+			"project": "docket", "dir": dir, "mode": "bypassPermissions", "prompt": handedOff}},
+		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
+		{"claude-1", "session.replaced", map[string]any{"tab": token}},
+	}, gotLines, "the lines of the restart")
+	e.requireJSON(e.loadedBoard(9, e.linkedSession("claude-1")), shown, 200)
+	require.Equal(t, gotCalls, e.rexCallsAfter(calls), "no rex call by later polls")
+	require.Equal(t, gotLines, e.newLines(lines), "nothing logged by later polls")
+	e.requireJSON(`{}`, e.reportIn("claude-2", token), 200)
+}
+
+func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.standIn("ls.json", `{"sessions":[]}`)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls := len(e.commands())
+
+	e.poll(0)
+
+	require.Equal(t, []string{"ls --json", "new docket", "window new", "window close"}, e.newCommands(calls), "the rex calls of the restart")
+}
+
+func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank_lines(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"no newline after the sentinel", "carry on\nEND OF HANDOVER", "carry on"},
+		{"blank lines around the sentinel", "carry on\n\nthen dk-7\n\n\nEND OF HANDOVER\n\n\n", "carry on\n\nthen dk-7"},
+		{"text a shell would read", "say \"$HOME\" && it's `done`; $(exit)\nEND OF HANDOVER\n", "say \"$HOME\" && it's `done`; $(exit)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.content)
+			lines := len(e.lines())
+
+			e.poll(0)
+
+			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+			require.Equal(t, loggedLine{"claude-1", "handoff.complete", map[string]any{"handoff": tt.want}}, e.lines()[lines], "the hand-off logged")
+		})
+	}
+}
+
+func TestServer_a_file_that_is_not_complete_is_not_acted_on(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"no sentinel", "half written"},
+		{"a line after the sentinel", "carry on\nEND OF HANDOVER\nand more\n"},
+		{"the sentinel not on a line of its own", "carry on END OF HANDOVER\n"},
+		{"nothing before the sentinel", "\n\nEND OF HANDOVER\n"},
+		{"an empty file", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.content)
+			calls, lines := e.commands(), e.logged()
+
+			e.poll(4 * time.Minute)
+
+			require.Equal(t, calls, e.commands(), "no rex call")
+			require.Equal(t, lines, e.logged(), "nothing logged")
+			require.Equal(t, landingLabel, e.label("claude-1"), "the session still landing")
+		})
+	}
+}
+
+func TestServer_a_hand_off_with_nothing_to_hand_over_leaves_the_session_landed_in_its_tab(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"the line alone", nothingFile},
+		{"blank lines and spaces around the line", "\n \n  NOTHING TO HAND OVER  \n\n \nEND OF HANDOVER\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.content)
+			calls, lines := e.commands(), len(e.lines())
+
+			e.poll(4 * time.Minute)
+			shown := e.label("claude-1")
+			e.restarted()
+			e.poll(time.Hour)
+
+			require.Equal(t, note("landed"), shown, "the session shown as landed")
+			require.Equal(t, note("landed"), e.label("claude-1"), "landed after a docket restart")
+			require.Equal(t, []loggedLine{{"claude-1", "handoff.complete", map[string]any{"handoff": ""}}}, e.newLines(lines), "the one line")
+			require.Equal(t, calls, e.commands(), "no tab opened, closed or typed into")
+		})
+	}
+}
+
+func TestServer_a_hand_off_file_of_a_session_with_no_typed_land_is_not_acted_on(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		land func(e *rexEnv)
+	}{
+		{"it never asked to land", func(*rexEnv) {}},
+		{"its land could not be typed", func(e *rexEnv) {
+			e.standIn("fail-send", "Error: no server\n")
+			e.requireNotLanded(cannotType, e.land("claude-2"))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.linked("claude-2")
+			tt.land(e)
+			e.writeHandOff(logDir, "claude-2", handOffFile)
+			calls, lines := e.commands(), e.logged()
+
+			e.poll(4 * time.Minute)
+
+			require.Equal(t, calls, e.commands(), "no rex call")
+			require.Equal(t, lines, e.logged(), "nothing logged")
+			require.Equal(t, noLabel, e.label("claude-2"), "not shown as landed")
+		})
+	}
+}
+
+func TestServer_a_land_removes_the_hand_off_file_left_by_an_earlier_one(t *testing.T) {
+	t.Parallel()
+	var logDir string
+	e := startRex(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	})
+	e.linked("claude-1")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+
+	e.landed("claude-1")
+	calls, lines := e.commands(), e.logged()
+	e.poll(0)
+
+	_, err := os.Stat(handOffPath(logDir, "claude-1"))
+	require.Equal(t, true, os.IsNotExist(err), "the old file removed")
+	require.Equal(t, calls, e.commands(), "no rex call")
+	require.Equal(t, lines, e.logged(), "nothing logged")
+}
+
+func TestServer_a_refused_second_land_keeps_the_hand_off_file_of_the_first(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls := len(e.commands())
+
+	e.requireNotLanded(alreadyLanding, e.land("claude-1"))
+	e.poll(0)
+
+	require.Equal(t, restartCommands, e.newCommands(calls), "the session restarted from the file")
+}
+
+func TestServer_a_card_posted_since_the_land_calls_the_landing_off(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// given posts a card after the land, with or without other events.
+		given func(e *rexEnv, logDir string)
+	}{
+		{"a card left open", func(e *rexEnv, _ string) { e.asks("claude-1", "Which port?", "Which host?") }},
+		{"a card withdrawn before the poll", func(e *rexEnv, _ string) {
+			e.asks("claude-1", "Which port?")
+			e.requireOK(e.withdraw("claude-1", `["c1"]`))
+		}},
+		{"a complete file beside the card", func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.asks("claude-1", "Which port?")
+		}},
+		{"a card after docket asked again", func(e *rexEnv, _ string) {
+			e.poll(10 * time.Minute)
+			e.asks("claude-1", "Which port?")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			tt.given(e, logDir)
+			calls, lines := e.commands(), len(e.lines())
+
+			e.poll(4 * time.Minute)
+			shown := e.label("claude-1")
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.poll(10 * time.Minute)
+
+			require.Equal(t, note("landing called off: new thread c1"), shown, "the landing called off")
+			require.Equal(t, []loggedLine{{"claude-1", "land.called-off", map[string]any{"card": "c1"}}}, e.newLines(lines), "one line, the later file ignored")
+			require.Equal(t, calls, e.commands(), "no rex call")
+		})
+	}
+}
+
+func TestServer_a_card_posted_while_the_land_is_being_typed_calls_the_landing_off(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.linked("claude-1")
+	e.standIn("hold-send", "")
+	calls := len(e.rexCalls())
+	land := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
+	e.awaitCalls(calls + 2)
+	e.asks("claude-1", "Which port?")
+	e.removeStandIn("hold-send")
+	e.requireJSON(`{}`, e.received(land), 200)
+
+	e.poll(0)
+
+	require.Equal(t, note("landing called off: new thread c1"), e.label("claude-1"), "the landing called off")
+}
+
+func TestServer_a_card_that_is_not_the_sessions_since_the_land_does_not_call_it_off(t *testing.T) {
+	t.Parallel()
+	var logDir string
+	e := startRex(t, func(s *rexSetup) {
+		logDir = filepath.Dir(s.home)
+		s.logDir = logDir
+	})
+	e.linked("claude-1")
+	e.asks("claude-1", "Which port?")
+	e.requireOK(e.answer("c1", "8080"))
+	e.requireOK(e.send("claude-1"))
+	e.landed("claude-1")
+	e.asks("s2", "Which host?")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls := len(e.commands())
+
+	e.poll(0)
+
+	require.Equal(t, restartCommands, e.newCommands(calls), "the session restarted")
+}
+
+func TestServer_a_session_whose_landing_was_called_off_can_land_again(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		between func(e *rexEnv)
+	}{
+		{"at once", func(*rexEnv) {}},
+		{"after a docket restart", func(e *rexEnv) { e.restarted() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.asks("claude-1", "Which port?")
+			e.poll(0)
+			e.requireOK(e.withdraw("claude-1", `["c1"]`))
+			tt.between(e)
+			calls := len(e.commands())
+
+			e.landed("claude-1")
+			shown := e.label("claude-1")
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.poll(0)
+
+			require.Equal(t, landingLabel, shown, "landing again")
+			require.Equal(t, slices.Concat(typingCommands, restartCommands), e.newCommands(calls), "typed, then restarted")
+		})
+	}
+}
+
+func TestServer_docket_asks_for_the_hand_off_once_ten_minutes_after_the_land(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		after time.Duration
+		// between runs before the poll.
+		between func(e *rexEnv)
+		typed   bool
+		label   map[string]any
+	}{
+		{"just before ten minutes", 10*time.Minute - time.Nanosecond, func(*rexEnv) {}, false, landingLabel},
+		{"at ten minutes", 10 * time.Minute, func(*rexEnv) {}, true, note(waitingForHandOff)},
+		{"at ten minutes after a docket restart", 10 * time.Minute, func(e *rexEnv) { e.restarted() }, true, note(waitingForHandOff)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			tt.between(e)
+			calls, lines := len(e.rexCalls()), len(e.lines())
+			wantCalls, wantLines := [][]string{}, []loggedLine{}
+			if tt.typed {
+				wantCalls = typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))
+				wantLines = []loggedLine{{"claude-1", "handoff.asked-again", map[string]any{}}}
+			}
+
+			e.poll(tt.after)
+
+			require.Equal(t, wantCalls, e.rexCallsAfter(calls), "the rex calls of the poll")
+			require.Equal(t, wantLines, e.newLines(lines), "the lines of the poll")
+			require.Equal(t, tt.label, e.label("claude-1"), "what the board shows")
+		})
+	}
+}
+
+func TestServer_after_asking_again_docket_waits_with_no_limit_for_the_hand_off(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", "half written")
+	e.poll(10 * time.Minute)
+	calls, lines := len(e.commands()), len(e.lines())
+
+	e.poll(20 * time.Minute)
+	e.restarted()
+	e.poll(48 * time.Hour)
+	waited := e.newCommands(calls)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.poll(72 * time.Hour)
+
+	require.Equal(t, []string{}, waited, "nothing typed again")
+	require.Equal(t, restartCommands, e.newCommands(calls), "restarted once the file is complete")
+	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "the lines of the restart")
+}
+
+func TestServer_a_hand_off_complete_before_docket_asks_again_is_not_asked_for(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		after time.Duration
+	}{
+		{"a second before ten minutes", 10*time.Minute - time.Second},
+		{"first polled after ten minutes", 11 * time.Minute},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			calls := len(e.commands())
+
+			e.poll(tt.after)
+			e.poll(20 * time.Minute)
+
+			require.Equal(t, restartCommands, e.newCommands(calls), "the restart and nothing typed")
+		})
+	}
+}
+
+func TestServer_a_request_for_the_hand_off_that_rex_cannot_type_shows_the_failure_and_is_not_tried_again(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		fails string
+		calls []string
+	}{
+		{"the tab cannot be found", "fail-window-ls", []string{"window ls"}},
+		{"the message cannot be sent", "fail-send", []string{"window ls", "send -s"}},
+		{"Enter cannot be sent", "fail-send-key", typingCommands},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			stderr := &syncBuffer{}
+			e, _ := landedEnv(t, func(s *rexSetup) { s.stderr = stderr })
+			e.standIn(tt.fails, "Error: no server\n")
+			calls, lines := len(e.commands()), len(e.lines())
+
+			e.poll(10 * time.Minute)
+			e.removeStandIn(tt.fails)
+			e.poll(20 * time.Minute)
+			e.restarted()
+			e.poll(30 * time.Minute)
+
+			require.Equal(t, tt.calls, e.newCommands(calls), "tried once")
+			require.Equal(t, []loggedLine{{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}}, e.newLines(lines), "the failure logged")
+			require.Equal(t, note(askFailed), e.label("claude-1"), "the failure shown")
+			require.Equal(t, true, strings.Contains(stderr.String(), "Error: no server"), "rex's error on stderr, got "+stderr.String())
+		})
+	}
+}
+
+func TestServer_a_hand_off_completed_after_the_request_for_it_failed_restarts_the_session(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.standIn("fail-send", "Error: no server\n")
+	e.poll(10 * time.Minute)
+	calls := len(e.commands())
+
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.poll(11 * time.Minute)
+
+	require.Equal(t, restartCommands, e.newCommands(calls), "the restart")
+	require.Equal(t, noLabel, e.label("claude-1"), "the failed request no longer shown")
+}
+
+func TestServer_a_land_of_a_waiting_session_types_and_logs_nothing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		state string
+	}{
+		{"on a permission prompt", prompted},
+		{"on a dialog", `{"status":"waiting","waitingFor":"dialog open","project":"/work/shop"}`},
+		{"with nothing named", `{"status":"waiting","project":"/work/shop"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.linked("claude-1")
+			e.requireOK(e.state("claude-1", tt.state))
+			calls, lines := e.commands(), e.logged()
+
+			refused := e.land("claude-1")
+			loggedByRefusal, typedByRefusal := e.logged(), typed(e.commands()[len(calls):])
+			e.requireOK(e.state("claude-1", busy))
+			again := e.land("claude-1")
+
+			e.requireNotLanded(cannotType, refused)
+			require.Equal(t, lines, loggedByRefusal, "nothing logged by the refused land")
+			require.Equal(t, []string(nil), typedByRefusal, "nothing typed")
+			e.requireJSON(`{}`, again, 200)
+		})
+	}
+}
+
+func TestServer_a_session_that_starts_waiting_as_the_land_is_pasted_gets_no_Enter(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	e.linked("claude-1")
+	e.standIn("hold-send", "")
+	calls, rexCalls := len(e.commands()), len(e.rexCalls())
+	land := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
+	e.awaitCalls(rexCalls + 2)
+
+	e.requireOK(e.state("claude-1", prompted))
+	e.removeStandIn("hold-send")
+	got := e.received(land)
+
+	e.requireNotLanded(cannotType, got)
+	require.Equal(t, []string{"window ls", "send -s"}, e.newCommands(calls), "no Enter")
+	require.Equal(t, []string{"session.started", "session.linked", "land.requested", "session.state", "land.failed"}, e.actions(), "the failure logged")
+}
+
+func TestServer_the_request_for_the_hand_off_is_held_while_the_session_waits(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.requireOK(e.state("claude-1", prompted))
+	calls, lines := len(e.rexCalls()), len(e.lines())
+
+	e.poll(10 * time.Minute)
+	e.poll(time.Hour)
+	heldCalls, heldLines := e.rexCallsAfter(calls), e.newLines(lines)
+	e.requireOK(e.state("claude-1", busy))
+	e.poll(time.Hour)
+	e.poll(2 * time.Hour)
+
+	require.Equal(t, [][]string{}, heldCalls, "nothing typed while waiting")
+	require.Equal(t, []loggedLine{}, heldLines, "nothing logged while waiting")
+	require.Equal(t, typingCalls("block:b1", askAgainMessage(logDir, "claude-1")), e.rexCallsAfter(calls), "typed once it no longer waits")
+	require.Equal(t, []string{"session.state", "handoff.asked-again"}, e.newActions(lines), "logged when typed")
+}
+
+func TestServer_a_hand_off_completed_while_the_session_waits_restarts_it_and_types_nothing(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.requireOK(e.state("claude-1", prompted))
+	calls := len(e.commands())
+	e.poll(10 * time.Minute)
+
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.poll(11 * time.Minute)
+	e.requireOK(e.state("claude-1", busy))
+	e.poll(12 * time.Minute)
+
+	require.Equal(t, restartCommands, e.newCommands(calls), "the restart alone")
+}
+
+// pollInBackground is poll on its own goroutine. The returned func waits for it
+// to end.
+func (e *rexEnv) pollInBackground(after time.Duration) (wait func()) {
+	e.t.Helper()
+	release := e.clockAt(after)
+	h := e.docket
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer release()
+		h.Poll()
+	}()
+	return func() {
+		e.t.Helper()
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			e.t.Fatal("expected the poll to return")
+		}
+	}
+}
+
+func TestServer_a_request_whose_Enter_was_held_back_gets_only_Enter_once_the_session_no_longer_waits(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// enter steers the stand-in before Enter is sent.
+		enter func(e *rexEnv)
+		line  loggedLine
+		label map[string]any
+	}{
+		{"Enter is sent", func(*rexEnv) {},
+			loggedLine{"claude-1", "handoff.asked-again", map[string]any{}}, note(waitingForHandOff)},
+		{"Enter cannot be sent", func(e *rexEnv) { e.standIn("fail-send-key", "Error: no server\n") },
+			loggedLine{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}, note(askFailed)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.standIn("hold-send", "")
+			rexCalls, lines := len(e.rexCalls()), len(e.lines())
+			wait := e.pollInBackground(10 * time.Minute)
+			e.awaitCalls(rexCalls + 2)
+			e.requireOK(e.state("claude-1", prompted))
+			e.removeStandIn("hold-send")
+			wait()
+			e.poll(11 * time.Minute)
+			held, heldLines := e.rexCallsAfter(rexCalls), e.newActions(lines)
+
+			e.requireOK(e.state("claude-1", busy))
+			tt.enter(e)
+			e.poll(12 * time.Minute)
+			e.poll(13 * time.Minute)
+
+			typing := typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))
+			require.Equal(t, typing[:2], held, "pasted and no Enter while waiting")
+			require.Equal(t, []string{"session.state"}, heldLines, "nothing logged for the request while waiting")
+			require.Equal(t, typing, e.rexCallsAfter(rexCalls), "pasted once, then Enter alone")
+			require.Equal(t, []string{"session.state", "session.state", tt.line.Action}, e.newActions(lines), "logged after Enter")
+			require.Equal(t, tt.line, e.lines()[len(e.lines())-1], "the line of the request")
+			require.Equal(t, tt.label, e.label("claude-1"), "what the board shows")
+		})
+	}
+}
+
+func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_not_retried(t *testing.T) {
+	t.Parallel()
+	const noSessions = `{"sessions":[]}`
+	const docketListed = `{"sessions":[{"session_id":"session:2","label":"docket"}]}`
+	tests := []struct {
+		name  string
+		fails string
+		list  string
+		want  string
+		calls []string
+		// actions are those logged, the last one restart.failed.
+		actions []string
+	}{
+		{"the tab cannot be opened", "fail-window", docketListed, "rex could not open the tab: Error: no server",
+			[]string{"ls --json", "window new"}, []string{"handoff.complete", "restart.opening", "restart.failed"}},
+		{"the sessions cannot be listed", "fail-ls", docketListed, "rex could not list its sessions: Error: no server",
+			[]string{"ls --json"}, []string{"handoff.complete", "restart.failed"}},
+		{"the session cannot be created", "fail-new", noSessions, "rex could not create session docket: Error: no server",
+			[]string{"ls --json", "new docket"}, []string{"handoff.complete", "restart.failed"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standIn("ls.json", tt.list)
+			e.standIn(tt.fails, "Error: no server\n")
+			calls, lines := len(e.commands()), len(e.lines())
+
+			e.poll(4 * time.Minute)
+			e.removeStandIn(tt.fails)
+			e.poll(5 * time.Minute)
+			e.restarted()
+			e.poll(time.Hour)
+
+			require.Equal(t, tt.calls, e.newCommands(calls), "tried once and nothing closed")
+			require.Equal(t, tt.actions, e.newActions(lines), "the lines of the restart")
+			require.Equal(t, map[string]any{"error": tt.want}, e.lines()[len(e.lines())-1].Data, "the failure logged")
+			require.Equal(t, note("restart failed: "+tt.want), e.label("claude-1"), "the failure shown")
+		})
+	}
+}
+
+// 200 kB is over what Linux passes to a program as one argument.
+func TestServer_a_hand_off_too_big_for_rex_fails_the_restart_and_keeps_the_old_tab_and_the_file(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", strings.Repeat("x", 200_000)+"\nEND OF HANDOVER\n")
+	calls, lines := len(e.commands()), len(e.lines())
+
+	e.poll(0)
+	e.poll(time.Minute)
+
+	require.Equal(t, []string{"ls --json"}, e.newCommands(calls), "no tab opened or closed")
+	require.Equal(t, []string{"handoff.complete", "restart.opening", "restart.failed"}, e.newActions(lines), "the lines of the restart")
+	shown, _ := e.label("claude-1")["landNote"].(string)
+	require.Equal(t, true, strings.HasPrefix(shown, "restart failed: rex could not open the tab: ") && strings.Contains(shown, "argument list too long"), "the failure shown, got "+shown)
+	_, err := os.Stat(handOffPath(logDir, "claude-1"))
+	require.Equal(t, error(nil), err, "the hand-off file kept")
+}
+
+func TestServer_a_restart_queued_behind_a_start_has_its_whole_time_limit_for_rex(t *testing.T) {
+	t.Parallel()
+	const limit = 2 * time.Second
+	e, logDir := landedEnv(t, func(s *rexSetup) { s.rex.Limit = limit })
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	appends := 0
+	e.log.onAppend = func() {
+		// The second line is the start's, written while it holds back other
+		// starts. Keeping it there outlasts the limit of whatever waits.
+		if appends++; appends == 2 {
+			time.Sleep(limit + 500*time.Millisecond)
+		}
+	}
+	e.standIn("hold", "")
+	rexCalls := len(e.rexCalls())
+	start := e.inBackground(t.Context(), startRequest("p1:9", "docket", "auto", "another"))
+	e.awaitCalls(rexCalls + 2)
+	wait := e.pollInBackground(0)
+	e.awaitAction("handoff.complete")
+	// Time for the poll to reach the wait for the start.
+	time.Sleep(200 * time.Millisecond)
+
+	e.removeStandIn("hold")
+	got := e.received(start)
+	wait()
+
+	require.Equal(t, 200, got.status, "the start to succeed: "+got.body)
+	require.Equal(t, "session.replaced", e.actions()[len(e.actions())-1], "the session replaced, got "+strings.Join(e.actions(), " "))
+	require.Equal(t, noLabel, e.label("claude-1"), "no failure shown")
+}
+
+// awaitAction returns once a line of the action is logged.
+func (e *rexEnv) awaitAction(action string) {
+	e.t.Helper()
+	e.awaitLine("claude-1", action)
+}
+
+// awaitLine returns once a line of the session and action is logged.
+func (e *rexEnv) awaitLine(session, action string) {
+	e.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !slices.ContainsFunc(e.lines(), func(l loggedLine) bool { return l.Session == session && l.Action == action }) {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("expected a %s line of %s, got %q", action, session, e.actions())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestServer_a_card_posted_during_the_restart_calls_the_landing_off_and_keeps_the_old_tab(t *testing.T) {
+	t.Parallel()
+	// during posts a card while rex is held in the call of the stand-in file.
+	during := func(hold string, calls int) func(e *rexEnv) int {
+		return func(e *rexEnv) int {
+			e.standIn(hold, "")
+			rexCalls := len(e.rexCalls())
+			wait := e.pollInBackground(0)
+			e.awaitCalls(rexCalls + calls)
+			e.asks("claude-1", "Which port?")
+			e.removeStandIn(hold)
+			wait()
+			return rexCalls
+		}
+	}
+	// stopped posts a card after docket stopped with the action its last line.
+	stopped := func(action string) func(e *rexEnv) int {
+		return func(e *rexEnv) int {
+			if action == "restart.opening" {
+				e.standIn("fail-window", "Error: no server\n")
+			} else {
+				e.standIn("fail-close", "Error: no server\n")
+			}
+			e.poll(0)
+			e.cutAfter(action)
+			e.asks("claude-1", "Which port?")
+			rexCalls := len(e.rexCalls())
+			e.poll(time.Minute)
+			return rexCalls
+		}
+	}
+	tests := []struct {
+		name string
+		// restart takes the restart up to the card, and returns the number of
+		// rex calls made before those of the case.
+		restart func(e *rexEnv) int
+		// opened and closed count the tabs rex was asked to open and close.
+		opened, closed int
+		actions        []string
+	}{
+		{"before the new tab is asked for", during("hold-ls", 1), 0, 0,
+			[]string{"handoff.complete", "asks.posted", "land.called-off"}},
+		{"while the new tab opens", during("hold", 2), 1, 0,
+			[]string{"handoff.complete", "restart.opening", "asks.posted", "session.started", "land.called-off"}},
+		{"after a docket restart before the new tab", stopped("restart.opening"), 0, 0,
+			[]string{"handoff.complete", "restart.opening", "asks.posted", "land.called-off"}},
+		{"after a docket restart before the close", stopped("session.started"), 0, 0,
+			[]string{"handoff.complete", "restart.opening", "session.started", "asks.posted", "land.called-off"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			lines := len(e.lines())
+
+			before := tt.restart(e)
+			commands := e.commands()
+			e.poll(2 * time.Minute)
+			e.restarted()
+			e.poll(time.Hour)
+
+			require.Equal(t, []int{tt.opened, tt.closed}, []int{count(commands[before:], "window new"), count(commands[before:], "window close")}, "the tabs opened and closed, got "+strings.Join(commands[before:], ", "))
+			require.Equal(t, tt.actions, e.newActions(lines), "the lines of the restart")
+			require.Equal(t, map[string]any{"card": "c1"}, e.lines()[len(e.lines())-1].Data, "the card that called it off")
+			require.Equal(t, note("landing called off: new thread c1"), e.label("claude-1"), "the landing called off")
+			require.Equal(t, commands, e.commands(), "no rex call by later polls")
+		})
+	}
+}
+
+func TestServer_a_card_posted_before_a_resumed_restart_finds_the_new_tab_open_links_it_and_keeps_the_old_one(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "restart.opening")
+	token := e.openingToken()
+	e.asks("claude-1", "Which port?")
+	calls, lines := len(e.commands()), len(e.lines())
+
+	e.poll(time.Minute)
+	e.restarted()
+	e.poll(time.Hour)
+	commands, logged := e.newCommands(calls), e.newLines(lines)
+	got := e.reportIn("claude-2", token)
+
+	require.Equal(t, []loggedLine{
+		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": handedOff}},
+		{"claude-1", "land.called-off", map[string]any{"card": "c1"}},
+	}, logged, "the new tab logged, then the landing called off")
+	require.Equal(t, []string{"window ls"}, without(commands, "ls --json"), "no tab opened or closed")
+	require.Equal(t, note("landing called off: new thread c1"), e.label("claude-1"), "the landing called off")
+	e.requireJSON(`{}`, got, 200)
+}
+
+func count(commands []string, command string) int {
+	n := 0
+	for _, c := range commands {
+		if c == command {
+			n++
+		}
+	}
+	return n
+}
+
+func TestServer_a_window_rex_no_longer_finds_counts_as_closed(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.standIn("fail-close", "Error: window target \"window:w1\" not found\n")
+	e.standIn("close-status", "3")
+	lines := len(e.lines())
+
+	e.poll(0)
+
+	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "closed and replaced")
+	require.Equal(t, noLabel, e.label("claude-1"), "no failure shown")
+}
+
+func TestServer_a_tab_rex_cannot_close_still_replaces_the_session_and_is_not_retried(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status string
+		stderr string
+		want   string
+	}{
+		{"exit 1", "1", "Error: no server", closeFailed},
+		{"exit 3 with another message", "3", "Error: server busy", "rex could not close the tab: Error: server busy"},
+		{"not found with another exit", "1", "Error: socket not found", "rex could not close the tab: Error: socket not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standIn("fail-close", tt.stderr+"\n")
+			e.standIn("close-status", tt.status)
+			calls, lines := len(e.commands()), len(e.lines())
+
+			e.poll(0)
+			e.poll(time.Minute)
+			e.restarted()
+			e.poll(time.Hour)
+
+			require.Equal(t, restartCommands, e.newCommands(calls), "each tried once")
+			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced"}, e.newActions(lines), "replaced, not closed")
+			require.Equal(t, map[string]any{"tab": e.openedToken(), "closeError": tt.want}, e.lines()[len(e.lines())-1].Data, "the replacement")
+			require.Equal(t, note(tt.want), e.label("claude-1"), "the failure shown")
+		})
+	}
+}
+
+// cutAfter stops the server and drops the log's lines after claude-1's line of
+// the action, as if docket had stopped there, then starts it again.
+func (e *rexEnv) cutAfter(action string) {
+	e.t.Helper()
+	keep := 0
+	for i, l := range e.logged() {
+		if l.Action == action && l.Session == "claude-1" {
+			keep = i + 1
+		}
+	}
+	if keep == 0 {
+		e.t.Fatalf("expected a %s line, got %q", action, e.actions())
+	}
+	e.srv.Close()
+	raw, err := os.ReadFile(e.path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	writeFile(e.t, e.path, strings.Join(strings.SplitAfter(string(raw), "\n")[:keep], ""))
+	e.serve()
+}
+
+// without returns values but for those equal to drop.
+func without(values []string, drop string) []string {
+	return slices.DeleteFunc(values, func(v string) bool { return v == drop })
+}
+
+// stopAt has docket restart the session and stop with the action its last line.
+func (e *rexEnv) stopAt(logDir, action string) {
+	e.t.Helper()
+	e.poll(0)
+	if err := os.Remove(handOffPath(logDir, "claude-1")); err != nil {
+		e.t.Fatal(err)
+	}
+	e.cutAfter(action)
+}
+
+// stopWithNoTab is stopAt where rex opened no tab for the new session.
+func (e *rexEnv) stopWithNoTab(logDir, action string) {
+	e.t.Helper()
+	e.standIn("fail-window", "Error: no server\n")
+	e.stopAt(logDir, action)
+	e.removeStandIn("fail-window")
+}
+
+// openingToken is the token of the last restart.opening line.
+func (e *rexEnv) openingToken() string {
+	e.t.Helper()
+	token := ""
+	for _, l := range e.lines() {
+		if l.Action == "restart.opening" {
+			token, _ = l.Data["tab"].(string)
+		}
+	}
+	if !tokenPattern.MatchString(token) {
+		e.t.Fatalf("expected a restart.opening line with a token, got %q", e.actions())
+	}
+	return token
+}
+
+// ls --json and restart.opening are left out of what is compared: a resume may
+// look for the docket session and log its token more than once.
+func TestServer_a_docket_restart_resumes_a_session_restart_from_the_last_logged_step(t *testing.T) {
+	t.Parallel()
+	all := []string{"session.started", "session.closed", "session.replaced"}
+	tests := []struct {
+		name    string
+		stop    func(e *rexEnv, logDir string)
+		calls   []string
+		actions []string
+	}{
+		{"after the hand-off", func(e *rexEnv, logDir string) { e.stopWithNoTab(logDir, "handoff.complete") },
+			[]string{"window new", "window close"}, all},
+		{"with the new tab asked for and open", func(e *rexEnv, logDir string) { e.stopAt(logDir, "restart.opening") },
+			[]string{"window ls", "window close"}, all},
+		{"with the new tab asked for and not open", func(e *rexEnv, logDir string) { e.stopWithNoTab(logDir, "restart.opening") },
+			[]string{"window ls", "window new", "window close"}, all},
+		{"with the new tab asked for and the docket session gone", func(e *rexEnv, logDir string) {
+			e.stopWithNoTab(logDir, "restart.opening")
+			e.standIn("ls.json", `{"sessions":[]}`)
+		}, []string{"new docket", "window ls", "window new", "window close"}, all},
+		{"after the new tab", func(e *rexEnv, logDir string) { e.stopAt(logDir, "session.started") },
+			[]string{"window close"}, []string{"session.closed", "session.replaced"}},
+		{"after the close", func(e *rexEnv, logDir string) { e.stopAt(logDir, "session.closed") },
+			[]string{}, []string{"session.replaced"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			tt.stop(e, logDir)
+			calls, lines := len(e.commands()), len(e.lines())
+
+			e.poll(time.Minute)
+			e.poll(2 * time.Minute)
+
+			require.Equal(t, tt.calls, without(e.newCommands(calls), "ls --json"), "the rex calls left to make")
+			require.Equal(t, tt.actions, without(e.newActions(lines), "restart.opening"), "the lines left to log")
+			require.Equal(t, map[string]any{"tab": e.openedToken()}, e.lines()[len(e.lines())-1].Data, "replaced by the last tab opened")
+		})
+	}
+}
+
+func TestServer_a_resumed_restart_records_the_tab_under_the_token_logged_before_the_stop(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		stop func(e *rexEnv, logDir string)
+	}{
+		{"the tab is open", func(e *rexEnv, logDir string) { e.stopAt(logDir, "restart.opening") }},
+		{"the tab is not open", func(e *rexEnv, logDir string) { e.stopWithNoTab(logDir, "restart.opening") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			tt.stop(e, logDir)
+			token, lines := e.openingToken(), len(e.lines())
+
+			e.poll(time.Minute)
+
+			started := slices.DeleteFunc(e.newLines(lines), func(l loggedLine) bool { return l.Action != "session.started" })
+			require.Equal(t, []loggedLine{{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
+				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": handedOff}}}, started, "the new tab")
+			require.Equal(t, token, e.openedToken(), "the only token rex was given")
+		})
+	}
+}
+
+func TestServer_a_resumed_restart_that_cannot_list_the_windows_opens_nothing_and_lists_again(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "restart.opening")
+	e.standIn("fail-window-ls", "Error: no server\n")
+	calls, lines := len(e.commands()), len(e.lines())
+
+	e.poll(time.Minute)
+	e.poll(2 * time.Minute)
+	failed, failedLines := without(e.newCommands(calls), "ls --json"), e.newActions(lines)
+	e.removeStandIn("fail-window-ls")
+	e.poll(3 * time.Minute)
+
+	require.Equal(t, []string{"window ls", "window ls"}, failed, "listed at each poll, nothing opened or closed")
+	require.Equal(t, []string{}, failedLines, "nothing logged")
+	require.Equal(t, []string{"window ls", "window ls", "window ls", "window close"}, without(e.newCommands(calls), "ls --json"), "the tab found once listed")
+	require.Equal(t, []string{"session.started", "session.closed", "session.replaced"}, e.newActions(lines), "the lines of the restart")
+}
+
+func TestServer_a_report_from_the_new_tab_sent_while_a_resumed_restart_looks_for_it_is_linked(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "restart.opening")
+	token := e.openingToken()
+	e.standIn("hold-window-ls", "")
+	rexCalls := len(e.rexCalls())
+	wait := e.pollInBackground(time.Minute)
+	// The list of sessions, then that of the windows.
+	e.awaitCalls(rexCalls + 2)
+
+	report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": token})))
+	// Time for a server that does not make the report wait to answer it.
+	time.Sleep(500 * time.Millisecond)
+	e.removeStandIn("hold-window-ls")
+	got := e.received(report)
+	wait()
+
+	e.requireJSON(`{}`, got, 200)
+}
+
+func TestServer_rex_is_not_asked_for_the_new_tab_until_its_token_is_logged(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls, lines := len(e.commands()), len(e.lines())
+	// The log fails from after handoff.complete on.
+	e.log.onAppend = func() { e.log.fail = true }
+
+	e.poll(0)
+	whileFailing := e.newCommands(calls)
+	e.log.fail, e.log.onAppend = false, nil
+	e.poll(time.Minute)
+
+	require.Equal(t, 0, count(whileFailing, "window new"), "no tab asked for before the line")
+	require.Equal(t, []string{"window new", "window close"}, without(e.newCommands(calls), "ls --json"), "restarted once it is logged")
+	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "the lines of the restart")
+}
+
+func TestServer_a_step_whose_line_cannot_be_logged_is_not_taken_twice(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		file string
+		// breaks makes the log fail at the line that follows the step.
+		breaks func(e *rexEnv)
+		after  time.Duration
+		calls  []string
+	}{
+		{"the new tab", handOffFile, func(e *rexEnv) {
+			// handoff.complete and restart.opening are written, session.started not.
+			appends := 0
+			e.log.onAppend = func() {
+				appends++
+				e.log.fail = appends >= 2
+			}
+		}, 0, []string{"ls --json", "window new"}},
+		{"the request for the hand-off", "half written", func(e *rexEnv) { e.log.fail = true }, 10 * time.Minute, typingCommands},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.file)
+			calls := len(e.commands())
+			tt.breaks(e)
+
+			e.poll(tt.after)
+			e.poll(tt.after + time.Minute)
+
+			require.Equal(t, tt.calls, e.newCommands(calls), "taken once, and no further step")
+		})
+	}
+}
+
+func TestServer_no_tab_is_opened_until_the_hand_off_is_logged(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	calls := len(e.commands())
+	e.log.fail = true
+
+	e.poll(0)
+	whileFailing := e.newCommands(calls)
+	e.log.fail = false
+	e.poll(time.Minute)
+
+	require.Equal(t, []string{}, whileFailing, "no rex call before the line")
+	require.Equal(t, restartCommands, e.newCommands(calls), "restarted once it is logged")
+}
+
+func TestServer_refuses_a_land_after_the_session_has_landed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		given func(e *rexEnv, logDir string)
+	}{
+		{"nothing to hand over", func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", nothingFile)
+			e.poll(0)
+		}},
+		{"nothing to hand over, after a docket restart", func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", nothingFile)
+			e.poll(0)
+			e.restarted()
+		}},
+		{"asked for the hand-off again", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }},
+		{"replaced by a new session", func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.poll(0)
+		}},
+		{"the new tab failed to open", func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standIn("fail-window", "Error: no server\n")
+			e.poll(0)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			tt.given(e, logDir)
+			calls, lines := e.commands(), e.logged()
+
+			got := e.land("claude-1")
+
+			e.requireNotLanded(alreadyLanding, got)
+			require.Equal(t, calls, e.commands(), "nothing typed")
+			require.Equal(t, lines, e.logged(), "nothing logged")
+		})
+	}
+}
+
+func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_after_the_seq(t *testing.T) {
+	t.Parallel()
+	complete := func(content string) func(*rexEnv, string) {
+		return func(e *rexEnv, logDir string) {
+			e.writeHandOff(logDir, "claude-1", content)
+			e.poll(0)
+		}
+	}
+	tests := []struct {
+		name  string
+		given func(e *rexEnv, logDir string)
+		// seq is that of the line that changes the label, the last one.
+		seq   int
+		label map[string]any
+	}{
+		{"landed", complete(nothingFile), 5, note("landed")},
+		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, note(waitingForHandOff)},
+		{"called off", func(e *rexEnv, _ string) {
+			e.asks("claude-1", "Which port?")
+			e.poll(0)
+		}, 6, note("landing called off: new thread c1")},
+		{"restart failed", func(e *rexEnv, logDir string) {
+			e.standIn("fail-window", "Error: no server\n")
+			complete(handOffFile)(e, logDir)
+		}, 7, note(openFailed)},
+		{"close failed", func(e *rexEnv, logDir string) {
+			e.standIn("fail-close", "Error: no server\n")
+			complete(handOffFile)(e, logDir)
+		}, 8, note(closeFailed)},
+		{"replaced", complete(handOffFile), 9, noLabel},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			tt.given(e, logDir)
+			session := e.linkedSession("claude-1")
+			maps.Copy(session, tt.label)
+			changes := func(sessions ...map[string]any) string {
+				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "prefixes": []any{}})
+			}
+
+			before := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq-1), "", "")
+			at := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq), "", "")
+
+			e.requireJSON(changes(session), before, 200)
+			e.requireJSON(changes(), at, 200)
+		})
+	}
+}
+
+// watch runs server.Watch on its own goroutine until the returned func is
+// called, which requires it to return.
+func (e *rexEnv) watch() (stop func()) {
+	e.t.Helper()
+	ctx, cancel := context.WithCancel(e.t.Context())
+	h := e.docket
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.Watch(ctx)
+	}()
+	return func() {
+		e.t.Helper()
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			e.t.Fatal("expected Watch to return once its context ended")
+		}
+	}
+}
+
+func TestServer_Watch_follows_the_lands_again_after_its_first_pass(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.linked("claude-2")
+	e.landed("claude-2")
+	// claude-2 is followed after claude-1, so its line shows that the first pass
+	// has read for claude-1's file.
+	e.writeHandOff(logDir, "claude-2", nothingFile)
+	stop := e.watch()
+	defer stop()
+	e.awaitLine("claude-2", "handoff.complete")
+
+	e.writeHandOff(logDir, "claude-1", nothingFile)
+
+	e.awaitLine("claude-1", "handoff.complete")
+}
+
+func TestServer_Watch_returns_once_its_context_ends(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", nothingFile)
+	stop := e.watch()
+	e.awaitLine("claude-1", "handoff.complete")
+
+	stop()
+}
+
+// allowWindowList removes the stand-in's "fail-window-ls", if it is there.
+func (e *rexEnv) allowWindowList() {
+	e.t.Helper()
+	if err := os.Remove(filepath.Join(e.rex, "fail-window-ls")); err != nil && !os.IsNotExist(err) {
+		e.t.Fatal(err)
+	}
+}
+
+// report sends the report of the new tab's session, claude-2, on its own
+// goroutine.
+func (e *rexEnv) report(token string) <-chan sentReply {
+	e.t.Helper()
+	return e.inBackground(e.t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": token})))
+}
+
+func TestServer_a_report_from_a_tab_asked_for_before_a_docket_restart_waits_until_the_tab_is_logged(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// before runs after the docket restart and before the report.
+		before func(e *rexEnv)
+	}{
+		{"sent before the first poll", func(*rexEnv) {}},
+		{"sent between polls while the windows cannot be listed", func(e *rexEnv) {
+			e.standIn("fail-window-ls", "Error: no server\n")
+			e.poll(time.Minute)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.stopAt(logDir, "restart.opening")
+			token := e.openingToken()
+			tt.before(e)
+
+			report := e.report(token)
+			// Time for a server that does not make the report wait to answer it.
+			time.Sleep(500 * time.Millisecond)
+			early := len(report)
+			e.allowWindowList()
+			e.poll(2 * time.Minute)
+			got := e.received(report)
+
+			require.Equal(t, 0, early, "no answer before the tab is logged")
+			e.requireJSON(`{}`, got, 200)
+		})
+	}
+}
+
+// The mod posts again only when it gets no answer, never on a status.
+func TestServer_a_report_still_waiting_after_the_rex_time_limit_gets_no_response_and_can_be_sent_again(t *testing.T) {
+	t.Parallel()
+	const limit = 2 * time.Second
+	e, logDir := landedEnv(t, func(s *rexSetup) { s.rex.Limit = limit })
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "restart.opening")
+	token := e.openingToken()
+
+	sent := time.Now()
+	var first sentReply
+	select {
+	case first = <-e.report(token):
+	case <-time.After(limit + 5*time.Second):
+		t.Fatal("expected the waiting report to end after the rex time limit")
+	}
+	waited := time.Since(sent)
+	e.poll(time.Minute)
+	again := e.received(e.report(token))
+
+	require.Equal(t, true, first.err != nil, "no response, got "+strconv.Itoa(first.reply.status)+" "+first.reply.body)
+	require.Equal(t, true, waited >= limit, "held for the time limit, waited "+waited.String())
+	e.requireJSON(`{}`, again, 200)
+}
+
+func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// end ends the restart without a tab.
+		end func(e *rexEnv)
+		// last is the action that ended it.
+		last string
+	}{
+		{"called off", func(e *rexEnv) { e.asks("claude-1", "Which port?") }, "land.called-off"},
+		{"failed", func(e *rexEnv) { e.standIn("fail-window", "Error: no server\n") }, "restart.failed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.stopWithNoTab(logDir, "restart.opening")
+			token := e.openingToken()
+			tt.end(e)
+			e.poll(time.Minute)
+			ended := e.actions()
+
+			got := e.received(e.report(token))
+			e.restarted()
+			replayed := e.received(e.report(token))
+
+			require.Equal(t, tt.last, ended[len(ended)-1], "the restart ended")
+			want := mustJSONString(map[string]string{"error": "no session was started as tab " + token})
+			e.requireJSON(want, got, 404)
+			e.requireJSON(want, replayed, 404)
+		})
+	}
+}
+
+// awaitCalls returns once rex has been called n times.
+func (e *rexEnv) awaitCalls(n int) {
+	e.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(e.rexCalls()) < n {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("expected %d rex calls, got %q", n, e.commands())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

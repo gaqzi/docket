@@ -225,9 +225,17 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	for _, ln := range listeners {
 		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
+	// Watch follows the landings. It is told to end before Close, which cancels
+	// the rex run it may be in, and is waited for after.
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	var watch sync.WaitGroup
+	watch.Go(func() { handler.Watch(watching) })
 	err = serve(ctx, listeners, handler, handler.Stopping)
 	// After the listeners have ended, so that no new request asks for more work.
+	stop()
 	handler.Close()
+	watch.Wait()
 	return err
 }
 

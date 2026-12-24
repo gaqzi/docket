@@ -226,7 +226,8 @@ type CardDetail struct {
 }
 
 // SessionView is one session's cards. FirstPrompt is empty unless docket
-// started the session; Landing says docket has typed "land the plane" into it.
+// started the session; Landing says docket has typed "land the plane" into it,
+// and LandNote, when not empty, says in its place how the land has gone.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
@@ -235,6 +236,7 @@ type SessionView struct {
 	Waiting     *Waiting `json:"waiting,omitempty"`
 	FirstPrompt string   `json:"firstPrompt,omitempty"`
 	Landing     bool     `json:"landing,omitempty"`
+	LandNote    string   `json:"landNote,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -253,8 +255,9 @@ type Batch struct {
 type entry struct {
 	card    Card
 	session *session
-	// changed is the seq of the last line that changed the card.
-	changed int
+	// changed is the seq of the last line that changed the card, posted that of
+	// the line that added it.
+	changed, posted int
 }
 
 // change is a card's status and answer from before a pick or a park, kept so
@@ -281,8 +284,10 @@ type session struct {
 	tab         string
 	firstPrompt string
 	linked      int
-	// landing is the seq of the land.typed line, 0 before one.
-	landing int
+	land        land
+	// changed is the seq of the last line that changed what the board shows of
+	// the session besides its cards and its state.
+	changed int
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
@@ -433,12 +438,12 @@ func (s *State) Shown() View {
 
 // ChangedSince returns the cards changed by a line after seq, whatever their
 // status, under their sessions; a session with none is left out unless its
-// state changed, it was linked or it began landing after seq. Its lists are
-// never nil.
+// state changed, it was linked or what is shown of its land changed after seq.
+// Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.linked > seq || sess.landing > seq {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.changed > seq {
 			sv.Waiting = s.waiting(sess.id)
 			v.Sessions = append(v.Sessions, sv)
 		}
@@ -457,7 +462,8 @@ func (s *State) Projects() []string {
 
 // view is the session with copies of the cards that keep picks.
 func (s *session) view(keep func(*entry) bool) SessionView {
-	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt, Landing: s.landing > 0}
+	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt,
+		Landing: s.land.typed > 0 && !s.land.over && s.land.note == "", LandNote: s.land.note}
 	for _, e := range s.cards {
 		if !keep(e) {
 			continue
@@ -674,7 +680,9 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planStarted(l)
 	case ActionLinked:
 		return s.planLinked(l)
-	case ActionLandRequested, ActionLandTyped, ActionLandFailed:
+	case ActionLandRequested, ActionLandTyped, ActionLandFailed, ActionLandCalledOff,
+		ActionHandOffComplete, ActionHandOffAskedAgain, ActionHandOffAskFailed,
+		ActionRestartOpening, ActionRestartFailed, ActionClosed, ActionReplaced:
 		return s.planLand(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
@@ -794,7 +802,7 @@ func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
 		for j, det := range a.Details {
 			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Asks[i].Details[j], Option: det.Option})
 		}
-		e := &entry{session: sess, changed: s.seq, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.Briefing,
+		e := &entry{session: sess, changed: s.seq, posted: s.seq, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.Briefing,
 			Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Asks[i].Why,
 			Details: details, Status: "open"}}
 		sess.cards = append(sess.cards, e)

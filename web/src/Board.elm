@@ -76,6 +76,7 @@ type alias Session =
     , waiting : Maybe Waiting -- Nothing unless the session is waiting
     , firstPrompt : Maybe String -- set for a session docket started
     , landing : Bool
+    , landNote : Maybe String -- what the page shows in place of "landing"
     }
 
 
@@ -159,6 +160,7 @@ mergeSession changed =
                 , waiting = keepEqual old.waiting changed.waiting
                 , firstPrompt = changed.firstPrompt
                 , landing = changed.landing
+                , landNote = changed.landNote
             }
         )
         changed
@@ -252,13 +254,14 @@ optionalString name =
 
 sessionDecoder : Decoder Session
 sessionDecoder =
-    Decode.map6 Session
+    Decode.map7 Session
         (Decode.field "session" Decode.string)
         (Decode.field "project" Decode.string)
         (Decode.field "cards" (Decode.list cardDecoder))
         waitingFieldDecoder
         (Decode.maybe (Decode.field "firstPrompt" Decode.string))
         (Decode.oneOf [ Decode.field "landing" Decode.bool, Decode.succeed False ])
+        (Decode.maybe (Decode.field "landNote" Decode.string))
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -464,6 +467,7 @@ encodeSession cardEncoder session =
                 else
                     []
                )
+            ++ (session.landNote |> Maybe.map (\note -> [ ( "landNote", Encode.string note ) ]) |> Maybe.withDefault [])
         )
 
 

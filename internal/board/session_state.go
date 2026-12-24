@@ -63,6 +63,12 @@ func (s *State) SessionState(id string) (SessionState, bool) {
 	return held.state, true
 }
 
+// IsWaiting reports whether the session last said it is waiting.
+func (s *State) IsWaiting(id string) bool {
+	state, ok := s.SessionState(id)
+	return ok && state.Status == statusWaiting
+}
+
 // planSessionState is planAction for a session.state line.
 func (s *State) planSessionState(l log.Line) (func(), error) {
 	var d SessionStateLine

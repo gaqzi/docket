@@ -175,8 +175,18 @@ type server struct {
 	opening map[string]chan struct{}
 	logDir  string
 	// landings holds each session whose land is now running, and each that docket
-	// has typed into since it started; guarded by mu.
+	// has typed into since it started and has not called off; guarded by mu.
 	landings map[string]bool
+
+	// pollMu lets one poll run at a time and guards tried and heldEnter; it is
+	// taken before startMu.
+	pollMu sync.Mutex
+	// tried holds each step of a land that rex was asked to take, so that none
+	// is taken twice when its line cannot be logged.
+	tried map[landStep]bool
+	// heldEnter holds, by the step, the block a request was pasted into and
+	// still needs Enter.
+	heldEnter map[landStep]string
 }
 
 // Server is docket's HTTP handler. It is safe for concurrent use.
@@ -185,6 +195,8 @@ type Server struct {
 	background *background
 	colours    *richtext.Colourer
 	stopping   *atomic.Bool
+	// server is what Poll and Watch work on.
+	server *server
 }
 
 // ServeHTTP answers a request.
@@ -272,6 +284,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		opening:     map[string]chan struct{}{},
 		logDir:      logDir,
 		landings:    map[string]bool{},
+		tried:       map[landStep]bool{},
+		heldEnter:   map[landStep]string{},
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -341,7 +355,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, colours: s.colours, stopping: &s.stopping}, nil
+	return &Server{handler: guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), background: owner, colours: s.colours, stopping: &s.stopping, server: s}, nil
 }
 
 // timeRequests serves each request with next and records its route pattern,

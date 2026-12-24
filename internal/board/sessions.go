@@ -2,7 +2,9 @@ package board
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"docket/internal/log"
 )
@@ -20,7 +22,106 @@ const (
 	ActionLandTyped = "land.typed"
 	// ActionLandFailed is docket having failed to type it.
 	ActionLandFailed = "land.failed"
+	// ActionLandCalledOff is a card posted by a landing session, which ends the
+	// landing.
+	ActionLandCalledOff = "land.called-off"
+	// ActionHandOffComplete is the session having written its whole hand-off.
+	ActionHandOffComplete = "handoff.complete"
+	// ActionHandOffAskedAgain is docket having typed the request for the
+	// hand-off, and ActionHandOffAskFailed its having failed to.
+	ActionHandOffAskedAgain = "handoff.asked-again"
+	ActionHandOffAskFailed  = "handoff.ask-failed"
+	// ActionRestartOpening is docket about to ask rex for the successor's tab.
+	ActionRestartOpening = "restart.opening"
+	// ActionRestartFailed is docket having failed to open the successor's tab.
+	ActionRestartFailed = "restart.failed"
+	// ActionClosed is docket having closed the tab of a replaced session.
+	ActionClosed = "session.closed"
+	// ActionReplaced is the successor's tab having taken over from the session.
+	ActionReplaced = "session.replaced"
 )
+
+// CalledOff is the data of a land.called-off line: the first card posted since
+// the land.
+type CalledOff struct {
+	Card string `json:"card"`
+}
+
+// HandOffComplete is the data of a handoff.complete line: the hand-off, "" when
+// there is nothing to hand over.
+type HandOffComplete struct {
+	HandOff string `json:"handoff"`
+}
+
+// RestartOpening is the data of a restart.opening line: the successor's token.
+type RestartOpening struct {
+	Tab string `json:"tab"`
+}
+
+// AskFailed is the data of a handoff.ask-failed line.
+type AskFailed struct {
+	Error string `json:"error"`
+}
+
+// RestartFailed is the data of a restart.failed line.
+type RestartFailed struct {
+	Error string `json:"error"`
+}
+
+// Closed is the data of a session.closed line: the window closed.
+type Closed struct {
+	Window string `json:"window"`
+}
+
+// Replaced is the data of a session.replaced line: the successor's token, and
+// why the old tab is still open, if it is.
+type Replaced struct {
+	Tab        string `json:"tab"`
+	CloseError string `json:"closeError,omitempty"`
+}
+
+// Landing is a land docket typed and still has something to do about.
+type Landing struct {
+	Session string
+	// Seq is that of the land.typed line, which tells one land from another.
+	Seq     int
+	TypedAt time.Time
+	// Started is the start of the session's tab.
+	Started Started
+	// Asked says that the request for the hand-off was typed or has failed.
+	Asked bool
+	// HandOff is "" until the hand-off is complete.
+	HandOff string
+	// Opening is the token rex was to be asked to open the successor's tab
+	// under, "" before that.
+	Opening string
+	// Next is the token of the successor's tab, "" before it is opened.
+	Next string
+	// Closed says that the session's tab is closed.
+	Closed bool
+}
+
+// land is how far the last land of a session has come.
+type land struct {
+	// requested and typed are the seqs of the land.requested and land.typed
+	// lines; typed is 0 unless the session is landing or has landed.
+	requested, typed int
+	typedAt          time.Time
+	// note is what the board shows in place of "landing".
+	note    string
+	asked   bool
+	handOff string
+	opening string
+	next    string
+	closed  bool
+	// over says that docket has nothing more to do.
+	over bool
+}
+
+// label sets the note the board shows of the land, as of the line at seq.
+func (s *session) label(seq int, note string) {
+	s.changed, s.land.note = seq, note
+}
 
 // Started is the data of a session.started line: the token and window of the
 // tab, the project by name and directory, and how claude was run in it.
@@ -56,7 +157,13 @@ func (s *State) planStarted(l log.Line) (func(), error) {
 	if d.Token == "" || d.Dir == "" {
 		return nil, refuse(Invalid, "data of %s needs a token and a dir", l.Action)
 	}
-	return func() { s.starts[d.Token] = d }, nil
+	return func() {
+		s.starts[d.Token] = d
+		// A start logged under a session with a hand-off is its successor's.
+		if sess := s.session(l.Session); sess != nil && sess.land.handOff != "" {
+			sess.land.next = d.Token
+		}
+	}, nil
 }
 
 // planLinked is plan for a session.linked line.
@@ -80,7 +187,8 @@ func (s *State) link(sessionID string, start Started) {
 		sess = &session{id: sessionID, project: start.Dir}
 		s.sessions = append(s.sessions, sess)
 	}
-	sess.tab, sess.firstPrompt, sess.linked = start.Token, start.Prompt, s.seq
+	sess.tab, sess.firstPrompt = start.Token, start.Prompt
+	sess.linked, sess.changed = s.seq, s.seq
 }
 
 // LandWindow returns the window docket opened for the session, to type "land
@@ -93,7 +201,7 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if underWay || sess.landing > 0 {
+	if underWay || sess.land.typed > 0 {
 		return "", refuse(Conflict, "Already landing.")
 	}
 	if cards := sess.outstanding(); len(cards) > 0 {
@@ -124,14 +232,139 @@ func (s *session) outstanding() []string {
 	return cards
 }
 
-// planLand is plan for a land line. Only land.typed changes the session.
+// planLand is plan for a line of a land or of what follows it.
 func (s *State) planLand(l log.Line) (func(), error) {
 	sess, err := s.startedSession(l.Session)
 	if err != nil {
 		return nil, err
 	}
-	if l.Action != ActionLandTyped {
+	switch l.Action {
+	case ActionLandRequested:
+		return func() { sess.land.requested = s.seq }, nil
+	case ActionLandTyped:
+		return func() {
+			sess.land = land{requested: sess.land.requested, typed: s.seq, typedAt: l.At}
+			sess.changed = s.seq
+		}, nil
+	case ActionLandFailed:
 		return func() {}, nil
 	}
-	return func() { sess.landing = s.seq }, nil
+	if sess.land.typed == 0 {
+		return nil, refuse(Conflict, "session %s is not landing", l.Session)
+	}
+	return s.planAfterLand(l, sess)
+}
+
+// planAfterLand is planLand for a line that follows a typed land.
+func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
+	switch l.Action {
+	case ActionLandCalledOff:
+		var d CalledOff
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			sess.land.typed = 0
+			sess.label(s.seq, "landing called off: new thread "+d.Card)
+		}, nil
+	case ActionHandOffComplete:
+		var d HandOffComplete
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		if card := sess.newAsk(); card != "" {
+			return nil, refuse(Conflict, "session %s posted thread %s since its land", l.Session, card)
+		}
+		return func() {
+			sess.land.handOff = d.HandOff
+			note := ""
+			if d.HandOff == "" {
+				sess.land.over, note = true, "landed"
+			}
+			sess.label(s.seq, note)
+		}, nil
+	case ActionHandOffAskedAgain:
+		return func() {
+			sess.land.asked = true
+			sess.label(s.seq, "waiting for hand-off")
+		}, nil
+	case ActionHandOffAskFailed:
+		var d AskFailed
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			sess.land.asked = true
+			sess.label(s.seq, d.Error)
+		}, nil
+	case ActionRestartOpening:
+		var d RestartOpening
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() { sess.land.opening = d.Tab }, nil
+	case ActionRestartFailed:
+		var d RestartFailed
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			sess.land.over = true
+			sess.label(s.seq, "restart failed: "+d.Error)
+		}, nil
+	case ActionClosed:
+		return func() { sess.land.closed = true }, nil
+	}
+	var d Replaced
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		sess.land.over = true
+		sess.label(s.seq, d.CloseError)
+	}, nil
+}
+
+// RestartPending reports whether a restart has logged the token for its
+// successor's tab, has not logged that tab, and has neither failed nor been
+// called off. It is never true for "".
+func (s *State) RestartPending(token string) bool {
+	return token != "" && slices.ContainsFunc(s.sessions, func(sess *session) bool {
+		d := sess.land
+		return d.opening == token && d.next == "" && d.typed > 0 && !d.over
+	})
+}
+
+// NewAsk returns the first card the session posted since it asked to land, or
+// "", also for a session not on the board.
+func (s *State) NewAsk(id string) string {
+	if sess := s.session(id); sess != nil {
+		return sess.newAsk()
+	}
+	return ""
+}
+
+// newAsk returns the first card posted since the session asked to land, or "".
+func (s *session) newAsk() string {
+	for _, e := range s.cards {
+		if e.posted > s.land.requested {
+			return e.card.ID
+		}
+	}
+	return ""
+}
+
+// Landings returns, in board order, each land docket typed and still has
+// something to do about.
+func (s *State) Landings() []Landing {
+	var landings []Landing
+	for _, sess := range s.sessions {
+		d := sess.land
+		if d.typed == 0 || d.over {
+			continue
+		}
+		landings = append(landings, Landing{Session: sess.id, Seq: d.typed, TypedAt: d.typedAt, Started: s.starts[sess.tab],
+			Asked: d.asked, HandOff: d.handOff, Opening: d.opening, Next: d.next, Closed: d.closed})
+	}
+	return landings
 }

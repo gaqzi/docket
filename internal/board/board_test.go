@@ -296,6 +296,13 @@ func TestState_NextBatch_is_per_session_and_a_claimed_batch_is_gone(t *testing.T
 func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 	post := posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`)
 	sentCard := []log.Line{answered(2, "c1", "8080"), sent(3, "s1", "b1")}
+	askedSinceLand := []log.Line{
+		line(2, "p1", board.ActionStarted, `{"token":"dk-0000000a","window":"window:w1","dir":"/work/shop"}`),
+		line(3, "s1", board.ActionLinked, `{"tab":"dk-0000000a"}`),
+		line(4, "s1", board.ActionLandRequested, `{}`),
+		line(5, "s1", board.ActionLandTyped, `{}`),
+		posted(6, "s1", "story-1", `[`+ask("c2", "Which host?")+`]`),
+	}
 	cases := []struct {
 		name  string
 		prior []log.Line
@@ -310,6 +317,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		{"answer for a card already sent", sentCard, answered(4, "c1", "9090")},
 		{"batch for an unknown session", nil, sent(4, "s9", "b1")},
 		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2")},
+		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", board.ActionHandOffComplete, `{"handoff":"carry on"}`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

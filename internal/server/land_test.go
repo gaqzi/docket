@@ -407,6 +407,48 @@ func TestServer_a_card_posted_while_rex_looks_for_the_tab_refuses_the_land(t *te
 	require.Equal(t, []string{"session.started", "session.linked", "asks.posted"}, e.actions(), "no land line logged")
 }
 
+// The hand-off file's place holds a folder that is not empty, which cannot be
+// removed as a file is.
+func TestServer_a_land_that_cannot_remove_the_old_hand_off_file_types_nothing(t *testing.T) {
+	t.Parallel()
+	e, logDir := startLand(t)
+	e.linked("claude-1")
+	writeFile(t, filepath.Join(handOffPath(logDir, "claude-1"), "kept"), "")
+	lines := len(e.lines())
+
+	got := e.land("claude-1")
+
+	e.requireNotLanded(cannotType, got)
+	require.Equal(t, []string(nil), typed(e.commands()), "nothing typed")
+	require.Equal(t, []string{"land.requested", "land.failed"}, e.newActions(lines), "the failure logged")
+}
+
+func TestServer_refuses_a_session_id_that_is_not_one_before_linking_or_landing_it(t *testing.T) {
+	t.Parallel()
+	const badSession = "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
+	tests := []struct {
+		name string
+		post func(e *rexEnv, tab string) reply
+	}{
+		{"a report from its tab", func(e *rexEnv, tab string) reply { return e.reportIn("..%2Fvictim", tab) }},
+		{"a land", func(e *rexEnv, _ string) reply { return e.land("..%2Fvictim") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _ := startLand(t)
+			start := e.started(okStart())
+			calls, lines := e.commands(), e.logged()
+
+			got := tt.post(e, start.Token)
+
+			e.requireRefused(got, 400, badSession)
+			require.Equal(t, calls, e.commands(), "no rex call")
+			require.Equal(t, lines, e.logged(), "nothing logged")
+		})
+	}
+}
+
 func TestServer_refuses_a_land_that_is_not_posted_as_JSON(t *testing.T) {
 	t.Parallel()
 	e, _ := startLand(t)

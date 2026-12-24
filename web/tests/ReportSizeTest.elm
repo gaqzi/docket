@@ -346,7 +346,7 @@ titledOnScreen =
             , home = ""
             , prefixes = [ "sh" ]
             , units = []
-            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False } ]
+            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ]
             }
 
         bead : Bead
@@ -1000,6 +1000,7 @@ fullBoardReport =
             , waiting = Nothing
             , firstPrompt = Nothing
             , landing = False
+            , landNote = Nothing
             }
 
         board : Board.Board

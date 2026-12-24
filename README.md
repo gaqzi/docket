@@ -92,7 +92,9 @@ number of the report's log line (`seq`).
    it, or use another name throughout.
    `mkdir -m 700 /tmp/r1 && mkdir /tmp/r1/reports && cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1 && head -n "$(cat /tmp/r1/reports/r1/seq)" ~/.local/state/docket/log.jsonl | sed 's/"private":"[^"]*"/"private":"left-out"/' > /tmp/r1/log.jsonl`
 2. Start docket on that log:
-   `go run ./cmd/docket -log /tmp/r1/log.jsonl`.
+   `go run ./cmd/docket -rex false -log /tmp/r1/log.jsonl`. `-rex false`
+   keeps this docket off your real tabs, which it would otherwise type
+   into, open and close for the landings in the copied log.
 3. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and
    scrolls to the recorded position. Work on the copy only: it is a
@@ -100,7 +102,7 @@ number of the report's log line (`seq`).
 
 A report filed before the folder format has a `log.jsonl` in its folder
 instead of `page.json` and `seq`. Copy the folder to `/tmp/r1` and start
-docket with `-log /tmp/r1/log.jsonl`.
+docket with `-rex false -log /tmp/r1/log.jsonl`.
 
 ## Checks
 

@@ -823,7 +823,10 @@ func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *
 	require.Equal(t, refused+cutOffLine, string(kept), "expected the log as it was")
 }
 
-func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
+// startLanded runs docket with the stand-in rex, starts a session, links it as
+// claude-1 and lands it. It returns docket and the stand-in's directory.
+func startLanded(t *testing.T) (*running, string) {
+	t.Helper()
 	rexDir, workspace := t.TempDir(), t.TempDir()
 	script, err := filepath.Abs("../../internal/server/testdata/rex")
 	if err != nil {
@@ -850,16 +853,48 @@ func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
 		t.Fatalf("expected a started session, got %q", body)
 	}
 	postAsPage(t, base+"/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
-
 	postAsPage(t, base+"/api/sessions/claude-1/land", `{}`)
+	return r, rexDir
+}
+
+func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
+	r, rexDir := startLanded(t)
 
 	calls, err := os.ReadFile(filepath.Join(rexDir, "calls"))
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := "write your hand-off to " + filepath.Join(filepath.Dir(r.log), "handovers", "claude-1.md") + " with the Write tool"
 	if !strings.Contains(string(calls), want) {
 		t.Fatalf("expected rex to be sent a message containing %q, got %q", want, calls)
+	}
+}
+
+func TestRun_reads_the_hand_off_of_a_landed_session_while_it_serves(t *testing.T) {
+	r, _ := startLanded(t)
+	handOffs := filepath.Join(filepath.Dir(r.log), "handovers")
+	if err := os.MkdirAll(handOffs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(handOffs, "claude-1.md"), []byte("NOTHING TO HAND OVER\nEND OF HANDOVER\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		logged, err := os.ReadFile(r.log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(logged), `"handoff.complete"`) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected a handoff.complete line within 10s, got %s", logged)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

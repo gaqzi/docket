@@ -191,7 +191,7 @@ askingTitles =
                 asked
                     [ loaded
                         [ stackOf "a" "shop-1" "x"
-                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing, firstPrompt = Nothing, landing = False }
+                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
                         , stackOf "c" "shop-3" "x"
                         ]
                     , titled "shop-1" "One"
@@ -209,7 +209,7 @@ askingTitles =
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
-                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing, firstPrompt = Nothing, landing = False } ] ]
+                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] ]
                     |> Expect.equal [ [] ]
         , test "a board that changes while a title is on its way asks nothing, and the reply asks the new source" <|
             \_ ->
@@ -386,7 +386,7 @@ cardOf id source briefing =
 
 stackOf : String -> String -> String -> Board.Session
 stackOf session source briefing =
-    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing, firstPrompt = Nothing, landing = False }
+    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
 
 
 invoiceBriefing : String
@@ -407,6 +407,7 @@ ormPost =
     , waiting = Nothing
     , firstPrompt = Nothing
     , landing = False
+    , landNote = Nothing
     }
 
 
@@ -423,6 +424,7 @@ twoSources =
     , waiting = Nothing
     , firstPrompt = Nothing
     , landing = False
+    , landNote = Nothing
     }
 
 

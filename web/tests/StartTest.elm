@@ -848,6 +848,14 @@ linkedSessions =
                 , ( "with no card left to show", [] )
                 ]
             )
+        , test "with a land note shows it word for word where it says landing" <|
+            \_ ->
+                loaded [ noted "restart failed: rex could not open the tab: no window" ]
+                    |> viewing
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Query.find [ dataPart "started" ]
+                    |> Query.find [ dataPart "landing" ]
+                    |> Query.has [ exactText "restart failed: rex could not open the tab: no window" ]
         , test "that is not landing does not say it is" <|
             \_ ->
                 loaded [ linked [] ]
@@ -1212,7 +1220,7 @@ sentCard =
 
 linked : List Board.Card -> Board.Session
 linked cards =
-    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False }
+    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing }
 
 
 landing : List Board.Card -> Board.Session
@@ -1223,6 +1231,16 @@ landing cards =
             linked cards
     in
     { session | landing = True }
+
+
+noted : String -> Board.Session
+noted note =
+    let
+        session : Board.Session
+        session =
+            linked []
+    in
+    { session | landNote = Just note }
 
 
 

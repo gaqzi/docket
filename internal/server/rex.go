@@ -103,35 +103,64 @@ func (x rex) openWindow(ctx context.Context, t tab) (string, error) {
 	return window.ID, nil
 }
 
-// focusedBlock returns the focused block of the window in the Rex session
-// "docket". It fails when rex does not list the window.
-func (x rex) focusedBlock(ctx context.Context, window string) (string, error) {
+// window is a window as rex lists it.
+type window struct {
+	ID      string `json:"window_id"`
+	Label   string `json:"label"`
+	Focused string `json:"focused_block_id"`
+}
+
+// windows lists the windows of the Rex session "docket".
+func (x rex) windows(ctx context.Context) ([]window, error) {
 	out, err := x.run(ctx, "window", "ls", "-s", rexSession, "--json")
 	if err != nil {
-		return "", fmt.Errorf("rex could not list the windows of session %s: %w", rexSession, err)
+		return nil, fmt.Errorf("rex could not list the windows of session %s: %w", rexSession, err)
 	}
 	var list struct {
-		Windows []struct {
-			ID      string `json:"window_id"`
-			Focused string `json:"focused_block_id"`
-		} `json:"windows"`
+		Windows []window `json:"windows"`
 	}
 	if err := json.Unmarshal(out, &list); err != nil {
-		return "", fmt.Errorf("cannot read the window list %q: %w", out, err)
+		return nil, fmt.Errorf("cannot read the window list %q: %w", out, err)
 	}
-	for _, w := range list.Windows {
-		if w.ID == window && w.Focused != "" {
+	return list.Windows, nil
+}
+
+// focusedBlock returns the focused block of the window in the Rex session
+// "docket". It fails when rex does not list the window.
+func (x rex) focusedBlock(ctx context.Context, id string) (string, error) {
+	windows, err := x.windows(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, w := range windows {
+		if w.ID == id && w.Focused != "" {
 			return w.Focused, nil
 		}
 	}
-	return "", fmt.Errorf("rex lists no window %s with a focused block in session %s", window, rexSession)
+	return "", fmt.Errorf("rex lists no window %s with a focused block in session %s", id, rexSession)
+}
+
+// windowLabelled returns the window of the Rex session "docket" with the label,
+// "" when rex lists none.
+func (x rex) windowLabelled(ctx context.Context, label string) (string, error) {
+	windows, err := x.windows(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, w := range windows {
+		if w.Label == label {
+			return w.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // enterPause is how long a pasted line is given to arrive before Enter.
 const enterPause = 500 * time.Millisecond
 
-// typeLine pastes line into the block and presses Enter.
-func (x rex) typeLine(ctx context.Context, block, line string) error {
+// typeLine pastes line into the block and presses Enter, unless mayEnter fails
+// once the line is pasted.
+func (x rex) typeLine(ctx context.Context, block, line string, mayEnter func() error) error {
 	if _, err := x.run(ctx, "send", "-s", rexSession, "-b", block, "\x1b[200~"+line+"\x1b[201~"); err != nil {
 		return fmt.Errorf("rex could not send to block %s: %w", block, err)
 	}
@@ -140,10 +169,51 @@ func (x rex) typeLine(ctx context.Context, block, line string) error {
 	case <-ctx.Done():
 		return fmt.Errorf("no time left to press Enter in block %s: %w", block, ctx.Err())
 	}
+	if err := mayEnter(); err != nil {
+		return fmt.Errorf("not pressing Enter in block %s: %w", block, err)
+	}
+	return x.pressEnter(ctx, block)
+}
+
+// pressEnter presses Enter in the block.
+func (x rex) pressEnter(ctx context.Context, block string) error {
 	if _, err := x.run(ctx, "send-key", "-s", rexSession, "-b", block, "enter"); err != nil {
 		return fmt.Errorf("rex could not press Enter in block %s: %w", block, err)
 	}
 	return nil
+}
+
+// closeWindow closes the window of the Rex session "docket". A window rex does
+// not find is already closed.
+func (x rex) closeWindow(ctx context.Context, window string) error {
+	_, err := x.run(ctx, "window", "close", "-s", rexSession, window)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 3 && strings.Contains(err.Error(), "not found") {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("rex could not close the tab: %w", err)
+	}
+	return nil
+}
+
+// failedRun is a run of rex that wrote why it failed: message is its stderr.
+type failedRun struct {
+	message string
+	cause   error
+}
+
+func (e *failedRun) Error() string { return e.message }
+func (e *failedRun) Unwrap() error { return e.cause }
+
+// rexReason is what rex wrote about the failure, or err's text when it wrote
+// nothing.
+func rexReason(err error) string {
+	var failed *failedRun
+	if errors.As(err, &failed) {
+		return failed.message
+	}
+	return err.Error()
 }
 
 // run runs rex and returns its stdout. A failure reads as rex's stderr, or as
@@ -158,7 +228,7 @@ func (x rex) run(ctx context.Context, args ...string) ([]byte, error) {
 			return nil, context.Cause(ctx)
 		}
 		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return nil, errors.New(message)
+			return nil, &failedRun{message: message, cause: err}
 		}
 		return nil, err
 	}

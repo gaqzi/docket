@@ -49,21 +49,30 @@ suite =
 startedSuite : Test
 startedSuite =
     describe "a session docket started"
-        [ test "is read with its first prompt" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s2","project":"/work/docket","cards":[],"firstPrompt":"fix it"}]}"""
-                    |> Result.map .sessions
-                    |> Expect.equal (Ok [ started ])
-        , test "is read as landing when the reply says it is" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s2","project":"/work/docket","cards":[],"firstPrompt":"fix it","landing":true}]}"""
-                    |> Result.map .sessions
-                    |> Expect.equal (Ok [ landing ])
+        [ describe "is read with its first prompt and what the reply says of its landing"
+            (List.map
+                (\( name, fields, want ) ->
+                    test name <|
+                        \_ ->
+                            Decode.decodeString Board.decoder ("""{"seq":2,"sessions":[{"session":"s2","project":"/work/docket","cards":[],"firstPrompt":"fix it\"""" ++ fields ++ "}]}")
+                                |> Result.map .sessions
+                                |> Expect.equal (Ok [ want ])
+                )
+                [ ( "nothing of a landing", "", started )
+                , ( "that it is landing", ",\"landing\":true", landing )
+                , ( "a land note", ",\"landNote\":\"waiting for hand-off\"", noted )
+                ]
+            )
         , test "keeps its first prompt and its landing through encode and decoder" <|
             \_ ->
                 Board.encode (startedBoard [ landing ])
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok (startedBoard [ landing ]))
+        , test "keeps its land note through encode and decoder" <|
+            \_ ->
+                Board.encode (startedBoard [ noted ])
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok (startedBoard [ noted ]))
         , describe "takes its first prompt and its landing from a merge"
             (List.map
                 (\( name, held, changed ) ->
@@ -77,6 +86,8 @@ startedSuite =
                 , ( "as a session the board already holds", [ { started | firstPrompt = Nothing } ], started )
                 , ( "as a session the board holds that is now landing", [ started ], landing )
                 , ( "as a session the board holds as landing that no longer is", [ landing ], started )
+                , ( "as a session the board holds as landing that now has a land note", [ landing ], noted )
+                , ( "as a session the board holds with a land note that is plain landing again", [ noted ], landing )
                 ]
             )
         ]
@@ -84,12 +95,17 @@ startedSuite =
 
 started : Board.Session
 started =
-    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False }
+    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing }
 
 
 landing : Board.Session
 landing =
     { started | landing = True }
+
+
+noted : Board.Session
+noted =
+    { started | landNote = Just "waiting for hand-off" }
 
 
 startedBoard : List Board.Session -> Board.Board
@@ -141,6 +157,7 @@ decoderSuite =
                               , waiting = Nothing
                               , firstPrompt = Nothing
                               , landing = False
+                              , landNote = Nothing
                               }
                             ]
                         }
@@ -558,8 +575,9 @@ encodeSuite =
                               , waiting = Nothing
                               , firstPrompt = Nothing
                               , landing = False
+                              , landNote = Nothing
                               }
-                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False }
+                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
                             ]
                         }
                 in
@@ -581,8 +599,8 @@ encodeSuite =
                                     , prefixes = []
                                     , units = []
                                     , sessions =
-                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False }
-                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False }
+                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing }
+                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
                                         ]
                                     }
                             in
@@ -594,7 +612,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -622,7 +640,7 @@ encodeSuite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False } ] }
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -684,6 +702,7 @@ encodeSuite =
                               , waiting = Nothing
                               , firstPrompt = Nothing
                               , landing = False
+                              , landNote = Nothing
                               }
                             ]
                         }
@@ -693,7 +712,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True

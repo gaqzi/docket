@@ -10,10 +10,12 @@
 // rex is a stand-in shell script, testdata/rex, that prints what the installed rex prints and
 // records the arguments of every call. In its directory, a "fail-ls",
 // "fail-new" or "fail-window" file holds the stderr text of that failing call,
-// "ls.json" replaces the session list, "slow-ls" makes ls outlast the server's
-// rex time limit, "delay" holds the seconds each call takes and "hold" keeps
-// "window new" running until it is removed. With a "hang" file a call adds its
-// process id to "pids" and never answers.
+// "ls.json" replaces the session list, "hold-ls" keeps "ls" running until it is
+// removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
+// the seconds each call takes and "hold" keeps "window new" running until it is
+// removed. "window close" succeeds unless a "fail-close" file holds its stderr
+// text, with exit status 1 or the one in "close-status". With a "hang" file a
+// call adds its process id to "pids" and never answers.
 
 package server_test
 
@@ -52,6 +54,8 @@ type rexEnv struct {
 	// rex is the stand-in's directory.
 	rex   string
 	setup rexSetup
+	// docket is the server last started.
+	docket *server.Server
 }
 
 // rexSetup is what a rexEnv hands its server.
@@ -60,6 +64,7 @@ type rexSetup struct {
 	workspace string
 	rex       server.Rex
 	logDir    string
+	stderr    io.Writer
 }
 
 // startRex starts a server whose rex is the stand-in, after change has altered
@@ -109,10 +114,11 @@ func (e *rexEnv) serve() {
 	noBd := server.Bd{Path: filepath.Join(filepath.Dir(e.path), "no-bd"), Limit: pathBd.Limit}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
-		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir))
+		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr))
 	if err != nil {
 		e.t.Fatalf("expected the server to start: %v", err)
 	}
+	e.docket = h
 	e.srv.Config.Handler = h
 	e.srv.Start()
 	e.stop, e.stopping = sync.OnceFunc(h.Close), h.Stopping

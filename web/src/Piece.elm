@@ -659,21 +659,31 @@ stack =
 
 
 {-| The stack of a session docket started: under its heading it says so and shows
-the first prompt. While the session is landing, "landing" stands beside
-the words that docket started it.
+the first prompt. A land note, when there is one, stands beside the words
+that docket started it; without one, "landing" stands there while the session
+is landing.
 -}
-startedStack : String -> Bool -> StackConfig msg -> Html msg
-startedStack firstPrompt landing =
+startedStack : String -> Bool -> Maybe String -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote =
+    let
+        label : Maybe String
+        label =
+            case landNote of
+                Just note ->
+                    Just note
+
+                Nothing ->
+                    if landing then
+                        Just "landing"
+
+                    else
+                        Nothing
+    in
     stackUnder
         [ ( "started"
           , div [ attribute "data-part" "started" ]
                 (div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
-                    :: (if landing then
-                            [ div [ attribute "data-part" "landing" ] [ text "landing" ] ]
-
-                        else
-                            []
-                       )
+                    :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
                     ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
                 )
           )

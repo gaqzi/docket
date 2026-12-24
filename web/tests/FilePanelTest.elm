@@ -679,6 +679,7 @@ linking =
           , waiting = Nothing
           , firstPrompt = Nothing
           , landing = False
+          , landNote = Nothing
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -686,6 +687,7 @@ linking =
           , waiting = Nothing
           , firstPrompt = Nothing
           , landing = False
+          , landNote = Nothing
           }
         ]
     }
@@ -706,6 +708,7 @@ absoluteBoard =
           , waiting = Nothing
           , firstPrompt = Nothing
           , landing = False
+          , landNote = Nothing
           }
         ]
     }

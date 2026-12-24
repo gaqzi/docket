@@ -852,13 +852,15 @@ stackIn activity name briefing answered =
         { session = "session-a"
         , activity = activity
         , sources =
-            [ { key = "one"
-              , name = name
-              , title = Nothing
-              , briefing = RichText.fromText briefing
-              , open = False
-              , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
-              }
+            [ ( "one"
+              , Just
+                    { name = name
+                    , title = Nothing
+                    , briefing = RichText.fromText briefing
+                    , open = False
+                    , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
+                    }
+              )
             ]
         , answered = answered
         , total = 3
@@ -885,8 +887,8 @@ stackOfTwoSources =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { key = "two", name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
-            , { key = "one", name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
+            [ ( "two", Just { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] } )
+            , ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] } )
             ]
         , answered = 0
         , total = 2

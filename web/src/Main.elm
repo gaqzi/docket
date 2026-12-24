@@ -5134,13 +5134,15 @@ viewSession model session sources =
         , sources =
             List.map
                 (\( first, members ) ->
-                    { key = Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
-                    , name = first.source
-                    , title = Dict.get first.source model.beadTitles
-                    , briefing = first.briefingDoc
-                    , open = Set.member ( session.session, first.source ) model.openBriefings
-                    , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
-                    }
+                    ( Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
+                    , Just
+                        { name = first.source
+                        , title = Dict.get first.source model.beadTitles
+                        , briefing = first.briefingDoc
+                        , open = Set.member ( session.session, first.source ) model.openBriefings
+                        , cards = List.map (\c -> ( c.id, viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members
+                        }
+                    )
                 )
                 sources
         , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)

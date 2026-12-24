@@ -375,7 +375,7 @@ stackWithBriefing briefing =
     Piece.stack
         { session = "session-a"
         , activity = Inactive
-        , sources = [ { key = "card-1", name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ]
+        , sources = [ ( "card-1", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ) ]
         , answered = 0
         , total = 1
         , sending = Nothing

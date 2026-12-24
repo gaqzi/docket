@@ -164,13 +164,15 @@ sampleStack noop activity waiting =
         { session = "session-a"
         , activity = activity
         , sources =
-            [ { key = "story-1"
-              , name = "story-1"
-              , title = Nothing
-              , briefing = RichText.fromText "Waiting on the port choice"
-              , open = False
-              , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
-              }
+            [ ( "story-1"
+              , Just
+                    { name = "story-1"
+                    , title = Nothing
+                    , briefing = RichText.fromText "Waiting on the port choice"
+                    , open = False
+                    , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
+                    }
+              )
             ]
         , answered = 1
         , total = 3

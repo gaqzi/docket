@@ -655,7 +655,7 @@ button.
 stack :
     { session : String
     , activity : Activity
-    , sources : List (Source msg)
+    , sources : List ( String, Maybe (Source msg) )
     , answered : Int
     , total : Int
     , sending : Maybe Int
@@ -692,7 +692,7 @@ stack config =
             ]
          )
             :: viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
-            ++ List.map (\source -> ( "source-" ++ source.key, viewSource (linksOf config) config.onToggleBriefing source )) config.sources
+            ++ List.map (viewPlace (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
 
@@ -849,13 +849,19 @@ linksOf config =
     }
 
 
-{-| A source of a stack: a key no other source of the stack has, its name, its
+{-| A source under its key in the stack; an empty node for Nothing.
+-}
+viewPlace : Links msg -> (String -> Bool -> msg) -> ( String, Maybe (Source msg) ) -> ( String, Html msg )
+viewPlace links onToggle ( key, held ) =
+    ( "source-" ++ key, Maybe.withDefault (text "") (Maybe.map (viewSource links onToggle) held) )
+
+
+{-| A source of a stack: its name, its
 title when it is a bead that has one, its briefing, whether the rest of the
 briefing is open, and its cards.
 -}
 type alias Source msg =
-    { key : String
-    , name : String
+    { name : String
     , title : Maybe String
     , briefing : RichText.Doc
     , open : Bool

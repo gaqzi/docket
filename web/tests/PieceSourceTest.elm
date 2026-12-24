@@ -208,13 +208,15 @@ drawn source =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { key = "one"
-              , name = source.name
-              , title = source.title
-              , briefing = source.briefing
-              , open = source.open
-              , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
-              }
+            [ ( "one"
+              , Just
+                    { name = source.name
+                    , title = source.title
+                    , briefing = source.briefing
+                    , open = source.open
+                    , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
+                    }
+              )
             ]
         , answered = 0
         , total = 1

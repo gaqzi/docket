@@ -44,6 +44,11 @@ suite =
                 ]
                     |> List.map .timeout
                     |> Expect.equal [ Just 10000, Just 10000, Just 10000, Just 10000, Just 10000 ]
+        , test "a read of the backlog waits 30 s, past the board's 10, for bd's two runs" <|
+            \_ ->
+                Api.backlogRequest "page-1"
+                    |> .timeout
+                    |> Expect.equal (Just 30000)
         , describe "a reply to a change"
             (List.map
                 (\{ name, response, want } ->

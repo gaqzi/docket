@@ -1209,6 +1209,12 @@ body {
   padding: 0;
 }
 
+[data-piece="backlog-project"] [data-part="failure"] {
+  color: var(--error-ink);
+  margin: 0 0 0.5em;
+  overflow-wrap: anywhere;
+}
+
 [data-piece="backlog-project"] [data-part="group"] {
   margin-bottom: 1.5em;
 }

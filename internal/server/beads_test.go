@@ -5,7 +5,10 @@
 // an id, ids that are never run, a bd failure (502) and a slow bd (502).
 //
 // bd is a stand-in shell script that answers from files in its working
-// directory: ".prefix" for config get issue_prefix, "<id>.json" for show, a
+// directory: ".prefix" for config get issue_prefix ("not set", as bd says it,
+// without one), a ".prefixfail" file holds the stderr text of a failing lookup,
+// a ".prefixfailonce" file that of a lookup that fails once and holds the next
+// one, "<id>.json" for show, a
 // ".fail" file holds the stderr text of a failing show and a ".slow" file makes
 // show outlast the server's bd time limit and a ".slowprefix" file does the same
 // for the prefix lookup, which would then answer if it were let run; a
@@ -21,7 +24,11 @@
 // makes update add its process id to ".hungupdates" and hang, and an
 // ".updatesignal" file names a signal update ends itself by; where an
 // ".updatetrap" file is not empty, update catches the signal instead, writes the
-// file to stderr and exits 1. Every call is appended to a log.
+// file to stderr and exits 1. ".listslow" and
+// ".readyslow" make list and ready outlast the time limit, a ".readyfail" file
+// holds the stderr text of a failing ready, and ".slowupdate" makes update
+// outlast the limit and keep its output open after it is killed. Every call is
+// appended to a log.
 
 package server_test
 
@@ -55,9 +62,11 @@ echo "$PWD|$*" >> "$BD_LOG"
 if [ "$1" = config ] && [ "$2" = get ]; then
   if [ -f .slowprefix ]; then sleep 1; fi
   while [ -f .holdprefix ]; do sleep 0.02; done
+  if [ -f .prefixfailonce ]; then mv .prefixfailonce .prefixfailed; : > .holdprefix; cat .prefixfailed >&2; exit 1; fi
+  if [ -f .prefixfail ]; then cat .prefixfail >&2; exit 1; fi
   if [ -f .prefix ]; then cat .prefix; if [ -f .failprefix ]; then exit 1; fi; exit 0; fi
-  echo "Error: issue_prefix is not set" >&2
-  exit 1
+  echo "issue_prefix (not set)"
+  exit 0
 fi
 if [ "$1" = show ]; then
   for id; do :; done
@@ -75,6 +84,7 @@ if [ "$1" = list ]; then
   case " $* " in *" --json "*) ;; *) echo "Error: list without --json" >&2; exit 2 ;; esac
   case " $* " in *" --limit 0 "*) ;; *) echo "Error: list without --limit 0" >&2; exit 2 ;; esac
   while [ -f .holdlist ]; do sleep 0.02; done
+  if [ -f .listslow ]; then exec sleep 3; fi
   if [ -f .listfail ]; then cat .listfail >&2; exit 1; fi
   if [ -f .list.json ]; then cat .list.json; exit 0; fi
   echo '[]'
@@ -84,6 +94,8 @@ if [ "$1" = ready ]; then
   case " $* " in *" --json "*) ;; *) echo "Error: ready without --json" >&2; exit 2 ;; esac
   case " $* " in *" --limit 0 "*) ;; *) echo "Error: ready without --limit 0" >&2; exit 2 ;; esac
   while [ -f .holdready ]; do sleep 0.02; done
+  if [ -f .readyslow ]; then exec sleep 3; fi
+  if [ -f .readyfail ]; then cat .readyfail >&2; exit 1; fi
   if [ -f .ready.json ]; then cat .ready.json; exit 0; fi
   echo '[]'
   exit 0
@@ -96,6 +108,8 @@ if [ "$1" = update ]; then
     ulimit -c 0
     exec env --default-signal="$(cat .updatesignal)" sh -c 'if [ -s .updatetrap ]; then trap "cat .updatetrap >&2; exit 1" "$0"; fi; kill -s "$0" $$' "$(cat .updatesignal)"
   fi
+  # Without exec: the child holds the output on past the kill.
+  if [ -f .slowupdate ]; then sleep 3; fi
   if [ -f .updatefail ]; then
     cat .updatefail >&2
     if [ -f .updatestatus ]; then exit "$(cat .updatestatus)"; fi
@@ -436,12 +450,14 @@ func TestBoard_looks_a_prefix_up_once_per_project_and_never_again_after_a_failed
 	b := startBead(t, "")
 	shop := b.project("shop", "sh")
 	bare := b.project("bare", "")
+	b.write(bare, ".prefixfail", "Error: database is locked\n")
 	b.ask("s1", shop)
 	b.ask("s2", bare)
 	b.awaitPrefixes("sh")
 	awaitLookups(b, 2)
 
 	b.neverMoreLookups(2, 100*time.Millisecond, b.tryBoard)
+	b.releaser(".prefixfail", bare)()
 	b.write(bare, ".prefix", "ba\n")
 	b.board()
 	b.neverMoreLookups(2, 100*time.Millisecond, nil)

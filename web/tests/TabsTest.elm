@@ -321,6 +321,7 @@ backlogName =
                 , { name = "they count the same on the backlog", view = "backlog", msgs = [ threeReady ], want = "Backlog (3 ready)" }
                 , { name = "beads that are not ready read 0 ready", view = "board", msgs = [ backlogArrives ], want = "Backlog (0 ready)" }
                 , { name = "a backlog with no project reads 0 ready", view = "board", msgs = [ noProjects ], want = "Backlog (0 ready)" }
+                , { name = "a failed bd ready in one project keeps the count of another's ready beads", view = "board", msgs = [ unreadyBesideTwoReady ], want = "Backlog (2 ready)" }
                 , { name = "a failed first read leaves no count", view = "board", msgs = [ failedRead ], want = "Backlog" }
                 , { name = "a failed later read keeps the count", view = "board", msgs = [ threeReady, failedRead ], want = "Backlog (3 ready)" }
                 ]
@@ -818,8 +819,35 @@ threeReady =
                         , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
                         , { backlogBead | id = "al-2" }
                         ]
+                  , error = Nothing
+                  , readyError = Nothing
                   }
-                , { project = "/w/beta", name = "beta", beads = [ { backlogBead | id = "be-1", ready = True } ] }
+                , { project = "/w/beta", name = "beta", beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
+                ]
+            }
+        )
+
+
+{-| bd ready failed in alpha, and beta has two ready beads.
+-}
+unreadyBesideTwoReady : Main.Msg
+unreadyBesideTwoReady =
+    Main.BacklogLoaded
+        (Ok
+            { seq = 0
+            , projects =
+                [ { project = "/w/alpha"
+                  , name = "alpha"
+                  , beads = [ backlogBead ]
+                  , error = Nothing
+                  , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
+                  }
+                , { project = "/w/beta"
+                  , name = "beta"
+                  , beads = [ { backlogBead | id = "be-1", ready = True }, { backlogBead | id = "be-2", ready = True } ]
+                  , error = Nothing
+                  , readyError = Nothing
+                  }
                 ]
             }
         )

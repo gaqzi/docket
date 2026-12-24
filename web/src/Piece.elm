@@ -2255,11 +2255,14 @@ reloadOffer onReload =
 {-| One project of the backlog: its name over its beads grouped by epic, as
 Backlog.groups has them, or a line that says there is none. The id of each bead
 and epic is a bead link, a ready one is marked "ready", and each has a button
-that reads its priority and opens the choices.
+that reads its priority and opens the choices. With an error the name is over
+that sentence alone; a readyError's sentence stands over the beads.
 -}
 backlogProject :
     { name : String
     , beads : List Backlog.Item
+    , error : Maybe String
+    , readyError : Maybe String
     , rowId : String -> String
     , marksOf : String -> BeadMarks
     , onBead : String -> msg
@@ -2271,18 +2274,39 @@ backlogProject :
     }
     -> Html msg
 backlogProject config =
+    let
+        ( state, content ) =
+            case config.error of
+                Just why ->
+                    ( "failed", [ backlogFailure why ] )
+
+                Nothing ->
+                    ( ifElse (List.isEmpty config.beads) "empty" "listed"
+                    , List.filterMap (Maybe.map backlogFailure) [ config.readyError ]
+                        ++ backlogBeads config
+                    )
+    in
     section
         [ attribute "data-piece" "backlog-project"
-        , attribute "data-state" (ifElse (List.isEmpty config.beads) "empty" "listed")
+        , attribute "data-state" state
         ]
-        (h2 [ attribute "data-part" "name" ] [ text config.name ]
-            :: (if List.isEmpty config.beads then
-                    [ noUnclosedBeads ]
+        (h2 [ attribute "data-part" "name" ] [ text config.name ] :: content)
 
-                else
-                    List.map (backlogGroup config) (Backlog.groups config.beads)
-               )
-        )
+
+{-| Why bd could not read a project's beads, as the server words it.
+-}
+backlogFailure : String -> Html msg
+backlogFailure why =
+    p [ attribute "data-part" "failure" ] [ text why ]
+
+
+backlogBeads : BeadConfig { a | beads : List Backlog.Item } msg -> List (Html msg)
+backlogBeads config =
+    if List.isEmpty config.beads then
+        [ noUnclosedBeads ]
+
+    else
+        List.map (backlogGroup config) (Backlog.groups config.beads)
 
 
 {-| What the page knows of a listed bead beyond what bd does: whether it has the

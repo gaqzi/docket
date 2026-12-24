@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -56,10 +57,14 @@ type backlogBead struct {
 	Ready    bool     `json:"ready"`
 }
 
+// backlogProject is one project's section. Error says why its beads could not
+// be listed, and ReadyError why none of them could be told ready.
 type backlogProject struct {
-	Project string        `json:"project"`
-	Name    string        `json:"name"`
-	Beads   []backlogBead `json:"beads"`
+	Project    string        `json:"project"`
+	Name       string        `json:"name"`
+	Beads      []backlogBead `json:"beads"`
+	Error      string        `json:"error,omitempty"`
+	ReadyError string        `json:"readyError,omitempty"`
 }
 
 type backlogReply struct {
@@ -68,20 +73,26 @@ type backlogReply struct {
 
 // getBacklog must not take s.mu, which is held across a units scan. Its
 // Docket-Seq is read before bd runs: a change logged while bd runs may be
-// missing from what bd answers.
+// missing from what bd answers. It shows the prefix lookups as they are and
+// waits for none, the retry it starts included.
 func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Docket-Seq", strconv.FormatInt(s.lastSeq.Load(), 10))
 	known := s.known.get()
 	s.prefixes.observe(r.Context(), known)
-	writeJSON(w, http.StatusOK, backlogReply{Projects: s.listBacklog(r.Context(), withPrefix(known, s.prefixes.byProject()))})
+	// Failures first: a retry that succeeds in between leaves its project in
+	// both, and never in neither.
+	failures := s.prefixes.failures()
+	shown := shownProjects(known, s.prefixes.byProject(), failures)
+	s.prefixes.retryFailed(r.Context(), shown)
+	writeJSON(w, http.StatusOK, backlogReply{Projects: s.listBacklog(r.Context(), shown, failures)})
 }
 
-// withPrefix returns the distinct projects that have a prefix, ordered by
-// directory name, then path.
-func withPrefix(projects []string, byProject map[string]string) []string {
+// shownProjects returns the distinct projects that have a prefix or a failed
+// lookup, ordered by directory name, then path.
+func shownProjects(projects []string, byProject, failures map[string]string) []string {
 	var out []string
 	for _, p := range projects {
-		if byProject[p] != "" {
+		if byProject[p] != "" || failures[p] != "" {
 			out = append(out, p)
 		}
 	}
@@ -91,47 +102,82 @@ func withPrefix(projects []string, byProject map[string]string) []string {
 	return slices.Compact(out)
 }
 
+// couldNotList starts the sentence of a project whose beads are not listed.
+const couldNotList = "bd could not list the beads: "
+
 // listBacklog reads the projects' beads concurrently and keeps their order. A
-// project that cannot be read is left out.
-func (s *server) listBacklog(ctx context.Context, projects []string) []backlogProject {
-	beads := make([][]backlogBead, len(projects))
-	errs := make([]error, len(projects))
+// project whose prefix lookup failed is not read; it shows that failure.
+func (s *server) listBacklog(ctx context.Context, projects []string, lookupFailures map[string]string) []backlogProject {
+	out := make([]backlogProject, len(projects))
 	var wg sync.WaitGroup
 	for i, project := range projects {
-		wg.Go(func() { beads[i], errs[i] = s.readBeads(ctx, project) })
-	}
-	wg.Wait()
-	out := []backlogProject{}
-	for i, project := range projects {
-		if errs[i] != nil {
+		out[i] = backlogProject{Project: project, Name: filepath.Base(project), Beads: []backlogBead{}}
+		if reason := lookupFailures[project]; reason != "" {
+			out[i].Error = couldNotList + reason
 			continue
 		}
-		out = append(out, backlogProject{Project: project, Name: filepath.Base(project), Beads: beads[i]})
+		wg.Go(func() { s.readBeads(ctx, &out[i]) })
 	}
+	wg.Wait()
 	return out
 }
 
-// readBeads reads the project's beads with bd list and then, once that has
-// answered, its ready ones with bd ready. A project whose bd ready fails keeps
-// its beads, none of them ready.
-func (s *server) readBeads(ctx context.Context, project string) ([]backlogBead, error) {
-	listed, err := s.runBacklogBd(ctx, project, "list", "--json", "--limit", "0")
-	if err != nil {
-		return nil, err
+// readBeads fills the section with its project's beads, read with bd list and
+// then, once that has answered, marked with bd ready. A project whose bd list
+// fails gets no beads and an Error; one whose bd ready fails keeps its beads,
+// none of them ready, and gets a ReadyError.
+func (s *server) readBeads(ctx context.Context, section *backlogProject) {
+	beads, reason := s.listBeads(ctx, section.Project)
+	if reason != "" {
+		section.Error = couldNotList + reason
+		return
 	}
-	beads, err := unclosedBeads(listed)
-	if err != nil {
-		return nil, err
+	marked, reason := s.markReadyBeads(ctx, section.Project, beads)
+	if reason != "" {
+		section.Beads, section.ReadyError = beads, "bd could not tell which beads are ready: "+reason
+		return
 	}
-	ready, err := s.runBacklogBd(ctx, project, "ready", "--json", "--limit", "0")
+	section.Beads = marked
+}
+
+// listBeads reads the project's unclosed beads with bd list. When it cannot, it
+// returns the reason the page reads.
+func (s *server) listBeads(ctx context.Context, project string) (beads []backlogBead, reason string) {
+	args := []string{"list", "--json", "--limit", "0"}
+	out, err := s.runBacklogBd(ctx, project, args...)
 	if err != nil {
-		return beads, nil
+		return nil, s.backlogRunReason(err, project, args)
 	}
-	marked, err := markReady(beads, ready)
+	beads, err = unclosedBeads(out)
 	if err != nil {
-		return beads, nil
+		return nil, notABeadList
 	}
-	return marked, nil
+	return beads, ""
+}
+
+// markReadyBeads marks the beads with what bd ready lists in the project. When
+// it cannot, it returns the reason the page reads.
+func (s *server) markReadyBeads(ctx context.Context, project string, beads []backlogBead) (marked []backlogBead, reason string) {
+	args := []string{"ready", "--json", "--limit", "0"}
+	out, err := s.runBacklogBd(ctx, project, args...)
+	if err != nil {
+		return nil, s.backlogRunReason(err, project, args)
+	}
+	marked, err = markReady(beads, out)
+	if err != nil {
+		return nil, notABeadList
+	}
+	return marked, ""
+}
+
+// backlogRunReason is what the page reads about an error of runBacklogBd. One
+// that holds no *bdError is a run that never got its turn.
+func (s *server) backlogRunReason(err error, project string, args []string) string {
+	failed, ok := errors.AsType[*bdError](err)
+	if !ok {
+		return bdTooLate
+	}
+	return bdReason(s.stderr, failed, project, args)
 }
 
 // runBacklogBd runs bd in the project once one of s.backlogRuns is free. The

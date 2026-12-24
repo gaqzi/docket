@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,10 +61,11 @@ func (g *changeGate) claim(id string) (release func()) {
 
 // postPriority sets a bead's priority with bd and then logs it. bd runs only in
 // the project priorityProject confirms; a change it confirms none for is
-// refused. s.mu is not held while bd runs, and bd runs on when the client has
-// gone. Once the server is stopping, no new bd update runs, and the change is
-// not logged and gets no answer, so the page sends it again, and bd sets the
-// same priority again.
+// refused. It starts the prefix lookups that are due, the second one of a
+// failed lookup included, and waits for none. s.mu is not held while bd runs,
+// and bd runs on when the client has gone. Once the server is stopping, no new
+// bd update runs, and the change is not logged and gets no answer, so the page
+// sends it again, and bd sets the same priority again.
 func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
@@ -85,14 +85,17 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 	// Read before the lookups' state: once true, that state holds every project
 	// of the scan.
 	unitsScanned := s.unitsScanned.Load()
-	s.prefixes.observe(r.Context(), s.known.get())
-	project, refused := priorityProject(id, r.URL.Query().Get("project"), s.prefixes.state(), unitsScanned)
+	known := s.known.get()
+	s.prefixes.observe(r.Context(), known)
+	state := s.prefixes.retryFailedState(r.Context(), known)
+	project, refused := priorityProject(id, r.URL.Query().Get("project"), state, unitsScanned)
 	if refused != nil {
 		writeError(w, refused.status, refused.reason)
 		return
 	}
-	if err := s.runPriorityUpdate(r.Context(), project, []string{"update", "--priority", strconv.Itoa(priority), "--", id}); err != nil {
-		s.writePriorityFailure(w, id, err)
+	args := []string{"update", "--priority", strconv.Itoa(priority), "--", id}
+	if err := s.runPriorityUpdate(r.Context(), project, args); err != nil {
+		s.writePriorityFailure(w, id, project, args, err)
 		return
 	}
 	s.mu.Lock()
@@ -207,7 +210,7 @@ func unknownPrefix(id string) string {
 // 400, which the page shows. A run that never got its turn, and a bd stopped
 // from outside, are a 503, which the page retries. A run that docket's stop
 // refused or ended gets no answer.
-func (s *server) writePriorityFailure(w http.ResponseWriter, id string, err error) {
+func (s *server) writePriorityFailure(w http.ResponseWriter, id, project string, args []string, err error) {
 	if errors.Is(err, errStopping) {
 		s.writeFailure(w, err)
 		return
@@ -221,7 +224,7 @@ func (s *server) writePriorityFailure(w http.ResponseWriter, id string, err erro
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	reason := cmp.Or(firstLine(failed.stderr), failed.cause.Error())
+	reason := bdReason(s.stderr, failed, project, args)
 	writeError(w, http.StatusBadRequest, fmt.Sprintf("bd could not set %s's priority: %s", id, reason))
 }
 

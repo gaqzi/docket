@@ -21,6 +21,7 @@ suite =
         [ reading
         , drawing
         , grouping
+        , failures
         , recording
         , beside
         , snapshots
@@ -277,6 +278,76 @@ grouping =
         ]
 
 
+failures : Test
+failures =
+    describe "a project whose beads could not be read"
+        [ test "before the first answer no section is drawn and nothing says there are no beads" <|
+            \_ ->
+                opened "backlog" Nothing
+                    |> viewing
+                    |> Expect.all
+                        [ Query.hasNot [ piece "backlog-project" ]
+                        , Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
+                        ]
+        , test "a failed list shows its sentence alone on its project, beside another that lists its beads" <|
+            \_ ->
+                opened "backlog" Nothing
+                    |> update (backlogRead (twoProjects listedAlpha failedBeta))
+                    |> viewing
+                    |> Query.findAll [ piece "backlog-project" ]
+                    |> Expect.all
+                        [ Query.index 0
+                            >> Expect.all
+                                [ Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ part "failure" ] >> Query.count (Expect.equal 0)
+                                ]
+                        , Query.index 1
+                            >> Expect.all
+                                [ Query.has [ attribute (Html.Attributes.attribute "data-state" "failed") ]
+                                , Query.find [ part "name" ] >> Query.has [ exactText "beta" ]
+                                , Query.find [ part "failure" ] >> Query.has [ exactText "bd could not list the beads: Error: database is locked" ]
+                                , Query.findAll [ part "group" ] >> Query.count (Expect.equal 0)
+                                , Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
+                                ]
+                        ]
+        , test "a failed ready shows its sentence on its project and still lists the beads, none marked ready" <|
+            \_ ->
+                opened "backlog" Nothing
+                    |> update (backlogRead (twoProjects unreadyAlpha emptyBeta))
+                    |> viewing
+                    |> Query.findAll [ piece "backlog-project" ]
+                    |> Query.index 0
+                    |> Expect.all
+                        [ Query.find [ part "failure" ] >> Query.has [ exactText "bd could not tell which beads are ready: Error: database is locked" ]
+                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                        , markedReady 0
+                        ]
+        , test "a list failing after it listed a bead shows the sentence in its place, until a read lists it again" <|
+            \_ ->
+                let
+                    failed : Main.Model
+                    failed =
+                        opened "backlog" Nothing
+                            |> update (backlogRead (twoProjects listedAlpha emptyBeta))
+                            |> update (backlogRead (twoProjects failedAlpha emptyBeta))
+                in
+                failed
+                    |> Expect.all
+                        [ viewing
+                            >> Expect.all
+                                [ Query.findAll [ part "failure" ] >> Query.count (Expect.equal 1)
+                                , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 0)
+                                ]
+                        , update (backlogRead (twoProjects listedAlpha emptyBeta))
+                            >> viewing
+                            >> Expect.all
+                                [ Query.findAll [ part "failure" ] >> Query.count (Expect.equal 0)
+                                , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                                ]
+                        ]
+        ]
+
+
 recording : Test
 recording =
     describe "a backlog read in the message history"
@@ -416,7 +487,7 @@ loaded =
 listing : List Backlog.Item -> Main.Model
 listing beads =
     update
-        (Main.BacklogLoaded (Ok { seq = 0, projects = [ { project = "/w/alpha", name = "alpha", beads = beads } ] }))
+        (Main.BacklogLoaded (Ok { seq = 0, projects = [ { project = "/w/alpha", name = "alpha", beads = beads, error = Nothing, readyError = Nothing } ] }))
         (opened "backlog" Nothing)
 
 
@@ -596,6 +667,36 @@ backlogJson =
         ]},
         {"project":"/w/beta","name":"beta","beads":[]}
     ]}"""
+
+
+twoProjects : String -> String -> String
+twoProjects alpha beta =
+    "{\"projects\":[" ++ alpha ++ "," ++ beta ++ "]}"
+
+
+listedAlpha : String
+listedAlpha =
+    """{"project":"/w/alpha","name":"alpha","beads":[{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","labels":[],"ready":false}]}"""
+
+
+failedAlpha : String
+failedAlpha =
+    """{"project":"/w/alpha","name":"alpha","beads":[],"error":"bd could not list the beads: Error: database is locked"}"""
+
+
+unreadyAlpha : String
+unreadyAlpha =
+    """{"project":"/w/alpha","name":"alpha","beads":[{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","labels":["ready:dispatch"],"ready":false}],"readyError":"bd could not tell which beads are ready: Error: database is locked"}"""
+
+
+emptyBeta : String
+emptyBeta =
+    """{"project":"/w/beta","name":"beta","beads":[]}"""
+
+
+failedBeta : String
+failedBeta =
+    """{"project":"/w/beta","name":"beta","beads":[],"error":"bd could not list the beads: Error: database is locked"}"""
 
 
 busyBoard : Board.Board

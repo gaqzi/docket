@@ -27,14 +27,17 @@ const maxBdRuns = 4
 var prefixPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // prefixBook holds the issue prefix of each project the server has seen. A
-// project's prefix is looked up once, off the request that first showed the
-// project; a failed or empty lookup leaves the project without a prefix, as
-// does one that the owner of the lookups ended or did not start. It counts the
-// lookups running for each project, from their start until after their result
-// is recorded. It is safe for concurrent use.
+// project's prefix is looked up off the request that first showed the project,
+// and once more by retryFailed or retryFailedState when that lookup failed. A
+// lookup that finds no beads database or no usable prefix has not failed; it
+// leaves the project without a prefix, for good, as does one that the owner of
+// the lookups ended or did not start. It counts the lookups running for each
+// project, from their start until after their result is recorded. It is safe
+// for concurrent use.
 type prefixBook struct {
 	bd      string
 	timeout time.Duration
+	stderr  io.Writer
 	lookups chan struct{}
 	// work owns the goroutines of the lookups.
 	work *background
@@ -42,13 +45,16 @@ type prefixBook struct {
 	mu       sync.Mutex
 	seen     map[string]bool
 	running  map[string]int
+	retried  map[string]bool
 	prefixes map[string]string
+	failed   map[string]string
 }
 
-func newPrefixBook(bd Bd, work *background) *prefixBook {
+func newPrefixBook(bd Bd, work *background, stderr io.Writer) *prefixBook {
 	// One place for each bd run allowed at once; a lookup that finds all taken waits for one, or for its end.
 	lookups := make(chan struct{}, maxBdRuns)
-	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: lookups, work: work, seen: map[string]bool{}, running: map[string]int{}, prefixes: map[string]string{}}
+	return &prefixBook{bd: bd.Path, timeout: bd.Limit, stderr: stderr, lookups: lookups, work: work,
+		seen: map[string]bool{}, running: map[string]int{}, retried: map[string]bool{}, prefixes: map[string]string{}, failed: map[string]string{}}
 }
 
 // observe starts, in the background, the prefix lookup of each project not
@@ -61,16 +67,52 @@ func (b *prefixBook) observe(ctx context.Context, projects []string) {
 			continue
 		}
 		b.seen[p] = true
-		if b.work.start(ctx, func(ctx context.Context) { b.lookUp(ctx, p) }) {
-			// Counted under b.mu, which the lookup takes to count itself out.
-			b.running[p]++
+		b.startLookup(ctx, p, "")
+	}
+}
+
+// startLookup gives a lookup of the project to the lookups' owner, for a caller
+// that holds b.mu.
+func (b *prefixBook) startLookup(ctx context.Context, project, failureSuffix string) {
+	if b.work.start(ctx, func(ctx context.Context) { b.lookUp(ctx, project, failureSuffix) }) {
+		// Counted under b.mu, which the lookup takes to count itself out.
+		b.running[project]++
+	}
+}
+
+// retryFailed starts, in the background, the second prefix lookup of each
+// project whose first one failed. It starts none a second time. The lookups
+// outlive ctx.
+func (b *prefixBook) retryFailed(ctx context.Context, projects []string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.startRetries(ctx, projects)
+}
+
+// retryFailedState does what retryFailed does and returns what the book then
+// knows, both at one moment: no first lookup can fail and end in between.
+func (b *prefixBook) retryFailedState(ctx context.Context, projects []string) lookupState {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.startRetries(ctx, projects)
+	return b.copyState()
+}
+
+// startRetries is retryFailed for a caller that holds b.mu.
+func (b *prefixBook) startRetries(ctx context.Context, projects []string) {
+	for _, p := range projects {
+		if b.failed[p] == "" || b.retried[p] {
+			continue
 		}
+		b.retried[p] = true
+		b.startLookup(ctx, p, "; restart docket to try again")
 	}
 }
 
 // lookUp waits for its turn, then asks bd for the project's prefix within the
-// time limit. It gives up when ctx ends.
-func (b *prefixBook) lookUp(ctx context.Context, project string) {
+// time limit and records what it answers. A failure's reason ends in
+// failureSuffix. It gives up, recording nothing, when ctx ends.
+func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) {
 	// Deferred, so that it follows the recording of the result on every path.
 	defer b.endLookup(project)
 	select {
@@ -78,17 +120,46 @@ func (b *prefixBook) lookUp(ctx context.Context, project string) {
 	case <-ctx.Done():
 		return
 	}
+	// Released once the result is recorded.
 	defer func() { <-b.lookups }()
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	run, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
-	out, err := runBd(ctx, b.bd, project, "config", "get", "issue_prefix")
-	prefix := strings.TrimSpace(string(out))
-	if err != nil || !prefixPattern.MatchString(prefix) {
+	args := []string{"config", "get", "issue_prefix"}
+	out, err := runBd(run, b.bd, project, args...)
+	// A lookup its owner ended has no result: it is no failure of bd's.
+	if ctx.Err() != nil {
 		return
 	}
+	if failed, ok := errors.AsType[*bdError](err); ok && !strings.Contains(failed.stderr, "no beads database found") {
+		b.recordFailure(project, bdReason(b.stderr, failed, project, args)+failureSuffix)
+		return
+	}
+	b.recordPrefix(project, strings.TrimSpace(string(out)))
+}
+
+func (b *prefixBook) recordFailure(project, reason string) {
 	b.mu.Lock()
-	b.prefixes[project] = prefix
-	b.mu.Unlock()
+	defer b.mu.Unlock()
+	b.failed[project] = reason
+}
+
+// recordPrefix clears the project's failure and keeps the prefix if it is
+// usable.
+func (b *prefixBook) recordPrefix(project, prefix string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.failed, project)
+	if prefixPattern.MatchString(prefix) {
+		b.prefixes[project] = prefix
+	}
+}
+
+// failures returns a copy of the reason of each project whose last prefix
+// lookup failed.
+func (b *prefixBook) failures() map[string]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return maps.Clone(b.failed)
 }
 
 // endLookup counts one lookup of the project as ended.
@@ -110,10 +181,9 @@ type lookupState struct {
 	running  map[string]int
 }
 
-// state returns a copy of what the book knows, taken at one moment.
-func (b *prefixBook) state() lookupState {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+// copyState returns a copy of what the book knows, for a caller that holds
+// b.mu.
+func (b *prefixBook) copyState() lookupState {
 	return lookupState{seen: maps.Clone(b.seen), prefixes: maps.Clone(b.prefixes), running: maps.Clone(b.running)}
 }
 

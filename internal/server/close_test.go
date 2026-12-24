@@ -1,9 +1,10 @@
 // What Close does with the work the server has in the background: the prefix
 // lookups and the sends to push devices.
 //
-// The bd here never answers. It appends its process id to a file and then
-// sleeps far past every wait of these tests, under a time limit of a minute, so
-// that only Close can end it in time.
+// The bd of startHung never answers. It appends its process id to a file and
+// then sleeps far past every wait of these tests, under a time limit of a
+// minute, so that only Close can end it in time. The test of the second lookup
+// of a failed one uses the stand-in bd of beads_test.go, whose lookup fails.
 
 package server_test
 
@@ -371,4 +372,40 @@ func TestServer_Close_leaves_a_send_asked_for_afterwards_not_started(t *testing.
 	e.ask("s1", "story-1", "Which port?")
 
 	p.requireQuiet(t)
+}
+
+func TestServer_Close_ending_a_lookup_prints_nothing_and_shows_no_failure_on_the_backlog(t *testing.T) {
+	t.Parallel()
+	e := startHung(t, hungBd, 1)
+	e.board()
+	e.awaitRuns(1)
+	requireStops(t, e.stop)
+
+	got := e.do("GET", "/api/backlog", "", "")
+
+	e.requireJSON(`{"projects":[]}`, got, 200)
+	require.Empty(t, e.stderr.String(), "expected nothing on stderr")
+}
+
+// A lookup whose bd says nothing prints its cause just before it records the
+// failure, and Close waits for it: the second lookup is then due.
+func TestServer_Close_leaves_no_lookup_to_start_afterwards_not_the_second_of_a_failed_one(t *testing.T) {
+	t.Parallel()
+	stderr := &syncBuffer{}
+	b := startBeadWithStderr(t, "", stderr)
+	failing := b.project("failing", "")
+	b.write(failing, ".prefixfail", "")
+	b.ask("s1", failing)
+	b.board()
+	awaitText(t, stderr)
+	requireStops(t, b.stop)
+	b.ask("s2", b.project("unseen", "un"))
+
+	backlog := b.backlog()
+	change := b.exec(priorityRequest("p1:1", "al-1", failing, 1))
+
+	b.neverMoreLookups(1, 300*time.Millisecond, nil)
+	b.requireJSON(backlogOf(fmt.Sprintf(`{"project":%q,"name":"failing","beads":[],"error":"bd could not list the beads: bd config get issue_prefix failed: exit status 1"}`, failing)), backlog, 200)
+	b.requireError(change, 400, "docket cannot confirm that al-1 is a bead of "+failing)
+	require.Equal(t, "bd config get issue_prefix in "+failing+": exit status 1\n", stderr.String(), "expected only the line of the lookup before Close")
 }

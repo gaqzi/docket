@@ -23,10 +23,16 @@ type alias Ref =
     }
 
 
+{-| A project of the backlog. error is why its beads could not be listed, and
+readyError why the ready ones could not be told apart; each is the sentence the
+server words, to be shown as it is.
+-}
 type alias Project =
     { project : String
     , name : String
     , beads : List Item
+    , error : Maybe String
+    , readyError : Maybe String
     }
 
 
@@ -147,10 +153,12 @@ decoder =
 
 projectDecoder : Decoder Project
 projectDecoder =
-    Decode.map3 Project
+    Decode.map5 Project
         (Decode.field "project" Decode.string)
         (Decode.field "name" Decode.string)
         (Decode.field "beads" (Decode.list itemDecoder))
+        (Decode.maybe (Decode.field "error" Decode.string))
+        (Decode.maybe (Decode.field "readyError" Decode.string))
 
 
 itemDecoder : Decoder Item
@@ -179,10 +187,13 @@ encode backlog =
 encodeProject : Project -> Encode.Value
 encodeProject project =
     Encode.object
-        [ ( "project", Encode.string project.project )
-        , ( "name", Encode.string project.name )
-        , ( "beads", Encode.list encodeItem project.beads )
-        ]
+        ([ ( "project", Encode.string project.project )
+         , ( "name", Encode.string project.name )
+         , ( "beads", Encode.list encodeItem project.beads )
+         ]
+            ++ optionalString "error" project.error
+            ++ optionalString "readyError" project.readyError
+        )
 
 
 encodeItem : Item -> Encode.Value
@@ -196,11 +207,17 @@ encodeItem item =
          , ( "labels", Encode.list Encode.string item.labels )
          , ( "ready", Encode.bool item.ready )
          ]
-            ++ (case item.parent of
-                    Just parent ->
-                        [ ( "parent", Encode.string parent ) ]
-
-                    Nothing ->
-                        []
-               )
+            ++ optionalString "parent" item.parent
         )
+
+
+{-| The field of an object that is left out when it has no value.
+-}
+optionalString : String -> Maybe String -> List ( String, Encode.Value )
+optionalString name value =
+    case value of
+        Just string ->
+            [ ( name, Encode.string string ) ]
+
+        Nothing ->
+            []

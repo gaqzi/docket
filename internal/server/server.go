@@ -217,7 +217,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		backgroundStderr: set.stderr,
 		reported:         map[[sha256.Size]byte]bool{},
 		background:       owner,
-		prefixes:         newPrefixBook(bd, owner),
+		prefixes:         newPrefixBook(bd, owner, set.stderr),
 		// One place for each bd show that may run at once, so that requests
 		// cannot pile up processes. With none free the request is answered 503.
 		shows: make(chan struct{}, maxBdRuns),

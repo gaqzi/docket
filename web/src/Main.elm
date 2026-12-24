@@ -5378,6 +5378,8 @@ viewBacklog model =
             Piece.backlogProject
                 { name = project.name
                 , beads = project.beads
+                , error = project.error
+                , readyError = project.readyError
                 , rowId = ref >> beadRowId
                 , marksOf = ref >> beadMarks model
                 , onBead = \id -> BeadOpened id project.project

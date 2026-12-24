@@ -1,6 +1,7 @@
 // Black-box budget: one project's beads listed by GET /api/backlog is the happy
-// path of the backlog boundary, and a project whose bd list fails beside one
-// that answers is the unhappy path. Each further rule is one test: no projects,
+// path of the backlog boundary, and a project whose bd list fails, shown beside
+// one that answers, is the unhappy path. The other failed runs and the failed
+// prefix lookups are in backlog_failure_test.go. Each further rule is one test: no projects,
 // the order of projects and an empty one, a unit's project, the lookup a backlog
 // read starts, the board beside a slow bd, the limit on bd runs, and the shell
 // of /backlog. Of when one bead is ready, only the labelled and listed case is
@@ -216,21 +217,23 @@ func TestBacklog_lists_a_projects_unclosed_beads_by_priority_then_id_without_fee
 	]}]}`, alpha), got, 200)
 }
 
-func TestBacklog_leaves_out_a_project_whose_prefix_lookup_or_bd_list_fails(t *testing.T) {
+func TestBacklog_shows_a_failed_bd_list_on_its_project_only(t *testing.T) {
 	t.Parallel()
 	b := startBead(t, "")
-	shop := b.project("shop", "sh")
-	broken := b.project("broken", "br")
-	b.write(broken, ".listfail", "Error: database is locked\n")
-	plain := b.project("plain", "")
-	b.ask("s1", shop)
-	b.ask("s2", broken)
-	b.ask("s3", plain)
-	b.awaitPrefixes("br", "sh")
+	alpha := b.project("alpha", "al")
+	b.write(alpha, ".list.json", "["+labelledBead("al-1", 2)+"]")
+	beta := b.project("beta", "be")
+	b.write(beta, ".listfail", "Error: database is locked\nsecond line\n")
+	b.ask("s1", alpha)
+	b.ask("s2", beta)
+	b.awaitPrefixes("al", "be")
 
 	got := b.backlog()
 
-	b.requireJSON(backlogOf(listedProject(shop)), got, 200)
+	b.requireJSON(backlogOf(
+		projectWith(alpha, repliedBead("al-1", 2, false)),
+		fmt.Sprintf(`{"project":%q,"name":"beta","beads":[],"error":"bd could not list the beads: Error: database is locked"}`, beta),
+	), got, 200)
 }
 
 func TestBacklog_answers_an_empty_list_of_projects_when_none_is_known(t *testing.T) {

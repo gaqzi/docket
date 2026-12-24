@@ -2,7 +2,8 @@
 // of this boundary, p and a number with its dropped connection and the tap on the
 // priority button, is in e2e/backlog.spec.ts. Here each rule is one test: the bd
 // run, its project and its log line; the refusals; a change docket cannot
-// confirm the project of yet, and one it cannot confirm at all; a failed bd
+// confirm the project of yet, the second lookup of a failed one, and one it
+// cannot confirm at all; a failed bd
 // run; one that outlasts the limit; a resend, also after a restart, and one that arrives while bd still
 // runs; a client that has gone; the limit on bd runs; the board beside a slow
 // bd; a log with older lines; the Docket-Seq of a backlog read; a change cut
@@ -290,6 +291,100 @@ func TestPriority_waits_for_the_named_project_and_does_not_run_bd_in_another_of_
 	require.Equal(t, []string{updateCall(second, "al-1", 1)}, b.updates(), "expected bd update run once, in the named project")
 }
 
+func TestPriority_a_named_project_whose_lookup_failed_is_refused_and_no_other_of_its_prefix_runs_bd(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	first := b.project("a-first", "al")
+	second := b.project("b-second", "al")
+	b.write(second, ".prefixfail", "Error: database is locked\n")
+	b.ask("s1", first)
+	b.ask("s2", second)
+	b.awaitPrefixes("al")
+	change := priorityRequest("p1:1", "al-1", second, 1)
+	before := b.logged()
+
+	got := b.awaitAnswer(change)
+	again := b.exec(change)
+
+	b.requireRefused(got, 400, "docket cannot confirm that al-1 is a bead of "+second, before)
+	b.requireRefused(again, 400, "docket cannot confirm that al-1 is a bead of "+second, before)
+	lookup := "|config\x00get\x00issue_prefix"
+	require.Equal(t, []string{first + lookup, second + lookup, second + lookup}, sorted(b.lookups()), "expected two lookups of the failing project, and no third")
+}
+
+// repeatUntilLookups sends r until bd has run n prefix lookups, and gives the
+// answers.
+func (b *beadEnv) repeatUntilLookups(n int, r request) []reply {
+	b.t.Helper()
+	var seen testsetup.LastSeen
+	var answers []reply
+	var failed error
+	require.Eventually(b.t, func() bool {
+		var calls []string
+		calls, failed = b.tryCalls()
+		lookups := callsOfKind(calls, lookupCall)
+		seen.Set("%q", lookups)
+		if failed != nil || len(lookups) >= n {
+			return true
+		}
+		var got reply
+		got, failed = b.tryExec(r)
+		answers = append(answers, got)
+		return failed != nil
+	}, 5*time.Second, 20*time.Millisecond, "expected %d prefix lookups, got %v", n, &seen)
+	require.NoError(b.t, failed, "expected the request to be answered")
+	return answers
+}
+
+func (b *beadEnv) requireEachRefused(got []reply, status int, want string, before []logged) {
+	b.t.Helper()
+	for _, r := range got {
+		b.requireRefused(r, status, want, before)
+	}
+}
+
+// No backlog is read, so the change itself starts the second lookup.
+func TestPriority_a_change_starts_the_second_lookup_of_a_failed_one_and_lands(t *testing.T) {
+	t.Parallel()
+	b := startBeadWithLimit(t, "", nil, heldBdLimit)
+	dir := b.project("alpha", "al")
+	b.write(dir, ".prefixfailonce", "Error: database is locked\n")
+	release := b.releaser(".holdprefix", dir)
+	b.ask("s1", dir)
+	change := priorityRequest("p1:1", "al-1", dir, 1)
+	before := b.logged()
+	const notYet = "docket does not know the beads of al yet"
+
+	starting := b.repeatUntilLookups(2, change)
+	during := b.exec(change)
+
+	b.requireEachRefused(starting, 503, notYet, before)
+	b.requireRefused(during, 503, notYet, before)
+	release()
+	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	require.Equal(t, []string{updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once")
+}
+
+func TestPriority_a_change_waits_for_a_second_lookup_that_a_backlog_read_started(t *testing.T) {
+	t.Parallel()
+	b := startBeadWithLimit(t, "", nil, heldBdLimit)
+	dir := b.project("alpha", "al")
+	b.write(dir, ".prefixfailonce", "Error: database is locked\n")
+	release := b.releaser(".holdprefix", dir)
+	b.ask("s1", dir)
+	b.board()
+	b.repeatUntilLookups(2, jsonRequest("GET", "/api/backlog", "", ""))
+	change := priorityRequest("p1:1", "al-1", dir, 1)
+	before := b.logged()
+
+	during := b.exec(change)
+
+	b.requireRefused(during, 503, "docket does not know the beads of al yet", before)
+	release()
+	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	require.Equal(t, []string{updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once")
+}
+
 func TestPriority_a_change_no_lookup_can_confirm_is_refused_and_runs_no_bd(t *testing.T) {
 	t.Parallel()
 	const cannotConfirm = "docket cannot confirm that "
@@ -407,22 +502,29 @@ func TestPriority_a_change_for_a_project_known_only_through_work_units_lands_aft
 func TestPriority_a_bd_failure_is_answered_400_and_the_change_can_be_sent_again(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		bdStderr string
-		bdStatus string
-		want     string
+		name       string
+		bdStderr   string
+		bdStatus   string
+		want       string
+		wantStderr string
 	}{
-		{"bd says why", "database is locked\n", "1", "bd could not set al-1's priority: database is locked"},
-		{"bd says a cancel's words and exits other than 1", "Error: context canceled\n", "2", "bd could not set al-1's priority: Error: context canceled"},
+		{"bd says why", "database is locked\n", "1", "bd could not set al-1's priority: database is locked", ""},
+		{"bd fails with no stderr", "", "1", "bd could not set al-1's priority: bd update --priority 3 -- al-1 failed: exit status 1",
+			"bd update --priority 3 -- al-1 in DIR: exit status 1\n"},
+		{"bd says a cancel's words and exits other than 1", "Error: context canceled\n", "2", "bd could not set al-1's priority: Error: context canceled", ""},
 		{"bd warns with a cancel's words before it says why", "warning: background check: context canceled\nError: al-1: issue not found\n", "1",
-			"bd could not set al-1's priority: warning: background check: context canceled"},
+			"bd could not set al-1's priority: warning: background check: context canceled", ""},
 		{"bd's error repeats a path with a cancel's words", "Error: open /home/o/context canceled/.beads: permission denied\n", "1",
-			"bd could not set al-1's priority: Error: open /home/o/context canceled/.beads: permission denied"},
+			"bd could not set al-1's priority: Error: open /home/o/context canceled/.beads: permission denied", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b, dir := alpha(t, 500*time.Millisecond)
+			stderr := &syncBuffer{}
+			b := startBeadWithStderr(t, "", stderr)
+			dir := b.project("alpha", "al")
+			b.ask("s1", dir)
+			b.awaitPrefixes("al")
 			b.write(dir, ".updatestatus", tt.bdStatus)
 			b.write(dir, ".updatefail", tt.bdStderr)
 			release := b.releaser(".updatefail", dir)
@@ -430,11 +532,12 @@ func TestPriority_a_bd_failure_is_answered_400_and_the_change_can_be_sent_again(
 			before := b.logged()
 
 			failed := b.exec(change)
-			afterFailure := b.logged()
+			written, afterFailure := stderr.String(), b.logged()
 			release()
 			resent := b.exec(change)
 
 			b.requireError(failed, 400, tt.want)
+			require.Equal(t, strings.ReplaceAll(tt.wantStderr, "DIR", dir), written, "expected the bd failure on the stderr option")
 			require.Equal(t, before, afterFailure, "expected nothing logged for the failed run")
 			b.requireJSON(`{}`, resent, 200)
 			require.Equal(t, []string{updateCall(dir, "al-1", 3), updateCall(dir, "al-1", 3)}, b.updates(), "expected bd update run again by the resend")
@@ -791,7 +894,7 @@ func TestPriority_a_bd_update_that_crashes_is_answered_400(t *testing.T) {
 
 	got := b.exec(priorityRequest("p1:1", "al-1", dir, 3))
 
-	require.Regexp(t, `^bd could not set al-1's priority: signal: segmentation fault( \(core dumped\))?$`,
+	require.Regexp(t, `^bd could not set al-1's priority: bd update --priority 3 -- al-1 failed: signal: segmentation fault( \(core dumped\))?$`,
 		b.errorText(got, 400), "expected the crash answered as a failure of bd")
 	require.Equal(t, before, b.logged(), "expected nothing logged")
 }

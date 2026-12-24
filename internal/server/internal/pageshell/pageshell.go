@@ -262,7 +262,9 @@ reportPush(findPush());
 const scrollStoreName = "docket-scroll";
 const onReport = () => new URLSearchParams(location.search).has("report");
 // The history entry of a report left by a tab says which screen it showed.
-const screenAt = () => (history.state && history.state.screen) || (location.pathname === "/backlog" ? "backlog" : "board");
+const screenPaths = {board: "/", backlog: "/backlog"};
+const screenAt = () => (history.state && history.state.screen) ||
+  Object.keys(screenPaths).find((screen) => screenPaths[screen] === location.pathname) || "board";
 function readScroll() {
   try {
     return JSON.parse(sessionStorage.getItem(scrollStoreName)) || {};
@@ -312,7 +314,7 @@ app.ports.showScreen.subscribe(({from, to}) => {
   leftAt[from] = position();
   shown = to;
   history.scrollRestoration = "manual";
-  const path = to === "backlog" ? "/backlog" : "/";
+  const path = screenPaths[to];
   if (!popping && location.pathname + location.search !== path) {
     history.replaceState({screen: from}, "");
     history.pushState(null, "", path);

@@ -469,12 +469,13 @@ keyDecoder model =
 
 
 {-| The decoder for the card keys; it skips keys typed in fields and keys with
-Ctrl, Alt or Meta held, and every key on the backlog page, which shows no card.
+Ctrl, Alt or Meta held, and every key on a screen other than the threads', which
+shows no card.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
-    if model.screen == "backlog" then
-        Decode.fail "the backlog page shows no card"
+    if model.screen /= "board" then
+        Decode.fail "this screen shows no card"
 
     else
         shownCardKeyDecoder model
@@ -2982,8 +2983,8 @@ withReporter change model =
 
 
 {-| The messages a report carries: runs of typing cut to their last message,
-then the whole cut to the budget. One filed on the backlog ends by opening its
-tab, which a replay needs once the history no longer holds the switch.
+then the whole cut to the budget. One filed on a tab other than Threads ends by
+opening that tab, which a replay needs once the history no longer holds the switch.
 -}
 reportMessages : Model -> List Msg
 reportMessages model =
@@ -2994,8 +2995,8 @@ reportMessages model =
                 |> withoutTypingRuns
                 |> cutHistory (8 * 1024 * 1024)
     in
-    if model.screen == "backlog" then
-        kept ++ [ TabOpened "backlog" ]
+    if model.screen /= "board" then
+        kept ++ [ TabOpened model.screen ]
 
     else
         kept
@@ -4904,7 +4905,7 @@ view model =
         viewApp model
 
 
-{-| What the Threads and Backlog tabs share, over the screen's own content.
+{-| What the tabs share, over the screen's own content.
 -}
 viewApp : Model -> Html Msg
 viewApp model =
@@ -4915,13 +4916,18 @@ viewApp model =
             :: viewFilePanel model.file
             :: viewSync model.sync model.connection
             :: viewHeader model
-            :: (if model.screen == "backlog" then
-                    viewBacklog model.backlog
-
-                else
-                    viewBoard model
-               )
+            :: viewScreen model
         )
+
+
+viewScreen : Model -> List (Html Msg)
+viewScreen model =
+    case model.screen of
+        "backlog" ->
+            viewBacklog model.backlog
+
+        _ ->
+            viewBoard model
 
 
 viewBoard : Model -> List (Html Msg)
@@ -5122,8 +5128,8 @@ viewReporter model =
 -}
 viewKeyList : String -> Html Msg
 viewKeyList screen =
-    if screen == "backlog" then
-        Piece.backlogKeyList { onClose = KeyListClosed }
+    if screen /= "board" then
+        Piece.threadlessKeyList { onClose = KeyListClosed }
 
     else
         Piece.keyList { onClose = KeyListClosed }

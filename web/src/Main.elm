@@ -1,6 +1,7 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticksFor, update, view)
 
 import Api
+import Backlog exposing (Backlog)
 import Bead exposing (Bead)
 import Board exposing (Board, Card, Session, Status(..))
 import Browser
@@ -37,6 +38,7 @@ type alias Model =
     { page : String
     , screen : String
     , board : Board
+    , backlog : Backlog
     , layout : Layout
     , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
     , slots : List Slots.Slot -- where the page draws what it shows, not saved
@@ -169,6 +171,8 @@ type Msg
     | SendPressed String
     | SendKeyed String
     | Tick Time.Posix
+    | BacklogTick Time.Posix
+    | BacklogLoaded (Result String Backlog)
     | ClockRead Int
     | ReplyTimed Time.Posix
     | DetailToggled String String Bool
@@ -247,6 +251,14 @@ pollInterval =
     1500
 
 
+{-| The backlog's read interval in milliseconds. Each read runs bd once per
+known project, so it is far longer than the board's.
+-}
+backlogInterval : Float
+backlogInterval =
+    15000
+
+
 subscriptions : Model -> Sub Msg
 subscriptions model =
     if model.screen == "style-guide" then
@@ -254,7 +266,7 @@ subscriptions model =
 
     else
         Sub.batch
-            [ Time.every pollInterval Tick
+            [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval tick) (ticksFor model))
             , Browser.Events.onVisibilityChange VisibilityChanged
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
@@ -280,6 +292,20 @@ whatever it shows.
 outsideClicksHeard : Model -> Bool
 outsideClicksHeard model =
     model.bead /= Nothing
+
+
+{-| The page's reads by the clock, as each interval in milliseconds and the
+message it sends: the board poll, and on the backlog page the backlog's read.
+-}
+ticksFor : Model -> List ( Float, Time.Posix -> Msg )
+ticksFor model =
+    ( pollInterval, Tick )
+        :: (if model.screen == "backlog" then
+                [ ( backlogInterval, BacklogTick ) ]
+
+            else
+                []
+           )
 
 
 {-| The mouse events that matter: the start of a press while a card could change
@@ -441,10 +467,19 @@ keyDecoder model =
 
 
 {-| The decoder for the card keys; it skips keys typed in fields and keys with
-Ctrl, Alt or Meta held.
+Ctrl, Alt or Meta held, and every key on the backlog page, which shows no card.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
+    if model.screen == "backlog" then
+        Decode.fail "the backlog page shows no card"
+
+    else
+        shownCardKeyDecoder model
+
+
+shownCardKeyDecoder : Model -> Decoder Msg
+shownCardKeyDecoder model =
     Keys.event
         |> Decode.andThen
             (\named ->
@@ -855,6 +890,7 @@ init flags =
             { page = flags.page
             , screen = flags.view
             , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
+            , backlog = Backlog.empty
             , layout = Layout.empty
             , slots = []
             , groupKeys = Dict.empty
@@ -910,12 +946,12 @@ readClock =
         |> Task.perform identity
 
 
-{-| The stored changes, on the board's page; restoring a report triggers
+{-| The stored changes, on the board's and the backlog's page; restoring a report triggers
 nothing, so it leaves them in storage.
 -}
 initialQueue : Flags -> Sync.Queue
 initialQueue flags =
-    if flags.report == Nothing && flags.view == "board" then
+    if startsFromStorage flags then
         Sync.fromStorage (Maybe.withDefault "" flags.unsent)
 
     else
@@ -923,15 +959,23 @@ initialQueue flags =
 
 
 {-| The operations on the stored reports that the page starts with: the board's
-page lists them.
+and the backlog's page list them.
 -}
 reportStoreAtStart : Flags -> List Encode.Value
 reportStoreAtStart flags =
-    if flags.report == Nothing && flags.view == "board" then
+    if startsFromStorage flags then
         [ Encode.object [ ( "list", Encode.bool True ) ] ]
 
     else
         []
+
+
+{-| Whether the page takes up what storage holds: not while it restores a
+report, nor as the style guide.
+-}
+startsFromStorage : Flags -> Bool
+startsFromStorage flags =
+    flags.report == Nothing && flags.view /= "style-guide"
 
 
 {-| The messages the history keeps, oldest first.
@@ -991,7 +1035,7 @@ updateUnwrapped msg model =
             else
                 cmd
     in
-    ( if isRecorded msg then
+    ( if isRecorded model.backlog msg then
         { marked | history = trimmedHistory model.board (recorded msg :: marked.history) }
 
       else
@@ -1464,12 +1508,21 @@ drawnBoard model =
 {-| Polling and dragging traffic is left out of the history: a tick, an
 unchanged board or a dragover (the browser repeats it all the while a drag
 sits over the drop area) changes nothing a report needs to replay. A second of a retry wait is left
-out too.
+out too, and so is a read of the backlog that leaves the one shown as it is.
 -}
-isRecorded : Msg -> Bool
-isRecorded msg =
+isRecorded : Backlog -> Msg -> Bool
+isRecorded shown msg =
     case msg of
         Tick _ ->
+            False
+
+        BacklogTick _ ->
+            False
+
+        BacklogLoaded (Ok backlog) ->
+            backlog /= shown
+
+        BacklogLoaded (Err _) ->
             False
 
         BoardUnchanged ->
@@ -1862,6 +1915,13 @@ step msg model =
 
         ReplyTimed time ->
             ( { model | connection = Connection.replyTimed time model.connection }, Cmd.none )
+
+        BacklogLoaded (Ok backlog) ->
+            ( { model | backlog = backlog }, Cmd.none )
+
+        BacklogLoaded (Err _) ->
+            -- The backlog last shown stays, and the next tick reads again.
+            ( model, Cmd.none )
 
         ClockRead offset ->
             ( { model | connection = Connection.clockRead offset model.connection }, Cmd.none )
@@ -2836,8 +2896,8 @@ emptyReporter =
     { text = "", files = [] }
 
 
-{-| A report that carries its model is that model, kept on this page's id and
-screen and the state the model does not encode (the bead requests made and in
+{-| A report that carries its model is that model, its screen with it, kept on
+this page's id and the state the model does not encode (the bead requests made and in
 flight); one without is replayed, and keeps those of this page too.
 -}
 restoreReport : Report -> Model -> Model
@@ -2848,7 +2908,6 @@ restoreReport report model =
                 | page = model.page
                 , sync = Sync.restored model.sync saved.sync
                 , reports = Outbox.restored model.reports saved.reports
-                , screen = model.screen
                 , pageBuild = model.pageBuild
                 , newerPage = model.newerPage
                 , touch = model.touch
@@ -3163,6 +3222,8 @@ encodeModelWithBoard board model =
             ++ encodePush model.push
             ++ encodeBoxes "shiftHeld" model.shiftHeld
             ++ encodeBoxes "shiftPressed" model.shiftPressed
+            ++ encodeScreen model.screen
+            ++ encodeBacklog model.backlog
         )
 
 
@@ -3180,6 +3241,26 @@ encodeBoxes key boxes =
 boxesDecoder : String -> Decoder (Set String)
 boxesDecoder key =
     Decode.oneOf [ Decode.field key (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
+
+
+{-| The screen, unless it is the board's, which a page saved without one is.
+-}
+encodeScreen : String -> List ( String, Encode.Value )
+encodeScreen screen =
+    if screen == "board" then
+        []
+
+    else
+        [ ( "screen", Encode.string screen ) ]
+
+
+encodeBacklog : Backlog -> List ( String, Encode.Value )
+encodeBacklog backlog =
+    if backlog == Backlog.empty then
+        []
+
+    else
+        [ ( "backlog", Backlog.encode backlog ) ]
 
 
 {-| What the shell reported of web push; nothing before it did.
@@ -3529,6 +3610,15 @@ encodeMsg msg =
         Tick time ->
             tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
 
+        BacklogTick time ->
+            tagged "BacklogTick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
+
+        BacklogLoaded (Ok backlog) ->
+            tagged "BacklogLoaded" [ ( "backlog", Backlog.encode backlog ) ]
+
+        BacklogLoaded (Err error) ->
+            tagged "BacklogLoaded" [ ( "error", Encode.string error ) ]
+
         ClockRead offset ->
             tagged "ClockRead" [ ( "offset", Encode.int offset ) ]
 
@@ -3873,6 +3963,17 @@ msgDecoder =
                     "Tick" ->
                         Decode.map (Tick << Time.millisToPosix) (Decode.field "millis" Decode.int)
 
+                    "BacklogTick" ->
+                        Decode.map (BacklogTick << Time.millisToPosix) (Decode.field "millis" Decode.int)
+
+                    "BacklogLoaded" ->
+                        Decode.map BacklogLoaded
+                            (Decode.oneOf
+                                [ Decode.map Ok (Decode.field "backlog" Backlog.decoder)
+                                , Decode.map Err (Decode.field "error" Decode.string)
+                                ]
+                            )
+
                     "ClockRead" ->
                         Decode.map ClockRead (Decode.field "offset" Decode.int)
 
@@ -4112,18 +4213,20 @@ resultDecoder =
 
 
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
-and no bead requests in flight; a page saved before bead titles reads none.
+and no bead requests in flight; a page saved before bead titles reads none, and
+one saved before the backlog is the board's.
 -}
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
                         { page = page
-                        , screen = "board"
+                        , screen = screen
                         , board = board
+                        , backlog = backlog
                         , layout = Maybe.withDefault Layout.empty savedLayout
                         , slots = []
                         , groupKeys = Dict.empty
@@ -4211,6 +4314,8 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
         |> andMap (boxesDecoder "shiftHeld")
         |> andMap (boxesDecoder "shiftPressed")
+        |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
+        |> andMap (Decode.oneOf [ Decode.field "backlog" Backlog.decoder, Decode.succeed Backlog.empty ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4278,6 +4383,14 @@ requestsFor model msg =
                 Nothing ->
                     List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
                         ++ [ nextBoardRequest model ]
+                        ++ backlogRequests model
+
+        BacklogTick _ ->
+            if model.restoring == Nothing then
+                backlogRequests model
+
+            else
+                []
 
         AnswerPressed _ _ ->
             changeRequests model msg
@@ -4411,6 +4524,17 @@ requestsFor model msg =
             []
 
 
+{-| The backlog's read, on the page that shows it.
+-}
+backlogRequests : Model -> List Api.Request
+backlogRequests model =
+    if model.screen == "backlog" then
+        [ Api.backlogRequest model.page ]
+
+    else
+        []
+
+
 {-| The title request the page makes once the message is applied.
 -}
 titleRequests : Model -> Msg -> List Api.Request
@@ -4467,39 +4591,47 @@ commandsFor model msg =
 send : Model -> Msg -> Api.Request -> Cmd Msg
 send model msg request =
     let
-        expectOfMsg : Http.Expect Msg
-        expectOfMsg =
-            case msg of
-                Started ->
-                    case model.restoring of
-                        Just id ->
-                            Http.expectStringResponse ReportLoaded (reportResult id)
-
-                        Nothing ->
-                            expectBoard
-
-                BeadOpened id _ ->
-                    Http.expectStringResponse (BeadLoaded id) Api.beadResult
-
-                BeadHovered id _ _ ->
-                    expectTitle id
-
-                FileOpened session path _ ->
-                    Http.expectStringResponse (FileLoaded session path) Api.fileResult
-
-                _ ->
-                    expectBoard
-
-        -- A change's request names it, whichever message sent it.
+        -- A change's request names it, whichever message sent it. The backlog's
+        -- read goes out beside the board's, under the same message.
         expect : Http.Expect Msg
         expect =
             request.headers
                 |> List.filter (Tuple.first >> (==) "Docket-Change")
                 |> List.head
                 |> Maybe.map (Tuple.second >> expectChange)
-                |> Maybe.withDefault expectOfMsg
+                |> Maybe.withDefault
+                    (if request.url == (Api.backlogRequest model.page).url then
+                        Http.expectStringResponse BacklogLoaded Api.backlogResult
+
+                     else
+                        expectOfMsg model msg
+                    )
     in
     sendExpecting expect request
+
+
+expectOfMsg : Model -> Msg -> Http.Expect Msg
+expectOfMsg model msg =
+    case msg of
+        Started ->
+            case model.restoring of
+                Just id ->
+                    Http.expectStringResponse ReportLoaded (reportResult id)
+
+                Nothing ->
+                    expectBoard
+
+        BeadOpened id _ ->
+            Http.expectStringResponse (BeadLoaded id) Api.beadResult
+
+        BeadHovered id _ _ ->
+            expectTitle id
+
+        FileOpened session path _ ->
+            Http.expectStringResponse (FileLoaded session path) Api.fileResult
+
+        _ ->
+            expectBoard
 
 
 expectTitle : String -> Http.Expect Msg
@@ -4708,11 +4840,13 @@ view model =
         Guide.view NoOp
 
     else
-        viewBoard model
+        viewApp model
 
 
-viewBoard : Model -> Html Msg
-viewBoard model =
+{-| What the board's and the backlog's page share, over the screen's own content.
+-}
+viewApp : Model -> Html Msg
+viewApp model =
     div []
         (viewReporter model
             :: viewBeadPanel model.bead
@@ -4720,14 +4854,39 @@ viewBoard model =
             :: viewFilePanel model.file
             :: viewSync model.sync model.connection
             :: viewMasthead model
-            :: viewWork model
-            :: (if model.restoring == Nothing then
-                    [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
+            :: (if model.screen == "backlog" then
+                    viewBacklog model.backlog
 
                 else
-                    []
+                    viewBoard model
                )
         )
+
+
+viewBoard : Model -> List (Html Msg)
+viewBoard model =
+    viewWork model
+        :: (if model.restoring == Nothing then
+                [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
+
+            else
+                []
+           )
+
+
+viewBacklog : Backlog -> List (Html Msg)
+viewBacklog backlog =
+    List.map
+        (\project ->
+            Piece.backlogProject
+                { name = project.name
+                , beads = project.beads
+                , onBead = \id -> BeadOpened id project.project
+                , onBeadHover = \id anchor -> BeadHovered id project.project anchor
+                , onBeadLeave = BeadHoverEnded
+                }
+        )
+        backlog.projects
 
 
 {-| The queue's text and the connection's sentence in one line; an empty node

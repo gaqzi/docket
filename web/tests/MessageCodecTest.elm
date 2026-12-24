@@ -1,5 +1,6 @@
 module MessageCodecTest exposing (suite)
 
+import Backlog
 import Bead
 import Board
 import Browser.Events
@@ -117,6 +118,9 @@ suite =
                 , ( "PushTurnedOff", Main.PushTurnedOff device )
                 , ( "VisibilityChanged to visible", Main.VisibilityChanged Browser.Events.Visible )
                 , ( "VisibilityChanged to hidden", Main.VisibilityChanged Browser.Events.Hidden )
+                , ( "BacklogTick", Main.BacklogTick (Time.millisToPosix 1234567) )
+                , ( "BacklogLoaded Ok", Main.BacklogLoaded backlogRead )
+                , ( "BacklogLoaded Err", Main.BacklogLoaded (Err "Cannot reach the server") )
                 , ( "NoOp", Main.NoOp )
                 ]
             )
@@ -339,6 +343,13 @@ fullBead =
     , acceptanceCriteria = Just "Survives a reload."
     , notes = Just "Asked Monday."
     }
+
+
+backlogRead : Result String Backlog.Backlog
+backlogRead =
+    Decode.decodeString Backlog.decoder
+        """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","parent":"al-9","labels":["ui"],"ready":true},{"id":"al-2","title":"Pick a font","status":"blocked","priority":0,"type":"bug","labels":[],"ready":false}]}]}"""
+        |> Result.mapError Decode.errorToString
 
 
 roundTrip : ( String, Main.Msg ) -> Test

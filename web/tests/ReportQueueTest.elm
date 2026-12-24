@@ -528,7 +528,7 @@ discarding =
 theStore : Test
 theStore =
     describe "the store"
-        [ describe "is listed at the start of the board's page only"
+        [ describe "is listed at the start of the board's and the backlog's page only"
             (List.map
                 (\( name, flags, expected ) ->
                     test name <|
@@ -538,6 +538,7 @@ theStore =
                                 |> Expect.equal expected
                 )
                 [ ( "the board", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
+                , ( "the backlog", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "backlog", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
                 , ( "a restored report", { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }, [] )
                 , ( "the style guide", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }, [] )
                 ]

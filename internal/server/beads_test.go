@@ -10,8 +10,11 @@
 // show outlast the server's bd time limit and a ".slowprefix" file does the same
 // for the prefix lookup, which would then answer if it were let run; a
 // ".failprefix" file makes config get print the prefix and then fail; a
-// ".block" file holds show back until a ".release" file is there. Every call is
-// appended to a log.
+// ".block" file holds show back until a ".release" file is there. list answers
+// ".list.json" ([] without one) when asked for JSON with no limit, and a
+// ".listfail" file holds the stderr text of a failing list. A ".holdprefix" or
+// ".holdlist" file holds the lookup or the list until the file is removed. Every
+// call is appended to a log.
 
 package server_test
 
@@ -44,6 +47,7 @@ const standInBd = `#!/bin/sh
 echo "$PWD|$*" >> "$BD_LOG"
 if [ "$1" = config ] && [ "$2" = get ]; then
   if [ -f .slowprefix ]; then sleep 1; fi
+  while [ -f .holdprefix ]; do sleep 0.02; done
   if [ -f .prefix ]; then cat .prefix; if [ -f .failprefix ]; then exit 1; fi; exit 0; fi
   echo "Error: issue_prefix is not set" >&2
   exit 1
@@ -60,6 +64,15 @@ if [ "$1" = show ]; then
   echo "Error: no issue found matching $id not found" >&2
   exit 1
 fi
+if [ "$1" = list ]; then
+  case " $* " in *" --json "*) ;; *) echo "Error: list without --json" >&2; exit 2 ;; esac
+  case " $* " in *" --limit 0 "*) ;; *) echo "Error: list without --limit 0" >&2; exit 2 ;; esac
+  while [ -f .holdlist ]; do sleep 0.02; done
+  if [ -f .listfail ]; then cat .listfail >&2; exit 1; fi
+  if [ -f .list.json ]; then cat .list.json; exit 0; fi
+  echo '[]'
+  exit 0
+fi
 echo "Error: unknown command" >&2
 exit 2
 `
@@ -68,6 +81,7 @@ exit 2
 const (
 	showCall   = "|show\x00"
 	lookupCall = "|config\x00"
+	listCall   = "|list\x00"
 )
 
 // beadEnv is a server with the stand-in bd and the log of its calls.
@@ -77,7 +91,7 @@ type beadEnv struct {
 	root    string
 	log     string
 	handler http.Handler
-	// reads are the goroutines of showSeveral.
+	// reads are the goroutines of showSeveral and backlogLater.
 	reads sync.WaitGroup
 }
 
@@ -278,7 +292,7 @@ func (b *beadEnv) requireError(got reply, status int, want string) {
 	require.Equal(b.t, want, b.errorText(got, status), "expected status %d with the error %q, got body %q", status, want, got.body)
 }
 
-// callsOfKind lists the calls of one kind, showCall or lookupCall.
+// callsOfKind lists the calls of one kind, showCall, lookupCall or listCall.
 func callsOfKind(calls []string, kind string) []string {
 	var out []string
 	for _, c := range calls {
@@ -582,7 +596,7 @@ func TestBeads_a_fifth_bead_read_at_once_is_answered_503_and_the_fourth_is_not(t
 	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each of the four reads in flight to be answered with the bead")
 }
 
-// Close waits for the reads of showSeveral.
+// Close waits for the reads of showSeveral and backlogLater.
 func (b *beadEnv) Close() {
 	b.reads.Wait()
 }

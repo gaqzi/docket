@@ -1,0 +1,150 @@
+package server
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"sync"
+)
+
+// projectSnapshot holds the known projects as last seen under s.mu, so that
+// the backlog reads them without it. It is safe for concurrent use.
+type projectSnapshot struct {
+	mu       sync.Mutex
+	projects []string
+}
+
+func (p *projectSnapshot) set(projects []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.projects = slices.Clone(projects)
+}
+
+func (p *projectSnapshot) get() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.projects)
+}
+
+// listedBead is a bead as bd list gives it.
+type listedBead struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Priority int      `json:"priority"`
+	Type     string   `json:"issue_type"`
+	Parent   string   `json:"parent"`
+	Labels   []string `json:"labels"`
+}
+
+type backlogBead struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Priority int      `json:"priority"`
+	Type     string   `json:"type"`
+	Parent   string   `json:"parent,omitempty"`
+	Labels   []string `json:"labels"`
+	Ready    bool     `json:"ready"`
+}
+
+type backlogProject struct {
+	Project string        `json:"project"`
+	Name    string        `json:"name"`
+	Beads   []backlogBead `json:"beads"`
+}
+
+type backlogReply struct {
+	Projects []backlogProject `json:"projects"`
+}
+
+// getBacklog must not take s.mu, which is held across a units scan.
+func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
+	known := s.known.get()
+	s.prefixes.observe(r.Context(), known)
+	writeJSON(w, http.StatusOK, backlogReply{Projects: s.listBacklog(r.Context(), withPrefix(known, s.prefixes.byProject()))})
+}
+
+// withPrefix returns the distinct projects that have a prefix, ordered by
+// directory name, then path.
+func withPrefix(projects []string, byProject map[string]string) []string {
+	var out []string
+	for _, p := range projects {
+		if byProject[p] != "" {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		return cmp.Or(cmp.Compare(filepath.Base(a), filepath.Base(b)), cmp.Compare(a, b))
+	})
+	return slices.Compact(out)
+}
+
+// listBacklog reads the projects' beads concurrently and keeps their order. A
+// project that cannot be read is left out.
+func (s *server) listBacklog(ctx context.Context, projects []string) []backlogProject {
+	beads := make([][]backlogBead, len(projects))
+	errs := make([]error, len(projects))
+	var wg sync.WaitGroup
+	for i, project := range projects {
+		wg.Go(func() { beads[i], errs[i] = s.listBeads(ctx, project) })
+	}
+	wg.Wait()
+	out := []backlogProject{}
+	for i, project := range projects {
+		if errs[i] != nil {
+			continue
+		}
+		out = append(out, backlogProject{Project: project, Name: filepath.Base(project), Beads: beads[i]})
+	}
+	return out
+}
+
+// listBeads runs bd list in the project once one of s.lists is free. The wait
+// and the run are each limited by the bd timeout.
+func (s *server) listBeads(ctx context.Context, project string) ([]backlogBead, error) {
+	wait, cancelWait := context.WithTimeout(ctx, s.prefixes.timeout)
+	defer cancelWait()
+	select {
+	case s.lists <- struct{}{}:
+		defer func() { <-s.lists }()
+	case <-wait.Done():
+		return nil, fmt.Errorf("waiting to run bd list: %w", wait.Err())
+	}
+	run, cancelRun := context.WithTimeout(ctx, s.prefixes.timeout)
+	defer cancelRun()
+	out, err := runBd(run, s.prefixes.bd, project, "list", "--json", "--limit", "0")
+	if err != nil {
+		return nil, fmt.Errorf("running bd list: %w", err)
+	}
+	return unclosedBeads(out)
+}
+
+// unclosedBeads parses bd list's output into the beads the backlog shows,
+// ordered by priority, then id.
+func unclosedBeads(out []byte) ([]backlogBead, error) {
+	var listed []listedBead
+	if err := json.Unmarshal(out, &listed); err != nil {
+		return nil, fmt.Errorf("parsing bd list output: %w", err)
+	}
+	beads := []backlogBead{}
+	for _, b := range listed {
+		if b.Status == "closed" || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
+			continue
+		}
+		labels := b.Labels
+		if labels == nil {
+			labels = []string{}
+		}
+		beads = append(beads, backlogBead{ID: b.ID, Title: b.Title, Status: b.Status, Priority: b.Priority,
+			Type: b.Type, Parent: b.Parent, Labels: labels})
+	}
+	slices.SortFunc(beads, func(a, b backlogBead) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
+	})
+	return beads, nil
+}

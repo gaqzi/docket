@@ -108,6 +108,10 @@ type server struct {
 	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
+	// lists limits the bd list runs in flight.
+	lists chan struct{}
+	// known is what knownProjects last returned, for the backlog.
+	known projectSnapshot
 	// reads limits the file reads in flight.
 	reads chan struct{}
 	// colours colours the files read.
@@ -201,6 +205,9 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		// One place for each bd show that may run at once, so that requests
 		// cannot pile up processes. With none free the request is answered 503.
 		shows: make(chan struct{}, maxBdRuns),
+		// One place for each backlog bd run that may run at once; a read that
+		// finds all taken waits for one, within the bd limit.
+		lists: make(chan struct{}, maxBdRuns),
 		// One place for each file that may be read at once, so that requests
 		// cannot pile up reads. With none free the request is answered 503.
 		reads:       make(chan struct{}, maxFileReads),
@@ -234,6 +241,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 			}
 		}
 	}
+	s.known.set(s.knownProjects(s.board.Projects()))
 	if len(s.hosts) > 0 {
 		signer, err := s.signingKey()
 		if err != nil {
@@ -243,6 +251,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", serveBoardShell)
+	mux.HandleFunc("GET /backlog", serveBacklogShell)
 	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
@@ -253,6 +262,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /icon-512.png", servePNG(web.Icon512))
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
+	mux.HandleFunc("GET /api/backlog", s.getBacklog)
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
@@ -323,12 +333,22 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 var currentPageBuild = pageshell.BuildID(pageshell.Template, pageshell.BoardHead, web.App, web.Style)
 
 func serveBoardShell(w http.ResponseWriter, r *http.Request) {
+	serveAppShell(w, r, "board")
+}
+
+func serveBacklogShell(w http.ResponseWriter, r *http.Request) {
+	serveAppShell(w, r, "backlog")
+}
+
+// serveAppShell answers with the shell that starts the page at view, handing it
+// the report the query names.
+func serveAppShell(w http.ResponseWriter, r *http.Request, view string) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id) //nolint:errcheck // a string always encodes
 	}
-	writeShell(w, pageshell.BoardHead, report, "board")
+	writeShell(w, pageshell.BoardHead, report, view)
 }
 
 // serveGuideShell answers with the shell that starts the page as the style
@@ -527,7 +547,9 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		}
 		body.Units = work.Shown(s.units)
 	}
-	s.prefixes.observe(ctx, s.knownProjects(s.board.Projects()))
+	known := s.knownProjects(s.board.Projects())
+	s.known.set(known)
+	s.prefixes.observe(ctx, known)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
 	if named {
@@ -783,6 +805,8 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
+	// Before the answer, so that the session's next read lists its project.
+	s.known.set(s.knownProjects(s.board.Projects()))
 	s.writeChangeReply(w, line)
 	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {

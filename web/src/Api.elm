@@ -1,5 +1,6 @@
-module Api exposing (Request, Upload, answerRequest, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
 
+import Backlog exposing (Backlog)
 import Bead exposing (Bead)
 import Dict
 import File exposing (File)
@@ -118,6 +119,19 @@ reportFetchRequest page id =
     , headers = pageHeaders page
     , body = Nothing
     , timeout = Nothing
+    }
+
+
+{-| Reads the unclosed beads of the known projects. The server runs bd for
+each, so it gets longer than a board poll.
+-}
+backlogRequest : String -> Request
+backlogRequest page =
+    { method = "GET"
+    , url = "/api/backlog"
+    , headers = pageHeaders page
+    , body = Nothing
+    , timeout = Just 30000
     }
 
 
@@ -246,6 +260,28 @@ beadResult response =
 
                 Err _ ->
                     Err ("The server refused the bead (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
+
+
+{-| Reads the server's answer to a backlog request: Ok the backlog, Err the error text.
+-}
+backlogResult : Http.Response String -> Result String Backlog
+backlogResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString Backlog.decoder body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata _ ->
+            Err ("The server refused the backlog (status " ++ String.fromInt metadata.statusCode ++ ")")
 
         Http.BadUrl_ url ->
             Err ("Bad url " ++ url)

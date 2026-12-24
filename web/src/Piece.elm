@@ -1,5 +1,6 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, unit, unsentReports, work, workProject, workSession, workSummary)
 
+import Backlog
 import Bead exposing (Bead)
 import Board
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, h1, h2, h3, hr, img, input, label, li, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
@@ -2122,6 +2123,42 @@ reloadOffer onReload =
     [ button [ onClick onReload ] [ text "Reload" ]
     , text " (text you have typed but not sent is lost)"
     ]
+
+
+{-| One project of the backlog: its name over a row for each bead, its id a
+bead link, in the order given, or a line that says there is none.
+-}
+backlogProject :
+    { name : String
+    , beads : List Backlog.Item
+    , onBead : String -> msg
+    , onBeadHover : String -> Anchor -> msg
+    , onBeadLeave : msg
+    }
+    -> Html msg
+backlogProject config =
+    section
+        [ attribute "data-piece" "backlog-project"
+        , attribute "data-state" (ifElse (List.isEmpty config.beads) "empty" "listed")
+        ]
+        [ h2 [ attribute "data-part" "name" ] [ text config.name ]
+        , if List.isEmpty config.beads then
+            p [] [ text "No unclosed beads" ]
+
+          else
+            ul []
+                (List.map
+                    (\bead ->
+                        li [ attribute "data-part" "bead" ]
+                            [ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
+                            , span [ attribute "data-part" "title" ] [ text bead.title ]
+                            , span [ attribute "data-part" "status" ] [ text bead.status ]
+                            , span [ attribute "data-part" "priority" ] [ text ("P" ++ String.fromInt bead.priority) ]
+                            ]
+                    )
+                    config.beads
+                )
+        ]
 
 
 {-| The work section: a heading, then the given project pieces.

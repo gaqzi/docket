@@ -1,9 +1,15 @@
-port module Ports exposing (push, pushReported, reportStore, reportStored, storeUnsent)
+port module Ports exposing (glide, push, pushReported, reportStore, reportStored, storeUnsent)
 
 {-| What the page asks of its shell.
 -}
 
 import Json.Encode as Encode
+
+
+{-| Has the browser scroll the page smoothly to the given offset; with none,
+stops a scroll of this kind under way.
+-}
+port glide : Maybe Float -> Cmd msg
 
 
 {-| Makes one of Sync.writes' writes to the changes kept in storage.

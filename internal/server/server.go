@@ -416,9 +416,69 @@ function reportPush(done) {
     .then((report) => report && app.ports.pushReported.send(report))
     .catch((err) => console.warn("web push failed", err));
 }
+// The glide to a card is the browser's smooth scroll. A touch and a press on the
+// page's scroll bar stop one, and the owner's wheel is taken over while one is
+// under way. glidingTo is where a glide under way ends.
+let glidingTo = null;
+function endGlide() {
+  glidingTo = null;
+  window.removeEventListener("wheel", wheelDuringGlide);
+}
+function glidedThere() {
+  if (glidingTo !== null && Math.abs(window.scrollY - glidingTo) < 1) endGlide();
+}
+function stopGlide() {
+  if (glidingTo === null) return;
+  endGlide();
+  window.scrollTo({top: window.scrollY, behavior: "instant"});
+}
+// Whether an element between the target and the page has a scroll of its own
+// that can move the way the wheel turns.
+function scrollsItself(target, dx, dy) {
+  const canMove = (overflow, at, size, shown, delta) =>
+    (overflow === "auto" || overflow === "scroll") && ((delta < 0 && at > 0) || (delta > 0 && at + shown < size - 1));
+  for (let el = target; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (canMove(style.overflowY, el.scrollTop, el.scrollHeight, el.clientHeight, dy)) return true;
+    if (canMove(style.overflowX, el.scrollLeft, el.scrollWidth, el.clientWidth, dx)) return true;
+  }
+  return false;
+}
+// The pixels in one unit of a wheel event's delta: a pixel, a line or a page.
+function wheelUnit(mode) {
+  if (mode === WheelEvent.DOM_DELTA_LINE) return 40;
+  if (mode === WheelEvent.DOM_DELTA_PAGE) return window.innerHeight;
+  return 1;
+}
+// Chromium drops a wheel notch that lands during a smooth scroll, so the page is
+// scrolled by it here. A zoom and an element's own scroll are the browser's.
+function wheelDuringGlide(e) {
+  if (e.ctrlKey || scrollsItself(e.target, e.deltaX, e.deltaY)) return;
+  e.preventDefault();
+  stopGlide();
+  const unit = wheelUnit(e.deltaMode);
+  window.scrollBy({left: e.deltaX * unit, top: e.deltaY * unit, behavior: "instant"});
+}
+function glide(y) {
+  if (y === null) return stopGlide();
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!still) {
+    // The page scrolls no further than its end.
+    glidingTo = Math.min(y, document.documentElement.scrollHeight - window.innerHeight);
+    window.addEventListener("wheel", wheelDuringGlide, {passive: false});
+    glidedThere();
+  } else endGlide();
+  window.scrollTo({top: y, behavior: still ? "instant" : "smooth"});
+}
+window.addEventListener("scroll", glidedThere, {passive: true});
+window.addEventListener("touchstart", stopGlide, {passive: true});
+window.addEventListener("pointerdown", (e) => {
+  if (e.clientX >= document.documentElement.clientWidth) stopGlide();
+}, {passive: true});
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent()}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
+app.ports.glide.subscribe(glide);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());
 </script>

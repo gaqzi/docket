@@ -1,0 +1,209 @@
+module GlideTest exposing (suite)
+
+import Board exposing (Status(..))
+import Expect
+import Fixtures
+import Main exposing (Motion(..))
+import Test exposing (Test, describe, test)
+
+
+suite : Test
+suite =
+    describe "the scroll to a card"
+        [ describe "docket glides when it moves the owner, and jumps when the owner moves"
+            (List.map scrollRow
+                [ { name = "a clicked option glides to the next card"
+                  , before = focusedOnC1
+                  , msg = Main.AnswerPressed "c1" "8080"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "an option picked by key glides to the next card"
+                  , before = focusedOnC1
+                  , msg = Main.OptionKeyed "c1" "8080"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a clicked park glides to the next card"
+                  , before = focusedOnC1
+                  , msg = Main.LaterPressed "c1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a park by key glides to the next card"
+                  , before = focusedOnC1
+                  , msg = Main.ParkKeyed "c1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a clicked Use glides to the next card"
+                  , before = typedOnC1 "Yes, later"
+                  , msg = Main.TypedUsed "c1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "Enter in the field glides to the next card"
+                  , before = typedOnC1 "Yes, later"
+                  , msg = Main.TypedKeyed "c1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "an undo glides back to the card it reopens"
+                  , before = answeredC1
+                  , msg = Main.UndoKeyed
+                  , want = Just ( "c1", Glide )
+                  }
+                , { name = "a move by key jumps to its card"
+                  , before = focusedOnC1
+                  , msg = Main.CardMoved "c2"
+                  , want = Just ( "c2", Jump )
+                  }
+                , { name = "the loaded board an answer's scroll waited for glides to the focused card"
+                  , before = answeredC1
+                  , msg = Main.BoardLoaded Nothing (Ok boardAfterAnswer)
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "the changed board an answer's scroll waited for glides to the focused card"
+                  , before = answeredC1
+                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "the board an answer's scroll waited for glides to the card the owner has since moved to"
+                  , before = applied [ Main.CardMoved "c3" ] answeredC1
+                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , want = Just ( "c3", Glide )
+                  }
+                , { name = "an answer on a card a pending Send has locked scrolls nowhere"
+                  , before = lockedC1
+                  , msg = Main.AnswerPressed "c1" "9090"
+                  , want = Nothing
+                  }
+                , { name = "a blank typed answer scrolls nowhere"
+                  , before = typedOnC1 "   "
+                  , msg = Main.TypedKeyed "c1"
+                  , want = Nothing
+                  }
+                , { name = "an undo with nothing to undo scrolls nowhere"
+                  , before = focusedOnC1
+                  , msg = Main.UndoKeyed
+                  , want = Nothing
+                  }
+                , { name = "a board with no scroll pending scrolls nowhere"
+                  , before = focusedOnC1
+                  , msg = Main.BoardChanged Nothing boardAfterAnswer
+                  , want = Nothing
+                  }
+                , { name = "a card that only takes focus scrolls nowhere"
+                  , before = focusedOnC1
+                  , msg = Main.CardFocused "c2"
+                  , want = Nothing
+                  }
+                , { name = "a file opened at a line scrolls to no card"
+                  , before = focusedOnC1
+                  , msg = Main.FileOpened "s1" "web/cart.go" (Just 3)
+                  , want = Nothing
+                  }
+                , { name = "a loaded report whose history holds an answer scrolls to no card"
+                  , before = focusedOnC1
+                  , msg = Main.ReportLoaded (Ok { messages = [ Main.OptionKeyed "c1" "8080" ], scroll = { x = 0, y = 300 }, model = Nothing })
+                  , want = Nothing
+                  }
+                ]
+            )
+        , test "the measured glide changes nothing in the model and is not kept in the history" <|
+            \_ ->
+                let
+                    after : Main.Model
+                    after =
+                        applied [ Main.GlideMeasured "c2" (Just 412) ] answeredC1
+                in
+                ( Main.encodeModel after, Main.messages after )
+                    |> Expect.equal ( Main.encodeModel answeredC1, Main.messages answeredC1 )
+        , test "a glide measured for the focused card is sent to the browser" <|
+            \_ ->
+                Main.update (Main.GlideMeasured "c2" (Just 412)) answeredC1
+                    |> Tuple.second
+                    |> Expect.notEqual Cmd.none
+        , test "a glide measured for a card focus has since left is not sent" <|
+            \_ ->
+                Main.update (Main.GlideMeasured "c2" (Just 412)) (applied [ Main.CardMoved "c1" ] answeredC1)
+                    |> Tuple.second
+                    |> Expect.equal Cmd.none
+        ]
+
+
+type alias ScrollRow =
+    { name : String
+    , before : Main.Model
+    , msg : Main.Msg
+    , want : Maybe ( String, Motion )
+    }
+
+
+scrollRow : ScrollRow -> Test
+scrollRow { name, before, msg, want } =
+    test name <|
+        \_ ->
+            Main.cardToScroll msg before (applied [ msg ] before)
+                |> Expect.equal want
+
+
+applied : List Main.Msg -> Main.Model -> Main.Model
+applied msgs model =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+
+
+boardOf : Int -> List Board.Card -> Board.Board
+boardOf seq cards =
+    let
+        base : Board.Board
+        base =
+            Fixtures.board
+    in
+    { base | seq = seq, sessions = [ Fixtures.session cards ] }
+
+
+card : String -> Board.Card
+card id =
+    let
+        base : Board.Card
+        base =
+            Fixtures.card
+    in
+    { base | id = id }
+
+
+answered : String -> Board.Card
+answered id =
+    let
+        base : Board.Card
+        base =
+            card id
+    in
+    { base | status = Answered, answer = "8080" }
+
+
+shown : List Board.Card -> Main.Model
+shown cards =
+    applied [ Main.BoardLoaded Nothing (Ok (boardOf 1 cards)), Main.CardFocused "c1" ] Fixtures.fresh
+
+
+focusedOnC1 : Main.Model
+focusedOnC1 =
+    shown [ card "c1", card "c2", card "c3" ]
+
+
+typedOnC1 : String -> Main.Model
+typedOnC1 text =
+    applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" text ] focusedOnC1
+
+
+{-| c1 has just been picked: focus is on c2 and a scroll waits for the board.
+-}
+answeredC1 : Main.Model
+answeredC1 =
+    applied [ Main.OptionKeyed "c1" "8080" ] focusedOnC1
+
+
+boardAfterAnswer : Board.Board
+boardAfterAnswer =
+    boardOf 2 [ answered "c1", card "c2", card "c3" ]
+
+
+lockedC1 : Main.Model
+lockedC1 =
+    applied [ Main.SendPressed "s1" ] (shown [ answered "c1", card "c2" ])

@@ -30,6 +30,8 @@ suite =
                 , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
                 , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 7, home = "", prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
+                , ( "GlideMeasured with an offset", Main.GlideMeasured "c2" (Just 412) )
+                , ( "GlideMeasured with the card in view", Main.GlideMeasured "c2" Nothing )
                 , ( "BoardLoaded Err", Main.BoardLoaded Nothing (Err Http.NetworkError) )
                 , ( "AnswerPressed", Main.AnswerPressed "c1" "8080" )
                 , ( "LaterPressed", Main.LaterPressed "c1" )
@@ -248,6 +250,11 @@ suite =
                                     |> Expect.equal (Ok Main.NoOp)
                     )
             )
+        , test "GlideMeasured is tagged with its name" <|
+            \_ ->
+                Main.encodeMsg (Main.GlideMeasured "c2" Nothing)
+                    |> Decode.decodeValue (Decode.field "type" Decode.string)
+                    |> Expect.equal (Ok "GlideMeasured")
         , test "a message of an unknown type fails to decode" <|
             \_ ->
                 Decode.decodeValue Main.msgDecoder (Encode.object [ ( "type", Encode.string "NoSuchMessage" ) ])

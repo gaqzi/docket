@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -172,6 +172,7 @@ type Msg
     | ProjectToggled String
     | CardFocused String
     | CardMoved String
+    | GlideMeasured String (Maybe Float)
     | OptionKeyed String String
     | ParkKeyed String
     | UndoKeyed
@@ -944,8 +945,8 @@ updateUnwrapped msg model =
         cmd : Cmd Msg
         cmd =
             case cardToScroll msg acted next of
-                Just card ->
-                    Cmd.batch [ stepped, scrollIntoView ("card-" ++ card) ]
+                Just ( card, motion ) ->
+                    Cmd.batch [ stepped, stopBefore msg, scrollIntoView motion card ]
 
                 Nothing ->
                     stepped
@@ -971,39 +972,51 @@ updateUnwrapped msg model =
     )
 
 
-{-| The card the message has the page scroll to, told from the models before and
-after it: the one moved to with a key, answered or set aside, reopened by an
-undo, or with a section just opened, and the focused one once the board an answer
-waited for is shown.
+{-| How the page gets to a card: a glide when docket moves the owner, a jump
+when the owner moves.
 -}
-cardToScroll : Msg -> Model -> Model -> Maybe String
+type Motion
+    = Glide
+    | Jump
+
+
+{-| The card the message has the page scroll to and how, told from the models
+before and after it: the one moved to with a key, answered or set aside, or
+reopened by an undo, or with a section just opened, and the focused one once the
+board an answer waited for is shown.
+-}
+cardToScroll : Msg -> Model -> Model -> Maybe ( String, Motion )
 cardToScroll msg before after =
     let
-        movedOn : () -> Maybe String
-        movedOn () =
-            changeOf before msg |> Maybe.andThen (\_ -> after.focused)
+        glided : Maybe String -> Maybe ( String, Motion )
+        glided =
+            Maybe.map (\card -> ( card, Glide ))
 
         -- Drawing a section the model holds open fires DetailToggled too, which
         -- opens nothing.
-        withMoreOpen : String -> Maybe String
+        withMoreOpen : String -> Maybe ( String, Motion )
         withMoreOpen card =
             if Set.size after.open > Set.size before.open then
-                Just card
+                Just ( card, Jump )
 
             else
                 Nothing
 
-        shownAfterAnswer : () -> Maybe String
+        movedOn : () -> Maybe ( String, Motion )
+        movedOn () =
+            changeOf before msg |> Maybe.andThen (\_ -> after.focused) |> glided
+
+        shownAfterAnswer : () -> Maybe ( String, Motion )
         shownAfterAnswer () =
             if before.scrollPending && not after.scrollPending then
-                after.focused
+                glided after.focused
 
             else
                 Nothing
     in
     case msg of
         CardMoved card ->
-            Just card
+            Just ( card, Jump )
 
         AnswerPressed _ _ ->
             movedOn ()
@@ -1024,7 +1037,7 @@ cardToScroll msg before after =
             movedOn ()
 
         UndoKeyed ->
-            undoOf before |> Maybe.andThen Tuple.first
+            undoOf before |> Maybe.andThen Tuple.first |> glided
 
         DetailsKeyed card ->
             withMoreOpen card
@@ -1034,7 +1047,7 @@ cardToScroll msg before after =
 
         OptionDetailsKeyed card option ->
             if Dict.get card after.optionDetails == Just option then
-                Just card
+                Just ( card, Jump )
 
             else
                 Nothing
@@ -1349,6 +1362,9 @@ isRecorded msg =
         ReportDraggedOver ->
             False
 
+        GlideMeasured _ _ ->
+            False
+
         RetryTicked ->
             False
 
@@ -1492,28 +1508,58 @@ useTyped msg card model =
         )
 
 
-{-| Scrolls the page so the element is in view above the sync line, and not at
-all if it already is.
+{-| Stops a glide under way ahead of a move by a key or click, so that it does
+not run on while the page is measured. The scroll a board brings does not: the
+browser turns the glide to the new offset, and a stop would stutter it.
 -}
-scrollIntoView : String -> Cmd Msg
-scrollIntoView id =
-    Dom.getViewport
-        |> Task.andThen
-            (\viewport ->
-                Task.map2 (\found room -> ( found, room ))
-                    (Dom.getElement id)
-                    roomKept
-                    |> Task.andThen
-                        (\( found, room ) ->
-                            case scrollTarget (aboveSyncLine room viewport.viewport) found.element of
-                                Just y ->
-                                    Dom.setViewport viewport.viewport.x y
+stopBefore : Msg -> Cmd Msg
+stopBefore msg =
+    if isBoardLoad msg then
+        Cmd.none
 
-                                Nothing ->
-                                    Task.succeed ()
-                        )
-            )
-        |> Task.attempt (\_ -> NoOp)
+    else
+        Ports.glide Nothing
+
+
+{-| Scrolls the page so the card is in view above the sync line, and not at
+all if it already is. A glide's offset comes back as GlideMeasured, since a task
+cannot call a port.
+-}
+scrollIntoView : Motion -> String -> Cmd Msg
+scrollIntoView motion card =
+    let
+        id : String
+        id =
+            "card-" ++ card
+    in
+    case motion of
+        Jump ->
+            offsetShowing id
+                |> Task.andThen
+                    (\( x, offset ) ->
+                        case offset of
+                            Just y ->
+                                Dom.setViewport x y
+
+                            Nothing ->
+                                Task.succeed ()
+                    )
+                |> Task.attempt (\_ -> NoOp)
+
+        Glide ->
+            offsetShowing id
+                |> Task.attempt (Result.map (Tuple.second >> GlideMeasured card) >> Result.withDefault NoOp)
+
+
+{-| The page's horizontal offset, and the vertical one that brings the element
+into view above the sync line, none when it already is.
+-}
+offsetShowing : String -> Task.Task Dom.Error ( Float, Maybe Float )
+offsetShowing id =
+    Task.map3 (\viewport found room -> ( viewport.viewport.x, scrollTarget (aboveSyncLine room viewport.viewport) found.element ))
+        Dom.getViewport
+        (Dom.getElement id)
+        roomKept
 
 
 {-| The viewport less the given room at its bottom, which is kept for the sync
@@ -1695,6 +1741,15 @@ step msg model =
 
         CardMoved card ->
             ( focusCard card model, Cmd.none )
+
+        GlideMeasured card offset ->
+            ( model
+            , if model.focused == Just card then
+                Ports.glide offset
+
+              else
+                Cmd.none
+            )
 
         AnswerPressed card _ ->
             unlessLocked card (sendAndMoveOn msg card) model
@@ -3290,6 +3345,9 @@ encodeMsg msg =
         CardMoved card ->
             tagged "CardMoved" [ ( "card", Encode.string card ) ]
 
+        GlideMeasured card offset ->
+            tagged "GlideMeasured" [ ( "card", Encode.string card ), ( "offset", Maybe.map Encode.float offset |> Maybe.withDefault Encode.null ) ]
+
         OptionKeyed card option ->
             tagged "OptionKeyed" [ ( "card", Encode.string card ), ( "option", Encode.string option ) ]
 
@@ -3621,6 +3679,11 @@ msgDecoder =
 
                     "CardMoved" ->
                         Decode.map CardMoved (Decode.field "card" Decode.string)
+
+                    "GlideMeasured" ->
+                        Decode.map2 GlideMeasured
+                            (Decode.field "card" Decode.string)
+                            (Decode.field "offset" (Decode.nullable Decode.float))
 
                     "ParkKeyed" ->
                         Decode.map ParkKeyed (Decode.field "card" Decode.string)

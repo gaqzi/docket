@@ -263,65 +263,7 @@ suite =
             , test "the Backquote key keeps opening the reporter on a board with a focused card" <|
                 \_ -> keyIn focusedBoard (keyJsonCode "§" "Backquote" "BODY" False noMods) |> Expect.equal (Ok Main.ReportOpened)
             ]
-        , describe "messages"
-            [ test "update records every message, the reporter's and failed polls included, oldest first" <|
-                \_ ->
-                    fresh
-                        |> update Main.Started
-                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
-                        |> update (Main.BoardLoaded Nothing (Ok Fixtures.board))
-                        |> update (Main.BoardLoaded Nothing (Err Http.NetworkError))
-                        |> update Main.ReportOpened
-                        |> update (Main.ReportTyped "x")
-                        |> update (Main.DetailToggled "c1" "Today" True)
-                        |> update (Main.ReportReplied "page-1:1" (Outbox.Filed "r1"))
-                        |> update Main.NoOp
-                        |> Main.messages
-                        |> Expect.equal
-                            [ Main.Started
-                            , Main.BoardLoaded Nothing (Ok Fixtures.board)
-                            , Main.BoardLoaded Nothing (Ok Fixtures.board)
-                            , Main.BoardLoaded Nothing (Err Http.NetworkError)
-                            , Main.ReportOpened
-                            , Main.ReportTyped "x"
-                            , Main.DetailToggled "c1" "Today" True
-                            , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
-                            , Main.NoOp
-                            ]
-            , test "update leaves Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver out of the history while the messages around them stay" <|
-                \_ ->
-                    fresh
-                        |> update Main.Started
-                        |> update (Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board))
-                        |> update (Main.Tick (Time.millisToPosix 1))
-                        |> update Main.BoardUnchanged
-                        |> update (Main.ReplyTimed (Time.millisToPosix 1))
-                        |> update (Main.Tick (Time.millisToPosix 2))
-                        |> update Main.BoardUnchanged
-                        |> update Main.ReportDraggedOver
-                        |> update Main.ReportDraggedOver
-                        |> update (Main.ReportTyped "x")
-                        |> update (Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board))
-                        |> Main.messages
-                        |> Expect.equal
-                            [ Main.Started
-                            , Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board)
-                            , Main.ReportTyped "x"
-                            , Main.BoardLoaded (Just "\"t2\"") (Ok Fixtures.board)
-                            ]
-            , test "update records a changes reply" <|
-                \_ ->
-                    fresh
-                        |> update (Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board))
-                        |> update (Main.BoardChanged (Just "\"t2\"") changes)
-                        |> Main.messages
-                        |> Expect.equal
-                            [ Main.BoardLoaded (Just "\"t1\"") (Ok Fixtures.board)
-                            , Main.BoardChanged (Just "\"t2\"") changes
-                            ]
-            , test "a fresh page has recorded nothing" <|
-                \_ -> Main.messages fresh |> Expect.equal []
-            ]
+        , describe "messages" (List.map historyRow historyRows)
         , describe "restore"
             [ test "a live page that focused a card and typed in its field restores to the same focus and typing" <|
                 \_ ->
@@ -591,6 +533,22 @@ suite =
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "maybe 80") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
+            , test "a key typed after restoring a saved model with 25 board loads keeps every message" <|
+                \_ ->
+                    let
+                        filed : List Main.Msg
+                        filed =
+                            List.map load (List.range 1 25)
+
+                        loaded : Main.Msg
+                        loaded =
+                            Main.ReportLoaded (Ok { messages = filed, scroll = { x = 0, y = 0 }, model = Just fresh })
+                    in
+                    restoring
+                        |> update loaded
+                        |> update (typed 1)
+                        |> Main.messages
+                        |> Expect.equal (filed ++ [ loaded, typed 1 ])
             , test "once the messages are folded the page polls the board again" <|
                 \_ ->
                     update (Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Nothing })) restoring
@@ -679,6 +637,205 @@ suite =
                             ]
             ]
         ]
+
+
+type alias HistoryRow =
+    { name : String
+    , sent : List Main.Msg
+    , kept : List Main.Msg
+    }
+
+
+historyRow : HistoryRow -> Test
+historyRow row =
+    test row.name <|
+        \_ ->
+            List.foldl update fresh row.sent
+                |> Main.messages
+                |> Expect.equal row.kept
+
+
+historyRows : List HistoryRow
+historyRows =
+    [ { name = "a fresh page has recorded nothing"
+      , sent = []
+      , kept = []
+      }
+    , { name = "every message is recorded, the reporter's and failed polls included, oldest first"
+      , sent =
+            [ Main.Started
+            , load 1
+            , load 2
+            , failedLoad
+            , Main.ReportOpened
+            , Main.ReportTyped "x"
+            , Main.DetailToggled "c1" "Today" True
+            , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
+            , Main.NoOp
+            ]
+      , kept =
+            [ Main.Started
+            , load 1
+            , load 2
+            , failedLoad
+            , Main.ReportOpened
+            , Main.ReportTyped "x"
+            , Main.DetailToggled "c1" "Today" True
+            , Main.ReportReplied "page-1:1" (Outbox.Filed "r1")
+            , Main.NoOp
+            ]
+      }
+    , { name = "Tick, BoardUnchanged, ReplyTimed and ReportDraggedOver are left out while the messages around them stay"
+      , sent =
+            [ Main.Started
+            , load 1
+            , Main.Tick (Time.millisToPosix 1)
+            , Main.BoardUnchanged
+            , Main.ReplyTimed (Time.millisToPosix 1)
+            , Main.Tick (Time.millisToPosix 2)
+            , Main.BoardUnchanged
+            , Main.ReportDraggedOver
+            , Main.ReportDraggedOver
+            , Main.ReportTyped "x"
+            , load 2
+            ]
+      , kept = [ Main.Started, load 1, Main.ReportTyped "x", load 2 ]
+      }
+    , { name = "a key typed after a load that draws a card drops nothing"
+      , sent = [ load 1, typed 1, typed 2 ]
+      , kept = [ load 1, typed 1, typed 2 ]
+      }
+    , { name = "a load that draws no card drops everything before it"
+      , sent = [ load 1, typed 1, emptyLoad ]
+      , kept = [ emptyLoad ]
+      }
+    , { name = "a load that draws a card after an empty one keeps the empty load and what follows"
+      , sent = [ load 1, emptyLoad, typed 1, secondCardLoad ]
+      , kept = [ emptyLoad, typed 1, secondCardLoad ]
+      }
+    , { name = "a failed load on a board with no card drops nothing"
+      , sent = [ emptyLoad, typed 1, failedLoad ]
+      , kept = [ emptyLoad, typed 1, failedLoad ]
+      }
+    , { name = "the 19th board load trims nothing"
+      , sent = withKeys load 1 18 ++ [ load 19 ]
+      , kept = withKeys load 1 18 ++ [ load 19 ]
+      }
+    , { name = "the 20th board load drops what comes before the 10th-newest"
+      , sent = withKeys load 1 19 ++ [ load 20 ]
+      , kept = withKeys load 11 19 ++ [ load 20 ]
+      }
+    , { name = "a key typed with 10 board loads kept drops nothing"
+      , sent = withKeys load 11 20 ++ [ typed 21 ]
+      , kept = withKeys load 11 20 ++ [ typed 21 ]
+      }
+    , { name = "a failed load does not count towards the 20 board loads"
+      , sent = withKeys load 1 19 ++ [ failedLoad ]
+      , kept = withKeys load 1 19 ++ [ failedLoad ]
+      }
+    , { name = "changes replies count towards the 20 board loads along with a whole board"
+      , sent = [ load 1, typed 1 ] ++ withKeys changed 2 19 ++ [ changed 20 ]
+      , kept = withKeys changed 11 19 ++ [ changed 20 ]
+      }
+    , { name = "changes that leave the board with no card drop everything before them"
+      , sent = [ load 1, typed 1, emptyingChanges ]
+      , kept = [ emptyingChanges ]
+      }
+    , { name = "changes carrying no open card, merged into a board that still draws one, drop nothing"
+      , sent = [ load 1, typed 1, sentCardChanges ]
+      , kept = [ load 1, typed 1, sentCardChanges ]
+      }
+    , { name = "a stale reply that would leave no card, on a board that draws one, drops nothing"
+      , sent = [ load 1, typed 1, staleEmptyingChanges ]
+      , kept = [ load 1, typed 1, staleEmptyingChanges ]
+      }
+    , { name = "a stale reply on a board with no card drops nothing"
+      , sent = [ emptyLoad, typed 1, staleEmptyingChanges ]
+      , kept = [ emptyLoad, typed 1, staleEmptyingChanges ]
+      }
+    , { name = "a stale reply counts towards the 20 board loads"
+      , sent = withKeys load 1 18 ++ [ staleEmptyingChanges, load 19 ]
+      , kept = withKeys load 11 18 ++ [ staleEmptyingChanges, load 19 ]
+      }
+    ]
+
+
+{-| The nth whole-board load, which draws card c1.
+-}
+load : Int -> Main.Msg
+load n =
+    Main.BoardLoaded (Just ("B" ++ String.fromInt n)) (Ok Fixtures.board)
+
+
+{-| The nth changes reply, after which the board still draws card c1.
+-}
+changed : Int -> Main.Msg
+changed n =
+    Main.BoardChanged (Just ("C" ++ String.fromInt n)) Fixtures.board
+
+
+typed : Int -> Main.Msg
+typed n =
+    Main.TypedChanged "c1" ("T" ++ String.fromInt n)
+
+
+{-| The board messages numbered first to last, each followed by its typed key.
+-}
+withKeys : (Int -> Main.Msg) -> Int -> Int -> List Main.Msg
+withKeys board first last =
+    List.concatMap (\n -> [ board n, typed n ]) (List.range first last)
+
+
+emptyLoad : Main.Msg
+emptyLoad =
+    Main.BoardLoaded (Just "E1") (Ok (boardOfCard "c1" Board.Sent))
+
+
+secondCardLoad : Main.Msg
+secondCardLoad =
+    Main.BoardLoaded (Just "B2") (Ok (boardOfCard "c2" Board.Open))
+
+
+failedLoad : Main.Msg
+failedLoad =
+    Main.BoardLoaded Nothing (Err Http.NetworkError)
+
+
+emptyingChanges : Main.Msg
+emptyingChanges =
+    Main.BoardChanged (Just "gone") (boardOfCard "c1" Board.Sent)
+
+
+sentCardChanges : Main.Msg
+sentCardChanges =
+    Main.BoardChanged (Just "sent") (boardOfCard "c2" Board.Sent)
+
+
+{-| A reply below the seq of every board here, which would leave no card if it
+were merged.
+-}
+staleEmptyingChanges : Main.Msg
+staleEmptyingChanges =
+    let
+        board : Board.Board
+        board =
+            boardOfCard "c1" Board.Sent
+    in
+    Main.BoardChanged (Just "stale") { board | seq = 0 }
+
+
+boardOfCard : String -> Board.Status -> Board.Board
+boardOfCard id status =
+    let
+        board : Board.Board
+        board =
+            Fixtures.board
+
+        card : Board.Card
+        card =
+            Fixtures.card
+    in
+    { board | sessions = [ Fixtures.session [ { card | id = id, status = status } ] ] }
 
 
 update : Main.Msg -> Main.Model -> Main.Model

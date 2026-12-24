@@ -892,7 +892,7 @@ reportStoreAtStart flags =
         []
 
 
-{-| Every message since the page loaded, oldest first.
+{-| The messages the history keeps, oldest first.
 -}
 messages : Model -> List Msg
 messages model =
@@ -925,7 +925,7 @@ update msg model =
                 cmd
     in
     ( if isRecorded msg then
-        { marked | history = recorded msg :: marked.history }
+        { marked | history = trimmedHistory model.board (recorded msg :: marked.history) }
 
       else
         marked
@@ -960,6 +960,69 @@ endPressOnKey msg model =
 
         _ ->
             model
+
+
+{-| The history, newest first, as the page keeps it, given the board it held
+before the newest message. Only a board load trims: one that draws a board with no
+card drops everything before it (a stale reply draws none), and the 20th drops
+what comes before the 10th-newest.
+-}
+trimmedHistory : Board -> List Msg -> List Msg
+trimmedHistory held history =
+    case history of
+        newest :: _ ->
+            if not (isBoardLoad newest) then
+                history
+
+            else if Maybe.map isEmptyBoard (boardDrawnBy newest (Just held)) == Just True then
+                [ newest ]
+
+            else if List.length (List.filter isBoardLoad history) < 20 then
+                history
+
+            else
+                backToBoardLoad 10 history
+
+        [] ->
+            history
+
+
+isBoardLoad : Msg -> Bool
+isBoardLoad msg =
+    case msg of
+        BoardLoaded _ (Ok _) ->
+            True
+
+        BoardChanged _ _ ->
+            True
+
+        _ ->
+            False
+
+
+{-| The newest messages of a newest-first history, down to and including its
+nth board load; all of them when it has fewer.
+-}
+backToBoardLoad : Int -> List Msg -> List Msg
+backToBoardLoad n history =
+    takeToBoardLoad n history []
+
+
+takeToBoardLoad : Int -> List Msg -> List Msg -> List Msg
+takeToBoardLoad n history taken =
+    case history of
+        msg :: older ->
+            if not (isBoardLoad msg) then
+                takeToBoardLoad n older (msg :: taken)
+
+            else if n > 1 then
+                takeToBoardLoad (n - 1) older (msg :: taken)
+
+            else
+                List.reverse (msg :: taken)
+
+        [] ->
+            List.reverse taken
 
 
 {-| The message as the history keeps it: a report read from storage without its

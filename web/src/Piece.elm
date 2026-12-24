@@ -904,25 +904,24 @@ goes in as a string, empty for none, as a new `Just` would defeat the laziness.
 -}
 lazyBriefing : Links msg -> (String -> Bool -> msg) -> Source msg -> Html msg
 lazyBriefing links onToggle source =
-    Html.map (fromBriefingEvent links (onToggle source.name))
+    Html.map (fromFoldEvent links (onToggle source.name))
         (lazyBriefingEvents source.name (Maybe.withDefault "" source.title) source.open source.briefing links.prefixes links.project)
 
 
-lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html BriefingEvent
+lazyBriefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
 lazyBriefingEvents =
     Html.Lazy.lazy6 (\name title open briefing prefixes project -> briefingEvents name title open briefing prefixes project)
 
 
-{-| What a source's briefing asks for: what a link in it does, or to open or
-close its rest.
+{-| What a fold asks for: what a link in it does, or to open or close its rest.
 -}
-type BriefingEvent
+type FoldEvent
     = Followed LinkEvent
     | Toggled Bool
 
 
-fromBriefingEvent : Links msg -> (Bool -> msg) -> BriefingEvent -> msg
-fromBriefingEvent links onToggle event =
+fromFoldEvent : Links msg -> (Bool -> msg) -> FoldEvent -> msg
+fromFoldEvent links onToggle event =
     case event of
         Followed followed ->
             fromLinkEvent links followed
@@ -966,7 +965,7 @@ richTextEvents doc prefixes project =
     richText (eventLinks prefixes project) doc
 
 
-briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html BriefingEvent
+briefingEvents : String -> String -> Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
 briefingEvents name title open briefing prefixes project =
     let
         links : Links LinkEvent
@@ -981,15 +980,15 @@ briefingEvents name title open briefing prefixes project =
                 Nothing ->
                     ( Nothing, briefing )
 
-        parts : List (Html BriefingEvent)
+        parts : List (Html FoldEvent)
         parts =
             List.map (Html.map Followed) (sourceLineParts links (sourceName name title) line)
 
-        lineAttribute : Attribute BriefingEvent
+        lineAttribute : Attribute FoldEvent
         lineAttribute =
             attribute "data-part" "source-line"
 
-        briefingAttribute : Attribute BriefingEvent
+        briefingAttribute : Attribute FoldEvent
         briefingAttribute =
             attribute "data-part" "briefing"
     in

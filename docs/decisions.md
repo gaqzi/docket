@@ -12,6 +12,8 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-2c9 | A change to the log's line format marks the new lines and keeps reading every older line | docket |
 | dk-gzc | Page rules are tested in elm-test; each interaction on the page runs once end to end in a real browser | docket |
 | dk-sp8 | The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing | docket |
+| dk-2q5 | Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
+| dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
 
 ## Accepted
 
@@ -204,6 +206,57 @@ On the path between the page and the server, a lost, slow or repeated request ne
 #### How it was decided
 
 Decided by the owner on 2026-12-22 (docket card c544: "record as is").
+
+### dk-2q5: Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report
+
+Areas: docket
+
+\## Context
+
+The log holds the owner's private asks. A worker sent to measure typing lag ran its server on a copy of it, and the copies had to be found and deleted. The rule sat in a saved memory that workers do not load.
+
+\## Decision
+
+A test or measurement that needs a board generates its cards; `e2e/board-f.ts` builds one of 364. Nobody copies or serves the owner's log or sessions folder for it. Reproducing a filed report is the one exception: dk-ep5 replays the main log up to the report's line.
+
+\## Rationale
+
+\- The owner's asks stay out of test folders.
+\- Script/context shows decisions to every agent that starts work in the area.
+
+\## Alternatives Considered
+
+\- **Keep it as a memory:** the worker that copied the log never saw it.
+\- **A line in CLAUDE.md:** it is not something every session needs, only those that test or measure docket.
+
+#### How it was decided
+
+Approved by the owner on 2026-12-24, docket c816.
+
+### dk-61o: Text a session reads on every call holds only what changes its next move
+
+Areas: session-mod
+
+\## Context
+
+The owner cut two such texts, the `/docket on` prompt and the ask tool's reply: "it seems like too much text". Nothing stops the next one from growing.
+
+\## Decision
+
+Text the session mod gives a session on every call or prompt says only what changes what the session does next, in as few words as do that. The docket's address, for one, stays out.
+
+\## Rationale
+
+\- Every session pays for these words on every call.
+\- A reviewer can test a sentence: what would the session do differently for having read it?
+
+\## Alternatives Considered
+
+\- **No rule, cut each text when it is noticed:** the owner has to spot every one.
+
+#### How it was decided
+
+Approved by the owner on 2026-12-24, docket c818.
 
 ## To decide
 

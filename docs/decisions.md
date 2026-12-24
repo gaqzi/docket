@@ -14,6 +14,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-sp8 | The page keeps working on a patchy connection: it acts at once, sends in the background, and loses or doubles nothing | docket |
 | dk-2q5 | Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
 | dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
+| dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
 
 ## Accepted
 
@@ -38,32 +39,6 @@ The docket page is one Elm 0.19.3 application under `web/`. `elm make --optimize
 #### How it was decided
 
 Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
-
-### dk-ep5: Every action is logged as an append-only JSON line tagged with its session
-
-Areas: docket
-
-\## Context
-The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
-\## Decision
-The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
-\- `seq` counts from 1 across the file.
-\- `at` is RFC 3339 UTC.
-\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
-
-A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the main log up to and including that seq into a fresh server recreates the server's state, and page.json recreates the page.
-\## Rationale
-\- Any state can be explained line by line and filtered to one session.
-\- Replaying on start gives persistence and the reproduction harness with one mechanism.
-\- A report is a folder an agent can read, and the main log up to its seq starts a server on it.
-\## Alternatives Considered
-\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
-\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
-\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
-
-#### How it was decided
-
-Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
 
 ### dk-2c9: A change to the log's line format marks the new lines and keeps reading every older line
 
@@ -258,6 +233,40 @@ Text the session mod gives a session on every call or prompt says only what chan
 
 Approved by the owner on 2026-12-24, docket c818.
 
+### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
+
+Areas: docket
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+
+The one file was never trimmed. The owner asked for daily files, "this way we don't keep building an ever-long file", and to "just keep a reference of which rows in the old files to tail" and "whatever is needed to make sure notifications work". This replaces dk-ep5.
+\## Decision
+The server appends one JSON line for each action to the current log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 and runs on from file to file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten.
+
+The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
+
+The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
+\## Rationale
+\- Any state in the kept files can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the log up to its seq starts a server on it while its files are kept.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+\- **One file that is never trimmed (dk-ep5):** it grows without end.
+\- **Copying all state into each new file:** the owner preferred a reference to the old rows.
+
+#### How it was decided
+
+Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
+
 ## To decide
 
 ## Superseded or withdrawn
@@ -289,3 +298,31 @@ A line is flushed before its request is answered and is never rewritten. The log
 #### How it was decided
 
 Decided by the owner on 2026-12-17/18 in a majordomo session: picked in an options message, text approved as written (Elm version updated to 0.19.3 at the owner's request).
+
+### dk-ep5: Every action is logged as an append-only JSON line tagged with its session
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-96j
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+\## Decision
+The server appends one JSON line for each action to one log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 across the file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten. The log is the server's only state: on start the server applies every line in order, and refuses to start on a line it cannot read. The file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the main log up to and including that seq into a fresh server recreates the server's state, and page.json recreates the page.
+\## Rationale
+\- Any state can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the main log up to its seq starts a server on it.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+
+#### How it was decided
+
+Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.

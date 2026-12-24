@@ -276,7 +276,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", s.failRestart(l.Session, err)
 	}
 	old := l.Started
-	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: l.HandOff}
+	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: successorPrompt(old.Prompt, l.HandOff)}
 	if start.Window == "" {
 		if off, err := s.announceOpening(l.Session, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
@@ -293,6 +293,16 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", err
 	}
 	return token, nil
+}
+
+// successorPrompt is the first prompt of the session that replaces one started
+// with first: the hand-off, after the slash command first begins with, if any.
+func successorPrompt(first, handOff string) string {
+	words := strings.Fields(first)
+	if len(words) == 0 || !strings.HasPrefix(words[0], "/") || words[0] == "/" {
+		return handOff
+	}
+	return words[0] + " " + handOff
 }
 
 // findSuccessor makes sure the docket session exists and returns the window of

@@ -28,6 +28,9 @@ const (
 	handedOff   = "carry on with dk-mt7.6"
 	handOffFile = handedOff + "\nEND OF HANDOVER\n"
 	nothingFile = "NOTHING TO HAND OVER\nEND OF HANDOVER\n"
+	// restartPrompt is the first prompt of the session that replaces one started
+	// with firstPrompt, from handOffFile.
+	restartPrompt = "/workflow:majordomo carry on with dk-mt7.6"
 
 	busy = `{"status":"busy","project":"/work/shop"}`
 
@@ -101,18 +104,24 @@ func (e *rexEnv) typedAt(session string) time.Time {
 	return at
 }
 
-// clockAt holds the server's clock at after the land of claude-1 was typed,
+// clockAt holds the server's clock at after the land of the session was typed,
 // until the returned func is called.
-func (e *rexEnv) clockAt(after time.Duration) (release func()) {
+func (e *rexEnv) clockAt(session string, after time.Duration) (release func()) {
 	e.t.Helper()
-	e.clock.hold(e.typedAt("claude-1").Add(after))
+	e.clock.hold(e.typedAt(session).Add(after))
 	return func() { e.clock.hold(time.Time{}) }
 }
 
 // poll is one poll of the hand-off files, after the land of claude-1 was typed.
 func (e *rexEnv) poll(after time.Duration) {
 	e.t.Helper()
-	defer e.clockAt(after)()
+	e.pollAfterLandOf("claude-1", after)
+}
+
+// pollAfterLandOf is poll, timed from the typed land of the session.
+func (e *rexEnv) pollAfterLandOf(session string, after time.Duration) {
+	e.t.Helper()
+	defer e.clockAt(session, after)()
 	e.docket.Poll()
 }
 
@@ -148,6 +157,19 @@ var (
 )
 
 func note(text string) map[string]any { return map[string]any{"landNote": text} }
+
+// lastWindowNew is the arguments of the last call that asked rex for a tab, nil
+// when there was none.
+func (e *rexEnv) lastWindowNew() []string {
+	e.t.Helper()
+	var args []string
+	for _, c := range e.rexCalls() {
+		if len(c) > 1 && c[0] == "window" && c[1] == "new" {
+			args = c
+		}
+	}
+	return args
+}
 
 // openedToken is the token of the last tab rex was asked to open.
 func (e *rexEnv) openedToken() string {
@@ -203,12 +225,12 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 	if token == old.Token {
 		t.Fatalf("expected a token of its own, got the old one %s", token)
 	}
-	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", handedOff), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", restartPrompt), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
 		{"claude-1", "restart.opening", map[string]any{"tab": token}},
 		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
-			"project": "docket", "dir": dir, "mode": "bypassPermissions", "prompt": handedOff}},
+			"project": "docket", "dir": dir, "mode": "bypassPermissions", "prompt": restartPrompt}},
 		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
 		{"claude-1", "session.replaced", map[string]any{"tab": token}},
 	}, gotLines, "the lines of the restart")
@@ -216,6 +238,58 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 	require.Equal(t, gotCalls, e.rexCallsAfter(calls), "no rex call by later polls")
 	require.Equal(t, gotLines, e.newLines(lines), "nothing logged by later polls")
 	e.requireJSON(`{}`, e.reportIn("claude-2", token), 200)
+}
+
+func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_it_replaces(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		first string
+		want  string
+	}{
+		{"a command and an ask", "/workflow:majordomo fix the flaky test", "/workflow:majordomo carry on with dk-mt7.6"},
+		{"a command alone", "/workflow:majordomo", "/workflow:majordomo carry on with dk-mt7.6"},
+		{"no command", "fix the flaky test", "carry on with dk-mt7.6"},
+		{"spaces before the command", " /bjornstack:dispatch dk-mt7", "/bjornstack:dispatch carry on with dk-mt7.6"},
+		{"a lone slash", "/ fix the flaky test", "carry on with dk-mt7.6"},
+		{"a newline after the command", "/workflow:majordomo\nfix it", "/workflow:majordomo carry on with dk-mt7.6"},
+		{"a newline before the command", "\n/workflow:majordomo fix it", "/workflow:majordomo carry on with dk-mt7.6"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logDir string
+			e := startRex(t, func(s *rexSetup) {
+				logDir = filepath.Dir(s.home)
+				s.logDir = logDir
+			})
+			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
+			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.landed("claude-1")
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+
+			e.poll(0)
+
+			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+		})
+	}
+}
+
+// The docket restart leaves the successor's first prompt to be read from its
+// session.started line.
+func TestServer_a_session_that_replaced_another_hands_the_command_on_when_restarted(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.poll(0)
+	e.requireOK(e.reportIn("claude-2", e.openedToken()))
+	e.restarted()
+	e.landed("claude-2")
+	e.writeHandOff(logDir, "claude-2", "land it\nEND OF HANDOVER\n")
+
+	e.pollAfterLandOf("claude-2", 0)
+
+	require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
 }
 
 func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *testing.T) {
@@ -250,7 +324,7 @@ func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
 			require.Equal(t, loggedLine{"claude-1", "handoff.complete", map[string]any{"handoff": tt.want}}, e.lines()[lines], "the hand-off logged")
 		})
 	}
@@ -695,7 +769,7 @@ func TestServer_a_hand_off_completed_while_the_session_waits_restarts_it_and_typ
 // to end.
 func (e *rexEnv) pollInBackground(after time.Duration) (wait func()) {
 	e.t.Helper()
-	release := e.clockAt(after)
+	release := e.clockAt("claude-1", after)
 	h := e.docket
 	done := make(chan struct{})
 	go func() {
@@ -955,7 +1029,7 @@ func TestServer_a_card_posted_before_a_resumed_restart_finds_the_new_tab_open_li
 
 	require.Equal(t, []loggedLine{
 		{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
-			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": handedOff}},
+			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}},
 		{"claude-1", "land.called-off", map[string]any{"card": "c1"}},
 	}, logged, "the new tab logged, then the landing called off")
 	require.Equal(t, []string{"window ls"}, without(commands, "ls --json"), "no tab opened or closed")
@@ -1146,8 +1220,8 @@ func TestServer_a_resumed_restart_records_the_tab_under_the_token_logged_before_
 
 			started := slices.DeleteFunc(e.newLines(lines), func(l loggedLine) bool { return l.Action != "session.started" })
 			require.Equal(t, []loggedLine{{"claude-1", "session.started", map[string]any{"token": token, "window": "window:w2",
-				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": handedOff}}}, started, "the new tab")
-			require.Equal(t, token, e.openedToken(), "the only token rex was given")
+				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}}}, started, "the new tab")
+			require.Equal(t, windowArgs(token, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), e.lastWindowNew(), "the last tab rex was asked to open")
 		})
 	}
 }

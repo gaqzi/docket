@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"docket/internal/server"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestPageBuild(t *testing.T) {
@@ -26,7 +28,7 @@ func TestPageBuild(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := server.PageBuild(tt.shell, tt.head, []byte(tt.app), []byte(tt.style))
 
-			requireEqual(t, tt.want, got == built, "the id of the page files to match only for the same content")
+			require.Equal(t, tt.want, got == built, "expected the id of the page files to match only for the same content")
 		})
 	}
 }

@@ -40,6 +40,7 @@ type Waiting struct {
 // session's previous line left, which the line then does not repeat.
 type SessionStateLine struct {
 	SessionState
+
 	SameMessage bool `json:"sameMessage,omitempty"`
 }
 

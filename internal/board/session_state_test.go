@@ -1,12 +1,12 @@
 package board_test
 
 import (
-	"errors"
-	"strings"
 	"testing"
 
 	"docket/internal/board"
 	"docket/internal/log"
+
+	"github.com/stretchr/testify/require"
 )
 
 func stateLine(seq int, session, data string) log.Line {
@@ -39,8 +39,8 @@ func TestState_SessionState(t *testing.T) {
 
 			got, ok := s.SessionState(c.id)
 
-			requireEqual(t, c.want, got, "the state of "+c.id)
-			requireEqual(t, c.wantOK, ok, "whether a state of "+c.id+" is held")
+			require.Equal(t, c.want, got, "expected the state of "+c.id)
+			require.Equal(t, c.wantOK, ok, "expected whether a state of "+c.id+" is held")
 		})
 	}
 }
@@ -48,12 +48,10 @@ func TestState_SessionState(t *testing.T) {
 func requireRefusalsNaming(t *testing.T, session string, checked, applied error) {
 	t.Helper()
 	var gotChecked, gotApplied *board.Refusal
-	if !errors.As(checked, &gotChecked) || !errors.As(applied, &gotApplied) {
-		t.Fatalf("expected Check and Apply to refuse with a Refusal, got %v and %v", checked, applied)
-	}
-	if !strings.Contains(gotChecked.Text, session) || !strings.Contains(gotApplied.Text, session) {
-		t.Fatalf("expected both refusals to name session %s, got %q and %q", session, gotChecked.Text, gotApplied.Text)
-	}
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	require.Contains(t, gotChecked.Text, session, "expected the refusal of Check to name the session")
+	require.Contains(t, gotApplied.Text, session, "expected the refusal of Apply to name the session")
 }
 
 func TestState_Check_and_Apply_refuse_a_sameMessage_line_of_a_session_that_holds_no_message(t *testing.T) {
@@ -75,8 +73,8 @@ func TestState_Check_and_Apply_refuse_a_sameMessage_line_of_a_session_that_holds
 
 			requireRefusalsNaming(t, "s1", checked, applied)
 			after, heldAfter := s.SessionState("s1")
-			requireEqual(t, before, after, "the state of s1 unchanged")
-			requireEqual(t, heldBefore, heldAfter, "whether a state of s1 is held unchanged")
+			require.Equal(t, before, after, "expected the state of s1 unchanged")
+			require.Equal(t, heldBefore, heldAfter, "expected whether a state of s1 is held unchanged")
 		})
 	}
 }
@@ -86,6 +84,6 @@ func TestState_Apply_of_a_state_line_of_a_session_that_never_asked_creates_no_se
 
 	got := s.Shown()
 
-	requireEqual(t, board.View{Seq: 1, Sessions: []board.SessionView{}}, got, "a board with no session")
-	requireEqual(t, false, s.Knows("s1"), "s1 to stay unknown, having asked nothing")
+	require.Equal(t, board.View{Seq: 1, Sessions: []board.SessionView{}}, got, "expected a board with no session")
+	require.False(t, s.Knows("s1"), "expected s1 to stay unknown, having asked nothing")
 }

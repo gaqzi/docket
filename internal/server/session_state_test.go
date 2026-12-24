@@ -9,8 +9,13 @@ package server_test
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
 )
 
 const migrating = `{"status":"waiting","waitingFor":"permission prompt","lastMessage":"I'll run the migration now.","project":"/work/shop"}`
@@ -41,15 +46,11 @@ type flaggedSession struct {
 // flagged is the sessions of a board reply of sessions with no lastMessage.
 func (e *env) flagged(got boardReply) []flaggedSession {
 	e.t.Helper()
-	if got.status != 200 {
-		e.t.Fatalf("expected status 200 with a board, got %d %q", got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected status 200 with a board, got body %q", got.body)
 	var b struct {
 		Sessions []flaggedSession `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(got.body), &b); err != nil {
-		e.t.Fatalf("expected a JSON board of waiting texts, got %q: %v", got.body, err)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &b), "expected a JSON board of waiting texts, got %q", got.body)
 	return b.Sessions
 }
 
@@ -68,9 +69,9 @@ func (e *env) waiting() waitingDoc {
 			Waiting *waitingDoc `json:"waiting"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(got.body), &b); err != nil || len(b.Sessions) != 1 || b.Sessions[0].Waiting == nil {
-		e.t.Fatalf("expected a board of one waiting session, got %d %q", got.status, shorten(got.body))
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &b), "expected a JSON board, got %d %q", got.status, shorten(got.body))
+	require.Len(e.t, b.Sessions, 1, "expected a board of one session, got %d %q", got.status, shorten(got.body))
+	require.NotNil(e.t, b.Sessions[0].Waiting, "expected the session to be waiting, got %d %q", got.status, shorten(got.body))
 	return *b.Sessions[0].Waiting
 }
 
@@ -104,9 +105,9 @@ func TestServer_a_state_that_cannot_be_logged_fails_and_is_logged_when_posted_ag
 	again := e.state("s1", prompted)
 
 	e.requireRefused(failed, 500, "disk full")
-	requireEqual(t, []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}}}, shown, "s1 not flagged after the failed write")
+	require.Equal(t, []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}}}, shown, "expected s1 not flagged after the failed write")
 	e.requireJSON(`{}`, again, 200)
-	requireEqual(t, 1, e.stateLines(), "the state posted again to be logged")
+	require.Equal(t, 1, e.stateLines(), "expected the state posted again to be logged")
 }
 
 func TestServer_logs_a_later_state_s_message_only_when_it_differs_from_the_one_held(t *testing.T) {
@@ -137,8 +138,8 @@ func TestServer_logs_a_later_state_s_message_only_when_it_differs_from_the_one_h
 
 			e.requireJSON(`{}`, got, 200)
 			lines := e.logged()
-			requireEqual(t, 2, len(lines), "a line for each state")
-			requireEqual(t, decodeMap(t, tt.want), decodeMap(t, string(lines[1].Data)), "the second line's data")
+			require.Len(t, lines, 2, "expected a line for each state")
+			require.Equal(t, decodeMap(t, tt.want), decodeMap(t, string(lines[1].Data)), "expected the second line's data")
 		})
 	}
 }
@@ -176,7 +177,7 @@ func TestServer_logs_a_state_only_when_its_status_waitingFor_or_lastMessage_chan
 			got := e.state("s1", tt.next)
 
 			e.requireJSON(`{}`, got, 200)
-			requireEqual(t, tt.want, e.stateLines(), "the session.state lines in the log")
+			require.Equal(t, tt.want, e.stateLines(), "expected the session.state lines in the log")
 		})
 	}
 }
@@ -211,7 +212,7 @@ func TestServer_refuses_a_state_with_a_bad_session_status_project_or_waitingFor_
 			got := e.state(tt.session, tt.body)
 
 			e.requireRefused(got, 400, tt.want)
-			requireEqual(t, 0, len(e.logged()), "nothing logged")
+			require.Empty(t, e.logged(), "expected nothing logged")
 		})
 	}
 }
@@ -238,9 +239,12 @@ func TestServer_logs_a_state_under_its_session_as_posted_up_to_its_limits(t *tes
 
 			e.requireJSON(`{}`, got, 200)
 			lines := e.logged()
-			requireEqual(t, 1, len(lines), "one line in the log")
-			requireEqual(t, tt.session, lines[0].Session, "the line's session")
-			requireEqual(t, decodeMap(t, tt.body), decodeMap(t, string(lines[0].Data)), "the line's data")
+			count := len(lines)
+			require.Equal(t, 1, count, "expected one line in the log")
+			require.Equal(t, tt.session, lines[0].Session, "expected the line's session")
+			want, data := decodeMap(t, tt.body), decodeMap(t, string(lines[0].Data))
+			same := reflect.DeepEqual(want, data)
+			require.True(t, same, "expected the line's data to be the %d bytes posted, got %d bytes: want %.200v, got %.200v; %s", len(tt.body), len(lines[0].Data), want, data, testsetup.FirstDifference(want, data))
 		})
 	}
 }
@@ -252,7 +256,7 @@ func TestServer_refuses_a_state_that_is_not_application_json_with_415_and_logs_n
 	got := e.exec(request{method: "POST", path: "/api/sessions/s1/state", headers: map[string]string{"Content-Type": "text/plain"}, body: prompted})
 
 	e.requireRefused(got, 415, "application/json")
-	requireEqual(t, 0, len(e.logged()), "nothing logged")
+	require.Empty(t, e.logged(), "expected nothing logged")
 }
 
 func TestServer_the_flag_follows_the_session_s_last_state(t *testing.T) {
@@ -276,7 +280,7 @@ func TestServer_the_flag_follows_the_session_s_last_state(t *testing.T) {
 			got := e.flagged(e.getBoard("", ""))
 
 			want := []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}, Waiting: tt.want}}
-			requireEqual(t, want, got, "the flag of s1, with no message as none was posted")
+			require.Equal(t, want, got, "expected the flag of s1, with no message as none was posted")
 		})
 	}
 }
@@ -303,7 +307,7 @@ func TestServer_a_session_waiting_before_its_first_ask_is_flagged_once_it_has_a_
 	got := e.flagged(e.getBoard("", ""))
 
 	want := []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}, Waiting: map[string]string{"waitingFor": "permission prompt"}}}
-	requireEqual(t, want, got, "s1's stack flagged")
+	require.Equal(t, want, got, "expected s1's stack flagged")
 }
 
 func TestServer_a_changes_poll_carries_the_flag_of_each_session_changed_after_the_seq(t *testing.T) {
@@ -341,7 +345,7 @@ func TestServer_a_changes_poll_carries_the_flag_of_each_session_changed_after_th
 
 			got := e.flagged(e.getBoard(fmt.Sprintf("?since=%d", since), tag))
 
-			requireEqual(t, tt.want, got, "the sessions changed since the seq")
+			require.Equal(t, tt.want, got, "expected the sessions changed since the seq")
 		})
 	}
 }
@@ -366,7 +370,7 @@ func TestServer_shows_the_whole_message_after_states_that_leave_it_unchanged(t *
 			got := e.waiting()
 
 			want := waitingDoc{WaitingFor: "input needed", Message: "I'll run the migration now.", MessageDoc: json.RawMessage(para("I'll run the migration now."))}
-			requireEqual(t, want, got, "the flag of the last state with the message of the first")
+			require.Equal(t, want, got, "expected the flag of the last state with the message of the first")
 		})
 	}
 }

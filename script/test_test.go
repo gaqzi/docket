@@ -27,11 +27,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 // stubHead appends the stub's name and arguments to $LOG, prints them (and
@@ -106,39 +109,25 @@ func git(t *testing.T, args ...string) string {
 	cmd := exec.Command("git", args...)
 	cmd.Env = cleanEnv()
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
+	require.NoError(t, err, "expected git %v to succeed; output:\n%s", args, out)
 	return string(out)
 }
 
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func equal(t *testing.T, want, got any, msg string, args ...any) {
-	t.Helper()
-	if !reflect.DeepEqual(want, got) {
-		t.Fatalf(msg+"\nwant: %v\ngot:  %v", append(args, want, got)...)
-	}
-}
-
-func write(t *testing.T, path, content string) {
-	t.Helper()
-	must(t, writeFile(path, content))
-}
-
 // writeFile writes an executable file and returns once it can be executed.
-func writeFile(path, content string) error {
-	return writeFileHolding(path, content, nil)
+// msgAndArgs says what was expected, in place of the default message.
+func writeFile(t *testing.T, path, content string, msgAndArgs ...any) {
+	t.Helper()
+	if len(msgAndArgs) == 0 {
+		msgAndArgs = []any{"expected to write %s", path}
+	}
+	require.NoError(t, writeFileHolding(t, path, content, nil), msgAndArgs...)
 }
 
 // writeFileHolding is writeFile that calls holding with the file still open
-// for writing, so a test can leave a writer behind that write must wait for.
-func writeFileHolding(path, content string, holding func(*os.File)) error {
+// for writing, so a test can leave a writer behind that the write must wait
+// for.
+func writeFileHolding(t *testing.T, path, content string, holding func(*os.File)) error {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -156,7 +145,8 @@ func writeFileHolding(path, content string, holding func(*os.File)) error {
 	if err != nil {
 		return err
 	}
-	return waitForNoWriters(path)
+	waitForNoWriters(t, path)
+	return nil
 }
 
 // waitForNoWriters returns once no process holds path open for writing. A
@@ -166,29 +156,24 @@ func writeFileHolding(path, content string, holding func(*os.File)) error {
 // shrinks. The probe is a read lease, which the kernel refuses with EAGAIN
 // exactly while a writer exists; closing the file releases it, so it blocks
 // no one.
-func waitForNoWriters(path string) error {
+func waitForNoWriters(t *testing.T, path string) {
+	t.Helper()
 	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_SETLEASE, syscall.F_RDLCK)
-		if errno == 0 {
-			return nil
-		}
-		if errno != syscall.EAGAIN || time.Now().After(deadline) {
-			return fmt.Errorf("waiting for writers of %s to close: %v", path, errno)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	require.NoError(t, err, "expected to open %s to wait for its writers", path)
+	defer func() { _ = f.Close() }()
+	fd := f.Fd()
+	var errno syscall.Errno
+	require.Eventually(t, func() bool {
+		_, _, errno = syscall.Syscall(syscall.SYS_FCNTL, fd, syscall.F_SETLEASE, syscall.F_RDLCK)
+		return errno != syscall.EAGAIN
+	}, 10*time.Second, time.Millisecond, "expected the writers of %s to close within 10s", path)
+	require.Equal(t, syscall.Errno(0), errno, "expected the read lease on %s, got: %v", path, errno)
 }
 
 func realFile(t *testing.T, rel string) string {
 	t.Helper()
 	b, err := os.ReadFile(rel)
-	must(t, err)
+	require.NoError(t, err, "expected to read %s", rel)
 	return string(b)
 }
 
@@ -196,9 +181,9 @@ func realFile(t *testing.T, rel string) string {
 func installTools(t *testing.T, root string) {
 	t.Helper()
 	for _, name := range []string{"elm", "elm-test"} {
-		write(t, filepath.Join(root, "node_modules", ".bin", name), stub)
+		writeFile(t, filepath.Join(root, "node_modules", ".bin", name), stub)
 	}
-	write(t, filepath.Join(root, "node_modules", ".bin", "playwright"), playwrightStub)
+	writeFile(t, filepath.Join(root, "node_modules", ".bin", "playwright"), playwrightStub)
 }
 
 // newRepo makes a git repo holding the real script/test and its script/lib
@@ -212,19 +197,19 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	bin := t.TempDir()
 
 	git(t, "-C", root, "init", "-q")
-	write(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
-	write(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
-	write(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
-	write(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
-	write(t, filepath.Join(root, "script", "fmt"), stub)
-	write(t, filepath.Join(root, "script", "lint"), stub)
-	write(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
-	must(t, os.MkdirAll(filepath.Join(root, "web"), 0o755))
-	write(t, filepath.Join(bin, "go"), stub)
-	write(t, filepath.Join(bin, "claude"), stub)
-	write(t, filepath.Join(bin, "node"), nodeStub)
+	writeFile(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
+	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
+	writeFile(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
+	writeFile(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
+	writeFile(t, filepath.Join(root, "script", "fmt"), stub)
+	writeFile(t, filepath.Join(root, "script", "lint"), stub)
+	writeFile(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "web"), 0o755), "setup: create web/")
+	writeFile(t, filepath.Join(bin, "go"), stub)
+	writeFile(t, filepath.Join(bin, "claude"), stub)
+	writeFile(t, filepath.Join(bin, "node"), nodeStub)
 	realNode, err := exec.LookPath("node")
-	must(t, err)
+	require.NoError(t, err, "setup: find node")
 
 	env = append(cleanEnv(), "LOG="+log, "REAL_NODE="+realNode, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, log, env
@@ -236,14 +221,11 @@ func runTest(t *testing.T, root string, env []string) (string, int) {
 	cmd.Dir = t.TempDir()
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
-	if err == nil {
-		return string(out), 0
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		return string(out), exitErr.ExitCode()
 	}
-	exitErr, ok := err.(*exec.ExitError)
-	if !ok {
-		t.Fatalf("expected script/test to run, got %v", err)
-	}
-	return string(out), exitErr.ExitCode()
+	require.NoError(t, err, "expected script/test to run")
+	return string(out), 0
 }
 
 // result is what a finished run of script/test left.
@@ -275,7 +257,7 @@ func startRun(t *testing.T, root string, env []string, args ...string) *pendingR
 	p.cmd.Env = env
 	p.cmd.Stdout = p.stdout
 	p.cmd.Stderr = p.stderr
-	must(t, p.cmd.Start())
+	require.NoError(t, p.cmd.Start(), "expected to start script/test")
 	return p
 }
 
@@ -283,10 +265,10 @@ func (p *pendingRun) wait(t *testing.T) result {
 	t.Helper()
 	err := p.cmd.Wait()
 	r := result{stdout: p.stdout.String(), stderr: p.stderr.String()}
-	if exitErr, ok := err.(*exec.ExitError); ok {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		r.code = exitErr.ExitCode()
-	} else if err != nil {
-		t.Fatalf("expected script/test to run, got %v", err)
+	} else {
+		require.NoError(t, err, "expected script/test to run")
 	}
 	return r
 }
@@ -303,9 +285,9 @@ type section struct{ name, body string }
 func sections(t *testing.T, path string) []section {
 	t.Helper()
 	b, err := os.ReadFile(path)
-	must(t, err)
+	require.NoError(t, err, "expected to read the log %s", path)
 	var out []section
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if name, ok := strings.CutPrefix(l, "== "); ok {
 			out = append(out, section{name: name})
 		} else if len(out) > 0 {
@@ -321,17 +303,46 @@ func sections(t *testing.T, path string) []section {
 // logDir is where script/test must put its logs, with symlinks resolved.
 func logDir(t *testing.T, root string) string {
 	t.Helper()
-	real, err := filepath.EvalSymlinks(root)
-	must(t, err)
-	return filepath.Join(real, "tmp", "test")
+	resolved, err := filepath.EvalSymlinks(root)
+	require.NoError(t, err, "expected to resolve the repo root %s", root)
+	return filepath.Join(resolved, "tmp", "test")
 }
 
 func assertLogFile(t *testing.T, root, path string) {
 	t.Helper()
-	equal(t, logDir(t, root), filepath.Dir(path), "expected the log %q in tmp/test of the repo", path)
-	if !filepath.IsAbs(path) || !strings.HasSuffix(path, ".log") {
-		t.Fatalf("expected an absolute path ending in .log, got %q", path)
+	require.Equal(t, logDir(t, root), filepath.Dir(path), "expected the log %q in tmp/test of the repo", path)
+	require.True(t, filepath.IsAbs(path), "expected an absolute path for the log, got %q", path)
+	require.True(t, strings.HasSuffix(path, ".log"), "expected a log path ending in .log, got %q", path)
+}
+
+// summaryAt is the stdout of a run with its log at l: the line naming the log,
+// then lines, with LOG in them replaced by l.
+func summaryAt(l string, lines []string) []string {
+	want := []string{"script/test: full output in " + l}
+	for _, line := range lines {
+		want = append(want, strings.ReplaceAll(line, "LOG", l))
 	}
+	return want
+}
+
+// requireLog fails the test unless the log at path holds the sections in want;
+// a nil want leaves the log unchecked.
+func requireLog(t *testing.T, path string, want []section) {
+	t.Helper()
+	if want != nil {
+		require.Equal(t, want, sections(t, path), "expected each check's output under its own == line")
+	}
+}
+
+// prependPath puts dir first on env's PATH, changing env in place, and returns
+// env.
+func prependPath(env []string, dir string) []string {
+	for i, kv := range env {
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			env[i] = "PATH=" + dir + ":" + p
+		}
+	}
+	return env
 }
 
 func calls(t *testing.T, log string) []string {
@@ -340,7 +351,7 @@ func calls(t *testing.T, log string) []string {
 	if os.IsNotExist(err) {
 		return nil
 	}
-	must(t, err)
+	require.NoError(t, err, "expected to read the call log %s", log)
 	return strings.Split(strings.TrimSpace(string(b)), "\n")
 }
 
@@ -348,7 +359,7 @@ func nodeModulesStatus(t *testing.T, root string) []string {
 	t.Helper()
 	out := git(t, "-C", root, "status", "--porcelain", "-uall")
 	var lines []string
-	for _, l := range strings.Split(out, "\n") {
+	for l := range strings.SplitSeq(out, "\n") {
 		if strings.Contains(l, "node_modules") {
 			lines = append(lines, l)
 		}
@@ -363,18 +374,18 @@ func TestScriptTest_BootstrapsAFreshWorktreeThenRunsTheChecks(t *testing.T) {
 		"mkdir -p node_modules/.bin\n"+
 		"for n in elm elm-test; do cp script/fmt node_modules/.bin/$n; done\n"+
 		"cp script/playwright-stub node_modules/.bin/playwright\n")
-	write(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
+	writeFile(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
 	seen := filepath.Join(t.TempDir(), "seen")
 	env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
 
 	out, code := runTest(t, root, env)
 
-	equal(t, 0, code, "expected script/test to exit 0 after bootstrapping; output:\n%s", out)
+	require.Equal(t, 0, code, "expected script/test to exit 0 after bootstrapping; output:\n%s", out)
 	want := append([]string{"bootstrap"}, checksAfterBootstrap...)
-	equal(t, want, calls(t, log), "expected bootstrap first, then every check")
+	require.Equal(t, want, calls(t, log), "expected bootstrap first, then every check")
 	b, err := os.ReadFile(seen)
-	must(t, err)
-	equal(t, "", string(b), "expected no GIT_* variable in bootstrap's environment")
+	require.NoError(t, err, "expected to read what bootstrap saw")
+	require.Empty(t, string(b), "expected no GIT_* variable in bootstrap's environment")
 }
 
 func TestScriptTest_LeavesAnExistingNodeModulesAlone(t *testing.T) {
@@ -384,8 +395,8 @@ func TestScriptTest_LeavesAnExistingNodeModulesAlone(t *testing.T) {
 
 	out, code := runTest(t, root, env)
 
-	equal(t, 0, code, "expected script/test to exit 0; output:\n%s", out)
-	equal(t, checksAfterBootstrap, calls(t, log), "expected the checks without bootstrap")
+	require.Equal(t, 0, code, "expected script/test to exit 0; output:\n%s", out)
+	require.Equal(t, checksAfterBootstrap, calls(t, log), "expected the checks without bootstrap")
 }
 
 func TestScriptTest_StopsWhenBootstrapFails(t *testing.T) {
@@ -401,15 +412,13 @@ func TestScriptTest_StopsWhenBootstrapFails(t *testing.T) {
 		"script/test: node_modules is missing; running script/bootstrap",
 		"script/test: script/bootstrap failed; no checks run; full output in " + l,
 	}
-	equal(t, want, got.lines(), "expected only the summary on stdout")
-	equal(t, "", got.stderr, "expected nothing on stderr")
-	equal(t, 2, got.code, "expected exit 2 when bootstrap fails (1 means a check failed)")
+	require.Equal(t, want, got.lines(), "expected only the summary on stdout")
+	require.Empty(t, got.stderr, "expected nothing on stderr")
+	require.Equal(t, 2, got.code, "expected exit 2 when bootstrap fails (1 means a check failed)")
 	b, err := os.ReadFile(l)
-	must(t, err)
-	if !strings.Contains(string(b), "npm exploded: no network") {
-		t.Fatalf("expected bootstrap's output in the log; log:\n%s", b)
-	}
-	equal(t, []string{"bootstrap"}, calls(t, log), "expected no check to run after bootstrap failed")
+	require.NoError(t, err, "expected to read the log %s", l)
+	require.Contains(t, string(b), "npm exploded: no network", "expected bootstrap's output in the log")
+	require.Equal(t, []string{"bootstrap"}, calls(t, log), "expected no check to run after bootstrap failed")
 }
 
 func TestScriptTest_SummarisesPassingChecksAndKeepsTheirOutputInTheLog(t *testing.T) {
@@ -422,10 +431,10 @@ func TestScriptTest_SummarisesPassingChecksAndKeepsTheirOutputInTheLog(t *testin
 
 	l := got.logPath()
 	assertLogFile(t, root, l)
-	equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
-	equal(t, "", got.stderr, "expected nothing on stderr")
-	equal(t, 0, got.code, "expected exit 0")
-	equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
+	require.Equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
+	require.Empty(t, got.stderr, "expected nothing on stderr")
+	require.Equal(t, 0, got.code, "expected exit 0")
+	require.Equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
 }
 
 // passingSummary is stdout of a run where every check passed and the browser
@@ -452,7 +461,7 @@ func passingSummary(l string) []string {
 func outsideTheShell(t *testing.T, env []string) []string {
 	t.Helper()
 	bin := t.TempDir()
-	write(t, filepath.Join(bin, "nix"), "#!/bin/sh\nshift 3\nexec env FLAKE_DEV_SHELL=docket \"$@\"\n")
+	writeFile(t, filepath.Join(bin, "nix"), "#!/bin/sh\nshift 3\nexec env FLAKE_DEV_SHELL=docket \"$@\"\n")
 	var out []string
 	for _, kv := range env {
 		switch {
@@ -476,10 +485,10 @@ func TestScriptTest_OutsideTheDevShellEntersItAndEndsWithTheSummary(t *testing.T
 
 	l := got.logPath()
 	assertLogFile(t, root, l)
-	equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
-	equal(t, "", got.stderr, "expected nothing on stderr")
-	equal(t, 0, got.code, "expected exit 0")
-	equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
+	require.Equal(t, passingSummary(l), got.lines(), "expected only the summary on stdout")
+	require.Empty(t, got.stderr, "expected nothing on stderr")
+	require.Equal(t, 0, got.code, "expected exit 0")
+	require.Equal(t, passingLog, sections(t, l), "expected each check's output under its own == line, in run order")
 }
 
 func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
@@ -505,9 +514,9 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"browser test: ok (41 passed, 0 failed, 1 flaky, 2 skipped; 12.3 s)",
 		"script/test: failed: go test; full output in " + l,
 	}
-	equal(t, want, got.lines(), "expected only the summary on stdout")
-	equal(t, "", got.stderr, "expected nothing on stderr")
-	equal(t, 1, got.code, "expected exit 1 for a failed check, as outside the dev shell")
+	require.Equal(t, want, got.lines(), "expected only the summary on stdout")
+	require.Empty(t, got.stderr, "expected nothing on stderr")
+	require.Equal(t, 1, got.code, "expected exit 1 for a failed check, as outside the dev shell")
 }
 
 var passingLog = []section{
@@ -740,16 +749,10 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 
 			l := got.logPath()
 			assertLogFile(t, root, l)
-			want := []string{"script/test: full output in " + l}
-			for _, line := range c.wantLines {
-				want = append(want, strings.ReplaceAll(line, "LOG", l))
-			}
-			equal(t, want, got.lines(), "expected only the summary on stdout")
-			equal(t, "", got.stderr, "expected nothing on stderr")
-			equal(t, c.wantCode, got.code, "expected the exit status")
-			if c.wantLog != nil {
-				equal(t, c.wantLog, sections(t, l), "expected each check's output under its own == line")
-			}
+			require.Equal(t, summaryAt(l, c.wantLines), got.lines(), "expected only the summary on stdout")
+			require.Empty(t, got.stderr, "expected nothing on stderr")
+			require.Equal(t, c.wantCode, got.code, "expected the exit status")
+			requireLog(t, l, c.wantLog)
 		})
 	}
 }
@@ -856,15 +859,11 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 			got := runSeparately(t, root, env, "--target="+c.target)
 
 			l := got.logPath()
-			want := []string{"script/test: full output in " + l}
-			for _, line := range c.wantLines {
-				want = append(want, strings.ReplaceAll(line, "LOG", l))
-			}
-			equal(t, want, got.lines(), "expected only the target's summary on stdout")
+			require.Equal(t, summaryAt(l, c.wantLines), got.lines(), "expected only the target's summary on stdout")
 			assertLogFile(t, root, l)
-			equal(t, c.wantCalls, calls(t, log), "expected only the target's checks to run")
-			equal(t, "", got.stderr, "expected nothing on stderr")
-			equal(t, c.wantCode, got.code, "expected the exit status")
+			require.Equal(t, c.wantCalls, calls(t, log), "expected only the target's checks to run")
+			require.Empty(t, got.stderr, "expected nothing on stderr")
+			require.Equal(t, c.wantCode, got.code, "expected the exit status")
 		})
 	}
 }
@@ -924,12 +923,12 @@ func TestScriptTest_RefusesBadArgumentsBeforeDoingAnything(t *testing.T) {
 
 			got := runSeparately(t, root, env, c.args...)
 
-			equal(t, c.wantStderr, got.stderr, "expected only the refusal on stderr")
-			equal(t, "", got.stdout, "expected nothing on stdout")
-			equal(t, 2, got.code, "expected exit 2 for a bad argument")
-			equal(t, []string(nil), calls(t, log), "expected neither bootstrap nor a check to run")
+			require.Equal(t, c.wantStderr, got.stderr, "expected only the refusal on stderr")
+			require.Empty(t, got.stdout, "expected nothing on stdout")
+			require.Equal(t, 2, got.code, "expected exit 2 for a bad argument")
+			require.Equal(t, []string(nil), calls(t, log), "expected neither bootstrap nor a check to run")
 			_, err := os.Stat(logDir(t, root))
-			equal(t, true, os.IsNotExist(err), "expected no log directory to be created, stat: %v", err)
+			require.True(t, os.IsNotExist(err), "expected no log directory to be created, stat: %v", err)
 		})
 	}
 }
@@ -951,15 +950,15 @@ func TestScriptTest_ATargetReachesTheDevShell(t *testing.T) {
 		"go test: ok",
 		"script/test: go checks passed; full output in " + l,
 	}
-	equal(t, want, got.lines(), "expected only the target's summary on stdout")
-	equal(t, []string{
+	require.Equal(t, want, got.lines(), "expected only the target's summary on stdout")
+	require.Equal(t, []string{
 		"fmt",
 		"elm make src/Main.elm --optimize --output=app.js",
 		"go vet ./...",
 		"go test ./...",
 	}, calls(t, log), "expected only the target's checks to run")
-	equal(t, "", got.stderr, "expected nothing on stderr")
-	equal(t, 0, got.code, "expected exit 0")
+	require.Empty(t, got.stderr, "expected nothing on stderr")
+	require.Equal(t, 0, got.code, "expected exit 0")
 }
 
 func TestScriptTest_KeepsOneLogPerRun(t *testing.T) {
@@ -994,16 +993,11 @@ func TestScriptTest_TwoRunsInTheSameSecondKeepTwoLogs(t *testing.T) {
 	root, _, env := newRepo(t, stub)
 	installTools(t, root)
 	realMktemp, err := exec.LookPath("mktemp")
-	must(t, err)
+	require.NoError(t, err, "setup: find mktemp")
 	bin := t.TempDir()
-	write(t, filepath.Join(bin, "mktemp"), exclusiveMktemp)
-	write(t, filepath.Join(bin, "date"), "#!/bin/sh\necho 20260101T000000Z\n")
-	env = append(env, "REAL_MKTEMP="+realMktemp)
-	for i, kv := range env {
-		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
-			env[i] = "PATH=" + bin + ":" + p
-		}
-	}
+	writeFile(t, filepath.Join(bin, "mktemp"), exclusiveMktemp)
+	writeFile(t, filepath.Join(bin, "date"), "#!/bin/sh\necho 20260101T000000Z\n")
+	env = prependPath(append(env, "REAL_MKTEMP="+realMktemp), bin)
 
 	a := runSeparately(t, root, append(env, "NOTE=first run"))
 	b := runSeparately(t, root, append(env, "NOTE=second run"))
@@ -1018,21 +1012,18 @@ func assertOwnLogs(t *testing.T, root string, a, b result) {
 	t.Helper()
 	assertLogFile(t, root, a.logPath())
 	assertLogFile(t, root, b.logPath())
-	if a.logPath() == b.logPath() {
-		t.Fatalf("expected two runs to write two logs, both wrote %s", a.logPath())
-	}
+	require.NotEqual(t, a.logPath(), b.logPath(), "expected two runs to write two logs")
 	entries, err := os.ReadDir(logDir(t, root))
-	must(t, err)
-	equal(t, 2, len(entries), "expected exactly the two logs to be left in tmp/test")
+	require.NoError(t, err, "expected to list tmp/test")
+	require.Len(t, entries, 2, "expected exactly the two logs to be left in tmp/test")
 	for _, c := range []struct{ path, note, other string }{
 		{a.logPath(), "first run", "second run"},
 		{b.logPath(), "second run", "first run"},
 	} {
 		got, err := os.ReadFile(c.path)
-		must(t, err)
-		if !strings.Contains(string(got), c.note) || strings.Contains(string(got), c.other) {
-			t.Fatalf("expected %s to hold only the %s output; log:\n%s", c.path, c.note, got)
-		}
+		require.NoError(t, err, "expected to read the log %s", c.path)
+		require.Contains(t, string(got), c.note, "expected %s to hold the %s output", c.path, c.note)
+		require.NotContains(t, string(got), c.other, "expected %s to hold only the %s output", c.path, c.note)
 	}
 }
 
@@ -1040,17 +1031,15 @@ func TestScriptTest_ExitsTwoWithoutChecksWhenItCannotCreateItsLog(t *testing.T) 
 	t.Parallel()
 	root, log, env := newRepo(t, stub)
 	installTools(t, root)
-	write(t, filepath.Join(root, "tmp"), "not a directory\n")
+	writeFile(t, filepath.Join(root, "tmp"), "not a directory\n")
 
 	got := runSeparately(t, root, env)
 
-	equal(t, 2, got.code, "expected exit 2 when the log cannot be created")
-	equal(t, "", got.stdout, "expected nothing on stdout")
-	equal(t, []string(nil), calls(t, log), "expected no check to run")
+	require.Equal(t, 2, got.code, "expected exit 2 when the log cannot be created")
+	require.Empty(t, got.stdout, "expected nothing on stdout")
+	require.Equal(t, []string(nil), calls(t, log), "expected no check to run")
 	tried := filepath.Dir(logDir(t, root))
-	if !strings.Contains(got.stderr, tried) {
-		t.Fatalf("expected stderr to name the path it tried under %s; stderr:\n%s", tried, got.stderr)
-	}
+	require.Contains(t, got.stderr, tried, "expected stderr to name the path it tried under %s", tried)
 }
 
 // logOnlyMktemp is a stub mktemp that creates the log, the one template given
@@ -1066,46 +1055,41 @@ func TestScriptTest_NamesTheFileItCannotCreateForThePlaywrightReport(t *testing.
 	root, _, env := newRepo(t, stub)
 	installTools(t, root)
 	realMktemp, err := exec.LookPath("mktemp")
-	must(t, err)
+	require.NoError(t, err, "setup: find mktemp")
 	bin := t.TempDir()
-	write(t, filepath.Join(bin, "mktemp"), logOnlyMktemp)
-	env = append(env, "REAL_MKTEMP="+realMktemp, "TMPDIR=/nonexistent-dk62")
-	for i, kv := range env {
-		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
-			env[i] = "PATH=" + bin + ":" + p
-		}
-	}
+	writeFile(t, filepath.Join(bin, "mktemp"), logOnlyMktemp)
+	env = prependPath(append(env, "REAL_MKTEMP="+realMktemp, "TMPDIR=/nonexistent-dk62"), bin)
 
 	got := runSeparately(t, root, env)
 
 	last := got.lines()[len(got.lines())-1]
-	if last == got.lines()[0] || !strings.HasPrefix(last, "script/test: ") || !strings.Contains(last, "tmp/test") {
-		t.Fatalf("expected a last stdout line from script/test naming the path under tmp/test it could not create; stdout:\n%s", got.stdout)
-	}
-	equal(t, "", got.stderr, "expected no unprefixed mktemp message on stderr")
-	equal(t, 2, got.code, "expected exit 2 for a failure of script/test itself")
+	require.NotEqual(t, got.lines()[0], last, "expected a last stdout line after the one naming the log; stdout:\n%s", got.stdout)
+	require.True(t, strings.HasPrefix(last, "script/test: "), "expected the last stdout line to be from script/test; stdout:\n%s", got.stdout)
+	require.Contains(t, last, "tmp/test", "expected the last stdout line to name the path under tmp/test it could not create; stdout:\n%s", got.stdout)
+	require.Empty(t, got.stderr, "expected no unprefixed mktemp message on stderr")
+	require.Equal(t, 2, got.code, "expected exit 2 for a failure of script/test itself")
 }
 
 func TestGitignore_IgnoresANodeModulesSymlink(t *testing.T) {
 	t.Parallel()
 	root, _, _ := newRepo(t, stub)
 	target := t.TempDir()
-	write(t, filepath.Join(target, "pkg", "index.js"), "x\n")
-	must(t, os.Symlink(target, filepath.Join(root, "node_modules")))
+	writeFile(t, filepath.Join(target, "pkg", "index.js"), "x\n")
+	require.NoError(t, os.Symlink(target, filepath.Join(root, "node_modules")), "setup: link node_modules")
 
 	got := nodeModulesStatus(t, root)
 
-	equal(t, []string(nil), got, "expected git status to show nothing for a node_modules symlink")
+	require.Equal(t, []string(nil), got, "expected git status to show nothing for a node_modules symlink")
 }
 
 func TestGitignore_IgnoresANodeModulesDirectory(t *testing.T) {
 	t.Parallel()
 	root, _, _ := newRepo(t, stub)
-	write(t, filepath.Join(root, "node_modules", "pkg", "index.js"), "x\n")
+	writeFile(t, filepath.Join(root, "node_modules", "pkg", "index.js"), "x\n")
 
 	got := nodeModulesStatus(t, root)
 
-	equal(t, []string(nil), got, "expected git status to show nothing for a node_modules directory")
+	require.Equal(t, []string(nil), got, "expected git status to show nothing for a node_modules directory")
 }
 
 // gitInitStub is a stub go that logs like stub, runs git init in $INIT_DIR and prints every
@@ -1124,12 +1108,13 @@ func rebaseEnv(root string) []string {
 	}
 }
 
-// installGitInitGo replaces the stub go on env's PATH with gitInitStub.
+// installGitInitGo puts gitInitStub first on env's PATH as go, ahead of the
+// stub go.
 func installGitInitGo(t *testing.T, env []string) {
 	t.Helper()
-	path := env[len(env)-1]
-	bin := strings.SplitN(strings.TrimPrefix(path, "PATH="), ":", 2)[0]
-	write(t, filepath.Join(bin, "go"), gitInitStub)
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "go"), gitInitStub)
+	prependPath(env, bin)
 }
 
 func coreBare(t *testing.T, root string) string {
@@ -1143,7 +1128,7 @@ func TestScriptTest_RebaseGitVariablesCannotReachTheRealRepo(t *testing.T) {
 		name string
 		vars func(t *testing.T, root string) []string
 	}{
-		{"all the variables a rebase sets", func(t *testing.T, root string) []string { return rebaseEnv(root) }},
+		{"all the variables a rebase sets", func(_ *testing.T, root string) []string { return rebaseEnv(root) }},
 		{"GIT_DIR alone, as a rebase in a linked worktree sets it", func(t *testing.T, root string) []string {
 			t.Helper()
 			ident := []string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}
@@ -1166,10 +1151,10 @@ func TestScriptTest_RebaseGitVariablesCannotReachTheRealRepo(t *testing.T) {
 
 			out, code := runTest(t, root, env)
 
-			equal(t, 0, code, "expected script/test to exit 0 with GIT_* set; output:\n%s", out)
-			equal(t, "false", coreBare(t, root), "expected the real repo's core.bare to stay false")
+			require.Equal(t, 0, code, "expected script/test to exit 0 with GIT_* set; output:\n%s", out)
+			require.Equal(t, "false", coreBare(t, root), "expected the real repo's core.bare to stay false")
 			_, err := os.Stat(filepath.Join(other, ".git"))
-			must(t, err)
+			require.NoError(t, err, "expected git init to have run in INIT_DIR")
 		})
 	}
 }
@@ -1186,10 +1171,10 @@ func TestScriptTest_NoGitVariableReachesAnyCheck(t *testing.T) {
 
 	runTest(t, root, env)
 
-	equal(t, checksAfterBootstrap, calls(t, log), "expected every check to have run")
+	require.Equal(t, checksAfterBootstrap, calls(t, log), "expected every check to have run")
 	b, err := os.ReadFile(seen)
-	must(t, err)
-	equal(t, "", string(b), "expected no GIT_* variable in any check's environment")
+	require.NoError(t, err, "expected to read what the checks saw")
+	require.Empty(t, string(b), "expected no GIT_* variable in any check's environment")
 }
 
 func TestScriptTest_RunsUnderGitRebaseExec(t *testing.T) {
@@ -1202,67 +1187,69 @@ func TestScriptTest_RunsUnderGitRebaseExec(t *testing.T) {
 	ident := []string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"}
 	git(t, append(ident, "add", "-A")...)
 	git(t, append(ident, "commit", "-q", "-m", "one")...)
-	write(t, filepath.Join(root, "two"), "2\n")
+	writeFile(t, filepath.Join(root, "two"), "2\n")
 	git(t, append(ident, "add", "-A")...)
 	git(t, append(ident, "commit", "-q", "-m", "two")...)
 	linked := filepath.Join(t.TempDir(), "linked")
 	git(t, "-C", root, "worktree", "add", "-q", "-b", "linked", linked)
 	installTools(t, linked)
-	must(t, os.MkdirAll(filepath.Join(linked, "web"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(linked, "web"), 0o755), "setup: create web/ in the linked worktree")
 
 	cmd := exec.Command("git", "-C", linked, "rebase", "--root", "--exec", "script/test")
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 
-	if err != nil {
-		t.Fatalf("%v; output:\n%s", err, out)
-	}
+	require.NoError(t, err, "expected the rebase running script/test to succeed; output:\n%s", out)
 	want := append(append([]string(nil), checksAfterBootstrap...), checksAfterBootstrap...)
-	equal(t, want, calls(t, log), "expected every check to run once per commit; output:\n%s", out)
-	equal(t, "false", coreBare(t, root), "expected the main repo's core.bare unchanged after a rebase in a linked worktree")
+	require.Equal(t, want, calls(t, log), "expected every check to run once per commit; output:\n%s", out)
+	require.Equal(t, "false", coreBare(t, root), "expected the main repo's core.bare unchanged after a rebase in a linked worktree")
 	_, err = os.Stat(filepath.Join(other, ".git"))
-	must(t, err)
+	require.NoError(t, err, "expected git init to have run in INIT_DIR")
+}
+
+// heldWrite is what was seen of a write while a writer held its file.
+type heldWrite struct {
+	exec     error
+	returned bool
+	close    error
+}
+
+// observeHeldWrite execs path while holder has it open for writing and, once
+// the time given has passed, records whether the write had returned and closes
+// holder.
+func observeHeldWrite(path string, holder *os.File, written *atomic.Bool, after time.Duration) heldWrite {
+	seen := heldWrite{exec: exec.Command(path).Run()}
+	<-time.After(after)
+	seen.returned = written.Load()
+	seen.close = holder.Close()
+	return seen
 }
 
 func TestWrite_WaitsForAWriterOpenedWhileItWrites(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "tool")
-	held := make(chan *os.File, 1)
-	result := make(chan error, 1)
-	go func() {
-		result <- writeFileHolding(path, stub, func(f *os.File) {
-			// A dup shares the open file, as a forked child's copy does,
-			// so it outlives the writer's own Close.
-			fd, err := syscall.Dup(int(f.Fd()))
-			if err != nil {
-				held <- nil
-				return
-			}
-			held <- os.NewFile(uintptr(fd), path)
-		})
-	}()
-	holder := <-held
-	if holder == nil {
-		t.Fatal("expected to hold the file open while write has it")
-	}
-	if err := exec.Command(path).Run(); !errors.Is(err, syscall.ETXTBSY) {
-		t.Fatalf("expected the exec to fail with ETXTBSY while a writer is open, got %v", err)
-	}
+	var written atomic.Bool
+	observed := make(chan heldWrite, 1)
+	var wg sync.WaitGroup
 
-	select {
-	case err := <-result:
-		t.Fatalf("expected write to wait while a writer holds the file, returned %v", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-	must(t, holder.Close())
-	select {
-	case err := <-result:
-		must(t, err)
-	case <-time.After(15 * time.Second):
-		t.Fatal("expected write to return once the writer closed")
-	}
+	err := writeFileHolding(t, path, stub, func(f *os.File) {
+		// A dup shares the open file, as a forked child's copy does, so it
+		// outlives the writer's own Close.
+		fd, err := syscall.Dup(int(f.Fd()))
+		require.NoError(t, err, "expected to hold the file open while write has it")
+		holder := os.NewFile(uintptr(fd), path)
+		wg.Go(func() { observed <- observeHeldWrite(path, holder, &written, 50*time.Millisecond) })
+	})
+	written.Store(true)
+
+	require.NoError(t, err, "expected write to succeed once the writer closed")
+	seen := <-observed
+	wg.Wait()
+	require.ErrorIs(t, seen.exec, syscall.ETXTBSY, "expected the exec to fail with ETXTBSY while a writer is open")
+	require.False(t, seen.returned, "expected write to wait while a writer holds the file")
+	require.NoError(t, seen.close, "expected to close the held file")
 
 	cmd := exec.Command(path)
 	cmd.Env = append(cleanEnv(), "LOG="+filepath.Join(t.TempDir(), "log"))
-	must(t, cmd.Run())
+	require.NoError(t, cmd.Run(), "expected the written file to run")
 }

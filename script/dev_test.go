@@ -129,16 +129,16 @@ func devRepo(t *testing.T, withElm bool) (root, state string, env []string) {
 	state = t.TempDir()
 	bin := t.TempDir()
 
-	require.NoError(t, writeFile(filepath.Join(root, "script", "dev"), realFile(t, "dev")), "setup: copy script/dev")
-	require.NoError(t, writeFile(filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh")), "setup: copy script/lib/dev-shell.sh")
+	writeFile(t, filepath.Join(root, "script", "dev"), realFile(t, "dev"), "setup: copy script/dev")
+	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"), "setup: copy script/lib/dev-shell.sh")
 	for _, f := range devFiles {
-		require.NoError(t, writeFile(filepath.Join(root, f), "// "+f+"\n"), "setup: write %s", f)
+		writeFile(t, filepath.Join(root, f), "// "+f+"\n", "setup: write %s", f)
 	}
 	if withElm {
-		require.NoError(t, writeFile(filepath.Join(root, "node_modules", ".bin", "elm"), devStubElm), "setup: write the stub elm")
+		writeFile(t, filepath.Join(root, "node_modules", ".bin", "elm"), devStubElm, "setup: write the stub elm")
 	}
-	require.NoError(t, writeFile(filepath.Join(bin, "go"), devStubGo), "setup: write the stub go")
-	require.NoError(t, writeFile(filepath.Join(state, "docket.tmpl"), devDocketTemplate), "setup: write the stub docket")
+	writeFile(t, filepath.Join(bin, "go"), devStubGo, "setup: write the stub go")
+	writeFile(t, filepath.Join(state, "docket.tmpl"), devDocketTemplate, "setup: write the stub docket")
 
 	env = append(cleanEnv(), "FLAKE_DEV_SHELL=docket", "STATE="+state, "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, state, env
@@ -329,11 +329,11 @@ func save(t *testing.T, root, rel, content string) int64 {
 	ns := time.Now().UnixNano()
 	path := filepath.Join(root, rel)
 	if rel == "tmp/docket" {
-		require.NoError(t, writeFile(path+".new", content), "setup: write %s.new", rel)
+		writeFile(t, path+".new", content, "setup: write %s.new", rel)
 		require.NoError(t, os.Rename(path+".new", path), "setup: rename %s.new into place", rel)
 		return ns
 	}
-	require.NoError(t, writeFile(path, content), "setup: save %s", rel)
+	writeFile(t, path, content, "setup: save %s", rel)
 	return ns
 }
 
@@ -485,7 +485,7 @@ func TestScriptDev_BuildsThePageBeforeTheFirstDocketWhenItIsMissing(t *testing.T
 func TestScriptDev_KeepsTheBuiltPageAtStartupWhenItIsNewerThanItsSources(t *testing.T) {
 	t.Parallel()
 	root, state, env := devRepo(t, true)
-	require.NoError(t, writeFile(filepath.Join(root, "web", "app.js"), "// built earlier\n"), "setup: write web/app.js")
+	writeFile(t, filepath.Join(root, "web", "app.js"), "// built earlier\n", "setup: write web/app.js")
 	later := time.Now().Add(time.Minute)
 	require.NoError(t, os.Chtimes(filepath.Join(root, "web", "app.js"), later, later), "setup: date web/app.js")
 	d := startDev(t, root, state, env)
@@ -499,7 +499,7 @@ func TestScriptDev_KeepsTheBuiltPageAtStartupWhenItIsNewerThanItsSources(t *test
 func TestScriptDev_RebuildsThePageAtStartupWhenASourceIsNewerThanIt(t *testing.T) {
 	t.Parallel()
 	root, state, env := devRepo(t, true)
-	require.NoError(t, writeFile(filepath.Join(root, "web", "app.js"), "// built earlier\n"), "setup: write web/app.js")
+	writeFile(t, filepath.Join(root, "web", "app.js"), "// built earlier\n", "setup: write web/app.js")
 	earlier := time.Now().Add(-time.Minute)
 	require.NoError(t, os.Chtimes(filepath.Join(root, "web", "app.js"), earlier, earlier), "setup: date web/app.js")
 	d := startDev(t, root, state, env)
@@ -553,7 +553,7 @@ func TestScriptDev_KeepsTheLogAcrossARestart(t *testing.T) {
 	root, state, env := devRepo(t, true)
 	d := startDev(t, root, state, env)
 	d.waitUp(t)
-	require.NoError(t, writeFile(filepath.Join(state, "log"), "ask c1\n"), "setup: write the log")
+	writeFile(t, filepath.Join(state, "log"), "ask c1\n", "setup: write the log")
 
 	saved := save(t, root, "internal/server/server.go", "// saved\n")
 
@@ -635,7 +635,7 @@ func TestScriptDev_WaitsForAChangeWhenTheDocketDiedAndABuildFails(t *testing.T) 
 func TestScriptDev_RebuildsThePageAtStartupWhenOnlyElmJsonIsNewerThanIt(t *testing.T) {
 	t.Parallel()
 	root, state, env := devRepo(t, true)
-	require.NoError(t, writeFile(filepath.Join(root, "web", "app.js"), "// built earlier\n"), "setup: write web/app.js")
+	writeFile(t, filepath.Join(root, "web", "app.js"), "// built earlier\n", "setup: write web/app.js")
 	older := time.Now().Add(-2 * time.Minute)
 	between := time.Now().Add(-time.Minute)
 	require.NoError(t, os.Chtimes(filepath.Join(root, "web", "src", "Main.elm"), older, older), "setup: date web/src/Main.elm")
@@ -652,7 +652,7 @@ func TestScriptDev_RebuildsThePageAtStartupWhenOnlyElmJsonIsNewerThanIt(t *testi
 func TestScriptDev_WaitsForAFixWhenTheFirstBuildFails(t *testing.T) {
 	t.Parallel()
 	root, state, env := devRepo(t, true)
-	require.NoError(t, writeFile(filepath.Join(root, "internal/server/server.go"), "SYNTAX_ERROR\n"), "setup: break the server source")
+	writeFile(t, filepath.Join(root, "internal/server/server.go"), "SYNTAX_ERROR\n", "setup: break the server source")
 	d := startDev(t, root, state, env)
 
 	want := "script/dev: build failed; waiting for a change"
@@ -678,7 +678,7 @@ func TestScriptDev_BuildsASaveMadeDuringABuildAfterIt(t *testing.T) {
 	root, state, env := devRepo(t, true)
 	d := startDev(t, root, state, env)
 	d.waitUp(t)
-	require.NoError(t, writeFile(filepath.Join(state, "hold"), ""), "setup: hold the next build")
+	writeFile(t, filepath.Join(state, "hold"), "", "setup: hold the next build")
 	save(t, root, "cmd/docket/main.go", "// first\n")
 	require.Eventually(t, func() bool { return exists(filepath.Join(state, "building")) }, 5*time.Second, tick,
 		"expected the build after the first save to start within 5s; output:\n%s", d.output(t))

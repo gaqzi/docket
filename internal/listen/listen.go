@@ -144,3 +144,24 @@ func Hosts(listenAddrs []string, ifaces []Interface, lookup func(netip.Addr) []s
 	}
 	return out
 }
+
+// HTTPSHosts returns the host:port names a browser sends as Host through the
+// owner's HTTPS mapping to the bound addresses: each looked-up .ts.net name
+// Hosts gives, on its port with a 3 in front. That is the owner's convention
+// for production ports: 4747 is served as HTTPS on 34747. A port that leaves
+// no valid port with a 3 in front adds nothing.
+func HTTPSHosts(bound []string, ifaces []Interface, lookup func(netip.Addr) []string) []string {
+	var out []string
+	for _, hostPort := range Hosts(bound, ifaces, lookup, nil) {
+		host, port, err := net.SplitHostPort(hostPort)
+		if err != nil || !strings.HasSuffix(strings.ToLower(host), ".ts.net") {
+			continue
+		}
+		httpsPort := "3" + port
+		if _, err := strconv.ParseUint(httpsPort, 10, 16); err != nil {
+			continue
+		}
+		out = append(out, net.JoinHostPort(host, httpsPort))
+	}
+	return out
+}

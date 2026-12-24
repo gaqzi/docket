@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -421,6 +422,130 @@ func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_ho
 		"attacker.example:" + p:         403,
 		"coder.feist-wage.ts.net.:" + p: 403,
 	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the status of each Host %v, got %v", want, got)
+	}
+}
+
+// fourDigitPort is a free port below 10000 that is not 4747, so that a 3 in
+// front of it is a valid port and not 34747.
+func fourDigitPort(t *testing.T) string {
+	t.Helper()
+	for port := 5000; port < 10000; port++ {
+		l, err := net.Listen("tcp4", "0.0.0.0:"+strconv.Itoa(port))
+		if err != nil {
+			continue
+		}
+		l.Close()
+		return strconv.Itoa(port)
+	}
+	t.Fatal("expected a free port from 5000 to 9999")
+	return ""
+}
+
+// startOnWildcard starts docket on port of every address of a machine with a
+// MagicDNS name, and waits until it serves.
+func startOnWildcard(t *testing.T, port string, flags ...string) {
+	t.Helper()
+	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", port}, flags...)...)
+	r.waitForLines(t, 1)
+	if want := []string{"docket on http://0.0.0.0:" + port + "/"}; !slices.Equal(want, r.stderr.lines()) {
+		t.Fatalf("expected the only output line %q, got %q", want, r.stderr.lines())
+	}
+}
+
+func TestRun_tailnet_allows_only_the_machines_ts_net_name_as_host_on_the_https_port(t *testing.T) {
+	p := fourDigitPort(t)
+	startOnWildcard(t, p, "-tailnet", "-host", "mybox.example", "-host", "other.feist-wage.ts.net")
+	want := map[string]int{
+		"coder.feist-wage.ts.net:" + p:  200,
+		"coder.feist-wage.ts.net:3" + p: 200,
+		"Coder.Feist-Wage.TS.NET:3" + p: 200,
+		"coder.feist-wage.ts.net:2" + p: 403,
+		"coder.feist-wage.ts.net:34747": 403,
+		"coder.feist-wage.ts.net":       403,
+		"attacker.example:3" + p:        403,
+		"mybox.example:3" + p:           403,
+		"other.feist-wage.ts.net:3" + p: 403,
+		"coder:3" + p:                   403,
+		"localhost:3" + p:               403,
+		"127.0.0.1:3" + p:               403,
+		"192.168.1.5:3" + p:             403,
+		"100.89.80.60:3" + p:            403,
+	}
+
+	got := statuses(t, "127.0.0.1:"+p, slices.Collect(maps.Keys(want))...)
+
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the status of each Host %v, got %v", want, got)
+	}
+}
+
+func TestRun_without_tailnet_refuses_the_ts_net_name_on_the_https_port(t *testing.T) {
+	p := fourDigitPort(t)
+	startOnWildcard(t, p)
+
+	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
+
+	want := map[string]int{"coder.feist-wage.ts.net:" + p: 200, "coder.feist-wage.ts.net:3" + p: 403}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("expected the status of each Host %v, got %v", want, got)
+	}
+}
+
+func TestRun_a_post_from_the_https_port_is_accepted_only_from_the_ts_net_name_with_tailnet(t *testing.T) {
+	const name = "coder.feist-wage.ts.net"
+	tests := []struct {
+		name    string
+		tailnet bool
+		// host and origin end in a prefix that the listen port completes.
+		host   string
+		origin string
+		want   int
+	}{
+		{name: "the page on the https port", tailnet: true, host: name + ":3", origin: "https://" + name + ":3", want: 200},
+		{name: "the staging port on the name", tailnet: true, host: name + ":", origin: "https://" + name + ":2", want: 403},
+		{name: "another name on the https port", tailnet: true, host: name + ":", origin: "https://attacker.example:3", want: 403},
+		{name: "localhost on the https port", tailnet: true, host: name + ":", origin: "https://localhost:3", want: 403},
+		{name: "an address on the https port", tailnet: true, host: name + ":", origin: "https://100.89.80.60:3", want: 403},
+		{name: "the https port without tailnet", host: name + ":", origin: "https://" + name + ":3", want: 403},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := fourDigitPort(t)
+			startOnWildcard(t, p, "-tailnet="+strconv.FormatBool(tt.tailnet))
+			body := `{"session":"s1","project":"/work/shop","source":"story-1","kind":"story","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
+			req, err := http.NewRequest("POST", "http://127.0.0.1:"+p+"/api/asks", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Host = tt.host + p
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", tt.origin+p)
+
+			res, err := http.DefaultClient.Do(req)
+
+			if err != nil {
+				t.Fatalf("expected docket to answer on 127.0.0.1:%s: %v", p, err)
+			}
+			res.Body.Close()
+			if res.StatusCode != tt.want {
+				t.Fatalf("expected %d for Host %s and Origin %s, got %d", tt.want, req.Host, tt.origin+p, res.StatusCode)
+			}
+		})
+	}
+}
+
+func TestRun_tailnet_on_a_five_digit_port_starts_and_allows_no_https_port(t *testing.T) {
+	p := strconv.Itoa(freePort(t))
+	if len(p) != 5 {
+		t.Skipf("the system gave port %s, not one of five digits", p)
+	}
+	startOnWildcard(t, p, "-tailnet")
+
+	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
+
+	want := map[string]int{"coder.feist-wage.ts.net:" + p: 200, "coder.feist-wage.ts.net:3" + p: 403}
 	if !reflect.DeepEqual(want, got) {
 		t.Fatalf("expected the status of each Host %v, got %v", want, got)
 	}

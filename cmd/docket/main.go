@@ -148,12 +148,17 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	}
 	// The requested addresses too: a -listen name is what a browser sends as Host.
 	addresses := append(listen.Hosts(bound, ifaces, lookup, names), listen.Hosts(addrs, ifaces, lookup, names)...)
+	var httpsHosts []string
+	if *tailnet {
+		httpsHosts = listen.HTTPSHosts(bound, ifaces, lookup)
+	}
 	handler, err := server.New(server.Options{
 		Log:         l,
 		URL:         listen.URL(ifaces, listeners[0].Addr().String()),
 		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
 		Addresses:   addresses,
 		Hosts:       names,
+		HTTPSHosts:  httpsHosts,
 		SessionsDir: *sessionsDir,
 		Stderr:      stderr,
 		Home:        os.Getenv("HOME"),

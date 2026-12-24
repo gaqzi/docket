@@ -300,6 +300,33 @@ func TestHosts_only_names_under_ts_net_are_allowed_from_a_lookup(t *testing.T) {
 	}
 }
 
+func TestHTTPSHosts_are_only_the_looked_up_ts_net_names_on_the_port_with_a_3_in_front(t *testing.T) {
+	ifaces := []listen.Interface{up("127.0.0.1"), up("192.168.1.5"), up("100.89.80.60")}
+	lookup := names(map[string][]string{
+		"100.89.80.60": {"coder.feist-wage.ts.net.", "Box.Feist-Wage.TS.NET.", "attacker.example."},
+	})
+	tests := []struct {
+		name  string
+		bound []string
+		want  []string
+	}{
+		{name: "port 4747", bound: []string{"100.89.80.60:4747", "127.0.0.1:4747"}, want: []string{"coder.feist-wage.ts.net:34747", "Box.Feist-Wage.TS.NET:34747"}},
+		{name: "port 5000", bound: []string{"100.89.80.60:5000", "127.0.0.1:5000"}, want: []string{"coder.feist-wage.ts.net:35000", "Box.Feist-Wage.TS.NET:35000"}},
+		{name: "the wildcard address", bound: []string{"0.0.0.0:4747"}, want: []string{"coder.feist-wage.ts.net:34747", "Box.Feist-Wage.TS.NET:34747"}},
+		{name: "loopback alone", bound: []string{"127.0.0.1:4747"}},
+		{name: "a five-digit port, which leaves no valid port", bound: []string{"100.89.80.60:10000"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := listen.HTTPSHosts(tt.bound, ifaces, lookup)
+
+			if !slices.Equal(tt.want, got) {
+				t.Fatalf("expected %v, got %v", tt.want, got)
+			}
+		})
+	}
+}
+
 func TestURL(t *testing.T) {
 	loopback := up("127.0.0.1")
 	tests := []struct {

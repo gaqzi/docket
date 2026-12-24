@@ -22,10 +22,14 @@ var sessionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
 
 // guardHosts refuses a request whose Host, or a POST whose Origin, is not one
-// of the addresses the docket listens on or localhost on one of their ports.
-// It also refuses a GET under /debug/pprof/ that comes from another site.
-func guardHosts(addresses []string, next http.Handler) http.Handler {
+// of the addresses the docket listens on or localhost on one of their ports,
+// or one of httpsHosts. It also refuses a GET under /debug/pprof/ that comes
+// from another site.
+func guardHosts(addresses, httpsHosts []string, next http.Handler) http.Handler {
 	allowed := allowedHosts(addresses)
+	for _, host := range httpsHosts {
+		allowed[strings.ToLower(host)] = true
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !allowed[strings.ToLower(r.Host)] {
 			writeError(w, http.StatusForbidden, "host "+r.Host+" is not an address of this docket")

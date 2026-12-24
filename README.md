@@ -30,8 +30,10 @@ After the development setup:
    127.0.0.1 (port 4747) and prints one
    `docket on http://<address>:<port>/` line. Use `-tailnet` to also
    listen on this machine's Tailscale addresses (IPv4 in 100.64.0.0/10
-   on an interface that is up). Use `-listen HOST` (repeatable, a host
-   without a port, `0.0.0.0` for every address) to listen on those
+   on an interface that is up). It also accepts this machine's `.ts.net`
+   names on docket's port with a 3 in front (34747 for 4747), for an
+   HTTPS `tailscale serve` mapping. Use `-listen HOST` (repeatable, a
+   host without a port, `0.0.0.0` for every address) to listen on those
    addresses instead of 127.0.0.1, `-host NAME` (repeatable, a name
    without a port) to accept another name as the Host of a request,
    `-port N` to change the port (default 4747) and `-log FILE` to change

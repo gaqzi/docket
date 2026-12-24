@@ -50,8 +50,12 @@ type Options struct {
 	// running binary.
 	Build string
 	// Addresses are the host:port pairs the docket listens on; a request is
-	// served only when its Host is one of them or localhost on one of their ports.
+	// served only when its Host is one of them or localhost on one of their ports,
+	// or one of HTTPSHosts.
 	Addresses []string
+	// HTTPSHosts are the host:port pairs of an HTTPS proxy in front of the
+	// docket, which does not listen on them.
+	HTTPSHosts []string
 	// SessionsDir holds the session files whose working directories are
 	// scanned for work-status records; blank means no units.
 	SessionsDir string
@@ -194,7 +198,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return guardHosts(opts.Addresses, timeRequests(prom, mux)), nil
+	return guardHosts(opts.Addresses, opts.HTTPSHosts, timeRequests(prom, mux)), nil
 }
 
 // timeRequests serves each request with next and records its route pattern,

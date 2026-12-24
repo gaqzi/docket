@@ -20,10 +20,11 @@
 // page from empty ground and from an option that keeps its click to itself,
 // that a press on empty ground leaves the bead open until it is let go, that a
 // selection dragged out of the bead leaves it open, that the report box keeps
-// its text and cursor, and that on a touch screen the page's body has a pointer
-// cursor while a bead is open, for an iPhone's sake. The order in which ESC closes the key list,
-// the bead and the report, and ESC in a card's answer field, are tested in
-// web/tests/BeadPanelTest.elm and web/tests/MainTest.elm.
+// its text and cursor, and that on a touch screen the page's body fills the
+// screen and has a pointer cursor while a bead is open, for an iPhone's sake.
+// The order in which ESC closes the key list, the bead and the report, and ESC
+// in a card's answer field, are tested in web/tests/BeadPanelTest.elm and
+// web/tests/MainTest.elm.
 
 import { test, expect, Page } from "@playwright/test";
 import {
@@ -490,18 +491,23 @@ test.describe("closing an opened bead", () => {
     await test.step("a tap on empty ground closes the bead on a touch screen 390 px wide", async () => {
       const context = await browser.newContext({
         hasTouch: true,
-        viewport: { width: 390, height: 844 },
+        // Taller than the cards, or they fill the screen without the rule.
+        viewport: { width: 390, height: 1200 },
       });
       const phone = await context.newPage();
       await phone.goto(`${server.url}/`);
       await link(phone, "sh-12").tap();
       await expect(title(phone)).toHaveText("Ship the cart");
       // An iPhone may send no click for a tap on ground that does not take
-      // one. Chromium sends it either way, so only the style shows the rule.
+      // one. Chromium sends it either way, so only the styles show the rule.
       await expect(
         phone.locator("body"),
         "the empty ground should take a tap while the bead is open",
       ).toHaveCSS("cursor", "pointer");
+      await expect(
+        phone.locator("body"),
+        "the body should fill the screen, so a tap below the cards lands on it",
+      ).toHaveCSS("height", "1200px");
       const ground = await emptyGround(phone);
 
       await phone.touchscreen.tap(ground.x, ground.y);

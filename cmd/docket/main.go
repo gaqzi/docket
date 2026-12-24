@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"sync"
 	"syscall"
 	"time"
 
@@ -30,28 +31,32 @@ func (e usageError) Error() string { return e.msg }
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err := run(ctx, os.Args[1:], machineInterfaces, magicDNSNames, os.Stderr)
+	// Not cancelled with ctx: a Ctrl-C during the lookup at start is acted on
+	// when the lookup ends.
+	lookup := magicDNSNames(context.WithoutCancel(ctx))
+	err := run(ctx, os.Args[1:], machineInterfaces, lookup, os.Stderr)
 	if err == nil {
 		return
 	}
 	fmt.Fprintln(os.Stderr, err)
-	var usage usageError
-	if errors.As(err, &usage) {
+	if _, ok := errors.AsType[usageError](err); ok {
 		os.Exit(2)
 	}
 	os.Exit(1)
 }
 
-// magicDNSNames returns the names Tailscale's resolver gives addr, or none
-// when the lookup fails or takes over two seconds.
-func magicDNSNames(addr netip.Addr) []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	names, err := tailscaleResolver((&net.Dialer{}).DialContext).LookupAddr(ctx, addr.String())
-	if err != nil {
-		return nil
+// magicDNSNames returns a lookup of the names Tailscale's resolver gives an
+// address, which gives none when it fails, takes over two seconds or ctx ends.
+func magicDNSNames(ctx context.Context) func(netip.Addr) []string {
+	return func(addr netip.Addr) []string {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		names, err := tailscaleResolver((&net.Dialer{}).DialContext).LookupAddr(ctx, addr.String())
+		if err != nil {
+			return nil
+		}
+		return names
 	}
-	return names
 }
 
 // tailscaleResolver returns a resolver that sends every query to Tailscale's
@@ -132,7 +137,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	}
 	addrs, warning := listen.Addresses(ifaces, hosts, *tailnet, *port)
 	if warning != "" {
-		fmt.Fprintln(stderr, warning)
+		_, _ = fmt.Fprintln(stderr, warning) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	listeners, err := listenOn(addrs)
 	if err != nil {
@@ -172,7 +177,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		return err
 	}
 	for _, ln := range listeners {
-		fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr())
+		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	return serve(ctx, listeners, handler)
 }
@@ -205,20 +210,26 @@ func closeAll(listeners []net.Listener) {
 	}
 }
 
+// serve serves handler on each listener until one fails, which returns its
+// error, or ctx is cancelled, which returns nil. Either way it closes the
+// server and returns once no listener is served any more.
 func serve(ctx context.Context, listeners []net.Listener, handler http.Handler) error {
 	srv := &http.Server{Handler: handler}
+	// One place per listener, each of which sends once, so no send blocks
+	// although only the first error is received.
 	failed := make(chan error, len(listeners))
+	var serving sync.WaitGroup
 	for _, ln := range listeners {
-		go func() { failed <- srv.Serve(ln) }()
+		serving.Go(func() { failed <- srv.Serve(ln) })
 	}
+	var err error
 	select {
-	case err := <-failed:
-		_ = srv.Close()
-		return err
+	case err = <-failed:
 	case <-ctx.Done():
-		_ = srv.Close()
-		return nil
 	}
+	_ = srv.Close()
+	serving.Wait()
+	return err
 }
 
 func defaultLogPath() string {

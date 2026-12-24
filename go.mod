@@ -6,6 +6,7 @@ require (
 	github.com/alecthomas/chroma/v3 v3.1.1
 	github.com/stretchr/testify v1.12.1
 	github.com/yuin/goldmark v1.8.8
+	go.uber.org/goleak v1.3.0
 )
 
 require (

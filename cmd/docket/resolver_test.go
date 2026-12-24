@@ -2,8 +2,9 @@
 
 package main
 
-// This test is in package main because tailscaleResolver is unexported and no
-// black-box path can reach the address its resolver dials.
+// These tests are in package main because tailscaleResolver and magicDNSNames
+// are unexported and no black-box path can reach the address the resolver dials
+// or make its lookup fail.
 
 import (
 	"context"
@@ -37,4 +38,13 @@ func TestTailscaleResolver_always_dials_the_tailscale_resolver(t *testing.T) {
 	requireEveryDialTo(t, "100.100.100.100:53", dialled)
 }
 
-var _ func(netip.Addr) []string = magicDNSNames
+func TestMagicDNSNames_a_lookup_that_fails_gives_no_names(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	names := magicDNSNames(ctx)(netip.MustParseAddr("100.89.80.60"))
+
+	require.Empty(t, names, "expected no names from a lookup whose context has ended")
+}
+
+var _ func(context.Context) func(netip.Addr) []string = magicDNSNames

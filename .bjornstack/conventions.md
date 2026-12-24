@@ -7,7 +7,7 @@
   trigger: a change of the log's line format that touches every action
   review-by: 2027-06-23
 - deviation: write-failure-dropped
-  packages: internal/metrics
+  packages: internal/metrics, cmd/docket
   why: a failed write to stdout, stderr or an HTTP response is ignored, because there is nobody left to tell and docket must go on as it does today
   trigger: docket gets a log of its own faults
   review-by: 2027-06-23

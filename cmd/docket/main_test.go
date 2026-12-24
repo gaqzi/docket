@@ -17,30 +17,43 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 )
 
 // docketBinary is the path of the docket binary, built once for the whole run.
 var docketBinary string
 
 func TestMain(m *testing.M) {
-	os.Exit(runWithBinary(m))
-}
-
-func runWithBinary(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "docket-bin-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "expected a directory for the binary:", err)
-		return 1
+		os.Exit(1)
 	}
-	defer func() {
-		_ = os.RemoveAll(dir) //nolint:errcheck // the tests are over, only the built binary is left (agreed cleanup-failure-dropped)
-	}()
 	docketBinary = filepath.Join(dir, "docket")
 	if out, err := exec.Command("go", "build", "-o", docketBinary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "expected the binary to build: %v\n%s", err, out)
-		return 1
+		removeBinaryDir(dir)
+		os.Exit(1)
 	}
-	return m.Run()
+	// goleak exits the process itself, so the folder is removed in its cleanup.
+	goleak.VerifyTestMain(closingIdle{m}, goleak.Cleanup(func(code int) {
+		removeBinaryDir(dir)
+		os.Exit(code)
+	}))
+}
+
+func removeBinaryDir(dir string) {
+	_ = os.RemoveAll(dir) //nolint:errcheck // the tests are over, only the built binary is left (agreed cleanup-failure-dropped)
+}
+
+// closingIdle runs the tests and then closes their idle HTTP connections,
+// whose goroutines goleak would report.
+type closingIdle struct{ m *testing.M }
+
+func (c closingIdle) Run() int {
+	code := c.m.Run()
+	http.DefaultClient.CloseIdleConnections()
+	return code
 }
 
 // killAndWait ends a started binary.

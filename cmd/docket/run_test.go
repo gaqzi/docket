@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net"
 	"net/http"
@@ -86,12 +87,22 @@ func start(t *testing.T, interfaces func() ([]listen.Interface, error), args ...
 
 func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
-	r := &running{stderr: &syncBuffer{}, done: make(chan error, 1), returned: make(chan struct{}), cancel: cancel}
+	stderr := &syncBuffer{}
 	args = append(args, "-log", filepath.Join(t.TempDir(), "log.jsonl"))
+	return launch(t, stderr, func(ctx context.Context) error {
+		return run(ctx, args, interfaces, lookup, stderr)
+	})
+}
+
+// launch calls serveUntil in the background with a context that stop cancels.
+// stderr is what waitForLines reads.
+func launch(t *testing.T, stderr *syncBuffer, serveUntil func(context.Context) error) *running {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	r := &running{stderr: stderr, done: make(chan error, 1), returned: make(chan struct{}), cancel: cancel}
 	r.serving.Go(func() {
 		defer close(r.returned)
-		r.done <- run(ctx, args, interfaces, lookup, r.stderr)
+		r.done <- serveUntil(ctx)
 	})
 	t.Cleanup(func() {
 		cancel()
@@ -517,6 +528,29 @@ func TestRun_tailnet_on_a_five_digit_port_starts_and_allows_no_https_port(t *tes
 	require.Equal(t, want, got, "expected this status of each Host")
 }
 
+func TestRun_a_cancel_during_the_name_lookup_is_acted_on_only_once_the_lookup_ends(t *testing.T) {
+	entered := make(chan struct{})
+	held := make(chan struct{})
+	enter := sync.OnceFunc(func() { close(entered) })
+	release := sync.OnceFunc(func() { close(held) })
+	lookup := func(netip.Addr) []string {
+		enter()
+		<-held
+		return nil
+	}
+	r := startNamed(t, tailnetLoopbackAndLan, lookup, "-listen", "0.0.0.0", "-port", "0")
+	t.Cleanup(release)
+	requireClosed(t, entered, "expected run to look up the names of the Tailscale address")
+
+	r.cancel()
+	require.Never(t, r.hasReturned, 200*time.Millisecond, 10*time.Millisecond,
+		"expected run not to return while the name lookup is still running")
+	release()
+	err := r.result(t, "expected run to return once the name lookup has ended")
+
+	require.NoError(t, err, "expected nil on cancel")
+}
+
 func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_warning(t *testing.T) {
 	port := freePort(t)
 	r := start(t, tailnetLoopbackAndLan, "-port", strconv.Itoa(port))
@@ -597,4 +631,45 @@ func lanAndLoopback() ([]listen.Interface, error) {
 		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
 		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("192.168.1.5")}},
 	}, nil
+}
+
+// failingStderr records what is written to it and fails every write.
+type failingStderr struct{ written syncBuffer }
+
+var errStderr = errors.New("stderr is closed")
+
+func (w *failingStderr) Write(p []byte) (int, error) {
+	n, err := w.written.Write(p)
+	return n, errors.Join(err, errStderr)
+}
+
+func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) {
+	stderr := &failingStderr{}
+	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl")}
+	r := launch(t, &stderr.written, func(ctx context.Context) error {
+		return run(ctx, args, loopbackOnly, noNames, stderr)
+	})
+	lines, runErr := r.settle(t)
+	require.NoError(t, runErr, "expected run to serve on although stderr fails")
+	require.Len(t, lines, 2, "expected both start-up lines to be written")
+	m := startLine.FindStringSubmatch(lines[1])
+	require.NotNil(t, m, "expected a start-up line on an actual port, got %q", lines)
+	port := m[2]
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/api/board", nil)
+	require.NoError(t, err, "expected a request for 127.0.0.1:%s", port)
+
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err, "expected docket to serve although stderr fails")
+	defer func() { _ = res.Body.Close() }()
+	stopErr := r.stop(t)
+
+	want := []string{
+		"no Tailscale address found; listening on 127.0.0.1:0 only",
+		"docket on http://127.0.0.1:" + port + "/",
+	}
+	require.Equal(t, want, lines, "expected both start-up lines to be written")
+	require.Equal(t, http.StatusOK, res.StatusCode, "expected status 200 from /api/board")
+	require.NoError(t, stopErr, "expected nil on cancel")
 }

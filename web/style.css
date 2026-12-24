@@ -878,6 +878,20 @@ body {
   z-index: 10;
 }
 
+/* An iPhone sends no click for a tap on ground that takes none, so while a bead
+   is open the whole screen takes them, without flashing on a tap. */
+@media not ((hover: hover) and (pointer: fine)) {
+  body:has(> div > .bead-panel) {
+    min-height: 100svh;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body:has(> div > .bead-panel) :where(a, button, input, label, summary) {
+    -webkit-tap-highlight-color: initial;
+  }
+}
+
 .key-list {
   position: fixed;
   top: 8px;

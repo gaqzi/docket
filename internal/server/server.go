@@ -475,6 +475,19 @@ window.addEventListener("touchstart", stopGlide, {passive: true});
 window.addEventListener("pointerdown", (e) => {
   if (e.clientX >= document.documentElement.clientWidth) stopGlide();
 }, {passive: true});
+// A click outside an open bead closes it. It is heard in the capture phase, as
+// options and links keep their clicks to themselves. A press that began inside
+// is not such a click, wherever it was let go; a key's click (detail 0) has no
+// press. The page listens only while a bead is open.
+const keepsBeadOpen = '[data-piece="bead-panel"], [data-piece="report-box"], [data-piece="report-button"]';
+let pressKeepsBeadOpen = false;
+window.addEventListener("pointerdown", (e) => {
+  pressKeepsBeadOpen = e.target.closest(keepsBeadOpen) !== null;
+}, {capture: true, passive: true});
+window.addEventListener("click", (e) => {
+  if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
+  app.ports.clickedOutsideBead.send(null);
+}, {capture: true});
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageBuild: "%s", view: "%s", unsent: readUnsent()}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);

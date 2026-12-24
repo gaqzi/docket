@@ -65,8 +65,9 @@ Press `~` outside a text field, or press the Report button, to open the
 reporter on the page. Type what is wrong (a bug, or just your opinion of
 the UX), attach screenshots or a recording with the file input, and
 press Enter (Shift+Enter starts a new line, Esc closes the box and files
-nothing). Attachments together may not pass 32 MiB, must have different
-names and may not be named `log.jsonl`, `page.json` or `seq`.
+nothing; with a bead open, the first Esc closes the bead). Attachments
+together may not pass 32 MiB, must have different names and may not be
+named `log.jsonl`, `page.json` or `seq`.
 
 Filing empties the box at once, for the next report. Until docket has
 filed it, a report is listed as "Not sent yet" and kept in the browser,

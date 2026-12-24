@@ -15,8 +15,17 @@
 // card", alone proves that after the owner types in c2, c1's why still shows a
 // bead id as a link that opens its bead and c2's field still holds the typing.
 // The step on the sync line proves that the panel ends above it.
+// The test of closing an opened bead by a click outside it alone proves what
+// only a browser shows: that a click or a tap on a touch screen reaches the
+// page from empty ground and from an option that keeps its click to itself,
+// that a press on empty ground leaves the bead open until it is let go, that a
+// selection dragged out of the bead leaves it open, that the report box keeps
+// its text and cursor, and that on a touch screen the page's body has a pointer
+// cursor while a bead is open, for an iPhone's sake. The order in which ESC closes the key list,
+// the bead and the report, and ESC in a card's answer field, are tested in
+// web/tests/BeadPanelTest.elm and web/tests/MainTest.elm.
 
-import { test, expect } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
 import {
   chmodSync,
   mkdirSync,
@@ -351,6 +360,217 @@ test.describe("bead titles on hover", () => {
       });
       expect(onTop, "the box is drawn over the text around it").toBe(true);
       await expect(page.locator('[data-piece="bead-panel"]')).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("closing an opened bead", () => {
+  let server: Server;
+  let tmp: string;
+
+  test.beforeAll(async () => {
+    tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
+    const bin = join(tmp, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "bd"), standIn);
+    chmodSync(join(bin, "bd"), 0o755);
+
+    const shop = join(tmp, "shop");
+    mkdirSync(join(shop, ".fixture"), { recursive: true });
+    writeFileSync(join(shop, ".fixture", "prefix"), "sh\n");
+    for (const [id, title] of [
+      ["sh-12", "Ship the cart"],
+      ["sh-13", "Price the cart"],
+    ]) {
+      writeFileSync(
+        join(shop, ".fixture", `${id}.json`),
+        JSON.stringify([
+          {
+            id,
+            title,
+            status: "open",
+            description: "Carts are kept a day.",
+            design: "",
+            acceptance_criteria: "",
+            notes: "",
+          },
+        ]),
+      );
+    }
+
+    server = await startServer([], undefined, {
+      PATH: `${bin}:${process.env.PATH}`,
+    });
+
+    const posted = await fetch(`${server.url}/api/asks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        session: "s1",
+        project: shop,
+        source: "story-1",
+        kind: "story",
+        briefing: "the cart story",
+        asks: [
+          {
+            question: "Does sh-12 or sh-13 need the flag?",
+            options: ["Yes", "No"],
+            recommendation: "Yes",
+            why: "It is quick.",
+          },
+          {
+            question: "Which port?",
+            options: ["80", "8080"],
+            recommendation: "80",
+            why: "It is quick.",
+          },
+        ],
+      }),
+    });
+    expect(posted.status, "POST /api/asks should succeed").toBe(200);
+  });
+
+  test.afterAll(() => {
+    server?.stop();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const link = (page: Page, id: string) =>
+    page
+      .locator('#card-c1 [data-part="question"]')
+      .locator('a[data-part="bead-link"]', { hasText: new RegExp(`^${id}$`) });
+  const panel = (page: Page) => page.locator('[data-piece="bead-panel"]');
+  const title = (page: Page) => panel(page).locator('[data-part="title"]');
+
+  const openBead = async (page: Page) => {
+    await link(page, "sh-12").click();
+    await expect(title(page)).toHaveText("Ship the cart");
+  };
+
+  // Elm draws on the next animation frame, so a check that something is still
+  // open has to wait for one, or it passes before a close is drawn.
+  const drawn = (page: Page) =>
+    page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+
+  // A point where the page shows nothing.
+  const emptyGround = async (page: Page) => {
+    const point = { x: 20, y: page.viewportSize()!.height - 30 };
+    const onSomething = await page.evaluate(
+      ({ x, y }) =>
+        document
+          .elementFromPoint(x, y)!
+          .closest("a, button, textarea, [data-piece]:not([data-piece='lanes'], [data-piece='board'])") !== null,
+      point,
+    );
+    expect(onSomething, "the point should be on empty ground").toBe(false);
+    return point;
+  };
+
+  test("a click outside an opened bead closes it and leaves the report as it was", async ({
+    page,
+    browser,
+  }) => {
+    await page.goto(`${server.url}/`);
+
+    await test.step("a click on empty ground closes the bead", async () => {
+      await openBead(page);
+      const ground = await emptyGround(page);
+
+      await page.mouse.move(ground.x, ground.y);
+      await page.mouse.down();
+      await drawn(page);
+      await expect(panel(page), "a press alone should leave the bead open").toBeVisible();
+      await page.mouse.up();
+
+      await expect(panel(page)).toHaveCount(0);
+    });
+
+    await test.step("a tap on empty ground closes the bead on a touch screen 390 px wide", async () => {
+      const context = await browser.newContext({
+        hasTouch: true,
+        viewport: { width: 390, height: 844 },
+      });
+      const phone = await context.newPage();
+      await phone.goto(`${server.url}/`);
+      await link(phone, "sh-12").tap();
+      await expect(title(phone)).toHaveText("Ship the cart");
+      // An iPhone may send no click for a tap on ground that does not take
+      // one. Chromium sends it either way, so only the style shows the rule.
+      await expect(
+        phone.locator("body"),
+        "the empty ground should take a tap while the bead is open",
+      ).toHaveCSS("cursor", "pointer");
+      const ground = await emptyGround(phone);
+
+      await phone.touchscreen.tap(ground.x, ground.y);
+
+      await expect(panel(phone)).toHaveCount(0);
+      await context.close();
+    });
+
+    await test.step("a click on another bead's link opens that bead in its place", async () => {
+      await openBead(page);
+
+      await link(page, "sh-13").click();
+
+      await drawn(page);
+      await expect(title(page)).toHaveText("Price the cart");
+    });
+
+    await test.step("a selection dragged out of the bead leaves it open", async () => {
+      await openBead(page);
+      await panel(page).locator('[data-part="description"]').click();
+      await drawn(page);
+      await expect(panel(page), "a click inside the bead should leave it open").toBeVisible();
+      const text = (await panel(page).locator('[data-part="description"]').boundingBox())!;
+      const ground = await emptyGround(page);
+
+      await page.mouse.move(text.x + 40, text.y + text.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(ground.x, ground.y, { steps: 5 });
+      await page.mouse.up();
+
+      await drawn(page);
+      await expect(panel(page)).toBeVisible();
+    });
+
+    await test.step("the report's text and cursor are kept after ESC closes the bead", async () => {
+      const report = page.locator('[data-piece="report-box"]');
+      const text = report.locator('[data-part="text"]');
+      await page.locator('[data-piece="report-button"]').click();
+      await expect(report).toBeVisible();
+      await drawn(page);
+      await expect(panel(page), "the Report button should leave the bead open").toBeVisible();
+      await text.fill("The total is off by one");
+      await text.click();
+      await drawn(page);
+      await expect(panel(page), "a click in the report should leave the bead open").toBeVisible();
+
+      const ground = await emptyGround(page);
+      await page.mouse.click(ground.x, ground.y);
+      await expect(panel(page), "a click outside both should close the bead").toHaveCount(0);
+      await expect(text).toHaveValue("The total is off by one");
+
+      await openBead(page);
+      await text.click();
+      await page.keyboard.press("Escape");
+
+      await expect(panel(page)).toHaveCount(0);
+      await expect(text).toHaveValue("The total is off by one");
+      await expect(text).toBeFocused();
+    });
+
+    // Last: it answers c1, which the steps above need open.
+    await test.step("a click on an option closes the bead and picks the option", async () => {
+      await openBead(page);
+
+      await page.locator("#card-c1").getByRole("button", { name: "Yes (suggested)" }).click();
+
+      await expect(panel(page)).toHaveCount(0);
+      await expect(page.locator("#card-c1")).toHaveAttribute("data-state", "answered, picked");
+      await expect(page.locator("#card-c1").getByRole("button", { name: "Yes (suggested) ✓" })).toBeVisible();
     });
   });
 });

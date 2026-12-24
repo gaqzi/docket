@@ -896,35 +896,23 @@ suite =
                 )
             ]
         , describe "Escape leaves the field"
-            [ test "gives TypingLeft for the card being typed in" <|
-                \_ ->
-                    press (typingIn "c1") "Escape"
-                        |> Expect.equal (Ok (Main.TypingLeft "c1"))
-            , test "gives nothing when no field is being typed in" <|
-                \_ ->
-                    press (focusedOn "c1") "Escape"
-                        |> Result.toMaybe
-                        |> Expect.equal Nothing
-            , test "gives TypingLeft although the event comes from the field" <|
-                \_ ->
-                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False noMods)
-                        |> Expect.equal (Ok (Main.TypingLeft "c1"))
-            , test "gives nothing with Ctrl held" <|
-                \_ ->
-                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | ctrl = True })
-                        |> Result.toMaybe
-                        |> Expect.equal Nothing
-            , test "gives nothing with Alt held" <|
-                \_ ->
-                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | alt = True })
-                        |> Result.toMaybe
-                        |> Expect.equal Nothing
-            , test "gives nothing with Meta held" <|
-                \_ ->
-                    decode (typingIn "c1") (keyEvent "Escape" "INPUT" False { noMods | meta = True })
-                        |> Result.toMaybe
-                        |> Expect.equal Nothing
-            ]
+            (List.map
+                (\{ name, model, tagName, mods, expected } ->
+                    test name <|
+                        \_ ->
+                            decode model (keyEvent "Escape" tagName False mods)
+                                |> Result.toMaybe
+                                |> Expect.equal expected
+                )
+                [ { name = "gives TypingLeft for the card being typed in", model = typingIn "c1", tagName = "BODY", mods = noMods, expected = Just (Main.TypingLeft "c1") }
+                , { name = "gives nothing when no field is being typed in", model = focusedOn "c1", tagName = "BODY", mods = noMods, expected = Nothing }
+                , { name = "gives TypingLeft although the event comes from the field", model = typingIn "c1", tagName = "INPUT", mods = noMods, expected = Just (Main.TypingLeft "c1") }
+                , { name = "gives TypingLeft with a bead and the Report window open", model = typingWithBeadAndReport "c1", tagName = "TEXTAREA", mods = noMods, expected = Just (Main.TypingLeft "c1") }
+                , { name = "gives nothing with Ctrl held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | ctrl = True }, expected = Nothing }
+                , { name = "gives nothing with Alt held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | alt = True }, expected = Nothing }
+                , { name = "gives nothing with Meta held", model = typingIn "c1", tagName = "INPUT", mods = { noMods | meta = True }, expected = Nothing }
+                ]
+            )
         , describe "TypeKeyed"
             [ test "focuses the card and starts typing in it" <|
                 \_ ->
@@ -1323,6 +1311,12 @@ focusedOn cardId =
 typingIn : String -> Main.Model
 typingIn cardId =
     Main.update (Main.FieldFocused cardId) boarded |> Tuple.first
+
+
+typingWithBeadAndReport : String -> Main.Model
+typingWithBeadAndReport cardId =
+    [ Main.BeadOpened "sh-12" "/work/shop", Main.ReportOpened ]
+        |> List.foldl (\msg model -> Main.update msg model |> Tuple.first) (typingIn cardId)
 
 
 boarded : Main.Model

@@ -23,6 +23,7 @@ suite =
         , arriving
         , closing
         , escape
+        , outsideClicks
         , persistence
         ]
 
@@ -275,8 +276,6 @@ escape =
                     |> update Main.EscapePressed
                     |> viewing
                     |> Query.hasNot [ piece "bead-panel" ]
-        , test "it closes the bead panel while loading" <|
-            \_ -> opened |> update Main.EscapePressed |> viewing |> Query.hasNot [ piece "bead-panel" ]
         , test "it closes the bead panel in error" <|
             \_ ->
                 opened
@@ -295,36 +294,6 @@ escape =
                         [ focusOf >> Expect.equal (Just "c1")
                         , viewing >> Query.has [ cardId "c1" ]
                         ]
-        , test "with the report box and the panel both open, it closes the report box first" <|
-            \_ ->
-                opened
-                    |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
-                    |> update Main.ReportOpened
-                    |> update Main.EscapePressed
-                    |> viewing
-                    |> Expect.all
-                        [ Query.hasNot [ Test.Html.Selector.id "report-box" ]
-                        , Query.has [ piece "bead-panel" ]
-                        ]
-        , test "a second Escape then closes the bead panel" <|
-            \_ ->
-                opened
-                    |> update (Main.BeadLoaded "sh-12" (Ok shopBead))
-                    |> update Main.ReportOpened
-                    |> update Main.EscapePressed
-                    |> update Main.EscapePressed
-                    |> viewing
-                    |> Expect.all
-                        [ Query.hasNot [ Test.Html.Selector.id "report-box" ]
-                        , Query.hasNot [ piece "bead-panel" ]
-                        ]
-        , test "with only the report box open, it closes the box" <|
-            \_ ->
-                withBoard
-                    |> update Main.ReportOpened
-                    |> update Main.EscapePressed
-                    |> viewing
-                    |> Query.hasNot [ Test.Html.Selector.id "report-box" ]
         , test "with nothing open it changes nothing" <|
             \_ ->
                 update Main.EscapePressed withBoard
@@ -333,6 +302,26 @@ escape =
         , test "it sets off no request" <|
             \_ -> Main.requestsFor opened Main.EscapePressed |> Expect.equal []
         ]
+
+
+outsideClicks : Test
+outsideClicks =
+    describe "clicks outside the bead"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        List.foldl update withBoard row.msgs
+                            |> Main.outsideClicksHeard
+                            |> Expect.equal row.heard
+            )
+            [ { name = "with no bead open they are not listened for", msgs = [], heard = False }
+            , { name = "while a bead is loading they are listened for", msgs = [ Main.BeadOpened "sh-12" "/work/shop" ], heard = True }
+            , { name = "while a bead is shown they are listened for", msgs = [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Ok shopBead) ], heard = True }
+            , { name = "while a bead that could not be read is open they are listened for", msgs = [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadLoaded "sh-12" (Err "nope") ], heard = True }
+            , { name = "once the bead is closed they are no longer listened for", msgs = [ Main.BeadOpened "sh-12" "/work/shop", Main.BeadClosed ], heard = False }
+            ]
+        )
 
 
 persistence : Test

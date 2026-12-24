@@ -1766,35 +1766,45 @@ suite =
                     appliedTo2 [ Main.KeyListToggled, Main.KeyListClosed ] model
                         |> Main.messages
                         |> Expect.equal [ Main.KeyListToggled, Main.KeyListClosed ]
-            , test "one Escape closes the report box and leaves the key list and the bead panel" <|
-                \_ ->
-                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed ]
-                        |> Expect.all
-                            [ keyListOf >> Expect.equal (Ok True)
-                            , beadOpenOf >> Expect.equal (Ok True)
-                            , \m -> Main.view m |> Query.fromHtml |> Query.hasNot [ id "report-box" ]
-                            ]
-            , test "a second Escape closes the key list and leaves the bead panel" <|
-                \_ ->
-                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed, Main.EscapePressed ]
-                        |> Expect.all
-                            [ keyListOf >> Expect.equal (Ok False)
-                            , beadOpenOf >> Expect.equal (Ok True)
-                            ]
-            , test "a third Escape closes the bead panel" <|
-                \_ ->
-                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.ReportOpened, Main.EscapePressed, Main.EscapePressed, Main.EscapePressed ]
-                        |> Expect.all
-                            [ keyListOf >> Expect.equal (Ok False)
-                            , beadOpenOf >> Expect.equal (Ok False)
-                            ]
-            , test "Escape closes the key list before the bead panel when no report box is open" <|
-                \_ ->
-                    appliedTo [ Main.BeadOpened "bl-3.1" "/work/blog", Main.KeyListToggled, Main.EscapePressed ]
-                        |> Expect.all
-                            [ keyListOf >> Expect.equal (Ok False)
-                            , beadOpenOf >> Expect.equal (Ok True)
-                            ]
+            , describe "one Escape closes one thing: the key list, then the bead, then the report box"
+                (List.map
+                    (\row ->
+                        test row.name <|
+                            \_ ->
+                                appliedTo (row.open ++ [ Main.EscapePressed ])
+                                    |> openThingsOf
+                                    |> Expect.equal row.left
+                    )
+                    [ { name = "with a bead and the report box open, the bead closes and the report keeps its text"
+                      , open = reportTyped ++ [ beadOpened ]
+                      , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
+                      }
+                    , { name = "with the key list, a bead and the report box open, the key list closes"
+                      , open = reportTyped ++ [ beadOpened, Main.KeyListToggled ]
+                      , left = { keyList = False, bead = True, report = Just "The total is off by one", file = False }
+                      }
+                    , { name = "with the key list and the report box open, the key list closes"
+                      , open = reportTyped ++ [ Main.KeyListToggled ]
+                      , left = { keyList = False, bead = False, report = Just "The total is off by one", file = False }
+                      }
+                    , { name = "with the key list and a bead open, the key list closes"
+                      , open = [ beadOpened, Main.KeyListToggled ]
+                      , left = { keyList = False, bead = True, report = Nothing, file = False }
+                      }
+                    , { name = "with a bead alone open, the bead closes"
+                      , open = [ beadOpened ]
+                      , left = { keyList = False, bead = False, report = Nothing, file = False }
+                      }
+                    , { name = "with the report box alone open, the box closes"
+                      , open = reportTyped
+                      , left = { keyList = False, bead = False, report = Nothing, file = False }
+                      }
+                    , { name = "with the key list and a file panel open, the key list closes"
+                      , open = [ Main.FileOpened "s1" "web/cart.go" Nothing, Main.KeyListToggled ]
+                      , left = { keyList = False, bead = False, report = Nothing, file = True }
+                      }
+                    ]
+                )
             , test "the keys hint shows with nothing focused, with the keycap ? and the text keys" <|
                 \_ ->
                     viewOf [ session [ card ] ]
@@ -2602,10 +2612,25 @@ keyListOf m =
         |> Decode.decodeValue (Decode.field "keyList" Decode.bool)
 
 
-beadOpenOf : Main.Model -> Result Decode.Error Bool
-beadOpenOf m =
-    Main.encodeModel m
-        |> Decode.decodeValue (Decode.field "bead" (Decode.oneOf [ Decode.null False, Decode.succeed True ]))
+reportTyped : List Main.Msg
+reportTyped =
+    [ Main.ReportOpened, Main.ReportTyped "The total is off by one" ]
+
+
+beadOpened : Main.Msg
+beadOpened =
+    Main.BeadOpened "bl-3.1" "/work/blog"
+
+
+{-| What Escape can close, with the report box's text while it is open.
+-}
+openThingsOf : Main.Model -> { keyList : Bool, bead : Bool, report : Maybe String, file : Bool }
+openThingsOf m =
+    { keyList = m.keyList
+    , bead = m.bead /= Nothing
+    , report = Maybe.map .text m.reporter
+    , file = m.file /= Nothing
+    }
 
 
 appliedTo2 : List Main.Msg -> Main.Model -> Main.Model

@@ -1,4 +1,4 @@
-port module Ports exposing (glide, push, pushReported, reportStore, reportStored, storeUnsent)
+port module Ports exposing (clickedOutsideBead, glide, push, pushReported, reportStore, reportStored, storeUnsent)
 
 {-| What the page asks of its shell.
 -}
@@ -10,6 +10,12 @@ import Json.Encode as Encode
 stops a scroll of this kind under way.
 -}
 port glide : Maybe Float -> Cmd msg
+
+
+{-| A click that began and ended outside the bead panel, the report box and the
+report button.
+-}
+port clickedOutsideBead : (() -> msg) -> Sub msg
 
 
 {-| Makes one of Sync.writes' writes to the changes kept in storage.

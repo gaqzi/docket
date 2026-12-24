@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, update, view)
 
 import Api
 import Bead exposing (Bead)
@@ -255,7 +255,20 @@ subscriptions model =
               else
                 Sub.none
             , pressSubscriptions model
+            , if outsideClicksHeard model then
+                Ports.clickedOutsideBead (\() -> BeadClosed)
+
+              else
+                Sub.none
             ]
+
+
+{-| Whether a click outside the bead has anything to close: a bead panel is open,
+whatever it shows.
+-}
+outsideClicksHeard : Model -> Bool
+outsideClicksHeard model =
+    model.bead /= Nothing
 
 
 {-| The mouse events that matter: the start of a press while a card could change
@@ -1911,14 +1924,17 @@ step msg model =
             ( { model | keyList = False }, Cmd.none )
 
         EscapePressed ->
-            if model.reporter /= Nothing then
-                ( { model | reporter = Nothing }, Cmd.none )
-
-            else if model.keyList then
+            if model.keyList then
                 ( { model | keyList = False }, Cmd.none )
 
+            else if model.bead /= Nothing then
+                ( { model | bead = Nothing }, Cmd.none )
+
+            else if model.reporter /= Nothing then
+                ( { model | reporter = Nothing }, Cmd.none )
+
             else
-                ( { model | bead = Nothing, file = Nothing }, Cmd.none )
+                ( { model | file = Nothing }, Cmd.none )
 
         BeadOpened id _ ->
             ( { model | bead = Just { id = id, content = Piece.BeadLoading }, file = Nothing }, commandsFor model msg )

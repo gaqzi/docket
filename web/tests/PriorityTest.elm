@@ -220,6 +220,15 @@ choices =
                   }
                 ]
             )
+        , test "? opens the key list after a read drops the bead whose choices were open" <|
+            \_ ->
+                three
+                    |> openOn "al-2"
+                    |> apply [ read 2 [ ( "alpha", [ bead "al-1" 1, bead "al-3" 3 ] ) ] ]
+                    |> key "?"
+                    |> viewing
+                    |> Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "key-list") ]
+                    |> Query.count (Expect.equal 1)
         , test "a digit typed in a text field is text, not a choice" <|
             \_ ->
                 three
@@ -254,6 +263,13 @@ focusing =
                 , { name = "k stays on the first bead", keys = [ "j", "k" ], want = "al-9" }
                 ]
             )
+        , test "j takes the first bead after a read drops the focused one" <|
+            \_ ->
+                three
+                    |> focus "al-3"
+                    |> apply [ read 2 [ ( "alpha", [ bead "al-1" 1, bead "al-2" 2 ] ) ] ]
+                    |> key "j"
+                    |> focusedIs "al-1" 2
         , test "a bead two projects list under one id is told apart by its project" <|
             \_ ->
                 let
@@ -537,6 +553,10 @@ syncing =
               , page = threaded |> choose "al-3" "0" |> failing 3 |> pickThread "c1" |> failing 1
               , line = Just "No connection: 2 changes wait to send. Retrying in 1 s. "
               }
+            , { name = "starts again at 1 s for the change after one that failed twice and landed"
+              , page = landedAfterTwoFailures |> choose "al-2" "0" |> failing 1
+              , line = Just "No connection: 1 change waits to send. Retrying in 1 s. "
+              }
             , { name = "is gone once the change is confirmed"
               , page = threaded |> choose "al-3" "0" |> (\( m, change ) -> apply [ landed change 5 ] m)
               , line = Nothing
@@ -662,6 +682,25 @@ keeping =
             \_ ->
                 restoring (saving busy)
                     |> showsBusy
+        , test "a page restored from a saved page with a bead focused and no choices open has just that" <|
+            \_ ->
+                restoring (saving (three |> focus "al-2"))
+                    |> Expect.all
+                        [ focusedIs "al-2" 3
+                        , openChoices 0
+                        ]
+        , test "a replayed report keeps a later read's priority over the change confirmed before it" <|
+            \_ ->
+                let
+                    ( chosen, change ) =
+                        choose "al-3" "0" three
+
+                    later : Main.Model
+                    later =
+                        chosen |> apply [ landed change 5, read 6 [ ( "alpha", threeBeads ) ] ]
+                in
+                restoring { messages = Main.messages later, scroll = { x = 0, y = 0 }, model = Nothing }
+                    |> rowShows "al-3" "P3" False
         , test "a restored page keeps a confirmed change over an older read" <|
             \_ ->
                 let
@@ -770,6 +809,19 @@ threaded =
             }
     in
     three |> apply [ Main.BoardLoaded Nothing (Ok board) ]
+
+
+{-| al-3's change to 0 failed twice, was sent again and was confirmed.
+-}
+landedAfterTwoFailures : Main.Model
+landedAfterTwoFailures =
+    let
+        ( chosen, change ) =
+            choose "al-3" "0" threaded
+    in
+    failing 2 ( chosen, change )
+        |> untilSent change 20
+        |> apply [ landed change 5 ]
 
 
 grouped : Main.Model

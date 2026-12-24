@@ -322,6 +322,27 @@ failures =
                         , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
                         , markedReady 0
                         ]
+        , test "a failed ready on a project with no beads still shows its sentence" <|
+            \_ ->
+                opened "backlog" Nothing
+                    |> update
+                        (Main.BacklogLoaded
+                            (Ok
+                                { seq = 0
+                                , projects =
+                                    [ { project = "/w/alpha"
+                                      , name = "alpha"
+                                      , beads = []
+                                      , error = Nothing
+                                      , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
+                                      }
+                                    ]
+                                }
+                            )
+                        )
+                    |> viewing
+                    |> Query.find [ part "failure" ]
+                    |> Query.has [ exactText "bd could not tell which beads are ready: Error: database is locked" ]
         , test "a list failing after it listed a bead shows the sentence in its place, until a read lists it again" <|
             \_ ->
                 let

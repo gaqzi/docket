@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
-import { frames } from "./frames";
+import { frames, restingY } from "./frames";
 
 // The stand-in answers `bd config get issue_prefix` and
 // `bd list --json --limit 0` from the files in <cwd>/.fixture, and
@@ -291,6 +291,12 @@ test.describe("a bead's priority", () => {
         return el.getBoundingClientRect().bottom;
       });
       expect(above, "al-2 should be above the window").toBeLessThanOrEqual(0);
+      const from = await restingY(page, 10);
+      await page.evaluate(() => {
+        const seen: number[] = [];
+        Object.assign(window, { seen });
+        window.addEventListener("scroll", () => seen.push(window.scrollY));
+      });
       await page.keyboard.press("k");
 
       await expect(bead(page, "al-2")).toHaveAttribute("data-place", "focused");
@@ -298,6 +304,12 @@ test.describe("a bead's priority", () => {
         .poll(() => top("al-2"), { message: "al-2 should clear the bar" })
         .toBeGreaterThanOrEqual(bottom - 0.5);
       await expect(bead(page, "al-2")).toBeInViewport({ ratio: 1 });
+      const to = await restingY(page);
+      const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+      expect(
+        seen.filter((y) => y > Math.min(from, to) && y < Math.max(from, to)),
+        "k should go straight to al-2, with no glide",
+      ).toEqual([]);
       await page.keyboard.press("j");
       await expect(row).toHaveAttribute("data-place", "focused");
     });

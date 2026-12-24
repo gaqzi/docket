@@ -62,6 +62,16 @@ switching =
                   , msgs = [ toBacklog, toThreads ]
                   , want = { typingOnThreads | typing = Nothing }
                   }
+                , { name = "going to the threads and back closes a bead's priority choices"
+                  , from = choosingOnBacklog
+                  , msgs = [ toThreads, toBacklog ]
+                  , want = { choosingOnBacklog | choosing = Nothing }
+                  }
+                , { name = "a tab press takes away the bead title box that shows"
+                  , from = titleShownOnBacklog
+                  , msgs = [ toThreads ]
+                  , want = { titleShownOnBacklog | screen = "board", beadHover = Nothing }
+                  }
                 , { name = "opening the threads while they show changes nothing, and typing goes on"
                   , from = typingOnThreads
                   , msgs = [ toThreads ]
@@ -726,6 +736,22 @@ opened view =
 onBacklog : Main.Model
 onBacklog =
     opened "backlog" |> apply [ backlogArrives ]
+
+
+choosingOnBacklog : Main.Model
+choosingOnBacklog =
+    onBacklog |> apply [ Main.ChoicesOpened { project = "/w/alpha", id = "al-1" } ]
+
+
+{-| The backlog with the pointer on al-1's id and its title read.
+-}
+titleShownOnBacklog : Main.Model
+titleShownOnBacklog =
+    onBacklog
+        |> apply
+            [ Main.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 }
+            , Main.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing })
+            ]
 
 
 typingOnThreads : Main.Model

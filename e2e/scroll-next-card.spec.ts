@@ -16,7 +16,7 @@
 import { test, expect, Page, Route } from "@playwright/test";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
-import { frames } from "./frames";
+import { frames, restingY } from "./frames";
 
 let server: Server;
 const servers: Server[] = [];
@@ -99,25 +99,6 @@ const whollyInView = async (page: Page, card: string) => {
 
 // The room the page keeps for the sync line at the window's bottom.
 const syncRoom = 142;
-
-// The scroll position once it has held for that many frames. A settle before an
-// assertion keeps 30; one that only sets a step up may take fewer.
-const restingY = (page: Page, hold = 30) =>
-  page.evaluate(
-    (hold) =>
-      new Promise<number>((done) => {
-        let last = window.scrollY;
-        let held = 0;
-        const next = () => {
-          held = window.scrollY === last ? held + 1 : 0;
-          last = window.scrollY;
-          if (held === hold) done(last);
-          else requestAnimationFrame(next);
-        };
-        requestAnimationFrame(next);
-      }),
-    hold,
-  );
 
 type Seen = { y: number; short: boolean; place: string | null };
 

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type declaration struct{ name, value string }
@@ -65,14 +67,10 @@ var (
 func (e *env) get(path string) (reply, http.Header) {
 	e.t.Helper()
 	res, err := e.srv.Client().Get(e.srv.URL + path)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer res.Body.Close()
+	require.NoError(e.t, err, "expected GET %s to be answered", path)
+	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the body of %s to be read", path)
 	return reply{status: res.StatusCode, body: string(b)}, res.Header
 }
 
@@ -89,17 +87,35 @@ func declarationsIn(re *regexp.Regexp, css string) []declaration {
 	return out
 }
 
+// nightPalette is the declarations of the palette with their night values.
+func nightPalette() []declaration {
+	out := []declaration{}
+	for _, p := range palette {
+		out = append(out, declaration{p.name, p.night})
+	}
+	return out
+}
+
+// dayPalette is the declarations of the palette with their day values.
+func dayPalette() []declaration {
+	out := []declaration{}
+	for _, p := range palette {
+		out = append(out, declaration{p.name, p.day})
+	}
+	return out
+}
+
 func TestServer_the_style_guide_shell_starts_elm_with_the_style_guide_view_and_links_the_stylesheet(t *testing.T) {
 	e := fresh(t)
 
 	got, header := e.get("/_internal/style-guide/")
 
-	requireEqual(t, []any{200, "text/html; charset=utf-8", true, true}, []any{
+	require.Equal(t, []any{200, "text/html; charset=utf-8", true, true}, []any{
 		got.status,
 		header.Get("Content-Type"),
 		strings.Contains(got.body, `view: "style-guide"`),
 		strings.Contains(got.body, `<link rel="stylesheet" href="/style.css">`),
-	}, "status, content type, the style-guide view flag and the stylesheet link")
+	}, "expected status, content type, the style-guide view flag and the stylesheet link")
 }
 
 func TestServer_the_board_shell_passes_the_board_view_and_links_the_stylesheet(t *testing.T) {
@@ -107,10 +123,10 @@ func TestServer_the_board_shell_passes_the_board_view_and_links_the_stylesheet(t
 
 	got := e.do("GET", "/", "", "")
 
-	requireEqual(t, []bool{true, true}, []bool{
+	require.Equal(t, []bool{true, true}, []bool{
 		strings.Contains(got.body, `view: "board"`),
 		strings.Contains(got.body, `<link rel="stylesheet" href="/style.css">`),
-	}, "the board view flag and the stylesheet link")
+	}, "expected the board view flag and the stylesheet link")
 }
 
 // The browser tests open a phone alone, so only the text of the query shows that
@@ -120,9 +136,9 @@ func TestServer_the_board_shell_tells_the_page_it_is_on_a_phone_unless_it_has_a_
 
 	got := e.do("GET", "/", "", "")
 
-	requireEqual(t, true,
-		strings.Contains(got.body, `touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}`),
-		"the touch flag read from the stylesheet's touch query")
+	require.Contains(t, got.body,
+		`touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}`,
+		"expected the touch flag read from the stylesheet's touch query")
 }
 
 func TestServer_both_shells_carry_the_viewport_tag(t *testing.T) {
@@ -138,10 +154,10 @@ func TestServer_both_shells_carry_the_viewport_tag(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := e.do("GET", tt.path, "", "")
 
-			requireEqual(t, []any{200, true}, []any{
+			require.Equal(t, []any{200, true}, []any{
 				got.status,
 				strings.Contains(got.body, `<meta name="viewport" content="width=device-width, initial-scale=1">`),
-			}, "status and the viewport tag of "+tt.path)
+			}, "expected status and the viewport tag of "+tt.path)
 		})
 	}
 }
@@ -151,7 +167,7 @@ func TestServer_answers_a_path_below_the_style_guide_with_404(t *testing.T) {
 
 	got := e.do("GET", "/_internal/style-guide/x", "", "")
 
-	requireEqual(t, 404, got.status, "the guide's route matches only its own path")
+	require.Equal(t, 404, got.status, "expected the guide's route matches only its own path")
 }
 
 func TestServer_refuses_the_style_guide_with_a_foreign_host_with_403(t *testing.T) {
@@ -159,7 +175,7 @@ func TestServer_refuses_the_style_guide_with_a_foreign_host_with_403(t *testing.
 
 	got := e.exec(request{method: "GET", path: "/_internal/style-guide/", host: "attacker.example"})
 
-	requireEqual(t, 403, got.status, "the guide refused on a foreign host")
+	require.Equal(t, 403, got.status, "expected the guide refused on a foreign host")
 }
 
 func TestServer_serves_the_stylesheet_as_text_css(t *testing.T) {
@@ -167,33 +183,27 @@ func TestServer_serves_the_stylesheet_as_text_css(t *testing.T) {
 
 	got, header := e.get("/style.css")
 
-	requireEqual(t, []any{200, "text/css; charset=utf-8"}, []any{got.status, header.Get("Content-Type")}, "status and content type of the stylesheet")
+	require.Equal(t, []any{200, "text/css; charset=utf-8"}, []any{got.status, header.Get("Content-Type")}, "expected status and content type of the stylesheet")
 }
 
 func TestServer_the_stylesheet_declares_every_palette_variable_with_its_night_values_in_the_dark_media_query(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
-	want := []declaration{}
-	for _, p := range palette {
-		want = append(want, declaration{p.name, p.night})
-	}
+	want := nightPalette()
 
 	got := declarationsIn(nightBlock, css.body)
 
-	requireEqual(t, want, got, "the 34 variables in the epic's order with their night values")
+	require.Equal(t, want, got, "expected the 34 variables in the epic's order with their night values")
 }
 
 func TestServer_the_stylesheet_declares_every_palette_variable_with_its_day_values_on_root(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
-	want := []declaration{}
-	for _, p := range palette {
-		want = append(want, declaration{p.name, p.day})
-	}
+	want := dayPalette()
 
 	got := declarationsIn(dayBlock, mediaBlock.ReplaceAllString(css.body, ""))
 
-	requireEqual(t, want, got, "the 34 variables in the epic's order with their day values on a :root outside every @media block")
+	require.Equal(t, want, got, "expected the 34 variables in the epic's order with their day values on a :root outside every @media block")
 }
 
 func TestServer_the_stylesheet_has_no_light_colour_scheme_query(t *testing.T) {
@@ -202,7 +212,7 @@ func TestServer_the_stylesheet_has_no_light_colour_scheme_query(t *testing.T) {
 
 	got := lightQuery.FindAllString(css.body, -1)
 
-	requireEqual(t, []string(nil), got, "day values live on :root, not in a prefers-color-scheme: light query")
+	require.Equal(t, []string(nil), got, "expected no light query: day values live on :root, not in a prefers-color-scheme: light query")
 }
 
 func TestServer_the_stylesheet_holds_no_colour_literal_outside_the_palette_blocks(t *testing.T) {
@@ -212,20 +222,27 @@ func TestServer_the_stylesheet_holds_no_colour_literal_outside_the_palette_block
 
 	got := colourLit.FindAllString(rest, -1)
 
-	requireEqual(t, []any{200, []string(nil)}, []any{css.status, got}, "a served stylesheet with no colour literal outside the two palette blocks")
+	require.Equal(t, []any{200, []string(nil)}, []any{css.status, got}, "expected a served stylesheet with no colour literal outside the two palette blocks")
+}
+
+// outsideReferences lists what in css could fetch something from outside.
+func outsideReferences(css string) []string {
+	var found []string
+	for _, banned := range []string{"url(", "@import", "@font-face", "http"} {
+		if strings.Contains(css, banned) {
+			found = append(found, banned)
+		}
+	}
+	return found
 }
 
 func TestServer_the_stylesheet_is_offline_and_uses_the_system_font(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
-	var found []string
-	for _, banned := range []string{"url(", "@import", "@font-face", "http"} {
-		if strings.Contains(css.body, banned) {
-			found = append(found, banned)
-		}
-	}
 
-	requireEqual(t, []any{[]string(nil), true}, []any{found, strings.Contains(css.body, "font-family: system-ui, sans-serif")}, "no outside reference and the system font stack")
+	found := outsideReferences(css.body)
+
+	require.Equal(t, []any{[]string(nil), true}, []any{found, strings.Contains(css.body, "font-family: system-ui, sans-serif")}, "expected no outside reference and the system font stack")
 }
 
 // parkedInkSelectors lists the selectors, across all rules, that set color to var(--parked-ink).
@@ -243,21 +260,29 @@ func parkedInkSelectors(css string) []string {
 	return out
 }
 
-func TestServer_the_stylesheet_paints_a_parked_cards_question_why_position_and_suggested_label_with_the_parked_ink(t *testing.T) {
-	e := fresh(t)
-	css, _ := e.get("/style.css")
+// parkedInkCoverage holds each selector painted with the parked ink, and, for
+// one inside a parked card, "parked " and what follows the card's state.
+func parkedInkCoverage(css string) map[string]bool {
 	parked := regexp.MustCompile(`\[data-state="parked"\][^,]*`)
 	covered := map[string]bool{}
-	for _, sel := range parkedInkSelectors(css.body) {
+	for _, sel := range parkedInkSelectors(css) {
 		covered[sel] = true
 		if loc := parked.FindString(sel); loc != "" {
 			covered["parked "+strings.TrimSpace(loc[len(`[data-state="parked"]`):])] = true
 		}
 	}
+	return covered
+}
+
+func TestServer_the_stylesheet_paints_a_parked_cards_question_why_position_and_suggested_label_with_the_parked_ink(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+
+	covered := parkedInkCoverage(css.body)
 
 	got := []bool{covered[".question-parked"], covered["parked .why"], covered["parked .position"], covered[`parked .why[data-part="suggestion"] > strong:first-child`]}
 
-	requireEqual(t, []bool{true, true, true, true}, got, "parked-ink on the struck question, on .why, on .position and on the suggested label inside a parked card")
+	require.Equal(t, []bool{true, true, true, true}, got, "expected parked-ink on the struck question, on .why, on .position and on the suggested label inside a parked card")
 }
 
 // declaredFor returns the value each rule sets for property on selector,
@@ -310,7 +335,7 @@ func TestServer_the_stylesheet_paints_the_suggested_label_and_the_focused_start_
 		t.Run(tt.selector+" "+tt.property, func(t *testing.T) {
 			got := declaredFor(css.body, tt.selector, tt.property)
 
-			requireEqual(t, []string{tt.want}, got, tt.selector+" sets "+tt.property)
+			require.Equal(t, []string{tt.want}, got, "expected "+tt.selector+" sets "+tt.property)
 		})
 	}
 }
@@ -334,7 +359,7 @@ func TestServer_the_stylesheet_sizes_the_answer_field_where_field_sizing_is_miss
 		t.Run(tt.property, func(t *testing.T) {
 			got := declaredFor(fallback, ".card textarea", tt.property)
 
-			requireEqual(t, []string{tt.want}, got, "the fallback's .card textarea sets "+tt.property)
+			require.Equal(t, []string{tt.want}, got, "expected the fallback's .card textarea sets "+tt.property)
 		})
 	}
 }

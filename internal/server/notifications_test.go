@@ -32,6 +32,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/log"
 	"docket/internal/server"
 	"docket/internal/testsetup"
@@ -54,6 +56,8 @@ type pushed struct {
 	path   string
 	header http.Header
 	body   []byte
+	// err is why the body could not be read.
+	err error
 }
 
 // pushService stands in for a phone maker's push service. It accepts every
@@ -69,6 +73,8 @@ type pushService struct {
 
 func newPushService(t *testing.T) *pushService {
 	t.Helper()
+	// got holds more messages than any test causes, so the handler does not wait
+	// for a test to read them; were it full, the handler would block until one did.
 	p := &pushService{got: make(chan pushed, 100), release: make(chan struct{}), status: map[string]int{}, hanging: map[string]bool{}}
 	p.srv = httptest.NewTLSServer(http.HandlerFunc(p.serve))
 	t.Cleanup(p.srv.Close)
@@ -77,11 +83,11 @@ func newPushService(t *testing.T) *pushService {
 }
 
 func (p *pushService) serve(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
+	body, err := io.ReadAll(r.Body)
 	p.mu.Lock()
 	status, hangs := p.status[r.URL.Path], p.hanging[r.URL.Path]
 	p.mu.Unlock()
-	p.got <- pushed{path: r.URL.Path, header: r.Header.Clone(), body: body}
+	p.got <- pushed{path: r.URL.Path, header: r.Header.Clone(), body: body, err: err}
 	if hangs {
 		<-p.release
 	}
@@ -106,6 +112,7 @@ func (p *pushService) hang(d device) {
 // device is a subscription at the push service: its keys and its address.
 type device struct {
 	*testsetup.Device
+
 	path     string
 	endpoint string
 }
@@ -119,9 +126,10 @@ func (p *pushService) await(t *testing.T) pushed {
 	t.Helper()
 	select {
 	case got := <-p.got:
+		require.NoError(t, got.err, "expected the push service to read the message for %s", got.path)
 		return got
 	case <-time.After(5 * time.Second):
-		t.Fatal("expected the push service to receive a message within 5s")
+		require.FailNow(t, "expected the push service to receive a message within 5s")
 		return pushed{}
 	}
 }
@@ -130,7 +138,7 @@ func (p *pushService) requireQuiet(t *testing.T) {
 	t.Helper()
 	select {
 	case got := <-p.got:
-		t.Fatalf("expected no further message, got one for %s", got.path)
+		require.FailNow(t, "expected no further message", "got one for %s", got.path)
 	case <-time.After(500 * time.Millisecond):
 	}
 }
@@ -149,7 +157,7 @@ func (p *pushService) messages(t *testing.T, devices ...device) map[string]pushe
 	}
 	slices.Sort(want)
 	slices.Sort(paths)
-	requireEqual(t, want, paths, "one message for each of these devices")
+	require.Equal(t, want, paths, "expected one message for each of these devices")
 	p.requireQuiet(t)
 	return got
 }
@@ -171,9 +179,7 @@ func withStderr(w io.Writer) func(*server.Options) {
 func startNotifying(t *testing.T, path string, p *pushService, set ...func(*server.Options)) *env {
 	t.Helper()
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
@@ -184,12 +190,10 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*serv
 		change(&opts)
 	}
 	h, err := server.New(opts)
-	if err != nil {
-		t.Fatalf("expected the server to start: %v", err)
-	}
+	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { closePromptly(t, srv, promptly) })
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
 }
 
@@ -201,7 +205,7 @@ func notifying(t *testing.T, set ...func(*server.Options)) (*env, *pushService) 
 
 func (e *env) restartNotifying(p *pushService, set ...func(*server.Options)) *env {
 	e.t.Helper()
-	e.srv.Close()
+	closePromptly(e.t, e.srv, promptly)
 	return startNotifying(e.t, e.path, p, set...)
 }
 
@@ -240,7 +244,7 @@ func (e *env) ask(session, source string, questions ...string) {
 		asks = append(asks, okAsk(q))
 	}
 	got := e.postCall(okCall(asks...).with(func(c *call) { c.Session, c.Source = session, source }))
-	requireEqual(e.t, 200, got.status, "the ask call to be accepted, body "+got.body)
+	require.Equal(e.t, 200, got.status, "expected the ask call to be accepted, body "+got.body)
 }
 
 type notificationsReply struct {
@@ -256,42 +260,93 @@ type notifyBoard struct {
 // boardAt is GET /api/board under the Host; blank is the server's own address.
 func (e *env) boardAt(host string) notifyBoard {
 	e.t.Helper()
-	got := e.exec(request{method: "GET", path: "/api/board?since=0", host: host})
+	return e.readBoard(e.exec(request{method: "GET", path: "/api/board?since=0", host: host}))
+}
+
+// readBoard requires the reply to be a board.
+func (e *env) readBoard(got reply) notifyBoard {
+	e.t.Helper()
 	var b notifyBoard
-	if err := json.Unmarshal([]byte(got.body), &b); got.status != 200 || err != nil {
-		e.t.Fatalf("expected a board, got %d %q", got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected a board, got %q", got.body)
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &b), "expected a board, got %q", got.body)
 	return b
 }
 
 func (e *env) notifications() notificationsReply {
 	e.t.Helper()
-	b := e.boardAt(notifyHost + ":4747")
-	if b.Notifications == nil {
-		e.t.Fatal("expected the board at the -host name to carry notifications")
-	}
+	return e.carried(e.boardAt(notifyHost + ":4747"))
+}
+
+// carried requires the board to carry notifications and returns them.
+func (e *env) carried(b notifyBoard) notificationsReply {
+	e.t.Helper()
+	require.NotNil(e.t, b.Notifications, "expected the board at the -host name to carry notifications")
 	return *b.Notifications
 }
 
 func (e *env) requireDevices(want ...device) {
 	e.t.Helper()
+	endpoints := endpointsOf(want)
+	got := slices.Clone(e.notifications().Devices)
+	slices.Sort(got)
+	require.Equal(e.t, endpoints, got, "expected the board's devices")
+}
+
+// endpointsOf lists the devices' addresses, sorted.
+func endpointsOf(devices []device) []string {
 	endpoints := []string{}
-	for _, d := range want {
+	for _, d := range devices {
 		endpoints = append(endpoints, d.endpoint)
 	}
-	got := slices.Clone(e.notifications().Devices)
 	slices.Sort(endpoints)
-	slices.Sort(got)
-	requireEqual(e.t, endpoints, got, "the board's devices")
+	return endpoints
+}
+
+// lastReply is what the latest request of a wait got. A wait that timed out may
+// still be running, so it is guarded.
+type lastReply struct {
+	mu  sync.Mutex
+	got reply
+	err error
+}
+
+func (l *lastReply) keep(got reply, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.got, l.err = got, err
+}
+
+func (l *lastReply) last() (reply, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.got, l.err
+}
+
+// String is read when a failure message is formatted, so it shows the latest.
+func (l *lastReply) String() string {
+	got, err := l.last()
+	return fmt.Sprintf("status %d, body %q, error %v", got.status, got.body, err)
 }
 
 // awaitDevices waits until the board lists exactly these devices.
 func (e *env) awaitDevices(want ...device) {
 	e.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for len(e.notifications().Devices) != len(want) && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	board := request{method: "GET", path: "/api/board?since=0", host: notifyHost + ":4747"}
+	seen := &lastReply{}
+	require.Eventually(e.t, func() bool {
+		// Off the test's goroutine: a reply that is no board with notifications
+		// ends the wait, and is asserted on below.
+		got, err := e.tryExec(board)
+		seen.keep(got, err)
+		var b notifyBoard
+		if err != nil || got.status != 200 || json.Unmarshal([]byte(got.body), &b) != nil || b.Notifications == nil {
+			return true
+		}
+		return len(b.Notifications.Devices) == len(want)
+	}, 5*time.Second, 10*time.Millisecond, "expected the board to list the devices %q within 5s, last got %s", endpointsOf(want), seen)
+	got, err := seen.last()
+	require.NoError(e.t, err, "expected the board to be answered")
+	e.carried(e.readBoard(got))
 	e.requireDevices(want...)
 }
 
@@ -309,22 +364,14 @@ func (e *env) lines(action string) []logged {
 
 func awaitText(t *testing.T, b *syncBuffer) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for b.String() == "" {
-		if time.Now().After(deadline) {
-			t.Fatal("expected a line on stderr within 5s")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	require.Eventually(t, func() bool { return b.String() != "" }, 5*time.Second, 10*time.Millisecond, "expected a line on stderr within 5s")
 	return b.String()
 }
 
 func base64url(t *testing.T, value string) []byte {
 	t.Helper()
 	raw, err := base64.RawURLEncoding.DecodeString(value)
-	if err != nil {
-		t.Fatalf("expected base64url without padding, got %q: %v", value, err)
-	}
+	require.NoError(t, err, "expected base64url without padding, got %q", value)
 	return raw
 }
 
@@ -332,13 +379,9 @@ func base64url(t *testing.T, value string) []byte {
 func read(t *testing.T, d device, m pushed) map[string]string {
 	t.Helper()
 	plain, err := d.Decrypt(m.body)
-	if err != nil {
-		t.Fatalf("expected the device to decrypt its message: %v", err)
-	}
+	require.NoError(t, err, "expected the device to decrypt its message")
 	var message map[string]string
-	if err := json.Unmarshal(plain, &message); err != nil {
-		t.Fatalf("expected a JSON message, got %q", plain)
-	}
+	require.NoError(t, json.Unmarshal(plain, &message), "expected a JSON message, got %q", plain)
 	return message
 }
 
@@ -359,30 +402,23 @@ func signedClaims(t *testing.T, m pushed, key string) claims {
 		values[name] = value
 	}
 	token := strings.Split(values["t"], ".")
-	if !ok || len(token) != 3 {
-		t.Fatalf("expected Authorization \"vapid t=<token>, k=<key>\", got %q", m.header.Get("Authorization"))
-	}
-	requireEqual(t, key, values["k"], "the key the message names")
+	require.True(t, ok, "expected Authorization \"vapid t=<token>, k=<key>\", got %q", m.header.Get("Authorization"))
+	require.Len(t, token, 3, "expected Authorization \"vapid t=<token>, k=<key>\", got %q", m.header.Get("Authorization"))
+	require.Equal(t, key, values["k"], "expected the key the message names")
 	public, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), base64url(t, key))
-	if err != nil {
-		t.Fatalf("expected a P-256 public key: %v", err)
-	}
+	require.NoError(t, err, "expected a P-256 public key")
 	var header struct {
 		Alg string `json:"alg"`
 	}
 	var got claims
-	if err := json.Unmarshal(base64url(t, token[0]), &header); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(base64url(t, token[1]), &got); err != nil {
-		t.Fatal(err)
-	}
-	requireEqual(t, "ES256", header.Alg, "the token's algorithm")
+	require.NoError(t, json.Unmarshal(base64url(t, token[0]), &header), "expected a JSON token header")
+	require.NoError(t, json.Unmarshal(base64url(t, token[1]), &got), "expected JSON token claims")
+	require.Equal(t, "ES256", header.Alg, "expected the token's algorithm")
 	signature := base64url(t, token[2])
 	digest := sha256.Sum256([]byte(token[0] + "." + token[1]))
-	if len(signature) != 64 || !ecdsa.Verify(public, digest[:], new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
-		t.Fatalf("expected the token's signature to verify with the board's key")
-	}
+	require.Len(t, signature, 64, "expected the token's signature to verify with the board's key")
+	require.True(t, ecdsa.Verify(public, digest[:], new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])),
+		"expected the token's signature to verify with the board's key")
 	return got
 }
 
@@ -406,7 +442,7 @@ func TestServer_the_board_carries_notifications_only_at_a_host_name(t *testing.T
 
 			got := e.boardAt(tt.host)
 
-			requireEqual(t, tt.want, got.Notifications != nil, "whether the board carries notifications")
+			require.Equal(t, tt.want, got.Notifications != nil, "expected the board to carry notifications: %t", tt.want)
 		})
 	}
 }
@@ -419,7 +455,7 @@ func TestServer_the_board_gives_a_P256_public_key_and_no_device_before_the_first
 
 	key := base64url(t, got.Key)
 	_, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key)
-	requireEqual(t, []any{65, nil, []string{}}, []any{len(key), err, got.Devices}, "the key's length, its parse error and the devices")
+	require.Equal(t, []any{65, nil, []string{}}, []any{len(key), err, got.Devices}, "expected the key's length, its parse error and the devices")
 }
 
 func TestServer_the_key_pair_is_logged_once_at_the_first_start_with_a_host_name(t *testing.T) {
@@ -434,8 +470,8 @@ func TestServer_the_key_pair_is_logged_once_at_the_first_start_with_a_host_name(
 	key := first.notifications().Key
 	second := first.restartNotifying(p)
 
-	requireEqual(t, []any{0, 1, key}, []any{without, len(second.lines(keysAction)), second.notifications().Key},
-		"no keys without -host, then one keys line and the same key after a restart")
+	require.Equal(t, []any{0, 1, key}, []any{without, len(second.lines(keysAction)), second.notifications().Key},
+		"expected no keys without -host, then one keys line and the same key after a restart")
 }
 
 func TestServer_turning_notifications_on_logs_the_device_and_the_host_and_holds_across_a_restart(t *testing.T) {
@@ -446,12 +482,12 @@ func TestServer_turning_notifications_on_logs_the_device_and_the_host_and_holds_
 	seq := e.changeSeq(onRequest(notifyHost, "p1:1", phone))
 
 	lines := e.lines(onAction)
-	requireEqual(t, 1, len(lines), "one "+onAction+" line")
+	require.Len(t, lines, 1, "expected one "+onAction+" line")
 	data := decodeMap(t, string(lines[0].Data))
-	requireEqual(t, []any{"p1", "p1:1", "change", true, strconv.Itoa(lines[0].Seq)},
+	require.Equal(t, []any{"p1", "p1:1", "change", true, strconv.Itoa(lines[0].Seq)},
 		[]any{lines[0].Session, data["change"], data["format"], strings.Contains(string(lines[0].Data), `"`+notifyHost+`"`), seq},
-		"the line's page, change mark and host name, and its seq in Docket-Seq")
-	requireEqual(t, lines[0].Seq, e.boardAt(notifyHost+":4747").Seq, "the board's seq to reach the line")
+		"expected the line's page, change mark and host name, and its seq in Docket-Seq")
+	require.Equal(t, lines[0].Seq, e.boardAt(notifyHost+":4747").Seq, "expected the board's seq to reach the line")
 	e.restartNotifying(p).requireDevices(phone)
 }
 
@@ -464,7 +500,7 @@ func TestServer_a_resent_turning_on_lands_once(t *testing.T) {
 	second := e.changeSeq(onRequest(notifyHost, "p1:1", phone))
 	e.ask("s1", "story-1", "Which port?")
 
-	requireEqual(t, []any{first, 1}, []any{second, len(e.lines(onAction))}, "the same Docket-Seq and one line")
+	require.Equal(t, []any{first, 1}, []any{second, len(e.lines(onAction))}, "expected the same Docket-Seq and one line")
 	p.messages(t, phone)
 }
 
@@ -522,7 +558,7 @@ func TestServer_a_refused_turning_on_answers_400_and_logs_nothing(t *testing.T) 
 			got := e.exec(turnRequest(e.hostWithPort(tt.host), "p1:1", true, tt.endpoint, tt.p256dh, tt.auth))
 
 			e.requireRefused(got, 400, tt.wantError)
-			requireEqual(t, before, e.logged(), "nothing logged")
+			require.Equal(t, before, e.logged(), "expected nothing logged")
 		})
 	}
 }
@@ -551,7 +587,7 @@ func TestServer_one_call_of_asks_sends_one_message_with_their_count_source_and_f
 			e.ask("s1", tt.source, tt.questions...)
 
 			got := p.messages(t, phone)[phone.path]
-			requireEqual(t, tt.want, read(t, phone, got), "the message the device reads")
+			require.Equal(t, tt.want, read(t, phone, got), "expected the message the device reads")
 		})
 	}
 }
@@ -565,17 +601,15 @@ func TestServer_a_message_is_signed_and_marked_urgent_and_kept_for_a_day(t *test
 	e.ask("s1", "story-1", "Which port?")
 	got := p.await(t)
 
-	requireEqual(t, []string{"86400", "high", "aes128gcm"},
-		[]string{got.header.Get("TTL"), got.header.Get("Urgency"), got.header.Get("Content-Encoding")}, "TTL, Urgency and Content-Encoding")
+	require.Equal(t, []string{"86400", "high", "aes128gcm"},
+		[]string{got.header.Get("TTL"), got.header.Get("Urgency"), got.header.Get("Content-Encoding")}, "expected TTL, Urgency and Content-Encoding")
 	token := signedClaims(t, got, e.notifications().Key)
 	sub, err := url.Parse(token.Sub)
-	if err != nil {
-		t.Fatalf("expected sub to be an address, got %q", token.Sub)
-	}
+	require.NoError(t, err, "expected sub to be an address, got %q", token.Sub)
 	left := time.Until(time.Unix(token.Exp, 0))
-	requireEqual(t, []any{p.srv.URL, "https", notifyHost, true},
+	require.Equal(t, []any{p.srv.URL, "https", notifyHost, true},
 		[]any{token.Aud, sub.Scheme, sub.Hostname(), left > 0 && left <= 24*time.Hour},
-		"the push service's origin as aud, docket's own https address as sub, and an expiry within a day")
+		"expected the push service's origin as aud, docket's own https address as sub, and an expiry within a day")
 }
 
 func TestServer_each_message_has_its_own_salt_and_sender_key_but_not_its_own_token(t *testing.T) {
@@ -589,14 +623,13 @@ func TestServer_each_message_has_its_own_salt_and_sender_key_but_not_its_own_tok
 	e.ask("s1", "story-1", "Which port?")
 	again := p.await(t)
 
-	requireEqual(t, sent.header.Get("Authorization"), again.header.Get("Authorization"), "one token for both asks")
+	require.Equal(t, sent.header.Get("Authorization"), again.header.Get("Authorization"), "expected one token for both asks")
 	first, second := sent.body, again.body
-	if len(first) < 86 || len(second) < 86 {
-		t.Fatalf("expected two messages with their headers, got %d and %d bytes", len(first), len(second))
-	}
-	requireEqual(t, []bool{false, false},
+	require.GreaterOrEqual(t, len(first), 86, "expected two messages with their headers, got %d and %d bytes", len(first), len(second))
+	require.GreaterOrEqual(t, len(second), 86, "expected two messages with their headers, got %d and %d bytes", len(first), len(second))
+	require.Equal(t, []bool{false, false},
 		[]bool{string(first[:16]) == string(second[:16]), string(first[21:86]) == string(second[21:86])},
-		"neither the salt nor the sender key used twice")
+		"expected neither the salt nor the sender key used twice")
 }
 
 func TestServer_a_device_turned_off_at_any_allowed_name_gets_nothing_while_another_still_does(t *testing.T) {
@@ -610,8 +643,8 @@ func TestServer_a_device_turned_off_at_any_allowed_name_gets_nothing_while_anoth
 	e.ask("s1", "story-1", "Which port?")
 
 	got := p.messages(t, tablet)[tablet.path]
-	requireEqual(t, "Which port?", read(t, tablet, got)["body"], "the second device's own message")
-	requireEqual(t, 1, len(e.lines(offAction)), "one "+offAction+" line")
+	require.Equal(t, "Which port?", read(t, tablet, got)["body"], "expected the second device's own message")
+	require.Len(t, e.lines(offAction), 1, "expected one "+offAction+" line")
 	restarted := e.restartNotifying(p)
 	restarted.requireDevices(tablet)
 	restarted.ask("s1", "story-1", "Which host?")
@@ -638,8 +671,8 @@ func TestServer_a_device_the_push_service_no_longer_knows_is_forgotten(t *testin
 			p.messages(t, witness)
 			restarted.requireDevices(witness)
 			lines := restarted.lines(forgottenAction)
-			requireEqual(t, 1, len(lines), "one "+forgottenAction+" line")
-			requireEqual(t, "s1", lines[0].Session, "the session whose ask was being sent")
+			require.Len(t, lines, 1, "expected one "+forgottenAction+" line")
+			require.Equal(t, "s1", lines[0].Session, "expected the session whose ask was being sent")
 		})
 	}
 }
@@ -659,11 +692,11 @@ func TestServer_a_refused_send_is_written_to_stderr_and_not_tried_again(t *testi
 
 			p.messages(t, phone)
 			line := awaitText(t, stderr)
-			requireEqual(t, []bool{true, false},
+			require.Equal(t, []bool{true, false},
 				[]bool{strings.Contains(line, strconv.Itoa(status)), strings.Contains(line, http.StatusText(status))},
-				"the status's number on stderr and not the push service's text for it, in "+line)
+				"expected the status's number on stderr and not the push service's text for it, in "+line)
 			e.requireDevices(phone)
-			requireEqual(t, 0, len(e.lines(forgottenAction)), "no device forgotten")
+			require.Empty(t, e.lines(forgottenAction), "expected no device forgotten")
 		})
 	}
 }
@@ -697,9 +730,9 @@ func TestServer_the_text_of_a_failed_send_reaches_stderr_escaped_and_cut_short(t
 	e.ask("s1", "story-1", "Which port?")
 
 	line := strings.TrimSuffix(awaitText(t, stderr), "\n")
-	requireEqual(t, []bool{false, true, true},
+	require.Equal(t, []bool{false, true, true},
 		[]bool{strings.ContainsAny(line, "\x1b\r\n"), strings.Contains(line, `bad reply \x1b[2J\rforged`), len(line) < 1024},
-		fmt.Sprintf("no control byte on stderr, the text escaped and under 1024 bytes, in %d bytes starting %.200q", len(line), line))
+		"expected no control byte on stderr, the text escaped and under 1024 bytes, in %d bytes starting %.200q", len(line), line)
 }
 
 func TestServer_a_push_service_that_never_answers_holds_up_neither_the_ask_nor_the_board(t *testing.T) {
@@ -713,7 +746,7 @@ func TestServer_a_push_service_that_never_answers_holds_up_neither_the_ask_nor_t
 	p.await(t)
 	board := e.within(time.Second, "the board", e.tryBoard)
 
-	requireEqual(t, []any{200, true}, []any{posted.status, strings.Contains(board.body, "Which port?")}, "the ask answered and on the board")
+	require.Equal(t, []any{200, true}, []any{posted.status, strings.Contains(board.body, "Which port?")}, "expected the ask answered and on the board")
 }
 
 // deadlines records how long each request it carries may take.
@@ -743,9 +776,8 @@ func TestServer_a_send_is_limited_to_10_seconds(t *testing.T) {
 	p.await(t)
 
 	left := <-recorder.left
-	if left <= 8*time.Second || left > 10*time.Second {
-		t.Fatalf("expected the send to have a limit of 10s, got %v left", left)
-	}
+	require.Greater(t, left, 8*time.Second, "expected the send to have a limit of 10s, got %v left", left)
+	require.LessOrEqual(t, left, 10*time.Second, "expected the send to have a limit of 10s, got %v left", left)
 }
 
 func TestServer_a_device_is_sent_to_only_when_its_host_name_is_given_at_this_start(t *testing.T) {
@@ -779,23 +811,28 @@ func privateStart(t *testing.T, data []byte) string {
 	var keys struct {
 		Private string `json:"private"`
 	}
-	if err := json.Unmarshal(data, &keys); err != nil || len(keys.Private) < 16 {
-		t.Fatalf("expected the keys line to hold a private key, got %s", data)
-	}
+	require.NoError(t, json.Unmarshal(data, &keys), "expected the keys line to hold a private key, got %s", data)
+	require.GreaterOrEqual(t, len(keys.Private), 16, "expected the keys line to hold a private key, got %s", data)
 	return keys.Private[:16]
 }
 
 func requireNoSecret(t *testing.T, secret, where, text string) {
 	t.Helper()
-	if strings.Contains(text, secret) {
-		t.Fatalf("expected no private key in %s, got %q", where, text)
+	require.NotContains(t, text, secret, "expected no private key in %s", where)
+}
+
+// requireNoSecretIn requires the secret in none of the texts, by where each was seen.
+func requireNoSecretIn(t *testing.T, secret string, seen map[string]string) {
+	t.Helper()
+	for where, text := range seen {
+		requireNoSecret(t, secret, where, text)
 	}
 }
 
 func (e *env) keysData() []byte {
 	e.t.Helper()
 	lines := e.lines(keysAction)
-	requireEqual(e.t, 1, len(lines), "one "+keysAction+" line")
+	require.Len(e.t, lines, 1, "expected one "+keysAction+" line")
 	return lines[0].Data
 }
 
@@ -830,19 +867,16 @@ func TestServer_no_answer_report_or_stderr_line_carries_the_private_key(t *testi
 		seen[path] = string(raw)
 		return err
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the reports folder to be read")
 
 	hidden := privateStart(t, e.keysData())
-	for where, got := range seen {
-		requireNoSecret(t, hidden, where, got)
-	}
+	requireNoSecretIn(t, hidden, seen)
 }
 
 // unwritableKeys refuses every write and keeps the data it was asked to write.
 type unwritableKeys struct {
 	*log.Log
+
 	tried []byte
 }
 
@@ -854,17 +888,13 @@ func (u *unwritableKeys) Append(_, _ string, data any) (log.Line, error) {
 func TestServer_a_key_pair_that_cannot_be_written_is_in_neither_the_error_nor_stderr(t *testing.T) {
 	t.Parallel()
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	unwritable := &unwritableKeys{Log: l}
 	stderr := &syncBuffer{}
 
 	_, err = server.New(server.Options{Log: unwritable, ReportsDir: t.TempDir(), Hosts: []string{notifyHost}, Stderr: stderr})
 
-	if unwritable.tried == nil {
-		t.Fatal("expected the key pair to be written at the start")
-	}
+	require.NotNil(t, unwritable.tried, "expected the key pair to be written at the start")
 	requireNoSecret(t, privateStart(t, unwritable.tried), "the error and stderr", errorText(err)+stderr.String())
 }
 
@@ -879,13 +909,11 @@ func TestServer_a_keys_line_that_cannot_be_used_is_not_quoted_in_the_error_or_on
 	t.Parallel()
 	e, p := notifying(t)
 	hidden := privateStart(t, e.keysData())
-	e.srv.Close()
+	closePromptly(t, e.srv, promptly)
 	// No base64 has a "!", so the key cannot be decoded.
 	writeFile(t, e.path, strings.Replace(e.readFile(e.path), `"private":"`, `"private":"!`, 1))
 	l, err := log.Open(e.path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 
 	_, err = server.New(server.Options{Log: l, ReportsDir: e.reports, Hosts: []string{notifyHost}, Push: p.srv.Client(), Stderr: stderr})
@@ -897,12 +925,10 @@ func TestServer_serves_the_service_worker_as_JavaScript(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
 	want, err := os.ReadFile("../../web/sw.js")
-	if err != nil {
-		t.Fatalf("expected the service worker's source: %v", err)
-	}
+	require.NoError(t, err, "expected the service worker's source")
 
 	got, header := e.get("/sw.js")
 
-	requireEqual(t, []any{200, "text/javascript; charset=utf-8", string(want)},
-		[]any{got.status, header.Get("Content-Type"), got.body}, "the status, content type and body of /sw.js")
+	require.Equal(t, []any{200, "text/javascript; charset=utf-8", string(want)},
+		[]any{got.status, header.Get("Content-Type"), got.body}, "expected the status, content type and body of /sw.js")
 }

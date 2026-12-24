@@ -7,22 +7,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // undoOf is the "undo" of a 200 board reply, nil when the reply has none.
 func (e *env) undoOf(query string) any {
 	e.t.Helper()
 	got := e.getBoard(query, "")
-	if got.status != 200 {
-		e.t.Fatalf("expected status 200 with a board, got %d %q", got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected status 200 with a board, got %q", got.body)
 	var body map[string]any
-	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
-		e.t.Fatalf("expected a JSON board, got %q", got.body)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &body), "expected a JSON board, got %q", got.body)
 	undo, present := body["undo"]
-	if present && undo == nil {
-		e.t.Fatalf("expected no null undo, got %s", got.body)
+	if present {
+		require.NotNil(e.t, undo, "expected no null undo, got %s", got.body)
 	}
 	return undo
 }
@@ -51,7 +49,7 @@ func TestServer_every_board_reply_carries_the_card_an_undo_would_take_back(t *te
 			whole := e.undoOf("")
 			changes := e.undoOf(fmt.Sprintf("?since=%d", len(e.logged())))
 
-			requireEqual(t, []any{tt.want, tt.want}, []any{whole, changes}, "the undo of the whole board and of the changes reply")
+			require.Equal(t, []any{tt.want, tt.want}, []any{whole, changes}, "expected the undo of the whole board and of the changes reply")
 		})
 	}
 }

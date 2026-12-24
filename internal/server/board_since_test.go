@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type sinceCard struct {
@@ -35,13 +37,9 @@ type sinceBoard struct {
 
 func (e *env) shape(got boardReply) sinceBoard {
 	e.t.Helper()
-	if got.status != 200 {
-		e.t.Fatalf("expected status 200 with a board, got %d %q", got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected status 200 with a board, got %q", got.body)
 	var b sinceBoard
-	if err := json.Unmarshal([]byte(got.body), &b); err != nil {
-		e.t.Fatalf("expected a JSON board, got %q", got.body)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &b), "expected a JSON board, got %q", got.body)
 	return b
 }
 
@@ -56,9 +54,7 @@ func buildFullBoard(e *env) {
 	e.t.Helper()
 	ok := func(what string, got reply) {
 		e.t.Helper()
-		if got.status != 200 {
-			e.t.Fatalf("expected %s to succeed, got %d %s", what, got.status, got.body)
-		}
+		require.Equal(e.t, 200, got.status, "expected %s to succeed, got %s", what, got.body)
 	}
 	for s := range 14 {
 		var asks []ask
@@ -99,7 +95,7 @@ func TestServer_the_first_load_of_a_full_board_holds_only_the_shown_cards(t *tes
 		session("f9", open("c260")), session("f10", open("c286")), session("f11", open("c312")),
 		session("f12"), session("f13"),
 	}}
-	requireEqual(t, want, got, "the 12 shown cards of board F, none sent or withdrawn, marked whole")
+	require.Equal(t, want, got, "expected the 12 shown cards of board F, none sent or withdrawn, marked whole")
 }
 
 // cutLog stops the server and starts one on the first keep lines of its log.
@@ -107,13 +103,9 @@ func (e *env) cutLog(keep int) *env {
 	e.t.Helper()
 	e.srv.Close()
 	raw, err := os.ReadFile(e.path)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the log to be readable")
 	lines := strings.SplitAfter(string(raw), "\n")
-	if err := os.WriteFile(e.path, []byte(strings.Join(lines[:keep], "")), 0o600); err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, os.WriteFile(e.path, []byte(strings.Join(lines[:keep], "")), 0o600), "expected the log to be cut")
 	return start(e.t, e.path)
 }
 
@@ -162,7 +154,7 @@ func TestServer_a_page_ahead_of_a_cut_log_gets_the_whole_board(t *testing.T) {
 
 			got := e.shape(e.getBoard("?since=2", tag))
 
-			requireEqual(t, tt.want, got, "the whole board for a page at seq 2 of the log before the cut")
+			require.Equal(t, tt.want, got, "expected the whole board for a page at seq 2 of the log before the cut")
 		})
 	}
 }
@@ -174,7 +166,7 @@ func TestServer_a_page_of_a_server_restarted_on_the_same_log_with_nothing_new_ge
 
 	got := e.getBoard("?since=2", tag)
 
-	requireEqual(t, boardReply{status: 304, body: "", etag: tag, cacheControl: "no-store", contentType: ""}, got, "a 304 repeating the tag from before the restart")
+	require.Equal(t, boardReply{status: 304, body: "", etag: tag, cacheControl: "no-store", contentType: ""}, got, "expected a 304 repeating the tag from before the restart")
 }
 
 func TestServer_a_page_of_a_server_restarted_on_the_same_log_gets_the_changes(t *testing.T) {
@@ -186,7 +178,7 @@ func TestServer_a_page_of_a_server_restarted_on_the_same_log_gets_the_changes(t 
 	got := e.shape(e.getBoard("?since=2", tag))
 
 	want := sinceBoard{Seq: 3, Sessions: []sinceSession{session("s1", sinceCard{"c2", "open"})}}
-	requireEqual(t, want, got, "only the card posted after the restart, not marked whole")
+	require.Equal(t, want, got, "expected only the card posted after the restart, not marked whole")
 }
 
 func TestServer_a_changes_reply_after_an_answer_carries_that_card_alone(t *testing.T) {
@@ -245,7 +237,7 @@ func TestServer_a_changes_reply_carries_the_cards_changed_after_the_seq_with_the
 			got := e.shape(e.getBoard(fmt.Sprintf("?since=%d", since), ""))
 
 			want := sinceBoard{Seq: len(e.logged()), Sessions: tt.want}
-			requireEqual(t, want, got, "the cards changed since the seq, not marked whole")
+			require.Equal(t, want, got, "expected the cards changed since the seq, not marked whole")
 		})
 	}
 }
@@ -260,7 +252,7 @@ func TestServer_a_restarted_server_still_knows_which_cards_changed_after_a_seq(t
 	got := e.shape(e.getBoard("?since=2", ""))
 
 	want := sinceBoard{Seq: 3, Sessions: []sinceSession{session("s1", sinceCard{"c1", "answered"})}}
-	requireEqual(t, want, got, "c1 alone, answered before the restart and after seq 2")
+	require.Equal(t, want, got, "expected c1 alone, answered before the restart and after seq 2")
 }
 
 // sentPage is a server at seq 4 with c1 sent and c2 open.
@@ -294,7 +286,7 @@ func TestServer_a_since_up_to_the_servers_seq_gets_changes_and_one_above_it_the_
 
 			got := e.shape(e.getBoard(tt.query, ""))
 
-			requireEqual(t, tt.want, got, "the board for GET /api/board"+tt.query)
+			require.Equal(t, tt.want, got, "expected the board for GET /api/board"+tt.query)
 		})
 	}
 }
@@ -328,7 +320,7 @@ func TestServer_the_first_changes_poll_after_a_load_with_nothing_new_gets_304(t 
 
 	got := e.getBoard("?since=1", load.etag)
 
-	requireEqual(t, boardReply{status: 304, body: "", etag: load.etag, cacheControl: "no-store", contentType: ""}, got, "a 304 repeating the load's tag")
+	require.Equal(t, boardReply{status: 304, body: "", etag: load.etag, cacheControl: "no-store", contentType: ""}, got, "expected a 304 repeating the load's tag")
 }
 
 func TestServer_a_changes_poll_with_the_tag_of_the_last_changes_reply_gets_304(t *testing.T) {
@@ -340,7 +332,7 @@ func TestServer_a_changes_poll_with_the_tag_of_the_last_changes_reply_gets_304(t
 
 	got := e.getBoard("?since=2", changes.etag)
 
-	requireEqual(t, boardReply{status: 304, body: "", etag: changes.etag, cacheControl: "no-store", contentType: ""}, got, "a 304 repeating the changes reply's tag")
+	require.Equal(t, boardReply{status: 304, body: "", etag: changes.etag, cacheControl: "no-store", contentType: ""}, got, "expected a 304 repeating the changes reply's tag")
 }
 
 func TestServer_a_changes_poll_with_the_tag_of_an_earlier_seq_gets_the_changes_under_a_new_tag(t *testing.T) {
@@ -353,10 +345,8 @@ func TestServer_a_changes_poll_with_the_tag_of_an_earlier_seq_gets_the_changes_u
 	got := e.getBoard("?since=1", load.etag)
 
 	want := sinceBoard{Seq: 3, Sessions: []sinceSession{session("s1", sinceCard{"c1", "answered"}, sinceCard{"c2", "open"})}}
-	requireEqual(t, want, e.shape(got), "both changes, not marked whole")
-	if got.etag == load.etag {
-		t.Fatalf("expected a new tag, got the load's %q", got.etag)
-	}
+	require.Equal(t, want, e.shape(got), "expected both changes, not marked whole")
+	require.NotEqual(t, load.etag, got.etag, "expected a new tag, not the load's")
 }
 
 func TestServer_a_changes_poll_matches_on_star_or_on_its_tag_in_a_list_and_a_tag_from_another_log_gets_the_whole_board(t *testing.T) {
@@ -376,14 +366,14 @@ func TestServer_a_changes_poll_matches_on_star_or_on_its_tag_in_a_list_and_a_tag
 		t.Run(tt.name, func(t *testing.T) {
 			got := e.getBoard("?since=4", tt.match)
 
-			requireEqual(t, tt.want, got.status, "the status for If-None-Match "+tt.match)
+			require.Equal(t, tt.want, got.status, "expected the status for If-None-Match "+tt.match)
 		})
 	}
 	t.Run("only a tag from another log", func(t *testing.T) {
 		got := e.shape(e.getBoard("?since=4", `"0123456789abcdef"`))
 
 		want := sinceBoard{Whole: true, Seq: 4, Sessions: []sinceSession{session("s1", sinceCard{"c2", "open"})}}
-		requireEqual(t, want, got, "the whole board")
+		require.Equal(t, want, got, "expected the whole board")
 	})
 }
 
@@ -418,10 +408,8 @@ func TestServer_a_changes_reply_carries_the_units_when_no_card_changed(t *testin
 		Units    []boardUnit    `json:"units"`
 	}
 	var body changes
-	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
-		t.Fatalf("expected a JSON board, got %d %q", got.status, got.body)
-	}
+	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON board, got %d %q", got.status, got.body)
 	want := changes{Seq: 1, Sessions: []sinceSession{},
 		Units: []boardUnit{{Unit: "dk-9", Project: "docket", Title: "Style guide", Standing: "working", Step: "review round 2"}}}
-	requireEqual(t, want, body, "the one unit and no card, not marked whole")
+	require.Equal(t, want, body, "expected the one unit and no card, not marked whole")
 }

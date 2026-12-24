@@ -9,7 +9,10 @@ package server_test
 import (
 	"io"
 	"path/filepath"
+	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // otherLogTag is an ETag no log of these tests served.
@@ -73,7 +76,7 @@ func TestServer_a_report_sent_by_reference_is_stored_with_the_cards_docket_holds
 	got := e.fileReport(text("see c2"), page(sent(refs, refs, `{"cardRef":"c2","status":"sent"}`)))
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
-	requireEqual(t, decodeMap(t, want), e.storedPage("r1"), "page.json with each reference stored as docket's card under the reference's status and answer, no boardTag, and all else as sent")
+	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with each reference stored as docket's card under the reference's status and answer, no boardTag, and all else as sent")
 }
 
 func TestServer_a_report_of_a_board_with_no_cards_is_stored_without_its_boardTag(t *testing.T) {
@@ -85,7 +88,7 @@ func TestServer_a_report_of_a_board_with_no_cards_is_stored_without_its_boardTag
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	want := `{"model":{"page":"p1","board":` + empty + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
-	requireEqual(t, decodeMap(t, want), e.storedPage("r1"), "page.json with the board as sent and no boardTag")
+	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with the board as sent and no boardTag")
 }
 
 func TestServer_a_report_whose_references_docket_cannot_resolve_gets_409_and_files_nothing(t *testing.T) {
@@ -98,29 +101,44 @@ func TestServer_a_report_whose_references_docket_cannot_resolve_gets_409_and_fil
 		want string
 	}{
 		{"the model's board is from another log",
-			func(t *testing.T, _ tags) string { return modelPage(t, otherLogTag, boardOf(2, ref("c1")), "") },
+			func(t *testing.T, _ tags) string {
+				t.Helper()
+				return modelPage(t, otherLogTag, boardOf(2, ref("c1")), "")
+			},
 			"page holds the board at seq 2 from another log"},
 		{"the model's board carries the tag of another seq",
-			func(t *testing.T, held tags) string { return modelPage(t, held.first, boardOf(2, ref("c1")), "") },
+			func(t *testing.T, held tags) string {
+				t.Helper()
+				return modelPage(t, held.first, boardOf(2, ref("c1")), "")
+			},
 			"page holds the board at seq 2 from another log"},
 		{"the model's board is at a seq docket has not reached",
-			func(t *testing.T, _ tags) string { return modelPage(t, otherLogTag, boardOf(9, ref("c1")), "") },
+			func(t *testing.T, _ tags) string {
+				t.Helper()
+				return modelPage(t, otherLogTag, boardOf(9, ref("c1")), "")
+			},
 			"page holds the board at seq 9 from another log"},
 		{"a loaded board is from another log",
 			func(t *testing.T, held tags) string {
+				t.Helper()
 				return modelPage(t, held.second, boardOf(2, ref("c1")), taggedMessage(t, "BoardLoaded", otherLogTag, boardOf(1, ref("c1"))))
 			},
 			"page holds the board at seq 1 from another log"},
 		{"a changed board is from another log",
 			func(t *testing.T, held tags) string {
+				t.Helper()
 				return modelPage(t, held.second, boardOf(2, ref("c1")), taggedMessage(t, "BoardChanged", otherLogTag, boardOf(3, ref("c2"))))
 			},
 			"page holds the board at seq 3 from another log"},
 		{"the model's board names a card docket does not hold",
-			func(t *testing.T, held tags) string { return modelPage(t, held.second, boardOf(2, ref("c9")), "") },
+			func(t *testing.T, held tags) string {
+				t.Helper()
+				return modelPage(t, held.second, boardOf(2, ref("c9")), "")
+			},
 			"page names card c9 that docket does not have"},
 		{"a message's board names a card docket does not hold",
 			func(t *testing.T, held tags) string {
+				t.Helper()
 				return modelPage(t, held.second, boardOf(2, ref("c1")), taggedMessage(t, "BoardChanged", held.second, boardOf(2, ref("c7"))))
 			},
 			"page names card c7 that docket does not have"},
@@ -136,7 +154,7 @@ func TestServer_a_report_whose_references_docket_cannot_resolve_gets_409_and_fil
 			got := e.fileReport(text("look"), page(tt.page(t, held)))
 
 			e.requireJSON(`{"error":"`+tt.want+`"}`, got, 409)
-			requireEqual(t, 2, len(e.logged()), "only the two asks in the log")
+			require.Len(t, e.logged(), 2, "expected only the two asks in the log")
 			e.requireReportFolders()
 		})
 	}
@@ -145,9 +163,9 @@ func TestServer_a_report_whose_references_docket_cannot_resolve_gets_409_and_fil
 // requireRefused requires a 400 whose body names each of the facts.
 func requireRefused(t *testing.T, got reply, facts ...string) {
 	t.Helper()
-	requireEqual(t, 400, got.status, "a 400 for a card reference docket cannot use, with body "+got.body)
+	require.Equal(t, 400, got.status, "expected a 400 for a card reference docket cannot use, with body "+got.body)
 	for _, fact := range facts {
-		requireContains(t, got.body, fact, "the refusal to name it")
+		require.Contains(t, got.body, fact, "expected the refusal to name it")
 	}
 }
 
@@ -176,7 +194,7 @@ func TestServer_a_report_with_a_card_reference_docket_cannot_use_gets_400_and_fi
 			got := e.fileReport(text("look"), page(sent))
 
 			requireRefused(t, got, tt.facts...)
-			requireEqual(t, 1, len(e.logged()), "only the ask in the log")
+			require.Len(t, e.logged(), 1, "expected only the ask in the log")
 			e.requireReportFolders()
 		})
 	}
@@ -200,7 +218,7 @@ func TestServer_a_report_refused_as_from_another_log_is_filed_when_resent_whole_
 
 	after.requireJSON(`{"error":"page holds the board at seq 1 from another log"}`, refused, 409)
 	after.requireJSON(`{"id":"r1"}`, resent, 200)
-	requireEqual(t, decodeMap(t, whole), after.storedPage("r1"), "page.json as the whole page was sent, its card not replaced by docket's c1")
+	require.Equal(t, decodeMap(t, whole), after.storedPage("r1"), "expected page.json as the whole page was sent, its card not replaced by docket's c1")
 }
 
 func TestServer_a_report_sent_by_reference_and_resent_after_its_reply_was_lost_is_filed_once(t *testing.T) {
@@ -218,10 +236,10 @@ func TestServer_a_report_sent_by_reference_and_resent_after_its_reply_was_lost_i
 	got := e.exec(report)
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
-	requireEqual(t, 5, len(e.logged()), "one report line after the four before it")
+	require.Len(t, e.logged(), 5, "expected one report line after the four before it")
 	e.requireReportFolders("r1")
 	want := `{"model":{"page":"p1","board":` + boardOf(4, shopCard("c2", "Which host?", "sent", "db1")) + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
-	requireEqual(t, decodeMap(t, want), e.storedPage("r1"), "page.json holding docket's c2 in place of its reference")
+	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json holding docket's c2 in place of its reference")
 }
 
 func TestServer_a_copy_that_cannot_be_resolved_still_uploading_when_the_report_is_filed_is_answered_as_filed(t *testing.T) {
@@ -235,18 +253,18 @@ func TestServer_a_copy_that_cannot_be_resolved_still_uploading_when_the_report_i
 	t.Cleanup(func() { _ = upload.Close() })
 	slow := e.newRequest(stale, body)
 	replies := make(chan sentReply, 1)
-	go func() { replies <- e.roundTrip(slow) }()
+	var group sync.WaitGroup
+	group.Go(func() { replies <- e.roundTrip(slow) })
 	e.write(upload, stale.body[:half])
 	e.awaitStaging()
 	e.given(filed)
 
 	e.write(upload, stale.body[half:])
-	if err := upload.Close(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, upload.Close(), "expected the upload to close")
 	late := e.received(replies)
+	group.Wait()
 
 	e.requireJSON(`{"id":"r1"}`, late, 200)
-	requireEqual(t, 2, len(e.logged()), "the ask and one report line")
+	require.Len(t, e.logged(), 2, "expected the ask and one report line")
 	e.requireReportFolders("r1")
 }

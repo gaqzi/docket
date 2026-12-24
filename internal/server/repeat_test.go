@@ -9,6 +9,8 @@ package server_test
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // asksRequest is a session's POST of the call.
@@ -32,8 +34,8 @@ func TestServer_asks_resent_after_their_reply_was_lost_are_queued_and_notified_o
 	resent := e.exec(asks)
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, resent, 200)
-	requireEqual(t, map[string]string{"c1": "open"}, e.statuses(), "one card on the board")
-	requireEqual(t, 1, len(e.lines("asks.posted")), "one asks.posted line")
+	require.Equal(t, map[string]string{"c1": "open"}, e.statuses(), "expected one card on the board")
+	require.Len(t, e.lines("asks.posted"), 1, "expected one asks.posted line")
 	p.messages(t, phone)
 }
 
@@ -55,5 +57,5 @@ func TestServer_starts_on_a_log_of_asks_and_withdrawals_from_before_and_after_th
 
 	e := start(t, path)
 
-	requireEqual(t, map[string]string{"c1": "withdrawn", "c2": "open", "c3": "withdrawn", "c4": "open"}, e.statuses(), "c2 and c4 open, c1 and c3 withdrawn")
+	require.Equal(t, map[string]string{"c1": "withdrawn", "c2": "open", "c3": "withdrawn", "c4": "open"}, e.statuses(), "expected c2 and c4 open, c1 and c3 withdrawn")
 }

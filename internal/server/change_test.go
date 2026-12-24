@@ -10,14 +10,20 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
 	"docket/internal/server"
@@ -51,13 +57,9 @@ func multipartReport(t *testing.T, parts ...part) request {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	for _, p := range parts {
-		if err := w.WriteField(p.name, p.content); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, w.WriteField(p.name, p.content), "expected the report's field %s to be written", p.name)
 	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, w.Close(), "expected the report's form to close")
 	return request{method: "POST", path: "/api/reports", headers: map[string]string{"Content-Type": w.FormDataContentType(), "Docket-Page": "p1"}, body: body.String()}
 }
 
@@ -72,9 +74,8 @@ func changed(id string, r request) request {
 func (e *env) given(requests ...request) {
 	e.t.Helper()
 	for _, r := range requests {
-		if got := e.exec(r); got.status != 200 {
-			e.t.Fatalf("expected the setup request %s to succeed, got %d %s", r.path, got.status, got.body)
-		}
+		got := e.exec(r)
+		require.Equal(e.t, 200, got.status, "expected the setup request %s to succeed, got %s", r.path, got.body)
 	}
 }
 
@@ -110,7 +111,7 @@ func (e *env) lastData() map[string]any {
 // staging folder is left behind.
 func (e *env) requireReportFolders(want ...string) {
 	e.t.Helper()
-	requireEqual(e.t, want, e.reportFolderNames(), "the folders under the reports folder")
+	require.Equal(e.t, want, e.reportFolderNames(), "expected the folders under the reports folder")
 }
 
 func TestServer_an_answer_resent_after_its_reply_was_lost_is_applied_once(t *testing.T) {
@@ -125,7 +126,7 @@ func TestServer_an_answer_resent_after_its_reply_was_lost_is_applied_once(t *tes
 	undoneAgain := e.exec(undoRequest(""))
 
 	e.requireJSON(`{}`, resent, 200)
-	requireEqual(t, 3, len(lines), "two asks and one answered line")
+	require.Len(t, lines, 3, "expected two asks and one answered line")
 	e.requireJSON(`{"card":"c1"}`, undone, 200)
 	e.requireRefused(undoneAgain, 409, "nothing to undo")
 }
@@ -141,8 +142,8 @@ func TestServer_a_stored_change_sent_by_two_tabs_is_logged_once(t *testing.T) {
 	got := []reply{e.exec(first), e.exec(second)}
 
 	e.requireEachJSON(`{}`, got, 200)
-	requireEqual(t, 3, len(e.logged()), "two asks and one answered line")
-	requireEqual(t, []map[string]any{{"card": "c1", "answer": "yes", "change": "p1:1", "format": "change"}}, e.loggedData("p1:1"), "the one card.answered line for c1")
+	require.Len(t, e.logged(), 3, "expected two asks and one answered line")
+	require.Equal(t, []map[string]any{{"card": "c1", "answer": "yes", "change": "p1:1", "format": "change"}}, e.loggedData("p1:1"), "expected the one card.answered line for c1")
 }
 
 func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logged_once(t *testing.T) {
@@ -176,9 +177,9 @@ func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logge
 
 			e.requireJSON(tt.reply, first, 200)
 			e.requireJSON(tt.reply, resent, 200)
-			requireEqual(t, len(logStart)+1, len(before), "one line logged by the first request")
-			requireEqual(t, before, e.logged(), "nothing logged by the resend")
-			requireEqual(t, 1, len(e.loggedData("p1:4")), "one line with change p1:4")
+			require.Len(t, before, len(logStart)+1, "expected one line logged by the first request")
+			require.Equal(t, before, e.logged(), "expected nothing logged by the resend")
+			require.Len(t, e.loggedData("p1:4"), 1, "expected one line with change p1:4")
 			e.requireReportFolders(tt.folders...)
 		})
 	}
@@ -263,9 +264,9 @@ func TestServer_a_change_resent_after_a_restart_is_still_answered_once(t *testin
 			got := e.exec(changed("p1:4", tt.first))
 
 			e.requireJSON(tt.reply, got, 200)
-			requireEqual(t, boardBefore, e.board(), "the board as it was before the restart and the resend")
-			requireEqual(t, before, e.logged(), "nothing logged by the resend")
-			requireEqual(t, 1, len(e.loggedData("p1:4")), "one line with change p1:4")
+			require.Equal(t, boardBefore, e.board(), "expected the board as it was before the restart and the resend")
+			require.Equal(t, before, e.logged(), "expected nothing logged by the resend")
+			require.Len(t, e.loggedData("p1:4"), 1, "expected one line with change p1:4")
 			e.requireReportFolders(tt.folders...)
 		})
 	}
@@ -306,7 +307,7 @@ func TestServer_a_refused_change_is_not_remembered(t *testing.T) {
 			e.requireRefused(first, tt.status, tt.error)
 			e.requireRefused(second, tt.status, tt.error)
 			e.requireJSON(`{}`, applied, 200)
-			requireEqual(t, []map[string]any{{"card": "c2", "answer": "yes", "change": "p1:5", "format": "change"}}, e.loggedData("p1:5"), "only the change that was applied to be logged")
+			require.Equal(t, []map[string]any{{"card": "c2", "answer": "yes", "change": "p1:5", "format": "change"}}, e.loggedData("p1:5"), "expected only the change that was applied to be logged")
 		})
 	}
 }
@@ -319,18 +320,21 @@ func (e *env) sendAtOnce(r request, copies int) []reply {
 		requests[i] = e.newRequest(r, strings.NewReader(r.body))
 	}
 	release := make(chan struct{})
+	// One place for each copy, so that no sender waits for the reader.
 	replies := make(chan sentReply, copies)
+	var group sync.WaitGroup
 	for _, req := range requests {
-		go func() {
+		group.Go(func() {
 			<-release
 			replies <- e.roundTrip(req)
-		}()
+		})
 	}
 	close(release)
 	got := make([]reply, copies)
 	for i := range got {
 		got[i] = e.received(replies)
 	}
+	group.Wait()
 	return got
 }
 
@@ -342,9 +346,7 @@ type sentReply struct {
 func (e *env) newRequest(r request, body io.Reader) *http.Request {
 	e.t.Helper()
 	req, err := http.NewRequestWithContext(e.t.Context(), r.method, e.srv.URL+r.path, body)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the request %s %s to be made", r.method, r.path)
 	for k, v := range r.headers {
 		req.Header.Set(k, v)
 	}
@@ -358,7 +360,7 @@ func (e *env) roundTrip(req *http.Request) sentReply {
 	if err != nil {
 		return sentReply{err: err}
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	return sentReply{reply: reply{status: res.StatusCode, body: string(body)}, err: err}
 }
@@ -367,12 +369,10 @@ func (e *env) received(replies <-chan sentReply) reply {
 	e.t.Helper()
 	select {
 	case got := <-replies:
-		if got.err != nil {
-			e.t.Fatal(got.err)
-		}
+		require.NoError(e.t, got.err, "expected the request to be answered")
 		return got.reply
 	case <-time.After(10 * time.Second):
-		e.t.Fatal("expected a reply within 10 seconds")
+		require.FailNow(e.t, "expected a reply within 10 seconds")
 		return reply{}
 	}
 }
@@ -407,7 +407,7 @@ func TestServer_copies_of_a_change_arriving_at_once_log_one_line(t *testing.T) {
 			got := e.sendAtOnce(changed("p1:4", tt.send), 20)
 
 			e.requireEachJSON(tt.reply, got, 200)
-			requireEqual(t, 1, len(e.loggedData("p1:4")), "one line with change p1:4")
+			require.Len(t, e.loggedData("p1:4"), 1, "expected one line with change p1:4")
 			e.requireReportFolders(tt.folders...)
 		})
 	}
@@ -416,23 +416,29 @@ func TestServer_copies_of_a_change_arriving_at_once_log_one_line(t *testing.T) {
 // awaitStaging waits until an upload has its staging folder.
 func (e *env) awaitStaging() {
 	e.t.Helper()
-	deadline := time.After(10 * time.Second)
-	tick := time.NewTicker(time.Millisecond)
-	defer tick.Stop()
-	for !strings.Contains(strings.Join(e.reportFolderNames(), " "), ".staging-") {
-		select {
-		case <-tick.C:
-		case <-deadline:
-			e.t.Fatal("expected a staging folder within 10 seconds")
+	var mu sync.Mutex
+	var unreadable error
+	require.Eventually(e.t, func() bool {
+		// Off the test's goroutine: only a folder that is not there yet is tried
+		// again; any other error ends the wait and is asserted on below.
+		entries, err := os.ReadDir(e.reports)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			mu.Lock()
+			defer mu.Unlock()
+			unreadable = err
+			return true
 		}
-	}
+		return slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return strings.Contains(entry.Name(), ".staging-") })
+	}, 10*time.Second, time.Millisecond, "expected a staging folder within 10 seconds")
+	mu.Lock()
+	defer mu.Unlock()
+	require.NoError(e.t, unreadable, "expected the reports folder to be readable")
 }
 
 func (e *env) write(w io.Writer, content string) {
 	e.t.Helper()
-	if _, err := io.WriteString(w, content); err != nil {
-		e.t.Fatal(err)
-	}
+	_, err := io.WriteString(w, content)
+	require.NoError(e.t, err, "expected the upload to take the content")
 }
 
 func TestServer_a_report_copy_still_uploading_when_the_other_is_filed_gets_that_reply(t *testing.T) {
@@ -444,20 +450,20 @@ func TestServer_a_report_copy_still_uploading_when_the_other_is_filed_gets_that_
 	t.Cleanup(func() { _ = upload.Close() })
 	slow := e.newRequest(report, body)
 	replies := make(chan sentReply, 1)
-	go func() { replies <- e.roundTrip(slow) }()
+	var group sync.WaitGroup
+	group.Go(func() { replies <- e.roundTrip(slow) })
 	e.write(upload, report.body[:half])
 	e.awaitStaging()
 
 	quick := e.sendAtOnce(report, 1)
 	e.write(upload, report.body[half:])
-	if err := upload.Close(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, upload.Close(), "expected the upload to close")
 	late := e.received(replies)
+	group.Wait()
 
 	e.requireEachJSON(`{"id":"r1"}`, quick, 200)
 	e.requireJSON(`{"id":"r1"}`, late, 200)
-	requireEqual(t, 1, len(e.logged()), "one report line")
+	require.Len(t, e.logged(), 1, "expected one report line")
 	e.requireReportFolders("r1")
 }
 
@@ -494,7 +500,7 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 
 			e.given(tt.send)
 
-			requireEqual(t, tt.want, e.lastData(), "the line's data with no change or format")
+			require.Equal(t, tt.want, e.lastData(), "expected the line's data with no change or format")
 		})
 		t.Run(tt.name+" with the header", func(t *testing.T) {
 			t.Parallel()
@@ -505,7 +511,7 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 
 			e.given(changed("p1:4", tt.send))
 
-			requireEqual(t, want, e.lastData(), "the line's data with its change and format")
+			require.Equal(t, want, e.lastData(), "expected the line's data with its change and format")
 		})
 	}
 }
@@ -516,7 +522,7 @@ func TestServer_an_answer_sent_twice_without_the_header_is_logged_twice(t *testi
 
 	e.given(answerRequest("c1", "yes"), answerRequest("c1", "yes"))
 
-	requireEqual(t, 4, len(e.logged()), "two asks and two answered lines")
+	require.Len(t, e.logged(), 4, "expected two asks and two answered lines")
 }
 
 func TestServer_accepts_a_change_id_of_1_to_80_of_its_characters(t *testing.T) {
@@ -536,7 +542,7 @@ func TestServer_accepts_a_change_id_of_1_to_80_of_its_characters(t *testing.T) {
 			got := e.exec(changed(tt.id, answerRequest("c1", "yes")))
 
 			e.requireJSON(`{}`, got, 200)
-			requireEqual(t, 1, len(e.loggedData(tt.id)), "the line to carry the id")
+			require.Len(t, e.loggedData(tt.id), 1, "expected the line to carry the id")
 		})
 	}
 }
@@ -594,10 +600,10 @@ func TestServer_undo_naming_a_card_takes_back_only_the_last_change(t *testing.T)
 	last := e.exec(undoRequest(`{"card":"c7"}`))
 
 	e.requireJSON(`{"error":"card c5 is not the last change; c7 is"}`, earlier, 409)
-	requireEqual(t, boardBefore, boardAfter, "the board unchanged by the refused undo")
-	requireEqual(t, logBefore, logAfter, "nothing logged by the refused undo")
+	require.Equal(t, boardBefore, boardAfter, "expected the board unchanged by the refused undo")
+	require.Equal(t, logBefore, logAfter, "expected nothing logged by the refused undo")
 	e.requireJSON(`{"card":"c7"}`, last, 200)
-	requireEqual(t, map[string]any{"card": "c7"}, e.lastData(), "the undo of c7 to be logged")
+	require.Equal(t, map[string]any{"card": "c7"}, e.lastData(), "expected the undo of c7 to be logged")
 }
 
 // postedLine is an asks.posted line of the cards c1 and c2.
@@ -621,9 +627,7 @@ func (e *env) statuses() map[string]string {
 			} `json:"cards"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(e.board().body), &board); err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(e.board().body), &board), "expected a JSON board")
 	found := map[string]string{}
 	for _, s := range board.Sessions {
 		for _, c := range s.Cards {
@@ -642,7 +646,7 @@ func TestServer_starts_on_a_log_of_lines_from_before_and_after_the_change_format
 
 	e := start(t, path)
 
-	requireEqual(t, map[string]string{"c1": "answered", "c2": "answered"}, e.statuses(), "both cards answered")
+	require.Equal(t, map[string]string{"c1": "answered", "c2": "answered"}, e.statuses(), "expected both cards answered")
 }
 
 func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
@@ -667,9 +671,7 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 			path := filepath.Join(dir, "log.jsonl")
 			writeFile(t, path, postedLine+answeredLine("2", `{"card":"c1","answer":"yes"}`)+tt.line)
 			l, err := log.Open(path)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "expected the log to open")
 
 			_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
 
@@ -680,9 +682,8 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 
 func requireErrorPrefix(t *testing.T, err error, prefix string) {
 	t.Helper()
-	if err == nil || !strings.HasPrefix(err.Error(), prefix) {
-		t.Fatalf("expected an error beginning %q, got %v", prefix, err)
-	}
+	require.Error(t, err, "expected an error beginning %q", prefix)
+	require.True(t, strings.HasPrefix(err.Error(), prefix), "expected an error beginning %q, got %v", prefix, err)
 }
 
 // changeSeq sends the change r, requires it to succeed and returns the reply's
@@ -690,13 +691,9 @@ func requireErrorPrefix(t *testing.T, err error, prefix string) {
 func (e *env) changeSeq(r request) string {
 	e.t.Helper()
 	res, err := e.srv.Client().Do(e.newRequest(r, strings.NewReader(r.body)))
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		e.t.Fatalf("expected the change %s to succeed, got %d", r.path, res.StatusCode)
-	}
+	require.NoError(e.t, err, "expected the change %s to be answered", r.path)
+	defer func() { _ = res.Body.Close() }()
+	require.Equal(e.t, 200, res.StatusCode, "expected the change %s to succeed", r.path)
 	return res.Header.Get("Docket-Seq")
 }
 
@@ -725,7 +722,7 @@ func TestServer_a_change_reply_carries_the_seq_of_its_log_line_on_a_resend_too(t
 			e.given(answerRequest("c2", "yes"))
 			resent := e.changeSeq(changed("p1:4", tt.send))
 
-			requireEqual(t, []string{tt.want, tt.want}, []string{first, resent}, "Docket-Seq of the first reply and of the resend")
+			require.Equal(t, []string{tt.want, tt.want}, []string{first, resent}, "expected Docket-Seq of the first reply and of the resend")
 		})
 	}
 }

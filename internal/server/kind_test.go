@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/log"
 	"docket/internal/server"
 )
@@ -23,9 +25,7 @@ func (e *env) cardKinds() [][2]any {
 			Cards []map[string]any `json:"cards"`
 		} `json:"sessions"`
 	}
-	if err := json.Unmarshal([]byte(e.board().body), &board); err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, json.Unmarshal([]byte(e.board().body), &board), "expected a JSON board")
 	var kinds [][2]any
 	for _, s := range board.Sessions {
 		for _, c := range s.Cards {
@@ -59,8 +59,8 @@ func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t
 
 			e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
 			data := decodeMap(t, string(e.logged()[0].Data))
-			requireEqual(t, [2]any{"kind", c.kind}, [2]any{data["format"], data["kind"]}, "the format and kind of the asks.posted line")
-			requireEqual(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardKinds(), "each card of the call with its kind")
+			require.Equal(t, [2]any{"kind", c.kind}, [2]any{data["format"], data["kind"]}, "expected the format and kind of the asks.posted line")
+			require.Equal(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardKinds(), "expected each card of the call with its kind")
 		})
 	}
 }
@@ -79,7 +79,7 @@ func TestServer_starts_on_a_log_of_asks_from_before_and_after_kinds(t *testing.T
 
 	e := start(t, path)
 
-	requireEqual(t, [][2]any{{"c1", ""}, {"c2", ""}, {"c3", "bug"}}, e.cardKinds(), "no kind on the older cards and bug on the new one")
+	require.Equal(t, [][2]any{{"c1", ""}, {"c2", ""}, {"c3", "bug"}}, e.cardKinds(), "expected no kind on the older cards and bug on the new one")
 }
 
 // refusedStart is the error of a server started on a log of the lines.
@@ -89,9 +89,7 @@ func refusedStart(t *testing.T, lines string) error {
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, lines)
 	l, err := log.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the log to open")
 	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
 	return err
 }
@@ -114,10 +112,8 @@ func TestServer_New_refuses_an_asks_posted_line_of_an_unknown_format_naming_the_
 
 			err := refusedStart(t, lines)
 
-			want := "cannot read log line 3: unknown asks.posted format " + c.format
-			if err == nil || err.Error() != want {
-				t.Fatalf("expected the error %q, got %v", want, err)
-			}
+			requireErrorPrefix(t, err, "cannot read log line 3:")
+			require.ErrorContains(t, err, "unknown asks.posted format "+c.format, "expected the error to name the unknown format %s", c.format)
 		})
 	}
 }
@@ -141,9 +137,7 @@ func TestServer_New_refuses_an_asks_posted_line_that_lacks_what_its_format_says_
 			err := refusedStart(t, lines)
 
 			requireErrorPrefix(t, err, "cannot read log line 3:")
-			if !strings.Contains(err.Error(), c.missing) {
-				t.Fatalf("expected the error to say %q, got %v", c.missing, err)
-			}
+			require.ErrorContains(t, err, c.missing, "expected the error to say %q", c.missing)
 		})
 	}
 }

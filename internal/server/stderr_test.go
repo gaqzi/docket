@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestServer_a_status_that_cannot_be_logged_is_written_to_the_stderr_option(t *testing.T) {
@@ -23,7 +25,7 @@ func TestServer_a_status_that_cannot_be_logged_is_written_to_the_stderr_option(t
 
 	boardUnits(t, srv)
 
-	requireEqual(t, "cannot log status of unit dk-9 in /p/docket: cannot write the log: disk full\n", stderr.String(), "the status failure on the stderr option")
+	require.Equal(t, "cannot log status of unit dk-9 in /p/docket: cannot write the log: disk full\n", stderr.String(), "expected the status failure on the stderr option")
 }
 
 func TestServer_a_filed_report_whose_seq_cannot_be_written_into_its_folder_writes_the_failure_to_the_stderr_option(t *testing.T) {
@@ -36,10 +38,12 @@ func TestServer_a_filed_report_whose_seq_cannot_be_written_into_its_folder_write
 			t.Error(err)
 		}
 	}
-	t.Cleanup(func() { _ = os.Chmod(placed, 0o700) })
+	t.Cleanup(func() {
+		require.NoError(t, os.Chmod(placed, 0o700), "expected the report's folder to be writable again")
+	})
 
 	got := e.fileReport(text("look"), page(pageJSON))
 
-	requireEqual(t, 200, got.status, "the report is filed despite the seq failing")
-	requireEqual(t, "cannot write the seq of report r1: open "+filepath.Join(placed, "seq")+": permission denied\n", stderr.String(), "the seq failure on the stderr option")
+	require.Equal(t, 200, got.status, "expected the report is filed despite the seq failing")
+	require.Equal(t, "cannot write the seq of report r1: open "+filepath.Join(placed, "seq")+": permission denied\n", stderr.String(), "expected the seq failure on the stderr option")
 }

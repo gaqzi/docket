@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -44,9 +46,8 @@ func (e *env) headLinks(path string) []link {
 	e.t.Helper()
 	got, _ := e.get(path)
 	head := headBlock.FindStringSubmatch(got.body)
-	if got.status != 200 || head == nil {
-		e.t.Fatalf("expected GET %s to answer 200 with a head, got %d %q", path, got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected GET %s to answer 200 with a head, got %q", path, got.body)
+	require.NotNil(e.t, head, "expected GET %s to answer 200 with a head, got %q", path, got.body)
 	var out []link
 	for _, tag := range linkTag.FindAllString(head[1], -1) {
 		attrs := map[string]string{}
@@ -62,13 +63,9 @@ func (e *env) headLinks(path string) []link {
 func (e *env) resolve(base, ref string) string {
 	e.t.Helper()
 	b, err := url.Parse(base)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the base %q to parse", base)
 	r, err := url.Parse(ref)
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	require.NoError(e.t, err, "expected the reference %q to parse", ref)
 	return b.ResolveReference(r).RequestURI()
 }
 
@@ -81,9 +78,8 @@ func (e *env) linkedPath(rel string) string {
 			hrefs = append(hrefs, l.href)
 		}
 	}
-	if len(hrefs) != 1 || hrefs[0] == "" {
-		e.t.Fatalf("expected the board's head to link one %s, got the hrefs %q", rel, hrefs)
-	}
+	require.Len(e.t, hrefs, 1, "expected the board's head to link one %s, got the hrefs %q", rel, hrefs)
+	require.NotEmpty(e.t, hrefs[0], "expected the board's head to link one %s, got the hrefs %q", rel, hrefs)
 	return e.resolve("/", hrefs[0])
 }
 
@@ -93,9 +89,8 @@ func (e *env) manifest() (manifest, string) {
 	path := e.linkedPath("manifest")
 	got, _ := e.get(path)
 	var m manifest
-	if err := json.Unmarshal([]byte(got.body), &m); got.status != 200 || err != nil {
-		e.t.Fatalf("expected a manifest at %s, got %d %q", path, got.status, got.body)
-	}
+	require.Equal(e.t, 200, got.status, "expected a manifest at %s, got %q", path, got.body)
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &m), "expected a manifest at %s, got %q", path, got.body)
 	return m, path
 }
 
@@ -126,9 +121,7 @@ func (e *env) png(path string) (image.Image, servedImage) {
 	e.t.Helper()
 	got, header := e.get(path)
 	img, err := png.Decode(strings.NewReader(got.body))
-	if err != nil {
-		e.t.Fatalf("expected a PNG at %s, got status %d: %v", path, got.status, err)
-	}
+	require.NoError(e.t, err, "expected a PNG at %s, got status %d", path, got.status)
 	size := img.Bounds().Size()
 	return img, servedImage{got.status, header.Get("Content-Type"), size.X, size.Y}
 }
@@ -138,7 +131,7 @@ func TestServer_serves_the_manifest_the_board_head_links_as_a_manifest(t *testin
 
 	got, header := e.get(e.linkedPath("manifest"))
 
-	requireEqual(t, []any{200, "application/manifest+json"}, []any{got.status, header.Get("Content-Type")}, "status and content type of the manifest")
+	require.Equal(t, []any{200, "application/manifest+json"}, []any{got.status, header.Get("Content-Type")}, "expected status and content type of the manifest")
 }
 
 func TestServer_the_manifest_opens_docket_in_its_own_window_in_the_light_theme_with_two_icons(t *testing.T) {
@@ -146,10 +139,10 @@ func TestServer_the_manifest_opens_docket_in_its_own_window_in_the_light_theme_w
 
 	m, _ := e.manifest()
 
-	requireEqual(t,
+	require.Equal(t,
 		[]any{"docket", "/", "standalone", "#eeeeee", "#eeeeee", []string{"192x192 image/png", "512x512 image/png"}},
 		[]any{m.Name, m.StartURL, m.Display, m.ThemeColor, m.BackgroundColor, iconEntries(m)},
-		"name, start address, display mode, theme and background colours and icon sizes and types")
+		"expected name, start address, display mode, theme and background colours and icon sizes and types")
 }
 
 func TestServer_serves_each_manifest_icon_and_the_apple_touch_icon_as_a_png_of_its_size(t *testing.T) {
@@ -168,7 +161,7 @@ func TestServer_serves_each_manifest_icon_and_the_apple_touch_icon_as_a_png_of_i
 
 			_, got := e.png(e.iconPaths()[tt.icon])
 
-			requireEqual(t, tt.want, got, "the served "+tt.icon+" icon")
+			require.Equal(t, tt.want, got, "expected the served "+tt.icon+" icon")
 		})
 	}
 }
@@ -189,10 +182,17 @@ type drawing struct {
 	picture []string
 }
 
-func drawingOf(img image.Image) drawing {
+func drawingOf(t *testing.T, img image.Image) drawing {
+	t.Helper()
 	b := img.Bounds()
 	at := func(x, y int) color.NRGBA {
-		return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+		t.Helper()
+		c, ok := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+		// Checked here so that a passing pixel costs no call.
+		if !ok {
+			require.FailNow(t, "expected the NRGBA model to give an NRGBA colour")
+		}
+		return c
 	}
 	d := drawing{opaqueGreys: true, groundCorners: true}
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -237,7 +237,7 @@ func TestServer_each_icon_shows_a_d_in_ink_on_the_board_ground_with_no_transpare
 
 			img, _ := e.png(e.iconPaths()[tt.icon])
 
-			got := drawingOf(img)
+			got := drawingOf(t, img)
 
 			want := drawing{
 				opaqueGreys:   true,
@@ -256,9 +256,20 @@ func TestServer_each_icon_shows_a_d_in_ink_on_the_board_ground_with_no_transpare
 					"..........",
 				},
 			}
-			requireEqual(t, want, got, "an opaque d in ink on ground in "+tt.name)
+			require.Equal(t, want, got, "expected an opaque d in ink on ground in "+tt.name)
 		})
 	}
+}
+
+// installLinks lists the links to a manifest or an icon.
+func installLinks(links []link) []link {
+	out := []link{}
+	for _, l := range links {
+		if strings.Contains(l.rel, "manifest") || strings.Contains(l.rel, "icon") {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func TestServer_the_style_guide_head_links_neither_the_manifest_nor_an_icon(t *testing.T) {
@@ -266,11 +277,7 @@ func TestServer_the_style_guide_head_links_neither_the_manifest_nor_an_icon(t *t
 
 	links := e.headLinks("/_internal/style-guide/")
 
-	got := []link{}
-	for _, l := range links {
-		if strings.Contains(l.rel, "manifest") || strings.Contains(l.rel, "icon") {
-			got = append(got, l)
-		}
-	}
-	requireEqual(t, []link{}, got, "no manifest or icon link in the style guide's head")
+	got := installLinks(links)
+
+	require.Equal(t, []link{}, got, "expected no manifest or icon link in the style guide's head")
 }

@@ -4,6 +4,8 @@ import (
 	"runtime/debug"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"docket/internal/server"
 )
 
@@ -33,7 +35,7 @@ func TestBuildLabel(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := server.BuildLabel(tt.info, tt.ok)
 
-			requireEqual(t, tt.want, got, "the build label")
+			require.Equal(t, tt.want, got, "expected the build label")
 		})
 	}
 }

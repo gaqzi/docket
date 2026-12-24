@@ -11,9 +11,17 @@
 // the server gives in post order: c1 and c2 are sent before the page loads,
 // the owner types in c4, and c5 to c9 arrive. Lanes may come in any order, so
 // no case says where a lane stands among lanes.
-// The last step, "an answered card is redrawn while the owner types in
-// another", alone proves that when c9 is answered through the API, c9 shows
-// the answer it was given and c4's field still holds what the owner typed.
+// The step "an answered card is redrawn while the owner types in another"
+// alone proves that when c9 is answered through the API, c9 shows the answer
+// it was given and c4's field still holds what the owner typed.
+// The step after it, "another source's card is withdrawn while the owner
+// types", alone proves that when s1 withdraws c3, of a source ahead of c4's in
+// the same stack, c3 goes, c4's field keeps the focus and its words and takes
+// more, and c4's card, stack and lane and c5's card are not rebuilt.
+// The last step, "the card that opened the field's source group is withdrawn
+// while the owner types", alone proves that when c10 has joined c5's group and
+// s1 withdraws c5, c5 goes and c10's field keeps the focus and its words and
+// takes more.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -186,5 +194,55 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
     await expect(page.locator("#card-c9"), "c9 should be answered with a pick").toHaveAttribute("data-state", "answered, picked");
     await expect(page.locator("#card-c9 .option-picked"), "c9 should show yes as its picked answer").toHaveText("yes (suggested) ✓");
     await expect(page.locator("#card-c4 textarea"), "c4's field should hold what was typed").toHaveValue("use the old host");
+  });
+
+  await test.step("another source's card is withdrawn while the owner types", async () => {
+    const field = page.locator("#card-c4 textarea");
+    await field.fill("80");
+    await page.evaluate(() => ((document.getElementById("card-c5") as any).__kept = 3));
+
+    const withdrawn = await request.post(`${server.url}/api/sessions/s1/withdraw`, { data: { cards: ["c3"] } });
+    expect(withdrawn.status(), "s1 withdrawing c3 should succeed").toBe(200);
+    await page.clock.runFor(1500);
+
+    await expect(page.locator("#card-c3"), "c3 should be gone from the page").toHaveCount(0);
+    await expect(field, "c4's field should keep the focus").toBeFocused();
+    await expect(field, "c4's field should keep its words").toHaveValue("80");
+    await page.keyboard.type("80");
+    await expect(field, "typing more should append to c4's field").toHaveValue("8080");
+    const kept = await page.evaluate(() => {
+      const typedIn = document.getElementById("card-c4")!;
+      return [
+        typedIn,
+        typedIn.closest('[data-piece="stack"]')!,
+        typedIn.closest('[data-piece="board"]')!,
+        document.getElementById("card-c5")!,
+      ].map((element) => (element as any).__kept);
+    });
+    expect(kept, "c4's card, stack and lane and c5's card should be the elements they were before c3 went").toEqual([
+      0, 1, 2, 3,
+    ]);
+  });
+
+  await test.step("the card that opened the field's source group is withdrawn while the owner types", async () => {
+    await arrives(page, request, "s1", "/work/shop", "build", "c10");
+    await expect(
+      page.locator('[data-part="source"]').filter({ has: page.locator("#card-c5") }).locator("#card-c10"),
+      "c10 should have joined the source group c5 opened",
+    ).toHaveCount(1);
+    const field = page.locator("#card-c10 textarea");
+    await field.click();
+    await page.keyboard.type("main");
+    await expect(field).toHaveValue("main");
+
+    const withdrawn = await request.post(`${server.url}/api/sessions/s1/withdraw`, { data: { cards: ["c5"] } });
+    expect(withdrawn.status(), "s1 withdrawing c5 should succeed").toBe(200);
+    await page.clock.runFor(1500);
+
+    await expect(page.locator("#card-c5"), "c5 should be gone from the page").toHaveCount(0);
+    await expect(field, "c10's field should keep the focus").toBeFocused();
+    await expect(field, "c10's field should keep its words").toHaveValue("main");
+    await page.keyboard.type("line");
+    await expect(field, "typing more should append to c10's field").toHaveValue("mainline");
   });
 });

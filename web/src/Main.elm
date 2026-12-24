@@ -36,6 +36,7 @@ type alias Model =
     , screen : String
     , board : Board
     , layout : Layout
+    , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
     , boardTag : Maybe String
     , boardRestored : Bool
     , typed : Dict String String
@@ -822,6 +823,7 @@ init flags =
             , screen = flags.view
             , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
             , layout = Layout.empty
+            , groupKeys = Dict.empty
             , boardTag = Nothing
             , boardRestored = False
             , typed = Dict.empty
@@ -1474,7 +1476,12 @@ scrollTarget viewport element =
 -}
 showBoard : Maybe String -> Board -> Model -> ( Model, List (Cmd Msg) )
 showBoard tag board model =
-    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = Layout.update board.sessions model.layout, boardTag = tag, scrollPending = False })
+    let
+        layout : Layout
+        layout =
+            Layout.update board.sessions model.layout
+    in
+    ( dropWithdrawnFocus board (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout, boardTag = tag, scrollPending = False })
     , case ( model.scrollPending, model.focused ) of
         ( True, Just card ) ->
             [ scrollIntoView ("card-" ++ card) ]
@@ -3638,11 +3645,17 @@ modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
         (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings pressed push ->
+            let
+                layout : Layout
+                layout =
+                    Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
+            in
             markCards
                 { page = page
                 , screen = "board"
                 , board = board
-                , layout = Maybe.withDefault (Layout.update board.sessions Layout.empty) savedLayout
+                , layout = layout
+                , groupKeys = Layout.groupKeys Dict.empty layout
                 , boardTag = Nothing
                 , boardRestored = False
                 , typed = typed
@@ -4642,7 +4655,8 @@ viewSession model session sources =
         , sources =
             List.map
                 (\( first, members ) ->
-                    { name = first.source
+                    { key = Maybe.withDefault first.id (Dict.get first.id model.groupKeys)
+                    , name = first.source
                     , title = Dict.get first.source model.beadTitles
                     , briefing = first.briefingDoc
                     , open = Set.member ( session.session, first.source ) model.openBriefings

@@ -655,20 +655,25 @@ stack :
     }
     -> Html msg
 stack config =
-    section
+    -- Keyed so a source keeps its DOM nodes when one source ahead of it goes.
+    -- That holds for one going at a time, not for two adjacent ones at once.
+    -- The prefix keeps a source's key apart from "head" and "send".
+    Keyed.node "section"
         [ class "stack"
         , attribute "data-piece" "stack"
         , attribute "data-state" (activityName config.activity)
         ]
-        (div [ class "shead" ]
+        (( "head"
+         , div [ class "shead" ]
             [ h3 []
                 (span [ attribute "data-part" "session" ] [ text config.session ]
                     :: viewActiveLabel config.activity
                 )
             , viewCount { answered = config.answered, total = config.total }
             ]
-            :: List.map (viewSource (linksOf config) config.onToggleBriefing) config.sources
-            ++ [ viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ]
+         )
+            :: List.map (\source -> ( "source-" ++ source.key, viewSource (linksOf config) config.onToggleBriefing source )) config.sources
+            ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
 
 
@@ -751,11 +756,13 @@ linksOf config =
     }
 
 
-{-| A source of a stack: its name, its title when it is a bead that has one,
-its briefing, whether the rest of the briefing is open, and its cards.
+{-| A source of a stack: a key no other source of the stack has, its name, its
+title when it is a bead that has one, its briefing, whether the rest of the
+briefing is open, and its cards.
 -}
 type alias Source msg =
-    { name : String
+    { key : String
+    , name : String
     , title : Maybe String
     , briefing : RichText.Doc
     , open : Bool

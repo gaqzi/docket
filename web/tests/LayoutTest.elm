@@ -1,6 +1,7 @@
 module LayoutTest exposing (suite)
 
 import Board exposing (Status(..))
+import Dict exposing (Dict)
 import Expect
 import Fixtures
 import Layout exposing (Layout)
@@ -18,6 +19,7 @@ suite =
         , appearSuite
         , goneSuite
         , staySuite
+        , groupKeysSuite
         ]
 
 
@@ -326,3 +328,71 @@ staySuite =
                         , ( "/work/till", [ ( "s2", [ ( "copy", [ "c3" ] ) ] ) ] )
                         ]
         ]
+
+
+{-| The group keys after the page has shown each of one session's card lists in turn.
+-}
+keysAfter : List (List Board.Card) -> Dict String String
+keysAfter steps =
+    List.foldl
+        (\cards ( layout, keys ) ->
+            let
+                next : Layout
+                next =
+                    Layout.update [ post "s1" "/work/shop" cards ] layout
+            in
+            ( next, Layout.groupKeys keys next )
+        )
+        ( Layout.empty, Dict.empty )
+        steps
+        |> Tuple.second
+
+
+groupKeysSuite : Test
+groupKeysSuite =
+    let
+        row : { name : String, steps : List (List Board.Card), want : List ( String, String ) } -> Test
+        row { name, steps, want } =
+            test name <|
+                \_ ->
+                    keysAfter steps
+                        |> Expect.equal (Dict.fromList want)
+    in
+    describe "groupKeys"
+        (List.map row
+            [ { name = "a new group takes its first card's id, shared by all its cards"
+              , steps = [ [ unsent "c1" "build", unsent "c2" "build", unsent "c3" "deploy" ] ]
+              , want = [ ( "c1", "c1" ), ( "c2", "c1" ), ( "c3", "c3" ) ]
+              }
+            , { name = "a group keeps its key when its first card goes and a card joins it, and the gone id is dropped"
+              , steps =
+                    [ [ unsent "c1" "build", unsent "c2" "build" ]
+                    , [ unsent "c2" "build", unsent "c4" "build" ]
+                    ]
+              , want = [ ( "c2", "c1" ), ( "c4", "c1" ) ]
+              }
+            , { name = "two groups of one source in a stack have different keys"
+              , steps =
+                    [ [ unsent "c1" "build", unsent "c2" "deploy" ]
+                    , [ unsent "c1" "build", unsent "c2" "deploy", unsent "c3" "build" ]
+                    ]
+              , want = [ ( "c1", "c1" ), ( "c2", "c2" ), ( "c3", "c3" ) ]
+              }
+            , { name = "the later group of a source keeps its key when the earlier one goes entirely"
+              , steps =
+                    [ [ unsent "c1" "build", unsent "c2" "deploy" ]
+                    , [ unsent "c1" "build", unsent "c2" "deploy", unsent "c3" "build" ]
+                    , [ unsent "c2" "deploy", unsent "c3" "build" ]
+                    ]
+              , want = [ ( "c2", "c2" ), ( "c3", "c3" ) ]
+              }
+            , { name = "a card that returns and opens a new group does not share its key with the group that was keyed by its id, which keeps it"
+              , steps =
+                    [ [ unsent "c1" "build", unsent "c2" "build" ]
+                    , [ unsent "c2" "build", unsent "c3" "deploy" ]
+                    , [ unsent "c1" "build", unsent "c2" "build", unsent "c3" "deploy" ]
+                    ]
+              , want = [ ( "c1", "c1'" ), ( "c2", "c1" ), ( "c3", "c3" ) ]
+              }
+            ]
+        )

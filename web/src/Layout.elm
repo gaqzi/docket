@@ -1,4 +1,4 @@
-module Layout exposing (Layout, decoder, empty, encode, update)
+module Layout exposing (Layout, decoder, empty, encode, groupKeys, update)
 
 {-| The order the page keeps: project, then session id, then source groups
 (the source and the ids of its cards). It is held in memory only. A lane,
@@ -7,8 +7,10 @@ shown, so the card the owner is answering does not move.
 -}
 
 import Board exposing (Status(..))
+import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Set exposing (Set)
 
 
 type alias Layout =
@@ -109,6 +111,60 @@ update sessions layout =
             )
         )
         projects
+
+
+{-| For every card id in the layout, the key of its group, which tells the group
+apart from every other. A group keeps the key one of its cards had; one with
+none takes its first card's id. Kept keys are given out first, and a key already
+taken is lengthened until it is not.
+-}
+groupKeys : Dict String String -> Layout -> Dict String String
+groupKeys previous layout =
+    let
+        cardIds : List (List String)
+        cardIds =
+            layout
+                |> List.concatMap Tuple.second
+                |> List.concatMap Tuple.second
+                |> List.map Tuple.second
+
+        had : List String -> Maybe String
+        had ids =
+            List.head (List.filterMap (\id -> Dict.get id previous) ids)
+
+        kept : List ( String, List String )
+        kept =
+            List.filterMap (\ids -> Maybe.map (\key -> ( key, ids )) (had ids)) cardIds
+
+        new : List ( String, List String )
+        new =
+            cardIds
+                |> List.filter (\ids -> had ids == Nothing)
+                |> List.filterMap (\ids -> Maybe.map (\first -> ( first, ids )) (List.head ids))
+    in
+    List.foldl giveKey ( Set.empty, Dict.empty ) (kept ++ new)
+        |> Tuple.second
+
+
+giveKey : ( String, List String ) -> ( Set String, Dict String String ) -> ( Set String, Dict String String )
+giveKey ( wanted, ids ) ( taken, keys ) =
+    let
+        key : String
+        key =
+            unused taken wanted
+    in
+    ( Set.insert key taken
+    , List.foldl (\id -> Dict.insert id key) keys ids
+    )
+
+
+unused : Set String -> String -> String
+unused taken key =
+    if Set.member key taken then
+        unused taken (key ++ "'")
+
+    else
+        key
 
 
 lane : List ( String, List ( String, List String ) ) -> List ( Board.Session, List Board.Card ) -> List ( String, List ( String, List String ) )

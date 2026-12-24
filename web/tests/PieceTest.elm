@@ -722,7 +722,8 @@ stackIn activity name briefing answered =
         { session = "session-a"
         , activity = activity
         , sources =
-            [ { name = name
+            [ { key = "one"
+              , name = name
               , title = Nothing
               , briefing = RichText.fromText briefing
               , open = False
@@ -751,8 +752,8 @@ stackOfTwoSources =
         { session = "session-a"
         , activity = Inactive
         , sources =
-            [ { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
-            , { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
+            [ { key = "two", name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] }
+            , { key = "one", name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] }
             ]
         , answered = 0
         , total = 2

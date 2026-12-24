@@ -28,6 +28,7 @@ const (
 	ActionReportFiled = "report.filed"
 	ActionStatus      = "status"
 	ActionFileOpened  = "file.opened"
+	ActionPrioritized = "bead.prioritized"
 )
 
 // The Mark.Format values of an asks.posted line: formatKind says the line
@@ -134,6 +135,16 @@ type Withdrawn struct {
 	Mark
 
 	Cards []string `json:"cards"`
+}
+
+// Prioritized is the data of a bead.prioritized line: the bead, the project bd
+// ran in and the priority it was set to.
+type Prioritized struct {
+	Mark
+
+	ID       string `json:"id"`
+	Project  string `json:"project"`
+	Priority int    `json:"priority"`
 }
 
 // Claimed is the data of a batch.claimed line.
@@ -628,6 +639,13 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		}
 		data := slices.Clone(l.Data)
 		return func() { s.reports[d.ID] = data }, nil
+	case ActionPrioritized:
+		// The priority is bd's; the board keeps only the line's change id.
+		var d Prioritized
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {}, nil
 	case ActionStatus, ActionFileOpened:
 		var d map[string]any
 		if err := decode(l, &d); err != nil {

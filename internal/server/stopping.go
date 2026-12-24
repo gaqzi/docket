@@ -11,7 +11,8 @@ import (
 // behind: docket waits for its background work, and without this a request cut
 // off by the stop would log and print in that time.
 
-// errStopping refuses the log line of a request while the server is stopping.
+// errStopping refuses the log line of a request while the server is stopping,
+// and marks a bd run that the stop refused or Close ended.
 var errStopping = errors.New("docket is stopping")
 
 // requestStderr is stderr as requests write to it: once the server is

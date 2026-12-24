@@ -8,11 +8,13 @@ the labels that show a key. A key is named in the S- and C- form: "j", "S-d",
 import Json.Decode as Decode exposing (Decoder)
 
 
-{-| Where a key works: anywhere on the page, or on the focused card.
+{-| Where a key works: anywhere on the page, on the focused card, or on the
+backlog's beads.
 -}
 type Scope
     = Page
     | Card
+    | Bead
 
 
 {-| How a row's keys are drawn: every key as a keycap, or the first and last
@@ -42,6 +44,9 @@ type Action
     | Park
     | Use
     | Leave
+    | NextBead
+    | PreviousBead
+    | Priority
 
 
 {-| A row of the table; `action` is given the place of the pressed key in `keys`.
@@ -55,7 +60,8 @@ type alias Row =
     }
 
 
-{-| Every key the page takes, the page's keys first, then a card's.
+{-| Every key the page takes, the page's keys first, then a card's, then a
+bead's.
 -}
 table : List Row
 table =
@@ -85,6 +91,9 @@ table =
     , single Card "p" "park" Park
     , single Card "Enter" "use" Use
     , single Card "Esc" "leave" Leave
+    , single Bead "j" "next bead" NextBead
+    , single Bead "k" "previous bead" PreviousBead
+    , single Bead "p" "priority" Priority
     ]
 
 

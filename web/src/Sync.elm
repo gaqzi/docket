@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, marks, notifyRefusal, notifying, placeRefusals, progress, reply, restored, retryWait, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, waiting, writes)
+module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, marks, notifyRefusal, notifying, placeRefusals, progress, reply, restored, retryWait, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -834,18 +834,6 @@ counting (Queue queue) =
     case queue.phase of
         Waiting _ ->
             not queue.paused
-
-        Out ->
-            False
-
-
-{-| Whether a change waits to be sent again because docket was not reached.
--}
-waiting : Queue -> Bool
-waiting (Queue queue) =
-    case queue.phase of
-        Waiting _ ->
-            not (List.isEmpty queue.pending)
 
         Out ->
             False

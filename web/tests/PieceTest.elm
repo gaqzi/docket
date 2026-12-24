@@ -1953,12 +1953,12 @@ keyListSuite =
                         , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 0 >> Query.has [ text "pick an option" ]
                         , Query.index 1 >> Query.findAll [ part "row" ] >> Query.index 6 >> Query.has [ containing [ keycapLabelled "Esc" ], text "leave" ]
                         ]
-        , test "it draws one row for every row of Keys.table, so a row added to the table shows with no other change" <|
+        , test "it draws one row for every page and card row of Keys.table, so a row added to them shows with no other change" <|
             \_ ->
                 keyList
                     |> Query.findAll [ part "row" ]
-                    |> Query.count (Expect.equal (List.length Keys.table))
-        , describe "each row of Keys.table, in order, holds the keycaps and the meaning the table gives"
+                    |> Query.count (Expect.equal (List.length threadRows))
+        , describe "each page and card row of Keys.table, in order, holds the keycaps and the meaning the table gives"
             (List.indexedMap
                 (\place row ->
                     test (scopeLabel row.scope ++ " row " ++ row.meaning) <|
@@ -1972,7 +1972,7 @@ keyListSuite =
                                     , Expect.all (List.indexedMap (\i label -> Query.findAll [ keycapPiece ] >> Query.index i >> Query.has [ exactText label ]) (shownKeys row))
                                     ]
                 )
-                Keys.table
+                threadRows
             )
         , test "the row of j reads j, then next thread" <|
             \_ ->
@@ -2008,7 +2008,7 @@ keyListSuite =
             \_ ->
                 keyList
                     |> Query.findAll [ keycapPiece ]
-                    |> Query.count (Expect.equal (List.sum (List.map shownCount Keys.table)))
+                    |> Query.count (Expect.equal (List.sum (List.map shownCount threadRows)))
         , test "its Close button reads Close and sends onClose" <|
             \_ ->
                 keyList
@@ -2049,6 +2049,13 @@ rowAt place =
         |> Query.index place
 
 
+{-| The rows the threads' key list draws: a bead's keys work on the backlog only.
+-}
+threadRows : List Keys.Row
+threadRows =
+    List.filter (\row -> row.scope /= Keys.Bead) Keys.table
+
+
 rowsOf : Keys.Scope -> List Keys.Row
 rowsOf scope =
     List.filter (\row -> row.scope == scope) Keys.table
@@ -2077,3 +2084,6 @@ scopeLabel scope =
 
         Keys.Card ->
             "card"
+
+        Keys.Bead ->
+            "bead"

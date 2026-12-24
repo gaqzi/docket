@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 )
 
@@ -65,8 +66,11 @@ type backlogReply struct {
 	Projects []backlogProject `json:"projects"`
 }
 
-// getBacklog must not take s.mu, which is held across a units scan.
+// getBacklog must not take s.mu, which is held across a units scan. Its
+// Docket-Seq is read before bd runs: a change logged while bd runs may be
+// missing from what bd answers.
 func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Docket-Seq", strconv.FormatInt(s.lastSeq.Load(), 10))
 	known := s.known.get()
 	s.prefixes.observe(r.Context(), known)
 	writeJSON(w, http.StatusOK, backlogReply{Projects: s.listBacklog(r.Context(), withPrefix(known, s.prefixes.byProject()))})
@@ -133,14 +137,31 @@ func (s *server) readBeads(ctx context.Context, project string) ([]backlogBead, 
 // runBacklogBd runs bd in the project once one of s.backlogRuns is free. The
 // wait and the run are each limited by the bd timeout.
 func (s *server) runBacklogBd(ctx context.Context, project string, args ...string) ([]byte, error) {
+	release, err := s.claimBacklogRun(ctx, project, args[0])
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return s.runClaimedBd(ctx, project, args...)
+}
+
+// claimBacklogRun waits, within the bd timeout, until one of s.backlogRuns is
+// free, takes it and returns the function that gives it back. command and
+// project name the run in the error.
+func (s *server) claimBacklogRun(ctx context.Context, project, command string) (release func(), err error) {
 	wait, cancelWait := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancelWait()
 	select {
 	case s.backlogRuns <- struct{}{}:
-		defer func() { <-s.backlogRuns }()
+		return func() { <-s.backlogRuns }, nil
 	case <-wait.Done():
-		return nil, fmt.Errorf("waiting to run bd %s in %s: %w", args[0], project, wait.Err())
+		return nil, fmt.Errorf("waiting to run bd %s in %s: %w", command, project, wait.Err())
 	}
+}
+
+// runClaimedBd runs bd in the project, limited by the bd timeout, for a caller
+// that has claimed one of s.backlogRuns.
+func (s *server) runClaimedBd(ctx context.Context, project string, args ...string) ([]byte, error) {
 	run, cancelRun := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancelRun()
 	out, err := runBd(run, s.prefixes.bd, project, args...)

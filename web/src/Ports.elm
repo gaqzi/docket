@@ -18,7 +18,8 @@ report button.
 port clickedOutsideBead : (() -> msg) -> Sub msg
 
 
-{-| Makes one of Sync.writes' writes to the changes kept in storage.
+{-| Makes one of Sync.writes' or Priorities.writes' writes to the changes kept
+in storage.
 -}
 port storeUnsent : Encode.Value -> Cmd msg
 

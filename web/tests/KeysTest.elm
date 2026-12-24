@@ -109,7 +109,7 @@ suite =
                 )
             ]
         , describe "table"
-            [ test "holds the rows of the page, then of a card, in order" <|
+            [ test "holds the rows of the page, then of a card, then of a bead, in order" <|
                 \_ ->
                     List.map (\row -> { scope = row.scope, keys = row.keys, shown = row.shown, meaning = row.meaning }) Keys.table
                         |> Expect.equal
@@ -129,6 +129,9 @@ suite =
                             , { scope = Card, keys = [ "p" ], shown = Each, meaning = "park" }
                             , { scope = Card, keys = [ "Enter" ], shown = Each, meaning = "use" }
                             , { scope = Card, keys = [ "Esc" ], shown = Each, meaning = "leave" }
+                            , { scope = Bead, keys = [ "j" ], shown = Each, meaning = "next bead" }
+                            , { scope = Bead, keys = [ "k" ], shown = Each, meaning = "previous bead" }
+                            , { scope = Bead, keys = [ "p" ], shown = Each, meaning = "priority" }
                             ]
             , test "has no row without a key" <|
                 \_ ->
@@ -246,6 +249,9 @@ scopeName scope =
 
         Card ->
             "Card"
+
+        Bead ->
+            "Bead"
 
 
 recordCode : String -> String -> Mods -> { key : String, code : String, shift : Bool, ctrl : Bool, alt : Bool, meta : Bool }

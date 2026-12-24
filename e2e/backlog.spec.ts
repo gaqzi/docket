@@ -1,16 +1,31 @@
-// Browser test of the backlog page through a real page, server and a stand-in
-// bd on PATH. It alone proves the wiring from what bd lists in a known project,
-// through GET /api/backlog, to the rows of GET /backlog.
-// Which beads and projects are listed, their order, shape and failures are go
-// test (internal/server). A project with no beads, reading the backlog again and
-// opening a row's bead are elm-test (web/tests). The bead panel's own cases are
-// tested as e2e/bead-links.spec.ts says.
+// Browser tests of the backlog page through a real page, server and a stand-in
+// bd on PATH. The first alone proves the wiring from what bd lists in a known
+// project, through GET /api/backlog, to the rows of GET /backlog. The other two
+// set a bead's priority, by key and by tap: they alone prove the wiring from the
+// page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
+// bead's project and the log. By key: j and k move the focus between beads and
+// scroll to it, p and a digit set the priority, a lost reply is retried and
+// applied once, and the bead keeps the focus when it moves to its new place.
+// By tap: a press on a
+// bead's row focuses it, its priority button and a choice set the priority,
+// Enter and Space close the choices with no change, a press on it outside an
+// opened bead closes the bead too, and a change not yet sent is kept across a
+// reload.
+//
+// Which beads and projects are listed, their order, shape and failures, and the
+// priority request's refusals, resends and project are go test
+// (internal/server). A project with no beads, reading the backlog again, opening
+// a row's bead, which bead j and k give, the choices' other keys, an epic's
+// priority, the current priority chosen again, a refused change, the order of
+// queued changes and the threads' changes beside them are elm-test (web/tests).
+// The bead panel's own cases are tested as e2e/bead-links.spec.ts says.
 
-import { test, expect } from "@playwright/test";
+import { test, expect, APIRequestContext, Page } from "@playwright/test";
 import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -20,7 +35,9 @@ import { Server, startServer } from "./server";
 
 // The stand-in answers `bd config get issue_prefix` and
 // `bd list --json --limit 0` from the files in <cwd>/.fixture, and
-// `bd ready --json --limit 0` with no beads.
+// `bd ready --json --limit 0` with no beads. It records each
+// `bd update --priority <n> -- <id>` in <cwd>/.fixture/updates and sets that
+// priority in the listed bead, which takes one bead to a line.
 const standIn = `#!/bin/sh
 if [ "$*" = "config get issue_prefix" ]; then
   cat .fixture/prefix
@@ -32,6 +49,11 @@ if [ "$*" = "list --json --limit 0" ]; then
 fi
 if [ "$*" = "ready --json --limit 0" ]; then
   echo '[]'
+  exit 0
+fi
+if [ "$#" = 5 ] && [ "$1 $2 $4" = "update --priority --" ]; then
+  echo "$*" >> .fixture/updates
+  sed -i "/\\"id\\":\\"$5\\"/s/\\"priority\\":[0-9]/\\"priority\\":$3/" .fixture/list.json
   exit 0
 fi
 echo "unexpected bd call: $*" >&2
@@ -53,76 +75,90 @@ const font = {
   issue_type: "task",
 };
 
+// A server that knows the project alpha, prefix al, whose bd lists the beads.
+type Docket = { server: Server; tmp: string; alpha: string };
+
+async function startDocket(beads: object[]): Promise<Docket> {
+  const tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
+  const bin = join(tmp, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "bd"), standIn);
+  chmodSync(join(bin, "bd"), 0o755);
+
+  const alpha = join(tmp, "alpha");
+  const fixture = join(alpha, ".fixture");
+  mkdirSync(fixture, { recursive: true });
+  writeFileSync(join(fixture, "prefix"), "al\n");
+  const lines = beads.map((bead) => JSON.stringify(bead)).join(",\n");
+  writeFileSync(join(fixture, "list.json"), `[${lines}]\n`);
+
+  const server = await startServer([], undefined, {
+    PATH: `${bin}:${process.env.PATH}`,
+  });
+
+  const posted = await fetch(`${server.url}/api/asks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session: "s1",
+      project: alpha,
+      source: "story-1",
+      kind: "story",
+      briefing: "the login story",
+      asks: [
+        {
+          question: "Which first?",
+          options: ["Login", "Font"],
+          recommendation: "Login",
+          why: "It is quick.",
+        },
+      ],
+    }),
+  });
+  expect(posted.status, "POST /api/asks should succeed").toBe(200);
+  return { server, tmp, alpha };
+}
+
+function stopDocket(docket: Docket | undefined) {
+  docket?.server.stop();
+  if (docket) rmSync(docket.tmp, { recursive: true, force: true });
+}
+
+// The prefix lookup runs in the background and the page reads only every 15 s,
+// so the project is waited for before the page opens.
+async function openBacklog(page: Page, request: APIRequestContext, url: string) {
+  await expect
+    .poll(
+      async () => {
+        const reply = await request.get(`${url}/api/backlog`);
+        if (!reply.ok()) return `status ${reply.status()}`;
+        const body: { projects: { name: string }[] } = await reply.json();
+        return body.projects.map((project) => project.name);
+      },
+      { message: "GET /api/backlog should list alpha" },
+    )
+    .toEqual(["alpha"]);
+
+  await page.goto(`${url}/backlog`);
+}
+
 test.describe("backlog", () => {
-  let server: Server;
-  let tmp: string;
-  let base: string;
+  let docket: Docket;
 
   test.beforeAll(async () => {
-    tmp = mkdtempSync(join(tmpdir(), "docket-bd-"));
-    const bin = join(tmp, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "bd"), standIn);
-    chmodSync(join(bin, "bd"), 0o755);
-
-    const alpha = join(tmp, "alpha");
-    const fixture = join(alpha, ".fixture");
-    mkdirSync(fixture, { recursive: true });
-    writeFileSync(join(fixture, "prefix"), "al\n");
     // Listed against priority order, so the page's order is not bd's.
-    writeFileSync(join(fixture, "list.json"), JSON.stringify([font, login]));
-
-    server = await startServer([], undefined, {
-      PATH: `${bin}:${process.env.PATH}`,
-    });
-    base = server.url;
-
-    const posted = await fetch(`${base}/api/asks`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        session: "s1",
-        project: alpha,
-        source: "story-1",
-        kind: "story",
-        briefing: "the login story",
-        asks: [
-          {
-            question: "Which first?",
-            options: ["Login", "Font"],
-            recommendation: "Login",
-            why: "It is quick.",
-          },
-        ],
-      }),
-    });
-    expect(posted.status, "POST /api/asks should succeed").toBe(200);
+    docket = await startDocket([font, login]);
   });
 
   test.afterAll(() => {
-    server?.stop();
-    rmSync(tmp, { recursive: true, force: true });
+    stopDocket(docket);
   });
 
   test("an unclosed bead is listed with its status and priority", async ({
     page,
     request,
   }) => {
-    // The prefix lookup runs in the background and the page reads only every
-    // 15 s, so the project is waited for before the page opens.
-    await expect
-      .poll(
-        async () => {
-          const reply = await request.get(`${base}/api/backlog`);
-          if (!reply.ok()) return `status ${reply.status()}`;
-          const body: { projects: { name: string }[] } = await reply.json();
-          return body.projects.map((project) => project.name);
-        },
-        { message: "GET /api/backlog should list alpha" },
-      )
-      .toEqual(["alpha"]);
-
-    await page.goto(`${base}/backlog`);
+    await openBacklog(page, request, docket.server.url);
     const section = page.locator('section[data-piece="backlog-project"]');
     await expect(section.locator('[data-part="name"]')).toHaveText(["alpha"]);
     await expect
@@ -149,5 +185,202 @@ test.describe("backlog", () => {
           priority: "P2",
         },
       ]);
+  });
+});
+
+test.describe("a bead's priority", () => {
+  let docket: Docket;
+
+  // al-1 is listed after al-2 until its priority is al-2's or above.
+  test.beforeEach(async () => {
+    docket = await startDocket([
+      { ...login, priority: 2 },
+      { ...font, priority: 1 },
+    ]);
+  });
+
+  test.afterEach(() => {
+    stopDocket(docket);
+  });
+
+  const bead = (page: Page, id: string) =>
+    page.locator('[data-part="bead"]').filter({
+      has: page.locator('[data-part="id"]', { hasText: new RegExp(`^${id}$`) }),
+    });
+
+  const listedIds = (page: Page) => page.locator('[data-part="bead"] [data-part="id"]');
+
+  const bdUpdates = () => {
+    try {
+      return readFileSync(join(docket.alpha, ".fixture", "updates"), "utf8").trim().split("\n");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
+  };
+
+  const prioritizedInLog = () =>
+    readFileSync(docket.server.log, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((line) => line.action === "bead.prioritized")
+      .map((line) => line.data);
+
+  const priorityRequest = /\/api\/beads\/al-1\/priority(\?|$)/;
+
+  test("p and a number set the focused bead's priority", async ({ page, request }) => {
+    let attempts = 0;
+    let lose = () => {};
+    const lost = new Promise<void>((done) => (lose = done));
+    let release = () => {};
+    const released = new Promise<void>((done) => (release = done));
+    const resent: { status: number; body: unknown }[] = [];
+    await page.route(priorityRequest, async (route) => {
+      attempts += 1;
+      if (attempts === 1) {
+        // Held so that the mark is read before the server has the change.
+        await lost;
+        await route.fetch();
+        await route.abort();
+        return;
+      }
+      // Held so that the mark is read before the page hears of the change.
+      await released;
+      const response = await route.fetch();
+      resent.push({ status: response.status(), body: await response.json() });
+      await route.fulfill({ response });
+    });
+    await openBacklog(page, request, docket.server.url);
+    const row = bead(page, "al-1");
+    const priority = row.locator('[data-part="priority"]');
+    const unsent = row.locator('[data-part="unsent"]');
+    const choices = row.locator('[data-part="choices"]');
+    await expect(listedIds(page)).toHaveText(["al-2", "al-1"]);
+
+    await test.step("j and k move the focus between beads, scrolled into view", async () => {
+      // Both beads' rows start above 200 px and al-1's starts below it.
+      await page.setViewportSize({ width: 1000, height: 200 });
+      await expect(row).not.toBeInViewport();
+
+      await page.keyboard.press("j");
+      await expect(bead(page, "al-2")).toHaveAttribute("data-place", "focused");
+      await page.keyboard.press("j");
+      await expect(row).toHaveAttribute("data-place", "focused");
+      await expect(bead(page, "al-2")).toHaveAttribute("data-place", "none");
+      await page.keyboard.press("k");
+      await expect(bead(page, "al-2")).toHaveAttribute("data-place", "focused");
+      await page.keyboard.press("j");
+      await expect(row).toHaveAttribute("data-place", "focused");
+      await expect(row).toBeInViewport({ ratio: 1 });
+    });
+
+    await page.keyboard.press("p");
+
+    await expect(choices.getByRole("button")).toHaveText(["0", "1", "2", "3", "4"]);
+    await expect(choices.locator('[aria-current="true"]')).toHaveText(["2"]);
+
+    await page.keyboard.press("1");
+
+    await expect(choices).toHaveCount(0);
+    await expect(priority).toHaveText("P1");
+    await expect(unsent).toHaveText("Not sent yet");
+
+    await test.step("a dropped connection still sets the priority once", async () => {
+      lose();
+      await expect.poll(() => attempts, { message: "the change should be sent again" }).toBe(2);
+      await expect(unsent).toHaveText("Not sent yet");
+
+      release();
+
+      await expect(unsent).toHaveCount(0);
+      expect(resent, "the server's reply to the resend").toEqual([{ status: 200, body: {} }]);
+      expect(bdUpdates(), "bd update ran once, in alpha").toEqual(["update --priority 1 -- al-1"]);
+      expect(prioritizedInLog(), "one bead.prioritized line").toEqual([
+        expect.objectContaining({ id: "al-1", project: docket.alpha, priority: 1 }),
+      ]);
+    });
+
+    await test.step("the bead takes its new place and keeps the focus", async () => {
+      // Well under the 15 s between reads: the confirmed change itself moves it.
+      await expect(listedIds(page)).toHaveText(["al-1", "al-2"], { timeout: 2_000 });
+      await expect(priority).toHaveText("P1");
+      await expect(row).toHaveAttribute("data-place", "focused");
+    });
+  });
+
+  test("a press on the priority and then on a choice sets it", async ({ page, request }) => {
+    let failing = true;
+    let attempts = 0;
+    await page.route(priorityRequest, (route) => {
+      attempts += 1;
+      return failing ? route.abort() : route.continue();
+    });
+    await openBacklog(page, request, docket.server.url);
+    const row = bead(page, "al-1");
+    const priority = row.locator('[data-part="priority"]');
+    const unsent = row.locator('[data-part="unsent"]');
+    const choices = row.locator('[data-part="choices"]');
+
+    await test.step("a press on a bead's row focuses it", async () => {
+      await row.locator('[data-part="title"]').click();
+      await expect(row).toHaveAttribute("data-place", "focused");
+    });
+
+    await test.step("Enter and Space close choices opened by a press, and do nothing else", async () => {
+      for (const key of ["Enter", "Space"]) {
+        await row.getByRole("button", { name: "P2", exact: true }).click();
+        await expect(choices).toHaveCount(1);
+
+        await page.keyboard.press(key);
+        // The page draws on the next frame, after any press the key itself made.
+        await page.evaluate(
+          () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+        );
+
+        await expect(choices, `the choices after ${key}`).toHaveCount(0);
+        await expect(priority).toHaveText("P2");
+        await expect(unsent).toHaveCount(0);
+        expect(attempts, `changes sent after ${key}`).toBe(0);
+      }
+    });
+
+    await test.step("a press on the priority outside an opened bead closes it and shows the choices", async () => {
+      const panel = page.locator('[data-piece="bead-panel"]');
+      await bead(page, "al-2").locator('[data-part="id"]').getByText("al-2").click();
+      await expect(panel).toHaveCount(1);
+
+      await row.getByRole("button", { name: "P2", exact: true }).click();
+
+      await expect(panel).toHaveCount(0);
+      await expect(choices).toHaveCount(1);
+    });
+
+    await choices.getByRole("button", { name: "0", exact: true }).click();
+
+    await expect(choices).toHaveCount(0);
+    await expect(priority).toHaveText("P0");
+    await expect(unsent).toHaveText("Not sent yet");
+
+    await test.step("a change not yet sent is kept across a reload and sent again", async () => {
+      // A second attempt comes after a wait, long after the change is stored.
+      await expect.poll(() => attempts, { message: "the change should be sent again" }).toBeGreaterThan(1);
+
+      await page.reload();
+
+      await expect(priority).toHaveText("P0");
+      await expect(unsent).toHaveText("Not sent yet");
+      expect(bdUpdates(), "nothing has reached the server").toEqual([]);
+
+      failing = false;
+
+      // The wait before the next attempt may have grown to several seconds.
+      await expect(unsent).toHaveCount(0, { timeout: 15_000 });
+      await expect(priority).toHaveText("P0");
+      expect(bdUpdates(), "bd update ran once, in alpha").toEqual(["update --priority 0 -- al-1"]);
+      expect(prioritizedInLog(), "one bead.prioritized line").toEqual([
+        expect.objectContaining({ id: "al-1", project: docket.alpha, priority: 0 }),
+      ]);
+    });
   });
 });

@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Group, Item, Project, decoder, encode, groups)
+module Backlog exposing (Backlog, Group, Item, Project, Ref, decoder, encode, groups, inOrder)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -7,9 +7,19 @@ import Set exposing (Set)
 
 
 {-| The unclosed beads of the projects docket knows, as the server lists them.
+seq is the log seq the reply holds every change up to; 0 when it named none.
 -}
 type alias Backlog =
-    { projects : List Project
+    { seq : Int
+    , projects : List Project
+    }
+
+
+{-| Names a bead of the backlog; two projects can list the same id.
+-}
+type alias Ref =
+    { project : String
+    , id : String
     }
 
 
@@ -81,6 +91,15 @@ groups items =
             { epic = Nothing, beads = loose } :: epicGroups
 
 
+{-| The beads in the order the groups show them, each epic ahead of its beads.
+-}
+inOrder : List Item -> List Item
+inOrder items =
+    groups items
+        |> List.concatMap
+            (\group -> List.filterMap identity [ group.epic ] ++ group.beads)
+
+
 {-| The ready beads, then the rest, each in the order given.
 -}
 readyFirst : List Item -> List Item
@@ -121,7 +140,9 @@ epicAbove listed passed item =
 -}
 decoder : Decoder Backlog
 decoder =
-    Decode.map Backlog (Decode.field "projects" (Decode.list projectDecoder))
+    Decode.map2 Backlog
+        (Decode.oneOf [ Decode.field "seq" Decode.int, Decode.succeed 0 ])
+        (Decode.field "projects" (Decode.list projectDecoder))
 
 
 projectDecoder : Decoder Project
@@ -149,7 +170,10 @@ itemDecoder =
 -}
 encode : Backlog -> Encode.Value
 encode backlog =
-    Encode.object [ ( "projects", Encode.list encodeProject backlog.projects ) ]
+    Encode.object
+        [ ( "seq", Encode.int backlog.seq )
+        , ( "projects", Encode.list encodeProject backlog.projects )
+        ]
 
 
 encodeProject : Project -> Encode.Value

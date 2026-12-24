@@ -17,7 +17,8 @@ import (
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
-// lookups, for bd show and for the backlog's bd list and bd ready each.
+// lookups, for bd show and for the backlog's bd list, bd ready and bd update
+// each.
 const maxBdRuns = 4
 
 // prefixPattern is what a looked-up prefix must match; it cannot be read as a
@@ -27,8 +28,9 @@ var prefixPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 // prefixBook holds the issue prefix of each project the server has seen. A
 // project's prefix is looked up once, off the request that first showed the
 // project; a failed or empty lookup leaves the project without a prefix, as
-// does one that the owner of the lookups ended or did not start.
-// It is safe for concurrent use.
+// does one that the owner of the lookups ended or did not start. It counts the
+// lookups running for each project, from their start until after their result
+// is recorded. It is safe for concurrent use.
 type prefixBook struct {
 	bd      string
 	timeout time.Duration
@@ -38,13 +40,14 @@ type prefixBook struct {
 
 	mu       sync.Mutex
 	seen     map[string]bool
+	running  map[string]int
 	prefixes map[string]string
 }
 
 func newPrefixBook(bd Bd, work *background) *prefixBook {
 	// One place for each bd run allowed at once; a lookup that finds all taken waits for one, or for its end.
 	lookups := make(chan struct{}, maxBdRuns)
-	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: lookups, work: work, seen: map[string]bool{}, prefixes: map[string]string{}}
+	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: lookups, work: work, seen: map[string]bool{}, running: map[string]int{}, prefixes: map[string]string{}}
 }
 
 // observe starts, in the background, the prefix lookup of each project not
@@ -57,13 +60,18 @@ func (b *prefixBook) observe(ctx context.Context, projects []string) {
 			continue
 		}
 		b.seen[p] = true
-		b.work.start(ctx, func(ctx context.Context) { b.lookUp(ctx, p) })
+		if b.work.start(ctx, func(ctx context.Context) { b.lookUp(ctx, p) }) {
+			// Counted under b.mu, which the lookup takes to count itself out.
+			b.running[p]++
+		}
 	}
 }
 
 // lookUp waits for its turn, then asks bd for the project's prefix within the
 // time limit. It gives up when ctx ends.
 func (b *prefixBook) lookUp(ctx context.Context, project string) {
+	// Deferred, so that it follows the recording of the result on every path.
+	defer b.endLookup(project)
 	select {
 	case b.lookups <- struct{}{}:
 	case <-ctx.Done():
@@ -80,6 +88,32 @@ func (b *prefixBook) lookUp(ctx context.Context, project string) {
 	b.mu.Lock()
 	b.prefixes[project] = prefix
 	b.mu.Unlock()
+}
+
+// endLookup counts one lookup of the project as ended.
+func (b *prefixBook) endLookup(project string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.running[project]--
+	if b.running[project] == 0 {
+		delete(b.running, project)
+	}
+}
+
+// lookupState is what a prefixBook knows at one moment: the projects it has
+// seen, the prefix of each that has one, and the number of lookups running for
+// each that has any.
+type lookupState struct {
+	seen     map[string]bool
+	prefixes map[string]string
+	running  map[string]int
+}
+
+// state returns a copy of what the book knows, taken at one moment.
+func (b *prefixBook) state() lookupState {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return lookupState{seen: maps.Clone(b.seen), prefixes: maps.Clone(b.prefixes), running: maps.Clone(b.running)}
 }
 
 // byProject returns a copy of the known prefix of each project.

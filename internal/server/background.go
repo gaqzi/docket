@@ -5,8 +5,8 @@ import (
 	"sync"
 )
 
-// background owns the work the server does outside its requests: it can end
-// that work and wait for it. It is safe for concurrent use.
+// background owns the work that outlives the request that asked for it: it can
+// end that work and wait for it. It is safe for concurrent use.
 type background struct {
 	running sync.WaitGroup
 
@@ -22,21 +22,48 @@ func newBackground() *background {
 }
 
 // start runs work on its own goroutine, on a context that keeps the values of
-// ctx and that only Close cancels. After Close it does nothing.
-func (b *background) start(ctx context.Context, work func(context.Context)) {
+// ctx and that only Close cancels. After Close it does nothing. It reports
+// whether it started the work.
+func (b *background) start(ctx context.Context, work func(context.Context)) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
-		return
+		return false
 	}
-	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	id := b.started
-	b.started++
-	b.cancels[id] = cancel
+	ctx, id := b.register(context.WithoutCancel(ctx))
 	b.running.Go(func() {
 		defer b.end(id)
 		work(ctx)
 	})
+	return true
+}
+
+// join takes on a piece of work that the caller runs itself. It returns a
+// context that keeps the values of ctx and that only Close cancels, and done,
+// which the caller calls once the work has returned: Close waits for that.
+// After Close, ok is false and there is nothing to call.
+func (b *background) join(ctx context.Context) (joined context.Context, done func(), ok bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil, nil, false
+	}
+	joined, id := b.register(context.WithoutCancel(ctx))
+	b.running.Add(1)
+	return joined, func() {
+		defer b.running.Done()
+		b.end(id)
+	}, true
+}
+
+// register returns a context that ends when ctx does or at Close, and the id
+// that end releases it by, for a caller that holds b.mu.
+func (b *background) register(ctx context.Context) (context.Context, uint64) {
+	ctx, cancel := context.WithCancel(ctx)
+	id := b.started
+	b.started++
+	b.cancels[id] = cancel
+	return ctx, id
 }
 
 // end releases the context of a piece of work that has returned.

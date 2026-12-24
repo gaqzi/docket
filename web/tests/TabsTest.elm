@@ -19,7 +19,7 @@ import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, exactText, tag, text)
+import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
 
 
 suite : Test
@@ -437,7 +437,17 @@ shared =
 keys : Test
 keys =
     describe "keys on the tabs that show no thread"
-        (List.map keysOn [ { tab = "Work", to = toWork }, { tab = "the backlog", to = toBacklog } ]
+        (List.map keysOn
+            [ { tab = "Work", to = toWork, list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
+            , { tab = "the backlog"
+              , to = toBacklog
+              , list =
+                    { name = "the page's keys and a bead's p, j and k"
+                    , groups = 2
+                    , rows = [ ( "j", "next bead" ), ( "k", "previous bead" ), ( "p", "priority" ) ] ++ pageKeys
+                    }
+              }
+            ]
             ++ [ test "the key list on the threads shows both groups" <|
                     \_ ->
                         opened "backlog"
@@ -450,8 +460,8 @@ keys =
         )
 
 
-keysOn : { tab : String, to : Main.Msg } -> Test
-keysOn { tab, to } =
+keysOn : { tab : String, to : Main.Msg, list : { name : String, groups : Int, rows : List ( String, String ) } } -> Test
+keysOn { tab, to, list } =
     describe ("on " ++ tab)
         [ describe "a key that acts on threads does nothing once it shows"
             (List.map
@@ -497,24 +507,30 @@ keysOn { tab, to } =
                 , { name = "Esc asks to close", key = "Escape", want = Main.EscapePressed }
                 ]
             )
-        , test "the key list shows only ~, ? and Esc, with no thread group" <|
+        , test ("the key list holds " ++ list.name ++ ", with no thread group") <|
             \_ ->
                 opened "board"
                     |> apply [ to, Main.KeyListToggled ]
                     |> viewing
                     |> Query.find [ piece "key-list" ]
                     |> Expect.all
-                        [ Query.findAll [ part "group" ] >> Query.count (Expect.equal 1)
+                        [ Query.findAll [ part "group" ] >> Query.count (Expect.equal list.groups)
                         , Query.hasNot [ exactText "On a thread" ]
-                        , Query.findAll [ part "row" ]
-                            >> Expect.all
-                                [ Query.count (Expect.equal 3)
-                                , Query.index 0 >> Query.has [ text "report" ]
-                                , Query.index 1 >> Query.has [ text "keys" ]
-                                , Query.index 2 >> Query.has [ text "close" ]
-                                ]
+                        , Query.findAll [ part "row" ] >> Query.count (Expect.equal (List.length list.rows))
+                        , Expect.all (List.map keyListed list.rows)
                         ]
         ]
+
+
+keyListed : ( String, String ) -> Query.Single msg -> Expect.Expectation
+keyListed ( key, meaning ) =
+    Query.findAll [ part "row", containing [ piece "keycap", exactText key ], containing [ text meaning ] ]
+        >> Query.count (Expect.equal 1)
+
+
+pageKeys : List ( String, String )
+pageKeys =
+    [ ( "~", "report" ), ( "?", "keys" ), ( "Esc", "close" ) ]
 
 
 {-| Each report is filed after the board last emptied, so its messages hold
@@ -784,7 +800,8 @@ threeReady : Main.Msg
 threeReady =
     Main.BacklogLoaded
         (Ok
-            { projects =
+            { seq = 0
+            , projects =
                 [ { project = "/w/alpha"
                   , name = "alpha"
                   , beads =
@@ -814,7 +831,7 @@ backlogBead =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, projects = [] })
 
 
 failedRead : Main.Msg

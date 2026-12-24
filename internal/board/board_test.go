@@ -429,6 +429,10 @@ func undone(seq int, card string) log.Line {
 	return line(seq, "p1", board.ActionUndone, `{"card":"`+card+`"}`)
 }
 
+func prioritized(seq int) log.Line {
+	return line(seq, "p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`)
+}
+
 func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_its_last_pick(t *testing.T) {
 	two := posted(1, "s1", "story-1", `[`+ask("c1", "Q1")+`,`+ask("c2", "Q2")+`]`)
 	cases := []struct {
@@ -450,6 +454,8 @@ func TestState_Apply_an_undo_restores_the_status_and_answer_the_card_had_before_
 			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "answered", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"a pick after a send can be undone and the sent card stays sent", []log.Line{two, answered(2, "c1", "8080"), sent(3, "s1", "b1"), answered(4, "c2", "9090"), undone(5, "c2")},
 			sessionJSON(5, cardJSON("c1", "story-1", "Q1", "sent", "8080"), cardJSON("c2", "story-1", "Q2", "open", ""))},
+		{"a bead's priority set after a pick leaves the pick to be undone", []log.Line{two, answered(2, "c1", "8080"), prioritized(3), undone(4, "c1")},
+			sessionJSON(4, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"undoing a typed answer reopens the card", []log.Line{two, answered(2, "c1", "Ledger"), undone(3, "c1")},
 			sessionJSON(3, cardJSON("c1", "story-1", "Q1", "open", ""), cardJSON("c2", "story-1", "Q2", "open", ""))},
 		{"across two sources of one session the latest change is undone", []log.Line{
@@ -961,4 +967,19 @@ func TestState_ChangedSince_ignores_a_tree_the_posted_line_carries_and_serves_th
 		`"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+fake+`}]}]}`)
 
 	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), apply(t, post), "the trees computed from the texts, not the ones posted")
+}
+
+func TestState_Apply_of_a_bead_prioritized_line_leaves_the_board_as_it_was_and_remembers_its_change(t *testing.T) {
+	l := prioritized(2)
+	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`))
+
+	checked := s.Check(l)
+	applied := s.Apply(l)
+	marked, ok := s.Marked("p1:5")
+
+	require.NoError(t, checked, "expected Check to accept the bead.prioritized line")
+	require.NoError(t, applied, "expected Apply to accept the bead.prioritized line")
+	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "expected the card unchanged and seq at the bead.prioritized line")
+	require.True(t, ok, "expected the line's change id to be remembered")
+	require.Equal(t, l, marked, "expected the line remembered for the change id")
 }

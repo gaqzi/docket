@@ -68,7 +68,9 @@ type recorder interface {
 	ObserveLinesWithoutColon(n int)
 }
 
-// Bd is the bd program, which reads a bead and a project's issue prefix.
+// Bd is the bd program. It reads a bead, a project's issue prefix and its beads
+// and ready beads, and it writes a bead's priority, which changes the
+// project's beads database.
 type Bd struct {
 	Path string
 	// Limit ends each run.
@@ -103,15 +105,27 @@ type server struct {
 	// reported holds each colonless record line already reported.
 	reported map[[sha256.Size]byte]bool
 
-	// background owns the prefix lookups and the sends to push devices.
+	// lastSeq is the seq of the last line applied, for the backlog to read
+	// without s.mu.
+	lastSeq atomic.Int64
+	// prioritizing holds the priority changes in flight.
+	prioritizing changeGate
+
+	// background owns the prefix lookups, the priority changes' bd runs and the
+	// sends to push devices.
 	background *background
 	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
-	// backlogRuns limits the backlog's bd list and bd ready runs in flight.
+	// backlogRuns limits the backlog's bd list, bd ready and bd update runs in
+	// flight.
 	backlogRuns chan struct{}
-	// known is what knownProjects last returned, for the backlog.
+	// known is what knownProjects last returned, for the backlog and priority
+	// changes.
 	known projectSnapshot
+	// unitsScanned says that the projects of the first units scan have been
+	// passed to prefixes, or that there is no sessions folder to scan.
+	unitsScanned atomic.Bool
 	// reads limits the file reads in flight.
 	reads chan struct{}
 	// colours colours the files read.
@@ -158,10 +172,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 // then on a request leaves no log line and prints nothing.
 func (s *Server) Stopping() { s.stopping.Store(true) }
 
-// Close ends the prefix lookups, the sends to push devices and the colouring of
-// files still running or waiting, and returns once they have. None starts
-// afterwards, so a file read later is answered plain. Call it once no more
-// requests are to be served.
+// Close ends the prefix lookups, the priority changes' bd runs, the sends to
+// push devices and the colouring of files still running or waiting, and returns
+// once they have. Call Stopping first: a priority change waiting its turn may
+// otherwise still start its bd. Nothing else starts afterwards, so a file read
+// later is answered plain and a priority change sent later gets no answer. Call
+// Close once no more requests are to be served.
 func (s *Server) Close() {
 	s.background.Close()
 	s.colours.Close()
@@ -223,6 +239,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
+	s.unitsScanned.Store(set.sessionsDir == "")
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
 	}
@@ -241,6 +258,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 			}
 		}
 	}
+	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Projects()))
 	if len(s.hosts) > 0 {
 		signer, err := s.signingKey()
@@ -264,6 +282,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/board", s.getBoard)
 	mux.HandleFunc("GET /api/beads/{id}", s.getBead)
 	mux.HandleFunc("GET /api/backlog", s.getBacklog)
+	mux.HandleFunc("POST /api/beads/{id}/priority", s.postPriority)
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
@@ -555,6 +574,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	known := s.knownProjects(s.board.Projects())
 	s.known.set(known)
 	s.prefixes.observe(ctx, known)
+	s.unitsScanned.Store(true)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
 	if named {
@@ -1058,6 +1078,7 @@ func (s *server) appendLine(session, action string, data any) (log.Line, error) 
 	if err := s.board.Apply(line); err != nil {
 		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
 	}
+	s.lastSeq.Store(int64(line.Seq))
 	return line, nil
 }
 
@@ -1090,9 +1111,9 @@ func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return values[0], true
 }
 
-// writeFailure answers a request that failed with err. A line refused because
-// the server is stopping gets no answer, as the stop is about to cut its
-// connection.
+// writeFailure answers a request that failed with err. errStopping, for a line
+// or a bd run refused because the server is stopping and for a bd run that
+// Close ended, gets no answer, as the stop is about to cut the connection.
 func (s *server) writeFailure(w http.ResponseWriter, err error) {
 	if errors.Is(err, errStopping) {
 		// A write deadline long past lets nothing out, and the connection is

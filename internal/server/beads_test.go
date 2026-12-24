@@ -14,8 +14,14 @@
 // ".list.json" ([] without one) when asked for JSON with no limit, and a
 // ".listfail" file holds the stderr text of a failing list. ready answers
 // ".ready.json" the same way. A ".holdprefix", ".holdlist" or ".holdready" file
-// holds the lookup, the list or ready until the file is removed. Every call is
-// appended to a log.
+// holds the lookup, the list or ready until the file is removed. update
+// succeeds; an ".updatefail" file holds the stderr text of a failing one, which
+// exits with the status in ".updatestatus" (1 without one), and a
+// ".holdupdate" file holds it until the file is removed. A ".hangupdate" file
+// makes update add its process id to ".hungupdates" and hang, and an
+// ".updatesignal" file names a signal update ends itself by; where an
+// ".updatetrap" file is not empty, update catches the signal instead, writes the
+// file to stderr and exits 1. Every call is appended to a log.
 
 package server_test
 
@@ -82,6 +88,21 @@ if [ "$1" = ready ]; then
   echo '[]'
   exit 0
 fi
+if [ "$1" = update ]; then
+  while [ -f .holdupdate ]; do sleep 0.02; done
+  if [ -f .hangupdate ]; then echo $$ >> .hungupdates; exec sleep 30; fi
+  # env resets the signal, which a shell cannot when it inherited it ignored.
+  if [ -f .updatesignal ]; then
+    ulimit -c 0
+    exec env --default-signal="$(cat .updatesignal)" sh -c 'if [ -s .updatetrap ]; then trap "cat .updatetrap >&2; exit 1" "$0"; fi; kill -s "$0" $$' "$(cat .updatesignal)"
+  fi
+  if [ -f .updatefail ]; then
+    cat .updatefail >&2
+    if [ -f .updatestatus ]; then exit "$(cat .updatestatus)"; fi
+    exit 1
+  fi
+  exit 0
+fi
 echo "Error: unknown command" >&2
 exit 2
 `
@@ -92,6 +113,7 @@ const (
 	lookupCall = "|config\x00"
 	listCall   = "|list\x00"
 	readyCall  = "|ready\x00"
+	updateKind = "|update\x00"
 )
 
 // beadEnv is a server with the stand-in bd and the log of its calls.
@@ -101,7 +123,7 @@ type beadEnv struct {
 	root    string
 	log     string
 	handler http.Handler
-	// reads are the goroutines of showSeveral and backlogLater.
+	// reads are the goroutines of the requests sent off the test's goroutine.
 	reads sync.WaitGroup
 }
 
@@ -118,27 +140,38 @@ func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadE
 	return startBeadWithLimit(t, sessions, stderr, 500*time.Millisecond)
 }
 
-// startBeadWithLimit is startBeadWithStderr with limit ending each bd run.
-func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit time.Duration) *beadEnv {
+// startBeadWithLimit is startBeadWithStderr with limit ending each bd run; each
+// of wrap wraps the server's handler.
+func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit time.Duration, wrap ...func(http.Handler) http.Handler) *beadEnv {
 	t.Helper()
 	root := t.TempDir()
 	logPath := filepath.Join(root, "bd.log")
 	script := strings.Replace(standInBd, `"$BD_LOG"`, `'`+logPath+`'`, 1)
-	bd := filepath.Join(root, "bd")
-	require.NoError(t, os.WriteFile(bd, []byte(script), 0o755), "setup: write the stand-in bd")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "bd"), []byte(script), 0o755), "setup: write the stand-in bd")
 	require.NoError(t, os.WriteFile(logPath, nil, 0o644), "setup: write the stand-in's log")
+	return serveBead(t, root, sessions, stderr, limit, wrap...)
+}
+
+// serveBead starts a server on the log and the stand-in bd under root.
+func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time.Duration, wrap ...func(http.Handler) http.Handler) *beadEnv {
+	t.Helper()
 	l, err := log.Open(filepath.Join(root, "log.jsonl"))
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: limit}, pathGit, http.DefaultClient,
+	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
-	srv.Config.Handler = h
+	var handler http.Handler = h
+	for _, w := range wrap {
+		handler = w(handler)
+	}
+	srv.Config.Handler = handler
 	srv.Start()
-	t.Cleanup(h.Close)
+	stop := sync.OnceFunc(h.Close)
+	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
-	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, log: logPath, handler: h}
+	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv, stop: stop, stopping: h.Stopping}, root: root, log: filepath.Join(root, "bd.log"), handler: h}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(b.Close)
@@ -302,8 +335,8 @@ func (b *beadEnv) requireError(got reply, status int, want string) {
 	require.Equal(b.t, want, b.errorText(got, status), "expected status %d with the error %q, got body %q", status, want, got.body)
 }
 
-// callsOfKind lists the calls of one kind, showCall, lookupCall, listCall or
-// readyCall.
+// callsOfKind lists the calls of one kind, showCall, lookupCall, listCall,
+// readyCall or updateKind.
 func callsOfKind(calls []string, kind string) []string {
 	var out []string
 	for _, c := range calls {
@@ -607,7 +640,7 @@ func TestBeads_a_fifth_bead_read_at_once_is_answered_503_and_the_fourth_is_not(t
 	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each of the four reads in flight to be answered with the bead")
 }
 
-// Close waits for the reads of showSeveral and backlogLater.
+// Close waits for the requests sent off the test's goroutine.
 func (b *beadEnv) Close() {
 	b.reads.Wait()
 }

@@ -416,7 +416,7 @@ loaded =
 listing : List Backlog.Item -> Main.Model
 listing beads =
     update
-        (Main.BacklogLoaded (Ok { projects = [ { project = "/w/alpha", name = "alpha", beads = beads } ] }))
+        (Main.BacklogLoaded (Ok { seq = 0, projects = [ { project = "/w/alpha", name = "alpha", beads = beads } ] }))
         (opened "backlog" Nothing)
 
 
@@ -565,7 +565,7 @@ backlogArrives =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, projects = [] })
 
 
 changedRead : Main.Msg

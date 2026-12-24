@@ -99,8 +99,9 @@ func killAll(t *testing.T, paths ...string) {
 type hungEnv struct {
 	*env
 
-	runs   string
-	stderr *syncBuffer
+	projects []string
+	runs     string
+	stderr   *syncBuffer
 }
 
 // startHung starts a server whose bd is the script, with a session on the board
@@ -135,6 +136,7 @@ func startHung(t *testing.T, script string, projects int) *hungEnv {
 		project := t.TempDir()
 		got := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project = "s"+strconv.Itoa(i), project }))
 		require.Equal(t, 200, got.status, "expected the ask to be posted, got body %s", got.body)
+		e.projects = append(e.projects, project)
 	}
 	return e
 }
@@ -162,10 +164,16 @@ func (e *hungEnv) neverMoreRuns(n int) {
 // requireEnded requires every bd process that was started to be gone.
 func (e *hungEnv) requireEnded() {
 	e.t.Helper()
-	pids, err := pidsIn(e.runs)
-	require.NoError(e.t, err, "expected to read the ids of the bd processes")
+	requireGone(e.t, e.runs)
+}
+
+// requireGone requires every process whose id the file holds to be gone.
+func requireGone(t *testing.T, path string) {
+	t.Helper()
+	pids, err := pidsIn(path)
+	require.NoError(t, err, "expected to read the ids of the bd processes")
 	for _, pid := range pids {
-		require.ErrorIs(e.t, syscall.Kill(pid, 0), syscall.ESRCH, "expected the bd process %d to have ended", pid)
+		require.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH, "expected the bd process %d to have ended", pid)
 	}
 }
 
@@ -194,6 +202,32 @@ func TestServer_Close_ends_the_running_and_the_queued_lookups_and_waits_for_them
 			require.Empty(t, e.stderr.String(), "expected nothing on stderr")
 		})
 	}
+}
+
+// requireNoLookupLeft requires a priority change for each project to be refused
+// for good: one of a project with a lookup still counted is to be sent again.
+func (e *hungEnv) requireNoLookupLeft() {
+	e.t.Helper()
+	for i, project := range e.projects {
+		got := e.exec(priorityRequest("p1:"+strconv.Itoa(i), "al-1", project, 1))
+
+		require.Equal(e.t, "docket cannot confirm that al-1 is a bead of "+project, e.errorText(got, 400),
+			"expected the change for project %d to be refused for good", i)
+	}
+}
+
+// Which projects' lookups wait for their turn is not known, so every project's
+// change is sent.
+func TestServer_Close_counts_a_lookup_still_waiting_for_its_turn_as_ended(t *testing.T) {
+	t.Parallel()
+	e := startHung(t, hungBd, 6)
+	e.board()
+	e.awaitRuns(4)
+	e.neverMoreRuns(4)
+
+	requireStops(t, e.stop)
+
+	e.requireNoLookupLeft()
 }
 
 func TestServer_Close_leaves_a_lookup_asked_for_afterwards_not_started(t *testing.T) {

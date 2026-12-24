@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, reportFetchRequest, reportUpload, sendRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -39,6 +39,13 @@ undoRequest page changeId card =
     changeRequest page changeId "/api/undo" (Just (Encode.object [ ( "card", Encode.string card ) ]))
 
 
+{-| Sets the priority of a bead of the project.
+-}
+priorityRequest : String -> String -> Backlog.Ref -> Int -> Request
+priorityRequest page changeId bead priority =
+    changeRequest page changeId ("/api/beads/" ++ Url.percentEncode bead.id ++ "/priority?project=" ++ Url.percentEncode bead.project) (Just (Encode.object [ ( "priority", Encode.int priority ) ]))
+
+
 {-| Turns notifications on or off for the browser's subscription.
 -}
 notificationsRequest : String -> String -> Bool -> Push.Subscription -> Request
@@ -66,7 +73,7 @@ changeResult : Http.Response String -> Sync.Reply
 changeResult response =
     case response of
         Http.GoodStatus_ metadata _ ->
-            Sync.Landed (Dict.get "docket-seq" metadata.headers |> Maybe.andThen String.toInt |> Maybe.withDefault 0)
+            Sync.Landed (docketSeq metadata)
 
         Http.BadStatus_ metadata body ->
             if metadata.statusCode < 400 || metadata.statusCode >= 500 || List.member metadata.statusCode [ 408, 429 ] then
@@ -86,6 +93,13 @@ changeResult response =
 
         Http.NetworkError_ ->
             Sync.Failed
+
+
+{-| The log seq a reply names; 0 when it names none.
+-}
+docketSeq : Http.Metadata -> Int
+docketSeq metadata =
+    Dict.get "docket-seq" metadata.headers |> Maybe.andThen String.toInt |> Maybe.withDefault 0
 
 
 sendRequest : String -> String -> String -> Request
@@ -276,8 +290,9 @@ beadResult response =
 backlogResult : Http.Response String -> Result String Backlog
 backlogResult response =
     case response of
-        Http.GoodStatus_ _ body ->
+        Http.GoodStatus_ metadata body ->
             Decode.decodeString Backlog.decoder body
+                |> Result.map (\backlog -> { backlog | seq = docketSeq metadata })
                 |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
 
         Http.BadStatus_ metadata _ ->

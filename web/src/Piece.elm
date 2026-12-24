@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -1907,16 +1907,24 @@ keyList config =
 
 
 {-| The key list of a tab that shows no thread: only the report, key
-list and close keys work there.
+list and close keys work there, and a bead's keys where beads are listed.
 -}
-threadlessKeyList : { onClose : msg } -> Html msg
+threadlessKeyList : { onClose : msg, beads : Bool } -> Html msg
 threadlessKeyList config =
     let
         works : Keys.Row -> Bool
         works row =
             List.member (row.action 0) [ Keys.OpenReport, Keys.ToggleKeyList, Keys.Close ]
     in
-    keyPanel config.onClose [ keyGroup "On the page" (List.filter works (rowsIn Keys.Page)) ]
+    keyPanel config.onClose
+        (keyGroup "On the page" (List.filter works (rowsIn Keys.Page))
+            :: (if config.beads then
+                    [ keyGroup "On a bead" (rowsIn Keys.Bead) ]
+
+                else
+                    []
+               )
+        )
 
 
 keyPanel : msg -> List (Html msg) -> Html msg
@@ -2230,14 +2238,20 @@ reloadOffer onReload =
 
 {-| One project of the backlog: its name over its beads grouped by epic, as
 Backlog.groups has them, or a line that says there is none. The id of each bead
-and epic is a bead link, and a ready one is marked "ready".
+and epic is a bead link, a ready one is marked "ready", and each has a button
+that reads its priority and opens the choices.
 -}
 backlogProject :
     { name : String
     , beads : List Backlog.Item
+    , rowId : String -> String
+    , marksOf : String -> BeadMarks
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
+    , onFocus : String -> msg
+    , onOpenChoices : String -> msg
+    , onChoose : String -> Int -> msg
     }
     -> Html msg
 backlogProject config =
@@ -2255,28 +2269,48 @@ backlogProject config =
         )
 
 
-backlogGroup :
+{-| What the page knows of a listed bead beyond what bd does: whether it has the
+focus, whether its priority choices are open, whether a change to it is not yet
+sent and why the last one was refused.
+-}
+type alias BeadMarks =
+    { focused : Bool
+    , choosing : Bool
+    , unsent : Bool
+    , refused : Maybe String
+    }
+
+
+{-| What a bead's row or an epic's heading is drawn with.
+-}
+type alias BeadConfig a msg =
     { a
-        | onBead : String -> msg
+        | rowId : String -> String
+        , marksOf : String -> BeadMarks
+        , onBead : String -> msg
         , onBeadHover : String -> Anchor -> msg
         , onBeadLeave : msg
+        , onFocus : String -> msg
+        , onOpenChoices : String -> msg
+        , onChoose : String -> Int -> msg
     }
-    -> Backlog.Group
-    -> Html msg
+
+
+backlogGroup : BeadConfig a msg -> Backlog.Group -> Html msg
 backlogGroup config group =
     div [ attribute "data-part" "group" ]
-        [ h3 [ attribute "data-part" "heading" ]
-            (case group.epic of
-                Just epic ->
-                    [ span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
-                    , span [ attribute "data-part" "title" ] [ text epic.title ]
-                    ]
+        [ case group.epic of
+            Just epic ->
+                h3 (attribute "data-part" "heading" :: focusable config epic.id)
+                    ([ span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
+                     , span [ attribute "data-part" "title" ] [ text epic.title ]
+                     ]
                         ++ readyMark epic
-                        ++ [ backlogPriority epic ]
+                        ++ backlogPriority config epic
+                    )
 
-                Nothing ->
-                    [ text "No epic" ]
-            )
+            Nothing ->
+                h3 [ attribute "data-part" "heading" ] [ text "No epic" ]
         , if List.isEmpty group.beads then
             noUnclosedBeads
 
@@ -2285,24 +2319,27 @@ backlogGroup config group =
         ]
 
 
-backlogRow :
-    { a
-        | onBead : String -> msg
-        , onBeadHover : String -> Anchor -> msg
-        , onBeadLeave : msg
-    }
-    -> Backlog.Item
-    -> Html msg
+backlogRow : BeadConfig a msg -> Backlog.Item -> Html msg
 backlogRow config bead =
-    li [ attribute "data-part" "bead" ]
+    li (attribute "data-part" "bead" :: focusable config bead.id)
         ([ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
          , span [ attribute "data-part" "title" ] [ text bead.title ]
          ]
             ++ readyMark bead
-            ++ [ span [ attribute "data-part" "status" ] [ text bead.status ]
-               , backlogPriority bead
-               ]
+            ++ (span [ attribute "data-part" "status" ] [ text bead.status ]
+                    :: backlogPriority config bead
+               )
         )
+
+
+{-| What lets a bead take the focus: a press on it, and the id it is scrolled to by.
+-}
+focusable : BeadConfig a msg -> String -> List (Attribute msg)
+focusable config beadId =
+    [ id (config.rowId beadId)
+    , attribute "data-place" (ifElse (config.marksOf beadId).focused "focused" "none")
+    , onClick (config.onFocus beadId)
+    ]
 
 
 readyMark : Backlog.Item -> List (Html msg)
@@ -2314,9 +2351,57 @@ readyMark bead =
         []
 
 
-backlogPriority : Backlog.Item -> Html msg
-backlogPriority bead =
-    span [ attribute "data-part" "priority" ] [ text ("P" ++ String.fromInt bead.priority) ]
+{-| The bead's priority button, then its open choices and its marks.
+-}
+backlogPriority : BeadConfig a msg -> Backlog.Item -> List (Html msg)
+backlogPriority config bead =
+    let
+        marks : BeadMarks
+        marks =
+            config.marksOf bead.id
+    in
+    priorityButton [ attribute "data-part" "priority" ] (config.onOpenChoices bead.id) ("P" ++ String.fromInt bead.priority)
+        :: List.filterMap identity
+            [ if marks.choosing then
+                Just (priorityChoices (config.onChoose bead.id) bead.priority)
+
+              else
+                Nothing
+            , if marks.unsent then
+                Just (span [ attribute "data-part" "unsent" ] [ text "Not sent yet" ])
+
+              else
+                Nothing
+            , Maybe.map (\why -> span [ attribute "data-part" "refused" ] [ text ("Not applied: " ++ why) ]) marks.refused
+            ]
+
+
+priorityChoices : (Int -> msg) -> Int -> Html msg
+priorityChoices onChoose current =
+    span [ attribute "data-part" "choices" ]
+        (List.map
+            (\priority ->
+                priorityButton
+                    (if priority == current then
+                        [ attribute "aria-current" "true" ]
+
+                     else
+                        []
+                    )
+                    (onChoose priority)
+                    (String.fromInt priority)
+            )
+            (List.range 0 4)
+        )
+
+
+{-| A button on a bead, whose press is not also a press on the bead.
+-}
+priorityButton : List (Attribute msg) -> msg -> String -> Html msg
+priorityButton attributes onPress label_ =
+    button
+        (type_ "button" :: stopPropagationOn "click" (Decode.succeed ( onPress, True )) :: attributes)
+        [ text label_ ]
 
 
 noUnclosedBeads : Html msg

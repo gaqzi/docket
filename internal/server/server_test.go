@@ -75,10 +75,10 @@ type env struct {
 	// clock is the server's clock, set by start and its variants.
 	clock *testClock
 	// stop closes the server, for the tests of Close; only startNotifying,
-	// startHung and startFilesPrepared set it.
+	// startHung, startFilesPrepared and serveBead set it.
 	stop func()
 	// stopping tells the server it is stopping; only startWithStderr,
-	// startNotifying and startFilesWrapped set it.
+	// startNotifying, startFilesWrapped and serveBead set it.
 	stopping func()
 }
 

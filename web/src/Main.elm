@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, unsentWrites, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -14,6 +14,7 @@ import Dict exposing (Dict)
 import File
 import Guide
 import Html exposing (Html, div, text)
+import Html.Events
 import Html.Lazy
 import Http
 import Json.Decode as Decode exposing (Decoder)
@@ -24,6 +25,7 @@ import Linkify
 import Outbox
 import Piece
 import Ports
+import Priorities
 import Push
 import Set exposing (Set)
 import Slots
@@ -51,6 +53,8 @@ type alias Model =
     , foldedProjects : Set String
     , optionDetails : Dict String String
     , focused : Maybe String
+    , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
+    , choosing : Maybe Backlog.Ref -- the bead whose priority choices are open
     , typing : Maybe String
     , pressed : Maybe (Dict String Held)
     , history : List Msg
@@ -71,6 +75,7 @@ type alias Model =
     , sync : Sync.Queue
     , reports : Outbox.Queue
     , marks : Dict String Sync.Mark
+    , priorities : Priorities.Queue
     , connection : Connection.State
     , push : Maybe Push.Found -- Nothing until the shell reports web push
     , pageBuild : String
@@ -174,6 +179,11 @@ type Msg
     | Tick Time.Posix
     | BacklogTick Time.Posix
     | BacklogLoaded (Result String Backlog)
+    | BeadFocused Backlog.Ref
+    | BeadMoved Backlog.Ref
+    | ChoicesOpened Backlog.Ref
+    | ChoicesClosed
+    | PriorityChosen Backlog.Ref Int
     | TabOpened String
     | ClockRead Int
     | ReplyTimed Time.Posix
@@ -275,7 +285,7 @@ subscriptions model =
             , Ports.reportStored reportStoredMsg
             , Ports.pushReported pushReportedMsg
             , Ports.screenAsked TabOpened
-            , if Sync.counting model.sync || Outbox.counting model.reports then
+            , if Sync.counting model.sync || Outbox.counting model.reports || Priorities.counting model.priorities then
                 Time.every 1000 (\_ -> RetryTicked)
 
               else
@@ -442,6 +452,24 @@ leaves the field. An event without a code still decodes by its key.
 -}
 keyDecoder : Model -> Decoder Msg
 keyDecoder model =
+    if model.screen == "backlog" && model.choosing /= Nothing then
+        -- Outside a field, the open choices take every key.
+        Decode.maybe outsideFields
+            |> Decode.andThen
+                (\outside ->
+                    if outside == Nothing then
+                        pageKeyDecoder model
+
+                    else
+                        Decode.fail "the open choices take this key"
+                )
+
+    else
+        pageKeyDecoder model
+
+
+pageKeyDecoder : Model -> Decoder Msg
+pageKeyDecoder model =
     Keys.event
         |> Decode.andThen
             (\named ->
@@ -464,17 +492,160 @@ keyDecoder model =
             )
 
 
-{-| The decoder for the card keys; it skips keys typed in fields and keys with
-Ctrl, Alt or Meta held, and every key on a screen other than the threads', which
-shows no card.
+{-| The decoder for the keys of what has the focus: a card's on the threads, a
+bead's on the backlog. It skips keys typed in fields and keys with Ctrl, Alt or
+Meta held.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
-    if model.screen /= "board" then
-        Decode.fail "this screen shows no card"
+    case model.screen of
+        "board" ->
+            shownCardKeyDecoder model
 
-    else
-        shownCardKeyDecoder model
+        "backlog" ->
+            case model.choosing of
+                Just bead ->
+                    choiceKeyDecoder bead
+
+                Nothing ->
+                    beadKeyDecoder model
+
+        _ ->
+            Decode.fail "this screen shows no card or bead"
+
+
+{-| With a bead's choices open, a digit of theirs sets its priority and any
+other key closes them. A modifier pressed on its own leaves them open, as the
+key typed with it decides.
+-}
+choiceKeyDecoder : Backlog.Ref -> Decoder Msg
+choiceKeyDecoder bead =
+    Decode.field "key" Decode.string
+        |> Decode.andThen
+            (\pressed ->
+                if List.member pressed [ "Shift", "Control", "Alt", "Meta", "AltGraph" ] then
+                    Decode.fail "a modifier alone is not a choice"
+
+                else
+                    Keys.event
+            )
+        |> Decode.andThen
+            (\named -> keyedOnce |> Decode.map (\() -> choiceKeyed bead named))
+
+
+choiceKeyed : Backlog.Ref -> Maybe String -> Msg
+choiceKeyed bead named =
+    case named |> Maybe.andThen String.toInt of
+        Just priority ->
+            if priority >= 0 && priority <= 4 then
+                PriorityChosen bead priority
+
+            else
+                ChoicesClosed
+
+        Nothing ->
+            ChoicesClosed
+
+
+beadKeyDecoder : Model -> Decoder Msg
+beadKeyDecoder model =
+    Keys.event
+        |> Decode.andThen
+            (\named ->
+                case named |> Maybe.andThen (Keys.lookup Keys.Bead) of
+                    Just Keys.NextBead ->
+                        beadMove model 1
+
+                    Just Keys.PreviousBead ->
+                        beadMove model -1
+
+                    Just Keys.Priority ->
+                        case focusedListedBead model of
+                            Just bead ->
+                                keyedOnce |> Decode.map (\() -> ChoicesOpened bead)
+
+                            Nothing ->
+                                Decode.fail "no bead is focused"
+
+                    _ ->
+                        Decode.fail "not a bead key"
+            )
+
+
+beadMove : Model -> Int -> Decoder Msg
+beadMove model offset =
+    keyedOutsideFields
+        |> Decode.andThen
+            (\() ->
+                case beadAfter model offset of
+                    Just bead ->
+                        Decode.succeed (BeadMoved bead)
+
+                    Nothing ->
+                        Decode.fail "no bead to move to"
+            )
+
+
+{-| The bead `offset` places from the focused one, clamped to the list's ends;
+the first bead when nothing listed is focused.
+-}
+beadAfter : Model -> Int -> Maybe Backlog.Ref
+beadAfter model offset =
+    let
+        beads : List Backlog.Ref
+        beads =
+            List.map Tuple.first (listedBeads model)
+    in
+    case focusedListedBead model of
+        Just focused ->
+            neighbour focused offset beads
+
+        Nothing ->
+            List.head beads
+
+
+focusedListedBead : Model -> Maybe Backlog.Ref
+focusedListedBead model =
+    model.focusedBead
+        |> Maybe.andThen
+            (\focused ->
+                if isListed model focused then
+                    Just focused
+
+                else
+                    Nothing
+            )
+
+
+isListed : Model -> Backlog.Ref -> Bool
+isListed model bead =
+    priorityOf model bead /= Nothing
+
+
+{-| The priority the bead shows; Nothing when the backlog does not list it.
+-}
+priorityOf : Model -> Backlog.Ref -> Maybe Int
+priorityOf model bead =
+    listedBeads model
+        |> List.filter (Tuple.first >> (==) bead)
+        |> List.head
+        |> Maybe.map (Tuple.second >> .priority)
+
+
+{-| The backlog's beads and epics as drawn, top to bottom.
+-}
+listedBeads : Model -> List ( Backlog.Ref, Backlog.Item )
+listedBeads model =
+    drawnProjects model
+        |> List.concatMap
+            (\project ->
+                List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder project.beads)
+            )
+
+
+drawnProjects : Model -> List Backlog.Project
+drawnProjects model =
+    List.map (Priorities.laidOver model.priorities) (projectsOf model.backlog)
 
 
 shownCardKeyDecoder : Model -> Decoder Msg
@@ -548,6 +719,15 @@ actionKeyed model action =
 
         Keys.Use ->
             Decode.fail "the answer field takes this key"
+
+        Keys.NextBead ->
+            Decode.fail "beadKeyDecoder takes this key"
+
+        Keys.PreviousBead ->
+            Decode.fail "beadKeyDecoder takes this key"
+
+        Keys.Priority ->
+            Decode.fail "beadKeyDecoder takes this key"
 
 
 {-| Starts typing in the focused card's field; fails when nothing is focused.
@@ -902,6 +1082,8 @@ init flags =
             , foldedProjects = Set.empty
             , optionDetails = Dict.empty
             , focused = Nothing
+            , focusedBead = Nothing
+            , choosing = Nothing
             , typing = Nothing
             , pressed = Nothing
             , history = []
@@ -922,6 +1104,7 @@ init flags =
             , sync = initialQueue flags
             , reports = Outbox.empty
             , marks = Dict.empty
+            , priorities = initialPriorities flags
             , connection = Connection.initial
             , push = Nothing
             , pageBuild = flags.pageBuild
@@ -956,6 +1139,17 @@ initialQueue flags =
 
     else
         Sync.empty
+
+
+{-| The stored priority changes, kept and left alone as initialQueue's are.
+-}
+initialPriorities : Flags -> Priorities.Queue
+initialPriorities flags =
+    if startsFromStorage flags then
+        Priorities.fromStorage (Maybe.withDefault "" flags.unsent)
+
+    else
+        Priorities.empty
 
 
 {-| The operations on the stored reports that the page starts with: every tab's
@@ -1035,12 +1229,12 @@ updateUnwrapped msg model =
             else
                 cmd
     in
-    ( if isRecorded model.backlog msg then
+    ( if isRecorded model msg then
         { marked | history = trimmedHistory model.board (recorded msg :: marked.history) }
 
       else
         marked
-    , storingFirst (Sync.writes model.sync marked.sync) timed
+    , storingFirst (queueWrites model marked) timed
     )
 
 
@@ -1096,6 +1290,21 @@ forgetSlots before model =
 
     else
         model
+
+
+{-| The writes to storage that update makes for the message.
+-}
+unsentWrites : Model -> Msg -> List Encode.Value
+unsentWrites model msg =
+    queueWrites model (Tuple.first (update msg model))
+
+
+{-| The writes that take storage from one model's two queues of changes to the
+other's.
+-}
+queueWrites : Model -> Model -> List Encode.Value
+queueWrites before after =
+    Sync.writes before.sync after.sync ++ Priorities.writes before.priorities after.priorities
 
 
 {-| Drops the Shift pressed in a box whose text the message changed, however it
@@ -1417,6 +1626,9 @@ discardRestoredChanges msg model =
             markCards { model | sync = Sync.discardRestored model.sync }
     in
     case msg of
+        PriorityChosen _ _ ->
+            { model | priorities = Priorities.discardRestored model.priorities }
+
         AnswerPressed _ _ ->
             discarded ()
 
@@ -1511,8 +1723,8 @@ sits over the drop area) changes nothing a report needs to replay. A second of a
 out too, and so are a failed read of the backlog and one that leaves the backlog
 held as it is. The first answer is recorded even when it lists no project.
 -}
-isRecorded : Maybe Backlog -> Msg -> Bool
-isRecorded shown msg =
+isRecorded : Model -> Msg -> Bool
+isRecorded model msg =
     case msg of
         Tick _ ->
             False
@@ -1521,7 +1733,8 @@ isRecorded shown msg =
             False
 
         BacklogLoaded (Ok backlog) ->
-            Just backlog /= shown
+            -- A read whose seq alone moved is kept only when it settles a change.
+            Just backlog.projects /= Maybe.map .projects model.backlog || Priorities.settles backlog.seq model.priorities
 
         BacklogLoaded (Err _) ->
             False
@@ -1564,7 +1777,7 @@ openTab screen msg model =
                 model
 
             else
-                { model | screen = screen, typing = Nothing, pressed = Nothing, beadHover = Nothing }
+                { model | screen = screen, typing = Nothing, pressed = Nothing, beadHover = Nothing, choosing = Nothing }
     in
     ( shown, Cmd.batch [ Ports.showScreen { from = model.screen, to = screen }, commandsFor model msg ] )
 
@@ -1754,21 +1967,28 @@ scrollIntoView motion card =
     in
     case motion of
         Jump ->
-            offsetShowing id
-                |> Task.andThen
-                    (\( x, offset ) ->
-                        case offset of
-                            Just y ->
-                                Dom.setViewport x y
-
-                            Nothing ->
-                                Task.succeed ()
-                    )
-                |> Task.attempt (\_ -> NoOp)
+            jumpTo id
 
         Glide ->
             offsetShowing id
                 |> Task.attempt (Result.map (Tuple.second >> GlideMeasured card) >> Result.withDefault NoOp)
+
+
+{-| Scrolls straight to where the element is in view above the sync line.
+-}
+jumpTo : String -> Cmd Msg
+jumpTo id =
+    offsetShowing id
+        |> Task.andThen
+            (\( x, offset ) ->
+                case offset of
+                    Just y ->
+                        Dom.setViewport x y
+
+                    Nothing ->
+                        Task.succeed ()
+            )
+        |> Task.attempt (\_ -> NoOp)
 
 
 {-| The page's horizontal offset, and the vertical one that brings the element
@@ -1939,11 +2159,26 @@ step msg model =
             ( { model | connection = Connection.replyTimed time model.connection }, Cmd.none )
 
         BacklogLoaded (Ok backlog) ->
-            ( { model | backlog = Just backlog }, Ports.screenRead "backlog" )
+            ( takeBacklog backlog model, Ports.screenRead "backlog" )
 
         BacklogLoaded (Err _) ->
             -- The backlog last shown stays, and the next tick reads again.
             ( model, Cmd.none )
+
+        BeadFocused bead ->
+            ( { model | focusedBead = Just bead }, Cmd.none )
+
+        BeadMoved bead ->
+            ( { model | focusedBead = Just bead }, jumpTo (beadRowId bead) )
+
+        ChoicesOpened bead ->
+            ( { model | choosing = Just bead }, Cmd.none )
+
+        ChoicesClosed ->
+            ( { model | choosing = Nothing }, Cmd.none )
+
+        PriorityChosen _ _ ->
+            ( { model | priorities = Tuple.first (priorityChange model msg), choosing = Nothing }, commandsFor model msg )
 
         TabOpened screen ->
             openTab screen msg model
@@ -2027,14 +2262,14 @@ step msg model =
                     )
 
                 Nothing ->
-                    ( model, Cmd.none )
+                    ( { model | priorities = Tuple.first (priorityChange model msg) }, commandsFor model msg )
 
         RetryTicked ->
             let
                 ( ticked, reportCmd ) =
                     applyReportChange msg model
             in
-            ( { ticked | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, reportCmd ] )
+            ( { ticked | sync = queuedBy model msg, priorities = Tuple.first (priorityChange model msg) }, Cmd.batch [ commandsFor model msg, reportCmd ] )
 
         SendPressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
@@ -2160,7 +2395,10 @@ step msg model =
             ( { model | keyList = False }, Cmd.none )
 
         EscapePressed ->
-            if model.keyList then
+            if model.choosing /= Nothing then
+                ( { model | choosing = Nothing }, Cmd.none )
+
+            else if model.keyList then
                 ( { model | keyList = False }, Cmd.none )
 
             else if model.bead /= Nothing then
@@ -2283,6 +2521,78 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| Puts a read of the backlog on the page; choices open on a bead it no longer
+lists close.
+-}
+takeBacklog : Backlog -> Model -> Model
+takeBacklog backlog model =
+    let
+        taken : Model
+        taken =
+            { model | backlog = Just backlog, priorities = Priorities.read backlog.seq model.priorities }
+    in
+    { taken
+        | choosing =
+            if Maybe.map (isListed taken) taken.choosing == Just True then
+                taken.choosing
+
+            else
+                Nothing
+    }
+
+
+{-| The queue of priorities after the message, and the change to send now, if any.
+-}
+priorityChange : Model -> Msg -> ( Priorities.Queue, Maybe Priorities.Change )
+priorityChange model msg =
+    let
+        unchanged : ( Priorities.Queue, Maybe Priorities.Change )
+        unchanged =
+            ( model.priorities, Nothing )
+    in
+    case msg of
+        PriorityChosen bead priority ->
+            let
+                shown : Maybe Int
+                shown =
+                    priorityOf model bead
+            in
+            if shown == Nothing || shown == Just priority then
+                unchanged
+
+            else
+                Priorities.choose model.page bead priority model.priorities
+
+        ChangeReplied id reply ->
+            Priorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlog)) model.priorities
+                |> Maybe.withDefault unchanged
+
+        RetryTicked ->
+            Priorities.tick model.priorities
+
+        _ ->
+            unchanged
+
+
+priorityRequests : Model -> Msg -> List Api.Request
+priorityRequests model msg =
+    Tuple.second (priorityChange (discardRestored msg model) msg)
+        |> Maybe.map (priorityRequest model.page >> List.singleton)
+        |> Maybe.withDefault []
+
+
+{-| The request that makes one attempt at the priority change.
+-}
+priorityRequest : String -> Priorities.Change -> Api.Request
+priorityRequest page change =
+    Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority
+
+
+beadRowId : Backlog.Ref -> String
+beadRowId bead =
+    "bead-" ++ bead.project ++ "-" ++ bead.id
 
 
 {-| The model with the owner's attention on that card.
@@ -2944,6 +3254,7 @@ restoreReport report model =
             { saved
                 | page = model.page
                 , sync = Sync.restored model.sync saved.sync
+                , priorities = Priorities.restored model.priorities saved.priorities
                 , reports = Outbox.restored model.reports saved.reports
                 , pageBuild = model.pageBuild
                 , newerPage = model.newerPage
@@ -2968,6 +3279,7 @@ restoreReport report model =
             { replayed
                 | boardRestored = True
                 , sync = Sync.restored model.sync replayed.sync
+                , priorities = Priorities.restored model.priorities replayed.priorities
                 , reports = Outbox.restored model.reports replayed.reports
                 , beadsInFlight = model.beadsInFlight
                 , beadsTried = model.beadsTried
@@ -3264,6 +3576,9 @@ encodeModelWithBoard board model =
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
             ++ encodeSync model.sync
+            ++ encodeBeadRef "focusedBead" model.focusedBead
+            ++ encodeBeadRef "choosing" model.choosing
+            ++ encodePriorities model.priorities
             ++ encodeReports model.reports
             ++ encodeConnection model.connection
             ++ encodePush model.push
@@ -3339,6 +3654,35 @@ encodeSync : Sync.Queue -> List ( String, Encode.Value )
 encodeSync queue =
     Sync.encode queue
         |> Maybe.map (\value -> [ ( "sync", value ) ])
+        |> Maybe.withDefault []
+
+
+{-| The bead under the key; nothing when none, as a page saved before it.
+-}
+encodeBeadRef : String -> Maybe Backlog.Ref -> List ( String, Encode.Value )
+encodeBeadRef key held =
+    held
+        |> Maybe.map (\bead -> [ ( key, Encode.object (beadRefFields bead) ) ])
+        |> Maybe.withDefault []
+
+
+beadRefFields : Backlog.Ref -> List ( String, Encode.Value )
+beadRefFields bead =
+    [ ( "project", Encode.string bead.project ), ( "id", Encode.string bead.id ) ]
+
+
+beadRefDecoder : Decoder Backlog.Ref
+beadRefDecoder =
+    Decode.map2 Backlog.Ref (Decode.field "project" Decode.string) (Decode.field "id" Decode.string)
+
+
+{-| The queue of priorities; nothing when it holds nothing, as a page saved
+before it.
+-}
+encodePriorities : Priorities.Queue -> List ( String, Encode.Value )
+encodePriorities queue =
+    Priorities.encode queue
+        |> Maybe.map (\value -> [ ( "priorities", value ) ])
         |> Maybe.withDefault []
 
 
@@ -3679,6 +4023,21 @@ encodeMsg msg =
 
         BacklogLoaded (Err error) ->
             tagged "BacklogLoaded" [ ( "error", Encode.string error ) ]
+
+        BeadFocused bead ->
+            tagged "BeadFocused" (beadRefFields bead)
+
+        BeadMoved bead ->
+            tagged "BeadMoved" (beadRefFields bead)
+
+        ChoicesOpened bead ->
+            tagged "ChoicesOpened" (beadRefFields bead)
+
+        ChoicesClosed ->
+            tagged "ChoicesClosed" []
+
+        PriorityChosen bead priority ->
+            tagged "PriorityChosen" (( "priority", Encode.int priority ) :: beadRefFields bead)
 
         TabOpened screen ->
             tagged "TabOpened" [ ( "screen", Encode.string screen ) ]
@@ -4038,6 +4397,21 @@ msgDecoder =
                                 ]
                             )
 
+                    "BeadFocused" ->
+                        Decode.map BeadFocused beadRefDecoder
+
+                    "BeadMoved" ->
+                        Decode.map BeadMoved beadRefDecoder
+
+                    "ChoicesOpened" ->
+                        Decode.map ChoicesOpened beadRefDecoder
+
+                    "ChoicesClosed" ->
+                        Decode.succeed ChoicesClosed
+
+                    "PriorityChosen" ->
+                        Decode.map2 PriorityChosen beadRefDecoder (Decode.field "priority" Decode.int)
+
                     "TabOpened" ->
                         Decode.map TabOpened (Decode.field "screen" Decode.string)
 
@@ -4286,7 +4660,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -4306,6 +4680,8 @@ modelDecoder =
                         , foldedProjects = foldedProjects
                         , optionDetails = optionDetails
                         , focused = focused
+                        , focusedBead = focusedBead
+                        , choosing = choosing
                         , typing = typing
                         , pressed = pressed
                         , history = []
@@ -4326,6 +4702,7 @@ modelDecoder =
                         , sync = queue
                         , reports = reports
                         , marks = Dict.empty
+                        , priorities = priorities
                         , connection = connection
                         , push = push
                         , pageBuild = ""
@@ -4385,6 +4762,9 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
         |> andMap (Decode.oneOf [ Decode.field "backlog" (Decode.map Just Backlog.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.oneOf [ Decode.field "focusedBead" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -4451,6 +4831,7 @@ requestsFor model msg =
 
                 Nothing ->
                     List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
+                        ++ List.filterMap (Maybe.map (priorityRequest model.page)) [ Priorities.toSend model.priorities ]
                         ++ [ nextBoardRequest model ]
                         ++ [ Api.backlogRequest model.page ]
 
@@ -4484,7 +4865,10 @@ requestsFor model msg =
             changeRequests model msg
 
         RetryTicked ->
-            changeRequests model msg
+            changeRequests model msg ++ priorityRequests model msg
+
+        PriorityChosen _ _ ->
+            priorityRequests model msg
 
         ChangeReplied id reply ->
             case Sync.reply id reply model.board model.sync of
@@ -4497,7 +4881,7 @@ requestsFor model msg =
                             ++ [ nextBoardRequest model ]
 
                 Nothing ->
-                    []
+                    priorityRequests model msg
 
         BeadOpened id project ->
             [ Api.beadRequest model.page id project ]
@@ -4912,22 +5296,47 @@ view model =
 -}
 viewApp : Model -> Html Msg
 viewApp model =
-    div []
+    div (choiceKeyGuard model)
         (viewReporter model
             :: viewBeadPanel model.bead
             :: viewBeadTitle model
             :: viewFilePanel model.file
-            :: viewSync model.sync model.connection
+            :: viewSync model
             :: viewHeader model
             :: viewScreen model
         )
+
+
+{-| While choices are open, stops Enter and Space outside fields from also
+pressing the button or link that has the browser's focus, which would open the
+choices again after the key closed them.
+-}
+choiceKeyGuard : Model -> List (Html.Attribute Msg)
+choiceKeyGuard model =
+    if model.screen == "backlog" && model.choosing /= Nothing then
+        [ Html.Events.preventDefaultOn "keydown"
+            (outsideFields
+                |> Decode.andThen (\() -> Decode.field "key" Decode.string)
+                |> Decode.andThen
+                    (\pressed ->
+                        if pressed == "Enter" || pressed == " " then
+                            Decode.succeed ( NoOp, True )
+
+                        else
+                            Decode.fail "the key presses nothing"
+                    )
+            )
+        ]
+
+    else
+        []
 
 
 viewScreen : Model -> List (Html Msg)
 viewScreen model =
     case model.screen of
         "backlog" ->
-            viewBacklog model.backlog
+            viewBacklog model
 
         "work" ->
             [ viewWork model ]
@@ -4945,19 +5354,38 @@ viewBoard model =
         []
 
 
-viewBacklog : Maybe Backlog -> List (Html Msg)
-viewBacklog answered =
+viewBacklog : Model -> List (Html Msg)
+viewBacklog model =
     List.map
         (\project ->
+            let
+                ref : String -> Backlog.Ref
+                ref id =
+                    { project = project.project, id = id }
+            in
             Piece.backlogProject
                 { name = project.name
                 , beads = project.beads
+                , rowId = ref >> beadRowId
+                , marksOf = ref >> beadMarks model
                 , onBead = \id -> BeadOpened id project.project
                 , onBeadHover = \id anchor -> BeadHovered id project.project anchor
                 , onBeadLeave = BeadHoverEnded
+                , onFocus = ref >> BeadFocused
+                , onOpenChoices = ref >> ChoicesOpened
+                , onChoose = ref >> PriorityChosen
                 }
         )
-        (projectsOf answered)
+        (drawnProjects model)
+
+
+beadMarks : Model -> Backlog.Ref -> Piece.BeadMarks
+beadMarks model bead =
+    { focused = model.focusedBead == Just bead
+    , choosing = model.choosing == Just bead
+    , unsent = Priorities.unsent bead model.priorities
+    , refused = Priorities.refusal bead model.priorities
+    }
 
 
 {-| The backlog's projects, none before its first answer.
@@ -4977,13 +5405,18 @@ readyCount backlog =
         |> List.length
 
 
-{-| The queue's text and the connection's sentence in one line; an empty node
-when there is neither, so that the line's coming and going leaves the rest of
-the page in place.
+{-| The unsent changes of both queues and the connection's sentence in one line;
+an empty node when there is neither, so that the line's coming and going leaves
+the rest of the page in place.
 -}
-viewSync : Sync.Queue -> Connection.State -> Html Msg
-viewSync queue connection =
-    case List.filterMap identity [ Sync.sentence (Sync.progress queue), Connection.line connection ] of
+viewSync : Model -> Html Msg
+viewSync model =
+    let
+        unsent : { count : Int, wait : Maybe Int }
+        unsent =
+            unsentChanges model
+    in
+    case List.filterMap identity [ Sync.sentence unsent, Connection.line model.connection ] of
         [] ->
             text ""
 
@@ -4991,12 +5424,30 @@ viewSync queue connection =
             Piece.syncLine
                 { message = String.join " " sentences
                 , onReload =
-                    if Sync.waiting queue || Connection.line connection /= Nothing then
+                    if unsent.wait /= Nothing || Connection.line model.connection /= Nothing then
                         Just ReloadPressed
 
                     else
                         Nothing
                 }
+
+
+{-| The changes of both queues not yet taken, and the shorter of their waits.
+-}
+unsentChanges : Model -> { count : Int, wait : Maybe Int }
+unsentChanges model =
+    let
+        threads : { count : Int, wait : Maybe Int }
+        threads =
+            Sync.progress model.sync
+
+        priorities : { count : Int, wait : Maybe Int }
+        priorities =
+            Priorities.progress model.priorities
+    in
+    { count = threads.count + priorities.count
+    , wait = List.minimum (List.filterMap identity [ threads.wait, priorities.wait ])
+    }
 
 
 {-| The page's heading over its tabs, in one element.
@@ -5155,7 +5606,7 @@ viewReporter model =
 viewKeyList : String -> Html Msg
 viewKeyList screen =
     if screen /= "board" then
-        Piece.threadlessKeyList { onClose = KeyListClosed }
+        Piece.threadlessKeyList { onClose = KeyListClosed, beads = screen == "backlog" }
 
     else
         Piece.keyList { onClose = KeyListClosed }

@@ -52,6 +52,41 @@ suite =
                   , msg = Main.CardMoved "c2"
                   , want = Just ( "c2", Jump )
                   }
+                , { name = "a section opened by a click jumps to its card"
+                  , before = detailOnC1
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , want = Just ( "c1", Jump )
+                  }
+                , { name = "a section closed by a click scrolls nowhere"
+                  , before = openedOnC1
+                  , msg = Main.DetailToggled "c1" "Today" False
+                  , want = Nothing
+                  }
+                , { name = "a section drawn open, which the model already held open, scrolls nowhere"
+                  , before = openedOnC1
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , want = Nothing
+                  }
+                , { name = "details opened by key jump to their card"
+                  , before = detailOnC1
+                  , msg = Main.DetailsKeyed "c1"
+                  , want = Just ( "c1", Jump )
+                  }
+                , { name = "details closed by key scroll nowhere"
+                  , before = openedOnC1
+                  , msg = Main.DetailsKeyed "c1"
+                  , want = Nothing
+                  }
+                , { name = "an option's details opened by key jump to their card"
+                  , before = detailOnC1
+                  , msg = Main.OptionDetailsKeyed "c1" "9090"
+                  , want = Just ( "c1", Jump )
+                  }
+                , { name = "an option's details closed by key scroll nowhere"
+                  , before = applied [ Main.OptionDetailsKeyed "c1" "9090" ] detailOnC1
+                  , msg = Main.OptionDetailsKeyed "c1" "9090"
+                  , want = Nothing
+                  }
                 , { name = "the loaded board an answer's scroll waited for glides to the focused card"
                   , before = answeredC1
                   , msg = Main.BoardLoaded Nothing (Ok boardAfterAnswer)
@@ -190,6 +225,21 @@ focusedOnC1 =
 typedOnC1 : String -> Main.Model
 typedOnC1 text =
     applied [ Main.FieldFocused "c1", Main.TypedChanged "c1" text ] focusedOnC1
+
+
+detailOnC1 : Main.Model
+detailOnC1 =
+    let
+        base : Board.Card
+        base =
+            Fixtures.cardWithDetail
+    in
+    shown [ { base | id = "c1" } ]
+
+
+openedOnC1 : Main.Model
+openedOnC1 =
+    applied [ Main.DetailToggled "c1" "Today" True ] detailOnC1
 
 
 {-| c1 has just been picked: focus is on c2 and a scroll waits for the board.

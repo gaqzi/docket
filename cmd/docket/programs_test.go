@@ -71,9 +71,9 @@ type timedAnswer struct {
 
 // timeAnswer runs ask and measures it.
 func timeAnswer(ask func() httpAnswer) timedAnswer {
-	start := clock.Now()
+	start := clock.System{}.Start()
 	got := ask()
-	return timedAnswer{got, clock.Now().Sub(start)}
+	return timedAnswer{got, clock.System{}.Since(start)}
 }
 
 // postAsk puts a session of the project on the board of docket at base.

@@ -68,11 +68,18 @@ func startWithSessions(t *testing.T, sessions string) *httptest.Server {
 
 func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer) (*httptest.Server, *failingLog) {
 	t.Helper()
+	return startClocked(t, &testClock{}, sessions, stderr)
+}
+
+// startClocked is startWithSessionsAndStderr for a test that moves the
+// server's clock.
+func startClocked(t *testing.T, clk *testClock, sessions string, stderr io.Writer) (*httptest.Server, *failingLog) {
+	t.Helper()
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
+	h, err := server.New(fl, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -143,21 +150,26 @@ func TestBoard_leaves_out_a_record_whose_first_line_is_version_2_and_lists_units
 func TestBoard_rescans_the_work_records_only_after_three_seconds(t *testing.T) {
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
-	srv := startWithSessions(t, sessions)
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, nil)
+	// The first scan takes 10 s, so the age counts from its end.
+	clk.slowNext(10 * time.Second)
 	first := boardUnits(t, srv)
 	require.Equal(t, "[]", string(first), "expected no units before any record")
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-6-w/work-status/dk-6"),
 		"version: 1\nunit: dk-6\nstanding: working\nproject: /p/docket\ntitle: Six\nstep: reading\n"+liveRecord)
 
-	soon := boardUnits(t, srv)
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(3 * time.Second)
+	atLimit := boardUnits(t, srv)
+	clk.advance(time.Nanosecond)
 	later := boardUnits(t, srv)
 
-	require.Equal(t, "[]", string(soon), "expected the new record to stay hidden within 3 s of the last scan")
+	require.Equal(t, "[]", string(atLimit), "expected the new record to stay hidden 3 s after the last scan ended")
 	var got []boardUnit
 	require.NoError(t, json.Unmarshal(later, &got), "expected units to be a JSON list, got %s", later)
 	want := []boardUnit{{Unit: "dk-6", Project: "docket", Title: "Six", Standing: "working", Step: "reading"}}
-	require.Equal(t, want, got, "expected the new record after 3 s")
+	require.Equal(t, want, got, "expected the new record 1 ns later")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_scan_seconds_sum 10")
 }
 
 func metricsBody(t *testing.T, srv *httptest.Server) string {
@@ -214,11 +226,12 @@ func TestBoard_reports_the_same_colonless_line_once_however_often_it_rescans(t *
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-8"),
 		"version: 1\nunit: dk-8\nstanding: working\ntitle: Other\n"+liveRecord)
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 
 	rescanned := boardUnits(t, srv)
 
@@ -236,10 +249,11 @@ func TestBoard_reports_the_same_colonless_line_again_in_another_record(t *testin
 	retryPath := filepath.Join(cwd, ".dispatch/run2/work-status/dk-9")
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, retryPath, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 
 	boardUnits(t, srv)
 
@@ -293,10 +307,11 @@ func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_resc
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding done\ntitle: Style guide\n")
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 
 	boardUnits(t, srv)
 
@@ -313,10 +328,11 @@ func TestBoard_reports_a_colonless_line_again_when_its_line_number_changes_betwe
 	path := colonlessRecordPath(cwd)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
 	stderr := &syncBuffer{}
-	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
 	boardUnits(t, srv)
 	writeRecord(t, path, "version: 1\nunit: dk-9\nstep: reading\nstanding working\ntitle: Style guide\n")
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 
 	boardUnits(t, srv)
 

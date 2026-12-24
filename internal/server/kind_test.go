@@ -91,7 +91,7 @@ func refusedStart(t *testing.T, lines string) error {
 	writeFile(t, path, lines)
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
-	_, err = server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 	return err
 }
 

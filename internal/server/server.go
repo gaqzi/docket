@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"docket/internal/board"
+	"docket/internal/clock"
 	"docket/internal/log"
 	"docket/internal/metrics"
 	"docket/internal/push"
@@ -38,6 +39,17 @@ import (
 type Log interface {
 	Lines() []log.Line
 	Append(session, action string, data any) (log.Line, error)
+}
+
+// Clock tells the server the time; clock.System satisfies it. Handlers call it
+// from many goroutines at once.
+type Clock interface {
+	// Now returns the time of day.
+	Now() time.Time
+	// Start returns a mark to measure elapsed time from.
+	Start() clock.Mark
+	// Since returns the time elapsed since Start returned m.
+	Since(m clock.Mark) time.Duration
 }
 
 // Bd is the bd program, which reads a bead and a project's issue prefix.
@@ -60,6 +72,7 @@ const unitsMaxAge = 3 * time.Second
 type server struct {
 	mu         sync.Mutex
 	url        string
+	clock      Clock
 	reportsDir string
 	build      string
 	log        Log
@@ -83,7 +96,10 @@ type server struct {
 	home        string
 	units       []work.Unit
 	located     []work.Located
-	scannedAt   time.Time
+	// scanned says a scan has ended; scannedAt, the mark of when the last one
+	// did, means nothing until then.
+	scanned   bool
+	scannedAt clock.Mark
 	// hosts holds the names that notify (WithHosts), lower case.
 	hosts map[string]bool
 	push  *http.Client
@@ -102,10 +118,11 @@ type server struct {
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
 //
+// clk tells the handler the time.
 // pageURL is the address of the page, given back to a session that posts asks.
 // reportsDir holds one folder per filed report; it must not be empty.
 // pushClient reaches the push services.
-func New(sessionLog Log, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (http.Handler, error) {
+func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (http.Handler, error) {
 	if reportsDir == "" {
 		return nil, errors.New("reports folder is empty")
 	}
@@ -120,7 +137,7 @@ func New(sessionLog Log, pageURL, reportsDir string, bd Bd, git Git, pushClient 
 	if set.stderr == nil {
 		set.stderr = io.Discard
 	}
-	s := &server{stderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
+	s := &server{stderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, clock: clk, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
 		hosts: map[string]bool{}, push: pushClient}
 	for _, host := range set.hosts {
@@ -178,22 +195,22 @@ func New(sessionLog Log, pageURL, reportsDir string, bd Bd, git Git, pushClient 
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return guardHosts(set.addresses, set.httpsHosts, timeRequests(prom, mux)), nil
+	return guardHosts(set.addresses, set.httpsHosts, timeRequests(clk, prom, mux)), nil
 }
 
 // timeRequests serves each request with next and records its route pattern,
 // status code and duration; a request no route matched is recorded as
 // "unmatched".
-func timeRequests(rec metrics.Recorder, next http.Handler) http.Handler {
+func timeRequests(clk Clock, rec metrics.Recorder, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
+		start := clk.Start()
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		next.ServeHTTP(sw, r)
 		route := r.Pattern
 		if route == "" {
 			route = "unmatched"
 		}
-		rec.ObserveRequest(route, sw.code, time.Since(start))
+		rec.ObserveRequest(route, sw.code, clk.Since(start))
 	})
 }
 
@@ -689,14 +706,14 @@ func (s *server) boardBody(since *uint64, match []string, named bool) (boardRepl
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.LastChange()
 	if s.sessionsDir != "" {
-		if time.Since(s.scannedAt) > unitsMaxAge {
-			start := time.Now()
+		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
+			start := s.clock.Start()
 			var stats work.ScanStats
 			s.located, stats = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
-			s.scans.ObserveScan(time.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
+			s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 			reports = s.reportColonless()
 			s.units = work.Order(work.UnitsOf(s.located))
-			s.scannedAt = time.Now()
+			s.scanned, s.scannedAt = true, s.clock.Start()
 			s.trustProjects()
 			s.logStatuses()
 		}

@@ -9,6 +9,7 @@ package server_test
 import (
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -167,6 +168,56 @@ func TestFiles_clients_that_never_read_their_answers_do_not_hold_the_read_slots_
 	got, err := seen.last()
 	require.NoError(t, err, "expected the later read to be answered")
 	require.Equal(t, 200, got.status, "expected a later read to be answered once the write deadline freed the slots")
+}
+
+// deadlineWriter sends each write deadline set on it to set, and sets it on the
+// connection.
+type deadlineWriter struct {
+	http.ResponseWriter
+
+	set chan<- time.Time
+}
+
+func (d *deadlineWriter) SetWriteDeadline(deadline time.Time) error {
+	d.set <- deadline
+	return http.NewResponseController(d.ResponseWriter).SetWriteDeadline(deadline)
+}
+
+// requireDeadline returns the write deadline already sent to set.
+func requireDeadline(t *testing.T, set <-chan time.Time) time.Time {
+	t.Helper()
+	select {
+	case deadline := <-set:
+		return deadline
+	default:
+		require.FailNow(t, "expected a write deadline to be set on the file answer")
+		return time.Time{}
+	}
+}
+
+func TestFiles_a_file_answer_must_be_written_within_3_seconds_of_the_servers_clock(t *testing.T) {
+	t.Parallel()
+	set := make(chan time.Time, 1)
+	f := startFilesWrapped(t, 5*time.Second, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/files" {
+				w = &deadlineWriter{ResponseWriter: w, set: set}
+			}
+			h.ServeHTTP(w, r)
+		})
+	})
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", cartText)
+	f.ask("s1", shop)
+	f.clock.advance(1000 * time.Hour)
+	before := time.Now()
+
+	got := f.open("s1", "web/cart.go")
+
+	after := time.Now()
+	require.Equal(t, 200, got.status, "expected the file to be answered")
+	require.WithinRange(t, requireDeadline(t, set), before.Add(1000*time.Hour+3*time.Second), after.Add(1000*time.Hour+3*time.Second),
+		"expected a write deadline 3 s from the server's clock")
 }
 
 // sendUnread sends the request on n connections of its own and reads no answer;

@@ -61,6 +61,8 @@ type fileEnv struct {
 	root   string
 	gitLog string
 	stderr *syncBuffer
+	// clock is the server's clock.
+	clock *testClock
 	// sessions is the server's sessions directory; pids numbers the files in it.
 	sessions string
 	pids     atomic.Int64
@@ -104,7 +106,8 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, docketURL, filepath.Join(root, "reports"), pathBd, server.Git{Path: git, Limit: timeout}, http.DefaultClient,
+	clk := &testClock{}
+	h, err := server.New(fl, clk, docketURL, filepath.Join(root, "reports"), pathBd, server.Git{Path: git, Limit: timeout}, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -116,7 +119,7 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, gitLog: gitLog, stderr: stderr, sessions: sessions}
+	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, gitLog: gitLog, stderr: stderr, clock: clk, sessions: sessions}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(f.Close)

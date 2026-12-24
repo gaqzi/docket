@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"docket/internal/clock"
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/server"
@@ -166,6 +167,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		notifyAt = append(notifyAt, listen.TSNetNames(own)...)
 	}
 	handler, err := server.New(l,
+		clock.System{},
 		listen.URL(ifaces, listeners[0].Addr().String()),
 		filepath.Join(filepath.Dir(*logPath), "reports"),
 		server.Bd{Path: "bd", Limit: programLimit},

@@ -14,7 +14,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-	"time"
 
 	"docket/internal/board"
 )
@@ -154,7 +153,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	} else if err != nil {
 		return &publicError{text: "cannot check the folder of report " + id, cause: err}
 	}
-	aside := fmt.Sprintf("%s.orphan-%d", folder, time.Now().Unix())
+	aside := fmt.Sprintf("%s.orphan-%d", folder, s.clock.Now().Unix())
 	if err := os.Rename(folder, aside); err != nil {
 		return &publicError{text: "cannot move aside the existing folder of report " + id, cause: err}
 	}

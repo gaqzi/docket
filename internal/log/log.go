@@ -53,7 +53,7 @@ func Open(path string) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
-	return New(file, raw, clock.Now)
+	return New(file, raw, clock.System{}.Now)
 }
 
 // New returns a Log that appends to file and holds the lines of raw, the bytes

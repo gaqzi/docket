@@ -10,8 +10,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +53,9 @@ func requireBuckets(t *testing.T, s scrape) {
 func TestServer_a_requests_duration_is_counted_under_its_route_pattern_and_code(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
+	e.clock.slowNext(2 * time.Second)
 	e.board()
+	e.clock.slowNext(250 * time.Millisecond)
 	e.board()
 
 	got := e.scrape()
@@ -66,7 +66,7 @@ func TestServer_a_requests_duration_is_counted_under_its_route_pattern_and_code(
 	requireLine(t, got, "# TYPE docket_http_request_seconds histogram")
 	requireLine(t, got, `docket_http_request_seconds_count{route="GET /api/board",code="200"} 2`)
 	requireLine(t, got, `docket_http_request_seconds_bucket{route="GET /api/board",code="200",le="+Inf"} 2`)
-	require.Regexp(t, `(?m)^docket_http_request_seconds_sum\{route="GET /api/board",code="200"\} [0-9.e+-]+$`, got.body, "expected a sum line for GET /api/board")
+	requireLine(t, got, `docket_http_request_seconds_sum{route="GET /api/board",code="200"} 2.25`)
 	requireBuckets(t, got)
 }
 
@@ -297,8 +297,9 @@ func TestServer_before_any_scan_the_scan_metrics_are_zero(t *testing.T) {
 	requireLine(t, got, "docket_work_status_scan_records 0")
 }
 
-// metricsFixture seeds two sessions and three work records, and serves them.
-func metricsFixture(t *testing.T) (srv *httptest.Server, cwd string) {
+// metricsFixture seeds two sessions and three work records, and serves them on
+// clk.
+func metricsFixture(t *testing.T, clk *testClock) (srv *httptest.Server, cwd string) {
 	t.Helper()
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
@@ -307,7 +308,8 @@ func metricsFixture(t *testing.T) (srv *httptest.Server, cwd string) {
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9"), working)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10"), working)
 	writeRecord(t, filepath.Join(cwd, ".claude/worktrees/dk-8-y/.dispatch/dk-8-y/work-status/dk-8"), "version: 2\nstanding: working\n")
-	return startWithSessions(t, sessions), cwd
+	srv, _ = startClocked(t, clk, sessions, nil)
+	return srv, cwd
 }
 
 func metricsScrape(t *testing.T, srv *httptest.Server) scrape {
@@ -322,7 +324,9 @@ func metricsScrape(t *testing.T, srv *httptest.Server) scrape {
 
 func TestServer_a_scans_time_and_what_it_read_are_on_metrics(t *testing.T) {
 	t.Parallel()
-	srv, _ := metricsFixture(t)
+	clk := &testClock{}
+	srv, _ := metricsFixture(t, clk)
+	clk.slowNext(250 * time.Millisecond)
 	boardUnits(t, srv)
 
 	got := metricsScrape(t, srv)
@@ -331,19 +335,16 @@ func TestServer_a_scans_time_and_what_it_read_are_on_metrics(t *testing.T) {
 	requireLine(t, got, "docket_work_status_scan_session_files 2")
 	requireLine(t, got, "docket_work_status_scan_dirs 2")
 	requireLine(t, got, "docket_work_status_scan_records 3")
-	m := regexp.MustCompile(`(?m)^docket_work_status_scan_seconds_sum ([0-9.e+-]+)$`).FindStringSubmatch(got.body)
-	require.NotNil(t, m, "expected a scan sum line in\n%s", got.body)
-	sum, err := strconv.ParseFloat(m[1], 64)
-	require.NoError(t, err, "expected the scan sum to be a number, got %q", m[1])
-	require.Positive(t, sum, "expected the scan to take some time, got sum %q", m[1])
+	requireLine(t, got, "docket_work_status_scan_seconds_sum 0.25")
 }
 
 func TestServer_the_scan_counts_are_the_latest_scans_and_the_duration_counts_every_scan(t *testing.T) {
 	t.Parallel()
-	srv, cwd := metricsFixture(t)
+	clk := &testClock{}
+	srv, cwd := metricsFixture(t, clk)
 	boardUnits(t, srv)
 	require.NoError(t, os.Remove(filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-10")), "setup: remove a record")
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 	boardUnits(t, srv)
 
 	got := metricsScrape(t, srv)

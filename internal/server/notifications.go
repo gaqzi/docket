@@ -195,7 +195,7 @@ func (s *server) send(ctx context.Context, session string, message []byte, d boa
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	from := push.Sender{Key: s.signer, Contact: "https://" + d.Host, Tokens: &s.tokens}
-	err := push.Send(ctx, s.push, from, push.Subscription{Endpoint: d.Endpoint, P256dh: d.P256dh, Auth: d.Auth}, message, time.Now())
+	err := push.Send(ctx, s.push, from, push.Subscription{Endpoint: d.Endpoint, P256dh: d.P256dh, Auth: d.Auth}, message, s.clock.Now())
 	if errors.Is(err, push.ErrGone) {
 		err = s.forget(session, d.Endpoint)
 	}

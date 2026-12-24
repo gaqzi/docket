@@ -187,7 +187,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 		send = func() { writeTextReply(w, answer.status, encoded) }
 	}
 	// A reader that stops reading must not hold the connection for good.
-	deadline := time.Now().Add(fileWriteTimeout)
+	deadline := s.clock.Now().Add(fileWriteTimeout)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		fmt.Fprintf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err)
 	}

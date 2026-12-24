@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -79,6 +80,8 @@ type env struct {
 	reports string
 	log     *failingLog
 	srv     *httptest.Server
+	// clock is the server's clock, set by start and its variants.
+	clock *testClock
 }
 
 func start(t *testing.T, path string) *env {
@@ -101,13 +104,14 @@ func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...strin
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, docketURL, reports, pathBd, pathGit, http.DefaultClient,
+	clk := &testClock{}
+	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses(append([]string{srv.Listener.Addr().String()}, extra...)), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
+	return &env{t: t, path: path, reports: reports, log: fl, srv: srv, clock: clk}
 }
 
 func fresh(t *testing.T) *env {
@@ -663,7 +667,7 @@ func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
 	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, docketURL, "", pathBd, pathGit, http.DefaultClient)
+	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, http.DefaultClient)
 
 	require.ErrorContains(t, err, "reports folder", "expected New to refuse a blank reports folder")
 }
@@ -675,7 +679,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.Error(t, err, "expected error beginning %q", "cannot read log line 1: ")
 	require.True(t, strings.HasPrefix(err.Error(), "cannot read log line 1: "), "expected error beginning %q, got %v", "cannot read log line 1: ", err)
@@ -1154,7 +1158,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.ErrorContains(t, err, "line 2", "expected an error naming line 2 and %q", "tarball")
 	require.ErrorContains(t, err, "tarball", "expected an error naming line 2 and %q", "tarball")
@@ -1209,7 +1213,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
+	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.NoError(t, err, "expected a log of old-format report lines to start")
 }
@@ -1238,7 +1242,7 @@ func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *
 	l, err := log.Open(filepath.Join(dir, "log.jsonl"))
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient,
+	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient,
 		server.WithAddresses([]string{srv.Listener.Addr().String()}))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -1707,14 +1711,21 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 	require.NoError(t, os.MkdirAll(earlier, 0o700), "expected the earlier folder to be made")
 	require.NoError(t, os.WriteFile(filepath.Join(earlier, "card.png"), []byte("EARLIER"), 0o600), "expected the earlier file to be written")
 
+	e.clock.advance(1000 * time.Hour)
+	before := time.Now()
+
 	got := e.fileReport(text("look"), page(pageJSON), file("card.png", "PNG-1"))
 
+	after := time.Now()
 	require.Equal(t, reply{status: 200, body: `{"id":"r1"}`}, reply{status: got.status, body: strings.TrimSpace(got.body)}, "expected the report to be filed as r1")
 	require.Equal(t, "PNG-1", e.readFile(filepath.Join(e.reports, "r1", "card.png")), "expected the new upload under r1")
 	names := e.reportFolderNames()
 	require.Len(t, names, 2, "expected the folders r1 and r1.orphan-<unix seconds>")
 	require.Equal(t, "r1", names[0], "expected the folders r1 and r1.orphan-<unix seconds>, got %v", names)
 	require.Regexp(t, orphanName, names[1], "expected the folders r1 and r1.orphan-<unix seconds>, got %v", names)
+	moved := orphanSeconds(t, names[1])
+	require.GreaterOrEqual(t, moved, before.Add(1000*time.Hour).Unix(), "expected the suffix of %s to be the clock's Unix seconds", names[1])
+	require.LessOrEqual(t, moved, after.Add(1000*time.Hour).Unix(), "expected the suffix of %s to be the clock's Unix seconds", names[1])
 	orphan := filepath.Join(e.reports, names[1])
 	require.Equal(t, "EARLIER", e.readFile(filepath.Join(orphan, "card.png")), "expected the earlier report's file kept in the orphan")
 	require.Len(t, e.logged(), 1, "expected the report logged")
@@ -1724,6 +1735,14 @@ func TestServer_a_report_whose_folder_already_exists_moves_it_aside_and_files_th
 }
 
 var orphanName = regexp.MustCompile(`^r1\.orphan-[0-9]+$`)
+
+// orphanSeconds is the number an orphaned folder's name ends in.
+func orphanSeconds(t *testing.T, name string) int64 {
+	t.Helper()
+	seconds, err := strconv.ParseInt(name[strings.LastIndex(name, "-")+1:], 10, 64)
+	require.NoError(t, err, "expected %s to end in a number", name)
+	return seconds
+}
 
 func TestServer_a_report_whose_recording_fails_and_whose_folder_cannot_be_removed_answers_500_without_a_path(t *testing.T) {
 	stderr := &syncBuffer{}
@@ -2163,7 +2182,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	done := make(chan started, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		h, err := server.New(fl, docketURL, reports, pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
+		h, err := server.New(fl, &testClock{}, docketURL, reports, pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
 		done <- started{h, err}
 	})
 	select {

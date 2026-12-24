@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -29,10 +28,16 @@ type statusLine struct {
 
 func startOnLog(t *testing.T, logPath, sessions string) (*httptest.Server, *log.Log) {
 	t.Helper()
+	return startOnLogClocked(t, &testClock{}, logPath, sessions)
+}
+
+// startOnLogClocked is startOnLog for a test that moves the server's clock.
+func startOnLogClocked(t *testing.T, clk *testClock, logPath, sessions string) (*httptest.Server, *log.Log) {
+	t.Helper()
 	l, err := log.Open(logPath)
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(l, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
+	h, err := server.New(l, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -96,11 +101,12 @@ func TestBoard_logs_one_status_line_when_a_unit_changes_standing(t *testing.T) {
 	liveSession(t, sessions, cwd)
 	path := filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9")
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: working\nstate: running\nstep: build\n"))
-	srv, l := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	clk := &testClock{}
+	srv, l := startOnLogClocked(t, clk, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
 	boardUnits(t, srv)
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: blocked\nstate: waiting on the human\nwaiting on: human\nwhy: 1 question\n"))
 
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 	boardUnits(t, srv)
 
 	want := []statusLine{
@@ -116,13 +122,17 @@ func TestBoard_logs_no_status_line_when_only_the_step_changes(t *testing.T) {
 	liveSession(t, sessions, cwd)
 	path := filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9")
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: working\nstate: running\nstep: build\n"))
-	srv, l := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	clk := &testClock{}
+	srv, l := startOnLogClocked(t, clk, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
 	boardUnits(t, srv)
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: working\nstate: running\nstep: review round 1\n"))
 
-	time.Sleep(3200 * time.Millisecond)
-	boardUnits(t, srv)
+	clk.advance(pastScanAge)
+	raw := boardUnits(t, srv)
 
+	var got []boardUnit
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+	require.Equal(t, []boardUnit{{Unit: "dk-9", Project: "docket", Standing: "working", Step: "review round 1"}}, got, "expected the second load to rescan and show the new step")
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
 	require.Equal(t, want, statusLines(t, l), "expected only the first line, none for the step change")
 }
@@ -139,8 +149,9 @@ func TestBoard_logs_no_status_line_after_a_restart_with_the_record_unchanged(t *
 	first.Close()
 
 	second, l := startOnLog(t, logPath, sessions)
-	boardUnits(t, second)
+	got := boardUnitNames(t, second)
 
+	require.Equal(t, []string{"dk-9"}, got, "expected the restarted server to scan and list the unit")
 	want := []statusLine{{"s-live", map[string]string{"unit": "dk-9", "project": "/p/docket", "standing": "working", "state": "running"}}}
 	require.Equal(t, want, statusLines(t, l), "expected the first run's line only, none after the restart")
 }
@@ -151,11 +162,12 @@ func TestBoard_logs_a_landed_status_line_for_a_unit_the_board_drops(t *testing.T
 	liveSession(t, sessions, cwd)
 	path := filepath.Join(cwd, ".dispatch/dk-9-x/work-status/dk-9")
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: done\nstate: ready to land\n"))
-	srv, l := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	clk := &testClock{}
+	srv, l := startOnLogClocked(t, clk, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
 	boardUnits(t, srv)
 	writeRecord(t, path, unitRecord("dk-9", "/p/docket", "standing: landed\n"))
 
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 	units := boardUnits(t, srv)
 
 	want := []statusLine{
@@ -206,12 +218,13 @@ func TestBoard_keeps_listing_a_unit_as_stopped_when_its_last_session_ends_while_
 	liveSession(t, sessions, project)
 	path := filepath.Join(project, ".dispatch/dk-9-x/work-status/dk-9")
 	writeRecord(t, path, unitRecord("dk-9", project, "standing: working\nstate: running\n"))
-	srv, _ := startOnLog(t, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
+	clk := &testClock{}
+	srv, _ := startOnLogClocked(t, clk, filepath.Join(t.TempDir(), "log.jsonl"), sessions)
 	boardUnits(t, srv)
 	require.NoError(t, os.Remove(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")), "setup: end the session")
 	writeRecord(t, path, "version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-live\nsession pid: "+strconv.Itoa(deadPID(t))+"\n")
 
-	time.Sleep(3200 * time.Millisecond)
+	clk.advance(pastScanAge)
 	raw := boardUnits(t, srv)
 
 	type unit struct {

@@ -165,8 +165,13 @@ func (p *pushService) messages(t *testing.T, devices ...device) map[string]pushe
 // notifySetup is what a test may change of startNotifying's server. Options
 // apply in order, so an appended one wins.
 type notifySetup struct {
-	push *http.Client
-	opts []server.Option
+	push  *http.Client
+	clock *testClock
+	opts  []server.Option
+}
+
+func withClock(clk *testClock) func(*notifySetup) {
+	return func(s *notifySetup) { s.clock = clk }
 }
 
 func withHosts(names ...string) func(*notifySetup) {
@@ -190,7 +195,7 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	setup := notifySetup{push: p.srv.Client(), opts: []server.Option{
+	setup := notifySetup{push: p.srv.Client(), clock: &testClock{}, opts: []server.Option{
 		server.WithBuild(reportBuild),
 		server.WithAddresses([]string{srv.Listener.Addr().String(), notifyHost + ":4747", otherHost + ":4747"}),
 		server.WithHosts([]string{notifyHost}),
@@ -198,7 +203,7 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*noti
 	for _, change := range set {
 		change(&setup)
 	}
-	h, err := server.New(fl, docketURL, reports, pathBd, pathGit, setup.push, setup.opts...)
+	h, err := server.New(fl, setup.clock, docketURL, reports, pathBd, pathGit, setup.push, setup.opts...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -621,6 +626,24 @@ func TestServer_a_message_is_signed_and_marked_urgent_and_kept_for_a_day(t *test
 		"expected the push service's origin as aud, docket's own https address as sub, and an expiry within a day")
 }
 
+func TestServer_a_messages_token_expires_12_hours_after_the_time_of_the_servers_clock(t *testing.T) {
+	t.Parallel()
+	clk := &testClock{}
+	e, p := notifying(t, withClock(clk))
+	phone := p.device(t, "phone")
+	e.turnOn("p1:1", phone)
+	clk.advance(1000 * time.Hour)
+	before := time.Now()
+
+	e.ask("s1", "story-1", "Which port?")
+	got := p.await(t)
+
+	after := time.Now()
+	token := signedClaims(t, got, e.notifications().Key)
+	require.GreaterOrEqual(t, token.Exp, before.Add(1012*time.Hour).Unix(), "expected an expiry 12 h from the server's clock")
+	require.LessOrEqual(t, token.Exp, after.Add(1012*time.Hour).Unix(), "expected an expiry 12 h from the server's clock")
+}
+
 func TestServer_each_message_has_its_own_salt_and_sender_key_but_not_its_own_token(t *testing.T) {
 	t.Parallel()
 	e, p := notifying(t)
@@ -901,7 +924,7 @@ func TestServer_a_key_pair_that_cannot_be_written_is_in_neither_the_error_nor_st
 	unwritable := &unwritableKeys{Log: l}
 	stderr := &syncBuffer{}
 
-	_, err = server.New(unwritable, "", t.TempDir(), pathBd, pathGit, http.DefaultClient, server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
+	_, err = server.New(unwritable, &testClock{}, "", t.TempDir(), pathBd, pathGit, http.DefaultClient, server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	require.NotNil(t, unwritable.tried, "expected the key pair to be written at the start")
 	requireNoSecret(t, privateStart(t, unwritable.tried), "the error and stderr", errorText(err)+stderr.String())
@@ -925,7 +948,7 @@ func TestServer_a_keys_line_that_cannot_be_used_is_not_quoted_in_the_error_or_on
 	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 
-	_, err = server.New(l, "", e.reports, pathBd, pathGit, p.srv.Client(), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
+	_, err = server.New(l, &testClock{}, "", e.reports, pathBd, pathGit, p.srv.Client(), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	requireNoSecret(t, hidden, "the error and stderr", errorText(err)+stderr.String())
 }

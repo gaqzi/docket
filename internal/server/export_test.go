@@ -1,9 +1,6 @@
 package server
 
-import (
-	"sync"
-	"time"
-)
+import "sync"
 
 // statHooks holds the function to run for a file name, once readText has
 // looked at that file.
@@ -99,12 +96,6 @@ func AfterFolderOpen(rel string, hook func()) {
 // GitListsOnly is gitListsOnly, the reading of git's ls-files -z output.
 func GitListsOnly(output []byte, rel string) bool {
 	return gitListsOnly(output, rel)
-}
-
-// ResolvedBdTimeout is the limit a server built with Options.BdTimeout of d
-// puts on each bd run.
-func ResolvedBdTimeout(d time.Duration) time.Duration {
-	return newPrefixBook("", d).timeout
 }
 
 // FilePlan and FileRefusal name the unexported results of PlanFilePath for the

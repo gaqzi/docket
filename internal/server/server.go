@@ -40,48 +40,18 @@ type Log interface {
 	Append(session, action string, data any) (log.Line, error)
 }
 
-// Options holds what New needs.
-type Options struct {
-	Log Log
-	// URL is the address of the page, given back to a session that posts asks.
-	URL string
-	// ReportsDir holds one folder per filed report; it must not be empty.
-	ReportsDir string
-	// Build labels the build in each report; blank means the label of the
-	// running binary.
-	Build string
-	// Addresses are the host:port pairs the docket listens on; a request is
-	// served only when its Host is one of them or localhost on one of their ports,
-	// or one of HTTPSHosts.
-	Addresses []string
-	// HTTPSHosts are the host:port pairs of an HTTPS proxy in front of the
-	// docket, which does not listen on them.
-	HTTPSHosts []string
-	// SessionsDir holds the session files whose working directories are
-	// scanned for work-status records; blank means no units.
-	SessionsDir string
-	// Stderr receives every line the server writes to stderr; nil discards
-	// them.
-	Stderr io.Writer
-	// Bd is the bd program that reads a bead and a project's issue prefix;
-	// blank means "bd" on PATH.
-	Bd string
-	// BdTimeout limits each bd run; zero means 5 seconds.
-	BdTimeout time.Duration
-	// Git is the git program that shows which files a project holds; blank
-	// means "git" on PATH.
-	Git string
-	// GitTimeout limits each git run; zero means 5 seconds.
-	GitTimeout time.Duration
-	// Hosts are the names that notify: notifications can be turned on and are
-	// sent only at these names.
-	Hosts []string
-	// Push is the client that reaches the push services; nil means
-	// http.DefaultClient.
-	Push *http.Client
-	// Home is the home folder the board reply carries, as given; blank when
-	// there is none.
-	Home string
+// Bd is the bd program, which reads a bead and a project's issue prefix.
+type Bd struct {
+	Path string
+	// Limit ends each run.
+	Limit time.Duration
+}
+
+// Git is the git program, which shows which files a project holds.
+type Git struct {
+	Path string
+	// Limit ends each run.
+	Limit time.Duration
 }
 
 // unitsMaxAge is how old the last scan may be before a request rescans.
@@ -114,7 +84,7 @@ type server struct {
 	units       []work.Unit
 	located     []work.Located
 	scannedAt   time.Time
-	// hosts holds the names that notify (Options.Hosts), lower case.
+	// hosts holds the names that notify (WithHosts), lower case.
 	hosts map[string]bool
 	push  *http.Client
 	// signer signs push messages; nil when no name notifies.
@@ -131,26 +101,32 @@ type server struct {
 
 // New replays the log into a board and returns the handler. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply.
-func New(opts Options) (http.Handler, error) {
-	if opts.ReportsDir == "" {
+//
+// pageURL is the address of the page, given back to a session that posts asks.
+// reportsDir holds one folder per filed report; it must not be empty.
+// pushClient reaches the push services.
+func New(sessionLog Log, pageURL, reportsDir string, bd Bd, git Git, pushClient *http.Client, opts ...Option) (http.Handler, error) {
+	if reportsDir == "" {
 		return nil, errors.New("reports folder is empty")
 	}
-	build := opts.Build
-	if build == "" {
-		build = BuildLabel(debug.ReadBuildInfo())
+	var set options
+	for _, opt := range opts {
+		opt.apply(&set)
+	}
+	if set.build == "" {
+		set.build = BuildLabel(debug.ReadBuildInfo())
 	}
 	prom := metrics.NewPrometheus()
-	stderr := opts.Stderr
-	if stderr == nil {
-		stderr = io.Discard
+	if set.stderr == nil {
+		set.stderr = io.Discard
 	}
-	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, home: opts.Home, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
+	s := &server{stderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
-		hosts: map[string]bool{}, push: cmp.Or(opts.Push, http.DefaultClient)}
-	for _, host := range opts.Hosts {
+		hosts: map[string]bool{}, push: pushClient}
+	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
 	}
-	for i, line := range opts.Log.Lines() {
+	for i, line := range sessionLog.Lines() {
 		if err := s.board.Apply(line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
 		}
@@ -202,7 +178,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /debug/pprof/profile", limitProfileSeconds(pprof.Profile))
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", limitProfileSeconds(pprof.Trace))
-	return guardHosts(opts.Addresses, opts.HTTPSHosts, timeRequests(prom, mux)), nil
+	return guardHosts(set.addresses, set.httpsHosts, timeRequests(prom, mux)), nil
 }
 
 // timeRequests serves each request with next and records its route pattern,

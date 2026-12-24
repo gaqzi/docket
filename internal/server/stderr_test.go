@@ -1,5 +1,5 @@
 // Black-box budget: these are not new scenarios. Each test proves that one
-// line the server writes to stderr reaches Options.Stderr, on a path no other
+// line the server writes to stderr reaches WithStderr, on a path no other
 // test reaches: a report log that cannot be copied into its folder, and a
 // unit status that cannot be logged. The line's wording is the rule.
 

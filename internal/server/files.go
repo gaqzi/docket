@@ -27,8 +27,6 @@ import (
 )
 
 const (
-	// defaultGitTimeout limits each git run when Options.GitTimeout is zero.
-	defaultGitTimeout = 5 * time.Second
 	// maxFileReads limits the file reads the server makes at once.
 	maxFileReads = 4
 	// maxFileBytes is the largest file docket shows.

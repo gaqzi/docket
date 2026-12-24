@@ -104,8 +104,8 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(root, "reports"), Build: reportBuild,
-		Addresses: []string{srv.Listener.Addr().String()}, Git: git, GitTimeout: timeout, SessionsDir: sessions, Stderr: stderr})
+	h, err := server.New(fl, docketURL, filepath.Join(root, "reports"), pathBd, server.Git{Path: git, Limit: timeout}, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	if wrap != nil {

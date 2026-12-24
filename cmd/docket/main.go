@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"syscall"
@@ -22,6 +23,9 @@ import (
 	"docket/internal/log"
 	"docket/internal/server"
 )
+
+// programLimit ends each run of bd and of git.
+const programLimit = 5 * time.Second
 
 // usageError is a mistake in the command line, which exits with status 2.
 type usageError struct{ msg string }
@@ -161,17 +165,20 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		httpsHosts = listen.HTTPSHosts(bound, ifaces, lookup)
 		notifyAt = append(notifyAt, listen.TSNetNames(own)...)
 	}
-	handler, err := server.New(server.Options{
-		Log:         l,
-		URL:         listen.URL(ifaces, listeners[0].Addr().String()),
-		ReportsDir:  filepath.Join(filepath.Dir(*logPath), "reports"),
-		Addresses:   addresses,
-		Hosts:       notifyAt,
-		HTTPSHosts:  httpsHosts,
-		SessionsDir: *sessionsDir,
-		Stderr:      stderr,
-		Home:        os.Getenv("HOME"),
-	})
+	handler, err := server.New(l,
+		listen.URL(ifaces, listeners[0].Addr().String()),
+		filepath.Join(filepath.Dir(*logPath), "reports"),
+		server.Bd{Path: "bd", Limit: programLimit},
+		server.Git{Path: "git", Limit: programLimit},
+		http.DefaultClient,
+		server.WithBuild(server.BuildLabel(debug.ReadBuildInfo())),
+		server.WithAddresses(addresses),
+		server.WithHosts(notifyAt),
+		server.WithHTTPSHosts(httpsHosts),
+		server.WithSessionsDir(*sessionsDir),
+		server.WithStderr(stderr),
+		server.WithHome(os.Getenv("HOME")),
+	)
 	if err != nil {
 		closeAll(listeners)
 		return err

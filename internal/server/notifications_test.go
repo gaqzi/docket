@@ -162,34 +162,43 @@ func (p *pushService) messages(t *testing.T, devices ...device) map[string]pushe
 	return got
 }
 
-func withHosts(names ...string) func(*server.Options) {
-	return func(o *server.Options) { o.Hosts = names }
+// notifySetup is what a test may change of startNotifying's server. Options
+// apply in order, so an appended one wins.
+type notifySetup struct {
+	push *http.Client
+	opts []server.Option
 }
 
-func withPush(client *http.Client) func(*server.Options) {
-	return func(o *server.Options) { o.Push = client }
+func withHosts(names ...string) func(*notifySetup) {
+	return func(s *notifySetup) { s.opts = append(s.opts, server.WithHosts(names)) }
 }
 
-func withStderr(w io.Writer) func(*server.Options) {
-	return func(o *server.Options) { o.Stderr = w }
+func withPush(client *http.Client) func(*notifySetup) {
+	return func(s *notifySetup) { s.push = client }
+}
+
+func withStderr(w io.Writer) func(*notifySetup) {
+	return func(s *notifySetup) { s.opts = append(s.opts, server.WithStderr(w)) }
 }
 
 // startNotifying starts a server over the log at path, given -host notifyHost
 // and the push service's client, and reached at both names on port 4747.
-func startNotifying(t *testing.T, path string, p *pushService, set ...func(*server.Options)) *env {
+func startNotifying(t *testing.T, path string, p *pushService, set ...func(*notifySetup)) *env {
 	t.Helper()
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	opts := server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild,
-		Addresses: []string{srv.Listener.Addr().String(), notifyHost + ":4747", otherHost + ":4747"},
-		Hosts:     []string{notifyHost}, Push: p.srv.Client()}
+	setup := notifySetup{push: p.srv.Client(), opts: []server.Option{
+		server.WithBuild(reportBuild),
+		server.WithAddresses([]string{srv.Listener.Addr().String(), notifyHost + ":4747", otherHost + ":4747"}),
+		server.WithHosts([]string{notifyHost}),
+	}}
 	for _, change := range set {
-		change(&opts)
+		change(&setup)
 	}
-	h, err := server.New(opts)
+	h, err := server.New(fl, docketURL, reports, pathBd, pathGit, setup.push, setup.opts...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -197,13 +206,13 @@ func startNotifying(t *testing.T, path string, p *pushService, set ...func(*serv
 	return &env{t: t, path: path, reports: reports, log: fl, srv: srv}
 }
 
-func notifying(t *testing.T, set ...func(*server.Options)) (*env, *pushService) {
+func notifying(t *testing.T, set ...func(*notifySetup)) (*env, *pushService) {
 	t.Helper()
 	p := newPushService(t)
 	return startNotifying(t, filepath.Join(t.TempDir(), "log.jsonl"), p, set...), p
 }
 
-func (e *env) restartNotifying(p *pushService, set ...func(*server.Options)) *env {
+func (e *env) restartNotifying(p *pushService, set ...func(*notifySetup)) *env {
 	e.t.Helper()
 	closePromptly(e.t, e.srv, promptly)
 	return startNotifying(e.t, e.path, p, set...)
@@ -702,10 +711,10 @@ func TestServer_a_refused_send_is_written_to_stderr_and_not_tried_again(t *testi
 }
 
 // The default client does not trust the test server's certificate.
-func TestServer_the_default_client_without_Options_Push_sends_and_a_failure_is_written_to_stderr(t *testing.T) {
+func TestServer_the_default_client_sends_and_a_failure_is_written_to_stderr(t *testing.T) {
 	t.Parallel()
 	stderr := &syncBuffer{}
-	e, p := notifying(t, withPush(nil), withStderr(stderr))
+	e, p := notifying(t, withPush(http.DefaultClient), withStderr(stderr))
 	phone := p.device(t, "phone")
 	e.turnOn("p1:1", phone)
 
@@ -892,7 +901,7 @@ func TestServer_a_key_pair_that_cannot_be_written_is_in_neither_the_error_nor_st
 	unwritable := &unwritableKeys{Log: l}
 	stderr := &syncBuffer{}
 
-	_, err = server.New(server.Options{Log: unwritable, ReportsDir: t.TempDir(), Hosts: []string{notifyHost}, Stderr: stderr})
+	_, err = server.New(unwritable, "", t.TempDir(), pathBd, pathGit, http.DefaultClient, server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	require.NotNil(t, unwritable.tried, "expected the key pair to be written at the start")
 	requireNoSecret(t, privateStart(t, unwritable.tried), "the error and stderr", errorText(err)+stderr.String())
@@ -916,7 +925,7 @@ func TestServer_a_keys_line_that_cannot_be_used_is_not_quoted_in_the_error_or_on
 	require.NoError(t, err, "expected the log to open")
 	stderr := &syncBuffer{}
 
-	_, err = server.New(server.Options{Log: l, ReportsDir: e.reports, Hosts: []string{notifyHost}, Push: p.srv.Client(), Stderr: stderr})
+	_, err = server.New(l, "", e.reports, pathBd, pathGit, p.srv.Client(), server.WithHosts([]string{notifyHost}), server.WithStderr(stderr))
 
 	requireNoSecret(t, hidden, "the error and stderr", errorText(err)+stderr.String())
 }

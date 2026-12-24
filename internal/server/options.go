@@ -1,0 +1,77 @@
+package server
+
+import "io"
+
+// Option changes one setting of New from its default.
+type Option interface {
+	apply(*options)
+}
+
+// options holds the settings an Option changes; the zero value is the default.
+type options struct {
+	build       string
+	addresses   []string
+	httpsHosts  []string
+	hosts       []string
+	sessionsDir string
+	stderr      io.Writer
+	home        string
+}
+
+type buildOption string
+
+func (b buildOption) apply(o *options) { o.build = string(b) }
+
+// WithBuild labels the build in each report; blank, the default, means the
+// label of the running binary.
+func WithBuild(label string) Option { return buildOption(label) }
+
+type addressesOption []string
+
+func (a addressesOption) apply(o *options) { o.addresses = a }
+
+// WithAddresses gives the host:port pairs the docket listens on; a request is
+// served only when its Host is one of them or localhost on one of their ports,
+// or one of those given WithHTTPSHosts. There are none by default.
+func WithAddresses(addresses []string) Option { return addressesOption(addresses) }
+
+type httpsHostsOption []string
+
+func (h httpsHostsOption) apply(o *options) { o.httpsHosts = h }
+
+// WithHTTPSHosts gives the host:port pairs of an HTTPS proxy in front of the
+// docket, which does not listen on them. There are none by default.
+func WithHTTPSHosts(hosts []string) Option { return httpsHostsOption(hosts) }
+
+type hostsOption []string
+
+func (h hostsOption) apply(o *options) { o.hosts = h }
+
+// WithHosts gives the names that notify: notifications can be turned on and are
+// sent only at these names. There are none by default.
+func WithHosts(names []string) Option { return hostsOption(names) }
+
+type sessionsDirOption string
+
+func (d sessionsDirOption) apply(o *options) { o.sessionsDir = string(d) }
+
+// WithSessionsDir names the folder of the session files whose working
+// directories are scanned for work-status records; blank, the default, means no
+// units.
+func WithSessionsDir(dir string) Option { return sessionsDirOption(dir) }
+
+type stderrOption struct{ w io.Writer }
+
+func (s stderrOption) apply(o *options) { o.stderr = s.w }
+
+// WithStderr gives where every line the server writes to stderr goes; nil, the
+// default, discards them.
+func WithStderr(w io.Writer) Option { return stderrOption{w: w} }
+
+type homeOption string
+
+func (h homeOption) apply(o *options) { o.home = string(h) }
+
+// WithHome gives the home folder the board reply carries, as given; blank, the
+// default, when there is none.
+func WithHome(dir string) Option { return homeOption(dir) }

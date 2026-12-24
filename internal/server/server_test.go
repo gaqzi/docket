@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -38,6 +39,13 @@ func requireEqual(t *testing.T, want, got any, msg string) {
 		t.Fatalf("expected %s\nwant %#v\ngot  %#v", msg, want, got)
 	}
 }
+
+// The bd and git a test's server runs when it brings no stand-in: those on
+// PATH, with the limit docket gives them.
+var (
+	pathBd  = server.Bd{Path: "bd", Limit: 5 * time.Second}
+	pathGit = server.Git{Path: "git", Limit: 5 * time.Second}
+)
 
 // failingLog is a real log whose writes can be switched to fail.
 type failingLog struct {
@@ -93,7 +101,8 @@ func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...strin
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: append([]string{srv.Listener.Addr().String()}, extra...), Stderr: stderr})
+	h, err := server.New(fl, docketURL, reports, pathBd, pathGit, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses(append([]string{srv.Listener.Addr().String()}, extra...)), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -650,6 +659,15 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 	}
 }
 
+func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
+	require.NoError(t, err, "expected the log to open")
+
+	_, err = server.New(l, docketURL, "", pathBd, pathGit, http.DefaultClient)
+
+	require.ErrorContains(t, err, "reports folder", "expected New to refuse a blank reports folder")
+}
+
 func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"card.exploded","data":{}}` + "\n"
@@ -657,7 +675,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"), Build: reportBuild})
+	_, err = server.New(l, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.Error(t, err, "expected error beginning %q", "cannot read log line 1: ")
 	require.True(t, strings.HasPrefix(err.Error(), "cannot read log line 1: "), "expected error beginning %q, got %v", "cannot read log line 1: ", err)
@@ -1136,7 +1154,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
+	_, err = server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.ErrorContains(t, err, "line 2", "expected an error naming line 2 and %q", "tarball")
 	require.ErrorContains(t, err, "tarball", "expected an error naming line 2 and %q", "tarball")
@@ -1191,7 +1209,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	l, err := log.Open(path)
 	require.NoError(t, err, "expected the log to open")
 
-	_, err = server.New(server.Options{Log: l, URL: docketURL, ReportsDir: filepath.Join(dir, "reports"), Build: reportBuild})
+	_, err = server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 
 	require.NoError(t, err, "expected a log of old-format report lines to start")
 }
@@ -1213,6 +1231,29 @@ func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.
 	require.Equal(t, want, decodeFiled(t, after.body), "expected the report's data after a restart")
 	e.requireJSON(`{"error":"No report r9"}`, missing, 404)
 	e.requireJSON(`{"id":"r2"}`, next, 200)
+}
+
+func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *testing.T) {
+	dir := t.TempDir()
+	l, err := log.Open(filepath.Join(dir, "log.jsonl"))
+	require.NoError(t, err, "expected the log to open")
+	srv := httptest.NewUnstartedServer(nil)
+	h, err := server.New(l, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient,
+		server.WithAddresses([]string{srv.Listener.Addr().String()}))
+	require.NoError(t, err, "expected the server to start")
+	srv.Config.Handler = h
+	srv.Start()
+	t.Cleanup(srv.Close)
+	e := &env{t: t, srv: srv}
+	want := wantFiled("r1", "look")
+	want.Build = server.BuildLabel(debug.ReadBuildInfo())
+
+	filed := e.fileReport(text("look"), page(pageJSON))
+	got := e.do("GET", "/api/reports/r1", "p1", "")
+
+	e.requireJSON(`{"id":"r1"}`, filed, 200)
+	require.Equal(t, 200, got.status, "expected the report to be found")
+	require.Equal(t, want, decodeFiled(t, got.body), "expected the report to carry the running binary's build label")
 }
 
 func TestServer_a_report_that_cannot_be_logged_fails_and_leaves_nothing(t *testing.T) {
@@ -2122,7 +2163,7 @@ func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	done := make(chan started, 1)
 	var group sync.WaitGroup
 	group.Go(func() {
-		h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: reports, Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}})
+		h, err := server.New(fl, docketURL, reports, pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}))
 		done <- started{h, err}
 	})
 	select {

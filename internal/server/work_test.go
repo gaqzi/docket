@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -71,8 +72,8 @@ func startWithSessionsAndStderr(t *testing.T, sessions string, stderr io.Writer)
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(t.TempDir(), "reports"),
-		Build: reportBuild, Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Stderr: stderr})
+	h, err := server.New(fl, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()

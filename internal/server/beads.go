@@ -15,9 +15,6 @@ import (
 	"time"
 )
 
-// defaultBdTimeout limits each bd run when Options.BdTimeout is zero.
-const defaultBdTimeout = 5 * time.Second
-
 // maxBdRuns limits the bd processes the server runs at once, for prefix
 // lookups and for bd show each.
 const maxBdRuns = 4
@@ -40,14 +37,8 @@ type prefixBook struct {
 	prefixes map[string]string
 }
 
-func newPrefixBook(bd string, timeout time.Duration) *prefixBook {
-	if bd == "" {
-		bd = "bd"
-	}
-	if timeout <= 0 {
-		timeout = defaultBdTimeout
-	}
-	return &prefixBook{bd: bd, timeout: timeout, lookups: make(chan struct{}, maxBdRuns), seen: map[string]bool{}, prefixes: map[string]string{}}
+func newPrefixBook(bd Bd) *prefixBook {
+	return &prefixBook{bd: bd.Path, timeout: bd.Limit, lookups: make(chan struct{}, maxBdRuns), seen: map[string]bool{}, prefixes: map[string]string{}}
 }
 
 // observe starts, in the background, the prefix lookup of each project not

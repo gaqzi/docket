@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -87,8 +88,8 @@ func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadE
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(server.Options{Log: fl, URL: docketURL, ReportsDir: filepath.Join(root, "reports"), Build: reportBuild,
-		Addresses: []string{srv.Listener.Addr().String()}, SessionsDir: sessions, Bd: bd, BdTimeout: 500 * time.Millisecond, Stderr: stderr})
+	h, err := server.New(fl, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: 500 * time.Millisecond}, pathGit, http.DefaultClient,
+		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -700,13 +701,6 @@ func TestBeads_serves_only_the_fields_a_bead_has(t *testing.T) {
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal([]byte(got.body), &fields), "expected a JSON bead, got %q", got.body)
 	require.Equal(t, []string{"id", "status", "title"}, slices.Sorted(maps.Keys(fields)), "expected the keys of a bead with only the always-present fields")
-}
-
-func TestBdTimeout_defaults_to_five_seconds_when_zero(t *testing.T) {
-	t.Parallel()
-
-	require.Equal(t, 5*time.Second, server.ResolvedBdTimeout(0), "expected the default limit")
-	require.Equal(t, 2*time.Second, server.ResolvedBdTimeout(2*time.Second), "expected a set limit")
 }
 
 // awaitLookups waits until the stand-in has logged n prefix lookups.

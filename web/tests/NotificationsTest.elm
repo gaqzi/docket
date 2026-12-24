@@ -43,6 +43,8 @@ suite =
                 , { name = "says they stay on once the board lists the device turned on here", msgs = [ board 1 (Just []), found Nothing, turnedOn, landed 1 2, boardChanged 2 (Just [ device.endpoint ]) ], check = button "Notifying this device" }
                 , { name = "is not there once a board at the same seq has no notifications", msgs = onDevice ++ [ board 1 Nothing ], check = noButton }
                 , { name = "says nothing of a refused permission on a board with no notifications", msgs = [ board 1 Nothing, foundBlocked ], check = notBlocked }
+                , { name = "is not there on Work, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Main.TabOpened "work" ], check = noNotifyOnThePage }
+                , { name = "is not there on the backlog, where the threads offer it", msgs = [ board 1 (Just []), found Nothing, Main.TabOpened "backlog" ], check = noNotifyOnThePage }
                 ]
             )
         , describe "a press asks the shell"
@@ -219,6 +221,11 @@ boardOf seq devices =
             Fixtures.board
     in
     { base | seq = seq, notifications = Maybe.map (\held -> { key = "public-key", devices = held }) devices }
+
+
+noNotifyOnThePage : Main.Model -> Expectation
+noNotifyOnThePage =
+    viewOf >> Query.findAll [ dataPart "notify" ] >> Query.count (Expect.equal 0)
 
 
 board : Int -> Maybe (List String) -> Main.Msg

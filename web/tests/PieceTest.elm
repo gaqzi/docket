@@ -802,13 +802,12 @@ lanesIn =
 mastheadSuite : Test
 mastheadSuite =
     describe "Piece.masthead"
-        [ test "it is data-piece masthead with the heading Docket" <|
+        [ test "it is data-piece masthead with no heading, which is the bar's" <|
             \_ ->
                 mastheadIn (Just { stacks = 2, open = 2, answered = 2, parked = 1 })
                     |> Expect.all
                         [ Query.has [ attribute (Html.Attributes.attribute "data-piece" "masthead") ]
-                        , Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
-                        , Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                        , Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 0)
                         ]
         , describe "the summary reads"
             (List.map
@@ -824,13 +823,11 @@ mastheadSuite =
                 , ( { stacks = 2, open = 4, answered = 5, parked = 6 }, "2 stacks: 4 open, 5 answered, 6 parked" )
                 ]
             )
-        , test "with no counts it shows the heading and no summary" <|
+        , test "with no counts it shows no summary" <|
             \_ ->
                 mastheadIn Nothing
-                    |> Expect.all
-                        [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
-                        , Query.findAll [ part "summary" ] >> Query.count (Expect.equal 0)
-                        ]
+                    |> Query.findAll [ part "summary" ]
+                    |> Query.count (Expect.equal 0)
         ]
 
 

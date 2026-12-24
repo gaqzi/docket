@@ -8,11 +8,16 @@
 // web/tests/ReporterTest.elm. Which message the field's focus and blur send
 // and the place each model gives a card are tested in web/tests/MainTest.elm.
 // The two outline steps alone prove that a focused card's and a typing card's
-// outline shows below it, above the next card.
+// outline shows below it, above the next card. The steps on the bar alone prove
+// that it stays at the window's top over the threads while the stacks line
+// scrolls away, and that a thread moved to by j or k, or a field moved to by
+// Shift+Tab, is left clear of it, by k also at 800 px, where the bar is taller.
+// What the bar holds on each tab is tested in web/tests.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 import { outlineBelow } from "./outline";
+import { bar, barBottom } from "./bar";
 
 let server: Server;
 const servers: Server[] = [];
@@ -49,7 +54,7 @@ async function open(page: Page) {
   await expect(page.locator("#card-c3")).toContainText("Keep the flag?");
 }
 
-test("j moves to the next card, k back", async ({ page }) => {
+test("j moves to the next card, k back", async ({ page, request }) => {
   await open(page);
   await page.keyboard.press("j");
   await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
@@ -76,6 +81,123 @@ test("j moves to the next card, k back", async ({ page }) => {
 
     await expect(place(page, "c3")).toHaveAttribute("data-place", "focused");
     await expect(place(page, "c3")).toBeInViewport();
+  });
+
+  // Nine threads for the steps on the bar. c9 is taller than the window.
+  const more = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session: "s1",
+      project: "/work/shop",
+      source: "story-2",
+      kind: "story",
+      briefing: "the step after",
+      asks: Array.from({ length: 6 }, (_, i) => ({
+        question: `Which one, ${i + 4}?`,
+        options: ["yes", "no"],
+        recommendation: "yes",
+        why: i === 5 ? "MMMMMMM ".repeat(500) : "It is the simplest.",
+      })),
+    },
+  });
+  expect(more.status(), "POST /api/asks should succeed").toBe(200);
+  await expect(place(page, "c9")).toContainText("Which one, 9?");
+  await page.setViewportSize({ width: 1000, height: 600 });
+
+  const rect = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: r.height };
+    });
+
+  await test.step("the bar stays at the window's top while the threads scroll, over them, and the stacks line leaves the view", async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+    await expect(bar(page)).toBeVisible();
+    expect((await rect('[data-piece="bar"]')).top, "the bar's top").toBe(0);
+    await expect(bar(page).locator('[data-piece="tabs"] a')).toHaveText([
+      "Threads (9)",
+      "Work",
+      "Backlog (0 ready)",
+    ]);
+    await expect(bar(page).locator("#report-button")).toBeInViewport();
+    await expect(page.locator('[data-part="summary"]')).not.toBeInViewport();
+    await expect(bar(page), "the bar's ground is solid").toHaveCSS("background-color", /^rgb\(/);
+    const through = await bar(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [2, r.width / 2, r.width - 2].filter(
+        (x) => !el.contains(document.elementFromPoint(x, r.top + r.height / 2)),
+      );
+    });
+    expect(through, "where a thread lies over the bar").toEqual([]);
+  });
+
+  await test.step("a focused thread taller than the space left has its top at the bar's bottom", async () => {
+    for (let n = 4; n <= 9; n++) await page.keyboard.press("j");
+
+    await expect(place(page, "c9")).toHaveAttribute("data-place", "focused");
+    const bottom = await barBottom(page);
+    expect((await rect("#card-c9")).height, "c9 should not fit under the bar").toBeGreaterThan(600 - bottom);
+    await expect
+      .poll(async () => Math.abs((await rect("#card-c9")).top - bottom), {
+        message: "c9's top should be at the bar's bottom",
+      })
+      .toBeLessThanOrEqual(1);
+  });
+
+  // With `from` focused and at the window's top, k moves to `to` above it.
+  const kClearsBar = async (from: string, to: string) => {
+    await page.locator(`#card-${from}`).evaluate((el) => window.scrollBy(0, Math.ceil(el.getBoundingClientRect().top)));
+    expect((await rect(`#card-${to}`)).bottom, `${to} should be above the window`).toBeLessThanOrEqual(0);
+
+    await page.keyboard.press("k");
+
+    await expect(place(page, to)).toHaveAttribute("data-place", "focused");
+    const bottom = await barBottom(page);
+    await expect
+      .poll(async () => (await rect(`#card-${to}`)).top, { message: `${to}'s top should clear the bar` })
+      .toBeGreaterThanOrEqual(bottom - 0.5);
+    await expect(place(page, to)).toBeInViewport({ ratio: 1 });
+  };
+
+  await test.step("k to a thread above the window puts it at or below the bar's bottom", () => kClearsBar("c9", "c8"));
+
+  await test.step("at 800 px, k clears the taller bar", async () => {
+    const wide = await barBottom(page);
+    await page.setViewportSize({ width: 800, height: 600 });
+    expect(await barBottom(page), "the bar should be taller than at 1000 px").toBeGreaterThan(wide);
+
+    await kClearsBar("c8", "c7");
+
+    await page.setViewportSize({ width: 1000, height: 600 });
+  });
+
+  await test.step("Shift+Tab to a field out of view leaves it clear of the bar", async () => {
+    const field = page.locator("#card-c4 textarea");
+    for (const from of ["above the window", "behind the bar"]) {
+      await test.step(from, async () => {
+        const bottom = await barBottom(page);
+        // Focus the control after the field, then put the field out of view.
+        await field.evaluate((el, from) => {
+          const all = Array.from(
+            document.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), textarea, input, summary"),
+          );
+          all[all.indexOf(el as HTMLElement) + 1].focus({ preventScroll: true });
+          const r = el.getBoundingClientRect();
+          window.scrollBy(0, from === "behind the bar" ? r.top - 2 : r.bottom + 20);
+        }, from);
+        const hidden = await rect("#card-c4 textarea");
+        expect(hidden.top, "the field should start under the bar or higher").toBeLessThan(bottom);
+
+        await page.keyboard.press("Shift+Tab");
+
+        await expect(field).toBeFocused();
+        await expect
+          .poll(async () => (await rect("#card-c4 textarea")).top, {
+            message: "the field's top should clear the bar",
+          })
+          .toBeGreaterThanOrEqual(bottom - 0.5);
+      });
+    }
   });
 });
 

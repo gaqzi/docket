@@ -12,6 +12,7 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 let server: Server;
 const servers: Server[] = [];
@@ -61,6 +62,8 @@ test("? opens the key list and ? again closes it", async ({ page }) => {
   await page.keyboard.press("?");
 
   await expect(list(page)).toBeVisible();
+  const bottom = await barBottom(page);
+  expect((await list(page).boundingBox())!.y, "the list should open below the bar").toBeGreaterThanOrEqual(bottom);
 
   await page.keyboard.press("?");
 

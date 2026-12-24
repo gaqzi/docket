@@ -192,6 +192,24 @@ const frames = (page: Page) =>
     for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
   });
 
+// Resolves once the page's scroll position has held for 10 frames, which a
+// glide under way does not.
+const rest = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = window.scrollY;
+        let held = 0;
+        const next = () => {
+          held = window.scrollY === last ? held + 1 : 0;
+          last = window.scrollY;
+          if (held === 10) done();
+          else requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }),
+  );
+
 // The changes the page keeps in its storage for after a reload.
 const unsentIn = (page: Page) =>
   page.evaluate(() =>
@@ -278,7 +296,7 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
       expect
         .soft(
           await coveredByLine(page, {
-            heading: page.locator('[data-piece="masthead"] h1'),
+            heading: page.locator('[data-piece="bar"] h1'),
             summary: page.locator('[data-piece="masthead"] [data-part="summary"]'),
             "Report button": page.locator("#report-button"),
           }),
@@ -310,6 +328,7 @@ test("a pick that cannot be sent is kept across a reload and lands once", async 
     const lookAt = async (n: number, at: string) => {
       await expect(card(n)).toHaveAttribute("data-place", "focused");
       await frames(page);
+      await rest(page);
       moved.push({ at: `c${n}, ${at}`, ...(await controlsHit(card(n))) });
     };
     await yes(6).click();

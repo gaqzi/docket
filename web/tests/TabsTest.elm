@@ -392,7 +392,7 @@ clicks =
 shared : Test
 shared =
     describe "the page around the tabs"
-        [ describe "shows its heading, counts, tabs, connection line and newer page's bar, each with its Reload, Report button and keys hint on all three, and the Work section on Work only"
+        [ describe "shows the bar with its heading, tabs, Report button and keys hint, the connection line and newer page's bar, each with its Reload, on all three, the stack counts on the threads only and the Work section on Work only"
             (List.map
                 (\row ->
                     test row.name <|
@@ -401,18 +401,27 @@ shared =
                                 |> apply (Main.PageServed "build-2" Main.BoardUnchanged :: busy ++ row.msgs)
                                 |> viewing
                                 |> Expect.all
-                                    [ Query.find [ piece "masthead" ] >> Query.has [ text "1 open" ]
+                                    [ Query.children [ piece "bar" ] >> Query.count (Expect.equal 1)
+                                    , Query.find [ piece "bar" ]
+                                        >> Expect.all
+                                            [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                                            , Query.find [ piece "tabs" ] >> Query.has [ exactText "Threads (1)" ]
+                                            , Query.has [ piece "report-button" ]
+                                            , Query.has [ part "keys-hint" ]
+                                            ]
+                                    , Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
                                     , Query.findAll [ piece "tabs" ] >> Query.count (Expect.equal 1)
                                     , Query.find [ piece "sync" ] >> Query.has [ tag "button", text "Reload" ]
                                     , Query.find [ piece "reload" ] >> Query.has [ tag "button", text "Reload" ]
-                                    , Query.has [ piece "report-button" ]
-                                    , Query.has [ part "keys-hint" ]
+                                    , Query.findAll [ piece "report-button" ] >> Query.count (Expect.equal 1)
+                                    , Query.findAll [ piece "masthead" ] >> Query.count (Expect.equal row.masthead)
+                                    , Query.findAll [ exactText "1 stack: 1 open, 0 answered, 0 parked" ] >> Query.count (Expect.equal row.masthead)
                                     , Query.findAll [ piece "work" ] >> Query.count (Expect.equal row.work)
                                     ]
                 )
-                [ { name = "the threads", msgs = [], work = 0 }
-                , { name = "Work", msgs = [ toWork ], work = 1 }
-                , { name = "the backlog", msgs = [ toBacklog ], work = 0 }
+                [ { name = "the threads", msgs = [], masthead = 1, work = 0 }
+                , { name = "Work", msgs = [ toWork ], masthead = 0, work = 1 }
+                , { name = "the backlog", msgs = [ toBacklog ], masthead = 0, work = 0 }
                 ]
             )
         , describe "the browser title counts the blocked unit the same on every tab"

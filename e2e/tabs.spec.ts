@@ -3,9 +3,9 @@
 // its field after a trip to the backlog, the address with Back and Forward, the
 // address when a tab leaves a report reopened on Backlog and Back to it, each
 // tab's scroll position, kept across a reload, and left alone when a list
-// shorter on return grows again, the tabs on one line at 375 pixels, a pick
-// not yet sent kept across a reload of /backlog and sent from there, a click
-// outside a bead opened on Work or Backlog, and a glide left for Backlog.
+// shorter on return grows again, a pick not yet sent kept across a reload of
+// /backlog and sent from there, a click outside a bead opened on Work or
+// Backlog, and a glide left for Backlog.
 //
 // The tabs' links, counts and current mark, which clicks are left to the
 // browser, the keys and the key list on Work and Backlog, what each tab shows,
@@ -30,6 +30,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { frames } from "./frames";
 
 test.use({ viewport: { width: 1280, height: 600 } });
 
@@ -107,8 +108,7 @@ test.beforeEach(async ({ request }) => {
     PATH: `${bin}:${process.env.PATH}`,
   });
 
-  // The units Work lists, under one running session. The first is blocked on the
-  // owner, so the Work tab has its longest name.
+  // The units Work lists, under one running session.
   writeFileSync(
     join(server.sessions, `${process.pid}.json`),
     JSON.stringify({
@@ -127,9 +127,7 @@ test.beforeEach(async ({ request }) => {
         "version: 1",
         `project: ${alpha}`,
         `title: Unit ${n}`,
-        ...(n === 1
-          ? ["standing: blocked", "waiting on: human"]
-          : ["standing: working"]),
+        "standing: working",
         "session: s-work",
         `session pid: ${process.pid}`,
         "",
@@ -213,18 +211,6 @@ const shows = (page: Page, expected: typeof onThreads) =>
   expect.poll(() => where(page)).toEqual(expected);
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-
-// Resolves once that many more frames have been drawn.
-const frames = (page: Page, count: number) =>
-  page.evaluate(
-    (count) =>
-      new Promise<void>((done) => {
-        const next = (left: number) =>
-          left === 0 ? done() : requestAnimationFrame(() => next(left - 1));
-        next(count);
-      }),
-    count,
-  );
 
 // The furthest down the page can be scrolled.
 const bottom = (page: Page) =>
@@ -365,13 +351,7 @@ test("the owner switches between the threads, Work and the backlog by tab", asyn
       await bottom(page),
       "the list should reach the old position again",
     ).toBeGreaterThanOrEqual(left);
-    // A resize is observed before the next frame is painted.
-    await page.evaluate(
-      () =>
-        new Promise((painted) =>
-          requestAnimationFrame(() => requestAnimationFrame(painted)),
-        ),
-    );
+    await frames(page, 2);
     expect(await scrollY(page), "the page should not move").toBe(end);
   });
 
@@ -398,38 +378,6 @@ test("the owner switches between the threads, Work and the backlog by tab", asyn
     await shows(page, onThreads);
     await page.goForward();
     await shows(page, onWork);
-  });
-
-  await test.step("the tabs fit on one line at 375 px wide", async () => {
-    await page.setViewportSize({ width: 375, height: 800 });
-
-    const layout = await tabs(page)
-      .getByRole("link")
-      .evaluateAll((links) => {
-        const boxes = links.map((link) => link.getBoundingClientRect());
-        return {
-          // A link is a flex item, one box however its label wraps, so its
-          // lines are counted by its height.
-          linesPerTab: links.map((link, n) => {
-            const style = getComputedStyle(link);
-            const around = [
-              style.paddingTop,
-              style.paddingBottom,
-              style.borderTopWidth,
-              style.borderBottomWidth,
-            ].reduce((sum, width) => sum + parseFloat(width), 0);
-            return Math.round(
-              (boxes[n].height - around) / parseFloat(style.lineHeight),
-            );
-          }),
-          rows: new Set(boxes.map((box) => Math.round(box.top))).size,
-          inside: boxes.every(
-            (box) => box.left >= 0 && box.right <= window.innerWidth,
-          ),
-        };
-      });
-    expect(layout).toEqual({ linesPerTab: [1, 1, 1], rows: 1, inside: true });
-    await page.setViewportSize({ width: 1280, height: 600 });
   });
 
   await test.step("a pick not yet sent when /backlog is reloaded is sent once", async () => {

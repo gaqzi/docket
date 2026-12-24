@@ -4,7 +4,7 @@
 // set a bead's priority, by key and by tap: they alone prove the wiring from the
 // page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
 // bead's project and the log. By key: j and k move the focus between beads and
-// scroll to it, p and a digit set the priority, a lost reply is retried and
+// scroll to it, clear of the bar fixed at the top, p and a digit set the priority, a lost reply is retried and
 // applied once, and the bead keeps the focus when it moves to its new place.
 // By tap: a press on a
 // bead's row focuses it, its priority button and a choice set the priority,
@@ -32,6 +32,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
+import { frames } from "./frames";
 
 // The stand-in answers `bd config get issue_prefix` and
 // `bd list --json --limit 0` from the files in <cwd>/.fixture, and
@@ -259,8 +261,13 @@ test.describe("a bead's priority", () => {
     await expect(listedIds(page)).toHaveText(["al-2", "al-1"]);
 
     await test.step("j and k move the focus between beads, scrolled into view", async () => {
-      // Both beads' rows start above 200 px and al-1's starts below it.
+      // Room over the beads so that they start below a 200 px window, and room
+      // under them so that the page can scroll them above it.
       await page.setViewportSize({ width: 1000, height: 200 });
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>('[data-piece="backlog-project"]')!.style.marginTop = "300px";
+        document.body.style.paddingBottom = "1000px";
+      });
       await expect(row).not.toBeInViewport();
 
       await page.keyboard.press("j");
@@ -273,6 +280,26 @@ test.describe("a bead's priority", () => {
       await page.keyboard.press("j");
       await expect(row).toHaveAttribute("data-place", "focused");
       await expect(row).toBeInViewport({ ratio: 1 });
+      const bottom = await barBottom(page);
+      const top = (id: string) => bead(page, id).evaluate((el) => el.getBoundingClientRect().top);
+      await expect
+        .poll(() => top("al-1"), { message: "al-1 should clear the bar" })
+        .toBeGreaterThanOrEqual(bottom - 0.5);
+
+      const above = await bead(page, "al-2").evaluate((el) => {
+        window.scrollBy(0, el.getBoundingClientRect().bottom + 10);
+        return el.getBoundingClientRect().bottom;
+      });
+      expect(above, "al-2 should be above the window").toBeLessThanOrEqual(0);
+      await page.keyboard.press("k");
+
+      await expect(bead(page, "al-2")).toHaveAttribute("data-place", "focused");
+      await expect
+        .poll(() => top("al-2"), { message: "al-2 should clear the bar" })
+        .toBeGreaterThanOrEqual(bottom - 0.5);
+      await expect(bead(page, "al-2")).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("j");
+      await expect(row).toHaveAttribute("data-place", "focused");
     });
 
     await page.keyboard.press("p");
@@ -334,9 +361,7 @@ test.describe("a bead's priority", () => {
 
         await page.keyboard.press(key);
         // The page draws on the next frame, after any press the key itself made.
-        await page.evaluate(
-          () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
-        );
+        await frames(page, 2);
 
         await expect(choices, `the choices after ${key}`).toHaveCount(0);
         await expect(priority).toHaveText("P2");

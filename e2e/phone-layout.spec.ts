@@ -12,7 +12,10 @@
 // honour the viewport tag), hasTouch and 390x844. That both shells carry the
 // viewport tag is a go test (internal/server/styleguide_test.go). park and Use
 // on the field's line in a wide window is answer-textarea.spec.ts; which
-// keycaps show on a touch screen is keycaps-by-device.spec.ts.
+// keycaps show on a touch screen is keycaps-by-device.spec.ts. The steps on
+// the bar alone prove its rows at 375, 800 and 801 with long tab names, each
+// name whole on one line at 375 and 801, and that the bead panel and the report
+// box open below it on the phone.
 //
 // Also, on the phone, that the page is told it is one: Shift then Enter leaves a
 // new line in the answer field, and an Enter that carries Shift with no Shift
@@ -39,6 +42,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { bar, barBottom } from "./bar";
 
 // The stand-in bd of bead-links.spec.ts: it knows prefix sh and bead sh-12.
 const standIn = `#!/bin/sh
@@ -170,7 +174,7 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(w.scroll, "the page should not scroll sideways").toBe(w.client);
 }
 
-test("the page fits a phone's width", async ({ browser }) => {
+test("the page fits a phone's width", async ({ browser, request, page: mouse }) => {
   const { page, context } = await openOnPhone(browser);
 
   expect(
@@ -185,8 +189,156 @@ test("the page fits a phone's width", async ({ browser }) => {
   ).toBe("16px");
   await expectNoSidewaysScroll(page);
 
+  await test.step("at 375 the long tab names are on one line, under Docket and Report", async () => {
+    for (let i = 0; i < 11; i++) await postQuestion(request, "s1", `Which one, ${i + 2}?`);
+    await showLongTabNames(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    await page.reload();
+
+    await expectTabNames(page);
+    const { title, links, report } = await barBoxes(page);
+    for (const link of links) {
+      expect.soft(link.lines, "a tab's name should not wrap").toBe(1);
+      expectTextFits(link);
+      expect(link.top, "the tabs should share one line").toBe(links[0].top);
+      expect(link.top, "the tabs should be below Docket").toBeGreaterThanOrEqual(title.bottom - 0.5);
+      expect(link.top, "the tabs should be below Report").toBeGreaterThanOrEqual(report.bottom - 0.5);
+    }
+    expect(report.top, "Docket and Report should share a row").toBeLessThan(title.bottom);
+    expect(title.top, "Docket and Report should share a row").toBeLessThan(report.bottom);
+    await expect(bar(page).locator('[data-piece="tabs"] a').first()).toHaveCSS("font-size", "13px");
+    await expectNoSidewaysScroll(page);
+  });
+
+  await test.step("with a mouse the bar is one row at 801 and two at 800", async () => {
+    await showLongTabNames(mouse);
+    await openAtWidth(mouse, 801);
+    await expectTabNames(mouse);
+
+    await test.step("801", async () => {
+      const { title, links, report } = await barBoxes(mouse);
+      for (const link of links) expectTextFits(link);
+      for (const part of [...links, report]) {
+        expect.soft(part.lines, "nothing in the bar should wrap").toBe(1);
+        expect(part.top, "the bar should be one row").toBeLessThan(title.bottom);
+        expect(part.bottom, "the bar should be one row").toBeGreaterThan(title.top);
+      }
+      await expectNoSidewaysScroll(mouse);
+    });
+
+    await test.step("800", async () => {
+      await mouse.setViewportSize({ width: 800, height: 800 });
+
+      const { title, links } = await barBoxes(mouse);
+      for (const link of links) {
+        expect(link.top, "the tabs should be on a second row").toBeGreaterThanOrEqual(title.bottom - 0.5);
+      }
+    });
+  });
+
   await context.close();
 });
+
+// Twelve open threads, twelve units blocked in their terminal and 123 ready
+// beads: the board and the backlog as docket answers them, with those added.
+async function showLongTabNames(page: Page) {
+  const unit = (i: number) => ({
+    unit: `sh-${i}`,
+    project: shop,
+    title: "Blocked",
+    standing: "blocked",
+    step: "",
+    waitingOn: "human",
+  });
+  const bead = (i: number) => ({
+    id: `sh-${i}`,
+    title: "Ready",
+    status: "open",
+    priority: 2,
+    type: "task",
+    labels: [],
+    ready: true,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/board",
+    async (route) => {
+      const response = await route.fetch();
+      if (response.status() !== 200) return route.fulfill({ response });
+      const board = await response.json();
+      board.units = Array.from({ length: 12 }, (_, i) => unit(i));
+      await route.fulfill({ response, json: board });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/backlog",
+    (route) =>
+      route.fulfill({
+        json: {
+          projects: [{ project: shop, name: "shop", beads: Array.from({ length: 123 }, (_, i) => bead(i)) }],
+        },
+      }),
+  );
+}
+
+const expectTabNames = (page: Page) =>
+  expect(page.locator('[data-piece="bar"] [data-piece="tabs"] a')).toHaveText([
+    "Threads (12)",
+    "Work (12 blocked)",
+    "Backlog (123 ready)",
+  ]);
+
+// A part's box and its lines, counted by its height: a flex item is one box
+// however its text wraps. A tab also gives where its text ends, which the box
+// does not show when the text runs out of it, and where the text has to end:
+// the next tab, or the bar's padding.
+const barBoxes = (page: Page) =>
+  bar(page).evaluate((el) => {
+    const of = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      const style = getComputedStyle(e);
+      const around = [
+        style.paddingTop,
+        style.paddingBottom,
+        style.borderTopWidth,
+        style.borderBottomWidth,
+      ].reduce((sum, width) => sum + parseFloat(width), 0);
+      const lines = Math.round((r.height - around) / parseFloat(style.lineHeight));
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, lines };
+    };
+    const barEnd = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+    const tabs = Array.from(el.querySelectorAll('[data-piece="tabs"] a'));
+    return {
+      title: of(el.querySelector("h1")!),
+      report: of(el.querySelector("#report-button")!),
+      links: tabs.map((tab, i) => {
+        const text = document.createRange();
+        text.selectNodeContents(tab);
+        const next = tabs[i + 1];
+        return {
+          ...of(tab),
+          name: tab.textContent,
+          textRight: text.getBoundingClientRect().right,
+          nextLeft: next ? next.getBoundingClientRect().left : barEnd,
+          barEnd,
+        };
+      }),
+    };
+  });
+
+type Tab = Awaited<ReturnType<typeof barBoxes>>["links"][number];
+
+function expectTextFits(tab: Tab) {
+  expect
+    .soft(tab.textRight, `${tab.name}: the text should end inside its own box`)
+    .toBeLessThanOrEqual(tab.right + 0.5);
+  expect
+    .soft(tab.textRight, `${tab.name}: the text should end inside the bar's padding`)
+    .toBeLessThanOrEqual(tab.barEnd + 0.5);
+  expect
+    .soft(tab.textRight, `${tab.name}: the text should be clear of what follows`)
+    .toBeLessThanOrEqual(tab.nextLeft + 0.5);
+}
 
 async function postQuestion(
   request: APIRequestContext,
@@ -376,6 +528,11 @@ test("the bead panel fits a phone", async ({ browser }) => {
   ).toBeCloseTo(390 - 8, 1);
   await expectNoSidewaysScroll(page);
 
+  await test.step("the bead panel opens below the bar", async () => {
+    const bottom = await barBottom(page);
+    expect((await box(panel)).top, "the panel's top").toBeGreaterThanOrEqual(bottom);
+  });
+
   await test.step("the report box", async () => {
     await panel.getByRole("button", { name: "Close" }).tap();
     await expect(panel).toHaveCount(0);
@@ -392,6 +549,7 @@ test("the bead panel fits a phone", async ({ browser }) => {
       1,
     );
     await expectNoSidewaysScroll(page);
+    expect(b.top, "the box should open below the bar").toBeGreaterThanOrEqual(await barBottom(page));
   });
 
   const reportText = page.locator('#report-box textarea[data-part="text"]');

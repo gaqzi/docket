@@ -12,7 +12,7 @@
 // card", alone proves that after the owner types in c2, c1's path with a line
 // is still a link that opens the file with that line marked and c2's field
 // holds the typing. The step on the sync line proves that the panel ends above
-// it.
+// it, and opens below the bar.
 
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -27,6 +27,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -209,6 +210,9 @@ test.describe("file view", () => {
         });
         await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
 
+        expect
+          .soft((await panel.boundingBox())!.y, `the panel should open below the bar, ${viewport.width} px wide`)
+          .toBeGreaterThanOrEqual(await barBottom(page));
         const last = (await panel.locator('[data-part="line"]').last().boundingBox())!;
         const line = (await sync.boundingBox())!;
         expect

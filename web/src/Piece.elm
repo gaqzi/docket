@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -1731,7 +1731,7 @@ masthead counts =
     headed counts []
 
 
-{-| What the heading says of notifications: a button that shows whether they are
+{-| What the masthead says of notifications: a button that shows whether they are
 on for this device, over why the last press was not applied, or that the browser
 refuses them.
 -}
@@ -1769,14 +1769,13 @@ notifyingMasthead counts notifying =
 headed : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> List (Html msg) -> Html msg
 headed counts below =
     div [ attribute "data-piece" "masthead", attribute "data-state" "default" ]
-        (h1 [] [ text "Docket" ]
-            :: (case counts of
-                    Just shown ->
-                        [ p [ attribute "data-part" "summary" ] [ text (summaryLine shown) ] ]
+        ((case counts of
+            Just shown ->
+                [ p [ attribute "data-part" "summary" ] [ text (summaryLine shown) ] ]
 
-                    Nothing ->
-                        []
-               )
+            Nothing ->
+                []
+         )
             ++ below
         )
 
@@ -1969,6 +1968,23 @@ keyRowCaps row =
             row.keys
                 |> List.map keycap
                 |> List.intersperse (text ", ")
+
+
+{-| The bar fixed at the top of the window: the page's heading, the tabs, the
+keys hint when asked for, and the Report button.
+-}
+bar : { tabs : Html msg, hint : Bool, onReport : msg } -> Html msg
+bar config =
+    div [ id "bar", attribute "data-piece" "bar", attribute "data-state" "default" ]
+        [ h1 [] [ text "Docket" ]
+        , config.tabs
+        , if config.hint then
+            keysHint
+
+          else
+            text ""
+        , reportButton { onOpen = config.onReport }
+        ]
 
 
 {-| The button that opens the report box.

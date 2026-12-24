@@ -44,6 +44,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildBoardF } from "./board-f";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 const root = resolve(__dirname, "..");
 
@@ -196,8 +197,8 @@ test("a report keeps what was on screen and its folder restores the page", async
   // above the sync line, a few frames later. A scroll made before that jump
   // lands would be undone by it.
   await expect
-    .poll(async () => Math.abs((await card.boundingBox())!.y), {
-      message: "the page should rest with c1 at its top",
+    .poll(async () => Math.abs((await card.boundingBox())!.y - (await barBottom(page))), {
+      message: "the page should rest with c1's top at the bar's bottom",
     })
     .toBeLessThanOrEqual(1);
   await c1Answer(page).fill("maybe 80");
@@ -226,7 +227,11 @@ test("a report keeps what was on screen and its folder restores the page", async
 
   await expect(page.locator("#report-notice")).toHaveText("Filed r1");
   await expect(page.locator("#report-notice")).toHaveCSS("position", "fixed");
-  await expect(page.locator("#report-notice")).toHaveCSS("top", "40px");
+  const bottom = await barBottom(page);
+  expect(
+    (await page.locator("#report-notice").boundingBox())!.y,
+    "the notice should open below the bar",
+  ).toBeGreaterThanOrEqual(bottom);
   await expect(page.locator("#report-notice")).toHaveCSS("right", "8px");
   await expect(page.locator("#report-box")).toBeVisible();
   await expect(page.locator("#report-text")).toHaveValue("");

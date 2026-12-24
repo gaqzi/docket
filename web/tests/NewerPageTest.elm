@@ -100,7 +100,7 @@ suite =
                                 |> Query.children []
                                 |> Query.index 0
                                 |> Query.children []
-                                |> Query.count (Expect.equal 7)
+                                |> Query.count (Expect.equal 5)
                 )
                 [ ( "with no newer page", Fixtures.fresh )
                 , ( "with a newer page", offering )

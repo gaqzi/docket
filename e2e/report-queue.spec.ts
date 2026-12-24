@@ -20,6 +20,7 @@ import { test, expect, Page } from "@playwright/test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 const servers: Server[] = [];
 
@@ -121,7 +122,7 @@ test("a report is filed once over a patchy connection", async ({ page }) => {
     await expect(text).toBeFocused();
   });
 
-  await test.step("the list sits below the buttons, and below the Report button when the box is closed", async () => {
+  await test.step("the list sits below the buttons, and below the bar when the box is closed", async () => {
     await expect(entry).toContainText("slow on bus");
     const listed = (await list.boundingBox())!;
     expect(listed.y, "the list should be below File").toBeGreaterThanOrEqual(
@@ -135,12 +136,11 @@ test("a report is filed once over a patchy connection", async ({ page }) => {
 
     await expect(box).toHaveCount(0);
     await expect(list).toHaveCSS("position", "fixed");
-    await expect(list).toHaveCSS("top", "72px");
     await expect(list).toHaveCSS("right", "8px");
     expect(
       (await list.boundingBox())!.y,
-      "the list should be below the Report button",
-    ).toBeGreaterThanOrEqual(await bottomOf(page, "#report-button"));
+      "the list should be below the bar",
+    ).toBeGreaterThanOrEqual(await barBottom(page));
   });
 
   await test.step("a report whose reply was lost is filed once", async () => {

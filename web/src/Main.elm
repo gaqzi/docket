@@ -1954,8 +1954,8 @@ stopBefore msg =
         Ports.glide Nothing
 
 
-{-| Scrolls the page so the card is in view above the sync line, and not at
-all if it already is. A glide's offset comes back as GlideMeasured, since a task
+{-| Scrolls the page so the card is in view between the bar and the sync line,
+and not at all if it already is. A glide's offset comes back as GlideMeasured, since a task
 cannot call a port.
 -}
 scrollIntoView : Motion -> String -> Cmd Msg
@@ -1974,7 +1974,8 @@ scrollIntoView motion card =
                 |> Task.attempt (Result.map (Tuple.second >> GlideMeasured card) >> Result.withDefault NoOp)
 
 
-{-| Scrolls straight to where the element is in view above the sync line.
+{-| Scrolls straight to where the element is in view between the bar and the
+sync line.
 -}
 jumpTo : String -> Cmd Msg
 jumpTo id =
@@ -1992,22 +1993,31 @@ jumpTo id =
 
 
 {-| The page's horizontal offset, and the vertical one that brings the element
-into view above the sync line, none when it already is.
+into view between the bar and the sync line, none when it already is.
 -}
 offsetShowing : String -> Task.Task Dom.Error ( Float, Maybe Float )
 offsetShowing id =
-    Task.map3 (\viewport found room -> ( viewport.viewport.x, scrollTarget (aboveSyncLine room viewport.viewport) found.element ))
+    Task.map4 (\viewport bar found room -> ( viewport.viewport.x, scrollTarget (clearOfFixed bar.element room viewport.viewport) (liftedBy bar.element found.element) ))
         Dom.getViewport
+        (Dom.getElement "bar")
         (Dom.getElement id)
         roomKept
 
 
-{-| The viewport less the given room at its bottom, which is kept for the sync
-line and the reload bar.
+{-| The viewport less the room that is kept for the bar at its top and, at its
+bottom, the given room for the sync line and the reload bar.
 -}
-aboveSyncLine : Float -> { a | height : Float } -> { a | height : Float }
-aboveSyncLine room viewport =
-    { viewport | height = viewport.height - room }
+clearOfFixed : { b | height : Float } -> Float -> { a | height : Float } -> { a | height : Float }
+clearOfFixed bar room viewport =
+    { viewport | height = viewport.height - bar.height - room }
+
+
+{-| The element moved up by the bar's height, so that a scroll which brings it
+to the window's top brings the element itself to the bar's bottom.
+-}
+liftedBy : { b | height : Float } -> { a | y : Float } -> { a | y : Float }
+liftedBy bar element =
+    { element | y = element.y - bar.height }
 
 
 {-| The room the page keeps at the bottom of the window as it is drawn now: the
@@ -2015,15 +2025,16 @@ sync line's, and under it the reload bar's height while that shows.
 -}
 roomKept : Task.Task x Float
 roomKept =
-    -- "reload-bar" is the id Piece.reloadBar gives the bar.
+    -- "reload-bar" is the id Piece.reloadBar gives the reload bar.
     Dom.getElement "reload-bar"
         |> Task.map (\bar -> syncRoom + bar.element.height)
-        -- The only error is that no bar is drawn.
+        -- The only error is that no reload bar is drawn.
         |> Task.onError (\_ -> Task.succeed syncRoom)
 
 
 {-| The room kept for the sync line at the bottom of the window, in pixels. It
-must match the 142px in --sync-room in web/style.css, without the bar's height.
+must match the 142px in --sync-room in web/style.css, without the reload
+bar's height.
 -}
 syncRoom : Float
 syncRoom =
@@ -5302,7 +5313,8 @@ viewApp model =
             :: viewBeadTitle model
             :: viewFilePanel model.file
             :: viewSync model
-            :: viewHeader model
+            :: viewBar model
+            :: viewMasthead model
             :: viewScreen model
         )
 
@@ -5450,33 +5462,39 @@ unsentChanges model =
     }
 
 
-{-| The page's heading over its tabs, in one element.
+{-| What stays at the top of the window on every tab.
 -}
-viewHeader : Model -> Html Msg
-viewHeader model =
-    div []
-        [ viewMasthead model
-        , Piece.tabs
-            { current = model.screen
-            , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
-            , blocked = List.length (Board.blockedInTerminal (drawnBoard model))
-            , ready = Maybe.map readyCount model.backlog
-            , onOpen = TabOpened
-            }
-        ]
+viewBar : Model -> Html Msg
+viewBar model =
+    Piece.bar
+        { tabs =
+            Piece.tabs
+                { current = model.screen
+                , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
+                , blocked = List.length (Board.blockedInTerminal (drawnBoard model))
+                , ready = Maybe.map readyCount model.backlog
+                , onOpen = TabOpened
+                }
+        , hint = model.typing == Nothing && model.reporter == Nothing
+        , onReport = ReportOpened
+        }
 
 
-{-| The page's heading, with its word on notifications where docket and the
-browser both can.
+{-| The stack counts over the threads, with the page's word on notifications
+where docket and the browser both can; nothing on the other tabs.
 -}
 viewMasthead : Model -> Html Msg
 viewMasthead model =
-    case Maybe.map2 (notifyingOf model) model.board.notifications model.push of
-        Just notifying ->
-            Piece.notifyingMasthead (mastheadCounts model) notifying
+    if model.screen /= "board" then
+        text ""
 
-        Nothing ->
-            Piece.masthead (mastheadCounts model)
+    else
+        case Maybe.map2 (notifyingOf model) model.board.notifications model.push of
+            Just notifying ->
+                Piece.notifyingMasthead (mastheadCounts model) notifying
+
+            Nothing ->
+                Piece.masthead (mastheadCounts model)
 
 
 notifyingOf : Model -> Board.Notifications -> Push.Found -> Piece.Notifying Msg
@@ -5492,7 +5510,7 @@ notifyingOf model held found =
             }
 
 
-{-| The counts under the page's heading, none while a report restores.
+{-| The masthead's counts, none while a report restores.
 -}
 mastheadCounts : Model -> Maybe { stacks : Int, open : Int, answered : Int, parked : Int }
 mastheadCounts model =
@@ -5575,14 +5593,8 @@ viewReporter model =
     -- Each part keeps its place, an empty node standing in for an absent one:
     -- a box redrawn because the notice came would lose the owner's cursor.
     div []
-        [ Piece.reportButton { onOpen = ReportOpened }
-        , if model.reporter == Nothing then
+        [ if model.reporter == Nothing then
             viewUnsent model
-
-          else
-            text ""
-        , if model.typing == Nothing && model.reporter == Nothing then
-            Piece.keysHint
 
           else
             text ""

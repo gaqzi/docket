@@ -3,8 +3,8 @@
 // the real server, offers the reload without making it and without redrawing or
 // blurring the field the owner types in, holds the offer in a bar along the
 // window's bottom edge with Reload off every Send button, the connection line
-// above the bar and the page's end above the line, moves the owner to a card
-// clear of the line, and that pressing Reload loads the new page files and keeps
+// above the bar and the page's end above the line, both below the bar fixed at
+// the top, moves the owner to a card clear of that bar and the line, and that pressing Reload loads the new page files and keeps
 // a pick that could not be sent.
 
 import { test, expect, type Page } from "@playwright/test";
@@ -13,6 +13,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 const root = resolve(__dirname, "..");
 const offer = "A newer version is ready. Reload (text you have typed but not sent is lost)";
@@ -74,6 +75,12 @@ async function expectBarClearOfThePage(page: Page, width: number, height: number
     `Reload, at x ${reload.x} to ${reload.x + reload.width}, should share no horizontal span with a Send button`,
   ).toEqual([]);
   const line = (await page.locator(".sync-line").boundingBox())!;
+  await expect(
+    page.locator(".sync-line").getByRole("button", { name: "Reload", exact: true }),
+  ).toBeVisible();
+  const under = await barBottom(page);
+  expect(line.y, "the connection line should be below the top bar").toBeGreaterThanOrEqual(under);
+  expect((await bar.boundingBox())!.y, "the reload bar should be below the top bar").toBeGreaterThanOrEqual(under);
   expect(line.y + line.height, "the connection line should sit above the bar").toBeLessThanOrEqual(
     (await bar.boundingBox())!.y,
   );
@@ -132,7 +139,7 @@ test("an open page offers to reload a newer build, and pressing it keeps the uns
   await page.goto(`${url}/`);
   const card = page.locator("#card-c1");
   const unsent = card.locator('[data-part="unsent"]');
-  const heading = page.locator('[data-piece="masthead"] h1');
+  const heading = page.locator('[data-piece="bar"] h1');
   const bar = page.locator('[data-piece="reload"]');
   const reload = bar.getByRole("button", { name: "Reload", exact: true });
   await card.getByRole("button", { name: "8080 (suggested)" }).click();
@@ -224,6 +231,9 @@ test("an open page offers to reload a newer build, and pressing it keeps the uns
     await frames(page);
     expect(await bottomOfNext(), "the card moved to by key should end above the connection line").toBeLessThanOrEqual(
       await lineTop(),
+    );
+    expect((await next.boundingBox())!.y, "it should start below the top bar").toBeGreaterThanOrEqual(
+      await barBottom(page),
     );
   });
 

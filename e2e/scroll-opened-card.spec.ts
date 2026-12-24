@@ -7,6 +7,7 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 let server: Server;
 const servers: Server[] = [];
@@ -73,6 +74,16 @@ async function openDocket(
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
   await page.keyboard.press("j");
   await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
+  // The jump is made some frames after the focus is drawn.
+  await expect
+    .poll(
+      async () => {
+        const e = await edges(page);
+        return e.top >= 0 && e.bottom <= e.window;
+      },
+      { message: "j's scroll should have brought c2 into view" },
+    )
+    .toBe(true);
   await settled(page);
 }
 
@@ -143,13 +154,14 @@ async function opensIntoView(
     (await edges(page)).height - before.height,
     "c2 must grow by more than 10 px, to push its bottom out of the window",
   ).toBeGreaterThan(10);
+  const under = await barBottom(page);
   await expect
     .poll(
       async () => {
         const e = await edges(page);
-        return e.top >= 0 && e.bottom <= e.window;
+        return e.top >= under - 0.5 && e.bottom <= e.window;
       },
-      { message: "c2's top and bottom edges should both be inside the window" },
+      { message: "c2 should be wholly inside the window, under the bar" },
     )
     .toBe(true);
 }
@@ -190,26 +202,27 @@ test("opening a section of a card brings the whole card into view, and closing o
 
   await test.step("closing a section does not move the page", async () => {
     await openDocket(page, request);
-    // Opened near the window's top, c2 stays wholly in view, so no scroll of
-    // the opening can arrive after the page is placed below.
-    await page.evaluate(() => {
+    // Opened near the bar, c2 stays wholly in view, so no scroll of the
+    // opening can arrive after the page is placed below.
+    const bottom = await barBottom(page);
+    await page.evaluate((bottom) => {
       const r = document.getElementById("card-c2")!.getBoundingClientRect();
-      window.scrollBy(0, r.top - 20);
-    });
+      window.scrollBy(0, r.top - bottom - 20);
+    }, bottom);
     await working(page).locator("summary").click();
     await expect(working(page)).toHaveAttribute("open", "");
     await twoFrames(page);
     await settled(page);
-    await page.evaluate(() => {
-      const r = document.getElementById("card-c2")!.getBoundingClientRect();
-      window.scrollBy(0, r.top + 100);
-    });
-    expect(Math.abs((await edges(page)).top + 100)).toBeLessThan(1);
+    // The summary a little under the bar, so that c2's top is behind it.
+    await working(page)
+      .locator("summary")
+      .evaluate((el, bottom) => window.scrollBy(0, el.getBoundingClientRect().top - bottom - 30), bottom);
+    expect((await edges(page)).top, "c2 should start out of view").toBeLessThan(bottom);
     const summary = await working(page).locator("summary").boundingBox();
     expect(
       summary!.y,
-      "the summary should be in the window, so the click does not scroll",
-    ).toBeGreaterThanOrEqual(0);
+      "the summary should be under the bar, so the click does not scroll",
+    ).toBeGreaterThanOrEqual(bottom);
     expect(summary!.y + summary!.height).toBeLessThanOrEqual(800);
     const before = await scrollY(page);
 

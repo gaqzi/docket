@@ -693,16 +693,14 @@ theList =
                         [ Query.index -2 >> Query.has [ id "report-cancel" ]
                         , Query.index -1 >> Query.has [ dataPiece "unsent-reports" ]
                         ]
-        , test "sits directly after the Report button when the box is closed" <|
+        , test "is listed outside the bar when the box is closed" <|
             \_ ->
                 apply (fileWith "one" [] ++ [ Main.ReportClosed ]) Fixtures.fresh
                     |> viewing
-                    |> Query.children []
-                    |> Query.index 0
-                    |> Query.children []
                     |> Expect.all
-                        [ Query.index 0 >> Query.has [ id "report-button" ]
-                        , Query.index 1 >> Query.has [ dataPiece "unsent-reports" ]
+                        [ Query.findAll [ dataPiece "unsent-reports" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ dataPiece "bar" ] >> Query.count (Expect.equal 1)
+                        , Query.find [ dataPiece "bar" ] >> Query.hasNot [ dataPiece "unsent-reports" ]
                         ]
         , test "a box holding files leaves the file input's value alone" <|
             \_ ->

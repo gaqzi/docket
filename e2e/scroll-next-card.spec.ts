@@ -15,6 +15,8 @@
 
 import { test, expect, Page, Route } from "@playwright/test";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
+import { frames } from "./frames";
 
 let server: Server;
 const servers: Server[] = [];
@@ -92,22 +94,11 @@ const edges = (page: Page, card: string) =>
 
 const whollyInView = async (page: Page, card: string) => {
   const e = await edges(page, card);
-  return e.top >= 0 && e.bottom <= e.window;
+  return e.top >= (await barBottom(page)) - 0.5 && e.bottom <= e.window;
 };
 
 // The room the page keeps for the sync line at the window's bottom.
 const syncRoom = 142;
-
-const frames = (page: Page, count: number) =>
-  page.evaluate(
-    (count) =>
-      new Promise<void>((done) => {
-        const next = (left: number) =>
-          left === 0 ? done() : requestAnimationFrame(() => next(left - 1));
-        next(count);
-      }),
-    count,
-  );
 
 // The scroll position once it has held for that many frames. A settle before an
 // assertion keeps 30; one that only sets a step up may take fewer.
@@ -259,7 +250,8 @@ test("the page goes to the card docket moves the owner to", async ({
 }) => {
   await test.step("the glide ends on the card even when the answer grew the card above it", async () => {
     await openDocket(page, request, {
-      c2: "MMMMMMM ".repeat(200),
+      c1: "MMMMMMM ".repeat(40),
+      c2: "MMMMMMM ".repeat(150),
       c3: "MMMMMMM ".repeat(500),
     });
     const field = page.locator("#card-c1 textarea");
@@ -319,38 +311,51 @@ test("the page goes to the card docket moves the owner to", async ({
 
     await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
     await expect
-      .poll(async () => (await edges(page, "c2")).top, {
-        message: "c2's top edge should be at the window's top",
+      .poll(async () => (await edges(page, "c2")).top - (await barBottom(page)), {
+        message: "c2's top edge should be at the bar's bottom",
       })
       .toBeCloseTo(0, 0);
   });
 
+  await test.step("at 800 px wide the glide ends with the card's top below the taller bar", async () => {
+    const wide = await barBottom(page);
+    await page.setViewportSize({ width: 800, height: 800 });
+    await openDocket(page, request, { c1: "MMMMMMM ".repeat(500), c2: "MMMMMMM ".repeat(500) });
+    expect(await barBottom(page), "the bar should be taller than at 1280 px").toBeGreaterThan(wide);
+    await focusFirstCard(page);
+    const from = await recordScroll(page, "c2");
+
+    await page.keyboard.press("a");
+
+    await expect(place(page, "c2")).toHaveAttribute("data-place", "focused");
+    await expect
+      .poll(async () => (await edges(page, "c2")).top - (await barBottom(page)), {
+        message: "c2's top edge should be at the bar's bottom",
+      })
+      .toBeCloseTo(0, 0);
+    const to = await restingY(page);
+    expect((await edges(page, "c2")).top - (await barBottom(page)), "it should stay there").toBeCloseTo(0, 0);
+    expect(between(await seenScrolls(page), from, to), "the page should have glided").not.toEqual([]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
   await test.step("a next card already wholly in view does not scroll the page", async () => {
     await openDocket(page, request, { c3: "MMMMMMM ".repeat(500) });
-    await page.evaluate(() => {
+    const bottom = await barBottom(page);
+    await page.evaluate((bottom) => {
       const c2 = document.getElementById("card-c2")!.getBoundingClientRect();
-      window.scrollBy(0, c2.top - 20);
-    });
+      window.scrollBy(0, c2.top - bottom - 20);
+    }, bottom);
     await page.keyboard.press("j");
     await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
     await expect
-      .poll(
-        async () => {
-          const first = await scrollY(page);
-          await page.evaluate(
-            () =>
-              new Promise<void>((done) =>
-                requestAnimationFrame(() => requestAnimationFrame(() => done())),
-              ),
-          );
-          return first === (await scrollY(page));
-        },
-        { message: "j's own scroll should settle before a is pressed" },
-      )
-      .toBe(true);
+      .poll(async () => (await edges(page, "c1")).top - bottom, {
+        message: "j's own scroll should bring c1 under the bar before a is pressed",
+      })
+      .toBeCloseTo(0, 0);
     const e = await edges(page, "c2");
     expect(await scrollY(page), "the page should start scrolled").toBeGreaterThan(0);
-    expect(e.top, "c2 should start inside the window").toBeGreaterThanOrEqual(0);
+    expect(e.top, "c2 should start under the bar").toBeGreaterThanOrEqual(bottom);
     expect(e.bottom, "c2 should start inside the window").toBeLessThanOrEqual(
       e.window,
     );

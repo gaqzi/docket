@@ -1,7 +1,8 @@
 // Browser tests of the style guide page and the reporter's pieces: the guide
 // paints each piece from the palette in the dark and the light scheme, with
-// the layout only a browser shows, and the board's report button and box sit
-// at their fixed places, the button opaque and the same as the guide's sample.
+// the layout only a browser shows, and the board's report button is opaque and
+// the same as the guide's sample, and its box sits at its fixed place below the
+// bar.
 // They alone prove those computed styles. What the guide holds, its text, the
 // key list, the keys hint and the rendered text are elm-test rows
 // (GuideTest.elm); the palette's variables and their values are go tests
@@ -10,6 +11,7 @@
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
+import { barBottom } from "./bar";
 
 let server: Server;
 
@@ -302,9 +304,6 @@ test("the report button is opaque and the same on the board and in the guide", a
     await expect(board).toHaveCSS("border-top-style", "solid");
     await expect(board).toHaveCSS("border-top-color", rule);
     await expect(board).toHaveCSS("color", ink);
-    await expect(board).toHaveCSS("position", "fixed");
-    await expect(board).toHaveCSS("top", "8px");
-    await expect(board).toHaveCSS("right", "8px");
 
     await page.goto(`${server.url}/_internal/style-guide/`);
     const sample = page
@@ -317,16 +316,13 @@ test("the report button is opaque and the same on the board and in the guide", a
 
   await test.step("the reporter's pieces sit at their fixed places on the board", async () => {
     await page.goto(`${server.url}/`);
-    const button = page.locator("#report-button");
-    await expect(button).toHaveCSS("position", "fixed");
-    await expect(button).toHaveCSS("top", "8px");
-    await expect(button).toHaveCSS("right", "8px");
+    const bottom = await barBottom(page);
 
-    await button.click();
+    await page.locator("#report-button").click();
 
     const box = page.locator("#report-box");
     await expect(box).toHaveCSS("position", "fixed");
-    await expect(box).toHaveCSS("top", "72px");
+    expect((await box.boundingBox())!.y, "the box should open below the bar").toBeGreaterThanOrEqual(bottom);
     await expect(box).toHaveCSS("right", "8px");
     await expect(box).toHaveCSS("width", "320px");
   });

@@ -542,23 +542,8 @@ body {
   }
 }
 
-/* The right padding keeps the heading and the summary clear of the fixed
-   Report button at phone width. */
 [data-piece="masthead"] {
-  padding: 8px 88px 0 8px;
-}
-
-/* The Report button is wider where it shows its keycap. */
-@media (hover: hover) and (pointer: fine) {
-  [data-piece="masthead"] {
-    padding-right: 112px;
-  }
-}
-
-[data-piece="masthead"] h1 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
+  padding: 8px 8px 0;
 }
 
 [data-piece="masthead"] [data-part="summary"] {
@@ -584,10 +569,51 @@ body {
   font-size: 14px;
 }
 
+/* The bar is fixed at the window's top, over the cards and their marks and
+   under the panels and the report box. Its height differs by width: the page
+   starts below it, the browser's own scroll to a focused field stops below it,
+   and the panels, the key list and the report's pieces open below it. The page
+   scrolls a card clear of it by the height it reads from the bar. */
+:root {
+  --top-bar-height: 48px;
+  --below-bar: calc(var(--top-bar-height) + 8px);
+}
+
+html {
+  scroll-padding-top: var(--top-bar-height);
+}
+
+body:has(> div > [data-piece="bar"]) {
+  padding-top: var(--top-bar-height);
+}
+
+[data-piece="bar"] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  height: var(--top-bar-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 4px 16px;
+  padding: 0 8px;
+  background: var(--board-ground);
+  border-bottom: 1px solid var(--rule);
+}
+
+[data-piece="bar"] h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
 [data-piece="tabs"] {
   display: flex;
+  flex: 1 1 auto;
   gap: 16px;
-  padding: 4px 8px 0;
   white-space: nowrap;
 }
 
@@ -603,6 +629,25 @@ body {
   border-bottom-color: currentColor;
 }
 
+/* Two rows where one does not fit: the heading with the buttons, then the
+   tabs. */
+@media (max-width: 800px) {
+  :root {
+    --top-bar-height: 68px;
+  }
+
+  [data-piece="bar"] h1 {
+    margin-right: auto;
+  }
+
+  [data-piece="tabs"] {
+    order: 1;
+    flex-basis: 100%;
+    gap: 10px;
+    font-size: 13px;
+  }
+}
+
 .report-button {
   font: inherit;
   background: var(--card-ground);
@@ -610,10 +655,6 @@ body {
   border: 1px solid var(--rule);
   border-radius: 2px;
   padding: 4px 10px;
-  position: fixed;
-  top: 8px;
-  right: 8px;
-  z-index: 20;
   display: inline-flex;
   align-items: center;
 }
@@ -623,16 +664,9 @@ body {
   margin-left: 8px;
 }
 
-.report-button ~ [data-part="keys-hint"] {
-  position: fixed;
-  top: 12px;
-  right: 118px;
-  z-index: 20;
-}
-
 .report-notice {
   position: fixed;
-  top: 40px;
+  top: calc(var(--top-bar-height) + 4px);
   right: 8px;
   z-index: 20;
   color: var(--ink-muted);
@@ -640,7 +674,7 @@ body {
 
 .report-box {
   position: fixed;
-  top: 72px;
+  top: calc(var(--top-bar-height) + 36px);
   right: 8px;
   z-index: 20;
   width: 320px;
@@ -687,7 +721,7 @@ body {
 
 .unsent-reports {
   position: fixed;
-  top: 72px;
+  top: calc(var(--top-bar-height) + 36px);
   right: 8px;
   z-index: 20;
   width: 320px;
@@ -722,16 +756,16 @@ body {
   color: var(--error-ink);
 }
 
-/* The sync line sits at the bottom, clear of the heading and the Report
-   button. --sync-room is the room for its longest form at phone width, 133px
-   and the 8px under it. It is kept whether or not the line shows, so that no
-   card moves when the line comes or goes: the page ends with it, and the
-   panels and the key list stop above it. syncRoom in web/src/Main.elm, which
-   scrolls a card clear of the line, must match its 142px. While the reload bar
-   shows, --bar-height below lifts the line and adds to the room. */
+/* The sync line sits at the bottom, clear of the reload bar. --sync-room is
+   the room for its longest form at phone width, 133px and the 8px under it. It
+   is kept whether or not the line shows, so that no card moves when the line
+   comes or goes: the page ends with it, and the panels and the key list stop
+   above it. syncRoom in web/src/Main.elm, which scrolls a card clear of the
+   line, must match its 142px. While the reload bar shows, --reload-bar-height
+   below lifts the line and adds to the room. */
 :root {
-  --bar-height: 0px;
-  --sync-room: calc(142px + var(--bar-height));
+  --reload-bar-height: 0px;
+  --sync-room: calc(142px + var(--reload-bar-height));
 }
 
 body {
@@ -740,7 +774,7 @@ body {
 
 .sync-line {
   position: fixed;
-  bottom: calc(8px + var(--bar-height));
+  bottom: calc(8px + var(--reload-bar-height));
   left: 8px;
   max-width: calc(100% - 120px);
   z-index: 20;
@@ -753,9 +787,9 @@ body {
 }
 
 /* The offer of a newer page, along the window's bottom edge. Its line break,
-   shown on a phone, puts Reload at the bar's left end, away from Send at a
-   lane's right; on a wider window the first lane's Send is right of the one
-   line. */
+   shown on a phone, puts Reload at the reload bar's left end, away from Send
+   at a lane's right; on a wider window the first lane's Send is right of the
+   one line. */
 .reload-bar {
   position: fixed;
   bottom: 0;
@@ -787,10 +821,10 @@ body {
   padding: 3px 10px;
 }
 
-/* The bar's height: its lines, its padding and its edge. The guide's sample
-   lies in the page, so it keeps no room. */
+/* The reload bar's height: its lines, its padding and its edge. The guide's
+   sample lies in the page, so it keeps no room. */
 :root:has(.reload-bar:not(.guide-flow *)) {
-  --bar-height: 37px;
+  --reload-bar-height: 37px;
 }
 
 .card .unsent,
@@ -803,7 +837,12 @@ body {
   color: var(--error-ink);
 }
 
-.guide-flow .report-button,
+.guide-flow [data-piece="bar"] {
+  position: static;
+  height: auto;
+  padding: 8px;
+}
+
 .guide-flow .reload-bar,
 .guide-flow .sync-line,
 .guide-flow .report-notice,
@@ -894,11 +933,11 @@ body {
 
 .bead-panel {
   position: fixed;
-  top: 72px;
+  top: var(--below-bar);
   right: 340px;
   width: 480px;
   max-width: calc(100vw - 360px);
-  max-height: calc(100vh - 72px - var(--sync-room));
+  max-height: calc(100vh - var(--below-bar) - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);
@@ -923,10 +962,10 @@ body {
 
 .key-list {
   position: fixed;
-  top: 8px;
+  top: var(--below-bar);
   left: 8px;
   max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 8px - var(--sync-room));
+  max-height: calc(100vh - var(--below-bar) - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);
@@ -1026,11 +1065,11 @@ body {
 
 .file-panel {
   position: fixed;
-  top: 72px;
+  top: var(--below-bar);
   right: 340px;
   width: 480px;
   max-width: calc(100vw - 360px);
-  max-height: calc(100vh - 72px - var(--sync-room));
+  max-height: calc(100vh - var(--below-bar) - var(--sync-room));
   overflow-y: auto;
   padding: 8px 12px;
   background: var(--card-ground);
@@ -1391,14 +1430,15 @@ body {
   }
 
   :root:has(.reload-bar:not(.guide-flow *)) {
-    --bar-height: 65px;
+    --reload-bar-height: 65px;
   }
 }
 
-/* Below 360px the text after Reload wraps, and the bar takes three lines. */
+/* Below 360px the text after Reload wraps, and the reload bar takes three
+   lines. */
 @media (max-width: 359px) {
   :root:has(.reload-bar:not(.guide-flow *)) {
-    --bar-height: 93px;
+    --reload-bar-height: 93px;
   }
 }
 

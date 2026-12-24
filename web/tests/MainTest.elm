@@ -29,7 +29,7 @@ suite =
             \_ ->
                 Main.pollInterval
                     |> Expect.atMost 1500
-        , test "the style-guide view draws the guide, only the guide's report button, and its board sample and the lanes sample's two boards hold the project headings" <|
+        , test "the style-guide view draws the guide, only the report buttons of its Bar and Reporter samples, and its board sample and the lanes sample's two boards hold the project headings" <|
             \_ ->
                 Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }
                     |> Tuple.first
@@ -37,7 +37,7 @@ suite =
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.has [ class "guide" ]
-                        , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ id "report-button" ] >> Query.count (Expect.equal 2)
                         , Query.findAll [ tag "h2" ] >> Query.count (Expect.equal 3)
                         , Query.findAll [ attribute (Html.Attributes.attribute "data-piece" "board") ]
                             >> Query.index 0
@@ -2358,7 +2358,7 @@ suite =
                     pageOf (summaryLoaded mockupSessions)
                         |> Expect.all
                             [ Query.findAll [ tag "h1" ] >> Query.count (Expect.equal 1)
-                            , Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                            , Query.find [ dataPiece "bar" ] >> Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
                             , summaryReads "2 stacks: 2 open, 2 answered, 1 parked"
                             ]
             , test "one stack is counted in the singular" <|
@@ -2411,23 +2411,24 @@ suite =
                       )
                     ]
                 )
-            , test "the heading and the summary sit right above the lanes, with no Work section between them" <|
+            , test "the bar comes before the summary, which sits right above the lanes, with no Work section between them" <|
                 \_ ->
                     Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [ unit ], sessions = [ session [ card ] ] })) model
                         |> Tuple.first
                         |> pageOf
                         |> Query.children []
                         |> Expect.all
-                            [ Query.index -2 >> Query.has [ dataPiece "masthead" ]
+                            [ Query.index -3 >> Query.has [ dataPiece "bar" ]
+                            , Query.index -2 >> Query.has [ dataPiece "masthead" ]
                             , Query.index -1 >> Query.has [ dataPiece "lanes" ]
                             ]
-            , test "while a report restores the heading stays and no summary is shown" <|
+            , test "while a report restores the bar's heading stays and no summary is shown" <|
                 \_ ->
                     Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                         |> Tuple.first
                         |> pageOf
                         |> Expect.all
-                            [ Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
+                            [ Query.find [ dataPiece "bar" ] >> Query.find [ tag "h1" ] >> Query.has [ exactText "Docket" ]
                             , Query.findAll [ dataPart "summary" ] >> Query.count (Expect.equal 0)
                             ]
             ]

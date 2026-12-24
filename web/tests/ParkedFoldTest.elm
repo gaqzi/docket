@@ -319,6 +319,7 @@ sessions =
             , { invoice | id = "c2" }
             , { invoice | id = "c3" }
             ]
+      , waiting = Nothing
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -326,6 +327,7 @@ sessions =
             [ { orm | id = "c4", status = Board.Answered, answer = "Five years of hand-written SQL" }
             , { parkedCard | source = orm.source }
             ]
+      , waiting = Nothing
       }
     ]
 

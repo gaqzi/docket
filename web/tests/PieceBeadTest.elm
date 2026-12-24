@@ -417,6 +417,7 @@ stackWithBriefing prefixes briefing =
         , onToggleBriefing = \_ _ -> OtherMsg
         , project = "/work/p"
         , onFile = \path _ -> OpenedBead path
+        , waiting = Nothing
         }
         |> Query.fromHtml
 

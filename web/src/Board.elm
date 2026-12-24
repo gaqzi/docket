@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, Waiting, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -54,6 +54,16 @@ type alias Session =
     { session : String
     , project : String
     , cards : List Card
+    , waiting : Maybe Waiting -- Nothing unless the session is waiting
+    }
+
+
+{-| What a waiting session waits for, and its last message, empty for none.
+-}
+type alias Waiting =
+    { waitingFor : String
+    , message : String
+    , messageDoc : RichText.Doc
     }
 
 
@@ -92,7 +102,8 @@ type Status
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
 undo, notifications and units replace the board's. Its cards replace those with the same id where they
-stand; new cards go after their session's, and new sessions after the rest.
+stand; new cards go after their session's, and new sessions after the rest. A
+session in the reply also replaces what that session waits for.
 
 What did not change stays the very same value, equal prefixes included: the
 view skips redrawing a card by comparing references, so a fresh copy would
@@ -120,7 +131,14 @@ keepEqual held new =
 
 mergeSession : Session -> List Session -> List Session
 mergeSession changed =
-    upsert .session (\old -> { old | cards = List.foldl mergeCard old.cards changed.cards }) changed
+    upsert .session
+        (\old ->
+            { old
+                | cards = List.foldl mergeCard old.cards changed.cards
+                , waiting = keepEqual old.waiting changed.waiting
+            }
+        )
+        changed
 
 
 mergeCard : Card -> List Card -> List Card
@@ -211,10 +229,49 @@ optionalString name =
 
 sessionDecoder : Decoder Session
 sessionDecoder =
-    Decode.map3 Session
+    Decode.map4 Session
         (Decode.field "session" Decode.string)
         (Decode.field "project" Decode.string)
         (Decode.field "cards" (Decode.list cardDecoder))
+        waitingFieldDecoder
+
+
+{-| Nothing when the field is absent. A flag that is present but unreadable fails.
+-}
+waitingFieldDecoder : Decoder (Maybe Waiting)
+waitingFieldDecoder =
+    Decode.maybe (Decode.field "waiting" Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed Nothing
+
+                    Just _ ->
+                        Decode.map Just (Decode.field "waiting" waitingDecoder)
+            )
+
+
+waitingDecoder : Decoder Waiting
+waitingDecoder =
+    Decode.map2 Tuple.pair
+        (Decode.field "waitingFor" Decode.string)
+        (optionalString "message")
+        |> Decode.andThen
+            (\( waitingFor, message ) ->
+                Decode.map (Waiting waitingFor message) (messageDocDecoder message)
+            )
+
+
+{-| No message has no tree, where `docOr` would give it an empty paragraph.
+-}
+messageDocDecoder : String -> Decoder RichText.Doc
+messageDocDecoder message =
+    if message == "" then
+        Decode.succeed []
+
+    else
+        docOr "messageDoc" message
 
 
 cardDecoder : Decoder Card
@@ -370,9 +427,20 @@ encodeUnit unit =
 encodeSession : (Card -> Encode.Value) -> Session -> Encode.Value
 encodeSession cardEncoder session =
     Encode.object
-        [ ( "session", Encode.string session.session )
-        , ( "project", Encode.string session.project )
-        , ( "cards", Encode.list cardEncoder session.cards )
+        ([ ( "session", Encode.string session.session )
+         , ( "project", Encode.string session.project )
+         , ( "cards", Encode.list cardEncoder session.cards )
+         ]
+            ++ (session.waiting |> Maybe.map (\waiting -> [ ( "waiting", encodeWaiting waiting ) ]) |> Maybe.withDefault [])
+        )
+
+
+encodeWaiting : Waiting -> Encode.Value
+encodeWaiting waiting =
+    Encode.object
+        [ ( "waitingFor", Encode.string waiting.waitingFor )
+        , ( "message", Encode.string waiting.message )
+        , ( "messageDoc", RichText.encode waiting.messageDoc )
         ]
 
 

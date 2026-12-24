@@ -191,7 +191,7 @@ askingTitles =
                 asked
                     [ loaded
                         [ stackOf "a" "shop-1" "x"
-                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ] }
+                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing }
                         , stackOf "c" "shop-3" "x"
                         ]
                     , titled "shop-1" "One"
@@ -209,7 +209,7 @@ askingTitles =
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
-                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ] } ] ]
+                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing } ] ]
                     |> Expect.equal [ [] ]
         , test "a board that changes while a title is on its way asks nothing, and the reply asks the new source" <|
             \_ ->
@@ -386,7 +386,7 @@ cardOf id source briefing =
 
 stackOf : String -> String -> String -> Board.Session
 stackOf session source briefing =
-    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ] }
+    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing }
 
 
 invoiceBriefing : String
@@ -404,6 +404,7 @@ ormPost =
     { session = "orm-post"
     , project = "/home/ba/workspace/blog"
     , cards = [ cardOf "c4" "Draft: Why I stopped using an ORM" "Blocks the outline." ]
+    , waiting = Nothing
     }
 
 
@@ -417,6 +418,7 @@ twoSources =
     { session = "invoice-flow"
     , project = shop
     , cards = [ cardOf "c1" "shop-42" invoiceBriefing, cardOf "c2" "shop-43" invoiceBriefing ]
+    , waiting = Nothing
     }
 
 

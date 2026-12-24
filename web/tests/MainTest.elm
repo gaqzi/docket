@@ -1467,6 +1467,41 @@ suite =
                                     ]
                    ]
             )
+        , describe "a waiting session"
+            [ test "only its stack is flagged, with what it waits for and its message" <|
+                \_ ->
+                    viewOf [ waitingSession "permission prompt" [ { card | id = "c1" } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
+                        |> Query.findAll [ dataPiece "stack" ]
+                        |> Expect.all
+                            [ Query.index 0 >> Query.find [ dataPart "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                            , Query.index 0 >> Query.find [ dataPart "waiting" ] >> Query.has [ text "I'll run the migration now." ]
+                            , Query.index 1 >> Query.hasNot [ dataPart "waiting" ]
+                            ]
+            , test "with no card shown on the page it gets no stack and no flag" <|
+                \_ ->
+                    viewOf [ waitingSession "permission prompt" [ { card | id = "c1", status = Sent } ], sessionIn "s2" "/work/q" [ { card | id = "c2" } ] ]
+                        |> Expect.all
+                            [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
+                            , Query.hasNot [ dataPart "waiting" ]
+                            ]
+            , describe "after a changes reply"
+                (List.map
+                    (\( name, ( held, reply ), want ) ->
+                        test name <|
+                            \_ ->
+                                Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ held [ card ] ] })) model
+                                    |> Tuple.first
+                                    |> changed [ reply [] ]
+                                    |> .board
+                                    |> .sessions
+                                    |> Expect.equal [ want [ card ] ]
+                    )
+                    [ ( "a session that starts to wait is flagged", ( session, waitingSession "permission prompt" ), waitingSession "permission prompt" )
+                    , ( "a session that waits for something else says so", ( waitingSession "permission prompt", waitingSession "input needed" ), waitingSession "input needed" )
+                    , ( "a session that waits no more loses its flag", ( waitingSession "permission prompt", session ), session )
+                    ]
+                )
+            ]
         , describe "a whole board at the page's seq, with its units and prefixes"
             (List.map sameSeqRow
                 [ { name = "replaces the board when its tag differs", tag = Just "\"t2\"", want = [ "c9" ] }
@@ -2328,7 +2363,19 @@ session cards =
 
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
-    { session = id, project = project, cards = cards }
+    { session = id, project = project, cards = cards, waiting = Nothing }
+
+
+{-| Session s1 waiting for this, with these cards.
+-}
+waitingSession : String -> List Board.Card -> Board.Session
+waitingSession waitingFor cards =
+    let
+        base : Board.Session
+        base =
+            session cards
+    in
+    { base | waiting = Just { waitingFor = waitingFor, message = "I'll run the migration now.", messageDoc = RichText.fromText "I'll run the migration now." } }
 
 
 pageOf : Main.Model -> Query.Single Main.Msg

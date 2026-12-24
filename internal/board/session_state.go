@@ -1,0 +1,110 @@
+package board
+
+import (
+	"docket/internal/log"
+	"docket/internal/richtext"
+)
+
+// ActionSessionState is the action of the line that says what a session is
+// doing.
+const ActionSessionState = "session.state"
+
+// The statuses a session.state line can carry.
+const (
+	statusBusy    = "busy"
+	statusIdle    = "idle"
+	statusWaiting = "waiting"
+)
+
+// SessionState is what a session was last doing, as it posts it. Status is
+// "busy", "idle" or "waiting"; the other fields are empty when the session sent
+// none.
+type SessionState struct {
+	Status      string `json:"status"`
+	WaitingFor  string `json:"waitingFor,omitempty"`
+	LastMessage string `json:"lastMessage,omitempty"`
+	Project     string `json:"project,omitempty"`
+}
+
+// Waiting is the flag of a session that is waiting: what it waits for, and its
+// last message with that message parsed as markdown. A message past richtext's
+// limits is parsed as plain text, and still whole.
+type Waiting struct {
+	WaitingFor string           `json:"waitingFor"`
+	Message    string           `json:"message,omitempty"`
+	MessageDoc []richtext.Block `json:"messageDoc,omitempty"`
+}
+
+// SessionStateLine is the data of a session.state line as the log holds it.
+// SameMessage stands in for a last message that is unchanged from the one the
+// session's previous line left, which the line then does not repeat.
+type SessionStateLine struct {
+	SessionState
+	SameMessage bool `json:"sameMessage,omitempty"`
+}
+
+type heldState struct {
+	state SessionState
+	// changed is the seq of the line that left the state.
+	changed int
+	// messageDoc is the last message rendered, nil until a view first needs it,
+	// so that replaying a log renders none.
+	messageDoc []richtext.Block
+}
+
+// SessionState returns the state the session's last session.state line left,
+// and whether there is one.
+func (s *State) SessionState(id string) (SessionState, bool) {
+	held, ok := s.states[id]
+	if !ok {
+		return SessionState{}, false
+	}
+	return held.state, true
+}
+
+// planSessionState is planAction for a session.state line.
+func (s *State) planSessionState(l log.Line) (func(), error) {
+	var d SessionStateLine
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	switch d.Status {
+	case statusBusy, statusIdle, statusWaiting:
+	default:
+		return nil, refuse(Invalid, "status %q is not %s, %s or %s", d.Status, statusBusy, statusIdle, statusWaiting)
+	}
+	held, _ := s.SessionState(l.Session)
+	if d.SameMessage && held.LastMessage == "" {
+		return nil, refuse(NotFound, "session %s holds no message for sameMessage to keep", l.Session)
+	}
+	return func() {
+		state := d.SessionState
+		if d.SameMessage {
+			state.LastMessage = held.LastMessage
+		}
+		s.states[l.Session] = &heldState{state: state, changed: s.seq}
+	}, nil
+}
+
+// stateChangedAfter reports whether a line after seq left the session's state.
+func (s *State) stateChangedAfter(id string, seq int) bool {
+	held, ok := s.states[id]
+	return ok && held.changed > seq
+}
+
+// waiting returns the session's flag, nil when it is not waiting.
+func (s *State) waiting(id string) *Waiting {
+	held, ok := s.states[id]
+	if !ok || held.state.Status != statusWaiting {
+		return nil
+	}
+	w := &Waiting{WaitingFor: held.state.WaitingFor, Message: held.state.LastMessage}
+	if w.Message == "" {
+		return w
+	}
+	if held.messageDoc == nil {
+		held.messageDoc = markdown(w.Message)
+	}
+	w.MessageDoc = held.messageDoc
+	return w
+}

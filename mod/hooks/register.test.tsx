@@ -1,4 +1,4 @@
-import type { EventResult } from 'claude-code'
+import type { EventResult, SessionState } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 // Sociable: the mod loaded by the engine's own host, with the docket
@@ -70,11 +70,22 @@ function serve(
   seen: Request[],
   env: Record<string, string> = {},
   base = BASE,
-  fetching: (url: string) => ReturnType<typeof reply> | undefined = () => undefined,
+  fetching: (url: string) => ReturnType<typeof reply> | Promise<ReturnType<typeof reply>> | undefined = () =>
+    undefined,
+  lookingUp: () => Promise<void> | void = () => undefined,
+  sessionId: () => string = () => 's1',
 ) {
   mock.env(on, env)
-  on('session.id', () => ({ value: 's1' }))
-  on('session.root', () => ({ value: '/work/shop' }))
+  on('session.id', async () => {
+    await lookingUp()
+
+    return { value: sessionId() }
+  })
+  on('session.root', async () => {
+    await lookingUp()
+
+    return { value: '/work/shop' }
+  })
   on('process.run', async (_, e) => {
     await new Promise(ended => setTimeout(ended, 0))
     seen.push({ ...SLEPT, url: e.argv.join(' ') })
@@ -91,6 +102,9 @@ function serve(
     const forced = fetching(e.url)
     if (forced !== undefined) return forced
     switch (`${method} ${e.url.slice(base.length)}`) {
+      case 'POST api/sessions/s1/state':
+      case 'POST api/sessions/s2/state':
+        return reply(200, {})
       case 'POST api/asks':
         return reply(200, { ids: state.ids, url: base })
       case 'POST api/sessions/s1/withdraw':
@@ -603,10 +617,32 @@ const USAGE = 'Usage: /docket [on|off]'
 type Hooked = Parameters<Parameters<typeof test>[1]>[1]
 type Mod = Parameters<Parameters<typeof test>[1]>[0]
 
+// The engine's side of one conversation: its session id, and the value it keeps
+// for the mod's last message. The engine restores, rewinds or drops that value;
+// the test's own host never does, so a test that needs it sets `kept` itself.
+// A write lands once `landing` resolves. `isOn`, when set, is the switch the
+// engine holds in place of the one the mod wrote.
+type Conversation = { id: string; kept: unknown; isOn?: boolean; landing: Promise<void> }
+
+const conversation = (overrides: Partial<Conversation> = {}): Conversation => ({
+  id: 's1',
+  kept: undefined,
+  landing: Promise.resolve(),
+  ...overrides,
+})
+
 // A session with the mod loaded, started, and the docket answering claims.
-async function session($: Mod, on: Hooked, state: Docket = docket()) {
+async function session(
+  $: Mod,
+  on: Hooked,
+  state: Docket = docket(),
+  seen: Request[] = [],
+  fetching?: Parameters<typeof serve>[5],
+  lookingUp?: Parameters<typeof serve>[6],
+  held?: Conversation,
+) {
   const prompts = prompting(on)
-  serve(on, state, [])
+  serve(on, state, seen, {}, BASE, fetching, lookingUp, held && (() => held.id))
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
@@ -621,10 +657,18 @@ async function session($: Mod, on: Hooked, state: Docket = docket()) {
   // or a rewind to before it, so the test records what the mod asks of each
   // write.
   const writes: unknown[] = []
-  on('state.set', (_, e, next) => {
+  on('state.set', async (_, e, next) => {
     writes.push({ key: e.key, value: e.value, lasts: e.lasts })
+    if (held === undefined || `${e.key}` !== 'lastMessage') return next(e)
+    await held.landing
+    held.kept = e.value
 
-    return next(e)
+    return { value: { isSet: true, version: 1 } }
+  })
+  on('state.get', (_, e, next) => {
+    if (held?.isOn !== undefined && `${e.key}` === 'on') return { value: { value: held.isOn, version: 1 } }
+
+    return held === undefined || `${e.key}` !== 'lastMessage' ? next(e) : { value: { value: held.kept, version: 1 } }
   })
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
 
@@ -748,3 +792,586 @@ for (const { state, args, message } of noChange) {
     expect({ text, prompts, invalidated }).toEqual({ text: message, prompts: [], invalidated: [] })
   })
 }
+
+// The session's state: what the engine says the session is doing, and the last
+// message of its main loop, posted whole on each change while the docket is on.
+
+const MESSAGE = "I'll run the migration now."
+// Long, and of several lines: the docket gets a message whole.
+const LONG = `## Plan\n\n${'- migrate the next table\n'.repeat(500)}\nI'll run the migration now.`
+
+const stateIs = (input: SessionState) => ({ event: 'session.state' as const, input })
+
+const turnEnds = (answer: string, agentId?: string) => ({
+  event: 'turn.complete' as const,
+  input: {
+    answer,
+    durationMs: 1000,
+    isAborted: false,
+    turnId: 't1',
+    reason: 'answer' as const,
+    ...(agentId !== undefined && { agentId }),
+  },
+})
+
+type Happening = ReturnType<typeof stateIs> | ReturnType<typeof turnEnds>
+
+const BUSY = stateIs({ status: 'busy' })
+const WAITING = stateIs({ status: 'waiting', waitingFor: 'permission prompt' })
+
+const send = ($: Mod, one: Happening) =>
+  one.event === 'session.state' ? $.session.state(one.input) : $.turn.complete(one.input)
+
+// Stands in for the engine's own end of the two events, recording what the mod
+// passed on to it.
+function engine(on: Hooked) {
+  const passed: unknown[] = []
+  on('session.state', (_, e) => {
+    passed.push({ event: 'session.state', input: e })
+
+    return { status: e.status }
+  })
+  on('turn.complete', (_, e) => {
+    passed.push({ event: 'turn.complete', input: e })
+
+    return { text: e.answer }
+  })
+
+  return passed
+}
+
+const statePost = (body: Record<string, unknown>, id = 's1') => ({
+  method: 'POST',
+  url: `${BASE}api/sessions/${id}/state`,
+  body: { ...body, project: '/work/shop' },
+})
+
+const sent = (seen: Request[]) => seen.map(({ method, url, body }) => ({ method, url, body }))
+
+const idle = (lastMessage: string) => statePost({ status: 'idle', lastMessage })
+const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
+
+const reports = [
+  {
+    name: 'a session that waits before any turn ended posts what it waits for and no last message',
+    events: [WAITING],
+    posts: [statePost(waiting)],
+  },
+  {
+    name: 'a turn that ends before any state was told posts idle with its whole answer',
+    events: [turnEnds(LONG)],
+    posts: [idle(LONG)],
+  },
+  {
+    name: 'a turn that ends while the session waits posts the wait with its answer',
+    events: [WAITING, turnEnds(MESSAGE)],
+    posts: [statePost(waiting), statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+  {
+    name: 'a session that goes busy after a wait posts no waitingFor and keeps the last message',
+    events: [turnEnds(MESSAGE), stateIs({ status: 'waiting', waitingFor: 'input needed' }), BUSY],
+    posts: [
+      idle(MESSAGE),
+      statePost({ status: 'waiting', waitingFor: 'input needed', lastMessage: MESSAGE }),
+      statePost({ status: 'busy', lastMessage: MESSAGE }),
+    ],
+  },
+  {
+    name: 'a later answer replaces the last message',
+    events: [turnEnds(MESSAGE), turnEnds('The migration ran.')],
+    posts: [idle(MESSAGE), idle('The migration ran.')],
+  },
+  {
+    name: 'a turn with an empty answer and none before it posts no last message',
+    events: [turnEnds('')],
+    posts: [statePost({ status: 'idle' })],
+  },
+  {
+    name: 'a turn with an empty answer leaves the last message',
+    events: [turnEnds(MESSAGE), turnEnds(''), WAITING],
+    posts: [idle(MESSAGE), idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+  {
+    name: "a subagent's turn posts nothing and leaves the last message",
+    events: [turnEnds(MESSAGE), turnEnds('found 3 files', 'a1'), WAITING],
+    posts: [idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+]
+
+for (const { name, events, posts } of reports) {
+  test(name, async ($, on) => {
+    const passed = engine(on)
+    const seen: Request[] = []
+    const { clock } = await session($, on, docket(), seen)
+    await run($, 'on')
+    await clock.settle()
+
+    for (const one of events) {
+      await send($, one)
+      await clock.settle()
+    }
+
+    expect({ posted: sent(seen), passed }).toEqual({ posted: posts, passed: events })
+  })
+}
+
+test('with the docket off no state is posted, and the last message is still there once it is on', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const { clock } = await session($, on, docket(), seen)
+  await send($, turnEnds(MESSAGE))
+  await send($, BUSY)
+  await clock.settle()
+  await run($, 'on')
+  await clock.settle()
+
+  await send($, WAITING)
+  await clock.settle()
+
+  expect(sent(seen)).toEqual([statePost({ ...waiting, lastMessage: MESSAGE })])
+})
+
+const slow = [
+  { name: 'a state change does not wait for the docket to answer', one: WAITING, result: { status: 'waiting' } },
+  { name: "a turn's end does not wait for the docket to answer", one: turnEnds(MESSAGE), result: { text: MESSAGE } },
+]
+
+for (const { name, one, result } of slow) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    let isAnswered = false
+    const { clock } = await session($, on, docket(), seen, () =>
+      new Promise(answered =>
+        setTimeout(() => {
+          isAnswered = true
+          answered(reply(200, {}))
+        }, 100),
+      ),
+    )
+    await run($, 'on')
+    await clock.settle()
+
+    const got = await send($, one)
+    const wasAnswered = isAnswered
+    await clock.settle()
+
+    expect({ got, wasAnswered, posts: seen.length }).toEqual({ got: result, wasAnswered: false, posts: 1 })
+  })
+}
+
+// The first turn's post fails, at the request or at the session lookup before
+// it; `answered` and `lookedUp` say what the first of each does.
+const failedPosts = [
+  {
+    name: 'a state post that gets no answer is dropped, and the next one carries the whole state',
+    answered: () => {
+      throw new Error('connection refused')
+    },
+    lookedUp: () => undefined,
+    posts: [idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+  {
+    name: 'a state post answered 500 is dropped, and the next one carries the whole state',
+    answered: () => reply(500, { error: 'broken' }),
+    lookedUp: () => undefined,
+    posts: [idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+  {
+    name: 'a state whose session lookup fails is not posted, and the next one carries the whole state',
+    answered: () => undefined,
+    lookedUp: () => {
+      throw new Error('no session')
+    },
+    posts: [statePost({ ...waiting, lastMessage: MESSAGE })],
+  },
+]
+
+for (const { name, answered, lookedUp, posts } of failedPosts) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    let requests = 0
+    let lookups = 0
+    const { clock } = await session(
+      $,
+      on,
+      docket(),
+      seen,
+      () => (requests++ === 0 ? answered() : undefined),
+      () => (lookups++ === 0 ? lookedUp() : undefined),
+    )
+    await run($, 'on')
+    await clock.settle()
+    await send($, turnEnds(MESSAGE))
+    await clock.settle()
+
+    await send($, WAITING)
+    await clock.settle()
+
+    // A retry, or a wait for one, would show among the requests.
+    expect(sent(seen)).toEqual(posts)
+  })
+}
+
+// Resolves once the docket has had that many requests, or after a second.
+async function received(seen: unknown[], count: number) {
+  for (let waits = 0; waits < 100 && seen.length < count; waits++) {
+    await new Promise(waited => setTimeout(waited, 10))
+  }
+}
+
+test('state posts go out in the order of the events, though the first is slower to prepare', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  let lookups = 0
+  const { clock } = await session($, on, docket(), seen, undefined, () =>
+    lookups++ === 0 ? new Promise<void>(found => setTimeout(found, 50)) : undefined,
+  )
+  await run($, 'on')
+  await clock.settle()
+
+  await send($, BUSY)
+  await send($, WAITING)
+  await received(seen, 2)
+
+  expect(sent(seen)).toEqual([statePost({ status: 'busy' }), statePost(waiting)])
+})
+
+// The last message is the conversation's, not the process's: the mod writes it
+// to a value the engine keeps with the transcript, and posts what it reads back.
+
+// The mod keeps an answer as it is up to 99,500 characters of JSON, quotes
+// included: the engine refuses a value of about 99,900 or more, since it counts
+// what it stores around the value too.
+const AT_MAX = 'a'.repeat(99_498)
+const PAST_MAX = 'a'.repeat(99_499)
+const OVER = 'a'.repeat(100_000)
+const OVER_TOO = 'b'.repeat(100_000)
+const MARK = { long: expect.any(String) }
+
+const kept = [
+  { name: 'an answer is kept with the conversation, though the docket is off', answer: MESSAGE, value: MESSAGE },
+  { name: 'an answer of 99,500 characters as JSON is kept as it is', answer: AT_MAX, value: AT_MAX },
+  { name: 'an answer of 99,501 characters as JSON is kept as a mark', answer: PAST_MAX, value: MARK },
+  { name: 'an answer over the limit only once escaped is kept as a mark', answer: '\n'.repeat(50_000), value: MARK },
+]
+
+for (const { name, answer, value } of kept) {
+  test(name, async ($, on) => {
+    engine(on)
+    const { clock, writes } = await session($, on)
+
+    await send($, turnEnds(answer))
+    await clock.settle()
+
+    expect(writes).toEqual([{ key: 'lastMessage', value, lasts: 'transcript' }])
+  })
+}
+
+// What the engine holds for the value by the time of the wait, of what the mod
+// wrote before.
+const latest = (written: unknown[]) => written.at(-1)
+const first = (written: unknown[]) => written[0]
+const nothing = () => undefined
+const earlier = (value: unknown) => () => value
+
+const conversations = [
+  {
+    name: 'a wait after /clear posts no message of the conversation before',
+    answers: [MESSAGE],
+    id: 's2',
+    holds: nothing,
+    posted: {},
+  },
+  {
+    name: 'a wait in a resumed conversation posts its message, though the mod saw no turn of it',
+    answers: [],
+    id: 's1',
+    holds: earlier(MESSAGE),
+    posted: { lastMessage: MESSAGE },
+  },
+  {
+    name: 'a wait after a rewind posts the message the rewind restored',
+    answers: [MESSAGE, 'The migration ran.'],
+    id: 's1',
+    holds: first,
+    posted: { lastMessage: MESSAGE },
+  },
+  {
+    name: 'a message over the limit is posted whole in its own session',
+    answers: [OVER],
+    id: 's1',
+    holds: latest,
+    posted: { lastMessage: OVER },
+  },
+  {
+    name: 'a mark carried into another session posts no last message',
+    answers: [OVER],
+    id: 's2',
+    holds: latest,
+    posted: {},
+  },
+  {
+    name: 'a rewind to the mark of an older long message posts no last message',
+    answers: [OVER, OVER_TOO],
+    id: 's1',
+    holds: first,
+    posted: {},
+  },
+  {
+    name: 'a mark left by a process that has ended posts no last message',
+    answers: [],
+    id: 's1',
+    holds: earlier({ long: 'mark-of-another-process' }),
+    posted: {},
+  },
+  {
+    name: 'a rewind from a long message to a short one posts the short one',
+    answers: [MESSAGE, OVER],
+    id: 's1',
+    holds: first,
+    posted: { lastMessage: MESSAGE },
+  },
+]
+
+for (const { name, answers, id, holds, posted } of conversations) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const held = conversation()
+    const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+    await run($, 'on')
+    await clock.settle()
+    writes.splice(0)
+    for (const one of answers) {
+      await send($, turnEnds(one))
+      await clock.settle()
+    }
+    held.id = id
+    held.kept = holds(writes.map(one => (one as { value: unknown }).value))
+    seen.splice(0)
+
+    await send($, WAITING)
+    await clock.settle()
+
+    expect(sent(seen)).toEqual([statePost({ ...waiting, ...posted }, id)])
+  })
+}
+
+test('a wait told before the answer is written still posts after the turn, with the new message', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  let land = () => {}
+  const landing = new Promise<void>(landed => {
+    land = landed
+  })
+  const held = conversation({ kept: 'The migration ran.', landing })
+  const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+  await run($, 'on')
+  await clock.settle()
+  writes.splice(0)
+  const turn = send($, turnEnds(MESSAGE))
+  await received(writes, 1)
+
+  await send($, WAITING)
+  await clock.settle()
+  land()
+  await turn
+  await received(seen, 2)
+
+  expect(sent(seen)).toEqual([idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })])
+})
+
+// The engine adds a kept value to the transcript once per turn, so the write
+// has to land before the turn ends.
+test("a turn's end waits for a slow write of its answer to land", async ($, on) => {
+  engine(on)
+  let land = () => {}
+  const landing = new Promise<void>(landed => {
+    land = landed
+  })
+  await session($, on, docket(), [], undefined, undefined, conversation({ landing }))
+  let isEnded = false
+  const turn = send($, turnEnds(MESSAGE)).then(got => {
+    isEnded = true
+
+    return got
+  })
+
+  await new Promise(waited => setTimeout(waited, 100))
+  const endedBeforeTheWrite = isEnded
+  land()
+  const got = await turn
+
+  expect({ endedBeforeTheWrite, got }).toEqual({ endedBeforeTheWrite: false, got: { text: MESSAGE } })
+})
+
+test("a long answer's post keeps its own text, though a later long answer is written while it is prepared", async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const lookups: unknown[] = []
+  // The write of a long answer looks the session up first, so the second
+  // lookup is the first post's.
+  const { clock } = await session(
+    $,
+    on,
+    docket(),
+    seen,
+    undefined,
+    () => (lookups.push('lookup') === 2 ? new Promise<void>(found => setTimeout(found, 50)) : undefined),
+    conversation(),
+  )
+  await run($, 'on')
+  await clock.settle()
+
+  await send($, turnEnds(OVER))
+  await received(lookups, 2)
+  await send($, turnEnds(OVER_TOO))
+  await received(seen, 2)
+
+  expect(sent(seen)).toEqual([idle(OVER), idle(OVER_TOO)])
+})
+
+// A conversation swapped in the running process: /resume, /branch and /clear
+// all end the old session, and the process goes on under a new id.
+
+// Stands in for the engine's end of `session.end`: the session id and what is
+// held with the conversation change once the mod has passed the event on.
+// Records what the mod passed on to it.
+function ending(on: Hooked, held: Conversation, bound: Partial<Conversation>) {
+  const passed: unknown[] = []
+  on('session.end', (_, e) => {
+    passed.push(e)
+    const { sessionId } = e
+    Object.assign(held, bound)
+
+    return { sessionId }
+  })
+
+  return passed
+}
+
+const endOf = (reason: 'resume' | 'clear' | 'prompt_input_exit' | 'logout' | 'other') => ({
+  reason,
+  sessionId: 's1',
+  resume: { id: 's1' },
+})
+
+const OTHER = 'The other conversation.'
+const DIALOG = { status: 'waiting', waitingFor: 'dialog open' } as const
+const leftIdle = statePost({ status: 'idle', lastMessage: MESSAGE })
+
+const swaps = [
+  {
+    name: 'a session that waits on a dialog and ends by a resume is posted idle, and the next state is the resumed one',
+    before: [turnEnds(MESSAGE), stateIs(DIALOG)],
+    input: endOf('resume'),
+    bound: { id: 's2', kept: OTHER },
+    posted: [
+      idle(MESSAGE),
+      statePost({ ...DIALOG, lastMessage: MESSAGE }),
+      leftIdle,
+      statePost({ ...waiting, lastMessage: OTHER }, 's2'),
+    ],
+  },
+  {
+    name: 'a session cleared while busy is posted idle last, and the next state is the new one',
+    before: [turnEnds(MESSAGE), BUSY],
+    input: endOf('clear'),
+    bound: { id: 's2', kept: undefined },
+    posted: [
+      idle(MESSAGE),
+      statePost({ status: 'busy', lastMessage: MESSAGE }),
+      leftIdle,
+      statePost(waiting, 's2'),
+    ],
+  },
+  {
+    name: 'a session left for one with the docket off is still posted idle, and the other posts nothing',
+    before: [turnEnds(MESSAGE), stateIs(DIALOG)],
+    input: endOf('resume'),
+    bound: { id: 's2', kept: OTHER, isOn: false },
+    posted: [idle(MESSAGE), statePost({ ...DIALOG, lastMessage: MESSAGE }), leftIdle],
+  },
+]
+
+for (const { name, before, input, bound, posted } of swaps) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const held = conversation()
+    const passed = ending(on, held, bound)
+    const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+    await run($, 'on')
+    await clock.settle()
+    for (const one of before) {
+      await send($, one)
+      await clock.settle()
+    }
+
+    const got = await $.session.end(input)
+    await clock.settle()
+    await send($, WAITING)
+    await clock.settle()
+
+    expect({ got, passed, posted: sent(seen) }).toEqual({ got: { sessionId: 's1' }, passed: [input], posted })
+  })
+}
+
+const quietEnds = [
+  { name: 'a swap with the docket off posts nothing', args: 'off', input: endOf('resume') },
+  { name: 'a session the person leaves posts nothing', args: 'on', input: endOf('prompt_input_exit') },
+  { name: 'a session ended by a logout posts nothing', args: 'on', input: endOf('logout') },
+  { name: 'a session ended for another reason, as by a signal, posts nothing', args: 'on', input: endOf('other') },
+]
+
+for (const { name, args, input } of quietEnds) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const held = conversation()
+    const passed = ending(on, held, {})
+    const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+    await run($, args)
+    await clock.settle()
+    await send($, stateIs(DIALOG))
+    await clock.settle()
+    seen.splice(0)
+
+    const got = await $.session.end(input)
+    await clock.settle()
+
+    expect({ got, passed, posted: sent(seen) }).toEqual({ got: { sessionId: 's1' }, passed: [input], posted: [] })
+  })
+}
+
+test("a swap's end does not wait for the docket to answer", async ($, on) => {
+  const seen: Request[] = []
+  let isAnswered = false
+  const held = conversation()
+  ending(on, held, { id: 's2' })
+  const { clock } = await session(
+    $,
+    on,
+    docket(),
+    seen,
+    () =>
+      new Promise(answered =>
+        setTimeout(() => {
+          isAnswered = true
+          answered(reply(200, {}))
+        }, 100),
+      ),
+    undefined,
+    held,
+  )
+  await run($, 'on')
+  await clock.settle()
+
+  const got = await $.session.end(endOf('resume'))
+  const wasAnswered = isAnswered
+  await clock.settle()
+
+  expect({ got, wasAnswered, posts: seen.length }).toEqual({ got: { sessionId: 's1' }, wasAnswered: false, posts: 1 })
+})

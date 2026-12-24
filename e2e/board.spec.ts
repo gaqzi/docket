@@ -15,6 +15,12 @@
 // withdrawn card and clears its focus and typing. The request's
 // If-None-Match is web/tests/ApiTest.elm; the server's 304 and the withdraw
 // route's rules are go tests (internal/server, internal/board).
+//
+// The waiting step alone proves that a waiting state posted to the server
+// reaches the flag and the last message, drawn as markdown, in that session's
+// stack in a real browser at a poll. Its cases, such as the flag leaving,
+// another waitingFor text, a session with no card and which message is sent,
+// are go test, elm-test and mod tests (decision dk-gzc).
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -216,5 +222,33 @@ test("the page's poll shows a new ask under its session without a reload", async
     await expect(page.locator("#card-c5")).toContainText("Which host?");
     await expect(page.locator('[data-place="focused"]')).toHaveCount(0);
     await expect(page.locator('[data-place="typing"]')).toHaveCount(0);
+  });
+
+  await test.step("a session waiting on a permission prompt is flagged in its stack with its last message", async () => {
+    const stateSet = await request.post(`${server.url}/api/sessions/s2/state`, {
+      data: {
+        status: "waiting",
+        waitingFor: "permission prompt",
+        lastMessage: "I'll run the **migration** now.",
+        project: "/work/blog",
+      },
+    });
+    expect(stateSet.status(), "POST /api/sessions/s2/state should succeed").toBe(200);
+    await page.clock.runFor(1500);
+
+    const waiting = blog
+      .locator('[data-piece="stack"]', {
+        has: page.locator('[data-part="session"]', { hasText: /^s2$/ }),
+      })
+      .locator('[data-part="waiting"]');
+    await drawn(page, () =>
+      expect(waiting.locator('[data-part="waiting-for"]')).toHaveText(
+        "waiting: permission prompt",
+        notYet,
+      ),
+    );
+    const message = waiting.locator('[data-part="rich-text"]');
+    await expect(message).toHaveText("I'll run the migration now.");
+    await expect(message.locator("strong")).toHaveText("migration");
   });
 });

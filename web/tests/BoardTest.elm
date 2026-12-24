@@ -86,6 +86,7 @@ decoderSuite =
                                       , kind = "bug"
                                       }
                                     ]
+                              , waiting = Nothing
                               }
                             ]
                         }
@@ -237,6 +238,7 @@ decoderSuite =
             (List.concatMap failsOnUnreadable
                 [ ( "whyDoc", \tree -> cardBoard ("\"briefing\":\"b\",\"why\":\"w\",\"whyDoc\":" ++ tree ++ ",") plainDetail )
                 , ( "briefingDoc", \tree -> cardBoard ("\"briefing\":\"b\",\"briefingDoc\":" ++ tree ++ ",\"why\":\"w\",") plainDetail )
+                , ( "messageDoc", \tree -> "{\"seq\":1,\"sessions\":[{\"session\":\"s1\",\"project\":\"p\",\"cards\":[],\"waiting\":{\"waitingFor\":\"w\",\"message\":\"m\",\"messageDoc\":" ++ tree ++ "}}]}" )
                 , ( "bodyDoc", \tree -> cardBoard plainTexts ("\"title\":\"T\",\"body\":\"B\",\"bodyDoc\":" ++ tree) )
                 ]
             )
@@ -382,6 +384,29 @@ decoderSuite =
                 Decode.decodeString Board.decoder json
                     |> Result.map (.sessions >> List.concatMap .cards >> List.map (\c -> ( c.status, c.answer )))
                     |> Expect.equal (Ok [ ( Later, "" ) ])
+        , describe "a session's waiting"
+            (List.map
+                (\( name, fields, want ) ->
+                    test name <|
+                        \_ ->
+                            Decode.decodeString Board.decoder ("{\"seq\":1,\"sessions\":[{\"session\":\"s1\",\"project\":\"p\",\"cards\":[],\"waiting\":{" ++ fields ++ "}}]}")
+                                |> Result.map (.sessions >> List.map .waiting)
+                                |> Expect.equal (Ok [ Just want ])
+                )
+                [ ( "keeps its message and the message's tree"
+                  , "\"waitingFor\":\"permission prompt\",\"message\":\"m\",\"messageDoc\":[{\"kind\":\"rule\"}]"
+                  , { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }
+                  )
+                , ( "with no tree gets the tree of its raw message"
+                  , "\"waitingFor\":\"permission prompt\",\"message\":\"One\\nTwo\""
+                  , { waitingFor = "permission prompt", message = "One\nTwo", messageDoc = RichText.fromText "One\nTwo" }
+                  )
+                , ( "with no message has an empty one"
+                  , "\"waitingFor\":\"input needed\""
+                  , { waitingFor = "input needed", message = "", messageDoc = [] }
+                  )
+                ]
+            )
         , test "rejects a card whose status is unknown" <|
             \_ ->
                 let
@@ -476,17 +501,44 @@ encodeSuite =
                                     , { c | id = "c4", status = Sent, answer = "x", details = [] }
                                     , { c | id = "c5", status = Withdrawn }
                                     ]
+                              , waiting = Nothing
                               }
-                            , { session = "s2", project = "/work/q", cards = [] }
+                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing }
                             ]
                         }
                 in
                 Board.encode board
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok board)
+        , describe "keeps a session's waiting, so the page's saved history round-trips"
+            (List.map
+                (\( name, encode ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                board : Board.Board
+                                board =
+                                    { notifications = Nothing
+                                    , undo = Nothing
+                                    , seq = 1
+                                    , home = ""
+                                    , prefixes = []
+                                    , units = []
+                                    , sessions =
+                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] } }
+                                        , { session = "s2", project = "q", cards = [], waiting = Nothing }
+                                        ]
+                                    }
+                            in
+                            encode board
+                                |> Decode.decodeValue Board.decoder
+                                |> Expect.equal (Ok board)
+                )
+                [ ( "written by encode", Board.encode ), ( "written by encodeByRef", Board.encodeByRef ) ]
+            )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -514,7 +566,7 @@ encodeSuite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ] } ] }
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -573,6 +625,7 @@ encodeSuite =
                                       , kind = ""
                                       }
                                     ]
+                              , waiting = Nothing
                               }
                             ]
                         }
@@ -582,7 +635,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True

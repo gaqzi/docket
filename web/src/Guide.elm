@@ -19,8 +19,9 @@ view noop =
         , div [ class "samples" ] (List.map (viewSample noop) samples)
         , h3 [] [ text "Stack" ]
         , div [ class "samples" ]
-            [ captioned "inactive" (sampleStack noop Inactive)
-            , captioned "active" (sampleStack noop Active)
+            [ captioned "inactive" (sampleStack noop Inactive Nothing)
+            , captioned "active" (sampleStack noop Active Nothing)
+            , captioned "waiting" (sampleStack noop Inactive (Just sampleWaiting))
             ]
         , h3 [] [ text "Send" ]
         , div [ class "samples" ]
@@ -32,7 +33,7 @@ view noop =
             [ captioned "default"
                 (Piece.board
                     { project = "docket"
-                    , stacks = [ ( "a", sampleStack noop Inactive ), ( "b", sampleStack noop Active ) ]
+                    , stacks = [ ( "a", sampleStack noop Inactive Nothing ), ( "b", sampleStack noop Active Nothing ) ]
                     }
                 )
             ]
@@ -40,8 +41,8 @@ view noop =
         , div [ class "samples-wide" ]
             [ captioned "two projects"
                 (Piece.lanes
-                    [ ( "docket", Piece.board { project = "docket", stacks = [ ( "a", sampleStack noop Active ) ] } )
-                    , ( "shop", Piece.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive ) ] } )
+                    [ ( "docket", Piece.board { project = "docket", stacks = [ ( "a", sampleStack noop Active Nothing ) ] } )
+                    , ( "shop", Piece.board { project = "shop", stacks = [ ( "a", sampleStack noop Inactive Nothing ) ] } )
                     ]
                 )
             ]
@@ -133,8 +134,16 @@ sampleBead =
     }
 
 
-sampleStack : msg -> Activity -> Html msg
-sampleStack noop activity =
+sampleWaiting : Board.Waiting
+sampleWaiting =
+    { waitingFor = "permission prompt"
+    , message = "I'll run the **migration** now."
+    , messageDoc = [ Paragraph [ Text "I'll run the ", Strong [ Text "migration" ], Text " now." ] ]
+    }
+
+
+sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
+sampleStack noop activity waiting =
     Piece.stack
         { session = "session-a"
         , activity = activity
@@ -159,6 +168,7 @@ sampleStack noop activity =
         , onToggleBriefing = \_ _ -> noop
         , project = "/work/shop"
         , onFile = \_ _ -> noop
+        , waiting = waiting
         }
 
 

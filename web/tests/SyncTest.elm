@@ -1350,7 +1350,7 @@ twoStacks =
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
-                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ] }
+                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing }
                     ]
                 }
             )

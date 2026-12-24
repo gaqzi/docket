@@ -4676,6 +4676,7 @@ viewSession model session sources =
         , onToggleBriefing = BriefingToggled session.session
         , project = session.project
         , onFile = FileOpened session.session
+        , waiting = session.waiting
         }
 
 

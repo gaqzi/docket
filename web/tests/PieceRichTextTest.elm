@@ -580,6 +580,7 @@ stackWith briefing =
         , onToggleBriefing = \_ _ -> OtherMsg
         , project = "/work/shop"
         , onFile = OpenedFile
+        , waiting = Nothing
         }
         |> Query.fromHtml
 

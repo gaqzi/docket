@@ -228,6 +228,7 @@ drawn source =
         , onToggleBriefing = Toggled
         , project = "/work/shop"
         , onFile = OpenedFile
+        , waiting = Nothing
         }
         |> Query.fromHtml
         |> Query.find [ part "source" ]

@@ -309,6 +309,7 @@ linking =
                     , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
                   }
                 ]
+          , waiting = Nothing
           }
         ]
     }

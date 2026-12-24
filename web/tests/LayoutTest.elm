@@ -25,7 +25,7 @@ suite =
 
 post : String -> String -> List Board.Card -> Board.Session
 post sessionId project cards =
-    { session = sessionId, project = project, cards = cards }
+    { session = sessionId, project = project, cards = cards, waiting = Nothing }
 
 
 unsent : String -> String -> Board.Card

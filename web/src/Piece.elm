@@ -633,8 +633,9 @@ sendingLabel count =
         "Sending " ++ String.fromInt count ++ " answers…"
 
 
-{-| One session's stack: its header, each source with its line, the folded
-rest of its briefing and its cards, and its send button.
+{-| One session's stack: its header, the flag when it is waiting, each source
+with its line, the folded rest of its briefing and its cards, and its send
+button.
 -}
 stack :
     { session : String
@@ -652,12 +653,13 @@ stack :
     , onToggleBriefing : String -> Bool -> msg
     , project : String
     , onFile : String -> Maybe Int -> msg
+    , waiting : Maybe Board.Waiting
     }
     -> Html msg
 stack config =
     -- Keyed so a source keeps its DOM nodes when one source ahead of it goes.
     -- That holds for one going at a time, not for two adjacent ones at once.
-    -- The prefix keeps a source's key apart from "head" and "send".
+    -- The prefix keeps a source's key apart from "head", "waiting" and "send".
     Keyed.node "section"
         [ class "stack"
         , attribute "data-piece" "stack"
@@ -672,9 +674,38 @@ stack config =
             , viewCount { answered = config.answered, total = config.total }
             ]
          )
-            :: List.map (\source -> ( "source-" ++ source.key, viewSource (linksOf config) config.onToggleBriefing source )) config.sources
+            :: viewWaiting (linksOf config) config.waiting
+            ++ List.map (\source -> ( "source-" ++ source.key, viewSource (linksOf config) config.onToggleBriefing source )) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
         )
+
+
+{-| The flag of a waiting session under its key in the stack; nothing when it is
+not waiting.
+-}
+viewWaiting : Links msg -> Maybe Board.Waiting -> List ( String, Html msg )
+viewWaiting links held =
+    case held of
+        Nothing ->
+            []
+
+        Just waiting ->
+            [ ( "waiting"
+              , div [ attribute "data-part" "waiting" ]
+                    (div [ attribute "data-part" "waiting-for" ] [ text ("waiting: " ++ waiting.waitingFor) ]
+                        :: viewWaitingMessage links waiting.messageDoc
+                    )
+              )
+            ]
+
+
+viewWaitingMessage : Links msg -> RichText.Doc -> List (Html msg)
+viewWaitingMessage links doc =
+    if List.isEmpty doc then
+        []
+
+    else
+        [ lazyRichText links doc ]
 
 
 viewCount : { answered : Int, total : Int } -> Html msg

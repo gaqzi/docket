@@ -211,6 +211,8 @@ type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Cards   []Card `json:"cards"`
+	// Waiting is nil unless the session is waiting.
+	Waiting *Waiting `json:"waiting,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -269,6 +271,9 @@ type State struct {
 	// rendered is the trees of the last asks.posted line planned, kept so that
 	// Apply of a line Check just planned does not render it again. Apply clears it.
 	rendered *renderedLine
+	// states is what each session last said it is doing, whether or not it has
+	// asked anything.
+	states map[string]*heldState
 	// signingKey and devices are what the notifications lines leave.
 	signingKey string
 	devices    []Device
@@ -283,7 +288,7 @@ type renderedLine struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, states: map[string]*heldState{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -391,20 +396,23 @@ func lineID(l log.Line) string {
 func (s *State) Shown() View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		v.Sessions = append(v.Sessions, sess.view(func(e *entry) bool {
+		sv := sess.view(func(e *entry) bool {
 			return e.card.Status != "sent" && e.card.Status != "withdrawn"
-		}))
+		})
+		sv.Waiting = s.waiting(sess.id)
+		v.Sessions = append(v.Sessions, sv)
 	}
 	return v
 }
 
 // ChangedSince returns the cards changed by a line after seq, whatever their
-// status, under their sessions; a session with none is left out. Its lists are
-// never nil.
+// status, under their sessions; a session with none is left out unless its
+// state changed after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) {
+			sv.Waiting = s.waiting(sess.id)
 			v.Sessions = append(v.Sessions, sv)
 		}
 	}
@@ -626,6 +634,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return func() {}, nil
 	case ActionKeys, ActionNotifyOn, ActionNotifyOff, ActionForgotten:
 		return s.planNotification(l)
+	case ActionSessionState:
+		return s.planSessionState(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

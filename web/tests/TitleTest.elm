@@ -89,7 +89,7 @@ boardWith cards units =
     , home = ""
     , prefixes = []
     , units = units
-    , sessions = [ { session = "s1", project = "/work/p", cards = cards } ]
+    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing } ]
     }
 
 

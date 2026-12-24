@@ -1,8 +1,9 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, SessionState } from 'claude-code'
 
 // The adapter between a session and the docket server: the ask tool posts
 // the asks there and returns at once; a timer claims the answers the owner
-// sent and submits each batch as one prompt.
+// sent and submits each batch as one prompt. It also tells the docket what the
+// session is doing, so the page can flag one that waits.
 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
@@ -17,6 +18,9 @@ const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
 const USAGE = 'Usage: /docket [on|off]'
 
 const SWITCH = { plugin: 'docket', key: 'on' } as const
+const LAST_MESSAGE = { plugin: 'docket', key: 'lastMessage' } as const
+// The engine refuses to keep a value of about 99,900 characters of JSON or more.
+const KEPT_MAX = 99_500
 
 const text = { type: 'string' } as const
 
@@ -183,6 +187,72 @@ async function isOn($: EngineInterface): Promise<boolean> {
   return (await $.state.get(SWITCH)).value === true
 }
 
+let state: SessionState = { status: 'idle' }
+// The text behind a mark, for an answer too long to keep with the conversation.
+let long: { session: string; mark: string; text: string } | undefined
+let written: Promise<unknown> = Promise.resolve()
+let reported: Promise<void> = Promise.resolve()
+
+// Keeps the answer with the transcript, so it follows the conversation through
+// a clear, a resume or a rewind.
+async function keep($: EngineInterface, answer: string) {
+  if (JSON.stringify(answer).length <= KEPT_MAX) {
+    await $.state.set(LAST_MESSAGE, answer, { lasts: 'transcript' })
+    return
+  }
+  const session = await $.session.id()
+  const mark = crypto.randomUUID()
+  await $.state.set(LAST_MESSAGE, { long: mark }, { lasts: 'transcript' })
+  long = { session, mark, text: answer }
+}
+
+// Starts the write at once; later reports wait for it and every earlier one.
+function remember($: EngineInterface, answer: string) {
+  // A refused write leaves the value as it was; the turn goes on.
+  const write = keep($, answer).catch(() => {})
+  written = Promise.all([written, write])
+
+  return write
+}
+
+// What a post says of the session, or nothing while the docket is off.
+async function gather($: EngineInterface, current: SessionState) {
+  // Read before any wait, so that a later turn's write does not replace it.
+  const held = long
+  const [isDocketOn, kept] = await Promise.all([isOn($), $.state.get(LAST_MESSAGE)])
+  if (!isDocketOn) return
+  const id = await $.session.id()
+  const project = await $.session.root()
+
+  return { id, body: { ...current, lastMessage: messageOf(kept.value, held, id), project } }
+}
+
+function messageOf(kept: string | { long: string } | undefined, held: typeof long, session: string) {
+  if (typeof kept !== 'object') return kept
+
+  return held?.mark === kept.long && held.session === session ? held.text : undefined
+}
+
+// Queues a state, by default the session's current one, for the docket without
+// making the caller wait for the post, one post after the other so they arrive
+// in the order of the events. Resolves once what the post says has been read.
+function report($: EngineInterface, current: SessionState = { status: state.status, waitingFor: state.waitingFor }) {
+  // A failed lookup drops this post, as a failed post is dropped.
+  const gathered = written.then(() => gather($, current)).catch(() => undefined)
+  reported = reported.then(async () => postState($, await gathered))
+
+  return gathered
+}
+
+async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof gather>>) {
+  if (gathered === undefined) return
+  try {
+    await post($, `api/sessions/${encodeURIComponent(gathered.id)}/state`, gathered.body)
+  } catch {
+    // Dropped without a retry: the next post carries the whole state.
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register(SPEC)
@@ -193,6 +263,34 @@ export const register: Register = on => {
       description: 'Put the session\'s asks on the docket',
       argumentHint: '[on|off]',
     })
+
+    return next(e)
+  })
+
+  on('session.state', async ($, e, next) => {
+    state = e
+    report($)
+
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    // A turn with an agentId is a subagent's.
+    if (e.agentId === undefined) {
+      const write = e.answer === '' ? undefined : remember($, e.answer)
+      report($)
+      // The engine adds a kept value to the transcript once per turn, so the
+      // write has to land before the turn ends.
+      await write
+    }
+
+    return next(e)
+  })
+
+  on('session.end', async ($, e, next) => {
+    // A swapped conversation gets no more events under its id, so it is told
+    // idle now, read before the swap changes the id and what is kept.
+    if (e.reason === 'clear' || e.reason === 'resume') await report($, { status: 'idle' })
 
     return next(e)
   })

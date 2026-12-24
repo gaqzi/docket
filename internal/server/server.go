@@ -191,6 +191,7 @@ func New(opts Options) (http.Handler, error) {
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
+	mux.HandleFunc("POST /api/sessions/{session}/state", s.postState)
 	mux.HandleFunc("POST /api/notifications", s.postNotifications)
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
@@ -784,8 +785,8 @@ func (r askRequest) firstViolation() string {
 // firstFieldViolation returns the text of the first length or character rule
 // a field breaks, or "".
 func (r askRequest) firstFieldViolation() string {
-	if !sessionPattern.MatchString(r.Session) {
-		return "session must be 1 to 128 letters, digits, dots, underscores or hyphens"
+	if v := sessionViolation(r.Session); v != "" {
+		return v
 	}
 	violations := []string{lengthViolation("project", r.Project, 1000), oneLineViolation("source", r.Source, 200),
 		lengthViolation("briefing", r.Briefing, 20000), oneLineViolation("kind", r.Kind, 40)}

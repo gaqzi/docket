@@ -346,7 +346,7 @@ titledOnScreen =
             , home = ""
             , prefixes = [ "sh" ]
             , units = []
-            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ] } ]
+            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing } ]
             }
 
         bead : Bead
@@ -997,6 +997,7 @@ fullBoardReport =
             { session = "session-" ++ String.fromInt s
             , project = "/work/p" ++ String.fromInt (modBy 4 s)
             , cards = List.range 1 537 |> List.filter (\n -> modBy 24 n == s) |> List.map card
+            , waiting = Nothing
             }
 
         board : Board.Board

@@ -408,10 +408,12 @@ linking =
                     , question = "Does sh-12 need the flag from bl-3.1, or does x-12 cover it?"
                   }
                 ]
+          , waiting = Nothing
           }
         , { session = "s2"
           , project = "/work/blog"
           , cards = [ { card | id = "c2", source = "story-2", briefingDoc = RichText.fromText "the blog", question = "Which title? sh-12 has a hint" } ]
+          , waiting = Nothing
           }
         ]
     }

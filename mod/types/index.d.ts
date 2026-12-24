@@ -5,8 +5,9 @@ declare module 'claude-code' {
     mcp__docket__ask: { source?: unknown; asks?: unknown }
   }
 
-  // Whether the docket is on in this session; unset is off.
+  // Whether the docket is on in this session, unset being off, and the last
+  // answer of its main turns, or the mark of one too long to keep.
   interface PluginState {
-    docket: { on: boolean }
+    docket: { on: boolean; lastMessage: string | { long: string } }
   }
 }

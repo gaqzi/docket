@@ -626,13 +626,14 @@ sessions invoiceCards =
         c5 =
             open "c5"
     in
-    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards }
+    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
       , cards =
             [ { c4 | status = Answered, answer = "Five years of hand-written SQL" }
             , { c5 | status = Later, options = [ "chart", "gist" ], recommendation = "chart" }
             ]
+      , waiting = Nothing
       }
     ]
 
@@ -651,7 +652,7 @@ changed cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing } ]
         }
 
 
@@ -667,7 +668,7 @@ undoable cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing } ]
         }
 
 

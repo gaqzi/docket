@@ -45,6 +45,7 @@ suite =
         , keycapSuiteStacks
         , sendSuite
         , stackSuite
+        , stackWaitingSuite
         , stackCountSuite
         , boardSuite
         , lanesSuite
@@ -571,6 +572,74 @@ stackSuite =
         ]
 
 
+stackWaitingSuite : Test
+stackWaitingSuite =
+    describe "Piece.stack of a waiting session"
+        [ test "a stack of a session that is not waiting has no flag" <|
+            \_ ->
+                stackWaiting Nothing
+                    |> Query.hasNot [ part "waiting" ]
+        , test "the flag reads what the session waits for and shows its whole message as markdown" <|
+            \_ ->
+                stackWaiting
+                    (Just
+                        { waitingFor = "permission prompt"
+                        , message = "I'll run **the migration** now.\n\nThen the tests."
+                        , messageDoc =
+                            [ RichText.Paragraph [ RichText.Text "I'll run ", RichText.Strong [ RichText.Text "the migration" ], RichText.Text " now." ]
+                            , RichText.Paragraph [ RichText.Text "Then the tests." ]
+                            ]
+                        }
+                    )
+                    |> Query.find [ part "waiting" ]
+                    |> Expect.all
+                        [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Query.find [ part "rich-text" ]
+                            >> Expect.all
+                                [ Query.find [ tag "strong" ] >> Query.has [ exactText "the migration" ]
+                                , Query.findAll [ tag "p" ] >> Query.count (Expect.equal 2)
+                                , Query.has [ text "Then the tests." ]
+                                ]
+                        ]
+        , test "a waiting session with no message has the flag and no text under it" <|
+            \_ ->
+                stackWaiting (Just { waitingFor = "input needed", message = "", messageDoc = [] })
+                    |> Query.find [ part "waiting" ]
+                    |> Expect.all
+                        [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: input needed" ]
+                        , Query.hasNot [ part "rich-text" ]
+                        ]
+        , test "a bead id in the message is a link, as in a briefing" <|
+            \_ ->
+                stackWaiting (Just { waitingFor = "permission prompt", message = "Closing dk-7.", messageDoc = RichText.fromText "Closing dk-7." })
+                    |> Query.find [ part "waiting" ]
+                    |> Query.has [ part "bead-link" ]
+        ]
+
+
+stackWaiting : Maybe Board.Waiting -> Query.Single Msg
+stackWaiting waiting =
+    Piece.stack
+        { session = "session-a"
+        , activity = Inactive
+        , sources = []
+        , answered = 0
+        , total = 0
+        , sending = Nothing
+        , refused = Nothing
+        , onSend = SentMsg
+        , prefixes = [ "dk" ]
+        , onBead = \_ -> BeadMsg
+        , onBeadHover = \_ _ -> BeadMsg
+        , onBeadLeave = BeadMsg
+        , onToggleBriefing = \_ _ -> BeadMsg
+        , project = "/work/p"
+        , onFile = \_ _ -> BeadMsg
+        , waiting = waiting
+        }
+        |> Query.fromHtml
+
+
 {-| The count is worked out in Main from the session's cards, so these rows
 draw the whole page from a board.
 -}
@@ -742,6 +811,7 @@ stackIn activity name briefing answered =
         , onToggleBriefing = \_ _ -> BeadMsg
         , project = "/work/p"
         , onFile = \_ _ -> BeadMsg
+        , waiting = Nothing
         }
         |> Query.fromHtml
 
@@ -767,6 +837,7 @@ stackOfTwoSources =
         , onToggleBriefing = \_ _ -> BeadMsg
         , project = "/work/p"
         , onFile = \_ _ -> BeadMsg
+        , waiting = Nothing
         }
         |> Query.fromHtml
 

@@ -75,6 +75,13 @@ func startFilesWithTimeout(t *testing.T, timeout time.Duration) *fileEnv {
 // startFilesWrapped starts the server behind wrap, when it is not nil.
 func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler) *fileEnv {
 	t.Helper()
+	return startFilesPrepared(t, timeout, wrap, nil)
+}
+
+// startFilesPrepared is startFilesWrapped, with prepare, when it is not nil,
+// run on the server before it starts.
+func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler, prepare func(*httptest.Server)) *fileEnv {
+	t.Helper()
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +116,9 @@ func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handl
 	srv.Config.Handler = h
 	if wrap != nil {
 		srv.Config.Handler = wrap(h)
+	}
+	if prepare != nil {
+		prepare(srv)
 	}
 	srv.Start()
 	t.Cleanup(srv.Close)
@@ -308,14 +318,14 @@ func TestFiles_a_file_of_the_projects_git_is_read_with_its_path_kept_as_asked_an
 	t.Parallel()
 	f := startFiles(t)
 	shop := f.project("shop")
-	f.put(shop, "web/cart.go", cartText)
+	f.put(shop, "web/cart.txt", cartText)
 	f.ask("s1", shop)
 
-	got := f.open("s1", "web/cart.go")
+	got := f.open("s1", "web/cart.txt")
 
-	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":"package cart\n\n// Carts are kept a day.\n"}`, got, 200)
-	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.go", Status: 200}}}, f.opened(), "one file.opened line of the page")
-	requireEqual(t, []string{shop + "|" + gitPrefix + "rev-parse --show-toplevel", shop + "|" + gitPrefix + "--literal-pathspecs " + gitShow + "web/cart.go"}, f.gitCalls(), "git asked with argument lists, in the project")
+	f.requireJSON(`{"path":"web/cart.txt","kind":"text","text":"package cart\n\n// Carts are kept a day.\n"}`, got, 200)
+	requireEqual(t, []openedLine{{Session: "p1", Data: openedData{Session: "s1", Project: shop, Path: "web/cart.txt", Status: 200}}}, f.opened(), "one file.opened line of the page")
+	requireEqual(t, []string{shop + "|" + gitPrefix + "rev-parse --show-toplevel", shop + "|" + gitPrefix + "--literal-pathspecs " + gitShow + "web/cart.txt"}, f.gitCalls(), "git asked with argument lists, in the project")
 }
 
 func TestFiles_a_path_outside_the_project_is_refused_and_runs_no_git(t *testing.T) {
@@ -463,9 +473,9 @@ func TestFiles_a_file_git_does_not_list_is_shown_from_tmp_from_dispatch_and_from
 		{"an untracked file of a worktree that the project ignores", func(f *fileEnv, p string) {
 			f.put(p, ".gitignore", "tmp/\n.claude/\n")
 			f.gitInit(filepath.Join(p, ".claude/worktrees/w"))
-			f.put(p, ".claude/worktrees/w/web/new.go", "package new")
-		}, ".claude/worktrees/w/web/new.go", "package new"},
-		{"an absolute path under the project", func(f *fileEnv, p string) { f.put(p, "web/cart.go", cartText) }, "{project}/web/cart.go", cartText},
+			f.put(p, ".claude/worktrees/w/web/new.txt", "package new")
+		}, ".claude/worktrees/w/web/new.txt", "package new"},
+		{"an absolute path under the project", func(f *fileEnv, p string) { f.put(p, "web/cart.txt", cartText) }, "{project}/web/cart.txt", cartText},
 		{"a text file named like an image", func(f *fileEnv, p string) { f.put(p, "img/notes.png", "just words\n") }, "img/notes.png", "just words\n"},
 		{"an SVG of valid UTF-8", func(f *fileEnv, p string) {
 			f.put(p, "img/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Logó</title></svg>\n")
@@ -875,12 +885,12 @@ func TestFiles_a_project_inside_a_work_tree_shows_its_own_files(t *testing.T) {
 	f := startFiles(t)
 	parent := f.project("parent")
 	sub := filepath.Join(parent, "sub")
-	f.put(sub, "web/a.go", "package a")
+	f.put(sub, "web/a.txt", "package a")
 	f.ask("s1", sub)
 
-	got := f.open("s1", "web/a.go")
+	got := f.open("s1", "web/a.txt")
 
-	f.requireJSON(`{"path":"web/a.go","kind":"text","text":"package a"}`, got, 200)
+	f.requireJSON(`{"path":"web/a.txt","kind":"text","text":"package a"}`, got, 200)
 }
 
 func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_tree(t *testing.T) {
@@ -889,7 +899,7 @@ func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_
 	shop := f.project("shop")
 	w := filepath.Join(shop, ".claude/worktrees/w")
 	f.gitInit(w)
-	f.put(w, "web/new.go", "package new")
+	f.put(w, "web/new.txt", "package new")
 	alias := filepath.Join(f.root, "alias")
 	if err := os.Symlink(filepath.Join(f.root, "projects"), alias); err != nil {
 		t.Fatal(err)
@@ -897,9 +907,9 @@ func TestFiles_a_worktree_reached_through_a_linked_project_path_is_its_own_work_
 	viaLink := filepath.Join(alias, "shop")
 	f.ask("s1", viaLink)
 
-	got := f.open("s1", ".claude/worktrees/w/web/new.go")
+	got := f.open("s1", ".claude/worktrees/w/web/new.txt")
 
-	f.requireJSON(`{"path":".claude/worktrees/w/web/new.go","kind":"text","text":"package new"}`, got, 200)
+	f.requireJSON(`{"path":".claude/worktrees/w/web/new.txt","kind":"text","text":"package new"}`, got, 200)
 }
 
 // gateWriter holds back the answer until release is closed, telling entered

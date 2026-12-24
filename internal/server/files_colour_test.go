@@ -1,0 +1,298 @@
+// The replies of a coloured file as they go over the wire. A file read with its
+// tokens is the happy path; a slow reader, which a reply too large to write in
+// time cuts off, is the unhappy one. The encoding is a table; the size cap is
+// the small files that keep their tokens, the reply at the limit and the
+// replies past it.
+
+package server_test
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// crlfCartText is a Go file whose lines end in CRLF, and whose comment holds a
+// letter outside ASCII and one outside the Basic Multilingual Plane.
+const crlfCartText = "package cart\r\n\r\n// Crème 🛒\r\n"
+
+// callsText is a Go file of the given number of calls and a last comment of pad
+// letters. Without gzip its coloured reply, at web/cart.go, is 16384 bytes for
+// 500 calls and 163 letters, and a byte more for each further letter.
+func callsText(calls, pad int) string {
+	return "package cart\n\nfunc f() {\n" + strings.Repeat("\tg()\n", calls) + "}\n// " + strings.Repeat("a", pad) + "\n"
+}
+
+// wireReply is a file reply as it went over the wire, with its body unpacked.
+type wireReply struct {
+	status   int
+	encoding string
+	body     string
+}
+
+// openAccepting reads the file with the Accept-Encoding header, when it is not
+// empty, and adds none of its own.
+func (f *fileEnv) openAccepting(session, path, accept string) wireReply {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", f.srv.URL+filesURL(session, path), nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	req.Header.Set("Docket-Page", "p1")
+	if accept != "" {
+		req.Header.Set("Accept-Encoding", accept)
+	}
+	transport := &http.Transport{DisableCompression: true}
+	defer transport.CloseIdleConnections()
+	res, err := transport.RoundTrip(req)
+	if err != nil {
+		f.t.Fatalf("expected %s to be answered: %v", path, err)
+	}
+	defer res.Body.Close()
+	wire, err := io.ReadAll(res.Body)
+	if err != nil {
+		f.t.Fatalf("expected the whole reply for %s: %v", path, err)
+	}
+	encoding := res.Header.Get("Content-Encoding")
+
+	return wireReply{status: res.StatusCode, encoding: encoding, body: unpacked(f.t, encoding, wire)}
+}
+
+// unpacked is the body sent with the Content-Encoding.
+func unpacked(t *testing.T, encoding string, wire []byte) string {
+	t.Helper()
+	if encoding != "gzip" {
+		return string(wire)
+	}
+	r, err := gzip.NewReader(bytes.NewReader(wire))
+	if err != nil {
+		t.Fatalf("expected a gzip body: %v", err)
+	}
+	body, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("expected a whole gzip body: %v", err)
+	}
+
+	return string(body)
+}
+
+func TestFiles_a_go_file_is_answered_with_its_tokens_as_classes_and_UTF_16_lengths(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", crlfCartText)
+	f.ask("s1", shop)
+
+	got := f.openAccepting("s1", "web/cart.go", "gzip")
+
+	requireEqual(t, "gzip", got.encoding, "the reply compressed")
+	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, crlfCartText)+`,
+		"tokens":[["kn",7],["w",1],["nx",4],["w",4],["c1",11],["w",2]]}`,
+		reply{status: got.status, body: got.body}, 200)
+}
+
+func TestFiles_a_text_reply_is_gzipped_only_for_a_request_that_accepts_gzip(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		accept string
+		want   string
+	}{
+		{"gzip is compressed", "gzip", "gzip"},
+		{"gzip among others is compressed", "deflate, gzip, br", "gzip"},
+		{"gzip with a weight above nought is compressed", "gzip;q=0.5", "gzip"},
+		{"gzip refused with q=0 is not compressed", "gzip;q=0", ""},
+		{"other encodings alone are not compressed", "br", ""},
+		{"no Accept-Encoding is not compressed", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			f.put(shop, "web/cart.txt", cartText)
+			f.ask("s1", shop)
+
+			got := f.openAccepting("s1", "web/cart.txt", tt.accept)
+
+			requireEqual(t, tt.want, got.encoding, "the Content-Encoding")
+			f.requireJSON(`{"path":"web/cart.txt","kind":"text","text":`+jsonString(t, cartText)+`}`, reply{status: got.status, body: got.body}, 200)
+		})
+	}
+}
+
+func TestFiles_a_small_go_file_is_answered_with_its_tokens_though_colouring_grows_the_reply(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		accept string
+	}{
+		{"for a request that accepts gzip", "gzip"},
+		{"for a request with no Accept-Encoding", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			f.put(shop, "web/cart.go", cartText)
+			f.ask("s1", shop)
+
+			got := f.openAccepting("s1", "web/cart.go", tt.accept)
+
+			f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, cartText)+`,
+				"tokens":[["kn",7],["w",1],["nx",4],["w",2],["c1",24],["w",1]]}`,
+				reply{status: got.status, body: got.body}, 200)
+		})
+	}
+}
+
+func TestFiles_a_coloured_reply_of_16_KiB_keeps_its_tokens(t *testing.T) {
+	t.Parallel()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", callsText(500, 163))
+	f.ask("s1", shop)
+
+	got := f.openAccepting("s1", "web/cart.go", "")
+
+	var body struct {
+		Tokens []json.RawMessage `json:"tokens"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &body); err != nil {
+		t.Fatalf("expected a JSON reply: %v", err)
+	}
+	requireEqual(t, []any{16384, true}, []any{len(got.body), len(body.Tokens) > 0}, "a reply of 16384 bytes, with tokens")
+}
+
+func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+		accept  string
+	}{
+		{"a coloured reply of 16385 bytes", callsText(500, 164), ""},
+		{"a longer file for a request that refuses gzip", callsText(1000, 0), "gzip;q=0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := startFiles(t)
+			shop := f.project("shop")
+			f.put(shop, "web/cart.go", tt.content)
+			f.ask("s1", shop)
+
+			got := f.openAccepting("s1", "web/cart.go", tt.accept)
+
+			f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, tt.content)+`}`, reply{status: got.status, body: got.body}, 200)
+		})
+	}
+}
+
+// busyGoText is a Go file of about 96 KiB with many short tokens, its names and
+// numbers varied so that it does not compress to next to nothing.
+func busyGoText() string {
+	var b strings.Builder
+	b.WriteString("package cart\n\nfunc total() {\n")
+	for i := uint32(1); b.Len() < 96<<10; i++ {
+		h := i * 2654435761
+		fmt.Fprintf(&b, "\tn%x = add(n%x, %d) // %x\n", h>>20, h&0xfff, h%9973, h)
+	}
+	b.WriteString("}\n")
+
+	return b.String()
+}
+
+// smallBuffers shrinks the send buffer of each connection the server takes, so
+// that a reply does not fit in the kernel's buffers.
+func smallBuffers(t *testing.T) func(*httptest.Server) {
+	return func(srv *httptest.Server) {
+		srv.Config.ConnState = func(c net.Conn, state http.ConnState) {
+			if state != http.StateNew {
+				return
+			}
+			if err := c.(*net.TCPConn).SetWriteBuffer(16 << 10); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}
+
+// readSlowly reads the file accepting gzip, through a small receive buffer at a
+// steady bytesPerSecond, and gives the unpacked body.
+func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", f.srv.URL+filesURL(session, path), nil)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	req.Header.Set("Docket-Page", "p1")
+	req.Header.Set("Accept-Encoding", "gzip")
+	dialer := net.Dialer{Control: func(_, _ string, c syscall.RawConn) error {
+		var setErr error
+		if err := c.Control(func(fd uintptr) {
+			setErr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, 16<<10)
+		}); err != nil {
+			return err
+		}
+		return setErr
+	}}
+	transport := &http.Transport{DisableCompression: true, DialContext: dialer.DialContext}
+	defer transport.CloseIdleConnections()
+	start := time.Now()
+	res, err := transport.RoundTrip(req)
+	if err != nil {
+		f.t.Fatalf("expected %s to be answered: %v", path, err)
+	}
+	defer res.Body.Close()
+	var wire bytes.Buffer
+	for {
+		_, err := io.CopyN(&wire, res.Body, int64(bytesPerSecond/20))
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			f.t.Fatalf("expected the whole reply, got %d bytes in %v and then: %v", wire.Len(), time.Since(start), err)
+		}
+		time.Sleep(time.Until(start.Add(time.Duration(wire.Len()) * time.Second / time.Duration(bytesPerSecond))))
+	}
+
+	return unpacked(f.t, res.Header.Get("Content-Encoding"), wire.Bytes())
+}
+
+// At 100 KB a second the plain, uncompressed reply takes about a second, well
+// within the 3 s the server gives a write.
+func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *testing.T) {
+	t.Parallel()
+	text := busyGoText()
+	f := startFilesPrepared(t, 5*time.Second, nil, smallBuffers(t))
+	shop := f.project("shop")
+	f.put(shop, "web/total.go", text)
+	f.ask("s1", shop)
+
+	body := f.readSlowly("s1", "web/total.go", 100_000)
+
+	var got struct {
+		Text   string            `json:"text"`
+		Tokens []json.RawMessage `json:"tokens"`
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("expected a JSON reply: %v", err)
+	}
+	requireEqual(t, []any{text, true}, []any{got.Text, len(got.Tokens) > 0}, "the whole text, with tokens")
+}

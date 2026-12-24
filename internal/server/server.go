@@ -29,6 +29,7 @@ import (
 	"docket/internal/log"
 	"docket/internal/metrics"
 	"docket/internal/push"
+	"docket/internal/richtext"
 	"docket/internal/work"
 	"docket/web"
 )
@@ -102,7 +103,9 @@ type server struct {
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
 	// reads limits the file reads in flight.
-	reads      chan struct{}
+	reads chan struct{}
+	// colours colours the files read.
+	colours    *richtext.Colourer
 	git        string
 	gitTimeout time.Duration
 
@@ -141,7 +144,7 @@ func New(opts Options) (http.Handler, error) {
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, home: opts.Home, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
+	s := &server{stderr: stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: opts.URL, log: opts.Log, board: board.New(), reportsDir: opts.ReportsDir, build: build, sessionsDir: opts.SessionsDir, home: opts.Home, prefixes: newPrefixBook(opts.Bd, opts.BdTimeout), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: cmp.Or(opts.Git, "git"), gitTimeout: cmp.Or(opts.GitTimeout, defaultGitTimeout),
 		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
 		hosts: map[string]bool{}, push: cmp.Or(opts.Push, http.DefaultClient)}
 	for _, host := range opts.Hosts {

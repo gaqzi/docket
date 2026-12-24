@@ -22,6 +22,7 @@
   --disabled-ink: #6b6b66;
   --error-ink: #c0281c;
   --code-ground: #3f3f3f;
+  --code-marked: #2b2b2b;
   --code-ink: #dcdccc;
   --code-keyword: #f0dfaf;
   --code-string: #cc9393;
@@ -59,6 +60,7 @@
     --disabled-ink: #9f9f8f;
     --error-ink: #cc9393;
     --code-ground: #3f3f3f;
+    --code-marked: #2b2b2b;
     --code-ink: #dcdccc;
     --code-keyword: #f0dfaf;
     --code-string: #cc9393;
@@ -1049,6 +1051,20 @@ body {
 .file-text [data-marked="true"] {
   background: var(--focused-ground);
   box-shadow: -3px 0 0 var(--focused-line);
+}
+
+.file-text-coloured {
+  background: var(--code-ground);
+  color: var(--code-ink);
+  padding: 4px 8px;
+}
+
+/* The light scheme's marked ground is unreadable under zenburn's ink. A darker
+   ground keeps every code ink's contrast; the outline and bar make it seen. */
+.file-text-coloured [data-marked="true"] {
+  background: var(--code-marked);
+  box-shadow: -3px 0 0 var(--code-keyword);
+  outline: 1px solid var(--code-keyword);
 }
 
 .file-panel [data-part="error"] {

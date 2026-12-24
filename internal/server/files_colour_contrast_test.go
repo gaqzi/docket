@@ -1,0 +1,104 @@
+package server_test
+
+import (
+	"math"
+	"strconv"
+	"testing"
+)
+
+// codeInks are the palette's colours for the text of a coloured file.
+var codeInks = []string{
+	"--code-ink", "--code-keyword", "--code-string", "--code-comment", "--code-number",
+	"--code-function", "--code-type", "--code-builtin", "--code-constant", "--code-operator",
+}
+
+// luminance is the WCAG relative luminance of the variable's #rrggbb colour.
+func luminance(t *testing.T, palette []declaration, name string) float64 {
+	t.Helper()
+
+	for _, d := range palette {
+		if d.name != name {
+			continue
+		}
+		rgb, err := strconv.ParseUint(d.value[1:], 16, 32)
+		if err != nil || len(d.value) != 7 {
+			t.Fatalf("expected %s to be a #rrggbb colour, got %q", name, d.value)
+		}
+		linear := func(shift int) float64 {
+			c := float64(rgb>>shift&0xff) / 255
+			if c <= 0.04045 {
+				return c / 12.92
+			}
+			return math.Pow((c+0.055)/1.055, 2.4)
+		}
+		return 0.2126*linear(16) + 0.7152*linear(8) + 0.0722*linear(0)
+	}
+	t.Fatalf("expected the palette block to declare %s", name)
+
+	return 0
+}
+
+// contrast is the WCAG contrast ratio of two variables' colours.
+func contrast(t *testing.T, palette []declaration, a, b string) float64 {
+	t.Helper()
+
+	first, second := luminance(t, palette, a), luminance(t, palette, b)
+
+	return (math.Max(first, second) + 0.05) / (math.Min(first, second) + 0.05)
+}
+
+// inksLoweredOnMarked lists the code inks with less contrast on the marked
+// line's ground than on the code ground.
+func inksLoweredOnMarked(t *testing.T, palette []declaration) []string {
+	t.Helper()
+
+	var out []string
+	for _, ink := range codeInks {
+		if contrast(t, palette, ink, "--code-marked") < contrast(t, palette, ink, "--code-ground") {
+			out = append(out, ink)
+		}
+	}
+
+	return out
+}
+
+func TestServer_the_marked_line_of_a_coloured_file_lowers_no_code_inks_contrast(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	tests := []struct {
+		name    string
+		palette []declaration
+	}{
+		{"the day scheme", declarationsIn(dayBlock, mediaBlock.ReplaceAllString(css.body, ""))},
+		{"the night scheme", declarationsIn(nightBlock, css.body)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := inksLoweredOnMarked(t, tt.palette)
+
+			requireEqual(t, []string(nil), got, "no code ink with less contrast on --code-marked than on --code-ground")
+		})
+	}
+}
+
+func TestServer_the_stylesheet_paints_a_coloured_file_from_the_code_variables(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	tests := []struct {
+		name, selector, property, want string
+	}{
+		{"the block has the code ground", ".file-text-coloured", "background", "var(--code-ground)"},
+		{"the block's text has the code ink", ".file-text-coloured", "color", "var(--code-ink)"},
+		{"the marked line has the marked ground", `.file-text-coloured [data-marked="true"]`, "background", "var(--code-marked)"},
+		{"the marked line is outlined", `.file-text-coloured [data-marked="true"]`, "outline", "1px solid var(--code-keyword)"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := declaredFor(css.body, tt.selector, tt.property)
+
+			requireEqual(t, []string{tt.want}, got, "the "+tt.property+" of "+tt.selector)
+		})
+	}
+}

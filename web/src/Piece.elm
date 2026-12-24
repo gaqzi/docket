@@ -2408,11 +2408,12 @@ unitPartIfPresent name value =
         Just (unitPart name value)
 
 
-{-| What the file panel holds: nothing yet, the file's text, an image as its type and base64 data, or why there is none.
+{-| What the file panel holds: nothing yet, the file's text, the text with the tokens that colour it, an image as its type and base64 data, or why there is none.
 -}
 type FileContent
     = FileLoading
     | FileShown String
+    | FileColoured String (List RichText.Token)
     | FileImage String String
     | FileFailed String
 
@@ -2445,6 +2446,9 @@ fileState content =
         FileShown _ ->
             "shown"
 
+        FileColoured _ _ ->
+            "shown"
+
         FileImage _ _ ->
             "shown"
 
@@ -2460,6 +2464,9 @@ viewFileContent line content =
 
         FileShown body ->
             [ lazyViewFileText line body ]
+
+        FileColoured _ tokens ->
+            [ lazyViewColouredText line tokens ]
 
         FileImage mime data ->
             [ img [ attribute "data-part" "image", class "file-image", src ("data:" ++ mime ++ ";base64," ++ data) ] [] ]
@@ -2480,11 +2487,24 @@ lazyViewFileText =
 viewFileText : Maybe Int -> String -> Html msg
 viewFileText line body =
     div [ attribute "data-part" "text", class "file-text", style "white-space" "pre-wrap" ]
-        (List.indexedMap (viewFileLine line) (fileLines body))
+        (List.indexedMap (\index lineText -> viewFileLine line index [ text lineText ]) (fileLines body))
 
 
-viewFileLine : Maybe Int -> Int -> String -> Html msg
-viewFileLine marked index lineText =
+{-| Lazy as lazyViewFileText is; the tokens are split into lines only when drawn.
+-}
+lazyViewColouredText : Maybe Int -> List RichText.Token -> Html msg
+lazyViewColouredText =
+    Html.Lazy.lazy2 (\line tokens -> viewColouredText line tokens)
+
+
+viewColouredText : Maybe Int -> List RichText.Token -> Html msg
+viewColouredText line tokens =
+    div [ attribute "data-part" "text", class "file-text file-text-coloured", style "white-space" "pre-wrap" ]
+        (List.indexedMap (\index lineTokens -> viewFileLine line index (viewPieces lineTokens)) (tokenLines tokens))
+
+
+viewFileLine : Maybe Int -> Int -> List (Html msg) -> Html msg
+viewFileLine marked index content =
     let
         number : Int
         number =
@@ -2502,7 +2522,7 @@ viewFileLine marked index lineText =
                     []
                )
         )
-        [ text lineText ]
+        content
 
 
 {-| A file's text as its lines, each keeping the break that ended it; a final
@@ -2519,3 +2539,39 @@ fileLines body =
 
         [] ->
             []
+
+
+{-| Tokens as lines, cut where fileLines cuts their text: a token that runs over
+several lines is cut into one of its class on each.
+-}
+tokenLines : List RichText.Token -> List (List RichText.Token)
+tokenLines tokens =
+    let
+        ( unbroken, linesReversed ) =
+            List.foldl
+                (\token lines -> List.foldl (addToLines token.class) lines (fileLines token.text))
+                ( [], [] )
+                tokens
+    in
+    if List.isEmpty unbroken then
+        List.reverse linesReversed
+
+    else
+        List.reverse (List.reverse unbroken :: linesReversed)
+
+
+{-| Adds a part of a token to the line being built, whose tokens are last first,
+and ends that line if the part ends in a break.
+-}
+addToLines : String -> String -> ( List RichText.Token, List (List RichText.Token) ) -> ( List RichText.Token, List (List RichText.Token) )
+addToLines tokenClass part ( current, linesReversed ) =
+    let
+        longer : List RichText.Token
+        longer =
+            { class = tokenClass, text = part } :: current
+    in
+    if String.endsWith "\n" part then
+        ( [], List.reverse longer :: linesReversed )
+
+    else
+        ( longer, linesReversed )

@@ -9,6 +9,7 @@ import Json.Encode as Encode
 import Outbox
 import Piece
 import Push
+import RichText
 import Sync
 import Url
 
@@ -295,7 +296,9 @@ fileContentDecoder =
             (\kind ->
                 case kind of
                     "text" ->
-                        Decode.map Piece.FileShown (Decode.field "text" Decode.string)
+                        Decode.map2 textContent
+                            (Decode.field "text" Decode.string)
+                            (Decode.oneOf [ Decode.field "tokens" (Decode.list tokenLengthDecoder), Decode.succeed [] ])
 
                     "image" ->
                         Decode.map2 Piece.FileImage (Decode.field "type" Decode.string) (Decode.field "data" Decode.string)
@@ -303,3 +306,42 @@ fileContentDecoder =
                     _ ->
                         Decode.fail ("unknown file kind " ++ kind)
             )
+
+
+tokenLengthDecoder : Decode.Decoder ( String, Int )
+tokenLengthDecoder =
+    Decode.map2 Tuple.pair (Decode.index 0 Decode.string) (Decode.index 1 Decode.int)
+
+
+textContent : String -> List ( String, Int ) -> Piece.FileContent
+textContent text lengths =
+    if List.isEmpty lengths || not (lengthsFit text lengths) then
+        Piece.FileShown text
+
+    else
+        Piece.FileColoured text (cutTokens text lengths)
+
+
+{-| Whether the tokens' lengths are those of pieces that make up the text. The
+server counts UTF-16 code units, as String.length and String.slice do.
+-}
+lengthsFit : String -> List ( String, Int ) -> Bool
+lengthsFit text lengths =
+    List.all (\( _, length ) -> length >= 0) lengths
+        && List.sum (List.map Tuple.second lengths)
+        == String.length text
+
+
+{-| Cuts the text into the tokens, each a class and a length in UTF-16 code
+units. A left fold, because a big file has a great many tokens.
+-}
+cutTokens : String -> List ( String, Int ) -> List RichText.Token
+cutTokens text lengths =
+    lengths
+        |> List.foldl
+            (\( class, length ) ( start, tokens ) ->
+                ( start + length, { class = class, text = String.slice start (start + length) text } :: tokens )
+            )
+            ( 0, [] )
+        |> Tuple.second
+        |> List.reverse

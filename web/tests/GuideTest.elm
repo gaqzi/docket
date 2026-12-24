@@ -427,6 +427,23 @@ suite =
                         [ Query.count (Expect.equal 1)
                         , Query.index 0 >> Query.has [ attribute (Html.Attributes.attribute "data-line" "3"), exactText "// Carts are kept a day.\n" ]
                         ]
+        , test "the shown file sample is a plain file's, named notes.txt" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file shown" ]
+                    |> Expect.all
+                        [ Query.find [ part "path" ] >> Query.has [ text "notes.txt" ]
+                        , Query.find [ part "text" ] >> Query.hasNot [ class "file-text-coloured" ]
+                        ]
+        , test "the coloured file sample is a shown file-panel piece, coloured, with one line marked" <|
+            \_ ->
+                shown
+                    |> Query.find [ sampleNamed "file coloured" ]
+                    |> Expect.all
+                        [ Query.find [ piece "file-panel" ] >> Query.has [ state "shown" ]
+                        , Query.find [ part "text" ] >> Query.has [ class "file-text-coloured" ]
+                        , Query.findAll [ attribute (Html.Attributes.attribute "data-marked" "true") ] >> Query.count (Expect.equal 1)
+                        ]
         , test "the image file sample is a shown file-panel piece holding an image" <|
             \_ ->
                 shown
@@ -547,12 +564,12 @@ suite =
                         , Query.index 7 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 2)
                         , Query.index 8 >> Query.findAll [ piece "keycap" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "the colour list names exactly the epic's 33 variables in order" <|
+        , test "the colour list names exactly the epic's 34 variables in order" <|
             \_ ->
                 shown
                     |> Query.findAll [ part "palette-name" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 33)
+                        (Query.count (Expect.equal 34)
                             :: List.indexedMap (\i name -> Query.index i >> Query.has [ exactText name ]) paletteNames
                         )
         , test "each swatch is painted with the variable at its position in the list" <|
@@ -560,7 +577,7 @@ suite =
                 shown
                     |> Query.findAll [ class "swatch" ]
                     |> Expect.all
-                        (Query.count (Expect.equal 33)
+                        (Query.count (Expect.equal 34)
                             :: List.indexedMap
                                 (\i name ->
                                     Query.index i
@@ -657,6 +674,7 @@ paletteNames =
     , "--disabled-ink"
     , "--error-ink"
     , "--code-ground"
+    , "--code-marked"
     , "--code-ink"
     , "--code-keyword"
     , "--code-string"

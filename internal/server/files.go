@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"docket/internal/board"
+	"docket/internal/richtext"
 	"docket/internal/work"
 )
 
@@ -176,12 +177,23 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
+	send := func() { writeJSON(w, answer.status, answer.body) }
+	// A text reply is encoded before the deadline is set, which is for the write
+	// alone.
+	if reply, ok := answer.body.(textReply); ok {
+		encoded, err := encodeTextReply(reply, acceptsGzip(r.Header.Values("Accept-Encoding")))
+		if err != nil {
+			s.writeFailure(w, err)
+			return
+		}
+		send = func() { writeTextReply(w, answer.status, encoded) }
+	}
 	// A reader that stops reading must not hold the connection for good.
 	deadline := time.Now().Add(fileWriteTimeout)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		fmt.Fprintf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err)
 	}
-	writeJSON(w, answer.status, answer.body)
+	send()
 }
 
 // planRead plans the path and checks the project, the checks that come before
@@ -220,7 +232,7 @@ func (s *server) answerFile(ctx context.Context, plan filePlan, project, asked s
 	if answer, failed := s.checkArea(ctx, plan, asked, project); failed {
 		return answer
 	}
-	return readText(dir, name, plan.Rel, asked, seen)
+	return readText(s.colours, dir, name, plan.Rel, asked, seen)
 }
 
 // changed answers for a path whose folder or file is no longer the one docket
@@ -411,11 +423,12 @@ var afterStat = func(name string) {}
 // beforeOpen runs in readText just before the open; it exists for tests.
 var beforeOpen = func(rel string) {}
 
-// readText opens the file name in dir and answers with its text, or with its
-// base64 data when it is a PNG, JPEG, GIF or WebP image, refusing a
-// file that is too large or neither, or that is no longer the file Lstat saw.
-// rel is the path below the project, for the test hooks.
-func readText(dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswer {
+// readText opens the file name in dir and answers with its text, and the class
+// and length of its coloured tokens when colours gives some, or with its base64
+// data when it is a PNG, JPEG, GIF or WebP image, refusing a file that is too
+// large or neither, or that is no longer the file Lstat saw. rel is the path
+// below the project, which names the language and is given to the test hooks.
+func readText(colours *richtext.Colourer, dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswer {
 	if !seen.Mode().IsRegular() {
 		return deny(http.StatusUnsupportedMediaType, "%s is not text or an image docket shows", asked)
 	}
@@ -466,7 +479,8 @@ func readText(dir *os.Root, name, rel, asked string, seen fs.FileInfo) fileAnswe
 	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		return imageAnswer(data, asked)
 	}
-	return fileAnswer{status: http.StatusOK, body: map[string]string{"path": asked, "kind": "text", "text": string(data)}}
+	text := string(data)
+	return fileAnswer{status: http.StatusOK, body: textReply{Path: asked, Kind: "text", Text: text, Tokens: tokenLengths(colours.FileTokens(rel, text))}}
 }
 
 // imageAnswer answers with the base64 data of data when it is a PNG, JPEG, GIF

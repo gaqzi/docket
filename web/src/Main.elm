@@ -2712,8 +2712,8 @@ line, or a line the file does not have.
 -}
 fileLineScroll : String -> String -> Result String Piece.FileContent -> Maybe FilePanel -> Maybe ( String, String )
 fileLineScroll session path result panel =
-    case ( result, panel ) of
-        ( Ok (Piece.FileShown body), Just open ) ->
+    case ( Result.toMaybe result |> Maybe.andThen textOfFile, panel ) of
+        ( Just body, Just open ) ->
             case open.line of
                 Just n ->
                     if session == open.session && path == open.path && n >= 1 && n <= List.length (Piece.fileLines body) then
@@ -2724,6 +2724,19 @@ fileLineScroll session path result panel =
 
                 Nothing ->
                     Nothing
+
+        _ ->
+            Nothing
+
+
+textOfFile : Piece.FileContent -> Maybe String
+textOfFile content =
+    case content of
+        Piece.FileShown body ->
+            Just body
+
+        Piece.FileColoured body _ ->
+            Just body
 
         _ ->
             Nothing
@@ -3343,13 +3356,22 @@ encodeFileContent content =
             [ ( "state", Encode.string "loading" ) ]
 
         Piece.FileShown text ->
-            [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
+            encodeShownText text
+
+        -- A report holds the text alone, so a coloured file is no larger in it than a plain one.
+        Piece.FileColoured text _ ->
+            encodeShownText text
 
         Piece.FileImage mime data ->
             [ ( "state", Encode.string "image" ), ( "type", Encode.string mime ), ( "data", Encode.string data ) ]
 
         Piece.FileFailed error ->
             [ ( "state", Encode.string "error" ), ( "error", Encode.string error ) ]
+
+
+encodeShownText : String -> List ( String, Encode.Value )
+encodeShownText text =
+    [ ( "state", Encode.string "shown" ), ( "text", Encode.string text ) ]
 
 
 filePanelDecoder : Decoder FilePanel

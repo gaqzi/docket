@@ -70,9 +70,10 @@ view noop =
             , captioned "bead error" (flowing (Piece.beadPanel { id = "sh-99", content = Piece.BeadFailed "sh-99 was not found in /work/shop", onClose = noop }))
             , captioned "bead title" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleShown sampleBead.title }))
             , captioned "bead title error" (flowing (Piece.beadTitle { anchor = Nothing, content = Piece.TitleFailed "sh-99 was not found in /work/shop" }))
-            , captioned "file shown" (flowing (Piece.filePanel { path = "web/cart.go", content = Piece.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
+            , captioned "file shown" (flowing (Piece.filePanel { path = "notes.txt", content = Piece.FileShown "package cart\n\n// Carts are kept a day.\n", line = Just 3, onClose = noop }))
             , captioned "file error" (flowing (Piece.filePanel { path = "web/gone.go", content = Piece.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
             , captioned "file image" (flowing (Piece.filePanel { path = "img/cart.png", content = Piece.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
+            , captioned "file coloured" (flowing (Piece.filePanel { path = "web/cart.go", content = Piece.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
@@ -336,6 +337,7 @@ palette =
     , "--disabled-ink"
     , "--error-ink"
     , "--code-ground"
+    , "--code-marked"
     , "--code-ink"
     , "--code-keyword"
     , "--code-string"

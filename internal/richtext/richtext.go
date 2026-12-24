@@ -1,5 +1,6 @@
-// Package richtext turns text into a tree of blocks and coloured tokens that
-// a page can draw without parsing anything itself.
+// Package richtext turns text into a tree of blocks and coloured tokens, and a
+// file's text into coloured tokens, that a page can draw without parsing
+// anything itself.
 //
 // The tree marshals to JSON: every node has a "kind", and a field that does
 // not belong to a kind is left out.

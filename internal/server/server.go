@@ -87,9 +87,9 @@ type Git struct {
 // Rex is the rex program, which opens a started session's tab.
 type Rex struct {
 	Path string
-	// Limit ends together all the runs of one start or land, counted from the
-	// request's
-	// arrival.
+	// Limit ends together all the runs of one start, land, close, restart or
+	// request for the hand-off. It counts from a start's or a land's arrival,
+	// from a close's turn and from the first run of the other two.
 	Limit time.Duration
 }
 
@@ -170,6 +170,9 @@ type server struct {
 	startMu   sync.Mutex
 	workspace string
 	rex       rex
+	// closeMu lets one close the owner asks for run at a time, so that a resend
+	// or a second close waits for the first; it is taken before mu.
+	closeMu sync.Mutex
 	// opening holds, by token, a channel for each start now running, closed
 	// when it ends; guarded by mu.
 	opening map[string]chan struct{}
@@ -344,6 +347,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/start", s.postStart)
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
 	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
+	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)

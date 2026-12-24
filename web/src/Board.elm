@@ -77,6 +77,7 @@ type alias Session =
     , firstPrompt : Maybe String -- set for a session docket started
     , landing : Bool
     , landNote : Maybe String -- what the page shows in place of "landing"
+    , closable : Bool -- docket can close the tab of this session
     }
 
 
@@ -161,6 +162,7 @@ mergeSession changed =
                 , firstPrompt = changed.firstPrompt
                 , landing = changed.landing
                 , landNote = changed.landNote
+                , closable = changed.closable
             }
         )
         changed
@@ -254,7 +256,7 @@ optionalString name =
 
 sessionDecoder : Decoder Session
 sessionDecoder =
-    Decode.map7 Session
+    Decode.map8 Session
         (Decode.field "session" Decode.string)
         (Decode.field "project" Decode.string)
         (Decode.field "cards" (Decode.list cardDecoder))
@@ -262,6 +264,7 @@ sessionDecoder =
         (Decode.maybe (Decode.field "firstPrompt" Decode.string))
         (Decode.oneOf [ Decode.field "landing" Decode.bool, Decode.succeed False ])
         (Decode.maybe (Decode.field "landNote" Decode.string))
+        (Decode.oneOf [ Decode.field "closable" Decode.bool, Decode.succeed False ])
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -468,6 +471,12 @@ encodeSession cardEncoder session =
                     []
                )
             ++ (session.landNote |> Maybe.map (\note -> [ ( "landNote", Encode.string note ) ]) |> Maybe.withDefault [])
+            ++ (if session.closable then
+                    [ ( "closable", Encode.bool True ) ]
+
+                else
+                    []
+               )
         )
 
 

@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -105,6 +105,13 @@ docketSeq metadata =
 sendRequest : String -> String -> String -> Request
 sendRequest page changeId session =
     changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
+
+
+{-| Closes the tab of a session docket started.
+-}
+closeRequest : String -> String -> String -> Request
+closeRequest page changeId session =
+    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/close") (Just (Encode.object []))
 
 
 {-| Starts a claude session, under the change id that docket applies once.

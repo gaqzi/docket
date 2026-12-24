@@ -1,5 +1,6 @@
-module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, session, storageWrite)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, sameRequests, session, storageWrite)
 
+import Api
 import Board exposing (Status(..))
 import Expect
 import Html.Attributes
@@ -71,7 +72,14 @@ cardWithDetail =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
+
+
+{-| A session docket started in /work/docket, landed, whose tab can be closed.
+-}
+closable : String -> List Board.Card -> Board.Session
+closable name cards =
+    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Just "landed", closable = True }
 
 
 board : Board.Board
@@ -178,3 +186,16 @@ childIs child =
 
         Holds selector ->
             Query.has [ selector ]
+
+
+{-| The requests with each body as its text, as == takes {} for any JSON object.
+-}
+sameRequests : List Api.Request -> List Api.Request -> Expect.Expectation
+sameRequests want got =
+    let
+        spelled : Api.Request -> ( String, String, ( List ( String, String ), Maybe String, Maybe Float ) )
+        spelled request =
+            ( request.method, request.url, ( request.headers, Maybe.map (Encode.encode 0) request.body, request.timeout ) )
+    in
+    List.map spelled got
+        |> Expect.equal (List.map spelled want)

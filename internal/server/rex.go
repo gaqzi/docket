@@ -15,8 +15,8 @@ import (
 // rexSession is the Rex session the tabs of started sessions open in.
 const rexSession = "docket"
 
-// rex runs the rex program. The runs of one start or land share a limit of
-// timeout.
+// rex runs the rex program. The runs of one start, land, close, restart or
+// request for the hand-off share a limit of timeout.
 type rex struct {
 	program string
 	timeout time.Duration
@@ -24,16 +24,17 @@ type rex struct {
 	work *background
 }
 
-// startContext returns the context the rex runs of one start or land share. It
-// ends after timeout or when the server closes, and not when ctx does: a dropped
-// connection must not stop rex halfway. use names what the runs are for, such as
-// "a start", in the error of a run the limit ended. The server's Close waits
-// until the returned func is called.
-func (x rex) startContext(ctx context.Context, use string) (context.Context, context.CancelFunc) {
+// limited returns the context the rex runs of one start, land, close, restart or
+// request for the hand-off share. It ends after timeout or when the server
+// closes, and not when ctx does: a dropped connection must not stop rex
+// halfway. use names what the runs are for, such as "a start", in the error of a
+// run the limit ended. The server's Close waits until the returned func is
+// called.
+func (x rex) limited(ctx context.Context, use string) (context.Context, context.CancelFunc) {
 	overrun := fmt.Errorf("rex did not answer within the %v %s has: %w", x.timeout, use, context.DeadlineExceeded)
 	held, release := x.work.hold(ctx)
-	limited, cancel := context.WithTimeoutCause(held, x.timeout, overrun)
-	return limited, func() {
+	bounded, cancel := context.WithTimeoutCause(held, x.timeout, overrun)
+	return bounded, func() {
 		cancel()
 		release()
 	}

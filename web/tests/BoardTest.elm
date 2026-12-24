@@ -61,6 +61,7 @@ startedSuite =
                 [ ( "nothing of a landing", "", started )
                 , ( "that it is landing", ",\"landing\":true", landing )
                 , ( "a land note", ",\"landNote\":\"waiting for hand-off\"", noted )
+                , ( "that its tab can be closed", ",\"closable\":true", closable )
                 ]
             )
         , test "keeps its first prompt and its landing through encode and decoder" <|
@@ -73,6 +74,11 @@ startedSuite =
                 Board.encode (startedBoard [ noted ])
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok (startedBoard [ noted ]))
+        , test "keeps that its tab can be closed through encode and decoder" <|
+            \_ ->
+                Board.encode (startedBoard [ closable ])
+                    |> Decode.decodeValue Board.decoder
+                    |> Expect.equal (Ok (startedBoard [ closable ]))
         , describe "takes its first prompt and its landing from a merge"
             (List.map
                 (\( name, held, changed ) ->
@@ -88,6 +94,8 @@ startedSuite =
                 , ( "as a session the board holds as landing that no longer is", [ landing ], started )
                 , ( "as a session the board holds as landing that now has a land note", [ landing ], noted )
                 , ( "as a session the board holds with a land note that is plain landing again", [ noted ], landing )
+                , ( "as a session the board holds whose tab can now be closed", [ started ], closable )
+                , ( "as a session the board holds as closable that no longer is", [ closable ], started )
                 ]
             )
         ]
@@ -95,7 +103,7 @@ startedSuite =
 
 started : Board.Session
 started =
-    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing }
+    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False }
 
 
 landing : Board.Session
@@ -106,6 +114,11 @@ landing =
 noted : Board.Session
 noted =
     { started | landNote = Just "waiting for hand-off" }
+
+
+closable : Board.Session
+closable =
+    { started | closable = True }
 
 
 startedBoard : List Board.Session -> Board.Board
@@ -158,6 +171,7 @@ decoderSuite =
                               , firstPrompt = Nothing
                               , landing = False
                               , landNote = Nothing
+                              , closable = False
                               }
                             ]
                         }
@@ -576,8 +590,9 @@ encodeSuite =
                               , firstPrompt = Nothing
                               , landing = False
                               , landNote = Nothing
+                              , closable = False
                               }
-                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
                             ]
                         }
                 in
@@ -599,8 +614,8 @@ encodeSuite =
                                     , prefixes = []
                                     , units = []
                                     , sessions =
-                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing }
-                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
+                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
                                         ]
                                     }
                             in
@@ -612,7 +627,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -640,7 +655,7 @@ encodeSuite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -703,6 +718,7 @@ encodeSuite =
                               , firstPrompt = Nothing
                               , landing = False
                               , landNote = Nothing
+                              , closable = False
                               }
                             ]
                         }
@@ -712,7 +728,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True

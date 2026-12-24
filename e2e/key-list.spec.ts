@@ -8,7 +8,9 @@
 // its rows in web/tests/KeysTest.elm and PieceTest.elm. ? typed in a field is a
 // step in keyboard.spec.ts; the hint hidden on a touch screen is in
 // keycaps-by-device.spec.ts. The step at 560 px high proves that the list's
-// last row can be scrolled clear of the sync line.
+// last row can be scrolled clear of the sync line. The step on the Close
+// button's look proves that the style of a started session's "Close tab", which
+// marks its button the same way, stays off a panel's Close button.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
@@ -77,6 +79,22 @@ test("? opens the key list and ? again closes it", async ({ page }) => {
 
     await expect(list(page)).toHaveCount(0);
     await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
+  });
+
+  await test.step("its Close button does not take the style of Close tab", async () => {
+    await page.keyboard.press("?");
+    await expect(list(page)).toBeVisible();
+
+    const look = await list(page)
+      .locator('[data-part="close"]')
+      .evaluate((el) => {
+        const { display, marginTop, minHeight } = getComputedStyle(el);
+        return { display, marginTop, minHeight };
+      });
+
+    expect(look).toEqual({ display: "inline-block", marginTop: "0px", minHeight: "0px" });
+    await page.keyboard.press("?");
+    await expect(list(page)).toHaveCount(0);
   });
 
   await test.step("the Close button closes it", async () => {

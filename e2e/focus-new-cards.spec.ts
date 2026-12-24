@@ -34,6 +34,10 @@
 // source behind it, the other when the owner's own Send takes the two cards
 // ahead. The last, "a stack that went comes back", goes on from the page the two
 // stacks left and says so when one of them returns, which is shown below c3.
+// One more, with a server and a page load of its own, says the same for what a
+// stack of a session docket started adds ahead of c3: "a heading line that goes
+// ahead", when s3's stack loses its land label and "Close tab" in one board
+// update.
 // The keyed lists are what move or keep the field, and no Elm test can see that.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -411,5 +415,44 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
     await expect(page.locator("#card-c4"), "c4 should be shown").toContainText(newQuestion);
     expect(await precedes(page, "card-c3", "card-c4"), "c4 should be shown below c3").toBe(true);
     await expectNeverBlurred(page);
+  });
+
+  await test.step("a heading line that goes ahead", async () => {
+    // The board is served whole, with s3 as a session docket started, so that
+    // no rex and no claude is run.
+    let landed = true;
+    await page.route(/\/api\/board/, async (route) => {
+      const url = new URL(route.request().url());
+      url.search = "";
+      const headers = route.request().headers();
+      delete headers["if-none-match"];
+      const response = await route.fetch({ url: url.toString(), headers });
+      const board = await response.json();
+      for (const s of board.sessions.filter((s: { session: string }) => s.session === "s3")) {
+        Object.assign(s, { firstPrompt: "fix the flaky test" }, landed ? { landNote: "landed", closable: true } : {});
+      }
+      await route.fulfill({ response, json: board });
+    });
+    await loadWithC3After(page, request, [
+      ["s1", "/work/shop", "build"],
+      ["s2", "/work/shop", "build"],
+    ]);
+    const label = stackOf(page, "c3").locator('[data-part="landing"]');
+    const close = stackOf(page, "c3").getByRole("button", { name: "Close tab", exact: true });
+    await expect(label, "s3's stack should say it has landed").toHaveText("landed");
+    await expect(close, "s3's stack should offer Close tab").toHaveCount(1);
+    await typeInC3(page);
+
+    landed = false;
+    // Any change moves the board on, so that the page takes the next one.
+    await post(request, "s9", "/work/cafe", "build", newQuestion);
+    await page.clock.runFor(1500);
+
+    await expect(label, "the land label should be gone").toHaveCount(0);
+    await expect(close, "Close tab should be gone").toHaveCount(0);
+    await expectNeverBlurred(page);
+    await page.keyboard.type("a");
+    await expect(field3(page), "a letter should land at the cursor").toHaveValue("the olda host");
+    await page.unrouteAll({ behavior: "wait" });
   });
 });

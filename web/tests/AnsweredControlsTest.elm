@@ -626,7 +626,7 @@ sessions invoiceCards =
         c5 =
             open "c5"
     in
-    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
       , cards =
@@ -637,6 +637,7 @@ sessions invoiceCards =
       , firstPrompt = Nothing
       , landing = False
       , landNote = Nothing
+      , closable = False
       }
     ]
 
@@ -655,7 +656,7 @@ changed cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ]
         }
 
 
@@ -671,7 +672,7 @@ undoable cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ]
         }
 
 

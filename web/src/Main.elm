@@ -178,6 +178,7 @@ type Msg
     | TypedKeyed String
     | SendPressed String
     | SendKeyed String
+    | ClosePressed String
     | Tick Time.Posix
     | BacklogTick Time.Posix
     | BacklogLoaded (Result String Backlog)
@@ -1711,6 +1712,9 @@ discardRestoredChanges msg model =
         SendKeyed _ ->
             discarded ()
 
+        ClosePressed _ ->
+            discarded ()
+
         TypedUsed card ->
             if typedAnswer model card == Nothing then
                 model
@@ -2356,6 +2360,9 @@ step msg model =
 
         SendKeyed _ ->
             ( { model | sync = queuedBy model msg, focused = Nothing, typing = Nothing }, commandsFor model msg )
+
+        ClosePressed _ ->
+            ( { model | sync = queuedBy model msg }, commandsFor model msg )
 
         DetailsKeyed card ->
             let
@@ -3172,6 +3179,9 @@ changeOf model msg =
         SendKeyed session ->
             sendChange model session
 
+        ClosePressed session ->
+            Sync.closeTab model.page session model.sync
+
         PushTurnedOn device ->
             Just (Sync.turnNotifications model.page True device model.sync)
 
@@ -3268,6 +3278,9 @@ changeRequest page change =
 
         Sync.Notify notify ->
             Api.notificationsRequest page change.id notify.on notify.device
+
+        Sync.Close session ->
+            Api.closeRequest page change.id session
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -4163,6 +4176,9 @@ encodeMsg msg =
         SendKeyed session ->
             tagged "SendKeyed" [ ( "session", Encode.string session ) ]
 
+        ClosePressed session ->
+            tagged "ClosePressed" [ ( "session", Encode.string session ) ]
+
         Tick time ->
             tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
 
@@ -4554,6 +4570,9 @@ msgDecoder =
 
                     "SendKeyed" ->
                         Decode.map SendKeyed (Decode.field "session" Decode.string)
+
+                    "ClosePressed" ->
+                        Decode.map ClosePressed (Decode.field "session" Decode.string)
 
                     "ActionDone" ->
                         Decode.succeed NoOp
@@ -5149,6 +5168,9 @@ requestsFor model msg =
             changeRequests model msg
 
         SendKeyed _ ->
+            changeRequests model msg
+
+        ClosePressed _ ->
             changeRequests model msg
 
         PushTurnedOn _ ->
@@ -6217,6 +6239,22 @@ fromHome home path =
         path
 
 
+{-| What a started session's stack shows of closing its tab: the button, gone
+once a close is asked, the mark of one not yet taken and why one was refused.
+-}
+closeOf : Model -> Session -> { onClose : Maybe Msg, unsent : Bool, refused : Maybe String }
+closeOf model session =
+    { onClose =
+        if session.closable && not (Sync.closeAsked session.session model.sync) then
+            Just (ClosePressed session.session)
+
+        else
+            Nothing
+    , unsent = Sync.closeUnsent session.session model.sync
+    , refused = Sync.closeRefusal session.session model.sync
+    }
+
+
 viewSession : Model -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html Msg
 viewSession model session sources slots =
     let
@@ -6240,7 +6278,7 @@ viewSession model session sources slots =
             }
     in
     (session.firstPrompt
-        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote)
+        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
         |> Maybe.withDefault Piece.stack
     )
         { session = session.session

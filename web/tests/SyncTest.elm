@@ -319,6 +319,9 @@ suite =
                 , { name = "with a Send waiting to be sent again", saved = apply [ send, failed 1 ] twoAnswered }
                 , { name = "with a landed Send", saved = apply [ send, landed 1 2 ] twoAnswered }
                 , { name = "with a refused Send", saved = apply [ send, refused 1 "nothing to send" ] twoAnswered }
+                , { name = "with a close waiting to be sent again", saved = apply [ close, failed 1 ] withClosable }
+                , { name = "with a landed close", saved = apply [ close, landed 1 2 ] withClosable }
+                , { name = "with a refused close", saved = apply [ close, refused 1 "rex could not close the tab" ] withClosable }
                 ]
             )
         , test "a queue saved before Send joined it still decodes" <|
@@ -827,6 +830,10 @@ storageSuite =
                   , msg = refused 1 "thread c1 was withdrawn"
                   , want = [ "remove page-1:1", "replace page-1:3" ]
                   }
+                , { name = "a close is added", page = withClosable, msg = close, want = [ "add page-1:1" ] }
+                , { name = "a second press of Close tab writes nothing", page = apply [ close ] withClosable, msg = close, want = [] }
+                , { name = "Undo leaves a close that is the only change", page = apply [ close, failed 1 ] withClosable, msg = Main.UndoKeyed, want = [] }
+                , { name = "Undo passes over a newer close and removes the pick before it", page = apply [ pick "c1", pick "c2", close ] withClosable, msg = Main.UndoKeyed, want = [ "remove page-1:2" ] }
                 , { name = "a tick on a restored report writes nothing", page = restored, msg = Main.RetryTicked, want = [] }
                 , { name = "Undo on a restored report removes none of its saved changes", page = restored, msg = Main.UndoKeyed, want = [] }
                 , { name = "a pick on a restored report adds only itself", page = restored, msg = pick "c2", want = [ "add page-1:1" ] }
@@ -1314,7 +1321,7 @@ twoStacks =
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
-                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+                    , { session = "s2", project = "/work/p", cards = [ answered "c4" "8080" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
                     ]
                 }
             )
@@ -1425,6 +1432,31 @@ loadedWith undo cards =
 start : Main.Model
 start =
     loadedWith Nothing [ open "c1", open "c2", open "c3" ]
+
+
+{-| s1 with c1, c2 and c3 open, and s2, whose tab can be closed.
+-}
+withClosable : Main.Model
+withClosable =
+    apply
+        [ Main.BoardLoaded Nothing
+            (Ok
+                { seq = 1
+                , home = ""
+                , prefixes = []
+                , units = []
+                , notifications = Nothing
+                , undo = Nothing
+                , sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ]
+                }
+            )
+        ]
+        Fixtures.fresh
+
+
+close : Main.Msg
+close =
+    Main.ClosePressed "s2"
 
 
 {-| c3 was picked in another tab, and is the card the board would undo.

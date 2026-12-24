@@ -661,10 +661,12 @@ stack =
 {-| The stack of a session docket started: under its heading it says so and shows
 the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
-is landing.
+is landing. Below the prompt stand the button that closes the session's tab,
+when `close.onClose` holds its message, the mark of a close not yet sent and why
+the last one was not applied.
 -}
-startedStack : String -> Bool -> Maybe String -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote =
+startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote close =
     let
         label : Maybe String
         label =
@@ -685,8 +687,22 @@ startedStack firstPrompt landing landNote =
                 (div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
                     :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
                     ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
+                    ++ viewClose close
                 )
           )
+        ]
+
+
+viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List (Html msg)
+viewClose close =
+    List.filterMap identity
+        [ Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose
+        , if close.unsent then
+            Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
+
+          else
+            Nothing
+        , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused
         ]
 
 

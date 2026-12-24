@@ -14,8 +14,9 @@
 // removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
 // the seconds each call takes and "hold" keeps "window new" running until it is
 // removed. "window close" succeeds unless a "fail-close" file holds its stderr
-// text, with exit status 1 or the one in "close-status". With a "hang" file a
-// call adds its process id to "pids" and never answers.
+// text, with exit status 1 or the one in "close-status"; "hold-close" keeps it
+// running until it is removed. With a "hang" file a call adds its process id to
+// "pids" and never answers.
 
 package server_test
 

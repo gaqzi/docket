@@ -1,0 +1,50 @@
+package server
+
+import (
+	"net/http"
+
+	"docket/internal/board"
+)
+
+// postClose closes the tab of a landed session, as the owner asks. A refusal
+// and a rex failure are answered 409. One close runs at a time, and the time
+// limit on rex counts from when this one's turn comes.
+func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
+	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	// After the lock, so that a close ahead does not use up the time limit.
+	ctx, cancel := s.rex.limited(r.Context(), "a close")
+	defer cancel()
+	page, mark, ok := s.pageChange(w, r)
+	if !ok {
+		return
+	}
+	window, err := s.closableWindow(session)
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	if err := s.rex.closeWindow(ctx, window); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.applyChange(w, page, board.ActionClosed, board.Closed{Mark: mark, Session: session, Window: window})
+}
+
+// closableWindow is board.State.CloseWindow. It takes mu.
+func (s *server) closableWindow(session string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.CloseWindow(session)
+}

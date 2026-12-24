@@ -786,6 +786,30 @@ body:has(> div > [data-piece="bar"]) {
   white-space: pre-wrap;
 }
 
+/* As tall as Send, the tallest of the page's other buttons on a phone. */
+[data-part="started"] [data-part="close"] {
+  display: block;
+  margin: 8px 0 0 auto;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 10px;
+  min-height: 44px;
+}
+
+[data-part="started"] .unsent,
+[data-part="started"] .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-part="started"] .refused {
+  color: var(--error-ink);
+}
+
 .report-notice {
   position: fixed;
   top: calc(var(--top-bar-height) + 4px);

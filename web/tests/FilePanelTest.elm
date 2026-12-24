@@ -680,6 +680,7 @@ linking =
           , firstPrompt = Nothing
           , landing = False
           , landNote = Nothing
+          , closable = False
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -688,6 +689,7 @@ linking =
           , firstPrompt = Nothing
           , landing = False
           , landNote = Nothing
+          , closable = False
           }
         ]
     }
@@ -709,6 +711,7 @@ absoluteBoard =
           , firstPrompt = Nothing
           , landing = False
           , landNote = Nothing
+          , closable = False
           }
         ]
     }

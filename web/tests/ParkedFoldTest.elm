@@ -325,6 +325,7 @@ sessions =
       , firstPrompt = Nothing
       , landing = False
       , landNote = Nothing
+      , closable = False
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -336,6 +337,7 @@ sessions =
       , firstPrompt = Nothing
       , landing = False
       , landNote = Nothing
+      , closable = False
       }
     ]
 

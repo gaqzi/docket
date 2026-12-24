@@ -96,7 +96,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 		return
 	}
-	ctx, cancel := s.rex.startContext(r.Context(), "a start")
+	ctx, cancel := s.rex.limited(r.Context(), "a start")
 	defer cancel()
 	s.startMu.Lock()
 	defer s.startMu.Unlock()

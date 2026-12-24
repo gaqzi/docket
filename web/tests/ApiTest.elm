@@ -135,6 +135,21 @@ suite =
                 Api.sendRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/send"
+        , test "the close request posts a JSON object to the session with the page and change ids" <|
+            \_ ->
+                Api.closeRequest "page-1" "page-1:4" "s1"
+                    |> Expect.equal
+                        { method = "POST"
+                        , url = "/api/sessions/s1/close"
+                        , headers = [ ( "Docket-Page", "page-1" ), ( "Docket-Change", "page-1:4" ) ]
+                        , body = Just (Encode.object [])
+                        , timeout = Just 10000
+                        }
+        , test "the close request percent-encodes the session id so it stays one path segment" <|
+            \_ ->
+                Api.closeRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
+                    |> .url
+                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/close"
         , test "the later request posts to the card with the page id header and no body" <|
             \_ ->
                 Api.laterRequest "page-1" "page-1:2" "c2"

@@ -63,7 +63,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
-	ctx, cancel := s.rex.startContext(r.Context(), "a land")
+	ctx, cancel := s.rex.limited(r.Context(), "a land")
 	defer cancel()
 	window, release, err := s.beginLand(session)
 	if err != nil {

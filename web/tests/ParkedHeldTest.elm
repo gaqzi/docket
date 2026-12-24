@@ -486,7 +486,7 @@ answered cardId =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "orm-post", project = "/home/ba/workspace/blog", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing }
+    { session = "orm-post", project = "/home/ba/workspace/blog", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
 
 
 loaded : Int -> List Board.Card -> Main.Msg

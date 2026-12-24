@@ -208,7 +208,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	if s.tried[step] || s.isWaiting(l.Session) {
 		return nil
 	}
-	ctx, cancel := s.rex.startContext(ctx, "a request for the hand-off")
+	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")
 	defer cancel()
 	err := s.typeRequest(ctx, l, step)
 	if errors.Is(err, errWaiting) {
@@ -265,7 +265,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	// Before the time limit starts, so that a start ahead does not use it up.
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
-	ctx, cancel := s.rex.startContext(ctx, "a restart")
+	ctx, cancel := s.rex.limited(ctx, "a restart")
 	defer cancel()
 	token := cmp.Or(l.Opening, newToken())
 	defer s.markOpening(token)()
@@ -358,7 +358,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 			return err
 		}
 		s.tried[step] = true
-		ctx, cancel := s.rex.startContext(ctx, "a close")
+		ctx, cancel := s.rex.limited(ctx, "a close")
 		defer cancel()
 		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
 			replaced.CloseError = err.Error()

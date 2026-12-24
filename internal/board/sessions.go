@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,11 +36,15 @@ const (
 	ActionRestartOpening = "restart.opening"
 	// ActionRestartFailed is docket having failed to open the successor's tab.
 	ActionRestartFailed = "restart.failed"
-	// ActionClosed is docket having closed the tab of a replaced session.
+	// ActionClosed is docket having closed the tab of a session: of a replaced
+	// one on its own, or of a landed one when the owner asks.
 	ActionClosed = "session.closed"
 	// ActionReplaced is the successor's tab having taken over from the session.
 	ActionReplaced = "session.replaced"
 )
+
+// landedNote is what the board shows of a land that had nothing to hand over.
+const landedNote = "landed"
 
 // CalledOff is the data of a land.called-off line: the first card posted since
 // the land.
@@ -68,9 +73,13 @@ type RestartFailed struct {
 	Error string `json:"error"`
 }
 
-// Closed is the data of a session.closed line: the window closed.
+// Closed is the data of a session.closed line: the window closed. A close the
+// owner asked for is logged under the page's id and names the Session; one
+// docket made on its own is logged under the session and leaves Session empty.
 type Closed struct {
-	Window string `json:"window"`
+	Mark
+	Session string `json:"session,omitempty"`
+	Window  string `json:"window"`
 }
 
 // Replaced is the data of a session.replaced line: the successor's token, and
@@ -210,6 +219,31 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	return s.starts[sess.tab].Window, nil
 }
 
+// CloseWindow returns the window docket opened for the session, to close it. It
+// returns a Conflict Refusal, the first that applies, for a session docket did
+// not open, one whose tab is already closed, one that has not landed and one
+// with cards neither sent nor withdrawn.
+func (s *State) CloseWindow(id string) (string, error) {
+	sess := s.session(id)
+	switch {
+	case sess == nil || sess.tab == "":
+		return "", refuse(Conflict, "%s was not opened by docket", id)
+	case sess.land.closed:
+		return "", refuse(Conflict, "%s is already closed", id)
+	case !sess.land.landed():
+		return "", refuse(Conflict, "%s has not landed", id)
+	}
+	if cards := sess.outstanding(); len(cards) > 0 {
+		return "", refuse(Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
+	}
+	return s.starts[sess.tab].Window, nil
+}
+
+// landed reports whether the land is over with nothing to hand over.
+func (l land) landed() bool {
+	return l.over && l.handOff == ""
+}
+
 // startedSession returns the session, or a Conflict Refusal when docket did not
 // start it.
 func (s *State) startedSession(id string) (*session, error) {
@@ -279,7 +313,7 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			sess.land.handOff = d.HandOff
 			note := ""
 			if d.HandOff == "" {
-				sess.land.over, note = true, "landed"
+				sess.land.over, note = true, landedNote
 			}
 			sess.label(s.seq, note)
 		}, nil
@@ -312,8 +346,6 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			sess.land.over = true
 			sess.label(s.seq, "restart failed: "+d.Error)
 		}, nil
-	case ActionClosed:
-		return func() { sess.land.closed = true }, nil
 	}
 	var d Replaced
 	if err := decode(l, &d); err != nil {
@@ -322,6 +354,29 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 	return func() {
 		sess.land.over = true
 		sess.label(s.seq, d.CloseError)
+	}, nil
+}
+
+// planClosed is plan for a session.closed line.
+func (s *State) planClosed(l log.Line) (func(), error) {
+	var d Closed
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	id := cmp.Or(d.Session, l.Session)
+	sess, err := s.startedSession(id)
+	if err != nil {
+		return nil, err
+	}
+	if sess.land.typed == 0 {
+		return nil, refuse(Conflict, "session %s is not landing", id)
+	}
+	return func() {
+		sess.land.closed = true
+		// The owner's close is not followed by a line that changes what is shown.
+		if d.Session != "" {
+			sess.changed = s.seq
+		}
 	}, nil
 }
 

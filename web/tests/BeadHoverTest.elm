@@ -313,6 +313,7 @@ linking =
           , firstPrompt = Nothing
           , landing = False
           , landNote = Nothing
+          , closable = False
           }
         ]
     }

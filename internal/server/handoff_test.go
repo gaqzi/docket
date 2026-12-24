@@ -1508,7 +1508,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 		seq   int
 		label map[string]any
 	}{
-		{"landed", complete(nothingFile), 5, note("landed")},
+		{"landed", complete(nothingFile), 5, map[string]any{"landNote": "landed", "closable": true}},
 		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, note(waitingForHandOff)},
 		{"called off", func(e *rexEnv, _ string) {
 			e.asks("claude-1", "Which port?")

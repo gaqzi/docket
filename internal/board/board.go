@@ -228,6 +228,8 @@ type CardDetail struct {
 // SessionView is one session's cards. FirstPrompt is empty unless docket
 // started the session; Landing says docket has typed "land the plane" into it,
 // and LandNote, when not empty, says in its place how the land has gone.
+// Closable says that the session has landed, its tab is still open and each of
+// its cards is sent or withdrawn.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
@@ -237,6 +239,7 @@ type SessionView struct {
 	FirstPrompt string   `json:"firstPrompt,omitempty"`
 	Landing     bool     `json:"landing,omitempty"`
 	LandNote    string   `json:"landNote,omitempty"`
+	Closable    bool     `json:"closable,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -463,7 +466,8 @@ func (s *State) Projects() []string {
 // view is the session with copies of the cards that keep picks.
 func (s *session) view(keep func(*entry) bool) SessionView {
 	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt,
-		Landing: s.land.typed > 0 && !s.land.over && s.land.note == "", LandNote: s.land.note}
+		Landing: s.land.typed > 0 && !s.land.over && s.land.note == "", LandNote: s.land.note,
+		Closable: s.land.landed() && !s.land.closed && len(s.outstanding()) == 0}
 	for _, e := range s.cards {
 		if !keep(e) {
 			continue
@@ -682,8 +686,10 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planLinked(l)
 	case ActionLandRequested, ActionLandTyped, ActionLandFailed, ActionLandCalledOff,
 		ActionHandOffComplete, ActionHandOffAskedAgain, ActionHandOffAskFailed,
-		ActionRestartOpening, ActionRestartFailed, ActionClosed, ActionReplaced:
+		ActionRestartOpening, ActionRestartFailed, ActionReplaced:
 		return s.planLand(l)
+	case ActionClosed:
+		return s.planClosed(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

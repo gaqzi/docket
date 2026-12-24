@@ -20,6 +20,7 @@ suite =
     describe "the backlog page"
         [ reading
         , drawing
+        , grouping
         , recording
         , beside
         , snapshots
@@ -173,6 +174,70 @@ drawing =
         ]
 
 
+grouping : Test
+grouping =
+    describe "the groups of a section"
+        [ describe "which beads each group lists"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listing row.beads
+                                |> viewing
+                                |> groupsRead row.want
+                )
+                [ { name = "beads with no epic come first, and the rest go under their nearest epic, through a feature, in the server's order"
+                  , beads = [ icon, crash, phoneApp, install ]
+                  , want = [ ( "No epic", [ "al-9" ] ), ( "al-e", [ "al-e.1.1", "al-e.1" ] ) ]
+                  }
+                , { name = "a more urgent epic's group comes before a less urgent one's"
+                  , beads = [ epic "al-a" "Answers" 0, icon, crash, phoneApp, install ]
+                  , want = [ ( "No epic", [ "al-9" ] ), ( "al-a", [] ), ( "al-e", [ "al-e.1.1", "al-e.1" ] ) ]
+                  }
+                , { name = "epic groups keep the server's order where the ids run the other way"
+                  , beads = [ epic "al-z" "Sync" 0, phoneApp ]
+                  , want = [ ( "al-z", [] ), ( "al-e", [] ) ]
+                  }
+                , { name = "a section with no bead outside an epic has no \"No epic\" group"
+                  , beads = [ phoneApp, install ]
+                  , want = [ ( "al-e", [ "al-e.1" ] ) ]
+                  }
+                , { name = "a nested epic heads its own group and takes the beads under it, leaving the outer epic with none"
+                  , beads = [ phoneApp, epic "al-e.2" "Offline" 2 |> under "al-e", item "al-e.2.1" 3 |> under "al-e.2" ]
+                  , want = [ ( "al-e", [] ), ( "al-e.2", [ "al-e.2.1" ] ) ]
+                  }
+                , { name = "a bead whose parent is not listed is in \"No epic\""
+                  , beads = [ phoneApp, item "al-5" 2 |> under "al-x" ]
+                  , want = [ ( "No epic", [ "al-5" ] ), ( "al-e", [] ) ]
+                  }
+                , { name = "a project with no beads has no group"
+                  , beads = []
+                  , want = []
+                  }
+                ]
+            )
+        , test "an epic's heading shows its id, title and priority" <|
+            \_ ->
+                listing [ phoneApp ]
+                    |> viewing
+                    |> Query.find [ part "group" ]
+                    |> Query.find [ part "heading" ]
+                    |> Expect.all
+                        [ Query.find [ part "id" ] >> Query.has [ exactText "al-e" ]
+                        , Query.find [ part "title" ] >> Query.has [ exactText "Phone app" ]
+                        , Query.find [ part "priority" ] >> Query.has [ exactText "P1" ]
+                        ]
+        , test "pressing the id in an epic's heading opens the epic with its project" <|
+            \_ ->
+                listing [ phoneApp ]
+                    |> viewing
+                    |> Query.find [ part "heading" ]
+                    |> Query.find [ tag "a", part "bead-link", containing [ exactText "al-e" ] ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.BeadOpened "al-e" "/w/alpha")
+        ]
+
+
 recording : Test
 recording =
     describe "a backlog read in the message history"
@@ -298,6 +363,113 @@ opened view unsent =
 loaded : Main.Model
 loaded =
     update backlogArrives (opened "backlog" Nothing)
+
+
+{-| The backlog page after a read listing these beads in the project alpha.
+-}
+listing : List Backlog.Item -> Main.Model
+listing beads =
+    update
+        (Main.BacklogLoaded (Ok { projects = [ { project = "/w/alpha", name = "alpha", beads = beads } ] }))
+        (opened "backlog" Nothing)
+
+
+item : String -> Int -> Backlog.Item
+item beadId priority =
+    { id = beadId
+    , title = "Fix the login"
+    , status = "open"
+    , priority = priority
+    , kind = "task"
+    , parent = Nothing
+    , labels = []
+    , ready = False
+    }
+
+
+epic : String -> String -> Int -> Backlog.Item
+epic beadId title priority =
+    let
+        base : Backlog.Item
+        base =
+            item beadId priority
+    in
+    { base | title = title, kind = "epic" }
+
+
+under : String -> Backlog.Item -> Backlog.Item
+under parent child =
+    { child | parent = Just parent }
+
+
+phoneApp : Backlog.Item
+phoneApp =
+    epic "al-e" "Phone app" 1
+
+
+install : Backlog.Item
+install =
+    item "al-e.1" 2 |> under "al-e"
+
+
+icon : Backlog.Item
+icon =
+    item "al-e.1.1" 0 |> under "al-e.1"
+
+
+crash : Backlog.Item
+crash =
+    item "al-9" 1
+
+
+{-| The page's groups in order, each as its heading ("No epic" or the epic's
+id) and the ids of the beads it lists. A group with no beads says so.
+-}
+groupsRead : List ( String, List String ) -> Query.Single msg -> Expect.Expectation
+groupsRead groups page =
+    let
+        drawn : Query.Multiple msg
+        drawn =
+            Query.findAll [ part "group" ] page
+    in
+    Expect.all
+        ((\_ -> drawn |> Query.count (Expect.equal (List.length groups)))
+            :: List.indexedMap
+                (\index group _ -> drawn |> Query.index index |> groupReads group)
+                groups
+        )
+        ()
+
+
+groupReads : ( String, List String ) -> Query.Single msg -> Expect.Expectation
+groupReads ( heading, ids ) group =
+    let
+        rows : Query.Multiple msg
+        rows =
+            Query.findAll [ part "bead" ] group
+
+        saysNone : Query.Single msg -> Expect.Expectation
+        saysNone =
+            if List.isEmpty ids then
+                Query.has [ containing [ exactText "No unclosed beads" ] ]
+
+            else
+                Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
+    in
+    Expect.all
+        ((\_ -> group |> Query.find [ part "heading" ] |> Query.has [ exactText heading ])
+            :: (\_ -> saysNone group)
+            :: (\_ -> rows |> Query.count (Expect.equal (List.length ids)))
+            :: List.indexedMap
+                (\index beadId _ ->
+                    rows
+                        |> Query.index index
+                        |> Query.find [ part "id" ]
+                        |> Query.has [ exactText beadId ]
+                )
+                ids
+        )
+        ()
 
 
 {-| A page loading the report r1.

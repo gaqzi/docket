@@ -2218,8 +2218,9 @@ reloadOffer onReload =
     ]
 
 
-{-| One project of the backlog: its name over a row for each bead, its id a
-bead link, in the order given, or a line that says there is none.
+{-| One project of the backlog: its name over its beads grouped by epic, as
+Backlog.groups has them, or a line that says there is none. The id of each bead
+and epic is a bead link.
 -}
 backlogProject :
     { name : String
@@ -2234,24 +2235,70 @@ backlogProject config =
         [ attribute "data-piece" "backlog-project"
         , attribute "data-state" (ifElse (List.isEmpty config.beads) "empty" "listed")
         ]
-        [ h2 [ attribute "data-part" "name" ] [ text config.name ]
-        , if List.isEmpty config.beads then
-            p [] [ text "No unclosed beads" ]
+        (h2 [ attribute "data-part" "name" ] [ text config.name ]
+            :: (if List.isEmpty config.beads then
+                    [ noUnclosedBeads ]
+
+                else
+                    List.map (backlogGroup config) (Backlog.groups config.beads)
+               )
+        )
+
+
+backlogGroup :
+    { a
+        | onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> Backlog.Group
+    -> Html msg
+backlogGroup config group =
+    div [ attribute "data-part" "group" ]
+        [ h3 [ attribute "data-part" "heading" ]
+            (case group.epic of
+                Just epic ->
+                    [ span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
+                    , span [ attribute "data-part" "title" ] [ text epic.title ]
+                    , backlogPriority epic
+                    ]
+
+                Nothing ->
+                    [ text "No epic" ]
+            )
+        , if List.isEmpty group.beads then
+            noUnclosedBeads
 
           else
-            ul []
-                (List.map
-                    (\bead ->
-                        li [ attribute "data-part" "bead" ]
-                            [ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
-                            , span [ attribute "data-part" "title" ] [ text bead.title ]
-                            , span [ attribute "data-part" "status" ] [ text bead.status ]
-                            , span [ attribute "data-part" "priority" ] [ text ("P" ++ String.fromInt bead.priority) ]
-                            ]
-                    )
-                    config.beads
-                )
+            ul [] (List.map (backlogRow config) group.beads)
         ]
+
+
+backlogRow :
+    { a
+        | onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+    }
+    -> Backlog.Item
+    -> Html msg
+backlogRow config bead =
+    li [ attribute "data-part" "bead" ]
+        [ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
+        , span [ attribute "data-part" "title" ] [ text bead.title ]
+        , span [ attribute "data-part" "status" ] [ text bead.status ]
+        , backlogPriority bead
+        ]
+
+
+backlogPriority : Backlog.Item -> Html msg
+backlogPriority bead =
+    span [ attribute "data-part" "priority" ] [ text ("P" ++ String.fromInt bead.priority) ]
+
+
+noUnclosedBeads : Html msg
+noUnclosedBeads =
+    p [] [ text "No unclosed beads" ]
 
 
 {-| What Work reads when the board has no units.

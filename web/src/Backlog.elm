@@ -1,7 +1,9 @@
-module Backlog exposing (Backlog, Item, Project, decoder, empty, encode)
+module Backlog exposing (Backlog, Group, Item, Project, decoder, empty, encode, groups)
 
+import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Set exposing (Set)
 
 
 {-| The unclosed beads of the projects docket knows, as the server lists them.
@@ -30,6 +32,77 @@ type alias Item =
     , labels : List String
     , ready : Bool
     }
+
+
+{-| The beads shown together under one heading: an epic's, or those under no
+epic.
+-}
+type alias Group =
+    { epic : Maybe Item
+    , beads : List Item
+    }
+
+
+{-| A project's beads as groups: first the beads under no epic, when there are
+any, then a group for each epic. A bead belongs to its nearest listed ancestor
+that is an epic; an epic only heads its own group. Epics and beads keep the order
+given.
+-}
+groups : List Item -> List Group
+groups items =
+    let
+        listed : Dict String Item
+        listed =
+            Dict.fromList (List.map (\item -> ( item.id, item )) items)
+
+        ( epics, others ) =
+            List.partition isEpic items
+
+        placed : List ( Maybe String, Item )
+        placed =
+            List.map (\item -> ( epicAbove listed (Set.singleton item.id) item, item )) others
+
+        under : Maybe String -> List Item
+        under epicId =
+            placed
+                |> List.filter (\( above, _ ) -> above == epicId)
+                |> List.map Tuple.second
+
+        epicGroups : List Group
+        epicGroups =
+            List.map (\epic -> { epic = Just epic, beads = under (Just epic.id) }) epics
+    in
+    case under Nothing of
+        [] ->
+            epicGroups
+
+        loose ->
+            { epic = Nothing, beads = loose } :: epicGroups
+
+
+isEpic : Item -> Bool
+isEpic item =
+    item.kind == "epic"
+
+
+{-| The id of the nearest listed epic above a bead, following parents. The ids
+already passed are given, so a cycle of parents ends with none.
+-}
+epicAbove : Dict String Item -> Set String -> Item -> Maybe String
+epicAbove listed passed item =
+    case Maybe.andThen (\parentId -> Dict.get parentId listed) item.parent of
+        Nothing ->
+            Nothing
+
+        Just parent ->
+            if isEpic parent then
+                Just parent.id
+
+            else if Set.member parent.id passed then
+                Nothing
+
+            else
+                epicAbove listed (Set.insert parent.id passed) parent
 
 
 {-| The backlog the page holds before its first read.

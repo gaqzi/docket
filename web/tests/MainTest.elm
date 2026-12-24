@@ -1552,14 +1552,14 @@ suite =
             [ test "before any board loaded, every board request is unconditional" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         model
             , test "once a board loaded with a tag, Started, Tick and a change's reply all send it" <|
                 \_ ->
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\""), Api.backlogRequest "page-1" ]
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 1 (Just "\"t1\"") ]
                         ]
@@ -1641,7 +1641,7 @@ suite =
                             Main.update (Main.BoardChanged (Just "\"t2\"") { notifications = Nothing, undo = Nothing, seq = 4, home = "", prefixes = [], units = [], sessions = [] }) withTaggedBoard
                                 |> Tuple.first
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
+                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\""), Api.backlogRequest "page-1" ]
                                     , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     , \m -> requestsOnLanded m |> Expect.equal [ Api.boardRequest "page-1" 4 (Just "\"t2\"") ]
                                     ]
@@ -1716,7 +1716,7 @@ suite =
         , test "the page loads the board on start with the page id it was given" <|
             \_ ->
                 Main.requestsFor model Main.Started
-                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                    |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
         , test "the focused card's options carry the letters a, b, c, d in order, and an unfocused card none" <|
             \_ ->
                 viewAfter

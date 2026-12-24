@@ -30,6 +30,7 @@ suite =
         , noAgents
         , requests
         , links
+        , backlogName
         , clicks
         , shared
         , keys
@@ -300,6 +301,48 @@ links =
               }
             ]
         )
+
+
+backlogName : Test
+backlogName =
+    describe "the Backlog tab's name"
+        [ describe "counts the ready beads of every project once the backlog has answered"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened row.view
+                                |> apply row.msgs
+                                |> viewing
+                                |> backlogTabReads row.want
+                )
+                [ { name = "ready epics and beads of two projects count on the threads", view = "board", msgs = [ threeReady ], want = "Backlog (3 ready)" }
+                , { name = "they count the same on Work", view = "work", msgs = [ threeReady ], want = "Backlog (3 ready)" }
+                , { name = "they count the same on the backlog", view = "backlog", msgs = [ threeReady ], want = "Backlog (3 ready)" }
+                , { name = "beads that are not ready read 0 ready", view = "board", msgs = [ backlogArrives ], want = "Backlog (0 ready)" }
+                , { name = "a backlog with no project reads 0 ready", view = "board", msgs = [ noProjects ], want = "Backlog (0 ready)" }
+                , { name = "a failed first read leaves no count", view = "board", msgs = [ failedRead ], want = "Backlog" }
+                , { name = "a failed later read keeps the count", view = "board", msgs = [ threeReady, failedRead ], want = "Backlog (3 ready)" }
+                ]
+            )
+        , describe "is restored from a page snapshot"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            opened "board"
+                                |> apply row.msgs
+                                |> Main.encodeModel
+                                |> Decode.decodeValue Main.modelDecoder
+                                |> Result.map (viewing >> backlogTabReads row.want)
+                                |> Result.withDefault (Expect.fail "the snapshot did not decode")
+                )
+                [ { name = "with its count", msgs = [ threeReady ], want = "Backlog (3 ready)" }
+                , { name = "with 0 ready after an answer with no project", msgs = [ noProjects ], want = "Backlog (0 ready)" }
+                , { name = "with no count before any answer", msgs = [], want = "Backlog" }
+                ]
+            )
+        ]
 
 
 clicks : Test
@@ -732,6 +775,58 @@ backlogArrives =
         |> Decode.decodeString Backlog.decoder
         |> Result.mapError Decode.errorToString
         |> Main.BacklogLoaded
+
+
+{-| A ready epic and a ready bead with one that is not in alpha, and a ready
+bead in beta.
+-}
+threeReady : Main.Msg
+threeReady =
+    Main.BacklogLoaded
+        (Ok
+            { projects =
+                [ { project = "/w/alpha"
+                  , name = "alpha"
+                  , beads =
+                        [ { backlogBead | id = "al-e", kind = "epic", ready = True }
+                        , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
+                        , { backlogBead | id = "al-2" }
+                        ]
+                  }
+                , { project = "/w/beta", name = "beta", beads = [ { backlogBead | id = "be-1", ready = True } ] }
+                ]
+            }
+        )
+
+
+backlogBead : Backlog.Item
+backlogBead =
+    { id = "al-1"
+    , title = "Fix the login"
+    , status = "open"
+    , priority = 1
+    , kind = "task"
+    , parent = Nothing
+    , labels = []
+    , ready = False
+    }
+
+
+noProjects : Main.Msg
+noProjects =
+    Main.BacklogLoaded (Ok { projects = [] })
+
+
+failedRead : Main.Msg
+failedRead =
+    Main.BacklogLoaded (Err "Cannot reach the server")
+
+
+backlogTabReads : String -> Query.Single msg -> Expectation
+backlogTabReads name =
+    Query.find [ piece "tabs" ]
+        >> Query.find [ tag "a", attribute (Html.Attributes.href "/backlog") ]
+        >> Query.has [ exactText name ]
 
 
 loadedBoard : List (List Board.Card) -> Main.Msg

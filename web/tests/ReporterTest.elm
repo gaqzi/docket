@@ -623,7 +623,7 @@ suite =
                             update (Main.ReportLoaded (Err "No report r1")) restoring
                     in
                     Expect.all
-                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
                         , \m -> Main.requestsFor m (Main.Tick (Time.millisToPosix 0)) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed

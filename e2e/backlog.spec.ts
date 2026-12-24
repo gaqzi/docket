@@ -19,7 +19,8 @@ import { join } from "node:path";
 import { Server, startServer } from "./server";
 
 // The stand-in answers `bd config get issue_prefix` and
-// `bd list --json --limit 0` from the files in <cwd>/.fixture.
+// `bd list --json --limit 0` from the files in <cwd>/.fixture, and
+// `bd ready --json --limit 0` with no beads.
 const standIn = `#!/bin/sh
 if [ "$*" = "config get issue_prefix" ]; then
   cat .fixture/prefix
@@ -27,6 +28,10 @@ if [ "$*" = "config get issue_prefix" ]; then
 fi
 if [ "$*" = "list --json --limit 0" ]; then
   cat .fixture/list.json
+  exit 0
+fi
+if [ "$*" = "ready --json --limit 0" ]; then
+  echo '[]'
   exit 0
 fi
 echo "unexpected bd call: $*" >&2

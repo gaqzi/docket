@@ -331,7 +331,7 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
     const field = page.locator("#card-c1").getByRole("textbox");
     await field.fill("4747");
     const tabs = page.locator('[data-piece="tabs"]');
-    await tabs.getByRole("link", { name: "Backlog", exact: true }).click();
+    await tabs.getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ }).click();
     await expect(page).toHaveURL(`${origin}/backlog`);
     await arrive("1 thread from dk-3");
 

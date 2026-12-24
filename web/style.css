@@ -1204,6 +1204,11 @@ body {
   overflow-wrap: anywhere;
 }
 
+[data-piece="backlog-project"] [data-part="ready"] {
+  flex: none;
+  font-weight: bold;
+}
+
 [data-piece="backlog-project"] [data-part="status"],
 [data-piece="backlog-project"] [data-part="priority"] {
   color: var(--ink-muted);

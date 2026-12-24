@@ -1800,10 +1800,11 @@ summaryLine counts =
 
 {-| The links to the Threads, Work and Backlog tabs, the current screen's marked;
 Threads counts the threads waiting and Work the units blocked on the owner in
-their terminal, when there are any. A plain click sends
+their terminal, when there are any. Backlog counts the ready beads, none
+included, unless there is no count yet. A plain click sends
 `onOpen` with the tab's screen; any other click is the browser's.
 -}
-tabs : { current : String, waiting : Maybe Int, blocked : Int, onOpen : String -> msg } -> Html msg
+tabs : { current : String, waiting : Maybe Int, blocked : Int, ready : Maybe Int, onOpen : String -> msg } -> Html msg
 tabs config =
     let
         tab : { screen : String, address : String, name : String } -> Html msg
@@ -1839,11 +1840,20 @@ tabs config =
 
             else
                 "Work (" ++ String.fromInt config.blocked ++ " blocked)"
+
+        backlogName : String
+        backlogName =
+            case config.ready of
+                Just ready ->
+                    "Backlog (" ++ String.fromInt ready ++ " ready)"
+
+                Nothing ->
+                    "Backlog"
     in
     nav [ attribute "data-piece" "tabs", attribute "data-state" "default" ]
         [ tab { screen = "board", address = "/", name = threads }
         , tab { screen = "work", address = "/work", name = workName }
-        , tab { screen = "backlog", address = "/backlog", name = "Backlog" }
+        , tab { screen = "backlog", address = "/backlog", name = backlogName }
         ]
 
 
@@ -2220,7 +2230,7 @@ reloadOffer onReload =
 
 {-| One project of the backlog: its name over its beads grouped by epic, as
 Backlog.groups has them, or a line that says there is none. The id of each bead
-and epic is a bead link.
+and epic is a bead link, and a ready one is marked "ready".
 -}
 backlogProject :
     { name : String
@@ -2260,8 +2270,9 @@ backlogGroup config group =
                 Just epic ->
                     [ span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
                     , span [ attribute "data-part" "title" ] [ text epic.title ]
-                    , backlogPriority epic
                     ]
+                        ++ readyMark epic
+                        ++ [ backlogPriority epic ]
 
                 Nothing ->
                     [ text "No epic" ]
@@ -2284,11 +2295,23 @@ backlogRow :
     -> Html msg
 backlogRow config bead =
     li [ attribute "data-part" "bead" ]
-        [ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
-        , span [ attribute "data-part" "title" ] [ text bead.title ]
-        , span [ attribute "data-part" "status" ] [ text bead.status ]
-        , backlogPriority bead
-        ]
+        ([ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
+         , span [ attribute "data-part" "title" ] [ text bead.title ]
+         ]
+            ++ readyMark bead
+            ++ [ span [ attribute "data-part" "status" ] [ text bead.status ]
+               , backlogPriority bead
+               ]
+        )
+
+
+readyMark : Backlog.Item -> List (Html msg)
+readyMark bead =
+    if bead.ready then
+        [ span [ attribute "data-part" "ready" ] [ text "ready" ] ]
+
+    else
+        []
 
 
 backlogPriority : Backlog.Item -> Html msg

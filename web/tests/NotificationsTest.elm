@@ -118,7 +118,7 @@ suite =
                         \_ ->
                             reloadAfter row.msg (apply row.before Fixtures.fresh)
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing ]
+                                    [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ notifyRequest "page-2" 1 row.on, Api.boardRequest "page-2" 0 Nothing, Api.backlogRequest "page-2" ]
                                     , apply row.after >> button row.label
                                     , apply row.after >> syncLine (Just "Sending 1 change…")
                                     ]

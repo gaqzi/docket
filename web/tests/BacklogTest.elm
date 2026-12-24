@@ -39,18 +39,23 @@ reading =
                                 |> requested Main.Started
                                 |> Expect.equal row.want
                 )
-                [ { name = "the board page asks for the board and not the backlog"
+                [ { name = "the board page asks for the board and the backlog"
                   , view = "board"
                   , unsent = Nothing
-                  , want = [ readBoard ]
+                  , want = [ readBoard, readBacklog ]
+                  }
+                , { name = "the Work page asks for the board and the backlog"
+                  , view = "work"
+                  , unsent = Nothing
+                  , want = [ readBoard, readBacklog ]
                   }
                 , { name = "the backlog page asks for the board and the backlog"
                   , view = "backlog"
                   , unsent = Nothing
                   , want = [ readBoard, readBacklog ]
                   }
-                , { name = "the backlog page sends the stored unsent changes again, as the board page does"
-                  , view = "backlog"
+                , { name = "a page with a stored change sends it first, then reads the board and the backlog"
+                  , view = "board"
                   , unsent = Just storedPick
                   , want = [ ( "POST", "/api/cards/c1/answer" ), readBoard, readBacklog ]
                   }
@@ -58,29 +63,14 @@ reading =
             )
         , test "the backlog is read every 15 s" <|
             \_ -> Main.backlogInterval |> Expect.within (Expect.Absolute 0) 15000
-        , describe "by the clock"
-            (List.map
-                (\row ->
-                    test row.name <|
-                        \_ ->
-                            opened row.view Nothing
-                                |> Main.ticksFor
-                                |> List.map (\( interval, tick ) -> ( interval, tick (Time.millisToPosix 0) ))
-                                |> Expect.equal row.want
-                )
-                [ { name = "the backlog page reads the board and, at its own interval, the backlog"
-                  , view = "backlog"
-                  , want =
+        , test "by the clock, every tab reads the board and, at its own interval, the backlog" <|
+            \_ ->
+                Main.ticks
+                    |> List.map (\( interval, tick ) -> ( interval, tick (Time.millisToPosix 0) ))
+                    |> Expect.equal
                         [ ( Main.pollInterval, Main.Tick (Time.millisToPosix 0) )
                         , ( Main.backlogInterval, Main.BacklogTick (Time.millisToPosix 0) )
                         ]
-                  }
-                , { name = "the board page reads only the board"
-                  , view = "board"
-                  , want = [ ( Main.pollInterval, Main.Tick (Time.millisToPosix 0) ) ]
-                  }
-                ]
-            )
         , describe "on a tick"
             (List.map
                 (\row ->
@@ -95,18 +85,28 @@ reading =
                   , msg = Main.Tick (Time.millisToPosix 0)
                   , want = [ readBoard ]
                   }
+                , { name = "the board page reads the backlog on the backlog's tick"
+                  , view = "board"
+                  , msg = Main.BacklogTick (Time.millisToPosix 0)
+                  , want = [ readBacklog ]
+                  }
+                , { name = "the Work page reads the backlog on the backlog's tick"
+                  , view = "work"
+                  , msg = Main.BacklogTick (Time.millisToPosix 0)
+                  , want = [ readBacklog ]
+                  }
                 , { name = "the backlog page reads the backlog on the backlog's tick"
                   , view = "backlog"
                   , msg = Main.BacklogTick (Time.millisToPosix 0)
                   , want = [ readBacklog ]
                   }
-                , { name = "the board page never reads the backlog"
-                  , view = "board"
-                  , msg = Main.BacklogTick (Time.millisToPosix 0)
-                  , want = []
-                  }
                 ]
             )
+        , test "a page loading a report reads nothing on the backlog's tick" <|
+            \_ ->
+                restoring
+                    |> requested (Main.BacklogTick (Time.millisToPosix 0))
+                    |> Expect.equal []
         ]
 
 
@@ -214,6 +214,45 @@ grouping =
                   , beads = []
                   , want = []
                   }
+                , { name = "a ready bead comes before a more urgent bead of its epic that is not"
+                  , beads = [ phoneApp, item "al-e.2" 0 |> under "al-e", ready install ]
+                  , want = [ ( "al-e", [ "al-e.1", "al-e.2" ] ) ]
+                  }
+                , { name = "the ready beads and then the rest each keep the server's order"
+                  , beads = [ item "al-4" 0, ready (item "al-3" 1), item "al-2" 2, ready (item "al-1" 3) ]
+                  , want = [ ( "No epic", [ "al-3", "al-1", "al-4", "al-2" ] ) ]
+                  }
+                , { name = "a ready epic with a ready bead stays behind a more urgent epic"
+                  , beads = [ epic "al-a" "Answers" 0, ready phoneApp, ready install ]
+                  , want = [ ( "al-a", [] ), ( "al-e", [ "al-e.1" ] ) ]
+                  }
+                ]
+            )
+        , describe "the \"ready\" mark"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listing row.beads
+                                |> viewing
+                                |> Expect.all
+                                    [ Query.find [ part "heading" ] >> markedReady row.heading
+                                    , Query.findAll [ part "bead" ] >> Query.index 0 >> markedReady row.first
+                                    , Query.findAll [ part "bead" ] >> Query.index 1 >> markedReady row.second
+                                    ]
+                )
+                [ { name = "is on a ready bead's row, and not on its epic or a bead that is not ready"
+                  , beads = [ phoneApp, ready install, item "al-e.2" 3 |> under "al-e" ]
+                  , heading = 0
+                  , first = 1
+                  , second = 0
+                  }
+                , { name = "is on a ready epic's heading, and not on its beads that are not ready"
+                  , beads = [ ready phoneApp, install, item "al-e.2" 3 |> under "al-e" ]
+                  , heading = 1
+                  , first = 0
+                  , second = 0
+                  }
                 ]
             )
         , test "an epic's heading shows its id, title and priority" <|
@@ -241,28 +280,35 @@ grouping =
 recording : Test
 recording =
     describe "a backlog read in the message history"
-        (List.map
-            (\row ->
-                test row.name <|
-                    \_ ->
-                        loaded
-                            |> update row.msg
-                            |> Main.messages
-                            |> Expect.equal row.want
+        (test "the first answer is recorded when it lists no project"
+            (\_ ->
+                opened "backlog" Nothing
+                    |> update noProjects
+                    |> Main.messages
+                    |> Expect.equal [ noProjects ]
             )
-            [ { name = "a read that changes a bead is recorded after the first read"
-              , msg = changedRead
-              , want = [ backlogArrives, changedRead ]
-              }
-            , { name = "a read of the backlog already shown is left out"
-              , msg = backlogArrives
-              , want = [ backlogArrives ]
-              }
-            , { name = "a failed read is left out"
-              , msg = Main.BacklogLoaded (Err "Cannot reach the server")
-              , want = [ backlogArrives ]
-              }
-            ]
+            :: List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            loaded
+                                |> update row.msg
+                                |> Main.messages
+                                |> Expect.equal row.want
+                )
+                [ { name = "a read that changes a bead is recorded after the first read"
+                  , msg = changedRead
+                  , want = [ backlogArrives, changedRead ]
+                  }
+                , { name = "a read of the backlog already shown is left out"
+                  , msg = backlogArrives
+                  , want = [ backlogArrives ]
+                  }
+                , { name = "a failed read is left out"
+                  , msg = Main.BacklogLoaded (Err "Cannot reach the server")
+                  , want = [ backlogArrives ]
+                  }
+                ]
         )
 
 
@@ -402,6 +448,21 @@ under parent child =
     { child | parent = Just parent }
 
 
+ready : Backlog.Item -> Backlog.Item
+ready bead =
+    { bead | ready = True }
+
+
+{-| The element carries this many "ready" marks, each a span reading "ready".
+-}
+markedReady : Int -> Query.Single msg -> Expect.Expectation
+markedReady marks =
+    Expect.all
+        [ Query.findAll [ part "ready" ] >> Query.count (Expect.equal marks)
+        , Query.findAll [ tag "span", part "ready", containing [ exactText "ready" ] ] >> Query.count (Expect.equal marks)
+        ]
+
+
 phoneApp : Backlog.Item
 phoneApp =
     epic "al-e" "Phone app" 1
@@ -500,6 +561,11 @@ boardLoad n =
 backlogArrives : Main.Msg
 backlogArrives =
     backlogRead backlogJson
+
+
+noProjects : Main.Msg
+noProjects =
+    Main.BacklogLoaded (Ok { projects = [] })
 
 
 changedRead : Main.Msg

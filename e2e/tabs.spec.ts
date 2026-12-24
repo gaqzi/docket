@@ -43,6 +43,10 @@ if [ "$*" = "list --json --limit 0" ]; then
   cat .fixture/list.json
   exit 0
 fi
+if [ "$*" = "ready --json --limit 0" ]; then
+  echo '[]'
+  exit 0
+fi
 echo "unexpected bd call: $*" >&2
 exit 2
 `;
@@ -163,7 +167,7 @@ const threadsTab = (page: Page) =>
 const workTab = (page: Page) =>
   tabs(page).getByRole("link", { name: /^Work( \(\d+ blocked\))?$/ });
 const backlogTab = (page: Page) =>
-  tabs(page).getByRole("link", { name: "Backlog", exact: true });
+  tabs(page).getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ });
 const thread = (page: Page) => page.locator("#card-c1");
 const field = (page: Page) => thread(page).getByRole("textbox");
 const beads = (page: Page) =>
@@ -174,7 +178,7 @@ const where = async (page: Page) => ({
   path: new URL(page.url()).pathname + new URL(page.url()).search,
   current: (
     await tabs(page).locator('a[aria-current="page"]').allTextContents()
-  ).map((name) => name.replace(/ \(\d+( blocked)?\)$/, "")),
+  ).map((name) => name.replace(/ \(\d+( blocked| ready)?\)$/, "")),
   threads: await thread(page).isVisible(),
   work: await page.locator("#work").isVisible(),
   backlog: await beads(page).isVisible(),

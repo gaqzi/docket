@@ -11,6 +11,9 @@ import (
 	"sync"
 )
 
+// readyLabel marks a bead that dispatch can take once bd ready lists it too.
+const readyLabel = "ready:dispatch"
+
 // projectSnapshot holds the known projects as last seen under s.mu, so that
 // the backlog reads them without it. It is safe for concurrent use.
 type projectSnapshot struct {
@@ -30,7 +33,7 @@ func (p *projectSnapshot) get() []string {
 	return slices.Clone(p.projects)
 }
 
-// listedBead is a bead as bd list gives it.
+// listedBead is a bead as bd list and bd ready give it.
 type listedBead struct {
 	ID       string   `json:"id"`
 	Title    string   `json:"title"`
@@ -91,7 +94,7 @@ func (s *server) listBacklog(ctx context.Context, projects []string) []backlogPr
 	errs := make([]error, len(projects))
 	var wg sync.WaitGroup
 	for i, project := range projects {
-		wg.Go(func() { beads[i], errs[i] = s.listBeads(ctx, project) })
+		wg.Go(func() { beads[i], errs[i] = s.readBeads(ctx, project) })
 	}
 	wg.Wait()
 	out := []backlogProject{}
@@ -104,24 +107,47 @@ func (s *server) listBacklog(ctx context.Context, projects []string) []backlogPr
 	return out
 }
 
-// listBeads runs bd list in the project once one of s.lists is free. The wait
-// and the run are each limited by the bd timeout.
-func (s *server) listBeads(ctx context.Context, project string) ([]backlogBead, error) {
+// readBeads reads the project's beads with bd list and then, once that has
+// answered, its ready ones with bd ready. A project whose bd ready fails keeps
+// its beads, none of them ready.
+func (s *server) readBeads(ctx context.Context, project string) ([]backlogBead, error) {
+	listed, err := s.runBacklogBd(ctx, project, "list", "--json", "--limit", "0")
+	if err != nil {
+		return nil, err
+	}
+	beads, err := unclosedBeads(listed)
+	if err != nil {
+		return nil, err
+	}
+	ready, err := s.runBacklogBd(ctx, project, "ready", "--json", "--limit", "0")
+	if err != nil {
+		return beads, nil
+	}
+	marked, err := markReady(beads, ready)
+	if err != nil {
+		return beads, nil
+	}
+	return marked, nil
+}
+
+// runBacklogBd runs bd in the project once one of s.backlogRuns is free. The
+// wait and the run are each limited by the bd timeout.
+func (s *server) runBacklogBd(ctx context.Context, project string, args ...string) ([]byte, error) {
 	wait, cancelWait := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancelWait()
 	select {
-	case s.lists <- struct{}{}:
-		defer func() { <-s.lists }()
+	case s.backlogRuns <- struct{}{}:
+		defer func() { <-s.backlogRuns }()
 	case <-wait.Done():
-		return nil, fmt.Errorf("waiting to run bd list: %w", wait.Err())
+		return nil, fmt.Errorf("waiting to run bd %s in %s: %w", args[0], project, wait.Err())
 	}
 	run, cancelRun := context.WithTimeout(ctx, s.prefixes.timeout)
 	defer cancelRun()
-	out, err := runBd(run, s.prefixes.bd, project, "list", "--json", "--limit", "0")
+	out, err := runBd(run, s.prefixes.bd, project, args...)
 	if err != nil {
-		return nil, fmt.Errorf("running bd list: %w", err)
+		return nil, fmt.Errorf("running bd %s in %s: %w", args[0], project, err)
 	}
-	return unclosedBeads(out)
+	return out, nil
 }
 
 // unclosedBeads parses bd list's output into the beads the backlog shows,
@@ -147,4 +173,22 @@ func unclosedBeads(out []byte) ([]backlogBead, error) {
 		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
 	})
 	return beads, nil
+}
+
+// markReady returns a copy of the beads in which those that have the ready
+// label and are in bd ready's output are ready.
+func markReady(beads []backlogBead, out []byte) ([]backlogBead, error) {
+	var listed []listedBead
+	if err := json.Unmarshal(out, &listed); err != nil {
+		return nil, fmt.Errorf("parsing bd ready output: %w", err)
+	}
+	unblocked := make(map[string]bool, len(listed))
+	for _, b := range listed {
+		unblocked[b.ID] = true
+	}
+	marked := slices.Clone(beads)
+	for i, b := range marked {
+		marked[i].Ready = unblocked[b.ID] && slices.Contains(b.Labels, readyLabel)
+	}
+	return marked, nil
 }

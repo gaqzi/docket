@@ -880,14 +880,14 @@ storageSuite =
                             Main.requestsFor (reloaded row.unsent) Main.Started
                                 |> Expect.equal row.want
                 )
-                [ { name = "one of two stored", unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ], want = [ resent 1 "c1" "8080", firstBoard ] }
-                , { name = "with nothing stored", unsent = Nothing, want = [ firstBoard ] }
-                , { name = "with an empty list stored", unsent = stored [], want = [ firstBoard ] }
-                , { name = "with text that is not JSON stored", unsent = Just "[{", want = [ firstBoard ] }
-                , { name = "with a value that is not a list stored", unsent = Just "{\"id\":\"page-1:1\"}", want = [ firstBoard ] }
+                [ { name = "one of two stored", unsent = stored [ storedPick 1 "c1" "8080", storedPick 2 "c2" "8080" ], want = [ resent 1 "c1" "8080", firstBoard, firstBacklog ] }
+                , { name = "with nothing stored", unsent = Nothing, want = [ firstBoard, firstBacklog ] }
+                , { name = "with an empty list stored", unsent = stored [], want = [ firstBoard, firstBacklog ] }
+                , { name = "with text that is not JSON stored", unsent = Just "[{", want = [ firstBoard, firstBacklog ] }
+                , { name = "with a value that is not a list stored", unsent = Just "{\"id\":\"page-1:1\"}", want = [ firstBoard, firstBacklog ] }
                 , { name = "skipping entries that are no change"
                   , unsent = stored [ Encode.object [ ( "id", Encode.string "page-1:9" ) ], Encode.int 7, storedPick 1 "c1" "8080" ]
-                  , want = [ resent 1 "c1" "8080", firstBoard ]
+                  , want = [ resent 1 "c1" "8080", firstBoard, firstBacklog ]
                   }
                 ]
             )
@@ -937,7 +937,7 @@ storageSuite =
                     |> Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
                         , syncLine Nothing
-                        , apply [ Main.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Main.Started) >> Expect.equal [ firstBoard ]
+                        , apply [ Main.ReportLoaded (Err "no such report") ] >> (\m -> Main.requestsFor m Main.Started) >> Expect.equal [ firstBoard, firstBacklog ]
                         ]
         , describe "a stored change that is refused"
             (List.map
@@ -1179,6 +1179,11 @@ resent n card value =
 firstBoard : Api.Request
 firstBoard =
     Api.boardRequest "page-2" 0 Nothing
+
+
+firstBacklog : Api.Request
+firstBacklog =
+    Api.backlogRequest "page-2"
 
 
 type alias SendButton =

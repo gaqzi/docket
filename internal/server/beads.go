@@ -17,7 +17,7 @@ import (
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
-// lookups, for bd show and for bd list each.
+// lookups, for bd show and for the backlog's bd list and bd ready each.
 const maxBdRuns = 4
 
 // prefixPattern is what a looked-up prefix must match; it cannot be read as a

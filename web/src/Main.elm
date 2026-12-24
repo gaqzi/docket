@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticksFor, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -38,7 +38,7 @@ type alias Model =
     { page : String
     , screen : String
     , board : Board
-    , backlog : Backlog
+    , backlog : Maybe Backlog
     , layout : Layout
     , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
     , slots : List Slots.Slot -- where the page draws what it shows, not saved
@@ -253,8 +253,8 @@ pollInterval =
     1500
 
 
-{-| The backlog's read interval in milliseconds. Each read runs bd once per
-known project, so it is far longer than the board's.
+{-| The backlog's read interval in milliseconds. Each read runs bd list and bd
+ready once per known project, so it is far longer than the board's.
 -}
 backlogInterval : Float
 backlogInterval =
@@ -268,7 +268,7 @@ subscriptions model =
 
     else
         Sub.batch
-            [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval tick) (ticksFor model))
+            [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval tick) ticks)
             , Browser.Events.onVisibilityChange VisibilityChanged
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
@@ -298,17 +298,12 @@ outsideClicksHeard model =
 
 
 {-| The page's reads by the clock, as each interval in milliseconds and the
-message it sends: the board poll, and on the backlog page the backlog's read.
+message it sends: the board poll and the backlog's read, on every tab, as each
+tab shows the count of ready beads.
 -}
-ticksFor : Model -> List ( Float, Time.Posix -> Msg )
-ticksFor model =
-    ( pollInterval, Tick )
-        :: (if model.screen == "backlog" then
-                [ ( backlogInterval, BacklogTick ) ]
-
-            else
-                []
-           )
+ticks : List ( Float, Time.Posix -> Msg )
+ticks =
+    [ ( pollInterval, Tick ), ( backlogInterval, BacklogTick ) ]
 
 
 {-| The mouse events that matter: the start of a press while a card could change
@@ -894,7 +889,7 @@ init flags =
             { page = flags.page
             , screen = flags.view
             , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
-            , backlog = Backlog.empty
+            , backlog = Nothing
             , layout = Layout.empty
             , slots = []
             , groupKeys = Dict.empty
@@ -1513,9 +1508,10 @@ drawnBoard model =
 {-| Polling and dragging traffic is left out of the history: a tick, an
 unchanged board or a dragover (the browser repeats it all the while a drag
 sits over the drop area) changes nothing a report needs to replay. A second of a retry wait is left
-out too, and so is a read of the backlog that leaves the one shown as it is.
+out too, and so are a failed read of the backlog and one that leaves the backlog
+held as it is. The first answer is recorded even when it lists no project.
 -}
-isRecorded : Backlog -> Msg -> Bool
+isRecorded : Maybe Backlog -> Msg -> Bool
 isRecorded shown msg =
     case msg of
         Tick _ ->
@@ -1525,7 +1521,7 @@ isRecorded shown msg =
             False
 
         BacklogLoaded (Ok backlog) ->
-            backlog /= shown
+            Just backlog /= shown
 
         BacklogLoaded (Err _) ->
             False
@@ -1943,7 +1939,7 @@ step msg model =
             ( { model | connection = Connection.replyTimed time model.connection }, Cmd.none )
 
         BacklogLoaded (Ok backlog) ->
-            ( { model | backlog = backlog }, Ports.screenRead "backlog" )
+            ( { model | backlog = Just backlog }, Ports.screenRead "backlog" )
 
         BacklogLoaded (Err _) ->
             -- The backlog last shown stays, and the next tick reads again.
@@ -3318,13 +3314,14 @@ encodeScreen screen =
         [ ( "screen", Encode.string screen ) ]
 
 
-encodeBacklog : Backlog -> List ( String, Encode.Value )
-encodeBacklog backlog =
-    if backlog == Backlog.empty then
-        []
+encodeBacklog : Maybe Backlog -> List ( String, Encode.Value )
+encodeBacklog answered =
+    case answered of
+        Just backlog ->
+            [ ( "backlog", Backlog.encode backlog ) ]
 
-    else
-        [ ( "backlog", Backlog.encode backlog ) ]
+        Nothing ->
+            []
 
 
 {-| What the shell reported of web push; nothing before it did.
@@ -4386,7 +4383,7 @@ modelDecoder =
         |> andMap (boxesDecoder "shiftHeld")
         |> andMap (boxesDecoder "shiftPressed")
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
-        |> andMap (Decode.oneOf [ Decode.field "backlog" Backlog.decoder, Decode.succeed Backlog.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "backlog" (Decode.map Just Backlog.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
 
 
@@ -4455,11 +4452,11 @@ requestsFor model msg =
                 Nothing ->
                     List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
                         ++ [ nextBoardRequest model ]
-                        ++ backlogRequests model
+                        ++ [ Api.backlogRequest model.page ]
 
         BacklogTick _ ->
             if model.restoring == Nothing then
-                backlogRequests model
+                [ Api.backlogRequest model.page ]
 
             else
                 []
@@ -4601,17 +4598,6 @@ requestsFor model msg =
 
         _ ->
             []
-
-
-{-| The backlog's read, on the page that shows it.
--}
-backlogRequests : Model -> List Api.Request
-backlogRequests model =
-    if model.screen == "backlog" then
-        [ Api.backlogRequest model.page ]
-
-    else
-        []
 
 
 {-| The title request the page makes once the message is applied.
@@ -4959,8 +4945,8 @@ viewBoard model =
         []
 
 
-viewBacklog : Backlog -> List (Html Msg)
-viewBacklog backlog =
+viewBacklog : Maybe Backlog -> List (Html Msg)
+viewBacklog answered =
     List.map
         (\project ->
             Piece.backlogProject
@@ -4971,7 +4957,24 @@ viewBacklog backlog =
                 , onBeadLeave = BeadHoverEnded
                 }
         )
-        backlog.projects
+        (projectsOf answered)
+
+
+{-| The backlog's projects, none before its first answer.
+-}
+projectsOf : Maybe Backlog -> List Backlog.Project
+projectsOf answered =
+    Maybe.withDefault [] (Maybe.map .projects answered)
+
+
+{-| How many beads of every project are ready, epics included.
+-}
+readyCount : Backlog -> Int
+readyCount backlog =
+    backlog.projects
+        |> List.concatMap .beads
+        |> List.filter .ready
+        |> List.length
 
 
 {-| The queue's text and the connection's sentence in one line; an empty node
@@ -5006,6 +5009,7 @@ viewHeader model =
             { current = model.screen
             , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
             , blocked = List.length (Board.blockedInTerminal (drawnBoard model))
+            , ready = Maybe.map readyCount model.backlog
             , onOpen = TabOpened
             }
         ]

@@ -3,7 +3,11 @@
 // that answers is the unhappy path. Each further rule is one test: no projects,
 // the order of projects and an empty one, a unit's project, the lookup a backlog
 // read starts, the board beside a slow bd, the limit on bd runs, and the shell
-// of /backlog. The stand-in bd is in beads_test.go.
+// of /backlog. Of when one bead is ready, only the labelled and listed case is
+// here; the others are a table through it in backlog_ready_test.go. Then one
+// test each for one bd ready run per project marking only what it lists, for
+// ready running after list, and for the limit ready shares with list. The
+// stand-in bd is in beads_test.go.
 
 package server_test
 
@@ -13,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -81,6 +86,12 @@ func (b *beadEnv) lists() []string {
 	return listsOf(b.calls())
 }
 
+// readies is the calls that list a project's ready beads.
+func (b *beadEnv) readies() []string {
+	b.t.Helper()
+	return callsOfKind(b.calls(), readyCall)
+}
+
 func (b *beadEnv) awaitLists(n int) {
 	b.t.Helper()
 	awaitCount(b.t, n, "bd lists", func() (int, error) {
@@ -89,17 +100,54 @@ func (b *beadEnv) awaitLists(n int) {
 	})
 }
 
-// neverMoreLists watches the stand-in's log for the time given and fails once
-// it holds more than n bd list runs, or cannot be read.
-func (b *beadEnv) neverMoreLists(n int, window time.Duration) {
+// neverMoreRuns watches the stand-in's log for the time given and fails once
+// count gives more than n of its calls, or the log cannot be read.
+func (b *beadEnv) neverMoreRuns(n int, window time.Duration, what string, count func([]string) int) {
 	b.t.Helper()
 	var seen testsetup.LastSeen
 	require.Never(b.t, func() bool {
 		calls, err := b.tryCalls()
-		lists := listsOf(calls)
-		seen.Set("%q (%v)", lists, err)
-		return err != nil || len(lists) > n
-	}, window, 20*time.Millisecond, "expected no more than %d bd list runs, got %v", n, &seen)
+		got := count(calls)
+		seen.Set("%d (%v)", got, err)
+		return err != nil || got > n
+	}, window, 20*time.Millisecond, "expected no more than %d %s, got %v", n, what, &seen)
+}
+
+func countLists(calls []string) int { return len(listsOf(calls)) }
+
+func countReadies(calls []string) int { return len(callsOfKind(calls, readyCall)) }
+
+// heldRuns counts the runs the stand-in holds back: every bd ready, and the bd
+// list of the projects in listHeld.
+func heldRuns(calls, listHeld []string) int {
+	held := countReadies(calls)
+	for _, c := range listsOf(calls) {
+		if slices.ContainsFunc(listHeld, func(dir string) bool { return strings.HasPrefix(c, dir+"|") }) {
+			held++
+		}
+	}
+	return held
+}
+
+// askHalfHeldProjects puts a session on the board for each of 6 new projects,
+// the i-th named and prefixed p<i>: the first 3 have their bd list held, the
+// others their bd ready.
+func (b *beadEnv) askHalfHeldProjects() (listHeld, readyHeld, prefixes, entries []string) {
+	b.t.Helper()
+	for i := range 6 {
+		name := fmt.Sprintf("p%d", i)
+		dir := b.project(name, name)
+		if i < 3 {
+			b.write(dir, ".holdlist", "")
+			listHeld = append(listHeld, dir)
+		} else {
+			b.write(dir, ".holdready", "")
+			readyHeld = append(readyHeld, dir)
+		}
+		b.ask(fmt.Sprintf("s%d", i), dir)
+		prefixes, entries = append(prefixes, name), append(entries, listedProject(dir))
+	}
+	return listHeld, readyHeld, prefixes, entries
 }
 
 // releaser is the release of what the files of the name hold back in each
@@ -269,7 +317,7 @@ func TestBacklog_runs_at_most_4_bd_lists_at_once_and_still_lets_a_bead_be_read(t
 
 	first, second := b.backlogLater(), b.backlogLater()
 	b.awaitLists(4)
-	b.neverMoreLists(4, 300*time.Millisecond)
+	b.neverMoreRuns(4, 300*time.Millisecond, "bd list runs", countLists)
 	inFlight := len(b.lists())
 	panel := b.show("p0-1", p0)
 	release()
@@ -278,6 +326,101 @@ func TestBacklog_runs_at_most_4_bd_lists_at_once_and_still_lets_a_bead_be_read(t
 	b.requireBead(wantBead("p0-1", "Ship the cart"), panel)
 	b.requireJSON(backlogOf(entries...), <-first, 200)
 	b.requireJSON(backlogOf(entries...), <-second, 200)
+}
+
+// labelledBead is bd's entry of an open task labelled ready:dispatch.
+func labelledBead(id string, priority int) string {
+	return fmt.Sprintf(`{"id":%q,"title":"Install it","status":"open","priority":%d,"issue_type":"task","labels":["ready:dispatch"]}`, id, priority)
+}
+
+// repliedBead is the reply's entry of a labelledBead.
+func repliedBead(id string, priority int, ready bool) string {
+	return fmt.Sprintf(`{"id":%q,"title":"Install it","status":"open","priority":%d,"type":"task","labels":["ready:dispatch"],"ready":%t}`, id, priority, ready)
+}
+
+func projectWith(dir string, beads ...string) string {
+	return fmt.Sprintf(`{"project":%q,"name":%q,"beads":[%s]}`, dir, filepath.Base(dir), strings.Join(beads, ","))
+}
+
+func TestBacklog_marks_a_labelled_bead_ready_when_bd_ready_lists_it(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	alpha := b.project("alpha", "al")
+	b.write(alpha, ".list.json", `[{"id":"al-e","title":"Phone app","status":"open","priority":2,"issue_type":"task","labels":["area:docket","ready:dispatch"]}]`)
+	b.write(alpha, ".ready.json", `[{"id":"al-e"}]`)
+	b.ask("s1", alpha)
+	b.awaitPrefixes("al")
+
+	got := b.backlog()
+
+	b.requireJSON(backlogOf(projectWith(alpha, `{"id":"al-e","title":"Phone app","status":"open","priority":2,"type":"task","labels":["area:docket","ready:dispatch"],"ready":true}`)), got, 200)
+}
+
+func TestBacklog_runs_bd_ready_once_in_each_project_and_marks_only_the_beads_it_lists(t *testing.T) {
+	t.Parallel()
+	b := startBead(t, "")
+	alpha := b.project("alpha", "al")
+	b.write(alpha, ".list.json", "["+labelledBead("al-1", 0)+","+labelledBead("al-2", 2)+","+labelledBead("al-3", 3)+"]")
+	b.write(alpha, ".ready.json", `[{"id":"al-2"},{"id":"al-3"}]`)
+	beta := b.project("beta", "be")
+	b.write(beta, ".list.json", "["+labelledBead("be-1", 1)+","+labelledBead("be-2", 2)+"]")
+	b.write(beta, ".ready.json", `[{"id":"be-1"}]`)
+	b.ask("s1", alpha)
+	b.ask("s2", beta)
+	b.awaitPrefixes("al", "be")
+
+	got := b.backlog()
+	readies := b.readies()
+	slices.Sort(readies)
+
+	b.requireJSON(backlogOf(
+		projectWith(alpha, repliedBead("al-1", 0, false), repliedBead("al-2", 2, true), repliedBead("al-3", 3, true)),
+		projectWith(beta, repliedBead("be-1", 1, true), repliedBead("be-2", 2, false)),
+	), got, 200)
+	require.Equal(t, []string{alpha + "|ready\x00--json\x00--limit\x000", beta + "|ready\x00--json\x00--limit\x000"}, readies, "expected one bd ready in each project")
+}
+
+func TestBacklog_runs_bd_ready_only_after_the_projects_bd_list_has_answered(t *testing.T) {
+	t.Parallel()
+	b := startBeadWithLimit(t, "", nil, heldBdLimit)
+	shop := b.project("shop", "sh")
+	b.write(shop, ".list.json", "["+labelledBead("sh-1", 2)+"]")
+	b.write(shop, ".ready.json", `[{"id":"sh-1"}]`)
+	b.write(shop, ".holdlist", "")
+	release := b.releaser(".holdlist", shop)
+	b.ask("s1", shop)
+	b.awaitPrefixes("sh")
+
+	pending := b.backlogLater()
+	b.awaitLists(1)
+	b.neverMoreRuns(0, 300*time.Millisecond, "bd ready runs", countReadies)
+	whileListing := len(b.readies())
+	release()
+
+	require.Equal(t, 0, whileListing, "expected no bd ready while bd list has not answered")
+	b.requireJSON(backlogOf(projectWith(shop, repliedBead("sh-1", 2, true))), <-pending, 200)
+}
+
+func TestBacklog_runs_at_most_4_of_bd_list_and_bd_ready_together(t *testing.T) {
+	t.Parallel()
+	b := startBeadWithLimit(t, "", nil, heldBdLimit)
+	listHeld, readyHeld, prefixes, entries := b.askHalfHeldProjects()
+	releaseLists, releaseReadies := b.releaser(".holdlist", listHeld...), b.releaser(".holdready", readyHeld...)
+	b.awaitPrefixes(prefixes...)
+	countHeld := func(calls []string) int { return heldRuns(calls, listHeld) }
+
+	pending := b.backlogLater()
+	awaitCount(t, 4, "held bd runs", func() (int, error) {
+		calls, err := b.tryCalls()
+		return countHeld(calls), err
+	})
+	b.neverMoreRuns(4, time.Second, "held bd runs", countHeld)
+	inFlight := countHeld(b.calls())
+	releaseLists()
+	releaseReadies()
+
+	require.Equal(t, 4, inFlight, "expected 4 held bd runs at once, of bd list in 3 projects and bd ready in 3 others")
+	b.requireJSON(backlogOf(entries...), <-pending, 200)
 }
 
 func TestBacklog_the_page_at_backlog_is_the_board_shell_with_the_backlog_view(t *testing.T) {

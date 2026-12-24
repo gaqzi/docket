@@ -108,8 +108,8 @@ type server struct {
 	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
 	shows chan struct{}
-	// lists limits the bd list runs in flight.
-	lists chan struct{}
+	// backlogRuns limits the backlog's bd list and bd ready runs in flight.
+	backlogRuns chan struct{}
 	// known is what knownProjects last returned, for the backlog.
 	known projectSnapshot
 	// reads limits the file reads in flight.
@@ -207,7 +207,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		shows: make(chan struct{}, maxBdRuns),
 		// One place for each backlog bd run that may run at once; a read that
 		// finds all taken waits for one, within the bd limit.
-		lists: make(chan struct{}, maxBdRuns),
+		backlogRuns: make(chan struct{}, maxBdRuns),
 		// One place for each file that may be read at once, so that requests
 		// cannot pile up reads. With none free the request is answered 503.
 		reads:       make(chan struct{}, maxFileReads),

@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Group, Item, Project, decoder, empty, encode, groups)
+module Backlog exposing (Backlog, Group, Item, Project, decoder, encode, groups)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -45,8 +45,8 @@ type alias Group =
 
 {-| A project's beads as groups: first the beads under no epic, when there are
 any, then a group for each epic. A bead belongs to its nearest listed ancestor
-that is an epic; an epic only heads its own group. Epics and beads keep the order
-given.
+that is an epic; an epic only heads its own group. Epics keep the order given.
+In each group the ready beads come first, then the rest, each in the order given.
 -}
 groups : List Item -> List Group
 groups items =
@@ -67,6 +67,7 @@ groups items =
             placed
                 |> List.filter (\( above, _ ) -> above == epicId)
                 |> List.map Tuple.second
+                |> readyFirst
 
         epicGroups : List Group
         epicGroups =
@@ -78,6 +79,17 @@ groups items =
 
         loose ->
             { epic = Nothing, beads = loose } :: epicGroups
+
+
+{-| The ready beads, then the rest, each in the order given.
+-}
+readyFirst : List Item -> List Item
+readyFirst items =
+    let
+        ( ready, rest ) =
+            List.partition .ready items
+    in
+    ready ++ rest
 
 
 isEpic : Item -> Bool
@@ -103,13 +115,6 @@ epicAbove listed passed item =
 
             else
                 epicAbove listed (Set.insert parent.id passed) parent
-
-
-{-| The backlog the page holds before its first read.
--}
-empty : Backlog
-empty =
-    { projects = [] }
 
 
 {-| Reads the whole reply of GET /api/backlog.

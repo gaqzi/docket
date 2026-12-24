@@ -7,7 +7,7 @@
   trigger: a change of the log's line format that touches every action
   review-by: 2027-06-23
 - deviation: write-failure-dropped
-  packages: internal/metrics, cmd/docket
+  packages: internal/metrics, cmd/docket, cmd/reports
   why: a failed write to stdout, stderr or an HTTP response is ignored, because there is nobody left to tell and docket must go on as it does today
   trigger: docket gets a log of its own faults
   review-by: 2027-06-23
@@ -22,7 +22,7 @@
   trigger: a unit goes missing from the page because its folder could not be read
   review-by: 2027-06-23
 - deviation: cleanup-failure-dropped
-  packages: cmd/docket
+  packages: cmd/docket, cmd/reports
   why: a failure to remove a temporary folder, or to kill or wait for a process that may be gone, is ignored, because the work it follows is already done
   trigger: a left-over folder or process is found to cause a fault
   review-by: 2027-06-23

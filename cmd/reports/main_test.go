@@ -9,12 +9,15 @@ package main_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // reportsBinary is the path of the reports binary, built once for the whole run.
@@ -30,13 +33,17 @@ func runWithBinary(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "expected a directory for the binary:", err)
 		return 1
 	}
-	defer os.RemoveAll(dir)
+	defer removeBinaryDir(dir)
 	reportsBinary = filepath.Join(dir, "reports")
 	if out, err := exec.Command("go", "build", "-o", reportsBinary, ".").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "expected the binary to build: %v\n%s", err, out)
 		return 1
 	}
 	return m.Run()
+}
+
+func removeBinaryDir(dir string) {
+	_ = os.RemoveAll(dir) //nolint:errcheck // the tests are over, only the built binary is left (agreed cleanup-failure-dropped)
 }
 
 type result struct {
@@ -56,10 +63,8 @@ func run(t *testing.T, env []string, args ...string) result {
 	err := cmd.Run()
 	status := 0
 	if err != nil {
-		exit, ok := err.(*exec.ExitError)
-		if !ok {
-			t.Fatalf("expected the binary to run, got %v", err)
-		}
+		exit, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "expected the binary to run, got %v", err)
 		status = exit.ExitCode()
 	}
 	return result{stdout: stdout.String(), stderr: stderr.String(), status: status}
@@ -76,27 +81,23 @@ func logLine(seq int, at, action, data string) string {
 
 func writeLog(t *testing.T, path string, lines ...string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+	require.NoError(t, err, "expected the folder of the log %s", path)
+	err = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	require.NoError(t, err, "expected the log %s to be written", path)
 }
 
 func mkdir(t *testing.T, path string) {
 	t.Helper()
-	if err := os.MkdirAll(path, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	err := os.MkdirAll(path, 0o700)
+	require.NoError(t, err, "expected the folder %s", path)
 }
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	mkdir(t, filepath.Dir(path))
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.WriteFile(path, []byte(content), 0o600)
+	require.NoError(t, err, "expected the file %s to be written", path)
 }
 
 const (
@@ -137,37 +138,26 @@ func fixture(t *testing.T) (logFile, reports string) {
 func requireContains(t *testing.T, what, got string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
-		if !strings.Contains(got, want) {
-			t.Errorf("expected %s to contain %q, got:\n%s", what, want, got)
-		}
+		require.Contains(t, got, want, "expected %s to contain %q", what, want)
 	}
 }
 
 func requireOmits(t *testing.T, what, got string, unwanted ...string) {
 	t.Helper()
 	for _, s := range unwanted {
-		if strings.Contains(got, s) {
-			t.Errorf("expected %s to omit %q, got:\n%s", what, s, got)
-		}
+		require.NotContains(t, got, s, "expected %s to omit %q", what, s)
 	}
 }
 
 func requireLine(t *testing.T, what, got, want string) {
 	t.Helper()
-	for _, line := range strings.Split(got, "\n") {
-		if line == want {
-			return
-		}
-	}
-	t.Errorf("expected %s to hold the line %q, got:\n%s", what, want, got)
+	require.Contains(t, strings.Split(got, "\n"), want, "expected %s to hold the line %q", what, want)
 }
 
 func requireNoLineStartingWith(t *testing.T, stdout, prefix string) {
 	t.Helper()
-	for _, line := range strings.Split(stdout, "\n") {
-		if strings.HasPrefix(line, prefix) {
-			t.Errorf("expected no line starting with %q, got %q", prefix, line)
-		}
+	for line := range strings.SplitSeq(stdout, "\n") {
+		require.False(t, strings.HasPrefix(line, prefix), "expected no line starting with %q, got %q", prefix, line)
 	}
 }
 
@@ -176,9 +166,7 @@ func requireNoLineStartingWith(t *testing.T, stdout, prefix string) {
 func blocks(t *testing.T, stdout string) (r1, r2 string) {
 	t.Helper()
 	i := strings.Index(stdout, r2Text)
-	if i < 0 {
-		t.Fatalf("expected the listing to hold r2's text, got:\n%s", stdout)
-	}
+	require.GreaterOrEqual(t, i, 0, "expected the listing to hold r2's text, got:\n%s", stdout)
 	start := strings.LastIndex(stdout[:i], "\n") + 1
 	return stdout[:start], stdout[start:]
 }
@@ -189,9 +177,7 @@ func TestReports_lists_unreviewed_reports_with_what_came_before_them(t *testing.
 
 	got := run(t, bareEnv(t.TempDir()), "--log", logFile)
 
-	if got.status != 0 {
-		t.Fatalf("expected exit status 0, got %d, stderr %q", got.status, got.stderr)
-	}
+	require.Equal(t, 0, got.status, "expected exit status 0, stderr %q", got.stderr)
 	requireOmits(t, "stdout", got.stdout, `"model"`, `"messages"`, `"scroll"`)
 	r1, r2 := blocks(t, got.stdout)
 	requireContains(t, "r1's block", r1,
@@ -227,9 +213,7 @@ func TestReports_all_lists_every_report_with_its_outcome(t *testing.T) {
 	got := run(t, bareEnv(t.TempDir()), "--log", logFile, "--all")
 
 	lines := strings.Split(strings.TrimSpace(got.stdout), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("expected two lines, got %d:\n%s", len(lines), got.stdout)
-	}
+	require.Len(t, lines, 2, "expected two lines, got:\n%s", got.stdout)
 	requireContains(t, "first line", lines[0], "r1", "dk-5lb.40", r1Text)
 	requireContains(t, "second line", lines[1], "r2", "unreviewed", r2Text)
 }
@@ -256,17 +240,11 @@ func TestReports_done_records_an_outcome_or_refuses_it(t *testing.T) {
 
 			got := run(t, bareEnv(t.TempDir()), "--log", logFile, "done", "r2", tt.outcome)
 
-			if got.status != tt.wantStatus {
-				t.Errorf("expected exit status %d, got %d", tt.wantStatus, got.status)
-			}
+			require.Equal(t, tt.wantStatus, got.status, "expected the exit status of done r2 %q", tt.outcome)
 			requireContains(t, "stderr", got.stderr, tt.wantStderr)
 			content, err := os.ReadFile(filepath.Join(reports, "r2", "reviewed"))
-			if tt.wantExists != (err == nil) {
-				t.Fatalf("expected reviewed file existence %v, got error %v", tt.wantExists, err)
-			}
-			if gotFile := strings.TrimRight(string(content), "\n"); gotFile != tt.wantFile {
-				t.Errorf("expected reviewed file %q, got %q", tt.wantFile, gotFile)
-			}
+			require.Equal(t, tt.wantExists, err == nil, "expected reviewed file existence %v, got error %v", tt.wantExists, err)
+			require.Equal(t, tt.wantFile, strings.TrimRight(string(content), "\n"), "expected the content of the reviewed file")
 		})
 	}
 }
@@ -279,17 +257,11 @@ func TestReports_done_refuses_a_report_already_reviewed(t *testing.T) {
 
 	got := run(t, bareEnv(t.TempDir()), "--log", logFile, "done", "r1", "dropped: noise")
 
-	if got.status != 1 {
-		t.Errorf("expected exit status 1, got %d", got.status)
-	}
+	require.Equal(t, 1, got.status, "expected done on a reviewed report to exit 1")
 	requireContains(t, "stderr", got.stderr, "r1 is already reviewed: dk-5lb.40")
 	content, err := os.ReadFile(reviewed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != "dk-5lb.40\n" {
-		t.Errorf("expected the reviewed file to stay %q, got %q", "dk-5lb.40\n", content)
-	}
+	require.NoError(t, err, "expected the reviewed file to be read")
+	require.Equal(t, "dk-5lb.40\n", string(content), "expected the reviewed file to stay as it was")
 }
 
 func TestReports_reads_the_log_under_XDG_STATE_HOME_without_log(t *testing.T) {
@@ -330,9 +302,7 @@ func TestReports_prints_no_escape_byte_and_no_forged_header_from_a_report_text(t
 func TestScriptReports_lists_with_a_relative_log_from_another_directory(t *testing.T) {
 	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "script", "reports"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the path of script/reports")
 	dir := t.TempDir()
 	writeLog(t, filepath.Join(dir, "log.jsonl"), fixtureLines()...)
 	cmd := exec.CommandContext(t.Context(), script, "--log", "log.jsonl", "--all")
@@ -341,14 +311,11 @@ func TestScriptReports_lists_with_a_relative_log_from_another_directory(t *testi
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("expected the wrapper to run, got %v, stderr %q", err, stderr.String())
-	}
+	err = cmd.Run()
 
+	require.NoError(t, err, "expected the wrapper to run, stderr %q", stderr.String())
 	want := "r1 " + r1At + " unreviewed " + r1Text + "\nr2 2026-12-20T11:10:00Z unreviewed " + r2Text + "\n"
-	if stdout.String() != want {
-		t.Errorf("expected the listing %q, got %q", want, stdout.String())
-	}
+	require.Equal(t, want, stdout.String(), "expected the listing from the wrapper")
 }
 
 func TestScriptReports_is_an_executable_wrapper_whose_header_gives_the_usage(t *testing.T) {
@@ -356,20 +323,11 @@ func TestScriptReports_is_an_executable_wrapper_whose_header_gives_the_usage(t *
 	path := filepath.Join("..", "..", "script", "reports")
 
 	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("expected script/reports to exist, got %v", err)
-	}
-	if info.Mode()&0o111 == 0 {
-		t.Errorf("expected script/reports to be executable, got mode %v", info.Mode())
-	}
+	require.NoError(t, err, "expected script/reports to exist")
+	require.NotZero(t, info.Mode()&0o111, "expected script/reports to be executable, got mode %v", info.Mode())
 	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	header := string(content)
-	if i := strings.Index(header, "\n\n"); i >= 0 {
-		header = header[:i]
-	}
+	require.NoError(t, err, "expected script/reports to be read")
+	header, _, _ := strings.Cut(string(content), "\n\n")
 	requireContains(t, "the header comment", header, "script/reports [--log FILE]", "--all", "done", "--log")
 }
 
@@ -379,13 +337,10 @@ func TestReports_done_refuses_an_id_that_was_never_filed(t *testing.T) {
 
 	got := run(t, bareEnv(t.TempDir()), "--log", logFile, "done", "r9", "dk-5lb.40")
 
-	if got.status != 1 {
-		t.Errorf("expected exit status 1, got %d", got.status)
-	}
+	require.Equal(t, 1, got.status, "expected done on an id never filed to exit 1")
 	requireContains(t, "stderr", got.stderr, "no report r9")
-	if _, err := os.Stat(filepath.Join(reports, "r9")); err == nil {
-		t.Errorf("expected no reports/r9 folder")
-	}
+	_, err := os.Stat(filepath.Join(reports, "r9"))
+	require.Error(t, err, "expected no reports/r9 folder")
 }
 
 func TestReports_usage_mistakes_exit_2(t *testing.T) {
@@ -404,9 +359,7 @@ func TestReports_usage_mistakes_exit_2(t *testing.T) {
 
 			got := run(t, bareEnv(t.TempDir()), tt.args...)
 
-			if got.status != 2 {
-				t.Errorf("expected exit status 2, got %d", got.status)
-			}
+			require.Equal(t, 2, got.status, "expected a usage mistake to exit 2")
 			requireContains(t, "stderr", got.stderr, tt.wantStderr)
 		})
 	}
@@ -417,13 +370,9 @@ func TestReports_h_prints_the_usage_listing_the_flags_and_exits_0(t *testing.T) 
 
 	got := run(t, bareEnv(t.TempDir()), "-h")
 
-	if got.status != 0 {
-		t.Errorf("expected exit status 0, got %d", got.status)
-	}
+	require.Equal(t, 0, got.status, "expected -h to exit 0")
 	requireContains(t, "stderr", got.stderr, "-log", "-all")
-	if got.stdout != "" {
-		t.Errorf("expected empty stdout, got %q", got.stdout)
-	}
+	require.Empty(t, got.stdout, "expected empty stdout for -h")
 }
 
 func TestReports_does_not_take_an_attachment_named_reviewed_for_the_review_record(t *testing.T) {
@@ -446,15 +395,9 @@ func TestReports_does_not_take_an_attachment_named_reviewed_for_the_review_recor
 	requireOmits(t, "the listing", listed.stdout, "\x1b")
 	requireContains(t, "the --all line", all.stdout, "unreviewed")
 	requireOmits(t, "the --all line", all.stdout, "secret", "\x1b")
-	if refused.status != 1 {
-		t.Errorf("expected exit status 1, got %d", refused.status)
-	}
+	require.Equal(t, 1, refused.status, "expected done to refuse with exit status 1")
 	requireContains(t, "stderr", refused.stderr, "attachment named reviewed")
 	content, err := os.ReadFile(reviewed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != "secret\x1b[2J" {
-		t.Errorf("expected the file to stay %q, got %q", "secret\x1b[2J", content)
-	}
+	require.NoError(t, err, "expected the attachment to be read")
+	require.Equal(t, "secret\x1b[2J", string(content), "expected the file to stay as it was")
 }

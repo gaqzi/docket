@@ -51,6 +51,7 @@ type filed struct {
 // report is a filed report with its position in the log.
 type report struct {
 	filed
+
 	at    string
 	index int
 	// reviewHidden is set when an attachment is named like the review record.
@@ -68,8 +69,7 @@ func main() {
 		return
 	}
 	fmt.Fprintln(os.Stderr, err)
-	var usage usageError
-	if errors.As(err, &usage) {
+	if _, ok := errors.AsType[usageError](err); ok {
 		os.Exit(2)
 	}
 	os.Exit(1)
@@ -135,7 +135,7 @@ func listing(logPath string, all bool, stdout io.Writer) error {
 			return err
 		}
 		if all {
-			fmt.Fprintln(stdout, summaryLine(r, outcome))
+			_, _ = fmt.Fprintln(stdout, summaryLine(r, outcome)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 			continue
 		}
 		if outcome != unreviewed {
@@ -145,7 +145,7 @@ func listing(logPath string, all bool, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprint(stdout, block(r, files, entries))
+		_, _ = fmt.Fprint(stdout, block(r, files, entries)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	return nil
 }
@@ -336,6 +336,7 @@ func reportsIn(entries []entry) ([]report, error) {
 		}
 		var f struct {
 			filed
+
 			Attachments []string `json:"attachments"`
 		}
 		if err := json.Unmarshal(e.Data, &f); err != nil {
@@ -352,7 +353,7 @@ func readLog(path string) ([]entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open log: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	var entries []entry
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(nil, 64<<20)

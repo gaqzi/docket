@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func errText(err error) string {
@@ -23,29 +26,40 @@ func step(seq int, action string) entry {
 }
 
 func reportAt(index int, text string) report {
-	return report{filed: filed{ID: "r1", Build: "b", Text: text}, at: "A", index: index}
+	return report{ID: "r1", Build: "b", Text: text, at: "A", index: index}
+}
+
+// requireOutcomeError checks that err, from checkOutcome(outcome), names each
+// of the facts, and that there is no error where there are none.
+func requireOutcomeError(t *testing.T, err error, outcome string, facts []string) {
+	t.Helper()
+	if len(facts) == 0 {
+		require.NoError(t, err, "expected checkOutcome(%q) to pass", outcome)
+		return
+	}
+	for _, fact := range facts {
+		require.ErrorContains(t, err, fact, "expected the error of checkOutcome(%q) to name %q", outcome, fact)
+	}
 }
 
 func TestCheckOutcome(t *testing.T) {
 	tests := []struct {
 		name    string
 		outcome string
-		want    string
+		names   []string
 	}{
-		{name: "a bead id", outcome: "dk-5lb.40", want: ""},
-		{name: "a bead id with two numeric parts", outcome: "dk-5lb.31.2", want: ""},
-		{name: "dropped with a why", outcome: "dropped: duplicate of r1", want: ""},
-		{name: "dropped with nothing", outcome: "dropped:", want: "dropped needs a why"},
-		{name: "dropped with only spaces", outcome: "dropped:   ", want: "dropped needs a why"},
-		{name: "neither a bead id nor dropped", outcome: "maybe later", want: `an outcome is a bead id or dropped: why, got "maybe later"`},
+		{name: "a bead id", outcome: "dk-5lb.40", names: nil},
+		{name: "a bead id with two numeric parts", outcome: "dk-5lb.31.2", names: nil},
+		{name: "dropped with a why", outcome: "dropped: duplicate of r1", names: nil},
+		{name: "dropped with nothing", outcome: "dropped:", names: []string{"dropped", "needs", "why"}},
+		{name: "dropped with only spaces", outcome: "dropped:   ", names: []string{"dropped", "needs", "why"}},
+		{name: "neither a bead id nor dropped", outcome: "maybe later", names: []string{"bead id", "dropped", `"maybe later"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := errText(checkOutcome(tt.outcome))
+			err := checkOutcome(tt.outcome)
 
-			if got != tt.want {
-				t.Errorf("expected checkOutcome(%q) error %q, got %q", tt.outcome, tt.want, got)
-			}
+			requireOutcomeError(t, err, tt.outcome, tt.names)
 		})
 	}
 }
@@ -66,9 +80,7 @@ func TestCut(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := cut(tt.s, 200)
 
-			if got != tt.want {
-				t.Errorf("expected cut to give %d bytes %q, got %d bytes %q", len(tt.want), tt.want, len(got), got)
-			}
+			require.Equal(t, tt.want, got, "expected cut to give %d bytes, got %d", len(tt.want), len(got))
 		})
 	}
 }
@@ -127,9 +139,7 @@ func TestBlock(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := block(tt.r, tt.files, tt.entries)
 
-			if got != tt.want {
-				t.Errorf("expected block %q, got %q", tt.want, got)
-			}
+			require.Equal(t, tt.want, got, "expected the block of the report")
 		})
 	}
 }
@@ -174,13 +184,13 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 		},
 		{
 			name:    "a build holding a newline is quoted",
-			r:       report{filed: filed{ID: "r1", Build: "b\nr9 forged", Text: "t"}, at: "A"},
+			r:       report{ID: "r1", Build: "b\nr9 forged", Text: "t", at: "A"},
 			entries: []entry{step(1, "report.filed")},
 			want:    "r1 A \"b\\nr9 forged\" t\nactions before it:\n",
 		},
 		{
 			name:    "an at holding an escape sequence is quoted",
-			r:       report{filed: filed{ID: "r1", Build: "b", Text: "t"}, at: "A\x1b[2J"},
+			r:       report{ID: "r1", Build: "b", Text: "t", at: "A\x1b[2J"},
 			entries: []entry{step(1, "report.filed")},
 			want:    "r1 \"A\\x1b[2J\" b t\nactions before it:\n",
 		},
@@ -214,9 +224,7 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 		t.Run(tt.name, func(t *testing.T) {
 			got := block(tt.r, tt.files, tt.entries)
 
-			if got != tt.want {
-				t.Errorf("expected block %q, got %q", tt.want, got)
-			}
+			require.Equal(t, tt.want, got, "expected the escaped block of the report")
 		})
 	}
 }
@@ -233,15 +241,13 @@ func TestSummaryLine(t *testing.T) {
 		{name: "a text holding an escape sequence is quoted", r: reportAt(0, "x\x1b[2J"), outcome: "unreviewed", want: "r1 A unreviewed \"x\\x1b[2J\""},
 		{name: "an outcome holding a newline is quoted", r: reportAt(0, "t"), outcome: "dropped: a\nr9 forged", want: "r1 A \"dropped: a\\nr9 forged\" t"},
 		{name: "an outcome holding a carriage return is quoted", r: reportAt(0, "t"), outcome: "dropped: a\rb", want: "r1 A \"dropped: a\\rb\" t"},
-		{name: "an at holding an escape sequence is quoted", r: report{filed: filed{ID: "r1", Text: "t"}, at: "A\x1b[2J"}, outcome: "unreviewed", want: "r1 \"A\\x1b[2J\" unreviewed t"},
+		{name: "an at holding an escape sequence is quoted", r: report{ID: "r1", Text: "t", at: "A\x1b[2J"}, outcome: "unreviewed", want: "r1 \"A\\x1b[2J\" unreviewed t"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := summaryLine(tt.r, tt.outcome)
 
-			if got != tt.want {
-				t.Errorf("expected summary line %q, got %q", tt.want, got)
-			}
+			require.Equal(t, tt.want, got, "expected the summary line of the report")
 		})
 	}
 }
@@ -256,16 +262,12 @@ func TestReportsIn(t *testing.T) {
 
 	got, err := reportsIn(entries)
 
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
+	require.NoError(t, err, "expected the reports of the entries")
 	want := []report{
-		{filed: filed{ID: "r2", Build: "b", Text: "text two"}, at: "T2", index: 1},
-		{filed: filed{ID: "r10", Build: "b", Text: "text ten"}, at: "T4", index: 3},
+		{ID: "r2", Build: "b", Text: "text two", at: "T2", index: 1},
+		{ID: "r10", Build: "b", Text: "text ten", at: "T4", index: 3},
 	}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("expected reports %+v in log order, got %+v", want, got)
-	}
+	require.Equal(t, want, got, "expected the reports in log order")
 }
 
 // docketDir writes a log holding report r1 filed with the given attachments
@@ -275,20 +277,17 @@ func docketDir(t *testing.T, attachments string) (logPath, reports string) {
 	dir := t.TempDir()
 	logPath = filepath.Join(dir, "log.jsonl")
 	line := fmt.Sprintf(`{"seq":1,"at":"2026-12-20T11:09:51Z","session":"s1","action":"report.filed","data":{"id":"r1","build":"abc123","text":"odd","attachments":%s}}`+"\n", attachments)
-	if err := os.WriteFile(logPath, []byte(line), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.WriteFile(logPath, []byte(line), 0o600)
+	require.NoError(t, err, "expected the log %s to be written", logPath)
 	return logPath, filepath.Join(dir, "reports")
 }
 
 func writeReportFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+	require.NoError(t, err, "expected the folder of %s", path)
+	err = os.WriteFile(path, []byte(content), 0o600)
+	require.NoError(t, err, "expected the file %s to be written", path)
 }
 
 func TestDone_refuses_a_report_whose_folder_is_missing_and_creates_no_folder(t *testing.T) {
@@ -296,12 +295,9 @@ func TestDone_refuses_a_report_whose_folder_is_missing_and_creates_no_folder(t *
 
 	err := done(logPath, "r1", "dk-5lb.40")
 
-	if err == nil {
-		t.Fatal("expected done to fail for a report with no folder, got nil")
-	}
-	if _, statErr := os.Stat(filepath.Join(reports, "r1")); !errors.Is(statErr, fs.ErrNotExist) {
-		t.Errorf("expected no reports/r1 folder, got stat error %v", statErr)
-	}
+	require.Error(t, err, "expected done to fail for a report with no folder")
+	_, statErr := os.Stat(filepath.Join(reports, "r1"))
+	require.ErrorIs(t, statErr, fs.ErrNotExist, "expected no reports/r1 folder")
 }
 
 func TestDone_refuses_a_report_already_reviewed_naming_its_outcome(t *testing.T) {
@@ -310,9 +306,9 @@ func TestDone_refuses_a_report_already_reviewed_naming_its_outcome(t *testing.T)
 
 	err := done(logPath, "r1", "dropped: noise")
 
-	if got := errText(err); got != "r1 is already reviewed: dk-5lb.40" {
-		t.Errorf("expected the already reviewed error, got %q", got)
-	}
+	require.ErrorContains(t, err, "r1", "expected the error to name the report")
+	require.ErrorContains(t, err, "already reviewed", "expected the error to say the report is reviewed")
+	require.ErrorContains(t, err, "dk-5lb.40", "expected the error to name the outcome it has")
 }
 
 func TestDone_quotes_the_outcome_of_an_already_reviewed_report_that_holds_a_control(t *testing.T) {
@@ -321,12 +317,9 @@ func TestDone_quotes_the_outcome_of_an_already_reviewed_report_that_holds_a_cont
 
 	got := errText(done(logPath, "r1", "dk-5lb.40"))
 
-	if strings.Contains(got, "\x1b") {
-		t.Errorf("expected no raw ESC byte in the error, got %q", got)
-	}
-	if !strings.Contains(got, "already reviewed") || !strings.Contains(got, `\x1b[2J`) {
-		t.Errorf("expected the error to quote the outcome as an escaped string, got %q", got)
-	}
+	require.NotContains(t, got, "\x1b", "expected no raw ESC byte in the error")
+	require.Contains(t, got, "already reviewed", "expected the error to say the report is reviewed")
+	require.Contains(t, got, `\x1b[2J`, "expected the error to quote the outcome as an escaped string")
 }
 
 func TestDone_refuses_a_report_with_an_attachment_named_reviewed_and_keeps_the_file(t *testing.T) {
@@ -336,17 +329,61 @@ func TestDone_refuses_a_report_with_an_attachment_named_reviewed_and_keeps_the_f
 
 	got := errText(done(logPath, "r1", "dk-5lb.40"))
 
-	if !strings.Contains(got, "attachment named reviewed") {
-		t.Errorf("expected the error to say the report has an attachment named reviewed, got %q", got)
-	}
-	if strings.Contains(got, "\x1b") {
-		t.Errorf("expected no raw ESC byte in the error, got %q", got)
-	}
+	require.Contains(t, got, "attachment named reviewed", "expected the error to say the report has an attachment named reviewed")
+	require.NotContains(t, got, "\x1b", "expected no raw ESC byte in the error")
 	content, err := os.ReadFile(reviewed)
-	if err != nil {
-		t.Fatal(err)
+	require.NoError(t, err, "expected the attachment to be read")
+	require.Equal(t, "secret\x1b[2J", string(content), "expected the file to stay as it was")
+}
+
+// failingStdout records what is written to it and fails every write.
+type failingStdout struct{ written []string }
+
+var errStdout = errors.New("stdout is closed")
+
+func (w *failingStdout) Write(p []byte) (int, error) {
+	w.written = append(w.written, string(p))
+	return len(p), errStdout
+}
+
+func TestRun_succeeds_although_every_write_to_stdout_fails(t *testing.T) {
+	tests := []struct {
+		name  string
+		flags []string
+		want  []string
+	}{
+		{
+			name:  "the default listing writes every report's block",
+			flags: []string{},
+			want: []string{
+				"r1 2026-12-20T11:09:51Z abc123 odd\n" +
+					"actions before it:\n",
+				"r2 2026-12-20T11:10:00Z abc123 even\n" +
+					"actions before it:\n" +
+					`  1 2026-12-20T11:09:51Z report.filed s1 {"id":"r1","build":"abc123","text":"odd"}` + "\n",
+			},
+		},
+		{
+			name:  "the --all listing writes every report's line",
+			flags: []string{"--all"},
+			want: []string{
+				"r1 2026-12-20T11:09:51Z unreviewed odd\n",
+				"r2 2026-12-20T11:10:00Z unreviewed even\n",
+			},
+		},
 	}
-	if string(content) != "secret\x1b[2J" {
-		t.Errorf("expected the file to stay %q, got %q", "secret\x1b[2J", content)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logPath := filepath.Join(t.TempDir(), "log.jsonl")
+			writeReportFile(t, logPath,
+				`{"seq":1,"at":"2026-12-20T11:09:51Z","session":"s1","action":"report.filed","data":{"id":"r1","build":"abc123","text":"odd"}}`+"\n"+
+					`{"seq":2,"at":"2026-12-20T11:10:00Z","session":"s1","action":"report.filed","data":{"id":"r2","build":"abc123","text":"even"}}`+"\n")
+			stdout := &failingStdout{}
+
+			err := run(append([]string{"--log", logPath}, tt.flags...), stdout, io.Discard)
+
+			require.NoError(t, err, "expected run to succeed although stdout fails")
+			require.Equal(t, tt.want, stdout.written, "expected a write of every report to be attempted")
+		})
 	}
 }

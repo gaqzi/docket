@@ -6240,7 +6240,7 @@ viewSession model session sources slots =
             }
     in
     (session.firstPrompt
-        |> Maybe.map Piece.startedStack
+        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing)
         |> Maybe.withDefault Piece.stack
     )
         { session = session.session

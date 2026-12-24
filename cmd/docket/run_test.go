@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"math/rand/v2"
 	"net"
@@ -64,6 +65,8 @@ func tailnetAndLoopback() ([]listen.Interface, error) {
 }
 
 type running struct {
+	// log is the absolute path run was given as -log.
+	log    string
 	stderr *syncBuffer
 	// returned is closed once run has returned.
 	returned chan struct{}
@@ -83,10 +86,13 @@ func start(t *testing.T, interfaces func() ([]listen.Interface, error), args ...
 func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
 	stderr := &syncBuffer{}
-	args = append(args, "-log", filepath.Join(t.TempDir(), "log.jsonl"))
-	return launch(t, stderr, func(ctx context.Context) error {
+	log := filepath.Join(t.TempDir(), "log.jsonl")
+	args = append(args, "-log", log)
+	r := launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, interfaces, lookup, stderr)
 	})
+	r.log = log
+	return r
 }
 
 // launch calls serveUntil in the background with a context that stop cancels.
@@ -815,4 +821,69 @@ func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *
 	kept, readErr := os.ReadFile(logFile)
 	require.NoError(t, readErr, "expected to read the log")
 	require.Equal(t, refused+cutOffLine, string(kept), "expected the log as it was")
+}
+
+func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
+	rexDir, workspace := t.TempDir(), t.TempDir()
+	script, err := filepath.Abs("../../internal/server/testdata/rex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rex := filepath.Join(rexDir, "rex")
+	if err := os.Symlink(script, rex); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(workspace, "shop"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-sessions", t.TempDir(), "-rex", rex, "-workspace", workspace)
+	m := startLine.FindStringSubmatch(r.waitForLines(t, 1)[0])
+	if m == nil {
+		t.Fatalf("expected a start-up line, got %q", r.stderr.String())
+	}
+	base := "http://127.0.0.1:" + m[2]
+	var started struct {
+		Token string `json:"token"`
+	}
+	body := postAsPage(t, base+"/api/sessions/start", `{"project":"shop","mode":"auto","prompt":"fix it"}`)
+	if err := json.Unmarshal([]byte(body), &started); err != nil {
+		t.Fatalf("expected a started session, got %q", body)
+	}
+	postAsPage(t, base+"/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
+
+	postAsPage(t, base+"/api/sessions/claude-1/land", `{}`)
+
+	calls, err := os.ReadFile(filepath.Join(rexDir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "write your hand-off to " + filepath.Join(filepath.Dir(r.log), "handovers", "claude-1.md") + " with the Write tool"
+	if !strings.Contains(string(calls), want) {
+		t.Fatalf("expected rex to be sent a message containing %q, got %q", want, calls)
+	}
+}
+
+// postAsPage posts body as the page does, requires 200 and returns the reply.
+func postAsPage(t *testing.T, url, body string) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), "POST", url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Docket-Page", "p1")
+	req.Header.Set("Docket-Change", "p1:1")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("expected %s to answer 200, got %d %s", url, res.StatusCode, got)
+	}
+	return string(got)
 }

@@ -226,7 +226,7 @@ type CardDetail struct {
 }
 
 // SessionView is one session's cards. FirstPrompt is empty unless docket
-// started the session.
+// started the session; Landing says docket has typed "land the plane" into it.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
@@ -234,6 +234,7 @@ type SessionView struct {
 	// Waiting is nil unless the session is waiting.
 	Waiting     *Waiting `json:"waiting,omitempty"`
 	FirstPrompt string   `json:"firstPrompt,omitempty"`
+	Landing     bool     `json:"landing,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -280,6 +281,8 @@ type session struct {
 	tab         string
 	firstPrompt string
 	linked      int
+	// landing is the seq of the land.typed line, 0 before one.
+	landing int
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
@@ -430,11 +433,12 @@ func (s *State) Shown() View {
 
 // ChangedSince returns the cards changed by a line after seq, whatever their
 // status, under their sessions; a session with none is left out unless its
-// state changed or it was linked after seq. Its lists are never nil.
+// state changed, it was linked or it began landing after seq. Its lists are
+// never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.linked > seq {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.linked > seq || sess.landing > seq {
 			sv.Waiting = s.waiting(sess.id)
 			v.Sessions = append(v.Sessions, sv)
 		}
@@ -453,7 +457,7 @@ func (s *State) Projects() []string {
 
 // view is the session with copies of the cards that keep picks.
 func (s *session) view(keep func(*entry) bool) SessionView {
-	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt}
+	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt, Landing: s.landing > 0}
 	for _, e := range s.cards {
 		if !keep(e) {
 			continue
@@ -670,6 +674,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planStarted(l)
 	case ActionLinked:
 		return s.planLinked(l)
+	case ActionLandRequested, ActionLandTyped, ActionLandFailed:
+		return s.planLand(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }

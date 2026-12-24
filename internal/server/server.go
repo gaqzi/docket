@@ -87,7 +87,8 @@ type Git struct {
 // Rex is the rex program, which opens a started session's tab.
 type Rex struct {
 	Path string
-	// Limit ends together all the runs of one start, counted from the request's
+	// Limit ends together all the runs of one start or land, counted from the
+	// request's
 	// arrival.
 	Limit time.Duration
 }
@@ -172,6 +173,10 @@ type server struct {
 	// opening holds, by token, a channel for each start now running, closed
 	// when it ends; guarded by mu.
 	opening map[string]chan struct{}
+	logDir  string
+	// landings holds each session whose land is now running, and each that docket
+	// has typed into since it started; guarded by mu.
+	landings map[string]bool
 }
 
 // Server is docket's HTTP handler. It is safe for concurrent use.
@@ -223,6 +228,10 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if err != nil {
 		return nil, err
 	}
+	logDir, err := absoluteFolder("log", set.logDir)
+	if err != nil {
+		return nil, err
+	}
 	prom := metrics.NewPrometheus()
 	if set.stderr == nil {
 		set.stderr = io.Discard
@@ -261,6 +270,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		workspace:   workspace,
 		rex:         rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
 		opening:     map[string]chan struct{}{},
+		logDir:      logDir,
+		landings:    map[string]bool{},
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -318,6 +329,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/projects", s.getProjects)
 	mux.HandleFunc("POST /api/sessions/start", s.postStart)
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
+	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)

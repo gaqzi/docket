@@ -830,6 +830,30 @@ linkedSessions =
             \_ ->
                 viewing start
                     |> Query.hasNot [ text "started by docket" ]
+        , describe "that is landing says so beside started by docket"
+            (List.map
+                (\( name, cards ) ->
+                    test name <|
+                        \_ ->
+                            loaded [ landing cards ]
+                                |> viewing
+                                |> Query.find [ dataPiece "stack" ]
+                                |> Query.find [ dataPart "started" ]
+                                |> Expect.all
+                                    [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by docket" ]
+                                    , Query.find [ dataPart "landing" ] >> Query.has [ exactText "landing" ]
+                                    ]
+                )
+                [ ( "over its cards", [ Fixtures.card ] )
+                , ( "with no card left to show", [] )
+                ]
+            )
+        , test "that is not landing does not say it is" <|
+            \_ ->
+                loaded [ linked [] ]
+                    |> viewing
+                    |> Query.findAll [ dataPart "landing" ]
+                    |> Query.count (Expect.equal 0)
         , test "with no card is left out of the masthead's counts" <|
             \_ ->
                 loaded [ Fixtures.session [ Fixtures.card ], linked [] ]
@@ -1188,7 +1212,17 @@ sentCard =
 
 linked : List Board.Card -> Board.Session
 linked cards =
-    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt }
+    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False }
+
+
+landing : List Board.Card -> Board.Session
+landing cards =
+    let
+        session : Board.Session
+        session =
+            linked cards
+    in
+    { session | landing = True }
 
 
 

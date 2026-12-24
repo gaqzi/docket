@@ -323,6 +323,7 @@ sessions =
             ]
       , waiting = Nothing
       , firstPrompt = Nothing
+      , landing = False
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -332,6 +333,7 @@ sessions =
             ]
       , waiting = Nothing
       , firstPrompt = Nothing
+      , landing = False
       }
     ]
 

@@ -17,6 +17,7 @@ type options struct {
 	stderr      io.Writer
 	home        string
 	workspace   string
+	logDir      string
 }
 
 type buildOption string
@@ -84,3 +85,11 @@ func (w workspaceOption) apply(o *options) { o.workspace = string(w) }
 // WithWorkspace names the folder whose directories are the projects a session
 // can be started in; blank, the default, means there are none.
 func WithWorkspace(dir string) Option { return workspaceOption(dir) }
+
+type logDirOption string
+
+func (d logDirOption) apply(o *options) { o.logDir = string(d) }
+
+// WithLogDir names the log's folder, whose handovers folder a landing session is
+// told to write its hand-off in.
+func WithLogDir(dir string) Option { return logDirOption(dir) }

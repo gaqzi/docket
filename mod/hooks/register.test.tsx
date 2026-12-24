@@ -13,6 +13,7 @@ import * as rules from './register'
 
 const TOOL = 'mcp__docket__ask' as const
 const WITHDRAW = 'mcp__docket__withdraw' as const
+const LAND = 'mcp__docket__land' as const
 const BASE = 'http://127.0.0.1:4747/'
 const POLL_MS = 3000
 const ANSWERS = 'c1: 8080\n'
@@ -129,6 +130,8 @@ function serve(
       case 'POST api/sessions/s1/withdraw':
         return reply(200, { withdrawn: (body as { cards: string[] }).cards })
       case 'POST api/sessions/s1/started':
+        return reply(200, {})
+      case 'POST api/sessions/s1/land':
         return reply(200, {})
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
@@ -342,6 +345,60 @@ test('the withdraw tool is registered with its cards field and its description',
       properties: { cards: { type: 'array', items: { type: 'string' }, minItems: 1 } },
       required: ['cards'],
     },
+  })
+})
+
+test('the land tool is registered with its description and no input fields', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on, docket(), [])
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+  on('command.register', () => ({ value: { command: 'docket' } }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const land = registered.find(spec => (spec as { name: string }).name === 'land') as
+    | { description: string; inputSchema: unknown }
+    | undefined
+  expect({ description: land?.description, inputSchema: land?.inputSchema }).toEqual({
+    description:
+      'Asks docket to land the plane in this session. Refused while any of this session\'s threads is still outstanding on the docket; otherwise docket types "land the plane" into this session next.',
+    inputSchema: { type: 'object', properties: {} },
+  })
+})
+
+// A land post is never sent again, as a second one could have the docket type
+// its message twice, and is given longer than the server takes to answer, 8 s.
+const landRequest = { method: 'POST', url: `${BASE}api/sessions/s1/land`, body: {}, timeoutMs: 10000 }
+
+test("a land call posts the session's land and returns what docket will send next", async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen)
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: LAND }))
+
+  expect({ result, seen }).toEqual({
+    result: 'Docket will send you "land the plane" next.',
+    seen: [{ ...landRequest, change: seen[0]?.change }],
+  })
+})
+
+test('a land call that gets no answer is denied, telling how to start the docket, and is not sent again', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen, {}, BASE, silent(1))
+  mock.clock(on)
+
+  const got = answer(await $.tool.call({ tool: LAND }))
+
+  expect({ got, seen }).toEqual({
+    got: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call land again.',
+    seen: [{ ...landRequest, change: seen[0]?.change }],
   })
 })
 
@@ -610,6 +667,14 @@ const refusals = [
     body: { error: 'thread c3 was posted by another session' },
     denial: 'thread c3 was posted by another session',
   },
+  {
+    name: "a land call answered 409 is denied with the docket's message and not retried",
+    input: { tool: LAND },
+    path: 'api/sessions/s1/land',
+    status: 409,
+    body: { error: 'Already landing.' },
+    denial: 'Already landing.',
+  },
 ]
 
 for (const { name, input, path, status, body, denial } of refusals) {
@@ -788,22 +853,23 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
   })
 })
 
-test('the withdraw tool is offered exactly when the ask tool is', async ($, on) => {
+test('the withdraw and land tools are offered exactly when the ask tool is', async ($, on) => {
   const { clock } = await session($, on)
-  const withdrawOffer = () =>
-    $.tool.offer({ tool: WITHDRAW, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
-  const off = { ask: await offered($), withdraw: await withdrawOffer() }
+  const offerOf = (tool: typeof WITHDRAW | typeof LAND) =>
+    $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
+  const offers = async () => ({ ask: await offered($), withdraw: await offerOf(WITHDRAW), land: await offerOf(LAND) })
+  const off = await offers()
   await run($, 'on')
   await clock.settle()
-  const turnedOn = { ask: await offered($), withdraw: await withdrawOffer() }
+  const turnedOn = await offers()
   await run($, 'off')
   await clock.settle()
-  const turnedOff = { ask: await offered($), withdraw: await withdrawOffer() }
+  const turnedOff = await offers()
 
   expect({ off, turnedOn, turnedOff }).toEqual({
-    off: { ask: WITHDRAWN, withdraw: WITHDRAWN },
-    turnedOn: { ask: OFFERED, withdraw: OFFERED },
-    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN },
+    off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
+    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: OFFERED },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
   })
 })
 
@@ -1974,7 +2040,7 @@ for (const { how, fetching, posted } of lostPosts) {
 
 // The server answers a started post only once the tab's start has ended, which
 // its deadline of 8 s bounds.
-test('only the started post is given longer than the server takes to end a start', async ($, on) => {
+test('the started post is given longer than the server takes to end a start, and a claim is not', async ($, on) => {
   const limits: Record<string, number | undefined> = {}
   const fetching = (url: string, timeoutMs?: number) => {
     limits[url.slice(BASE.length)] = timeoutMs

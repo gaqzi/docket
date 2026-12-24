@@ -1,6 +1,11 @@
 package board
 
-import "docket/internal/log"
+import (
+	"fmt"
+	"strings"
+
+	"docket/internal/log"
+)
 
 // The actions of the sessions docket starts.
 const (
@@ -8,6 +13,13 @@ const (
 	ActionStarted = "session.started"
 	// ActionLinked is the Claude session in such a tab reporting in.
 	ActionLinked = "session.linked"
+	// ActionLandRequested is such a session asking to land the plane.
+	ActionLandRequested = "land.requested"
+	// ActionLandTyped is docket having typed "land the plane" into its tab, from
+	// which on the session is landing.
+	ActionLandTyped = "land.typed"
+	// ActionLandFailed is docket having failed to type it.
+	ActionLandFailed = "land.failed"
 )
 
 // Started is the data of a session.started line: the token and window of the
@@ -69,4 +81,57 @@ func (s *State) link(sessionID string, start Started) {
 		s.sessions = append(s.sessions, sess)
 	}
 	sess.tab, sess.firstPrompt, sess.linked = start.Token, start.Prompt, s.seq
+}
+
+// LandWindow returns the window docket opened for the session, to type "land
+// the plane" into; underWay says that a land of the session is running. It
+// returns a Conflict Refusal, the first that applies, for a session docket did
+// not start, one already landing or under way, and one with cards neither sent
+// nor withdrawn.
+func (s *State) LandWindow(id string, underWay bool) (string, error) {
+	sess, err := s.startedSession(id)
+	if err != nil {
+		return "", err
+	}
+	if underWay || sess.landing > 0 {
+		return "", refuse(Conflict, "Already landing.")
+	}
+	if cards := sess.outstanding(); len(cards) > 0 {
+		return "", refuse(Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
+	}
+	return s.starts[sess.tab].Window, nil
+}
+
+// startedSession returns the session, or a Conflict Refusal when docket did not
+// start it.
+func (s *State) startedSession(id string) (*session, error) {
+	sess := s.session(id)
+	if sess == nil || sess.tab == "" {
+		return nil, refuse(Conflict, "Docket did not start this session, so it cannot land it.")
+	}
+	return sess, nil
+}
+
+// outstanding names, as "<id> (<status>)" in posting order, each card of the
+// session that is neither sent nor withdrawn.
+func (s *session) outstanding() []string {
+	var cards []string
+	for _, e := range s.cards {
+		if e.card.Status != "sent" && e.card.Status != "withdrawn" {
+			cards = append(cards, fmt.Sprintf("%s (%s)", e.card.ID, e.card.Status))
+		}
+	}
+	return cards
+}
+
+// planLand is plan for a land line. Only land.typed changes the session.
+func (s *State) planLand(l log.Line) (func(), error) {
+	sess, err := s.startedSession(l.Session)
+	if err != nil {
+		return nil, err
+	}
+	if l.Action != ActionLandTyped {
+		return func() {}, nil
+	}
+	return func() { sess.landing = s.seq }, nil
 }

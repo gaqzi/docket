@@ -774,7 +774,10 @@ body:has(> div > [data-piece="bar"]) {
   overflow-wrap: anywhere;
 }
 
-[data-part="started-label"] {
+[data-part="started-label"],
+[data-part="landing"] {
+  display: inline-block;
+  margin-right: 8px;
   color: var(--ink-muted);
   font-size: 13px;
 }

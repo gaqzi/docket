@@ -59,6 +59,7 @@ type rexSetup struct {
 	home      string
 	workspace string
 	rex       server.Rex
+	logDir    string
 }
 
 // startRex starts a server whose rex is the stand-in, after change has altered
@@ -108,7 +109,7 @@ func (e *rexEnv) serve() {
 	noBd := server.Bd{Path: filepath.Join(filepath.Dir(e.path), "no-bd"), Limit: pathBd.Limit}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
-		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace))
+		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir))
 	if err != nil {
 		e.t.Fatalf("expected the server to start: %v", err)
 	}

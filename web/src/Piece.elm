@@ -658,17 +658,24 @@ stack =
     stackUnder []
 
 
-{-| The stack of a session docket started: under its heading it says so and
-shows the first prompt.
+{-| The stack of a session docket started: under its heading it says so and shows
+the first prompt. While the session is landing, "landing" stands beside
+the words that docket started it.
 -}
-startedStack : String -> StackConfig msg -> Html msg
-startedStack firstPrompt =
+startedStack : String -> Bool -> StackConfig msg -> Html msg
+startedStack firstPrompt landing =
     stackUnder
         [ ( "started"
           , div [ attribute "data-part" "started" ]
-                [ div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
-                , div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ]
-                ]
+                (div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
+                    :: (if landing then
+                            [ div [ attribute "data-part" "landing" ] [ text "landing" ] ]
+
+                        else
+                            []
+                       )
+                    ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
+                )
           )
         ]
 

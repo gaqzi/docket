@@ -71,7 +71,7 @@ cardWithDetail =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing }
+    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False }
 
 
 board : Board.Board

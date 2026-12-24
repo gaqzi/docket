@@ -678,12 +678,14 @@ linking =
                 ]
           , waiting = Nothing
           , firstPrompt = Nothing
+          , landing = False
           }
         , { session = "s2"
           , project = "/work/blog"
           , cards = [ { card | id = "c2", source = "story-2", briefing = "the blog", briefingDoc = RichText.fromText "the blog", question = "Read posts/a.md and /work/shop/b.md" } ]
           , waiting = Nothing
           , firstPrompt = Nothing
+          , landing = False
           }
         ]
     }
@@ -703,6 +705,7 @@ absoluteBoard =
           , cards = [ { card | id = "c1", question = "See /work/shop/web/cart.go:3" } ]
           , waiting = Nothing
           , firstPrompt = Nothing
+          , landing = False
           }
         ]
     }

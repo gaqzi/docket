@@ -1,5 +1,5 @@
 #!/bin/sh
-# The stand-in rex of start_test.go. Tests run it through a symlink in a
+# The stand-in rex of start_test.go and land_test.go. Tests run it through a symlink in a
 # directory of their own, which is where it reads and writes.
 d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
@@ -26,6 +26,30 @@ case "$1 $2" in
   fail window
   echo >> "$d/windows"
   printf '{"window_id":"window:w%s"}\n' $(wc -l < "$d/windows")
+  ;;
+"window ls")
+  i=0
+  while [ -f "$d/hold-window-ls" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+  fail window-ls
+  if [ -f "$d/windows.json" ]; then cat "$d/windows.json"; exit 0; fi
+  # Another window first, then each one opened: window:wN, focused on block:bN.
+  printf '{"revision":1,"session_id":"session:1","label":"docket","active_window_id":"window:other","windows":[{"window_id":"window:other","focused_block_id":"block:other"}'
+  n=0
+  if [ -f "$d/windows" ]; then n=$(wc -l < "$d/windows"); fi
+  i=1
+  while [ "$i" -le "$n" ]; do
+    printf ',{"window_id":"window:w%s","label":"w","layers":[{"blocks":[{"block_id":"block:unfocused"},{"block_id":"block:b%s"}]}],"focused_block_id":"block:b%s"}' "$i" "$i" "$i"
+    i=$((i+1))
+  done
+  echo ']}'
+  ;;
+"send -s")
+  i=0
+  while [ -f "$d/hold-send" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+  fail send
+  ;;
+"send-key -s")
+  fail send-key
   ;;
 *)
   echo "Error: unknown command" >&2

@@ -37,8 +37,8 @@ const stopLimit = 5 * time.Second
 // accepted as the listeners closed is tracked before the close.
 const silentLimit = 100 * time.Millisecond
 
-// rexLimit ends the rex runs of one start together. It is inside the 10 seconds
-// the page waits for a reply.
+// rexLimit ends the rex runs of one start or land together. It is inside the 10
+// seconds the page waits for a reply.
 const rexLimit = 8 * time.Second
 
 // usageError is a mistake in the command line, which exits with status 2.
@@ -210,6 +210,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(*workspace),
+		server.WithLogDir(filepath.Dir(*logPath)),
 	)
 	if err != nil {
 		closeAll(listeners)

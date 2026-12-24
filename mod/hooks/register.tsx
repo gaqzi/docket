@@ -7,13 +7,14 @@ import type { EngineInterface, Register, SessionState } from 'claude-code'
 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
+const LAND = 'mcp__docket__land'
 const POLL_MS = 3000
 const RETRIES = 3
 const RETRY_WAIT_SECONDS = 5
 const POST_TIMEOUT_MS = 5000
-// The docket answers a started post only once the tab's start has ended, which
-// it limits to 8 seconds.
-const STARTED_TIMEOUT_MS = 10000
+// The docket answers a started or land post only once it is done with the tab,
+// which it limits to 8 seconds.
+const TAB_TIMEOUT_MS = 10000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
@@ -83,6 +84,14 @@ const WITHDRAW_SPEC = {
   isDeferred: false,
 } as const
 
+const LAND_SPEC = {
+  name: 'land',
+  description:
+    'Asks docket to land the plane in this session. Refused while any of this session\'s threads is still outstanding on the docket; otherwise docket types "land the plane" into this session next.',
+  inputSchema: { type: 'object', properties: {} },
+  isDeferred: false,
+} as const
+
 async function base($: EngineInterface): Promise<string> {
   const set = await $.env.get('DOCKET_URL')
   if (typeof set !== 'string' || set === '') return DEFAULT_URL
@@ -134,8 +143,12 @@ async function call(
   $: EngineInterface,
   path: string,
   body: unknown,
+  onceTimeoutMs?: number,
 ): Promise<{ status: number; body: any }> {
-  const res = await postUntilAnswered($, path, body, crypto.randomUUID())
+  const res =
+    onceTimeoutMs === undefined
+      ? await postUntilAnswered($, path, body, crypto.randomUUID())
+      : await post($, path, body, undefined, onceTimeoutMs)
 
   return { status: res.status, body: res.text === '' ? undefined : JSON.parse(res.text) }
 }
@@ -148,9 +161,10 @@ async function relay(
   path: string,
   body: () => Promise<unknown>,
   succeeded: (body: unknown) => string,
+  onceTimeoutMs?: number,
 ): Promise<{ result: string } | { deny: string }> {
   try {
-    const posted = await call($, path, await body())
+    const posted = await call($, path, await body(), onceTimeoutMs)
     if (posted.status !== 200) {
       const message = posted.body?.error
       return { deny: typeof message === 'string' ? message : `The docket refused the call: ${posted.status}.` }
@@ -307,7 +321,7 @@ async function postStartedTab($: EngineInterface, tab: string | undefined) {
   try {
     const id = await $.session.id()
     const path = `api/sessions/${encodeURIComponent(id)}/started`
-    await postUntilAnswered($, path, { tab }, crypto.randomUUID(), STARTED_TIMEOUT_MS)
+    await postUntilAnswered($, path, { tab }, crypto.randomUUID(), TAB_TIMEOUT_MS)
   } catch {
     // The docket stayed down through the retries; the session runs without it.
   }
@@ -384,6 +398,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.tool.register(SPEC)
     await $.tool.register(WITHDRAW_SPEC)
+    await $.tool.register(LAND_SPEC)
     watch($)
     await $.command.register({
       name: 'docket',
@@ -431,7 +446,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  for (const tool of [TOOL, WITHDRAW]) {
+  for (const tool of [TOOL, WITHDRAW, LAND]) {
     on('tool.offer', { tool }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
   }
 
@@ -482,4 +497,17 @@ export const register: Register = on => {
       () => `Withdrew ${cards.join(', ')}. The owner no longer sees them, and their answers never arrive.`,
     )
   })
+
+  on('tool.call', { tool: LAND }, async $ =>
+    relay(
+      $,
+      'land',
+      `api/sessions/${encodeURIComponent(await $.session.id())}/land`,
+      async () => ({}),
+      () => 'Docket will send you "land the plane" next.',
+      // Never sent again: after a lost answer, a second land could have the
+      // docket type its message twice.
+      TAB_TIMEOUT_MS,
+    ),
+  )
 }

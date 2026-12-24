@@ -311,6 +311,7 @@ linking =
                 ]
           , waiting = Nothing
           , firstPrompt = Nothing
+          , landing = False
           }
         ]
     }

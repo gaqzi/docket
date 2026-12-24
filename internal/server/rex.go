@@ -15,7 +15,8 @@ import (
 // rexSession is the Rex session the tabs of started sessions open in.
 const rexSession = "docket"
 
-// rex runs the rex program. The runs of one start share a limit of timeout.
+// rex runs the rex program. The runs of one start or land share a limit of
+// timeout.
 type rex struct {
 	program string
 	timeout time.Duration
@@ -23,13 +24,15 @@ type rex struct {
 	work *background
 }
 
-// startContext returns the context the rex runs of one start share. It ends
-// after timeout or when the server closes, and not when ctx does: a dropped
-// connection must not stop rex halfway. The server's Close waits until the
-// returned func is called.
-func (x rex) startContext(ctx context.Context) (context.Context, context.CancelFunc) {
+// startContext returns the context the rex runs of one start or land share. It
+// ends after timeout or when the server closes, and not when ctx does: a dropped
+// connection must not stop rex halfway. use names what the runs are for, such as
+// "a start", in the error of a run the limit ended. The server's Close waits
+// until the returned func is called.
+func (x rex) startContext(ctx context.Context, use string) (context.Context, context.CancelFunc) {
+	overrun := fmt.Errorf("rex did not answer within the %v %s has: %w", x.timeout, use, context.DeadlineExceeded)
 	held, release := x.work.hold(ctx)
-	limited, cancel := context.WithTimeout(held, x.timeout)
+	limited, cancel := context.WithTimeoutCause(held, x.timeout, overrun)
 	return limited, func() {
 		cancel()
 		release()
@@ -100,6 +103,49 @@ func (x rex) openWindow(ctx context.Context, t tab) (string, error) {
 	return window.ID, nil
 }
 
+// focusedBlock returns the focused block of the window in the Rex session
+// "docket". It fails when rex does not list the window.
+func (x rex) focusedBlock(ctx context.Context, window string) (string, error) {
+	out, err := x.run(ctx, "window", "ls", "-s", rexSession, "--json")
+	if err != nil {
+		return "", fmt.Errorf("rex could not list the windows of session %s: %w", rexSession, err)
+	}
+	var list struct {
+		Windows []struct {
+			ID      string `json:"window_id"`
+			Focused string `json:"focused_block_id"`
+		} `json:"windows"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return "", fmt.Errorf("cannot read the window list %q: %w", out, err)
+	}
+	for _, w := range list.Windows {
+		if w.ID == window && w.Focused != "" {
+			return w.Focused, nil
+		}
+	}
+	return "", fmt.Errorf("rex lists no window %s with a focused block in session %s", window, rexSession)
+}
+
+// enterPause is how long a pasted line is given to arrive before Enter.
+const enterPause = 500 * time.Millisecond
+
+// typeLine pastes line into the block and presses Enter.
+func (x rex) typeLine(ctx context.Context, block, line string) error {
+	if _, err := x.run(ctx, "send", "-s", rexSession, "-b", block, "\x1b[200~"+line+"\x1b[201~"); err != nil {
+		return fmt.Errorf("rex could not send to block %s: %w", block, err)
+	}
+	select {
+	case <-time.After(enterPause):
+	case <-ctx.Done():
+		return fmt.Errorf("no time left to press Enter in block %s: %w", block, ctx.Err())
+	}
+	if _, err := x.run(ctx, "send-key", "-s", rexSession, "-b", block, "enter"); err != nil {
+		return fmt.Errorf("rex could not press Enter in block %s: %w", block, err)
+	}
+	return nil
+}
+
 // run runs rex and returns its stdout. A failure reads as rex's stderr, or as
 // why rex did not run when it wrote none.
 func (x rex) run(ctx context.Context, args ...string) ([]byte, error) {
@@ -109,7 +155,7 @@ func (x rex) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("rex did not answer within the %v a start has: %w", x.timeout, ctx.Err())
+			return nil, context.Cause(ctx)
 		}
 		if message := strings.TrimSpace(stderr.String()); message != "" {
 			return nil, errors.New(message)

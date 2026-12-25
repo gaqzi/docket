@@ -704,19 +704,6 @@ func TestBeads_accepts_only_a_looked_up_prefix_that_cannot_be_read_as_a_flag(t *
 	require.Equal(t, []string(nil), b.shows(), "expected no bd show run for either")
 }
 
-func TestBeads_answers_502_with_the_cause_when_bd_fails_with_empty_stderr(t *testing.T) {
-	t.Parallel()
-	b := startBead(t, "")
-	shop := b.project("shop", "sh")
-	b.write(shop, ".fail", "")
-	b.ask("s1", shop)
-	b.awaitPrefixes("sh")
-
-	got := b.show("sh-7", shop)
-
-	b.requireError(got, 502, "bd show --json -- sh-7 failed: exit status 1")
-}
-
 func TestBeads_answers_502_naming_no_path_when_bd_could_not_be_started(t *testing.T) {
 	t.Parallel()
 	stderr := &syncBuffer{}
@@ -803,17 +790,30 @@ func TestBeads_answers_404_with_the_project_when_bd_does_not_find_the_bead(t *te
 	b.requireError(got, 404, "sh-99 was not found in "+shop)
 }
 
-func TestBeads_answers_502_with_the_first_line_of_bds_stderr_when_bd_fails_otherwise(t *testing.T) {
+func TestBeads_answers_502_with_the_reason_bd_gave_when_bd_fails_otherwise(t *testing.T) {
 	t.Parallel()
-	b := startBead(t, "")
-	shop := b.project("shop", "sh")
-	b.write(shop, ".fail", "Error: database is locked\nsecond line\n")
-	b.ask("s1", shop)
-	b.awaitPrefixes("sh")
+	tests := []struct {
+		name   string
+		stderr string
+		want   string
+	}{
+		{"the first line of its stderr", lockedDB, "Error: database is locked"},
+		{"the cause when it wrote nothing", "", "bd show --json -- sh-12 failed: exit status 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b := startBead(t, "")
+			shop := b.project("shop", "sh")
+			b.write(shop, ".fail", tt.stderr)
+			b.ask("s1", shop)
+			b.awaitPrefixes("sh")
 
-	got := b.show("sh-12", shop)
+			got := b.show("sh-12", shop)
 
-	b.requireError(got, 502, "Error: database is locked")
+			b.requireError(got, 502, tt.want)
+		})
+	}
 }
 
 func TestBeads_answers_502_when_bd_runs_past_its_time_limit(t *testing.T) {

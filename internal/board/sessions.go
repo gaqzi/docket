@@ -28,6 +28,9 @@ const (
 	ActionLandCalledOff = "land.called-off"
 	// ActionHandOffComplete is the session having written its whole hand-off.
 	ActionHandOffComplete = "handoff.complete"
+	// ActionHandOffPasted is docket having pasted the request for the hand-off
+	// and held its Enter back.
+	ActionHandOffPasted = "handoff.pasted"
 	// ActionHandOffAskedAgain is docket having typed the request for the
 	// hand-off, and ActionHandOffAskFailed its having failed to.
 	ActionHandOffAskedAgain = "handoff.asked-again"
@@ -63,6 +66,12 @@ type CalledOff struct {
 // there is nothing to hand over.
 type HandOffComplete struct {
 	HandOff string `json:"handoff"`
+}
+
+// HandOffPasted is the data of a handoff.pasted line: the block the request was
+// pasted into.
+type HandOffPasted struct {
+	Block string `json:"block"`
 }
 
 // RestartOpening is the data of a restart.opening line: the successor's token.
@@ -107,6 +116,9 @@ type Landing struct {
 	Started Started
 	// Asked says that the request for the hand-off was typed or has failed.
 	Asked bool
+	// Pasted is the block the request for the hand-off was pasted into with its
+	// Enter held back, "" when none was logged.
+	Pasted string
 	// HandOff is "" until the hand-off is complete.
 	HandOff string
 	// Opening is the token rex was to be asked to open the successor's tab
@@ -127,6 +139,7 @@ type land struct {
 	// note is what the board shows in place of "landing".
 	note    string
 	asked   bool
+	pasted  string
 	handOff string
 	opening string
 	next    string
@@ -426,6 +439,12 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			}
 			sess.label(s.seq, note)
 		}, nil
+	case ActionHandOffPasted:
+		var d HandOffPasted
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() { sess.land.pasted = d.Block }, nil
 	case ActionHandOffAskedAgain:
 		return func() {
 			sess.land.asked = true
@@ -527,7 +546,7 @@ func (s *State) Landings() []Landing {
 			continue
 		}
 		landings = append(landings, Landing{Session: sess.id, Seq: d.typed, TypedAt: d.typedAt, Started: s.starts[sess.tab],
-			Asked: d.asked, HandOff: d.handOff, Opening: d.opening, Next: d.next, Closed: d.closed})
+			Asked: d.asked, Pasted: d.pasted, HandOff: d.handOff, Opening: d.opening, Next: d.next, Closed: d.closed})
 	}
 	return landings
 }

@@ -331,7 +331,8 @@ func (s *server) lookForLastHandOff(session string) error {
 
 // askAgain asks the session's tab for the hand-off, once, and records how that
 // went. It does nothing while the session waits, or when docket was turned off in
-// the session since it last asked to land.
+// the session since it last asked to land, except to record a paste whose Enter
+// that held back.
 func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	step := landStep{session: l.Session, land: l.Seq, step: "ask"}
 	if s.tried[step] || s.holdBack(l.Session) != nil {
@@ -343,7 +344,10 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 		return err
 	}
 	err := s.typeRequest(ctx, l, step)
-	if errors.Is(err, errWaiting) || s.landStoppedSince(l.Session, l.Seq) {
+	if errors.Is(err, errWaiting) {
+		return s.recordHeldPaste(l, step)
+	}
+	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	s.tried[step] = true
@@ -355,10 +359,28 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	return s.recordSessionStep(l.Session, board.ActionHandOffAskedAgain, struct{}{})
 }
 
+// recordHeldPaste records the block the request of the step was pasted into, if
+// it was and the landing was not stopped, so that a restarted docket presses
+// Enter alone. It takes mu. The caller holds pollMu, and is between rex.limited
+// and the call of its func.
+func (s *server) recordHeldPaste(l board.Landing, step landStep) error {
+	block, held := s.heldEnter[step]
+	if !held {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.board.LandStoppedSince(l.Session, l.Seq) {
+		return nil
+	}
+	_, err := s.recordStep(l.Session, board.ActionHandOffPasted, board.HandOffPasted{Block: block})
+	return err
+}
+
 // typeRequest types the request for the hand-off into the session's tab. A
 // request already pasted, whose Enter was held back, gets Enter alone.
 func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep) error {
-	if block, held := s.heldEnter[step]; held {
+	if block := cmp.Or(s.heldEnter[step], l.Pasted); block != "" {
 		return s.rex.pressEnter(ctx, block)
 	}
 	block, err := s.rex.focusedBlock(ctx, l.Started.Window)

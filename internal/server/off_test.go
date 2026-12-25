@@ -88,7 +88,8 @@ func TestServer_docket_turned_off_as_the_request_for_the_hand_off_is_pasted_hold
 
 	pasteOnly := typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))[:2]
 	require.Equal(t, pasteOnly, e.rexCallsAfter(calls), "pasted and no Enter, also after a later state")
-	require.Equal(t, []string{"session.docket-off", "session.state"}, e.newActions(lines), "nothing logged for the request")
+	require.Equal(t, []string{"session.docket-off", "handoff.pasted", "session.state"}, e.newActions(lines), "the paste alone logged for the request")
+	require.Equal(t, pastedLine("claude-1"), e.lines()[lines+1], "the line of the paste")
 }
 
 func TestServer_docket_turned_off_as_the_land_is_pasted_holds_its_Enter_and_fails_the_land(t *testing.T) {

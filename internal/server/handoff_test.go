@@ -966,9 +966,10 @@ func TestServer_a_request_whose_Enter_was_held_back_gets_only_Enter_once_the_ses
 
 			typing := typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))
 			require.Equal(t, typing[:2], held, "pasted and no Enter while waiting")
-			require.Equal(t, []string{"session.state"}, heldLines, "nothing logged for the request while waiting")
+			require.Equal(t, []string{"session.state", "handoff.pasted"}, heldLines, "the paste alone logged, once, while waiting")
+			require.Equal(t, pastedLine("claude-1"), e.lines()[lines+1], "the line of the paste")
 			require.Equal(t, typing, e.rexCallsAfter(rexCalls), "pasted once, then Enter alone")
-			require.Equal(t, []string{"session.state", "session.state", tt.line.Action}, e.newActions(lines), "logged after Enter")
+			require.Equal(t, []string{"session.state", "handoff.pasted", "session.state", tt.line.Action}, e.newActions(lines), "logged after Enter")
 			require.Equal(t, tt.line, e.lines()[len(e.lines())-1], "the line of the request")
 			require.Equal(t, tt.label, e.label("claude-1"), "what the board shows")
 		})
@@ -1922,4 +1923,105 @@ func (e *rexEnv) neverAskRexPast(n int, window time.Duration) {
 		return len(calls) > n
 	}, window, 10*time.Millisecond, "expected no more than %d rex calls, got %v", n, &seen)
 	require.Nil(e.t, failed.Load(), "expected the rex calls to be readable")
+}
+
+// pastedLine is the line of a request for the session's hand-off that is pasted
+// into the block of its tab and whose Enter is held back.
+func pastedLine(session string) loggedLine {
+	return loggedLine{session, "handoff.pasted", map[string]any{"block": "block:b1"}}
+}
+
+// The log line of the paste cannot be written, so only this docket's memory
+// keeps the request from being pasted a second time.
+func TestServer_an_Enter_held_back_whose_log_line_failed_is_pressed_alone_once_the_session_no_longer_waits(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.standIn("hold-send", "")
+	calls, lines := len(e.rexCalls()), len(e.lines())
+	wait := e.pollInBackground(10 * time.Minute)
+	e.awaitCalls(calls + 2)
+	e.requireOK(e.state("claude-1", prompted))
+	e.log.fail = true
+	e.removeStandIn("hold-send")
+	wait()
+	e.log.fail = false
+
+	e.requireOK(e.state("claude-1", busy))
+	e.poll(11 * time.Minute)
+
+	require.Equal(t, typingCalls("block:b1", askAgainMessage(logDir, "claude-1")), e.rexCallsAfter(calls), "pasted once, then Enter alone")
+	require.Equal(t, []string{"session.state", "session.state", "handoff.asked-again"}, e.newActions(lines), "no line for the paste")
+}
+
+func TestServer_an_Enter_held_back_before_a_docket_stop_is_pressed_alone_once_the_session_no_longer_waits(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// stop ends the paste, held in "hold-send", and stops docket.
+		stop func(e *rexEnv, wait func())
+	}{
+		{"a stop after the paste", func(e *rexEnv, wait func()) {
+			e.removeStandIn("hold-send")
+			wait()
+			e.stopping()
+			e.stop()
+		}},
+		{"a stop while the paste is under way", func(e *rexEnv, wait func()) {
+			e.closeWhileHeld("hold-send")
+			wait()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.standIn("hold-send", "")
+			calls, lines := len(e.rexCalls()), len(e.lines())
+			wait := e.pollInBackground(10 * time.Minute)
+			e.awaitCalls(calls + 2)
+			e.requireOK(e.state("claude-1", prompted))
+			tt.stop(e, wait)
+
+			e.restarted()
+			e.poll(20 * time.Minute)
+			held, heldLines := e.rexCallsAfter(calls), e.newActions(lines)
+			e.requireOK(e.state("claude-1", busy))
+			e.poll(21 * time.Minute)
+			e.poll(22 * time.Minute)
+
+			typing := typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))
+			require.Equal(t, typing[:2], held, "nothing typed by the new docket while waiting")
+			require.Equal(t, []string{"session.state", "handoff.pasted"}, heldLines, "the paste logged, once")
+			require.Equal(t, pastedLine("claude-1"), e.lines()[lines+1], "the line of the paste")
+			require.Equal(t, typing, e.rexCallsAfter(calls), "pasted once, then Enter alone")
+			require.Equal(t, []string{"session.state", "handoff.pasted", "session.state", "handoff.asked-again"}, e.newActions(lines), "logged after Enter")
+		})
+	}
+}
+
+func TestServer_an_Enter_held_back_before_a_docket_restart_is_dropped_with_its_land(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.standIn("hold-send", "")
+	rexCalls, lines := len(e.rexCalls()), len(e.lines())
+	wait := e.pollInBackground(10 * time.Minute)
+	e.awaitCalls(rexCalls + 2)
+	e.requireOK(e.state("claude-1", prompted))
+	e.removeStandIn("hold-send")
+	wait()
+	e.restarted()
+	e.asks("claude-1", "Which port?")
+	e.requireOK(e.state("claude-1", busy))
+	e.poll(11 * time.Minute)
+	e.requireOK(e.withdraw("claude-1", `["c1"]`))
+	calls := len(e.rexCalls())
+
+	e.landed("claude-1")
+	e.poll(10 * time.Minute)
+
+	want := slices.Concat(
+		typingCalls("block:b1", landMessage(logDir, "claude-1")),
+		typingCalls("block:b1", askAgainMessage(logDir, "claude-1")))
+	require.Equal(t, pastedLine("claude-1"), e.lines()[lines+1], "the line of the first land's paste")
+	require.Equal(t, want, e.rexCallsAfter(calls), "the new land typed, then its own request pasted and submitted")
 }

@@ -734,7 +734,7 @@ func (s *State) planAction(l log.Line) (func(), error) {
 	case ActionLinked:
 		return s.planLinked(l)
 	case ActionLandRequested, ActionLandTyped, ActionLandFailed, ActionLandCalledOff,
-		ActionHandOffComplete, ActionHandOffAskedAgain, ActionHandOffAskFailed,
+		ActionHandOffComplete, ActionHandOffPasted, ActionHandOffAskedAgain, ActionHandOffAskFailed,
 		ActionRestartOpening, ActionRestartFailed, ActionReplaced:
 		return s.planLand(l)
 	case ActionClosed:

@@ -199,8 +199,8 @@ type server struct {
 	// tried holds each step of a land that rex was asked to take, so that none
 	// is taken twice when its line cannot be logged.
 	tried map[landStep]bool
-	// heldEnter holds, by the step, the block a request was pasted into and
-	// still needs Enter.
+	// heldEnter holds, by the step, the block a request was pasted into with its
+	// Enter held back. It covers a handoff.pasted line that could not be logged.
 	heldEnter map[landStep]string
 }
 

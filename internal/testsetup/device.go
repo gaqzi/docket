@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // Device is the receiving side of a web push subscription: the browser's key
@@ -24,12 +26,10 @@ type Device struct {
 }
 
 // NewDevice is a device with keys of its own.
-func NewDevice(t testing.TB) *Device {
-	t.Helper()
+func NewDevice(tb testing.TB) *Device {
+	tb.Helper()
 	private, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(tb, err, "expected the device's key pair")
 	auth := make([]byte, 16)
 	_, _ = rand.Read(auth) // never fails since Go 1.24
 	return &Device{private: private, auth: auth}

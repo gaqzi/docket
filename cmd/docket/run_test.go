@@ -862,40 +862,30 @@ func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
 
 	calls, err := os.ReadFile(filepath.Join(rexDir, "calls"))
 
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected to read the calls of the stand-in rex")
 	want := "write your hand-off to " + filepath.Join(filepath.Dir(r.log), "handovers", "claude-1.md") + " with the Write tool"
-	if !strings.Contains(string(calls), want) {
-		t.Fatalf("expected rex to be sent a message containing %q, got %q", want, calls)
-	}
+	require.Contains(t, string(calls), want, "expected rex to be sent a message naming the hand-off file")
 }
 
 func TestRun_reads_the_hand_off_of_a_landed_session_while_it_serves(t *testing.T) {
 	r, _ := startLanded(t)
 	handOffs := filepath.Join(filepath.Dir(r.log), "handovers")
-	if err := os.MkdirAll(handOffs, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(handOffs, 0o700), "expected to make the hand-off directory")
 
-	if err := os.WriteFile(filepath.Join(handOffs, "claude-1.md"), []byte("NOTHING TO HAND OVER\nEND OF HANDOVER\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.WriteFile(filepath.Join(handOffs, "claude-1.md"), []byte("NOTHING TO HAND OVER\nEND OF HANDOVER\n"), 0o600)
 
-	deadline := time.Now().Add(10 * time.Second)
-	for {
+	require.NoError(t, err, "expected to write the hand-off")
+	var last testsetup.LastSeen
+	var failed error
+	require.Eventually(t, func() bool {
 		logged, err := os.ReadFile(r.log)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(logged), `"handoff.complete"`) {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("expected a handoff.complete line within 10s, got %s", logged)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		last.Set("%s", logged)
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		failed = err
+		return err != nil || strings.Contains(string(logged), `"handoff.complete"`)
+	}, 10*time.Second, 50*time.Millisecond, "expected a handoff.complete line within 10s, got %v", &last)
+	require.NoError(t, failed, "expected to read the log")
 }
 
 // postAsPage posts body as the page does, requires 200 and returns the reply.
@@ -912,7 +902,7 @@ func postAsPage(t *testing.T, url, body string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	got, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)

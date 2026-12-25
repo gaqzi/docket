@@ -2208,19 +2208,6 @@ startBox config =
                     []
                 , text option
                 ]
-
-        listed : List String
-        listed =
-            Result.withDefault [] config.projects
-
-        -- A waiting start shows its project even when the list does not.
-        offered : List String
-        offered =
-            if config.waiting && not (List.member config.project listed) then
-                listed ++ [ config.project ]
-
-            else
-                listed
     in
     div
         [ id "start-box"
@@ -2233,27 +2220,7 @@ startBox config =
         ]
         [ fieldset []
             (legend [] [ text "Project" ]
-                :: List.indexedMap
-                    (\index ->
-                        choice
-                            (if index == 0 then
-                                [ id "start-first-field" ]
-
-                             else
-                                []
-                            )
-                            "start-project"
-                            config.project
-                            config.onProject
-                    )
-                    offered
-                ++ (case config.projects of
-                        Ok _ ->
-                            []
-
-                        Err why ->
-                            [ div [ class "refused" ] [ text why ] ]
-                   )
+                :: projectChoices (choice [ id "start-first-field" ]) (choice []) config
             )
         , fieldset []
             (legend [] [ text "Mode" ]
@@ -2282,6 +2249,57 @@ startBox config =
             Nothing ->
                 text ""
         ]
+
+
+{-| The start form's project choices, the first drawn by first, and why there are
+none to choose from.
+-}
+projectChoices :
+    (String -> String -> (String -> msg) -> String -> Html msg)
+    -> (String -> String -> (String -> msg) -> String -> Html msg)
+    ->
+        { a
+            | projects : Result String (List String)
+            , project : String
+            , waiting : Bool
+            , onProject : String -> msg
+        }
+    -> List (Html msg)
+projectChoices first rest config =
+    let
+        listed : List String
+        listed =
+            Result.withDefault [] config.projects
+
+        -- A waiting start shows its project even when the list does not.
+        offered : List String
+        offered =
+            if config.waiting && not (List.member config.project listed) then
+                listed ++ [ config.project ]
+
+            else
+                listed
+    in
+    List.indexedMap
+        (\index ->
+            (if index == 0 then
+                first
+
+             else
+                rest
+            )
+                "start-project"
+                config.project
+                config.onProject
+        )
+        offered
+        ++ (case config.projects of
+                Ok _ ->
+                    []
+
+                Err why ->
+                    [ div [ class "refused" ] [ text why ] ]
+           )
 
 
 {-| The button that opens the report box.

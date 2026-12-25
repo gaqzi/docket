@@ -5867,29 +5867,30 @@ viewBoard model =
 
 viewBacklog : Model -> List (Html Msg)
 viewBacklog model =
-    List.map
-        (\project ->
-            let
-                ref : String -> Backlog.Ref
-                ref id =
-                    { project = project.project, id = id }
-            in
-            Piece.backlogProject
-                { name = project.name
-                , beads = project.beads
-                , error = project.error
-                , readyError = project.readyError
-                , rowId = ref >> beadRowId
-                , marksOf = ref >> beadMarks model
-                , onBead = \id -> BeadOpened id project.project
-                , onBeadHover = \id anchor -> BeadHovered id project.project anchor
-                , onBeadLeave = BeadHoverEnded
-                , onFocus = ref >> BeadFocused
-                , onOpenChoices = ref >> ChoicesOpened
-                , onChoose = ref >> PriorityChosen
-                }
-        )
-        (drawnProjects model)
+    List.map (viewBacklogProject model) (drawnProjects model)
+
+
+viewBacklogProject : Model -> Backlog.Project -> Html Msg
+viewBacklogProject model project =
+    let
+        ref : String -> Backlog.Ref
+        ref id =
+            { project = project.project, id = id }
+    in
+    Piece.backlogProject
+        { name = project.name
+        , beads = project.beads
+        , error = project.error
+        , readyError = project.readyError
+        , rowId = ref >> beadRowId
+        , marksOf = ref >> beadMarks model
+        , onBead = \id -> BeadOpened id project.project
+        , onBeadHover = \id anchor -> BeadHovered id project.project anchor
+        , onBeadLeave = BeadHoverEnded
+        , onFocus = ref >> BeadFocused
+        , onOpenChoices = ref >> ChoicesOpened
+        , onChoose = ref >> PriorityChosen
+        }
 
 
 beadMarks : Model -> Backlog.Ref -> Piece.BeadMarks

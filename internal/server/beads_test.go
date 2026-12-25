@@ -183,7 +183,7 @@ func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit t
 	root := t.TempDir()
 	logPath := filepath.Join(root, "bd.log")
 	script := strings.Replace(standInBd, `"$BD_LOG"`, `'`+logPath+`'`, 1)
-	require.NoError(t, os.WriteFile(filepath.Join(root, "bd"), []byte(script), 0o755), "setup: write the stand-in bd")
+	testsetup.WriteScript(t, filepath.Join(root, "bd"), script)
 	require.NoError(t, os.WriteFile(logPath, nil, 0o644), "setup: write the stand-in's log")
 	return serveBead(t, root, sessions, stderr, limit, wrap...)
 }

@@ -119,8 +119,8 @@ func awaitPrefix(t *testing.T, base, prefix string) {
 
 func TestRun_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
 	bin, project, sessions := t.TempDir(), t.TempDir(), t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "bd"), []byte(slowBd), 0o755), "expected to write the stand-in bd")
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(slowGit), 0o755), "expected to write the stand-in git")
+	testsetup.WriteScript(t, filepath.Join(bin, "bd"), slowBd)
+	testsetup.WriteScript(t, filepath.Join(bin, "git"), slowGit)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")
 	session, err := json.Marshal(map[string]string{"sessionId": "s1", "cwd": project})

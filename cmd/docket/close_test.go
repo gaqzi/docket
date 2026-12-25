@@ -25,7 +25,7 @@ func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *
 	bin, project := t.TempDir(), t.TempDir()
 	runs := filepath.Join(bin, "runs")
 	script := "#!/bin/sh\necho $$ >> '" + runs + "'\nexec sleep 30\n"
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "bd"), []byte(script), 0o755), "expected to write the stand-in bd")
+	testsetup.WriteScript(t, filepath.Join(bin, "bd"), script)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-sessions", t.TempDir())
 	base := "http://127.0.0.1:" + r.waitForPort(t)

@@ -101,7 +101,7 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	script := strings.Replace(standInGit, `'LOG'`, `'`+gitLog+`'`, 1)
 	script = strings.Replace(script, `'REAL'`, `'`+realGit+`'`, 1)
 	git := filepath.Join(root, "git")
-	require.NoError(t, os.WriteFile(git, []byte(script), 0o755), "expected the stand-in git to be written")
+	testsetup.WriteScript(t, git, script)
 	require.NoError(t, os.WriteFile(gitLog, nil, 0o644), "expected the git log to be written")
 	sessions := filepath.Join(root, "sessions")
 	require.NoError(t, os.MkdirAll(sessions, 0o755), "expected the sessions directory to be made")

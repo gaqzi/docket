@@ -103,7 +103,7 @@ func startGroupDocketWithHangup(t *testing.T, hangup, script string) *groupDocke
 		runs: filepath.Join(bin, "runs"), children: filepath.Join(bin, "children"),
 	}
 	script = strings.NewReplacer("RUNS", d.runs, "CHILDREN", d.children).Replace(script)
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "bd"), []byte(script), 0o755), "expected to write the stand-in bd")
+	testsetup.WriteScript(t, filepath.Join(bin, "bd"), script)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	// env execs the binary, which keeps the process id and the group.
@@ -451,7 +451,7 @@ func TestDocket_at_SIGTERM_leaves_no_line_for_a_file_request_it_cut_that_ends_be
 	bin, project := filepath.Dir(d.runs), t.TempDir()
 	gits, gitChildren := filepath.Join(bin, "gits"), filepath.Join(bin, "git-children")
 	git := strings.NewReplacer("RUNS", gits, "CHILDREN", gitChildren).Replace(heldOutputGit)
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0o755), "expected to write the stand-in git")
+	testsetup.WriteScript(t, filepath.Join(bin, "git"), git)
 	t.Cleanup(func() { killRecorded(t, gits, gitChildren) })
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")
 	session, err := json.Marshal(map[string]string{"sessionId": "s1", "cwd": project})

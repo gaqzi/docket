@@ -166,7 +166,7 @@ func startHungWithLimit(t *testing.T, script string, projects int, limit time.Du
 	hang := filepath.Join(root, "hang")
 	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children, "HOLDERS", holders, "HANG", hang).Replace(script)
 	bd := filepath.Join(root, "bd")
-	require.NoError(t, os.WriteFile(bd, []byte(script), 0o755), "setup: write the stand-in bd")
+	testsetup.WriteScript(t, bd, script)
 	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}

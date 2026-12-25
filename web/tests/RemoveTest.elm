@@ -264,6 +264,36 @@ saying =
                             >> Query.find [ dataPart "summary" ]
                             >> Query.has [ Selector.exactText "1 stack: 1 open, 0 answered, 0 parked" ]
                         )
+        , test "the Threads tab's count" <|
+            \_ ->
+                start
+                    |> steps (remove "s1")
+                        (\m ->
+                            ( start, m )
+                                |> Expect.all
+                                    [ Tuple.first >> tabReads "Threads (2)"
+                                    , Tuple.second >> tabReads "Threads (1)"
+                                    ]
+                        )
+        , test "the Work tab's count, which takes in the session's blocked unit once it has no thread" <|
+            \_ ->
+                unitUnderS1
+                    |> steps (remove "s1")
+                        (\m ->
+                            ( unitUnderS1, m )
+                                |> Expect.all
+                                    [ Tuple.first >> tabReads "Work"
+                                    , Tuple.second >> tabReads "Work (1 blocked)"
+                                    ]
+                        )
+        , test "the tab title's blocked count, which takes in the session's blocked unit once it has no thread" <|
+            \_ ->
+                unitUnderS1
+                    |> steps (remove "s1")
+                        (\m ->
+                            ( (Main.document unitUnderS1).title, (Main.document m).title )
+                                |> Expect.equal ( "(2) docket", "(1, 1 blocked) docket" )
+                        )
         , test "its waiting flag is not drawn" <|
             \_ ->
                 let
@@ -1221,6 +1251,41 @@ loaded =
 start : Main.Model
 start =
     loaded [ s1, s2 ]
+
+
+{-| The start page, with a unit under s1 that is blocked on the owner.
+-}
+unitUnderS1 : Main.Model
+unitUnderS1 =
+    let
+        board : Board.Board
+        board =
+            boardOf 1 Nothing [ s1, s2 ]
+
+        blocked : Board.Unit
+        blocked =
+            { unit = "dk-1"
+            , project = "/work/p"
+            , title = "A title"
+            , standing = "blocked"
+            , step = "a step"
+            , waitingOn = "human"
+            , until = ""
+            , why = "a why"
+            , stopped = False
+            , branch = ""
+            , land = ""
+            , leftovers = []
+            , session = "s1"
+            , sessionName = ""
+            }
+    in
+    apply [ Main.BoardLoaded Nothing (Ok { board | units = [ blocked ] }) ] Fixtures.fresh
+
+
+tabReads : String -> Main.Model -> Expectation
+tabReads name =
+    view >> Query.find [ dataPiece "tabs" ] >> Query.has [ Selector.exactText name ]
 
 
 

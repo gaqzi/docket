@@ -27,6 +27,7 @@ suite =
     describe "setting a bead's priority"
         [ choices
         , focusing
+        , startForm
         , confirming
         , refusing
         , retrying
@@ -304,6 +305,40 @@ focusing =
                         , \_ -> chosen |> viewing |> heading "al-e" |> priorityReads "P0" True
                         , \_ -> chosen |> headings [ "al-d", "al-e" ]
                         , \_ -> chosen |> apply [ landed change 5 ] |> headings [ "al-e", "al-d" ]
+                        ]
+        ]
+
+
+startForm : Test
+startForm =
+    describe "bead keys and the start form on the backlog"
+        [ describe "typed on the focused form of a waiting start do nothing to the beads"
+            (List.map
+                (\attempt ->
+                    test attempt.name <|
+                        \_ ->
+                            let
+                                waiting : Main.Model
+                                waiting =
+                                    attempt.page |> apply startSubmitted
+                            in
+                            ( heard (plain attempt.key) waiting, heard (onStartForm attempt.key) waiting )
+                                |> Expect.equal ( attempt.onBody, [] )
+                )
+                [ { name = "j", page = three |> focus "al-2", key = "j", onBody = [ Main.BeadMoved (inAlpha "al-3") ] }
+                , { name = "k", page = three |> focus "al-2", key = "k", onBody = [ Main.BeadMoved (inAlpha "al-1") ] }
+                , { name = "p", page = three |> focus "al-2", key = "p", onBody = [ Main.ChoicesOpened (inAlpha "al-2") ] }
+                , { name = "a digit with a bead's choices open", page = three |> openOn "al-2", key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ] }
+                ]
+            )
+        , test "once the form of a waiting start is closed, j, k, p and a digit move the focus and set a priority" <|
+            \_ ->
+                three
+                    |> apply (startSubmitted ++ [ Main.StartClosed ])
+                    |> keys [ "j", "j", "k", "j", "p", "4" ]
+                    |> Expect.all
+                        [ focusedIs "al-2" 3
+                        , rowShows "al-2" "P4" True
                         ]
         ]
 
@@ -738,6 +773,36 @@ keeping =
 
 
 -- PAGES
+
+
+{-| The start form opened, filled in and submitted, its start not yet confirmed.
+-}
+startSubmitted : List Main.Msg
+startSubmitted =
+    [ Main.StartOpened
+    , Main.ProjectsLoaded (Ok [ "docket" ])
+    , Main.StartProjectPicked "docket"
+    , Main.StartModePicked "auto"
+    , Main.StartPromptTyped "fix it"
+    , Main.StartSubmitted
+    ]
+
+
+inAlpha : String -> { project : String, id : String }
+inAlpha beadId =
+    { project = "/w/alpha", id = beadId }
+
+
+{-| A keydown on the start form itself, which has the focus while its start
+waits.
+-}
+onStartForm : String -> Encode.Value
+onStartForm pressedKey =
+    Encode.object
+        [ ( "key", Encode.string pressedKey )
+        , ( "repeat", Encode.bool False )
+        , ( "target", Encode.object [ ( "tagName", Encode.string "DIV" ), ( "id", Encode.string "start-box" ), ( "isContentEditable", Encode.bool False ) ] )
+        ]
 
 
 type alias Listed =

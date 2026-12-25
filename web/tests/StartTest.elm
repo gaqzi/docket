@@ -217,6 +217,23 @@ theForm =
                 , ( "with a click in the form", Main.BeadClosed )
                 ]
             )
+        , test "the open form keeps what was chosen and typed through a switch to the Backlog tab and back" <|
+            \_ ->
+                let
+                    holdsIt : Main.Model -> Expectation
+                    holdsIt =
+                        form
+                            >> Expect.all
+                                [ Query.find [ valued "docket" ] >> Query.has [ checked True ]
+                                , Query.find [ valued "auto" ] >> Query.has [ checked True ]
+                                , Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
+                                ]
+                in
+                filled
+                    |> Expect.all
+                        [ apply [ Main.TabOpened "backlog" ] >> holdsIt
+                        , apply [ Main.TabOpened "backlog", Main.TabOpened "board" ] >> holdsIt
+                        ]
         , describe "a card key typed in the form does nothing"
             (List.map
                 (\( name, key, tagName ) ->
@@ -310,6 +327,14 @@ waiting =
                 , ( "while the start waits to be sent again", [ Main.StartSubmitted, failed ] )
                 ]
             )
+        , test "stays on its frozen form through a switch to the Backlog tab and back, and is still sent" <|
+            \_ ->
+                apply [ Main.StartSubmitted, Main.TabOpened "backlog" ] filled
+                    |> Expect.all
+                        [ frozen
+                        , apply [ Main.TabOpened "board" ] >> frozen
+                        , apply [ failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
+                        ]
         , test "u does not take it back" <|
             \_ ->
                 apply [ Main.StartSubmitted ] filled

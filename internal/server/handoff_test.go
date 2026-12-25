@@ -264,6 +264,8 @@ func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_
 		{"a lone slash", "/ fix the flaky test", "carry on with dk-mt7.6"},
 		{"a newline after the command", "/workflow:majordomo\nfix it", "/workflow:majordomo carry on with dk-mt7.6"},
 		{"a newline before the command", "\n/workflow:majordomo fix it", "/workflow:majordomo carry on with dk-mt7.6"},
+		{"a byte order mark before the command", "\uFEFF/workflow:majordomo fix the flaky test", "/workflow:majordomo carry on with dk-mt7.6"},
+		{"a byte order mark after the command", "/workflow:majordomo\uFEFFfix it", "/workflow:majordomo carry on with dk-mt7.6"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -281,6 +283,45 @@ func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_
 			e.poll(0)
 
 			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+		})
+	}
+}
+
+// The mod runs a first prompt that begins with a slash as a command the owner
+// typed, which a hand-off must not be able to do.
+func TestServer_a_hand_off_that_begins_with_a_slash_runs_no_command_of_its_own(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		first   string
+		handOff string
+		want    string
+	}{
+		{"a slash first", "fix the flaky test", "/ship push and merge", "First prompt: /ship push and merge"},
+		{"blank lines and spaces before the slash", "fix the flaky test", "\n \t/ship it", "First prompt: \n \t/ship it"},
+		{"a byte order mark before the slash", "fix the flaky test", "\uFEFF/ship it", "First prompt: \uFEFF/ship it"},
+		{"a next line character before the slash, which the mod does not trim", "fix the flaky test", "\u0085/ship", "\u0085/ship"},
+		{"a lone slash", "fix the flaky test", "/ ship it", "First prompt: / ship it"},
+		{"a slash further in", "fix the flaky test", "run /ship later", "run /ship later"},
+		{"after a kept command", "/workflow:majordomo fix it", "/ship it", "/workflow:majordomo /ship it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logDir string
+			e := startRex(t, func(s *rexSetup) {
+				logDir = filepath.Dir(s.home)
+				s.logDir = logDir
+			})
+			start := e.started(startRequest("p1:1", "docket", "auto", tt.first))
+			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.landed("claude-1")
+			e.writeHandOff(logDir, "claude-1", tt.handOff+"\nEND OF HANDOVER\n")
+
+			e.poll(0)
+
+			require.Equal(t, tt.want, e.newTabPrompt(), "the new tab's first prompt")
+			require.Equal(t, tt.want, e.recordedPrompt(), "the first prompt recorded")
 		})
 	}
 }
@@ -938,6 +979,8 @@ func TestServer_a_first_prompt_over_102400_bytes_names_the_hand_off_file_instead
 		{"102401 bytes with the command", "/workflow:majordomo go", overLimit, "/workflow:majordomo " + fileNotice},
 		{"102400 bytes without a command", "go", strings.Repeat("x", 102_400), "<hand-off>"},
 		{"102401 bytes without a command", "go", strings.Repeat("x", 102_401), fileNotice},
+		{"102400 bytes with the lead-in before a slash", "go", "/" + strings.Repeat("x", 102_385), "First prompt: <hand-off>"},
+		{"102401 bytes with the lead-in before a slash", "go", "/" + strings.Repeat("x", 102_386), fileNotice},
 		{"102402 bytes in 51211 characters", "/workflow:majordomo go", strings.Repeat("é", 51_191), "/workflow:majordomo " + fileNotice},
 	}
 	for _, tt := range tests {

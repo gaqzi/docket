@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"docket/internal/board"
 )
@@ -368,18 +369,30 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 
 // successorPrompt is the first prompt of the session that replaces one started
 // with first: the hand-off, after the slash command first begins with, if any.
-// When that is over maxPromptBytes, a request to read file, which holds the
-// hand-off, stands in the hand-off's place.
+// With no such command, a hand-off that begins with a slash gets a lead-in, so
+// that it runs no command of its own. When that is over maxPromptBytes, a
+// request to read file, which holds the hand-off, stands in the hand-off's
+// place.
 func successorPrompt(first, handOff, file string) string {
 	command := ""
-	words := strings.Fields(first)
+	words := strings.FieldsFunc(first, isJavaScriptSpace)
 	if len(words) > 0 && strings.HasPrefix(words[0], "/") && words[0] != "/" {
 		command = words[0] + " "
 	}
-	if len(command)+len(handOff) > maxPromptBytes {
+	lead := command
+	if command == "" && strings.HasPrefix(strings.TrimLeftFunc(handOff, isJavaScriptSpace), "/") {
+		lead = "First prompt: "
+	}
+	if len(lead)+len(handOff) > maxPromptBytes {
 		return command + "Your hand-off is in " + file + ". Read it and carry on from it."
 	}
-	return command + handOff
+	return lead + handOff
+}
+
+// isJavaScriptSpace reports whether r is a space to JavaScript's \s and
+// trimStart, by which the mod finds a command in a first prompt.
+func isJavaScriptSpace(r rune) bool {
+	return r == '\uFEFF' || r != '\u0085' && unicode.IsSpace(r)
 }
 
 // findSuccessor makes sure the docket session exists and returns the window of

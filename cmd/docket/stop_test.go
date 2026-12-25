@@ -105,6 +105,13 @@ func startGroupDocketWithHangup(t *testing.T, hangup, script string) *groupDocke
 // with flags added to the binary's.
 func startGroupDocketOn(t *testing.T, log, hangup, script string, flags ...string) *groupDocket {
 	t.Helper()
+	return startGroupDocketWithEnv(t, nil, log, hangup, script, flags...)
+}
+
+// startGroupDocketWithEnv is startGroupDocketOn with env, each NAME=value,
+// added to the binary's environment.
+func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script string, flags ...string) *groupDocket {
+	t.Helper()
 	bin := t.TempDir()
 	d := &groupDocket{
 		ended: make(chan struct{}), log: log, sessions: t.TempDir(),
@@ -118,6 +125,7 @@ func startGroupDocketOn(t *testing.T, log, hangup, script string, flags ...strin
 	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions}
 	d.cmd = exec.CommandContext(ctx, "env", append(args, flags...)...)
 	d.cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	d.cmd.Env = append(d.cmd.Env, env...)
 	d.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	pipe, err := d.cmd.StderrPipe()
 	require.NoError(t, err, "expected a pipe for the binary's stderr")

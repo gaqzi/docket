@@ -58,6 +58,18 @@ func (s *State) idleSince(sess *session, sv SessionView) int64 {
 	return s.states[sess.id].idleFlag()
 }
 
+// Flagged returns the ids of the sessions that Shown flags as idle, in its
+// order.
+func (s *State) Flagged() []string {
+	var ids []string
+	for _, sv := range s.Shown().Sessions {
+		if sv.IdleSince != 0 {
+			ids = append(ids, sv.Session)
+		}
+	}
+	return ids
+}
+
 // showsEnded reports whether the session is shown as ended, when it is shown.
 func (s *State) showsEnded(id string) bool {
 	if sess := s.session(id); sess != nil {

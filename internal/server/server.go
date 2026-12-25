@@ -172,6 +172,9 @@ type server struct {
 	// did, means nothing until then.
 	scanned   bool
 	scannedAt clock.Mark
+	// missed holds the sessions flagged as idle that the last scan able to tell
+	// found held by no running process; guarded by mu.
+	missed map[string]bool
 	// hosts holds the names that notify (WithHosts), lower case.
 	hosts map[string]bool
 	push  *http.Client
@@ -683,6 +686,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 			s.scanned, s.scannedAt = true, s.clock.Start()
 			s.logStatuses()
 			s.logNames(names)
+			s.endGoneSessions()
 		}
 		body.Units = work.Shown(s.units)
 	}

@@ -83,6 +83,8 @@ type rexSetup struct {
 	rex       server.Rex
 	logDir    string
 	stderr    io.Writer
+	// sessions is the folder of the session files, "" for none.
+	sessions string
 	// logNow dates the log's lines, nil for the system's time.
 	logNow func() time.Time
 	// opts are further options of the server.
@@ -140,7 +142,7 @@ func (e *rexEnv) serve() {
 	noBd := server.Bd{Path: bd, Limit: pathBd.Limit}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
 		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
-			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr)}, e.setup.opts...)...)
+			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr), server.WithSessionsDir(e.setup.sessions)}, e.setup.opts...)...)
 	if err != nil {
 		e.t.Fatalf("expected the server to start: %v", err)
 	}

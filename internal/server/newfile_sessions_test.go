@@ -301,7 +301,10 @@ func TestServer_a_session_that_comes_back_with_the_same_message_is_written_whole
 // dailyRex has a rex server start a new log file each day, with the sessions of
 // the folder running; "" is no folder.
 func dailyRex(sessions string) func(*rexSetup) {
-	return func(s *rexSetup) { s.opts = append(s.opts, daily(), server.WithSessionsDir(sessions)) }
+	return func(s *rexSetup) {
+		s.sessions = sessions
+		s.opts = append(s.opts, daily())
+	}
 }
 
 // linkedAs opens a tab by the change and reports the session in from it.

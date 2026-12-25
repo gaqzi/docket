@@ -798,6 +798,12 @@ func TestBeads_answers_502_with_the_reason_bd_gave_when_bd_fails_otherwise(t *te
 		want   string
 	}{
 		{"the first line of its stderr", lockedDB, "Error: database is locked"},
+		{"the line after a permissions warning", permissionsWarning + lockedDB, "Error: database is locked"},
+		{"the line after several warnings", permissionsWarning + "Warning: the database is busy\n" + lockedDB, "Error: database is locked"},
+		{"the line after a warning and a blank line", permissionsWarning + "\nError: database is locked \r\nsecond line\n", "Error: database is locked"},
+		{"the first warning when it wrote only warnings", "Warning: the database is busy\n" + permissionsWarning, "Warning: the database is busy"},
+		{"a first line that only quotes a warning", "Error: hook said: Warning: locked\nsecond line\n", "Error: hook said: Warning: locked"},
+		{"a first line that starts with Warnings", "Warnings: 2 found\nsecond line\n", "Warnings: 2 found"},
 		{"the cause when it wrote nothing", "", "bd show --json -- sh-12 failed: exit status 1"},
 	}
 	for _, tt := range tests {

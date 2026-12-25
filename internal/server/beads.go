@@ -332,11 +332,22 @@ func firstLine(s string) string {
 // notABeadList is what the page reads when bd's output cannot be parsed.
 const notABeadList = "bd answered with something that is not a bead list"
 
+// errorLine is the first line of s that is not one of bd's warnings, trimmed,
+// or the first line when all are warnings.
+func errorLine(s string) string {
+	for line := range strings.Lines(strings.TrimSpace(s)) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "Warning: ") {
+			return line
+		}
+	}
+	return firstLine(s)
+}
+
 // bdReason is what the page reads about a failed bd run: bd's first stderr
-// line. A run that wrote none is named with its cause, which is also written to
-// stderr.
+// line that is not a warning, or its first when all are warnings. A run that
+// wrote none is named with its cause, which is also written to stderr.
 func bdReason(stderr io.Writer, failed *bdError, project string, args []string) string {
-	if line := firstLine(failed.stderr); line != "" {
+	if line := errorLine(failed.stderr); line != "" {
 		return line
 	}
 	_, _ = fmt.Fprintf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)

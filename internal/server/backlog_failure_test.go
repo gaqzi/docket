@@ -17,6 +17,8 @@ import (
 const (
 	lockedDB   = "Error: database is locked\nsecond line\n"
 	noDatabase = "Error: no beads database found\nHint: run bd init\n"
+	// bd 1.4.0 writes this first on every call where .beads is not 0700.
+	permissionsWarning = "Warning: /w/alpha/.beads has permissions 0755 (recommended: 0700). Run: chmod 700 /w/alpha/.beads\n"
 )
 
 // failedProject is the reply's entry of a project with no beads and the error.
@@ -182,6 +184,7 @@ func TestBacklog_shows_a_failed_bd_run_on_its_project(t *testing.T) {
 		{"bd list does not answer", ".listslow", "", noList + tooLate + `"`, 0},
 		{"bd list gives no bead list", ".list.json", "oops", noList + notAList + `"`, 0},
 		{"bd list fails with no stderr", ".listfail", "", noList + listFailed + `"`, 0},
+		{"bd list warns about permissions before it says why", ".listfail", permissionsWarning + lockedDB, noList + `Error: database is locked"`, 0},
 		{"bd ready fails", ".readyfail", lockedDB, noReady + `Error: database is locked"`, 1},
 		{"bd ready does not answer", ".readyslow", "", noReady + tooLate + `"`, 1},
 		{"bd ready gives no bead list", ".ready.json", "oops", noReady + notAList + `"`, 1},

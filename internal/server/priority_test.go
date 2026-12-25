@@ -509,6 +509,7 @@ func TestPriority_a_bd_failure_is_answered_400_and_the_change_can_be_sent_again(
 		wantStderr string
 	}{
 		{"bd says why", "database is locked\n", "1", "bd could not set al-1's priority: database is locked", ""},
+		{"bd warns about permissions before it says why", permissionsWarning + lockedDB, "1", "bd could not set al-1's priority: Error: database is locked", ""},
 		{"bd fails with no stderr", "", "1", "bd could not set al-1's priority: bd update --priority 3 -- al-1 failed: exit status 1",
 			"bd update --priority 3 -- al-1 in DIR: exit status 1\n"},
 		{"bd says a cancel's words and exits other than 1", "Error: context canceled\n", "2", "bd could not set al-1's priority: Error: context canceled", ""},

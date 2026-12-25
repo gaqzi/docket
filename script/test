@@ -25,17 +25,20 @@
 # Enters docket's nix dev shell itself when run outside it.
 #
 # Stdout is only the summary: the path of the log, one "<check>: ok" or
-# "<check>: FAILED" line per check run (the browser test's with its passed,
-# failed, flaky and skipped counts and its duration to 0.1 s, or "(no
-# results)" when Playwright's JSON report is missing or unreadable, which
-# counts as a failure), and a last line naming the failed checks, or saying
-# that all checks, or the target's checks, passed. A browser
-# test over 30 s adds a "browser test: over budget" line naming its slowest
-# tests; over 45 s it is FAILED even when every test passed.
-# script/lib/browser-summary.ts words the browser lines. Everything the
-# checks print goes to the log, a new file tmp/test/<UTC time>.<unique>.log
-# per run, under a "== <check>" line per check; logs are never removed. If
-# the log cannot
+# "<check>: FAILED" line per check run (go test's with the wall time of the
+# step to 0.1 s; the browser test's with its passed, failed, flaky and skipped
+# counts and its duration to 0.1 s; either says "(no results)", which counts
+# as a failure, when there is no summary to print, as when Playwright's JSON
+# report is missing or unreadable), and a last line naming the failed checks,
+# or saying that all checks, or the target's checks, passed. A go test step
+# over 15 s adds a "go test: over budget" line naming its slowest packages;
+# over 30 s it is FAILED even when every test passed. A browser test over 30 s
+# adds a "browser test: over budget" line naming its slowest tests; over 45 s
+# it is FAILED even when every test passed. script/lib/go-summary.ts words the
+# go test lines and script/lib/browser-summary.ts the browser lines.
+# Everything the checks print goes to the log, a new file
+# tmp/test/<UTC time>.<unique>.log per run, under a "== <check>" line per
+# check; logs are never removed. If the log cannot
 # be created the exit status is 2 before any check runs. The browser
 # test's JSON report is a temporary tmp/test/playwright.<unique> file,
 # removed after the run; if it cannot be created, a stdout line names the
@@ -124,6 +127,26 @@ in_web() {
 	(cd web && "$@")
 }
 
+# go_test_check times go test and prints the summary script/lib/go-summary.ts
+# makes of its output, read back from the log; no summary fails the check.
+go_test_check() {
+	echo "== go test" >>"$log"
+	logged=$(wc -c <"$log")
+	started=$(date +%s%N)
+	go test ./... >>"$log" 2>&1
+	status=$?
+	ended=$(date +%s%N)
+	summary=$(tail -c "+$((logged + 1))" "$log" |
+		node script/lib/go-summary.ts "$(((ended - started) / 1000000))" "$status" 2>>"$log")
+	summarised=$?
+	if [ -z "$summary" ]; then
+		summary="go test: FAILED (no results)"
+		summarised=1
+	fi
+	echo "$summary"
+	[ "$summarised" -eq 0 ] || mark_failed "go test"
+}
+
 # browser_check runs Playwright with its JSON reporter and prints the summary
 # script/lib/browser-summary.ts makes of that report; no summary fails the
 # check.
@@ -149,7 +172,7 @@ check "format" env CI=1 script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
 selected elm && check "lint" script/lint
 selected go && check "go vet" go vet ./...
-selected go && check "go test" go test ./...
+selected go && go_test_check
 selected elm && check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
 selected node && check "mod tests" claude plugin test mod
 selected node && check "node test" node --test 'e2e/*.test.ts' 'script/lib/*.test.ts'

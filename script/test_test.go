@@ -15,8 +15,13 @@
 // budget of dk-zx7 is every acceptance scenario, as script/test is all glue: one
 // table of runs with a target (the four targets and a failing check), one of
 // refused arguments, and a target run from outside the dev shell. Its run with
-// no target is the passing summary above. The file also proves that its own
-// write helper waits for writers (dk-5lb.42), which is not about script/test.
+// no target is the passing summary above. The budget of dk-w38 is
+// script/lib/go-summary.test.ts's; here one row over 30 s shows that script/test
+// times the go test step, prints the over-budget line made from its output, and
+// names go test as failed; one test covers a summary that prints nothing. The
+// time comes from a stub date, and every other run's go test takes 1.0 s. The
+// file also proves that its own write helper waits for writers (dk-5lb.42),
+// which is not about script/test.
 
 package script_test
 
@@ -67,6 +72,25 @@ const playwrightStub = stubHead +
 	"[ -n \"$r\" ] || r='{\"stats\":{\"expected\":1,\"unexpected\":0,\"flaky\":0,\"skipped\":0,\"duration\":1000}}'\n" +
 	"[ \"$PW_REPORT\" = none ] || printf '%s' \"$r\" > \"$PLAYWRIGHT_JSON_OUTPUT_FILE\"\n" +
 	stubTail
+
+// goStub stands in for go; its test command also prints $GO_OUTPUT, as go test
+// prints its package lines. It prints them before stubHead's lines, as go test
+// can print a package line first, so that a summary made from a log read from
+// too late a byte loses a package. stubHead's own "#!" line is then a comment.
+const goStub = "#!/bin/sh\n" +
+	"[ \"$1\" != test ] || [ -z \"$GO_OUTPUT\" ] || printf '%s\\n' \"$GO_OUTPUT\"\n" +
+	stubHead +
+	stubTail
+
+// dateStub answers date +%s%N, the clock script/test times go test with: one
+// time until $LOG shows that go test ran, and from then on a time $GO_TEST_MS
+// (1000 when unset) later. Every other call goes to the real date at
+// $REAL_DATE.
+const dateStub = "#!/bin/sh\n" +
+	"[ \"$*\" = +%s%N ] || exec \"$REAL_DATE\" \"$@\"\n" +
+	"ms=0\n" +
+	"! grep -qs '^go test' \"$LOG\" || ms=${GO_TEST_MS:-1000}\n" +
+	"echo $((1700000000000000000 + ms * 1000000))\n"
 
 // pwReport is a report of a run that took 12.3 s.
 func pwReport(passed, failed, flaky, skipped int) string {
@@ -169,7 +193,7 @@ func installTools(t *testing.T, root string) {
 
 // newRepo makes a git repo holding the real script/test and its script/lib
 // files, the real .gitignore, stubs for script/fmt and script/lint and stub go,
-// claude and node on PATH. bootstrap is the body of the stub script/bootstrap. It returns the repo
+// claude, node and date on PATH. bootstrap is the body of the stub script/bootstrap. It returns the repo
 // and the log.
 func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	t.Helper()
@@ -181,19 +205,23 @@ func newRepo(t *testing.T, bootstrap string) (root, log string, env []string) {
 	writeFile(t, filepath.Join(root, "script", "test"), realFile(t, "test"))
 	writeFile(t, filepath.Join(root, "script", "lib", "dev-shell.sh"), realFile(t, "lib/dev-shell.sh"))
 	writeFile(t, filepath.Join(root, "script", "lib", "browser-summary.ts"), realFile(t, "lib/browser-summary.ts"))
+	writeFile(t, filepath.Join(root, "script", "lib", "go-summary.ts"), realFile(t, "lib/go-summary.ts"))
 	writeFile(t, filepath.Join(root, "script", "lib", "seconds.ts"), realFile(t, "lib/seconds.ts"))
 	writeFile(t, filepath.Join(root, ".gitignore"), realFile(t, "../.gitignore"))
 	writeFile(t, filepath.Join(root, "script", "fmt"), stub)
 	writeFile(t, filepath.Join(root, "script", "lint"), stub)
 	writeFile(t, filepath.Join(root, "script", "bootstrap"), bootstrap)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "web"), 0o755), "setup: create web/")
-	writeFile(t, filepath.Join(bin, "go"), stub)
+	writeFile(t, filepath.Join(bin, "go"), goStub)
+	writeFile(t, filepath.Join(bin, "date"), dateStub)
 	writeFile(t, filepath.Join(bin, "claude"), stub)
 	writeFile(t, filepath.Join(bin, "node"), nodeStub)
 	realNode, err := exec.LookPath("node")
 	require.NoError(t, err, "setup: find node")
+	realDate, err := exec.LookPath("date")
+	require.NoError(t, err, "setup: find date")
 
-	env = append(cleanEnv(), "LOG="+log, "REAL_NODE="+realNode, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
+	env = append(cleanEnv(), "LOG="+log, "REAL_NODE="+realNode, "REAL_DATE="+realDate, "FLAKE_DEV_SHELL=docket", "PATH="+bin+":"+os.Getenv("PATH"))
 	return root, log, env
 }
 
@@ -428,7 +456,7 @@ func passingSummary(l string) []string {
 		"elm make: ok",
 		"lint: ok",
 		"go vet: ok",
-		"go test: ok",
+		"go test: ok (1.0 s)",
 		"elm-test: ok",
 		"mod tests: ok",
 		"node test: ok",
@@ -489,7 +517,7 @@ func TestScriptTest_KeepsItsExitStatusAfterEnteringTheDevShell(t *testing.T) {
 		"elm make: ok",
 		"lint: ok",
 		"go vet: ok",
-		"go test: FAILED",
+		"go test: FAILED (1.0 s)",
 		"elm-test: ok",
 		"mod tests: ok",
 		"node test: ok",
@@ -523,6 +551,8 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 		wantLog   []section
 		wantCode  int
 		stderr    string
+		goMs      string
+		goOutput  string
 	}{
 		{
 			name:   "a check that also writes to stderr keeps it in the log",
@@ -534,7 +564,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: FAILED",
+				"go test: FAILED (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -563,7 +593,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: FAILED",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -591,7 +621,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -608,7 +638,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -626,7 +656,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -645,7 +675,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: FAILED",
+				"go test: FAILED (1.0 s)",
 				"elm-test: FAILED",
 				"mod tests: ok",
 				"node test: ok",
@@ -666,6 +696,26 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name:     "go test passes but takes over 30 s",
+			report:   pwReport(41, 0, 0, 0),
+			goMs:     "30100",
+			goOutput: "ok  \tdocket/cmd/docket\t9.800s",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"lint: ok",
+				"go vet: ok",
+				"go test: FAILED (30.1 s)",
+				"go test: over budget (30.1 s > 30 s); slowest: docket/cmd/docket 9.8 s",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: ok (41 passed, 0 failed, 0 flaky, 0 skipped; 12.3 s)",
+				"script/test: failed: go test; full output in LOG",
+			},
+			wantCode: 1,
+		},
+		{
 			name:   "the node test fails",
 			fail:   "node",
 			report: pwReport(41, 0, 0, 0),
@@ -674,7 +724,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: FAILED",
@@ -692,7 +742,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -710,7 +760,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"elm make: ok",
 				"lint: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -725,7 +775,8 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			t.Parallel()
 			root, _, env := newRepo(t, stub)
 			installTools(t, root)
-			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr)
+			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr,
+				"GO_TEST_MS="+c.goMs, "GO_OUTPUT="+c.goOutput)
 
 			got := runSeparately(t, root, env)
 
@@ -737,6 +788,26 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			requireLog(t, l, c.wantLog)
 		})
 	}
+}
+
+func TestScriptTest_AGoTestSummaryThatPrintsNothingFailsTheCheck(t *testing.T) {
+	t.Parallel()
+	root, _, env := newRepo(t, stub)
+	installTools(t, root)
+	writeFile(t, filepath.Join(root, "script", "lib", "go-summary.ts"), "")
+
+	got := runSeparately(t, root, env, "--target=go")
+
+	l := got.logPath()
+	want := summaryAt(l, []string{
+		"format: ok",
+		"elm make: ok",
+		"go vet: ok",
+		"go test: FAILED (no results)",
+		"script/test: failed: go test; full output in LOG",
+	})
+	require.Equal(t, want, got.lines(), "expected a go test line saying there are no results")
+	require.Equal(t, 1, got.code, "expected exit 1 for a go test step without results")
 }
 
 func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
@@ -774,7 +845,7 @@ func TestScriptTest_ATargetRunsItsOwnChecksAndNoOthers(t *testing.T) {
 				"format: ok",
 				"elm make: ok",
 				"go vet: ok",
-				"go test: ok",
+				"go test: ok (1.0 s)",
 				"script/test: go checks passed; full output in LOG",
 			},
 			wantCalls: []string{
@@ -929,7 +1000,7 @@ func TestScriptTest_ATargetReachesTheDevShell(t *testing.T) {
 		"format: ok",
 		"elm make: ok",
 		"go vet: ok",
-		"go test: ok",
+		"go test: ok (1.0 s)",
 		"script/test: go checks passed; full output in " + l,
 	}
 	require.Equal(t, want, got.lines(), "expected only the target's summary on stdout")

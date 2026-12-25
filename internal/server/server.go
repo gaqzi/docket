@@ -43,6 +43,7 @@ import (
 // Log is the log the server writes and replays; *log.Log satisfies it.
 type Log interface {
 	Lines() []log.Line
+	Named() (apply, repeats []log.Row)
 	Append(session, action string, data any) (log.Line, error)
 }
 
@@ -168,6 +169,9 @@ type server struct {
 	// ancestor of a record found there, or, after a replay, one that still
 	// holds a record of the unit logged for it.
 	trusted map[string]bool
+	// startSeq is the board's seq once New had replayed a file that starts with
+	// log.started, 0 for any other file. See fromBeforeStart.
+	startSeq uint64
 
 	// doneUnlogged holds, by change id, the seq each change that logged no line,
 	// having been done already, was answered with; guarded by mu.
@@ -238,8 +242,10 @@ func (s *Server) Close() {
 	s.colours.Close()
 }
 
-// New replays the log into a board and returns the handler. It fails with
-// "cannot read log line <n>: <reason>" on a line the board cannot apply.
+// New replays the log into a board and returns the handler: the rows its first
+// line names to apply, then those of repeats, then its lines. It fails with
+// "cannot read log line <n>: <reason>" on a line the board cannot apply, and
+// naming the file and the seq on a named row it cannot take.
 //
 // clk tells the handler the time.
 // pageURL is the address of the page, given back to a session that posts asks.
@@ -315,20 +321,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	for _, host := range set.hosts {
 		s.hosts[strings.ToLower(host)] = true
 	}
-	for i, line := range sessionLog.Lines() {
-		if err := s.board.Apply(line); err != nil {
-			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
-		}
-		if line.Action == board.ActionStatus {
-			var st work.Standing
-			if err := json.Unmarshal(line.Data, &st); err != nil {
-				return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
-			}
-			s.logged[[2]string{st.Project, st.Unit}] = st
-			if work.HasRecord(st.Project, st.Unit) {
-				s.trusted[st.Project] = true
-			}
-		}
+	if err := s.replayLog(); err != nil {
+		return nil, err
 	}
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Projects()))
@@ -618,8 +612,13 @@ func boardTag(lineID string, reply boardReply) (string, error) {
 // fromOtherLog reports whether the If-None-Match values carry entity tags of
 // which none is "*" or was made at the log line lineID.
 func fromOtherLog(values []string, lineID string) bool {
-	tags := entityTags(values)
-	return len(tags) > 0 && !slices.ContainsFunc(tags, func(tag string) bool {
+	return len(entityTags(values)) > 0 && !taggedAt(values, lineID)
+}
+
+// taggedAt reports whether the If-None-Match values carry an entity tag that is
+// "*" or was made at the log line lineID.
+func taggedAt(values []string, lineID string) bool {
+	return slices.ContainsFunc(entityTags(values), func(tag string) bool {
 		return tag == "*" || strings.HasPrefix(tag, `"`+lineID)
 	})
 }
@@ -686,13 +685,24 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 }
 
 // cardsFor returns the changes since the page's seq, or the shown board and
-// true when there is no seq, the board is behind it, or the page's tags show it
-// came from another log. The caller holds s.mu.
+// true when there is no seq, the board is behind it, the page may hold the
+// board from before this start, or the page's tags show it came from another
+// log. The caller holds s.mu.
 func (s *server) cardsFor(since *uint64, match []string) (board.View, bool) {
-	if since == nil || *since > uint64(s.board.Seq()) || fromOtherLog(match, s.board.LineID(int(*since))) {
+	if since == nil || *since > uint64(s.board.Seq()) || s.fromBeforeStart(*since, match) || fromOtherLog(match, s.board.LineID(int(*since))) {
 		return s.board.Shown(), true
 	}
 	return s.board.ChangedSince(int(*since)), false
+}
+
+// fromBeforeStart reports whether a page at since may hold the board as docket
+// had it before this start: since is below startSeq, or at it with no tag made
+// since the start. The caller holds s.mu.
+func (s *server) fromBeforeStart(since uint64, match []string) bool {
+	if since != s.startSeq {
+		return since < s.startSeq
+	}
+	return s.startSeq > 0 && !taggedAt(match, s.board.LineID(int(since)))
 }
 
 // knownProjects lists, of the sessions' project paths and those of the scanned

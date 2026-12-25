@@ -1,6 +1,8 @@
 // Package log is the docket's session log: one JSON line per action, and the
-// server's only state. A line once written is never changed; the one exception
-// is a last line cut off while it was written, which Mend and Append drop.
+// server's only state. A file that follows a closed one starts with a
+// log.started line, which names the rows of closed files that are state too. A
+// line once written is never changed; the one exception is a last line cut off
+// while it was written, which Mend and Append drop.
 package log
 
 import (
@@ -10,14 +12,15 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"docket/internal/clock"
 )
 
-// Line is one action in the log. Seq counts from 1 across the file, At is UTC,
-// Session is the Claude session id for a session's action and the page id for
-// the owner's.
+// Line is one action in the log. Seq is one past that of the line before it,
+// across closed files too, and starts at 1; At is UTC, Session is the Claude
+// session id for a session's action and the page id for the owner's.
 type Line struct {
 	Seq     int             `json:"seq"`
 	At      time.Time       `json:"at"`
@@ -35,6 +38,10 @@ type Log struct {
 	// size is the length of the file up to the end of its last whole line.
 	size  int64
 	lines []Line
+	// started is the data of the file's log.started line, and apply and repeats
+	// the rows it names; zero without such a line.
+	started        Started
+	apply, repeats []Row
 	// cutOff is the cut-off line the file still holds after size.
 	cutOff []byte
 	// unterminated tells that the last whole line still lacks its newline.
@@ -53,9 +60,11 @@ type File interface {
 }
 
 // Open opens the log file at path, creating it when missing, and reads every
-// line, as New does, without changing what the file holds. dropped is as for
-// New. It fails naming the line number of a line it cannot read. The caller
-// owes no cleanup beyond exiting.
+// line, as New does, without changing what the file holds. It also reads the
+// rows a log.started line names, from the folder of path, for Named. dropped is
+// as for New. It fails naming the line number of a line it cannot read, and the
+// file and seq of a named row it cannot read. The caller owes no cleanup beyond
+// exiting.
 func Open(path string, dropped func(line, size int)) (*Log, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
@@ -65,7 +74,18 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
-	return New(file, raw, clock.System{}.Now, dropped)
+	l, err := New(file, raw, clock.System{}.Now, dropped)
+	if err != nil {
+		return nil, err
+	}
+	folder := filepath.Dir(path)
+	if l.apply, err = readRows(folder, l.started.Apply); err != nil {
+		return nil, err
+	}
+	if l.repeats, err = readRows(folder, l.started.Repeats); err != nil {
+		return nil, err
+	}
+	return l, nil
 }
 
 // New returns a Log that appends to file and holds the lines of raw, the bytes
@@ -73,8 +93,10 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 // line. A last line that has no newline and is not JSON was cut off while it
 // was written, and is not among the lines. New leaves the file untouched; see
 // Mend. dropped must not be nil: the Log calls it as soon as it has removed
-// such a line from the file, with the line's number and its size in bytes. It
-// fails naming the line number of a line it cannot read.
+// such a line from the file, with the line's number and its size in bytes. The
+// first line's seq is 1, or for a log.started line one past the seq it follows,
+// and only the first line may be one. New reads no other file. It fails naming
+// the line number, its place in the file, of a line it cannot read.
 func New(file File, raw []byte, now func() time.Time, dropped func(line, size int)) (*Log, error) {
 	cutOff, unterminated := unfinishedEnd(raw)
 	whole := raw[:len(raw)-cutOff]
@@ -91,12 +113,37 @@ func New(file File, raw []byte, now func() time.Time, dropped func(line, size in
 		if err := json.Unmarshal(text, &line); err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
-		if line.Seq != i+1 {
-			return nil, fmt.Errorf("cannot read log line %d: seq is %d, want %d", i+1, line.Seq, i+1)
+		if err := l.checkNext(line); err != nil {
+			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
 		l.lines = append(l.lines, line)
 	}
 	return l, nil
+}
+
+// checkNext fails unless line can follow the lines held. For a first line it
+// also keeps the data of a log.started line.
+func (l *Log) checkNext(line Line) error {
+	if len(l.lines) == 0 {
+		started, err := readStarted(line)
+		l.started = started
+		return err
+	}
+	if line.Action == ActionStarted {
+		return fmt.Errorf("%s is not the first line", ActionStarted)
+	}
+	if want := l.nextSeq(); line.Seq != want {
+		return fmt.Errorf("seq is %d, want %d", line.Seq, want)
+	}
+	return nil
+}
+
+// nextSeq is the seq of the line after those held.
+func (l *Log) nextSeq() int {
+	if len(l.lines) == 0 {
+		return 1
+	}
+	return l.lines[len(l.lines)-1].Seq + 1
 }
 
 // unfinishedEnd tells how a last line without a newline ends raw: cutOff is its
@@ -191,7 +238,8 @@ func (l *Log) Lines() []Line {
 // does, telling of a line it drops as Mend does, and fails as Mend does. On
 // failure nothing is recorded and the file is truncated back to its size before
 // the write, unless another writer changed it ("the log changed") or its end
-// cannot be read; a mend that succeeded stays.
+// cannot be read; a mend that succeeded stays. The line's seq is one past the
+// last line's; errors name the line by its place in the file.
 func (l *Log) Append(session, action string, data any) (Line, error) {
 	if err := l.Mend(); err != nil {
 		return Line{}, err
@@ -200,17 +248,18 @@ func (l *Log) Append(session, action string, data any) (Line, error) {
 	if err != nil {
 		return Line{}, fmt.Errorf("cannot encode %s data: %w", action, err)
 	}
-	line := Line{Seq: len(l.lines) + 1, At: l.now().UTC(), Session: session, Action: action, Data: raw}
+	number := len(l.lines) + 1
+	line := Line{Seq: l.nextSeq(), At: l.now().UTC(), Session: session, Action: action, Data: raw}
 	text, err := json.Marshal(line)
 	if err != nil {
-		return Line{}, fmt.Errorf("cannot encode log line %d: %w", line.Seq, err)
+		return Line{}, fmt.Errorf("cannot encode log line %d: %w", number, err)
 	}
 	text = append(text, '\n')
 	if _, err := l.file.Write(text); err != nil {
-		return Line{}, l.rollback(fmt.Errorf("cannot write log line %d: %w", line.Seq, err), text)
+		return Line{}, l.rollback(fmt.Errorf("cannot write log line %d: %w", number, err), text)
 	}
 	if err := l.file.Sync(); err != nil {
-		return Line{}, l.rollback(fmt.Errorf("cannot sync log line %d: %w", line.Seq, err), text)
+		return Line{}, l.rollback(fmt.Errorf("cannot sync log line %d: %w", number, err), text)
 	}
 	l.size += int64(len(text))
 	l.lines = append(l.lines, line)

@@ -354,7 +354,9 @@ type State struct {
 	cards    map[string]*entry
 	batches  map[string]*batch
 	reports  map[string]json.RawMessage
-	changes  []change
+	// lastCard, lastBatch and lastReport are the numbers of the last ids given.
+	lastCard, lastBatch, lastReport int
+	changes                         []change
 	// marked holds the line of each change id applied.
 	marked map[string]log.Line
 	// lineIDs holds the LineID of each applied line, by seq.
@@ -382,6 +384,8 @@ type State struct {
 	devices    []Device
 	// starts holds each tab docket opened, by token.
 	starts map[string]Started
+	// listedProjects are the project folders a log.started line lists.
+	listedProjects []string
 }
 
 // New returns an empty state.
@@ -393,19 +397,19 @@ func New() *State {
 func (s *State) NextCardIDs(n int) []string {
 	ids := make([]string, n)
 	for i := range ids {
-		ids[i] = fmt.Sprintf("c%d", len(s.cards)+i+1)
+		ids[i] = fmt.Sprintf("c%d", s.lastCard+i+1)
 	}
 	return ids
 }
 
 // NextBatchID returns the id the next batch gets.
 func (s *State) NextBatchID() string {
-	return fmt.Sprintf("b%d", len(s.batches)+1)
+	return fmt.Sprintf("b%d", s.lastBatch+1)
 }
 
 // NextReportID returns the id the next report gets.
 func (s *State) NextReportID() string {
-	return fmt.Sprintf("r%d", len(s.reports)+1)
+	return fmt.Sprintf("r%d", s.lastReport+1)
 }
 
 // Report returns the data of the line that filed the report.
@@ -475,13 +479,20 @@ func (s *State) Seq() int {
 const noLineID = "00000000"
 
 // LineID returns 8 hex digits identifying the line applied at seq, the same
-// after a replay of the same log, or "00000000" when none was. It tells a seq
-// of this log from the same seq of another.
+// after a replay of the same log unless SetLastLineID replaced it, or
+// "00000000" when none was. It tells a seq of this log from the same seq of
+// another.
 func (s *State) LineID(seq int) string {
 	if id, ok := s.lineIDs[seq]; ok {
 		return id
 	}
 	return noLineID
+}
+
+// SetLastLineID replaces the LineID of the last line applied with id, 8 hex
+// digits, so that what was tagged with the former no longer matches.
+func (s *State) SetLastLineID(id string) {
+	s.lineIDs[s.seq] = id
 }
 
 // lineID derives a line's LineID from the time it was written.
@@ -539,9 +550,15 @@ func (s *State) withMarks(sess *session, sv SessionView) SessionView {
 	return s.withAbout(sv)
 }
 
-// Projects returns the project directory of each session, in board order.
+// Projects returns the project folders a log.started line lists, each once, then
+// the project directory of each session, in board order.
 func (s *State) Projects() []string {
 	projects := []string{}
+	for _, project := range s.listedProjects {
+		if !slices.Contains(projects, project) {
+			projects = append(projects, project)
+		}
+	}
 	for _, sess := range s.sessions {
 		projects = append(projects, sess.project)
 	}
@@ -612,21 +629,41 @@ func (s *State) session(id string) *session {
 	return nil
 }
 
+// Remember keeps the line for its change id only, so that Marked finds it, and
+// changes nothing else. It refuses, with a *RefusalError, a line it cannot read
+// the change id of or that has none.
+func (s *State) Remember(l log.Line) error {
+	mark, err := markOf(l)
+	if err != nil {
+		return err
+	}
+	if mark.Change == "" {
+		return refuse(Invalid, "data of %s has no change", l.Action)
+	}
+	l.Data = slices.Clone(l.Data)
+	s.marked[mark.Change] = l
+	return nil
+}
+
+// markOf returns the Mark of the line's data.
+func markOf(l log.Line) (Mark, error) {
+	// An asks.posted, a report.filed and a session.state line have formats of
+	// their own.
+	switch l.Action {
+	case ActionPosted:
+		return readPostedMark(l)
+	case ActionReportFiled:
+		return readFiledMark(l)
+	case ActionSessionState:
+		return readStateMark(l)
+	}
+	return readMark(l)
+}
+
 // plan checks the line against the state and returns the change it makes,
 // which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
-	// An asks.posted, a report.filed and a session.state line have formats of
-	// their own.
-	read := readMark
-	switch l.Action {
-	case ActionPosted:
-		read = readPostedMark
-	case ActionReportFiled:
-		read = readFiledMark
-	case ActionSessionState:
-		read = readStateMark
-	}
-	mark, err := read(l)
+	mark, err := markOf(l)
 	if err != nil {
 		return nil, err
 	}
@@ -762,7 +799,10 @@ func (s *State) planAction(l log.Line) (func(), error) {
 			return nil, refuse(Conflict, "report %s already filed", d.ID)
 		}
 		data := slices.Clone(l.Data)
-		return func() { s.reports[d.ID] = data }, nil
+		return func() {
+			s.reports[d.ID] = data
+			s.lastReport++
+		}, nil
 	case ActionPrioritized:
 		// The priority is bd's; the board keeps only the line's change id.
 		var d Prioritized
@@ -788,6 +828,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planStarted(l)
 	case ActionLinked:
 		return s.planLinked(l)
+	case log.ActionStarted:
+		return s.planLogStarted(l)
 	case ActionLandRequested, ActionLandTyped, ActionLandFailed, ActionLandCalledOff,
 		ActionHandOffComplete, ActionHandOffPasted, ActionHandOffAskedAgain, ActionHandOffAskFailed,
 		ActionRestartOpening, ActionRestartFailed, ActionReplaced:
@@ -870,7 +912,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		e, ok := s.cards[id]
 		switch {
 		case !ok:
-			return nil, refuse(NotFound, "unknown thread %s", id)
+			return nil, s.notHeld(id)
 		case slices.Contains(cards, e):
 			return nil, refuse(Invalid, "thread %s is named twice", id)
 		case e.session.id != session:
@@ -891,7 +933,7 @@ func (s *State) unsentCard(id string) (*entry, error) {
 	e, ok := s.cards[id]
 	switch {
 	case !ok:
-		return nil, refuse(NotFound, "unknown thread %s", id)
+		return nil, s.notHeld(id)
 	case e.card.Status == "sent":
 		return nil, refuse(Conflict, "thread %s already sent", id)
 	case e.card.Status == "withdrawn":
@@ -949,6 +991,7 @@ func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
 			Details: details, Status: "open"}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e
+		s.lastCard++
 	}
 }
 
@@ -971,6 +1014,7 @@ func (s *State) send(sess *session, id string, cards []*entry) {
 	b := &batch{id: id, text: batchText(sess.cards, cards)}
 	sess.batches = append(sess.batches, b)
 	s.batches[id] = b
+	s.lastBatch++
 	s.changes = slices.DeleteFunc(s.changes, func(p change) bool { return slices.Contains(cards, p.card) })
 	for _, e := range cards {
 		e.card.Status = "sent"

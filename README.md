@@ -84,6 +84,10 @@ number of the report's log line (`seq`). The log line holds the server's
 commit and the commit of the page the report was filed from, and
 `script/reports` shows both, saying when they differ.
 
+A report also carries when the last page loads happened and how their
+checks for the board failed, which is read with `script/reports`; this
+record holds no text of a card, an answer or a message.
+
 ## Reproduce a report
 
 Closed log files lie beside the log, each named by the day of its first

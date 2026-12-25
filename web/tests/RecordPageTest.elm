@@ -1,0 +1,528 @@
+module RecordPageTest exposing (suite)
+
+import Browser.Events
+import ConnectionRecord exposing (Finding(..))
+import Expect
+import Fixtures
+import Http
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Main
+import Outbox
+import RecordShape exposing (Entry(..), Load, aLoad, aRun, at, loadShape, loadsShape, noTests, outcome)
+import Test exposing (Test, describe, test)
+import Time
+
+
+suite : Test
+suite =
+    describe "the page's connection record"
+        [ theStart, theTidying, checks, events, tests, shellAnswers, keptOut, reports, pagesWithNone ]
+
+
+theStart : Test
+theStart =
+    describe "a page writes its load as it starts"
+        (List.map
+            (\view ->
+                test ("on " ++ view) <|
+                    \_ ->
+                        Main.connectionRecordWriteAtStart (flags Nothing view Nothing)
+                            |> Maybe.map RecordShape.shape
+                            |> Expect.equal (Just (loadShape startedLoad))
+            )
+            [ "board", "work", "backlog" ]
+        )
+
+
+theTidying : Test
+theTidying =
+    test "a page has the kept text tidied as it starts: from the text it was given, an unusable load between p1 and p2, to p1, p2 and its own load" <|
+        \_ ->
+            let
+                kept : Maybe String
+                kept =
+                    Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad [ aLoad "p1", { startedLoad | page = "bad", served = "x" }, aLoad "p2" ]))
+            in
+            Main.connectionRecordTidyAtStart (flags Nothing "board" kept)
+                |> Maybe.map (\tidy -> ( tidy.was, RecordShape.textShape tidy.tidied ))
+                |> Expect.equal (Just ( kept, loadsShape [ aLoad "p1", aLoad "p2", startedLoad ] ))
+
+
+checks : Test
+checks =
+    describe "a timed check"
+        [ describe "that did not reach docket is a failed run"
+            (List.map
+                (\( name, reply, key ) ->
+                    test name <|
+                        \_ ->
+                            writtenFor (checked 0 300 reply) Fixtures.fresh
+                                |> Expect.equal
+                                    (Just
+                                        (loadShape
+                                            { startedLoad
+                                                | entries = [ Failed { aRun | last = at 300, outcomes = [ outcome key 1 300 300 ] } ]
+                                            }
+                                        )
+                                    )
+                )
+                [ ( "a timeout", failed Http.Timeout, "timeout" )
+                , ( "a network error", failed Http.NetworkError, "network-error" )
+                , ( "a status 500", failed (Http.BadStatus 500), "5xx" )
+                , ( "a 502 that names the page served", Main.PageServed "build-2" (failed (Http.BadStatus 502)), "5xx" )
+                ]
+            )
+        , describe "that ends any other way is the load's answer"
+            (List.map
+                (\( name, reply ) ->
+                    test name <|
+                        \_ ->
+                            writtenFor (checked 0 300 reply) Fixtures.fresh
+                                |> Expect.equal (Just (loadShape { startedLoad | answered = Just (at 300) }))
+                )
+                [ ( "a board", boardLoaded )
+                , ( "changes to the board", Main.BoardChanged Nothing Fixtures.board )
+                , ( "no change", Main.BoardUnchanged )
+                , ( "a status 499", failed (Http.BadStatus 499) )
+                , ( "a body that cannot be read", failed (Http.BadBody "not a board") )
+                ]
+            )
+        , test "answered after the first writes nothing" <|
+            \_ ->
+                apply [ checked 0 300 Main.BoardUnchanged ] Fixtures.fresh
+                    |> writtenFor (checked 1500 1800 Main.BoardUnchanged)
+                    |> Expect.equal Nothing
+        , describe "does to the page what its reply does"
+            (List.map
+                (\( name, replies ) ->
+                    test name <|
+                        \_ ->
+                            apply (List.map (checked 0 300) replies) Fixtures.fresh
+                                |> pageAndHistory
+                                |> Expect.equal (pageAndHistory (apply replies Fixtures.fresh))
+                )
+                [ ( "a board", [ boardLoaded ] )
+                , ( "two failures, which say there is no connection", [ failed Http.NetworkError, failed Http.Timeout ] )
+                , ( "a reply that names a newer page", [ Main.PageServed "build-2" boardLoaded ] )
+                ]
+            )
+        ]
+
+
+events : Test
+events =
+    describe "hiding, showing and reloading"
+        [ describe "are written at once, from what the shell saw of the browser's event"
+            (List.map
+                (\( name, event, entry ) ->
+                    test name <|
+                        \_ ->
+                            writtenFor (happened event 5000) Fixtures.fresh
+                                |> Expect.equal (Just (loadShape { startedLoad | entries = [ entry (at 5000) ] }))
+                )
+                [ ( "hidden", ConnectionRecord.Hidden, RecordShape.Hidden )
+                , ( "shown", ConnectionRecord.Shown, RecordShape.Shown )
+                , ( "reload", ConnectionRecord.Reload, RecordShape.Reload )
+                ]
+            )
+        , describe "are not written by the page's own handling of them"
+            (List.map
+                (\( name, msg ) ->
+                    test name <|
+                        \_ ->
+                            writtenFor msg Fixtures.fresh
+                                |> Expect.equal Nothing
+                )
+                [ ( "the page is hidden", Main.VisibilityChanged Browser.Events.Hidden )
+                , ( "the page is shown", Main.VisibilityChanged Browser.Events.Visible )
+                , ( "Reload is pressed", Main.ReloadPressed )
+                ]
+            )
+        ]
+
+
+tests : Test
+tests =
+    describe "a test"
+        [ test "is made for the run with its second failed check, and not its first" <|
+            \_ ->
+                ( Main.connectionRecordTestFor Fixtures.fresh firstFailure /= Nothing
+                , Main.connectionRecordTestFor (apply [ firstFailure ] Fixtures.fresh) secondFailure /= Nothing
+                )
+                    |> Expect.equal ( False, True )
+        , test "writes what it found to the run it was made for" <|
+            \_ ->
+                writtenFor (Main.ConnectionTested testedRun WorkerAnswered) failingPage
+                    |> Expect.equal
+                        (Just
+                            (loadShape
+                                { startedLoad
+                                    | entries =
+                                        [ Failed
+                                            { aRun
+                                                | last = at 12000
+                                                , outcomes = [ outcome "timeout" 2 10000 11000 ]
+                                                , tests = { noTests | made = 1, worker = 1 }
+                                            }
+                                        ]
+                                }
+                            )
+                        )
+        , describe "changes nothing on the page, asks docket nothing and makes no further test"
+            (List.map
+                (\( name, finding ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                msg : Main.Msg
+                                msg =
+                                    Main.ConnectionTested testedRun finding
+                            in
+                            ( pageAndHistory (apply [ msg ] failingPage)
+                            , Main.requestsFor failingPage msg
+                            , Main.connectionRecordTestFor failingPage msg
+                            )
+                                |> Expect.equal ( pageAndHistory failingPage, [], Nothing )
+                )
+                [ ( "no network", Offline )
+                , ( "the worker answered", WorkerAnswered )
+                , ( "the other route answered", OtherAnswered (Time.millisToPosix (at 13000)) )
+                ]
+            )
+        ]
+
+
+shellAnswers : Test
+shellAnswers =
+    describe "what the shell sends"
+        [ describe "of a test is read as its finding"
+            (List.map
+                (\( name, json, expected ) ->
+                    test name <|
+                        \_ ->
+                            Decode.decodeString Decode.value json
+                                |> Result.map Main.connectionTestedMsg
+                                |> Expect.equal (Ok expected)
+                )
+                [ ( "no network", """{"run":3,"offline":true}""", Main.ConnectionTested 3 Offline )
+                , ( "the worker's sign of life", """{"run":3,"worker":true}""", Main.ConnectionTested 3 WorkerAnswered )
+                , ( "the other route's answer and its time", """{"run":3,"other":1798207202000,"status":200}""", Main.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000)) )
+                , ( "the other route's answer of status 499", """{"run":3,"other":1798207202000,"status":499}""", Main.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000)) )
+                , ( "the other route's answer of status 500, which is none", """{"run":3,"other":1798207202000,"status":500}""", Main.NoOp )
+                , ( "the other route's answer without a status, which is none", """{"run":3,"other":1798207202000}""", Main.NoOp )
+                , ( "anything else", """{"surprise":1}""", Main.NoOp )
+                ]
+            )
+        , describe "of the page being hidden, shown or reloaded is read as that event"
+            (List.map
+                (\( name, json, expected ) ->
+                    test name <|
+                        \_ ->
+                            Decode.decodeString Decode.value json
+                                |> Result.map Main.pageEventSeenMsg
+                                |> Expect.equal (Ok expected)
+                )
+                [ ( "hidden"
+                  , """{"event":"hidden","at":1798207202000}"""
+                  , Main.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1798207202000 }
+                  )
+                , ( "shown"
+                  , """{"event":"shown","at":1798207202000}"""
+                  , Main.PageEventSeen { event = ConnectionRecord.Shown, at = Time.millisToPosix 1798207202000 }
+                  )
+                , ( "reload"
+                  , """{"event":"reload","at":1798207202000}"""
+                  , Main.PageEventSeen { event = ConnectionRecord.Reload, at = Time.millisToPosix 1798207202000 }
+                  )
+                , ( "an event of another name", """{"event":"focus","at":1798207202000}""", Main.NoOp )
+                , ( "anything else", """{"surprise":1}""", Main.NoOp )
+                ]
+            )
+        ]
+
+
+keptOut : Test
+keptOut =
+    describe "the record stays out of"
+        [ describe "the history"
+            (List.map
+                (\( name, msg ) ->
+                    test name <|
+                        \_ ->
+                            apply [ msg ] failingPage
+                                |> Main.messages
+                                |> Expect.equal (Main.messages failingPage)
+                )
+                [ ( "a page event the shell saw", happened ConnectionRecord.Hidden 20000 )
+                , ( "a test's finding", Main.ConnectionTested testedRun WorkerAnswered )
+                ]
+            )
+        , test "the model a report carries" <|
+            \_ ->
+                pageHolding "page-1" [ aLoad "kept-page" ]
+                    |> apply [ firstFailure, happened ConnectionRecord.Hidden 20000 ]
+                    |> Main.encodeModel
+                    |> Encode.encode 0
+                    |> (\text -> ( String.contains "kept-page" text, String.contains "\"entries\"" text ))
+                    |> Expect.equal ( False, False )
+        ]
+
+
+reports : Test
+reports =
+    describe "a report's page"
+        [ test "holds, in both forms, the loads kept at the start and then this one as it is" <|
+            \_ ->
+                pageHolding "page-1" [ aLoad "p1", aLoad "p2" ]
+                    |> apply [ happened ConnectionRecord.Hidden 5000 ]
+                    |> filing "stuck again"
+                    |> records
+                    |> Expect.equal
+                        (Ok
+                            (bothForms
+                                [ aLoad "p1", aLoad "p2", { startedLoad | entries = [ RecordShape.Hidden (at 5000) ] } ]
+                            )
+                        )
+        , test "sent by a later page keeps the record from when it was filed" <|
+            \_ ->
+                pageHolding "page-1" []
+                    |> filing "stuck again"
+                    |> storedPages
+                    |> Result.map
+                        (\( page, refPage ) ->
+                            let
+                                later : Main.Model
+                                later =
+                                    pageHolding "page-2" [ { startedLoad | entries = [ RecordShape.Reload (at 5000) ] } ]
+                                        |> apply [ listed "stuck again" ]
+                            in
+                            Main.reportUploadFor later (read page refPage)
+                                |> Maybe.map (.page >> recordOf)
+                        )
+                    |> Expect.equal (Ok (Just (Ok (loadsShape [ startedLoad ]))))
+        , test "filed again after Put back holds the record of now" <|
+            \_ ->
+                pageHolding "page-1" []
+                    |> filing "too big"
+                    |> storedPages
+                    |> Result.andThen
+                        (\( page, refPage ) ->
+                            pageHolding "page-2" [ startedLoad ]
+                                |> apply
+                                    [ listed "too big"
+                                    , read page refPage
+                                    , Main.ReportReplied "page-1:r1" (Outbox.Refused "no")
+                                    , Main.ReportPutBack "page-1:r1"
+                                    , read page refPage
+                                    ]
+                                |> records
+                        )
+                    |> Expect.equal (Ok (bothForms [ startedLoad, aLoad "page-2" ]))
+        ]
+
+
+pagesWithNone : Test
+pagesWithNone =
+    describe "a page showing a report or the style guide keeps no record"
+        (List.map
+            (\( name, start, opened ) ->
+                describe name
+                    [ test "writes and tidies nothing as it starts" <|
+                        \_ ->
+                            ( Main.connectionRecordWriteAtStart start |> Maybe.map (Encode.encode 0)
+                            , Main.connectionRecordTidyAtStart start
+                            )
+                                |> Expect.equal ( Nothing, Nothing )
+                    , test "writes nothing and makes no test as checks fail and it is hidden" <|
+                        \_ ->
+                            let
+                                page : Main.Model
+                                page =
+                                    Main.init start |> Tuple.first |> apply opened
+
+                                failing : Main.Model
+                                failing =
+                                    apply [ firstFailure ] page
+                            in
+                            ( [ writtenFor firstFailure page
+                              , writtenFor (happened ConnectionRecord.Hidden 5000) page
+                              ]
+                            , Main.connectionRecordTestFor failing secondFailure
+                            )
+                                |> Expect.equal ( [ Nothing, Nothing ], Nothing )
+                    ]
+            )
+            [ ( "before the report has loaded", flags (Just "r1") "board" (Just keptText), [] )
+            , ( "once the report is restored", flags (Just "r1") "board" (Just keptText), [ Main.ReportLoaded filedReport ] )
+            , ( "as the style guide", flags Nothing "style-guide" (Just keptText), [] )
+            ]
+            ++ [ test "a report filed from a restored report holds no connection, neither its own nor the report's" <|
+                    \_ ->
+                        Main.init (flags (Just "r1") "board" (Just keptText))
+                            |> Tuple.first
+                            |> apply [ Main.ReportLoaded filedReport ]
+                            |> filing "still stuck"
+                            |> storedPages
+                            |> Result.map (\( page, refPage ) -> List.map hasRecord [ page, refPage ])
+                            |> Expect.equal (Ok [ False, False ])
+               ]
+        )
+
+
+flags : Maybe String -> String -> Maybe String -> Main.Flags
+flags report view kept =
+    let
+        start : { kept : Maybe String, at : Int, how : String, served : String }
+        start =
+            Fixtures.connection
+    in
+    { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = report, view = view, unsent = Nothing, touch = False, connection = { start | kept = kept, at = at -60000 } }
+
+
+{-| A board's page with this id, started when these loads were kept.
+-}
+pageHolding : String -> List Load -> Main.Model
+pageHolding page kept =
+    let
+        start : Main.Flags
+        start =
+            flags Nothing "board" (Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad kept)))
+    in
+    Main.init { start | page = page } |> Tuple.first
+
+
+startedLoad : Load
+startedLoad =
+    aLoad "page-1"
+
+
+keptText : String
+keptText =
+    Encode.encode 0 (Encode.list RecordShape.encodeLoad [ aLoad "p1" ])
+
+
+{-| The record of a report that r1's page filed, as a restoring page reads it.
+-}
+filedReport : Result String Main.Report
+filedReport =
+    Fixtures.filedPage { x = 0, y = 0 } (pageHolding "r1-page" [ aLoad "r1-kept" ])
+        |> Decode.decodeValue Main.reportDecoder
+        |> Result.mapError Decode.errorToString
+
+
+checked : Int -> Int -> Main.Msg -> Main.Msg
+checked sent ended =
+    Main.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) }
+
+
+failed : Http.Error -> Main.Msg
+failed error =
+    Main.BoardLoaded Nothing (Err error)
+
+
+boardLoaded : Main.Msg
+boardLoaded =
+    Main.BoardLoaded Nothing (Ok Fixtures.board)
+
+
+happened : ConnectionRecord.Event -> Int -> Main.Msg
+happened event millis =
+    Main.PageEventSeen { event = event, at = Time.millisToPosix (at millis) }
+
+
+firstFailure : Main.Msg
+firstFailure =
+    checked 0 10000 (failed Http.Timeout)
+
+
+secondFailure : Main.Msg
+secondFailure =
+    checked 1000 12000 (failed Http.Timeout)
+
+
+{-| A page whose open run has two failed checks, and so one test.
+-}
+failingPage : Main.Model
+failingPage =
+    apply [ firstFailure, secondFailure ] Fixtures.fresh
+
+
+{-| The run failingPage's test was made for; -1 when it made none.
+-}
+testedRun : Int
+testedRun =
+    Main.connectionRecordTestFor (apply [ firstFailure ] Fixtures.fresh) secondFailure
+        |> Maybe.withDefault -1
+
+
+apply : List Main.Msg -> Main.Model -> Main.Model
+apply msgs model =
+    List.foldl (\msg m -> Main.update msg m |> Tuple.first) model msgs
+
+
+writtenFor : Main.Msg -> Main.Model -> Maybe (Result String RecordShape.Shape)
+writtenFor msg model =
+    Main.connectionRecordWriteFor model msg |> Maybe.map RecordShape.shape
+
+
+{-| What the model encodes, the view's state among it, and the history. The
+record is in neither.
+-}
+pageAndHistory : Main.Model -> ( String, List Main.Msg )
+pageAndHistory model =
+    ( Encode.encode 0 (Main.encodeModel model), Main.messages model )
+
+
+filing : String -> Main.Model -> Main.Model
+filing text =
+    apply [ Main.ReportOpened, Main.ReportTyped text ]
+
+
+{-| The whole and the by-reference page that filing what the box holds would store.
+-}
+storedPages : Main.Model -> Result String ( String, String )
+storedPages model =
+    Main.reportStoreFor model (Main.ReportScrolled { x = 0, y = 0 })
+        |> List.head
+        |> Maybe.map
+            (Decode.decodeValue
+                (Decode.field "put" (Decode.map2 Tuple.pair (Decode.field "page" Decode.string) (Decode.field "refPage" Decode.string)))
+                >> Result.mapError Decode.errorToString
+            )
+        |> Maybe.withDefault (Err "nothing was stored")
+
+
+recordOf : String -> Result String (Result String RecordShape.Shape)
+recordOf page =
+    Decode.decodeString (Decode.field "connection" Decode.value) page
+        |> Result.map RecordShape.shape
+        |> Result.mapError (\_ -> "the page holds no connection")
+
+
+records : Main.Model -> Result String (List (Result String RecordShape.Shape))
+records model =
+    storedPages model
+        |> Result.andThen (\( page, refPage ) -> Result.map2 (\whole reference -> [ whole, reference ]) (recordOf page) (recordOf refPage))
+
+
+bothForms : List Load -> List (Result String RecordShape.Shape)
+bothForms loads =
+    List.repeat 2 (loadsShape loads)
+
+
+hasRecord : String -> Bool
+hasRecord page =
+    Decode.decodeString (Decode.field "connection" Decode.value) page
+        |> Result.toMaybe
+        |> (/=) Nothing
+
+
+listed : String -> Main.Msg
+listed text =
+    Main.ReportsListed [ { id = "page-1:r1", text = text, files = [] } ]
+
+
+read : String -> String -> Main.Msg
+read page refPage =
+    Main.ReportRead "page-1:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] })

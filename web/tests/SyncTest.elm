@@ -971,7 +971,7 @@ storageSuite =
                         ]
         , test "a page restoring a report ignores the stored changes, also when the report fails to load" <|
             \_ ->
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = stored [ storedPick 1 "c1" "8080" ], touch = False }
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = stored [ storedPick 1 "c1" "8080" ], touch = False, connection = Fixtures.connection }
                     |> Tuple.first
                     |> Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.reportFetchRequest "page-2" "r1" ]
@@ -1083,7 +1083,7 @@ storageSuite =
 -}
 reloaded : Maybe String -> Main.Model
 reloaded unsent =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = unsent, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = unsent, touch = False, connection = Fixtures.connection }
         |> Tuple.first
 
 
@@ -1559,7 +1559,7 @@ replayed undo msgs =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 

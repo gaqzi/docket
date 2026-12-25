@@ -15,10 +15,25 @@
 // arrives while another is being kept leaves a whole set, and that neither a
 // write which never ends nor one which fails stops later builds being kept; that
 // a reply naming no build is neither shown nor kept, and a page the worker cannot
-// rewrite is shown as served and not kept;
+// rewrite is shown as served and not kept, while one that cannot say how it was
+// served is shown and kept;
 // that one load never mixes two builds; that docket started from the home screen
 // comes up the same way; that a report and the style guide do not; and that a
 // worker installed earlier takes up this one with nothing for the owner to do.
+// Of the connection record (localStorage docket.connection, and connection in a
+// report's page.json) it alone proves that the first report after a force-close
+// holds the loads before it, that each load says how its page was served, that
+// hiding and Reload are kept by the time their event ends, also just after the
+// page took something in, and a Reload also after another tab wrote an older
+// record; that a hidden load's entry stays kept while the page's own writes run,
+// which leave another tab's later load alone, and that once one of them holds
+// it, a load without it is written again; that a hide keeps only the newest
+// 20 entries and 8 loads; that a load which starts leaves out a kept one it
+// cannot use; that showing is kept, that a test notes a browser with no network,
+// that the worker docket serves gives a sign of life and one that gives none is
+// counted so, that two tabs keep each other's loads, also one written after the
+// text a starting load was tidied from, and that a report is filed with its own
+// load when storage takes nothing. The record's rules are elm-test (web/tests).
 // Each step is a scenario of its own, run side by side with its own browser
 // context, docket and proxy in front of docket.
 //
@@ -35,12 +50,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { listenRetried, Server, startServer } from "./server";
 import { buildRestyled } from "./restyled";
+import { setHidden } from "./visibility";
 
 // What the proxy does with a request: passes it on, at once or after a wait;
 // drops its connection; answers 502; never says anything; sends the start of a
 // reply and never ends it; passes the reply on in pieces over 13 s, the longest
-// gap 8 s; passes a page on with its flags respelled; answers as a network's
-// sign-in page does, naming no build; answers 404; answers with a script of its
+// gap 8 s; passes a page on with its flags respelled, or without the text saying
+// how it was served; answers
+// as a network's sign-in page does, naming no build; answers 404; answers with a script of its
 // own, or with a reply taken earlier; passes the reply on naming another build;
 // or passes it on still naming the proxy, which docket refuses.
 type Held = { headers: Record<string, string>; body: Buffer };
@@ -54,6 +71,7 @@ type Reply =
   | "unrewritten"
   | "in pieces"
   | "respelled"
+  | "unserved"
   | "sign in"
   | "not found"
   | { script: string }
@@ -109,12 +127,12 @@ async function startProxy(target: string) {
     });
   };
 
-  // Sends a page with its flags spelled another way, so that the worker's
-  // rewrite does not find them.
-  const sendRespelled = async (reply: IncomingMessage, res: ServerResponse) => {
+  // Sends a page with a text spelled another way, so that the worker's rewrite
+  // does not find it.
+  const sendRespelled = async (reply: IncomingMessage, res: ServerResponse, [from, to]: [string, string]) => {
     const body = Buffer.concat(await reply.toArray())
       .toString()
-      .replace("flags: {page:", "flags: { page:");
+      .replace(from, to);
     const { "content-length": _, "transfer-encoding": __, ...headers } = reply.headers;
     res.writeHead(reply.statusCode!, { ...headers, "content-length": Buffer.byteLength(body) }).end(body);
   };
@@ -122,7 +140,12 @@ async function startProxy(target: string) {
   const passOn = (
     req: IncomingMessage,
     res: ServerResponse,
-    { rewrite = true, inPieces = false, respelled = false, build = "" } = {},
+    {
+      rewrite = true,
+      inPieces = false,
+      respelled = undefined as [string, string] | undefined,
+      build = "",
+    } = {},
   ) => {
     const headers = { ...req.headers };
     // Docket serves only requests that name its own address.
@@ -131,7 +154,7 @@ async function startProxy(target: string) {
       if (headers.origin) headers.origin = proxy.target;
     }
     const upstream = send(`${proxy.target}${req.url}`, { method: req.method, headers, agent: false }, (reply) => {
-      if (respelled) return void sendRespelled(reply, res);
+      if (respelled) return void sendRespelled(reply, res, respelled);
       res.writeHead(reply.statusCode!, build ? { ...reply.headers, "docket-page-build": build } : reply.headers);
       if (inPieces) void sendInPieces(reply, res);
       else reply.pipe(res);
@@ -147,7 +170,8 @@ async function startProxy(target: string) {
     if (reply === "pass") return passOn(req, res);
     if (reply === "unrewritten") return passOn(req, res, { rewrite: false });
     if (reply === "in pieces") return passOn(req, res, { inPieces: true });
-    if (reply === "respelled") return passOn(req, res, { respelled: true });
+    if (reply === "respelled") return passOn(req, res, { respelled: ["flags: {page:", "flags: { page:"] });
+    if (reply === "unserved") return passOn(req, res, { respelled: ['served: "docket"', 'served:"docket"'] });
     if (reply === "sign in") return void res.writeHead(200, { "content-type": contentType("/") }).end("<p>sign in</p>");
     if (reply === "drop") return void req.socket.destroy();
     if (reply === "bad gateway") return void res.writeHead(502).end("Bad Gateway");
@@ -310,6 +334,116 @@ const answeredInLog = (server: Server) =>
     .filter((line) => line.action === "card.answered")
     .map((line) => [line.data.card, line.data.answer]);
 
+// What the page keeps of its last loads, the one written longest ago first.
+type Load = {
+  page: string;
+  at: number;
+  how: string;
+  served: string;
+  answered: number | null;
+  entries: { hidden?: number; shown?: number; reload?: number; failed?: { answered: number | null; tests: object } }[];
+};
+
+// A load of some other page, as storage holds it.
+const otherLoad = (page: string): Load => ({
+  page,
+  at: 1,
+  how: "navigate",
+  served: "docket",
+  answered: null,
+  entries: [],
+});
+
+const record = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("docket.connection") ?? "[]") as Load[]);
+
+const newestLoad = async (page: Page) => (await record(page)).at(-1);
+
+const expectServed = (page: Page, served: string) =>
+  expect.poll(async () => (await newestLoad(page))?.served, { message: "how the newest load was served" }).toBe(served);
+
+// The tests of the newest load's last run of failed checks.
+const newestTests = async (page: Page) =>
+  (await newestLoad(page))?.entries.findLast((entry) => entry.failed)?.failed!.tests;
+
+// The page's own script, where the shell starts Elm.
+declare const app: { ports: Record<"screenAsked" | "connectionTested", { send: (value: unknown) => void }> };
+declare function storeConnection(write: { load: Load; start: { was: string; tidied: string } }): void;
+
+// Whether the page has just updated, and taken in the worker's sign of life for
+// its load's first run of failed checks, when the event is dispatched.
+type Before = "idle" | "just updated";
+
+// Hides the page, with the record given put in storage first, if one is. Another
+// tab's load is written as the event ends. Returns the record as the event left
+// it and as it stands once the writes the page had queued by then have run, and
+// this load's last entry in each of those writes.
+const hide = (page: Page, before: Before, seed?: Load[]) =>
+  page.evaluate(
+    async ({ before, seed, theirs }) => {
+      const kept = () => JSON.parse(localStorage.getItem("docket.connection")!) as Load[];
+      const keep = (loads: Load[]) => localStorage.setItem("docket.connection", JSON.stringify(loads));
+      if (seed) keep(seed);
+      if (before === "just updated") {
+        app.ports.screenAsked.send("board");
+        app.ports.connectionTested.send({ run: 1, worker: true });
+      }
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const atEvent = kept();
+      const own = atEvent.at(-1)!.page;
+      keep([...atEvent, theirs]);
+      // Each write is noted as it is made: several can run between two timers of
+      // ours, so reading the record from a timer would miss all but the last.
+      const written: Load["entries"][number][] = [];
+      const { setItem } = Storage.prototype;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        setItem.call(this, key, value);
+        written.push((JSON.parse(value) as Load[]).find((load) => load.page === own)!.entries.at(-1)!);
+      };
+      // A queued write waits for a timer, which runs ahead of these.
+      for (let tick = 0; tick < 10; tick++) await new Promise((done) => setTimeout(done));
+      Storage.prototype.setItem = setItem;
+      const later = kept();
+      return { atEvent, written, later, ownLater: later.find((load) => load.page === own)! };
+    },
+    { before, seed, theirs: otherLoad("theirs") },
+  );
+
+// Presses Reload, and returns the newest load's entries as the click left them,
+// before the page can load anew. "hidden and overwritten": the page is hidden
+// first, and another tab then puts back the record as it was before that.
+const pressReload = (page: Page, before: Before | "hidden and overwritten") =>
+  sync(page)
+    .getByRole("button", { name: "Reload" })
+    .evaluate((button: HTMLElement, before) => {
+      if (before === "just updated") {
+        app.ports.screenAsked.send("board");
+        app.ports.connectionTested.send({ run: 1, worker: true });
+      }
+      if (before === "hidden and overwritten") {
+        const older = localStorage.getItem("docket.connection")!;
+        // Keeps Elm's port busy, so that it cannot write the hide's entry, and
+        // so end the guard on it, before Reload is pressed.
+        app.ports.screenAsked.send("board");
+        document.dispatchEvent(new Event("visibilitychange"));
+        localStorage.setItem("docket.connection", older);
+      }
+      button.click();
+      return (JSON.parse(localStorage.getItem("docket.connection")!) as Load[]).at(-1)!.entries;
+    }, before);
+
+// Files the docket's first report, and returns the record it took along.
+async function fileReport(page: Page, server: Server, text: string): Promise<Load[]> {
+  await expectDocketsPage(page);
+  await page.keyboard.press("~");
+  await page.locator("#report-text").fill(text);
+  await page.locator("#report-text").press("Enter");
+  await expect(page.locator("#report-notice")).toHaveText("Filed r1");
+  return JSON.parse(readFileSync(join(server.dir, "reports", "r1", "page.json"), "utf8")).connection;
+}
+
 // Put before docket's own worker: the write that makes build "a" the kept page
 // first waits for the promise given, after the writes of its other files.
 const holdingA = (until: string) => `
@@ -333,7 +467,11 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
   // The steps that need it report a failed build.
   restyled.catch(() => {});
 
-  const comesUp = (address: string, unreachable: (proxy: Proxy) => Promise<void> | void) => async (device: Device) => {
+  const comesUp = (
+    address: string,
+    unreachable: (proxy: Proxy) => Promise<void> | void,
+    served: string,
+  ) => async (device: Device) => {
       const { page, proxy } = device;
       await openDocket(device, address);
       await unreachable(proxy);
@@ -344,6 +482,7 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
       await expectDocketsPage(page);
       await expectCurrentTab(page, address);
       await expectNoConnection(page);
+      await expectServed(page, served);
     };
   const refused = (proxy: Proxy) => proxy.refuse();
   const replying = (replies: Replies) => (proxy: Proxy) => {
@@ -360,6 +499,7 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
     await reload(page);
 
     await expectEarlierStyle(page);
+    await expectServed(page, "kept-other");
     // The kept set was not replaced.
     await proxy.refuse();
     await reload(page);
@@ -392,26 +532,29 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
   };
 
   const steps: Record<string, (device: Device) => Promise<void>> = {
-    "connections refused, on /: the page comes up on Threads and says No connection": comesUp("/", refused),
+    "connections refused, on /: the page comes up on Threads and says No connection": comesUp("/", refused, "kept-network-error"),
 
     "docket's address answers 502, on /work: the page comes up and says No connection": comesUp(
       "/work",
       replying(all("bad gateway")),
+      "kept-5xx",
     ),
 
     "docket takes requests and never replies, on /backlog: the page comes up and says No connection": comesUp(
       "/backlog",
       replying(all("silence")),
+      "kept-late",
     ),
 
     "docket sends the page but refuses every other request, on /: the page comes up and says No connection": comesUp(
       "/",
       replying((path) => (addresses.includes(path) ? "pass" : "drop")),
+      "kept-network-error",
     ),
 
-    "connections refused, on /work: the page comes up with the Work tab current": comesUp("/work", refused),
+    "connections refused, on /work: the page comes up with the Work tab current": comesUp("/work", refused, "kept-network-error"),
 
-    "connections refused, on /backlog: the page comes up with the Backlog tab current": comesUp("/backlog", refused),
+    "connections refused, on /backlog: the page comes up with the Backlog tab current": comesUp("/backlog", refused, "kept-network-error"),
 
     "the board comes back by itself after such a reload": async (device) => {
       const { page, proxy } = device;
@@ -430,6 +573,165 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
       await expect(page.locator("#card-c1")).toContainText("Which port?");
       await expect(sync(page)).toHaveCount(0);
       expect(await page.evaluate(() => "sameLoad" in window), "with no further reload").toBe(true);
+    },
+
+    "the first report after a force-close tells what happened before it": async (device) => {
+      const { context, page, proxy, server } = device;
+      await openDocket(device);
+      await proxy.refuse();
+      // Its board was shown, so the line says since when.
+      await expect(sync(page)).toContainText("No connection since", { timeout: 20_000 });
+      const p1 = (await newestLoad(page))!.page;
+      proxy.replies = all("silence");
+      await proxy.accept();
+      const reloaded = page.waitForEvent("load");
+
+      const atClick = await pressReload(page, "just updated");
+
+      await reloaded;
+      expect(atClick.at(-1), "kept by the time the page is asked to reload").toEqual({ reload: expect.any(Number) });
+      // Ends the checks under way, rather than waiting 10 s for each.
+      await proxy.refuse();
+      await expectNoConnection(page);
+      await expect
+        .poll(() => newestTests(page), { message: "the test of the run, with docket's worker asked" })
+        .toMatchObject({ made: 1, offline: 0, worker: 1 });
+      const p2 = (await newestLoad(page))!.page;
+      await page.close();
+      proxy.replies = passAll;
+      await proxy.accept();
+      const reopened = await context.newPage();
+      await reopened.goto(`${proxy.url}/`);
+      await expect
+        .poll(async () => (await newestLoad(reopened))?.answered, { message: "the reopened page's first answer" })
+        .toEqual(expect.any(Number));
+
+      const p3 = (await newestLoad(reopened))!.page;
+
+      const connection = await fileReport(reopened, server, "stuck again");
+
+      expect(connection).toMatchObject([
+        { page: p1, how: "navigate", served: "docket" },
+        { page: p2, how: "reload", served: "kept-late" },
+        { page: p3, how: "navigate", answered: expect.any(Number) },
+      ]);
+      const [first, second] = connection;
+      expect(first.entries.map((entry) => Object.keys(entry)[0]).join(" ")).toContain("failed reload");
+      expect(second.entries).toContainEqual({ failed: expect.objectContaining({ answered: null }) });
+    },
+
+    "with no network and a silent worker, a test says so, and hiding and Reload are kept at once": async (device) => {
+      const { page, proxy } = device;
+      const withSilentWorker = (replies: Replies): Replies => (path) =>
+        path === "/sw.js" ? { script: earlierWorker } : replies(path);
+      proxy.replies = withSilentWorker(passAll);
+      await openDocket(device);
+      // Loaded with the worker there, as the loads after the first are.
+      await reload(page);
+      await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
+
+      proxy.replies = withSilentWorker((path) => (path === "/api/board" ? "drop" : "pass"));
+
+      await expect
+        .poll(() => newestTests(page), { message: "the test of the run", timeout: 20_000 })
+        .toEqual({ made: 1, offline: 1, worker: 0, other: 1, otherFirst: expect.any(Number) });
+
+      const hidden = await hide(page, "just updated");
+
+      const failed = { failed: expect.anything() };
+      expect(hidden.atEvent.at(-1)!.entries, "kept by the time the event ends").toEqual([
+        failed,
+        { hidden: expect.any(Number) },
+      ]);
+      expect(hidden.written, "kept by each write after it").toEqual([{ hidden: expect.any(Number) }]);
+      expect(hidden.ownLater.entries, "still kept, with what the page took in before it").toEqual([
+        { failed: expect.objectContaining({ tests: expect.objectContaining({ worker: 1 }) }) },
+        { hidden: expect.any(Number) },
+      ]);
+
+      // The page is still hidden, as the step's hide left it.
+      const atClick = await pressReload(page, "hidden and overwritten");
+
+      expect(atClick.at(-1), "kept by the time the page is asked to reload").toEqual({ reload: expect.any(Number) });
+    },
+
+    "two tabs keep each other's loads": async (device) => {
+      const { context, page, proxy } = device;
+      await openDocket(device);
+      // The first tab's own writes are done once it has been answered.
+      await expect
+        .poll(async () => (await newestLoad(page))?.answered, { message: "the first tab's first answer" })
+        .toEqual(expect.any(Number));
+      await page.evaluate(
+        (unusable) => {
+          const kept = JSON.parse(localStorage.getItem("docket.connection")!);
+          localStorage.setItem("docket.connection", JSON.stringify([...kept, unusable]));
+        },
+        { ...otherLoad("unusable"), served: "x" },
+      );
+      const second = await context.newPage();
+      await second.goto(`${proxy.url}/`);
+      await expect
+        .poll(async () => (await record(second)).map((load) => typeof load.answered), { message: "both loads kept" })
+        .toEqual(["number", "number"]);
+      const [one, two] = await record(second);
+
+      const first = await hide(page, "idle");
+
+      expect(first.atEvent, "the hidden tab's load, put last by the time the event ends").toEqual([
+        two,
+        { ...one, entries: [{ hidden: expect.any(Number) }] },
+      ]);
+      expect(first.later, "another tab's load, written as the event ended").toContainEqual(otherLoad("theirs"));
+      await setHidden(page, false);
+      await expect
+        .poll(async () => (await newestLoad(second))?.entries, { message: "the tab shown again" })
+        .toEqual([{ hidden: expect.any(Number) }, { shown: expect.any(Number) }]);
+
+      // The hidden tab's load with 20 entries, among 8 others: one over each limit.
+      const entries = Array.from({ length: 20 }, (_, i) => ({ shown: i + 1 }));
+      const [, ...newerEntries] = entries;
+      const [oldest, ...others] = ["o1", "o2", "o3", "o4", "o5", "o6", "o7"].map(otherLoad);
+
+      // "just updated" keeps Elm's port busy, so only the shell's put is in storage
+      // as the event ends. Idle, Elm writes its own load over the seeded entries.
+      const { atEvent } = await hide(page, "just updated", [oldest, { ...one, entries }, ...others, two]);
+
+      expect(atEvent, "the seeded load, put last by the time the event ends, within both limits").toEqual([
+        ...others,
+        two,
+        { ...one, entries: [...newerEntries, { hidden: expect.any(Number) }] },
+      ]);
+
+      // A load's start, with another tab's load kept since Elm read the text. The
+      // load lacks the hidden entry, which Elm has sent since the shell put it.
+      const hidden = atEvent.at(-1)!;
+      const own = { ...hidden, entries: hidden.entries.slice(0, -1) };
+      const started = await page.evaluate(
+        ({ own, since }) => {
+          localStorage.setItem("docket.connection", JSON.stringify([since]));
+          storeConnection({ load: own, start: { was: "[]", tidied: "[]" } });
+          return JSON.parse(localStorage.getItem("docket.connection")!) as Load[];
+        },
+        { own, since: otherLoad("since") },
+      );
+
+      expect(started, "both loads, the starting one put last").toEqual([otherLoad("since"), own]);
+    },
+
+    "storage that takes nothing costs only the earlier loads": async (device) => {
+      const { context, page, server } = device;
+      await context.addInitScript(() => {
+        const refuse = () => {
+          throw new DOMException("storage takes nothing", "SecurityError");
+        };
+        Object.assign(Storage.prototype, { getItem: refuse, setItem: refuse });
+      });
+      await openDocket(device);
+
+      const connection = await fileReport(page, server, "no storage");
+
+      expect(connection).toMatchObject([{ how: "navigate", served: "docket" }]);
     },
 
     "picks made on two kept pages each land once": async (device) => {
@@ -475,6 +777,7 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
       await reload(page);
 
       await expectChangedStyle(page);
+      await expectServed(page, "worker");
     },
 
     "a page that takes longer than 3 s is not waited for": async (device) => {
@@ -765,11 +1068,15 @@ test("a reload while docket cannot be reached", async ({ browser }) => {
       await expect(newer(page)).toContainText("A newer version is ready.");
     },
 
-    "the page kept is the last one that reached the device": async (device) => {
+    "the page kept is the last one that reached the device, also one that cannot say how it was served": async (
+      device,
+    ) => {
       const { page, proxy } = device;
       await openDocket(device, "/work");
       await device.restart(await restyled);
-      await reload(page);
+      proxy.replies = (path) => (addresses.includes(path) ? "unserved" : "pass");
+      const handedOut = await (await reload(page))!.text();
+      expect(handedOut, "the page handed out").not.toContain('served: "');
       await expectChangedStyle(page);
       proxy.replies = all("silence");
 

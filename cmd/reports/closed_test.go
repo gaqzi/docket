@@ -52,7 +52,8 @@ func TestReports_lists_the_reports_of_every_log_file_there_is(t *testing.T) {
 		logLine(10, "2026-03-11T09:00:10Z", "report.filed", committedReportData("r4", "The tab is blank", "abc123", `"format":"page-commit"`)),
 	)
 	writeFile(t, filepath.Join(dir, "reports", "r2", "reviewed"), "dk-7\n")
-	mkdir(t, filepath.Join(dir, "reports", "r3"))
+	pagePath := filepath.Join(dir, "reports", "r3", "page.json")
+	writeFile(t, pagePath, `{"connection":[{"page":"p1","at":1773133200000,"how":"navigate","served":"worker","answered":1773133201000,"entries":[]}]}`)
 	env := bareEnv(t.TempDir())
 
 	listed := run(t, env, "--log", logFile)
@@ -62,6 +63,9 @@ func TestReports_lists_the_reports_of_every_log_file_there_is(t *testing.T) {
 	requireStdout(t, listed,
 		"r3 2026-03-10T09:00:07Z abc123 The list jumps",
 		"page commit: def456 (differs from the server's abc123)",
+		"connection: no failed check in the last page load",
+		"files:",
+		"  "+pagePath,
 		"actions before it:",
 		`  2 2026-03-10T09:00:02Z step.two s1 {"n":2}`,
 		`  3 2026-03-10T09:00:03Z step.three s1 {"n":3}`,
@@ -70,6 +74,7 @@ func TestReports_lists_the_reports_of_every_log_file_there_is(t *testing.T) {
 		`  6 2026-03-10T09:00:06Z step.six s1 {"n":6}`,
 		"r4 2026-03-11T09:00:10Z abc123 The tab is blank",
 		"page commit: abc123 (same as the server's)",
+		"connection: not recorded",
 		"actions before it:",
 		`  8 2026-03-11T09:00:08Z log.started s1 {"closed":"`+closedName+`","seq":7,"report":"r3","apply":[],"repeats":[]}`,
 		`  9 2026-03-11T09:00:09Z step.nine s1 {"n":9}`,

@@ -1136,7 +1136,7 @@ reloadedThrough : (Encode.Value -> String) -> List Step -> (Main.Model -> Expect
 reloadedThrough written list want model =
     case run list model of
         Ok ( _, held ) ->
-            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (written (Encode.list identity held)), touch = False }
+            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (written (Encode.list identity held)), touch = False, connection = Fixtures.connection }
                 |> Tuple.first
                 |> want
 
@@ -1169,7 +1169,7 @@ restoredOlder list want =
 
 restoring : (Main.Model -> Expectation) -> Main.Model -> Expectation
 restoring want saved =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
         |> want

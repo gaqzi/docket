@@ -1,4 +1,4 @@
-module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, connection, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite)
 
 import Api
 import Board exposing (Status(..))
@@ -13,16 +13,24 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
 
 
+{-| What the shell says of the connection record at a page's start: nothing
+kept, and a page from docket through its worker.
+-}
+connection : { kept : Maybe String, at : Int, how : String, served : String }
+connection =
+    { kept = Nothing, at = 1798207140000, how = "navigate", served = "worker" }
+
+
 fresh : Main.Model
 fresh =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = connection } |> Tuple.first
 
 
 {-| The page as fresh, open on a phone.
 -}
 phone : Main.Model
 phone =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = True } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = True, connection = connection } |> Tuple.first
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends

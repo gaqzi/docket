@@ -418,7 +418,7 @@ reloaded msg model =
         held =
             List.foldl Fixtures.storageWrite [] (Main.unsentWritesFor model msg)
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
         |> Tuple.first
 
 
@@ -427,7 +427,7 @@ has no line, when the saved page does not decode.
 -}
 restored : Main.Model -> Main.Model
 restored filed =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply
             [ Main.ReportLoaded

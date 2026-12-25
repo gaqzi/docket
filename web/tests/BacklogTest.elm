@@ -497,7 +497,7 @@ snapshots =
 
 opened : String -> Maybe String -> Main.Model
 opened view unsent =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = unsent, touch = False } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = unsent, touch = False, connection = Fixtures.connection } |> Tuple.first
 
 
 loaded : Main.Model
@@ -631,7 +631,7 @@ groupReads ( heading, ids ) group =
 -}
 restoring : Main.Model
 restoring =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False } |> Tuple.first
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
 
 
 {-| The arrival of a report with these messages, filed from this page.

@@ -2773,7 +2773,7 @@ reloadBar config =
 -}
 reloadOffer : msg -> List (Html msg)
 reloadOffer onReload =
-    [ button [ onClick onReload ] [ text "Reload" ]
+    [ button [ onClick onReload, attribute "data-reload" "" ] [ text "Reload" ]
     , text " (text you have typed but not sent is lost)"
     ]
 

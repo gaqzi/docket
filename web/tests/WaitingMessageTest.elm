@@ -194,7 +194,7 @@ saved =
 -}
 onWork : Main.Model
 onWork =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = False } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = False, connection = Fixtures.connection } |> Tuple.first
 
 
 modelAfter : List Main.Msg -> Main.Model

@@ -1,4 +1,4 @@
-module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, replyTimed, success, timeSince, zoneOffset)
+module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, replyTimed, success, timeSince, zoneOffset)
 
 {-| Whether the board polls get through, and what the page says when they do
 not. Every function here is pure.

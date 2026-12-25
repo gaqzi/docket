@@ -72,7 +72,7 @@ suite =
                         , Query.children [] >> Query.count (Expect.equal 4)
                         , Query.children [] >> Query.index 0 >> Query.has [ exactText "A newer version is ready. " ]
                         , Query.children [] >> Query.index 1 >> Query.has [ tag "br" ]
-                        , Query.children [] >> Query.index 2 >> Query.has [ tag "button", exactText "Reload" ]
+                        , Query.children [] >> Query.index 2 >> Query.has [ tag "button", exactText "Reload", attribute (Html.Attributes.attribute "data-reload" "") ]
                         , Query.children [] >> Query.index 3 >> Query.has [ exactText " (text you have typed but not sent is lost)" ]
                         ]
         , test "pressing Reload asks for the reload" <|
@@ -125,7 +125,7 @@ suite =
             \_ ->
                 case Decode.decodeValue Main.modelDecoder (Main.encodeModel offering) of
                     Ok saved ->
-                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
                             |> Tuple.first
                             |> apply
                                 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved })

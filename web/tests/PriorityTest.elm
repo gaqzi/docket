@@ -910,7 +910,7 @@ ready listed_ =
 -}
 page : List ( String, List Listed ) -> Main.Model
 page projects =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False }
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply [ read 1 projects ]
 
@@ -1034,7 +1034,7 @@ saving filed =
 
 restoring : Main.Report -> Main.Model
 restoring report =
-    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "backlog", unsent = Nothing, touch = False }
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (Ok report) ]
 

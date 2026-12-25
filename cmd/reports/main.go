@@ -1,8 +1,8 @@
 // Command reports lists the reports filed to the docket log, and to the closed
 // files beside it, that the owner has not reviewed, each with its text, its
-// files and the actions before it, and records the outcome of a review. It
-// opens the log files read-only and writes nothing but a reviewed file, and only
-// under done.
+// files and the actions before it, and records the outcome of a review. It tells
+// what the page of each report recorded of its connection. It opens the log
+// files read-only and writes nothing but a reviewed file, and only under done.
 package main
 
 import (
@@ -61,6 +61,8 @@ type report struct {
 	index int
 	// reviewHidden is set when an attachment is named like the review record.
 	reviewHidden bool
+	// connection is read only for the reports the listing shows in full.
+	connection connection
 }
 
 // logFile is the lines of one log file and the reports filed in it.
@@ -167,6 +169,7 @@ func list(stdout io.Writer, folder string, r report, entries []entry, all bool) 
 	if err != nil {
 		return err
 	}
+	r.connection = readConnection(folder, r.ID)
 	_, _ = fmt.Fprint(stdout, block(r, files, entries)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	return nil
 }
@@ -255,8 +258,8 @@ func pageCommitLine(server, page string) string {
 }
 
 // block is the listing of one report: a header with the first line of its
-// text, the rest of the text, its page's commit, its files and the actions before
-// it.
+// text, the rest of the text, its page's commit, its connection, its files and
+// the actions before it.
 func block(r report, files []string, entries []entry) string {
 	var b strings.Builder
 	first, rest, _ := strings.Cut(r.Text, "\n")
@@ -265,6 +268,7 @@ func block(r report, files []string, entries []entry) string {
 		fmt.Fprintf(&b, "  %s\n", escape(strings.TrimRight(line, "\n")))
 	}
 	fmt.Fprintln(&b, pageCommitLine(r.Build, r.PageCommit))
+	b.WriteString(connectionLines(r.connection))
 	if len(files) > 0 {
 		b.WriteString("files:\n")
 		for _, f := range files {

@@ -22,7 +22,7 @@ async function fetchWhole(path, signal, heard) {
   const reply = await fetch(path, {cache: "no-store", signal});
   heard();
   // A 5xx is what stands in front of a docket that cannot be reached.
-  if (reply.status >= 500) throw new Error(`${path} answered ${reply.status}`);
+  if (reply.status >= 500) throw Object.assign(new Error(`${path} answered ${reply.status}`), {status: reply.status});
   const listen = new TransformStream({
     transform(chunk, stream) {
       heard();
@@ -138,15 +138,22 @@ function keep(files) {
 // browser opens to docket and a hung install one more, so there is no second.
 let behind = null;
 
+// How a page kept in place of a download that failed so is said to be served.
+// fetch fails with a TypeError when the network does.
+function keptAfter(err) {
+  if (err instanceof TypeError) return "kept-network-error";
+  return err.status >= 500 ? "kept-5xx" : "kept-other";
+}
+
 // Docket's page from a download that has arrived, its set kept unless docket
-// refused it, or null when the download failed.
+// refused it, or keptAfter's word when the download failed.
 async function freshPage(address, abort) {
   let files;
   try {
     files = await download(address, abort, together);
   } catch (err) {
     console.warn("cannot download the page", err);
-    return null;
+    return keptAfter(err);
   }
   if (!files.page.ok) return files.page;
   // Another download behind is older, and must not replace this one.
@@ -187,9 +194,11 @@ function goOnBehind(event, address, abort, fresh) {
   event.waitUntil(behind.done);
 }
 
-// The page as handed out, rewritten for this load.
-async function handOut(page, view) {
-  return new Response(rewrite(await page.text(), buildOf(page), view), page);
+// The page as handed out, rewritten for this load. A page from before it said
+// how it was served has nothing to say it in.
+async function handOut(page, view, served) {
+  const html = rewrite(await page.text(), buildOf(page), view).replace(/served: "[^"]*"/, `served: "${served}"`);
+  return new Response(html, page);
 }
 
 // A page fresh from docket. Its refusal, and a page that cannot be rewritten,
@@ -197,7 +206,7 @@ async function handOut(page, view) {
 async function show(page, view) {
   if (!page.ok) return page;
   try {
-    return await handOut(page.clone(), view);
+    return await handOut(page.clone(), view, "worker");
   } catch (err) {
     console.warn("showing the page as docket served it", err);
     return page;
@@ -212,15 +221,15 @@ async function loadPage(event, address) {
   const fresh = freshPage(address, abort);
   const late = new Promise((done) => setTimeout(done, patience));
   const inTime = await Promise.race([fresh, late]);
-  if (inTime) return show(inTime, view);
+  if (inTime instanceof Response) return show(inTime, view);
   const kept = await caches.match("/", {cacheName});
   if (!kept) {
     const page = await fresh;
-    return page ? show(page, view) : fetch(event.request);
+    return page instanceof Response ? show(page, view) : fetch(event.request);
   }
-  // Undefined is a download still under way; null is one that failed.
+  // Undefined is a download still under way; a word is why one failed.
   if (inTime === undefined) goOnBehind(event, address, abort, fresh);
-  return handOut(kept, view);
+  return handOut(kept, view, inTime || "kept-late");
 }
 
 async function keptFile(request) {
@@ -251,6 +260,12 @@ async function keepFirst() {
 
 self.addEventListener("install", (event) => {
   event.waitUntil(keepFirst());
+});
+
+// A page testing its connection asks for a sign of life, over a channel of its
+// own, as any other message to the page is a pressed notification.
+self.addEventListener("message", (event) => {
+  if (event.data === "alive?") event.ports[0].postMessage("alive");
 });
 
 self.addEventListener("push", (event) => {

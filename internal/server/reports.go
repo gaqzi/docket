@@ -79,6 +79,8 @@ type pageParts struct {
 	Model    json.RawMessage `json:"model"`
 	Messages json.RawMessage `json:"messages"`
 	Scroll   json.RawMessage `json:"scroll"`
+	// Connection is the page's record of its connection, kept as sent.
+	Connection json.RawMessage `json:"connection,omitempty"`
 	// RestoreFrom marks how the page is restored; it is kept exactly as sent.
 	RestoreFrom json.RawMessage `json:"restoreFrom,omitempty"`
 	// Commit is recorded in the report's line, and not kept in page.json.
@@ -93,6 +95,8 @@ func (p pageParts) violation() string {
 		return "scroll is missing"
 	case len(p.Messages) == 0 || p.Messages[0] != '[':
 		return "messages is missing or not an array"
+	case len(p.Connection) != 0 && p.Connection[0] != '[' && string(p.Connection) != "null":
+		return "connection is not an array"
 	case p.Commit != "" && !pageCommitPattern.MatchString(p.Commit):
 		return fmt.Sprintf("commit %.80q is not unknown or 1 to 64 lowercase hex digits, with or without -modified", p.Commit)
 	}
@@ -282,6 +286,9 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	}
 	up.pageCommit = cmp.Or(page.Commit, unknownCommit)
 	page.Commit = ""
+	if string(page.Connection) == "null" {
+		page.Connection = nil
+	}
 	up.page = page
 	return up, nil
 }

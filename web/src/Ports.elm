@@ -1,4 +1,4 @@
-port module Ports exposing (clickedOutsideBead, focusUnmoved, glide, push, pushReported, reportStore, reportStored, screenAsked, screenRead, showScreen, storeUnsent)
+port module Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, showScreen, storeConnection, storeUnsent, testConnection)
 
 {-| What the page asks of its shell.
 -}
@@ -69,3 +69,26 @@ port screenRead : String -> Cmd msg
 board after a pressed notification.
 -}
 port screenAsked : (String -> msg) -> Sub msg
+
+
+{-| Has the shell write this page's load into the connection record, as
+{ load, start }. start is null but with the write at the start of a load, where
+it is { was, tidied }: the kept text the page was given, or null, and its
+loads with this one, as text.
+-}
+port storeConnection : Encode.Value -> Cmd msg
+
+
+{-| Has the shell test the connection, for the run of this number.
+-}
+port testConnection : Int -> Cmd msg
+
+
+{-| What a test found, sent as each finding happens.
+-}
+port connectionTested : (Encode.Value -> msg) -> Sub msg
+
+
+{-| The page was hidden or shown, or Reload pressed: the event and its time.
+-}
+port pageEventSeen : (Encode.Value -> msg) -> Sub msg

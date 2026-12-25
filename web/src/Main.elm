@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -10,6 +10,7 @@ import Browser.Events
 import Browser.Navigation
 import Bytes.Encode
 import Connection
+import ConnectionRecord
 import Dict exposing (Dict)
 import File
 import Guide
@@ -89,6 +90,9 @@ type alias Model =
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
     , start : Start.State
     , removing : Maybe String -- the session whose stack asks about removing it
+
+    -- Nothing on a page that restores a report or shows the style guide.
+    , connectionRecord : Maybe ConnectionRecord.Record
     }
 
 
@@ -167,6 +171,8 @@ type alias Report =
 
 {-| What the page's shell starts it with: unsent is what storage holds of the
 changes not yet sent, and touch that the device has a touch screen and no mouse.
+connection is what the connection record starts from: the loads storage kept, and
+when, how and from where this one was loaded.
 -}
 type alias Flags =
     { page : String
@@ -176,6 +182,7 @@ type alias Flags =
     , view : String
     , unsent : Maybe String
     , touch : Bool
+    , connection : { kept : Maybe String, at : Int, how : String, served : String }
     }
 
 
@@ -273,6 +280,9 @@ type Msg
     | StartSubmitted
     | BeadTicked Backlog.Ref
     | SelectionStartPressed
+    | CheckTimed { sent : Time.Posix, ended : Time.Posix } Msg
+    | ConnectionTested Int ConnectionRecord.Finding
+    | PageEventSeen { event : ConnectionRecord.Event, at : Time.Posix }
     | NoOp
 
 
@@ -315,6 +325,8 @@ subscriptions model =
             , Ports.reportStored reportStoredMsg
             , Ports.pushReported pushReportedMsg
             , Ports.screenAsked TabOpened
+            , Ports.connectionTested connectionTestedMsg
+            , Ports.pageEventSeen pageEventSeenMsg
             , if Sync.counting model.sync || Outbox.counting model.reports || Priorities.counting model.priorities || Start.counting model.start then
                 Time.every 1000 (\_ -> RetryTicked)
 
@@ -1170,6 +1182,7 @@ init flags =
             , shiftPressed = Set.empty
             , start = Start.fromStorage (storedAtStart flags)
             , removing = Nothing
+            , connectionRecord = connectionRecordAtStart flags
             }
     in
     if model.screen == "style-guide" then
@@ -1178,8 +1191,132 @@ init flags =
     else
         ( model
         , storingFirst (unsentWritesAtStart flags)
-            (Cmd.batch [ storeReports (reportStoreAtStart flags), commandsFor model Started, readClock ])
+            (Cmd.batch
+                [ storeReports (reportStoreAtStart flags)
+                , commandsFor model Started
+                , readClock
+                , connectionRecordWriteAtStart flags |> Maybe.map (storingConnection (connectionRecordTidyAtStart flags)) |> Maybe.withDefault Cmd.none
+                ]
+            )
         )
+
+
+{-| The record of this load; a page that does not take up storage keeps none.
+-}
+connectionRecordAtStart : Flags -> Maybe ConnectionRecord.Record
+connectionRecordAtStart flags =
+    if startsFromStorage flags then
+        Just (ConnectionRecord.init flags.page flags.connection)
+
+    else
+        Nothing
+
+
+{-| This load as the page writes it to storage when it starts.
+-}
+connectionRecordWriteAtStart : Flags -> Maybe Encode.Value
+connectionRecordWriteAtStart =
+    connectionRecordAtStart >> Maybe.map ConnectionRecord.load
+
+
+{-| The kept text the page was given as it started, and the loads of that text
+with this one, which leaves out those that cannot be read.
+-}
+connectionRecordTidyAtStart : Flags -> Maybe { was : Maybe String, tidied : String }
+connectionRecordTidyAtStart flags =
+    connectionRecordAtStart flags
+        |> Maybe.map (\record -> { was = flags.connection.kept, tidied = Encode.encode 0 (ConnectionRecord.report record) })
+
+
+{-| Has the shell write this load. tidy is given with the write at the start.
+-}
+storingConnection : Maybe { was : Maybe String, tidied : String } -> Encode.Value -> Cmd msg
+storingConnection tidy load =
+    let
+        start : { was : Maybe String, tidied : String } -> Encode.Value
+        start { was, tidied } =
+            Encode.object
+                [ ( "was", was |> Maybe.map Encode.string |> Maybe.withDefault Encode.null )
+                , ( "tidied", Encode.string tidied )
+                ]
+    in
+    Ports.storeConnection
+        (Encode.object
+            [ ( "load", load )
+            , ( "start", tidy |> Maybe.map start |> Maybe.withDefault Encode.null )
+            ]
+        )
+
+
+{-| This load to write, when the message changes it.
+-}
+connectionRecordWriteFor : Model -> Msg -> Maybe Encode.Value
+connectionRecordWriteFor model msg =
+    changedLoad model.connectionRecord (Tuple.first (update msg model)).connectionRecord
+
+
+changedLoad : Maybe ConnectionRecord.Record -> Maybe ConnectionRecord.Record -> Maybe Encode.Value
+changedLoad before after =
+    if before == after then
+        Nothing
+
+    else
+        Maybe.map ConnectionRecord.load after
+
+
+{-| The run of failed checks to test, when the message makes a test due.
+-}
+connectionRecordTestFor : Model -> Msg -> Maybe Int
+connectionRecordTestFor model msg =
+    Tuple.second (connectionRecordAfter msg model.connectionRecord)
+
+
+{-| The record after the message, and the run a test is then due for.
+-}
+connectionRecordAfter : Msg -> Maybe ConnectionRecord.Record -> ( Maybe ConnectionRecord.Record, Maybe Int )
+connectionRecordAfter msg held =
+    case held of
+        Just record ->
+            Tuple.mapFirst Just (addToConnectionRecord msg record)
+
+        Nothing ->
+            ( Nothing, Nothing )
+
+
+addToConnectionRecord : Msg -> ConnectionRecord.Record -> ( ConnectionRecord.Record, Maybe Int )
+addToConnectionRecord msg record =
+    case msg of
+        CheckTimed times reply ->
+            case failedCheck reply of
+                Just outcome ->
+                    ConnectionRecord.failed outcome times record
+
+                Nothing ->
+                    ( ConnectionRecord.answered times.ended record, Nothing )
+
+        PageEventSeen seen ->
+            ( ConnectionRecord.happened seen.event seen.at record, Nothing )
+
+        ConnectionTested run finding ->
+            ( ConnectionRecord.tested run finding record, Nothing )
+
+        _ ->
+            ( record, Nothing )
+
+
+{-| How a check's reply failed; Nothing for an answer.
+-}
+failedCheck : Msg -> Maybe ConnectionRecord.Outcome
+failedCheck reply =
+    case reply of
+        PageServed _ served ->
+            failedCheck served
+
+        BoardLoaded _ (Err error) ->
+            Connection.outcome error
+
+        _ ->
+            Nothing
 
 
 {-| Asks for the page's zone, which the time of the last reply is shown in.
@@ -1234,7 +1371,7 @@ reportStoreAtStart flags =
 
 
 {-| Whether the page takes up what storage holds: not while it restores a
-report, nor as the style guide.
+report, nor as the style guide. keepsRecord in the page's shell must match this.
 -}
 startsFromStorage : Flags -> Bool
 startsFromStorage flags =
@@ -1257,7 +1394,51 @@ restore msgs model =
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
+    let
+        ( next, cmd ) =
+            updatePage msg model
+
+        ( record, testDue ) =
+            connectionRecordAfter msg next.connectionRecord
+    in
+    ( { next | connectionRecord = record }
+    , besideConnectionRecordCommands
+        (List.filterMap identity
+            [ Maybe.map (storingConnection Nothing) (changedLoad model.connectionRecord record)
+            , Maybe.map Ports.testConnection testDue
+            ]
+        )
+        cmd
+    )
+
+
+{-| The page's command beside the record's; with none of the record's, the
+page's itself.
+-}
+besideConnectionRecordCommands : List (Cmd Msg) -> Cmd Msg -> Cmd Msg
+besideConnectionRecordCommands commands cmd =
+    if List.isEmpty commands then
+        cmd
+
+    else
+        Cmd.batch (cmd :: commands)
+
+
+{-| What the message does to the page, the record apart. A message that is only
+the record's leaves the page as it is.
+-}
+updatePage : Msg -> Model -> ( Model, Cmd Msg )
+updatePage msg model =
     case msg of
+        CheckTimed _ reply ->
+            updatePage reply model
+
+        ConnectionTested _ _ ->
+            ( model, Cmd.none )
+
+        PageEventSeen _ ->
+            ( model, Cmd.none )
+
         PageServed id reply ->
             updateUnwrapped reply { model | newerPage = id /= model.pageBuild }
 
@@ -1890,6 +2071,12 @@ isRecorded model msg =
             False
 
         VisibilityChanged _ ->
+            False
+
+        ConnectionTested _ _ ->
+            False
+
+        PageEventSeen _ ->
             False
 
         _ ->
@@ -3388,6 +3575,66 @@ pushReportedMsg value =
         |> Result.withDefault NoOp
 
 
+{-| Reads what the shell found in a test of the connection; anything else is
+NoOp.
+-}
+connectionTestedMsg : Decode.Value -> Msg
+connectionTestedMsg value =
+    let
+        finding : Decoder ConnectionRecord.Finding
+        finding =
+            Decode.oneOf
+                [ Decode.field "offline" (Decode.succeed ConnectionRecord.Offline)
+                , Decode.field "worker" (Decode.succeed ConnectionRecord.WorkerAnswered)
+                , otherRoute
+                ]
+
+        -- A 5xx on the other route is no answer.
+        otherRoute : Decoder ConnectionRecord.Finding
+        otherRoute =
+            Decode.map2 Tuple.pair (Decode.field "other" Decode.int) (Decode.field "status" Decode.int)
+                |> Decode.andThen
+                    (\( at, status ) ->
+                        if status < 500 then
+                            Decode.succeed (ConnectionRecord.OtherAnswered (Time.millisToPosix at))
+
+                        else
+                            Decode.fail "the other route did not answer"
+                    )
+    in
+    Decode.decodeValue (Decode.map2 ConnectionTested (Decode.field "run" Decode.int) finding) value
+        |> Result.withDefault NoOp
+
+
+{-| Reads an event of the page as the shell saw it; anything else is NoOp.
+-}
+pageEventSeenMsg : Decode.Value -> Msg
+pageEventSeenMsg value =
+    let
+        event : String -> Decoder ConnectionRecord.Event
+        event name =
+            case name of
+                "hidden" ->
+                    Decode.succeed ConnectionRecord.Hidden
+
+                "shown" ->
+                    Decode.succeed ConnectionRecord.Shown
+
+                "reload" ->
+                    Decode.succeed ConnectionRecord.Reload
+
+                _ ->
+                    Decode.fail ("unknown page event " ++ name)
+    in
+    Decode.decodeValue
+        (Decode.map2 (\seen at -> PageEventSeen { event = seen, at = Time.millisToPosix at })
+            (Decode.field "event" Decode.string |> Decode.andThen event)
+            (Decode.field "at" Decode.int)
+        )
+        value
+        |> Result.withDefault NoOp
+
+
 {-| Reads what storage answers; anything else is NoOp.
 -}
 reportStoredMsg : Decode.Value -> Msg
@@ -3746,6 +3993,7 @@ restoreReport report model =
                 , pageCommit = model.pageCommit
                 , newerPage = model.newerPage
                 , touch = model.touch
+                , connectionRecord = model.connectionRecord
                 , boardTag = model.boardTag
                 , boardRestored = True
                 , beadsInFlight = model.beadsInFlight
@@ -3815,18 +4063,23 @@ referencePage kept model scroll =
     pageObject model (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
 
 
-{-| A report's page: the page's commit, with its model and messages as given in
-either form.
+{-| A report's page: the page's commit and record, with its model and messages
+as given in either form.
 -}
 pageObject : Model -> Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
 pageObject page model msgs scroll =
     Encode.object
-        [ ( "commit", Encode.string page.pageCommit )
-        , ( "model", model )
-        , ( "restoreFrom", Encode.string "model" )
-        , ( "messages", Encode.list identity msgs )
-        , ( "scroll", encodeScroll scroll )
-        ]
+        ([ ( "commit", Encode.string page.pageCommit )
+         , ( "model", model )
+         , ( "restoreFrom", Encode.string "model" )
+         , ( "messages", Encode.list identity msgs )
+         , ( "scroll", encodeScroll scroll )
+         ]
+            ++ (page.connectionRecord
+                    |> Maybe.map (\record -> [ ( "connection", ConnectionRecord.report record ) ])
+                    |> Maybe.withDefault []
+               )
+        )
 
 
 {-| Of each run of typing in the report box, or on one card, the last message.
@@ -4823,6 +5076,15 @@ encodeMsg msg =
         SelectionStartPressed ->
             tagged "SelectionStartPressed" []
 
+        CheckTimed _ reply ->
+            encodeMsg reply
+
+        ConnectionTested _ _ ->
+            tagged "ConnectionTested" []
+
+        PageEventSeen _ ->
+            tagged "PageEventSeen" []
+
         NoOp ->
             tagged "NoOp" []
 
@@ -5358,6 +5620,7 @@ modelDecoder =
                         , shiftPressed = shiftPressed
                         , start = start
                         , removing = removing
+                        , connectionRecord = Nothing
                         }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -5771,33 +6034,46 @@ commandsFor model msg =
 
 send : Model -> Msg -> Api.Request -> Cmd Msg
 send model msg request =
-    let
-        -- A change's request names it, whichever message sent it, and more than
-        -- one message asks for the projects. The backlog's read goes out beside
-        -- the board's, under the same message.
-        expect : Http.Expect Msg
-        expect =
-            if request == Api.projectsRequest model.page then
-                expectProjects
+    -- Many messages ask for the board, so a check is told by its address.
+    if String.startsWith (Api.boardRequest model.page 0 Nothing).url request.url then
+        sendCheck request
 
-            else
-                request.headers
-                    |> List.filter (Tuple.first >> (==) "Docket-Change")
-                    |> List.head
-                    |> Maybe.map (Tuple.second >> expectChange)
-                    |> Maybe.withDefault
-                        (if request.url == (Api.backlogRequest model.page).url then
-                            Http.expectStringResponse BacklogLoaded Api.backlogResult
+    else
+        let
+            -- A change's request names it, whichever message sent it, and more
+            -- than one message asks for the projects. The backlog's read goes
+            -- out beside the board's, under the same message.
+            expect : Http.Expect Msg
+            expect =
+                if request == Api.projectsRequest model.page then
+                    expectProjects
 
-                         else
-                            expectOfMsg model msg
-                        )
-    in
-    sendExpecting expect request
+                else
+                    request.headers
+                        |> List.filter (Tuple.first >> (==) "Docket-Change")
+                        |> List.head
+                        |> Maybe.map (Tuple.second >> expectChange)
+                        |> Maybe.withDefault
+                            (if request.url == (Api.backlogRequest model.page).url then
+                                Http.expectStringResponse BacklogLoaded Api.backlogResult
+
+                             else
+                                expectOfMsg model msg
+                            )
+        in
+        sendExpecting expect request
 
 
+{-| What reads the reply to a request that only its message tells apart. The
+reply to one that has no line here is ignored.
+-}
 expectOfMsg : Model -> Msg -> Http.Expect Msg
 expectOfMsg model msg =
+    let
+        ignored : Http.Expect Msg
+        ignored =
+            Http.expectWhatever (\_ -> NoOp)
+    in
     case msg of
         Started ->
             case model.restoring of
@@ -5805,7 +6081,7 @@ expectOfMsg model msg =
                     Http.expectStringResponse ReportLoaded (reportResult id)
 
                 Nothing ->
-                    expectBoard
+                    ignored
 
         BeadOpened id _ ->
             Http.expectStringResponse (BeadLoaded id) Api.beadResult
@@ -5817,7 +6093,7 @@ expectOfMsg model msg =
             Http.expectStringResponse (FileLoaded session path) Api.fileResult
 
         _ ->
-            expectBoard
+            ignored
 
 
 expectTitle : String -> Http.Expect Msg
@@ -5848,19 +6124,23 @@ expectChange id =
     Http.expectStringResponse (Result.withDefault Sync.Failed >> ChangeReplied id) (Api.changeResult >> Ok)
 
 
-expectBoard : Http.Expect Msg
-expectBoard =
-    Http.expectStringResponse unwrapBoard (boardResponse >> Ok)
-
-
-unwrapBoard : Result Never Msg -> Msg
-unwrapBoard result =
-    case result of
-        Ok msg ->
-            msg
-
-        Err impossible ->
-            Basics.never impossible
+{-| Sends a check of the board, timed by the clock just before and after it.
+-}
+sendCheck : Api.Request -> Cmd Msg
+sendCheck request =
+    Task.map3 (\sent reply ended -> CheckTimed { sent = sent, ended = ended } reply)
+        Time.now
+        (Http.task
+            { method = request.method
+            , headers = List.map (\( k, v ) -> Http.header k v) request.headers
+            , url = request.url
+            , body = Maybe.withDefault Http.emptyBody (Maybe.map Http.jsonBody request.body)
+            , resolver = Http.stringResolver (boardResponse >> Ok)
+            , timeout = request.timeout
+            }
+        )
+        Time.now
+        |> Task.perform identity
 
 
 {-| A tag is kept only when it is a quoted 16 hex digit ETag, the form the

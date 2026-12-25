@@ -538,10 +538,10 @@ theStore =
                                 |> List.map (Encode.encode 0)
                                 |> Expect.equal expected
                 )
-                [ ( "the board", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
-                , ( "the backlog", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
-                , ( "a restored report", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }, [] )
-                , ( "the style guide", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }, [] )
+                [ ( "the board", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }, [ """{"list":true}""" ] )
+                , ( "the backlog", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False, connection = Fixtures.connection }, [ """{"list":true}""" ] )
+                , ( "a restored report", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }, [] )
+                , ( "the style guide", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False, connection = Fixtures.connection }, [] )
                 ]
             )
         , describe "answers as a message"
@@ -776,7 +776,7 @@ thePageCommit =
                             |> Decode.decodeValue Main.reportDecoder
                             |> Result.mapError Decode.errorToString
                 in
-                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
                     |> Tuple.first
                     |> apply (Main.ReportLoaded report :: boxWith "still broken" [])
                     |> commitsStored
@@ -794,7 +794,7 @@ thePageCommit =
 -}
 servedLater : Main.Model
 servedLater =
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Nothing, view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
 
 
@@ -1013,7 +1013,7 @@ restored =
                 |> Decode.decodeValue Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
-    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False, connection = Fixtures.connection }
         |> Tuple.first
         |> apply [ Main.ReportLoaded report ]
 

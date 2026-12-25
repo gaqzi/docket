@@ -11,7 +11,8 @@ import (
 // the server's commit, the page build id and the view. web/sw.js rewrites the
 // page id, the view and the links to app.js and style.css in every page it
 // hands out, fresh from docket or kept, and does not keep a page where one is
-// missing.
+// missing. It also rewrites the text saying how the page was served, and keeps a
+// page without it.
 const Template = `<!DOCTYPE html>
 <html>
 <head>
@@ -54,6 +55,100 @@ function writeUnsent(write) {
   } catch (err) {
     console.warn("cannot write " + unsentKey, err);
   }
+}
+// The record of how the last loads got through to docket. Elm keeps the rules
+// of what a load holds. The shell writes a load into the kept text in one step,
+// so that no other tab's write comes between its read and its write. Only the
+// entry of a hide or a Reload press is added to a load by the shell itself.
+const connectionKey = "docket.connection";
+function readConnection() {
+  try {
+    return localStorage.getItem(connectionKey);
+  } catch (err) {
+    console.warn("cannot read " + connectionKey, err);
+    return null;
+  }
+}
+// Puts the load last in the text, in place of its page's own, and keeps the
+// result: 8 loads are kept, as Elm keeps them.
+function writeLoad(load, text = readConnection()) {
+  let loads;
+  try {
+    loads = JSON.parse(text);
+  } catch (err) {
+    console.warn("replacing unreadable " + connectionKey, err);
+  }
+  if (!Array.isArray(loads)) loads = [];
+  const others = loads.filter((other) => other && other.page !== load.page);
+  try {
+    localStorage.setItem(connectionKey, JSON.stringify([...others, load].slice(-8)));
+  } catch (err) {
+    console.warn("cannot write " + connectionKey, err);
+  }
+}
+// The page id of this load, once Elm has had it stored: a page with no record
+// never writes.
+let ownPage = null;
+// The entry the shell last put, until Elm sends a load holding it.
+let entryElmLacks = null;
+function holdsEntry(load, {event, at}) {
+  return load.entries.some((entry) => entry[event] === at);
+}
+// start.tidied is the kept text as Elm tidied it, from start.was. It is built on
+// only while storage still holds that, as another tab may have written since.
+function storeConnection({load, start}) {
+  ownPage = load.page;
+  // A load without the entry was made before it, and would undo it.
+  if (entryElmLacks && !holdsEntry(load, entryElmLacks)) return;
+  entryElmLacks = null;
+  if (start && readConnection() === start.was) writeLoad(load, start.tidied);
+  else writeLoad(load);
+}
+// Adds the entry to this load's kept text, within the event: 20 entries are
+// kept, as Elm keeps them. Text that cannot be read or lacks this load is left
+// alone.
+function putEntry(event, at) {
+  if (ownPage === null) return;
+  let own;
+  try {
+    own = JSON.parse(readConnection()).find((load) => load && load.page === ownPage);
+    own.entries = [...own.entries, {[event]: at}].slice(-20);
+  } catch (err) {
+    console.warn("cannot add " + event + " to " + connectionKey, err);
+    return;
+  }
+  writeLoad(own);
+  entryElmLacks = {event, at};
+}
+function navigationType() {
+  const navigation = performance.getEntriesByType("navigation")[0];
+  const type = navigation && navigation.type;
+  return ["navigate", "reload", "back_forward"].includes(type) ? type : "other";
+}
+// A sign of life from the service worker; none within 10 s counts as none.
+function askWorker(alive) {
+  const worker = "serviceWorker" in navigator && navigator.serviceWorker.controller;
+  if (!worker) return;
+  const channel = new MessageChannel();
+  const late = setTimeout(() => channel.port1.close(), 10000);
+  channel.port1.onmessage = () => {
+    clearTimeout(late);
+    channel.port1.close();
+    alive();
+  };
+  worker.postMessage("alive?", [channel.port2]);
+}
+// Sends each finding as it happens. The fetch without credentials is the other
+// route: Chromium sends it on another connection than the page's checks.
+function testConnection(run) {
+  const found = (finding) => app.ports.connectionTested.send({run, ...finding});
+  if (!navigator.onLine) found({offline: true});
+  askWorker(() => found({worker: true}));
+  fetch("/manifest.webmanifest", {cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(10000)})
+    .then((reply) => {
+      found({other: Date.now(), status: reply.status});
+    })
+    .catch((err) => console.warn("no answer on the other route", err));
 }
 // The reports not yet filed, files and page snapshot included, kept for a
 // reload. A report that blocked or full storage would not take is held for this
@@ -252,6 +347,19 @@ window.addEventListener("touchstart", stopGlide, {passive: true});
 window.addEventListener("pointerdown", (e) => {
   if (e.clientX >= document.documentElement.clientWidth) stopGlide();
 }, {passive: true});
+// Elm sends one port message per timer tick after each of its updates, too late
+// for a page about to be frozen or loaded anew. So a change of visibility and a
+// press on Reload are heard here ahead of every other listener, and a hide and a
+// press are put in the kept text at once. Elm is told of all three.
+function seePageEvent(event) {
+  const at = Date.now();
+  if (event !== "shown") putEntry(event, at);
+  app.ports.pageEventSeen.send({event, at});
+}
+window.addEventListener("visibilitychange", () => seePageEvent(document.hidden ? "hidden" : "shown"), {capture: true});
+window.addEventListener("click", (e) => {
+  if (e.target.closest("[data-reload]")) seePageEvent("reload");
+}, {capture: true});
 // A click outside an open bead closes it. It is heard in the capture phase, as
 // options and links keep their clicks to themselves. A press that began inside
 // is not such a click, wherever it was let go; a key's click (detail 0) has no
@@ -265,8 +373,15 @@ window.addEventListener("click", (e) => {
   if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
   app.ports.clickedOutsideBead.send(null);
 }, {capture: true});
-const onReport = () => new URLSearchParams(location.search).has("report");
-const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
+// Docket takes an empty report for none.
+const onReport = () => Boolean(new URLSearchParams(location.search).get("report"));
+// A report and the style guide keep no record, and read none. This must match
+// startsFromStorage in Main.elm: a page that keeps a record but is given no kept
+// text here starts without its earlier loads, and nothing says so.
+const keepsRecord = !onReport() && location.pathname !== "/_internal/style-guide/";
+const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", connection: {kept: keepsRecord ? readConnection() : null, at: Date.now(), how: navigationType(), served: "docket"}, unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
+app.ports.storeConnection.subscribe(storeConnection);
+app.ports.testConnection.subscribe(testConnection);
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);

@@ -1,7 +1,8 @@
 package main
 
-// These tests are in package main to run docket through run, in process, where
-// a stand-in bd and git can be put first on PATH.
+// These tests are in package main for the helpers that the tests running docket
+// through run share with it. The test here runs the built binary, which gets
+// its own PATH with a stand-in bd and git first, so it can run in parallel.
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,11 +119,11 @@ func awaitPrefix(t *testing.T, base, prefix string) {
 	require.NoError(t, failed, "expected the board to be read for the prefix %s", prefix)
 }
 
-func TestRun_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
+func TestDocket_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
+	t.Parallel()
 	bin, project, sessions := t.TempDir(), t.TempDir(), t.TempDir()
 	testsetup.WriteScript(t, filepath.Join(bin, "bd"), slowBd)
 	testsetup.WriteScript(t, filepath.Join(bin, "git"), slowGit)
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")
 	session, err := json.Marshal(map[string]string{"sessionId": "s1", "cwd": project})
 	require.NoError(t, err, "expected the session file to marshal")
@@ -129,7 +131,16 @@ func TestRun_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {
 	var requests sync.WaitGroup
 	// Registered before docket starts, so it runs after docket has stopped.
 	t.Cleanup(requests.Wait)
-	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions)
+	stderr := &syncBuffer{}
+	logFile := filepath.Join(t.TempDir(), "log.jsonl")
+	r := launch(t, stderr, func(ctx context.Context) error {
+		cmd := exec.CommandContext(ctx, os.Getenv("DOCKET_TEST_BINARY"), "-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-log", logFile)
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		cmd.Stderr = stderr
+		// As a Ctrl-C, so docket ends what it runs before it exits.
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		return cmd.Run()
+	})
 	base := "http://127.0.0.1:" + r.waitForPort(t)
 	postAsk(t, base, "s1", project)
 	awaitPrefix(t, base, "sh")

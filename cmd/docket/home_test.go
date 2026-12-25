@@ -31,6 +31,7 @@ func getHome(t *testing.T, url string) homeReply {
 }
 
 func TestDocket_the_board_carries_its_HOME_as_home(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		env         []string

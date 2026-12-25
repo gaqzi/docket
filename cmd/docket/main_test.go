@@ -37,6 +37,12 @@ func TestMain(m *testing.M) {
 		removeBinaryDir(dir)
 		os.Exit(1)
 	}
+	// The tests in package main, which run the binary too, read its path here.
+	if err := os.Setenv("DOCKET_TEST_BINARY", docketBinary); err != nil {
+		fmt.Fprintln(os.Stderr, "expected to hand on the path of the binary:", err)
+		removeBinaryDir(dir)
+		os.Exit(1)
+	}
 	// goleak exits the process itself, so the folder is removed in its cleanup.
 	goleak.VerifyTestMain(closingIdle{m}, goleak.Cleanup(func(code int) {
 		removeBinaryDir(dir)
@@ -127,6 +133,7 @@ func exitStatus(t *testing.T, err error) int {
 }
 
 func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	bin := docketBinary
 	logFile := filepath.Join(dir, "log.jsonl")
@@ -145,6 +152,7 @@ func TestDocket_refuses_to_start_on_a_log_line_it_cannot_read(t *testing.T) {
 }
 
 func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *testing.T) {
+	t.Parallel()
 	bin := docketBinary
 	stateHome := t.TempDir()
 	home := t.TempDir()
@@ -183,6 +191,7 @@ func TestDocket_without_a_log_flag_keeps_its_log_under_the_state_directory(t *te
 }
 
 func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_on(t *testing.T) {
+	t.Parallel()
 	bin := docketBinary
 	logFile := filepath.Join(t.TempDir(), "log.jsonl")
 	tests := []struct {
@@ -224,6 +233,7 @@ func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_
 }
 
 func TestDocket_exits_for_a_flag_the_story_does_not_name_as_Go_flag_does(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		args     []string
@@ -311,6 +321,7 @@ func startDocketWithEnv(t *testing.T, env []string, logFile string) string {
 }
 
 func TestDocket_counts_a_request_it_served_under_its_route_pattern_at_metrics(t *testing.T) {
+	t.Parallel()
 	base := startDocket(t, filepath.Join(t.TempDir(), "log.jsonl"))
 
 	res, err := http.Get(base + "/metrics")
@@ -392,6 +403,7 @@ func readLogLines(t *testing.T, logFile string) []string {
 }
 
 func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdrawn(t *testing.T) {
+	t.Parallel()
 	logFile := writeLog(t, postedLine(1, "s1", askC1+","+askC2))
 	base := startDocket(t, logFile)
 
@@ -415,6 +427,7 @@ func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdraw
 }
 
 func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_changes(t *testing.T) {
+	t.Parallel()
 	logFile := writeLog(t, postedLine(1, "s1", askC1), postedLine(2, "s2", askC3))
 	base := startDocket(t, logFile)
 	linesBefore := readLogLines(t, logFile)
@@ -429,6 +442,7 @@ func TestDocket_a_session_cannot_withdraw_another_sessions_card_and_nothing_chan
 }
 
 func TestDocket_starts_on_a_log_holding_lines_from_before_withdrawal_and_a_withdrawal(t *testing.T) {
+	t.Parallel()
 	logFile := writeLog(t,
 		postedLine(1, "s1", askC1+","+askC2),
 		`{"seq":2,"at":"2026-12-17T10:00:01Z","session":"p1","action":"card.answered","data":{"card":"c1","answer":"8080"}}`+"\n",

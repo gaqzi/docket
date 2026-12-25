@@ -12,6 +12,7 @@ import (
 )
 
 func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_the_board(t *testing.T) {
+	t.Parallel()
 	sessions, cwd := t.TempDir(), t.TempDir()
 	pid := strconv.Itoa(os.Getpid())
 	require.NoError(t, os.WriteFile(filepath.Join(sessions, pid+".json"),
@@ -38,6 +39,7 @@ func TestRun_with_a_sessions_flag_shows_the_working_unit_of_a_live_session_on_th
 }
 
 func TestRun_with_a_sessions_flag_reports_a_record_line_with_no_colon_on_stderr(t *testing.T) {
+	t.Parallel()
 	sessions, cwd := t.TempDir(), t.TempDir()
 	pid := strconv.Itoa(os.Getpid())
 	require.NoError(t, os.WriteFile(filepath.Join(sessions, pid+".json"),

@@ -46,6 +46,7 @@ func startForPort(t *testing.T, flags ...string) string {
 }
 
 func TestRun_the_board_holds_the_notification_key_only_at_a_name_that_notifies(t *testing.T) {
+	t.Parallel()
 	// Only a row on the https port needs four digits, which the system does not
 	// promise, so the other rows let it pick.
 	tests := []struct {

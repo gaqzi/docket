@@ -68,6 +68,7 @@ func turnOnDevice(t *testing.T, base, host, endpoint string) {
 }
 
 func TestRun_with_a_host_name_reaches_the_push_service_of_a_device_when_asks_are_posted(t *testing.T) {
+	t.Parallel()
 	endpoint, reached := pushService(t)
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-host", "docket.example")
 	port := r.waitForPort(t)

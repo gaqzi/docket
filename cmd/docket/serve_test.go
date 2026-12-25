@@ -130,6 +130,7 @@ func dialling(ln net.Listener) (func(), <-chan error) {
 }
 
 func TestServe_on_a_failing_listener_tells_that_it_is_stopping_while_the_others_are_still_open(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err, "expected to listen on a free port")
 	stopping, dialled := dialling(ln)
@@ -166,6 +167,7 @@ func (r *running) hasReturned() bool {
 }
 
 func TestServe_a_failing_listener_closes_the_other_and_returns_its_own_error(t *testing.T) {
+	t.Parallel()
 	other := newOpenListener()
 	broken := &brokenListener{after: other.accepting, err: errors.New("broken listener")}
 	r := startServe(t, http.NotFoundHandler(), other, broken)
@@ -178,6 +180,7 @@ func TestServe_a_failing_listener_closes_the_other_and_returns_its_own_error(t *
 }
 
 func TestServe_returns_only_once_the_goroutine_of_every_listener_has_ended(t *testing.T) {
+	t.Parallel()
 	lingering := newLingeringListener()
 	broken := &brokenListener{after: lingering.closing, err: errors.New("broken listener")}
 	release := sync.OnceFunc(func() { close(lingering.release) })
@@ -193,6 +196,7 @@ func TestServe_returns_only_once_the_goroutine_of_every_listener_has_ended(t *te
 }
 
 func TestServe_on_cancel_returns_only_once_the_goroutine_of_every_listener_has_ended(t *testing.T) {
+	t.Parallel()
 	lingering := newLingeringListener()
 	release := sync.OnceFunc(func() { close(lingering.release) })
 	r := startServe(t, http.NotFoundHandler(), lingering)
@@ -247,6 +251,7 @@ func startHeldServe(t *testing.T, stopping func(*heldServe)) *heldServe {
 }
 
 func TestServe_on_cancel_answers_a_request_in_flight_before_it_tells_that_it_is_stopping(t *testing.T) {
+	t.Parallel()
 	// One place for the one call serve is to make: whether the handler had
 	// ended by then.
 	told := make(chan bool, 1)

@@ -203,6 +203,7 @@ func finish(t *testing.T, r *running) error {
 var startLine = regexp.MustCompile(`^docket on http://(127\.0\.0\.\d):(\d+)/$`)
 
 func TestRun_with_tailnet_and_no_Tailscale_address_warns_first_then_serves_on_loopback(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-tailnet", "-port", "0")
 
 	lines := r.waitForLines(t, 2)
@@ -232,6 +233,7 @@ func requireServedOn(t *testing.T, line, host string) {
 }
 
 func TestRun_prints_one_line_per_address_with_the_actual_port_and_serves_on_each(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "0")
 
 	lines := r.waitForLines(t, 2)
@@ -243,6 +245,7 @@ func TestRun_prints_one_line_per_address_with_the_actual_port_and_serves_on_each
 }
 
 func TestRun_with_one_listen_flag_prints_only_its_start_line_and_no_Tailscale_warning(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0")
 
 	lines := r.waitForLines(t, 1)
@@ -256,6 +259,7 @@ func TestRun_with_one_listen_flag_prints_only_its_start_line_and_no_Tailscale_wa
 }
 
 func TestRun_with_tailnet_and_a_Tailscale_address_does_not_warn(t *testing.T) {
+	t.Parallel()
 	r, port, lines, err := startTailnetOnFourDigitPort(t)
 
 	requireTailscaleFirst(t, err, lines, port)
@@ -263,6 +267,7 @@ func TestRun_with_tailnet_and_a_Tailscale_address_does_not_warn(t *testing.T) {
 }
 
 func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "0")
 	lines := r.waitForLines(t, 2)
 	first := startLine.FindStringSubmatch(lines[0])
@@ -329,6 +334,7 @@ func requireTailscaleFirst(t *testing.T, err error, lines []string, port string)
 }
 
 func TestRun_an_address_that_cannot_be_listened_on_returns_the_system_reason(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "203.0.113.9", "-port", "5000")
 
 	err := finish(t, r)
@@ -399,6 +405,7 @@ func TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed(t *te
 }
 
 func TestRun_a_listen_flag_with_a_port_is_a_usage_error(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1:5000")
 
 	err := finish(t, r)
@@ -410,6 +417,7 @@ func TestRun_a_listen_flag_with_a_port_is_a_usage_error(t *testing.T) {
 }
 
 func TestRun_refuses_a_request_with_a_foreign_host_header_on_a_listening_address(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0")
 	lines := r.waitForLines(t, 1)
 	m := startLine.FindStringSubmatch(lines[0])
@@ -472,6 +480,7 @@ func statuses(t *testing.T, address string, hosts ...string) map[string]int {
 }
 
 func TestRun_a_wildcard_listen_allows_the_machines_own_addresses_as_host(t *testing.T) {
+	t.Parallel()
 	r := startNamed(t, tailnetLoopbackAndLan, noNames, "-listen", "0.0.0.0", "-port", "0")
 	lines := r.waitForLines(t, 1)
 	m := wildcardStartLine.FindStringSubmatch(lines[0])
@@ -485,6 +494,7 @@ func TestRun_a_wildcard_listen_allows_the_machines_own_addresses_as_host(t *test
 }
 
 func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_host(t *testing.T) {
+	t.Parallel()
 	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, "-listen", "0.0.0.0", "-port", "0", "-host", "mybox.example")
 	lines := r.waitForLines(t, 1)
 	m := wildcardStartLine.FindStringSubmatch(lines[0])
@@ -527,6 +537,7 @@ func skipUnlessFiveDigits(t *testing.T, port string) {
 }
 
 func TestRun_tailnet_allows_only_the_machines_ts_net_name_as_host_on_the_https_port(t *testing.T) {
+	t.Parallel()
 	p := startOnFourDigitPort(t, "-tailnet", "-host", "mybox.example", "-host", "other.feist-wage.ts.net")
 	want := map[string]int{
 		"coder.feist-wage.ts.net:" + p:  200,
@@ -551,6 +562,7 @@ func TestRun_tailnet_allows_only_the_machines_ts_net_name_as_host_on_the_https_p
 }
 
 func TestRun_without_tailnet_refuses_the_ts_net_name_on_the_https_port(t *testing.T) {
+	t.Parallel()
 	p := startOnFourDigitPort(t)
 
 	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
@@ -560,6 +572,7 @@ func TestRun_without_tailnet_refuses_the_ts_net_name_on_the_https_port(t *testin
 }
 
 func TestRun_a_post_from_the_https_port_is_accepted_only_from_the_ts_net_name_with_tailnet(t *testing.T) {
+	t.Parallel()
 	const name = "coder.feist-wage.ts.net"
 	tests := []struct {
 		name    string
@@ -596,6 +609,7 @@ func TestRun_a_post_from_the_https_port_is_accepted_only_from_the_ts_net_name_wi
 }
 
 func TestRun_tailnet_on_a_five_digit_port_starts_and_allows_no_https_port(t *testing.T) {
+	t.Parallel()
 	p := startForPort(t, "-tailnet")
 	skipUnlessFiveDigits(t, p)
 
@@ -619,6 +633,7 @@ func (r *running) requireClosedWhileRunning(t *testing.T, ch <-chan struct{}, me
 }
 
 func TestRun_a_cancel_during_the_name_lookup_is_acted_on_only_once_the_lookup_ends(t *testing.T) {
+	t.Parallel()
 	entered := make(chan struct{})
 	held := make(chan struct{})
 	enter := sync.OnceFunc(func() { close(entered) })
@@ -642,6 +657,7 @@ func TestRun_a_cancel_during_the_name_lookup_is_acted_on_only_once_the_lookup_en
 }
 
 func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_warning(t *testing.T) {
+	t.Parallel()
 	r := start(t, tailnetLoopbackAndLan, "-port", "0")
 
 	lines := r.waitForLines(t, 1)
@@ -658,12 +674,14 @@ func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_wa
 }
 
 func TestRun_tailnet_together_with_listen_adds_the_Tailscale_address_in_front_of_the_host(t *testing.T) {
+	t.Parallel()
 	_, port, lines, err := startTailnetOnFourDigitPort(t, "-listen", "127.0.0.2")
 
 	requireTailscaleThenHost(t, err, lines, "127.0.0.2", port)
 }
 
 func TestRun_tailnet_together_with_listen_and_no_Tailscale_address_warns_and_serves_on_the_host(t *testing.T) {
+	t.Parallel()
 	r := start(t, loopbackOnly, "-tailnet", "-listen", "127.0.0.2", "-port", "0")
 
 	lines := r.waitForLines(t, 2)
@@ -682,6 +700,7 @@ func TestRun_tailnet_together_with_listen_and_no_Tailscale_address_warns_and_ser
 }
 
 func TestRun_tells_a_session_the_url_of_the_address_its_page_is_reached_on(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		interfaces func() ([]listen.Interface, error)
@@ -730,6 +749,7 @@ func (w *failingStderr) Write(p []byte) (int, error) {
 }
 
 func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) {
+	t.Parallel()
 	stderr := &failingStderr{}
 	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl")}
 	r := launch(t, &stderr.written, func(ctx context.Context) error {
@@ -863,6 +883,7 @@ func startLanded(t *testing.T) (*running, string) {
 }
 
 func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
+	t.Parallel()
 	r, rexDir := startLanded(t)
 
 	calls, err := os.ReadFile(filepath.Join(rexDir, "calls"))
@@ -873,6 +894,7 @@ func TestRun_names_the_hand_off_file_of_a_land_beside_the_log(t *testing.T) {
 }
 
 func TestRun_reads_the_hand_off_of_a_landed_session_while_it_serves(t *testing.T) {
+	t.Parallel()
 	r, _ := startLanded(t)
 	handOffs := filepath.Join(filepath.Dir(r.log), "handovers")
 	require.NoError(t, os.MkdirAll(handOffs, 0o700), "expected to make the hand-off directory")

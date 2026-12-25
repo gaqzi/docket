@@ -44,6 +44,57 @@ func TestClosedFiles_returns_the_closed_files_beside_the_log_by_day_then_number(
 	}, got, "expected the closed files of log.jsonl")
 }
 
+// link gives, in folder, each name of hard as a second name of the file it maps
+// to, and makes each name of symlinks a symlink that leads to what it maps to.
+func link(t *testing.T, folder string, hard, symlinks map[string]string) {
+	t.Helper()
+	for name, of := range hard {
+		require.NoError(t, os.Link(filepath.Join(folder, of), filepath.Join(folder, name)), "setup: link %s as %s", of, name)
+	}
+	for name, to := range symlinks {
+		require.NoError(t, os.Symlink(to, filepath.Join(folder, name)), "setup: make %s lead to %s", name, to)
+	}
+}
+
+func TestClosedFiles_returns_one_path_for_each_file(t *testing.T) {
+	t.Parallel()
+	const first, second, third = "log-2026-03-01.jsonl", "log-2026-03-02.jsonl", "log-2026-03-03.jsonl"
+	tests := []struct {
+		name     string
+		files    []string
+		hard     map[string]string
+		symlinks map[string]string
+		want     []string
+	}{
+		{name: "a hard link is a second name of its file", files: []string{first, third}, hard: map[string]string{second: first}, symlinks: nil, want: []string{first, third}},
+		{name: "a symlink is a second name of the file it leads to", files: []string{first}, hard: nil, symlinks: map[string]string{second: first}, want: []string{first}},
+		{name: "the first of the names by day is listed, even a symlink", files: []string{second}, hard: nil, symlinks: map[string]string{first: second}, want: []string{first}},
+		{name: "a symlink that leads to the log is left out", files: []string{first}, hard: nil, symlinks: map[string]string{second: "log.jsonl"}, want: []string{first}},
+		{name: "each symlink that leads nowhere is a file of its own", files: nil, hard: nil, symlinks: map[string]string{first: "gone", second: "gone"}, want: []string{first, second}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			folder := logFolder(t, append([]string{"log.jsonl"}, tt.files...)...)
+			link(t, folder, tt.hard, tt.symlinks)
+
+			got, err := log.ClosedFiles(filepath.Join(folder, "log.jsonl"))
+
+			require.NoError(t, err, "expected ClosedFiles to read the folder")
+			require.Equal(t, pathsIn(folder, tt.want), got, "expected one path for each closed file")
+		})
+	}
+}
+
+// pathsIn is the path of each name in folder.
+func pathsIn(folder string, names []string) []string {
+	paths := make([]string, len(names))
+	for i, name := range names {
+		paths[i] = filepath.Join(folder, name)
+	}
+	return paths
+}
+
 func TestClosedFiles_fails_when_it_cannot_look(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

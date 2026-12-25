@@ -22,6 +22,7 @@ type options struct {
 	workspace   string
 	logDir      string
 	zone        *time.Location
+	removeLog   func(path string) error
 }
 
 type buildOption string
@@ -106,3 +107,11 @@ func (d dailyLogOption) apply(o *options) { o.zone = d.zone }
 // written after that day while the board is empty. Nil, the default, keeps the
 // log in one file.
 func WithDailyLog(zone *time.Location) Option { return dailyLogOption{zone: zone} }
+
+type logRemoverOption struct{ remove func(path string) error }
+
+func (l logRemoverOption) apply(o *options) { o.removeLog = l.remove }
+
+// WithLogRemover gives what deletes an old log file once a new one is started;
+// nil, the default, means os.Remove.
+func WithLogRemover(remove func(path string) error) Option { return logRemoverOption{remove: remove} }

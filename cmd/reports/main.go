@@ -404,9 +404,10 @@ func reportsIn(entries []entry) ([]report, error) {
 }
 
 // readLogs reads the closed files beside the log and then the log, and returns
-// them in that order. It reads the log before it lists the closed files, so
-// that a new file started meanwhile can list a report twice but never leaves
-// one out.
+// them in that order. A closed file that is gone once listed, as one docket
+// deleted meanwhile, is left out. It reads the log before it lists the closed
+// files, so that a new file started meanwhile can list a report twice but never
+// leaves one out.
 func readLogs(logPath string) ([]logFile, error) {
 	current, err := readLogFile(logPath)
 	if err != nil {
@@ -419,6 +420,9 @@ func readLogs(logPath string) ([]logFile, error) {
 	files := make([]logFile, 0, len(paths)+1)
 	for _, path := range paths {
 		closed, err := readLogFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

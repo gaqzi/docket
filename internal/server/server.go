@@ -52,6 +52,8 @@ type Log interface {
 	ClosedName(zone *time.Location) (string, error)
 	Next(at time.Time, started log.Started, entries []log.Entry) (log.Next, error)
 	Start(next log.Next) error
+	// DeleteOld deletes the closed files that are no longer kept.
+	DeleteOld(remove func(path string) error) error
 }
 
 // Clock tells the server the time; clock.System satisfies it. Handlers call it
@@ -118,8 +120,10 @@ type server struct {
 	// until a new file is started. Guarded by mu.
 	restarted *board.State
 	// zone is where a day of the log ends, nil for a log kept in one file.
-	zone  *time.Location
-	scans recorder
+	zone *time.Location
+	// removeLog deletes an old log file.
+	removeLog func(path string) error
+	scans     recorder
 	// stderr is where requests and the landing watcher write; stopping silences
 	// it.
 	stderr io.Writer
@@ -287,6 +291,9 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if set.stderr == nil {
 		set.stderr = io.Discard
 	}
+	if set.removeLog == nil {
+		set.removeLog = os.Remove
+	}
 	owner := newBackground()
 	s := &server{
 		url:              pageURL,
@@ -296,6 +303,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		log:              sessionLog,
 		board:            board.New(),
 		zone:             set.zone,
+		removeLog:        set.removeLog,
 		scans:            prom,
 		backgroundStderr: set.stderr,
 		reported:         map[[sha256.Size]byte]bool{},

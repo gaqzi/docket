@@ -36,7 +36,9 @@ func (s *server) startNewFileIfDue() {
 
 // startNewFile closes the log's file and goes on in a new one, dated now. It
 // replaces the file only once a restart on the new one has been tried, and on
-// failure changes neither the file nor the board. The caller holds s.mu.
+// failure changes neither the file nor the board. Once the new file is in place
+// it deletes the old closed files; a failure to do so is only written to stderr.
+// The caller holds s.mu.
 func (s *server) startNewFile(now time.Time) error {
 	// Only a look: no status is logged, so the next board request still scans.
 	if !s.scanned && s.sessionsDir != "" {
@@ -65,6 +67,9 @@ func (s *server) startNewFile(now time.Time) error {
 	s.restarted = restarted
 	s.forgetUnfoundStatuses()
 	s.applyFirstLines(next.Lines)
+	if err := s.log.DeleteOld(s.removeLog); err != nil {
+		_, _ = fmt.Fprintf(s.stderr, "docket could not delete old log files: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	}
 	return nil
 }
 

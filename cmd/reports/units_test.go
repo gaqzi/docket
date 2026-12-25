@@ -275,6 +275,21 @@ func TestReportsIn(t *testing.T) {
 	require.Equal(t, want, got, "expected the reports in log order")
 }
 
+// A dangling link is listed as a closed file and is gone when opened, as a file
+// is that docket deletes between the two.
+func TestReadLogs_leaves_out_a_closed_file_deleted_after_it_was_listed(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "log.jsonl")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "deleted"), filepath.Join(dir, "log-2026-03-09.jsonl")), "setup: link to no file")
+	writeReportFile(t, filepath.Join(dir, "log-2026-03-10.jsonl"), `{"seq":1,"at":"T","session":"s1","action":"step","data":{"n":1}}`+"\n")
+	writeReportFile(t, logPath, `{"seq":2,"at":"T","session":"s1","action":"step","data":{"n":1}}`+"\n")
+
+	got, err := readLogs(logPath)
+
+	require.NoError(t, err, "expected readLogs to read on without the file")
+	require.Equal(t, []logFile{{entries: []entry{step(1, "step")}}, {entries: []entry{step(2, "step")}}}, got, "expected the files that are there, the log last")
+}
+
 // docketDir writes a log holding report r1 filed with the given attachments
 // as JSON, and returns the log path and the reports folder beside it.
 func docketDir(t *testing.T, attachments string) (logPath, reports string) {

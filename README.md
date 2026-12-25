@@ -90,7 +90,12 @@ Closed log files lie beside the log, each named by the day of its first
 line (`log-2026-03-10.jsonl`), with a number added when the name is
 taken (`log-2026-03-10-2.jsonl`). A new file is started by the first
 line written after midnight in the server's timezone while the board is
-empty.
+empty. Docket keeps the last 8 log files, the current one included, and
+an older one for as long as one of those 8 points to it (names a row of
+it in its first line); the others are deleted when a new file is
+started. An older file kept that way may have lost the files it points
+to itself, so docket may not start on it alone, and the block below
+stops at the first of them that is gone.
 
 1. Run the block below with `sh` or `bash` (in fish, start `bash`
    first). In a new folder that only you can enter, it copies the

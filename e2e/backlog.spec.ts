@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
+import { alphaListed } from "./backlog";
 import { frames, restingY } from "./frames";
 
 // The stand-in answers `bd config get issue_prefix` and
@@ -126,21 +127,10 @@ function stopDocket(docket: Docket | undefined) {
   if (docket) rmSync(docket.tmp, { recursive: true, force: true });
 }
 
-// The prefix lookup runs in the background and the page reads only every 15 s,
-// so the project is waited for before the page opens.
+// The page reads only every 15 s, so the project is waited for before the page
+// opens.
 async function openBacklog(page: Page, request: APIRequestContext, url: string) {
-  await expect
-    .poll(
-      async () => {
-        const reply = await request.get(`${url}/api/backlog`);
-        if (!reply.ok()) return `status ${reply.status()}`;
-        const body: { projects: { name: string }[] } = await reply.json();
-        return body.projects.map((project) => project.name);
-      },
-      { message: "GET /api/backlog should list alpha" },
-    )
-    .toEqual(["alpha"]);
-
+  await alphaListed(request, url);
   await page.goto(`${url}/backlog`);
 }
 

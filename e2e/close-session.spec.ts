@@ -14,7 +14,6 @@
 
 import { test, expect } from "@playwright/test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -25,24 +24,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Server, startServer } from "./server";
+import { rexCalls } from "./rex";
 
 const session = "s-claude-1";
 
 let tmp: string;
 let rexDir: string;
 let server: Server;
-
-// The arguments of each call of the stand-in rex, which records them in its
-// own directory.
-const rexCalls = (): string[][] => {
-  const calls = join(rexDir, "calls");
-  return existsSync(calls)
-    ? readFileSync(calls, "utf8")
-        .split("\x1e")
-        .filter((call) => call !== "")
-        .map((call) => call.split("\x1f").slice(0, -1))
-    : [];
-};
 
 const closedInLog = () =>
   readFileSync(server.log, "utf8")
@@ -150,7 +138,7 @@ test("Close tab on a landed session closes its tab once, though the reply is los
     await expect(stack.locator('[data-part="refused"]')).toHaveCount(0);
     expect(changes[1], "the resend should carry the same change id").toBe(changes[0]);
     expect(
-      rexCalls().filter((call) => call[0] === "window" && call[1] === "close"),
+      rexCalls(rexDir).filter((call) => call[0] === "window" && call[1] === "close"),
       "rex should be asked to close the tab once",
     ).toEqual([["window", "close", "-s", "docket", "window:w1"]]);
     expect(closedInLog(), "one session.closed line").toHaveLength(1);

@@ -31,6 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Server, startServer } from "./server";
 import { frames } from "./frames";
+import { alphaListed } from "./backlog";
 
 test.use({ viewport: { width: 1280, height: 600 } });
 
@@ -140,18 +141,7 @@ test.beforeEach(async ({ request }) => {
     ask("Which host?", long),
     ask("Which user?", long),
   ]);
-  // The project is known once its prefix is looked up, which runs in the
-  // background.
-  await expect
-    .poll(
-      async () => {
-        const reply = await request.get(`${server.url}/api/backlog`);
-        const body: { projects: { name: string }[] } = await reply.json();
-        return body.projects.map((project) => project.name);
-      },
-      { message: "GET /api/backlog should list alpha" },
-    )
-    .toEqual(["alpha"]);
+  await alphaListed(request, server.url);
 });
 
 test.afterEach(() => {

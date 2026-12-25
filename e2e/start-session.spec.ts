@@ -24,10 +24,8 @@
 
 import { test, expect, Page } from "@playwright/test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -35,6 +33,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Server, startServer } from "./server";
+import { rexCalls } from "./rex";
 
 const prompt = "/workflow:majordomo fix the flaky test";
 
@@ -44,18 +43,6 @@ let rexDir: string;
 let flags: string[];
 let log: string;
 let server: Server;
-
-// The arguments of each call of the stand-in rex, which records them in its
-// own directory.
-const rexCalls = (): string[][] => {
-  const calls = join(rexDir, "calls");
-  return existsSync(calls)
-    ? readFileSync(calls, "utf8")
-        .split("\x1e")
-        .filter((call) => call !== "")
-        .map((call) => call.split("\x1f").slice(0, -1))
-    : [];
-};
 
 test.beforeEach(async () => {
   tmp = mkdtempSync(join(tmpdir(), "docket-start-"));
@@ -169,7 +156,7 @@ test("a session started from the page runs in one tab and is shown once it repor
 
     await expectFrozen();
     await expect
-      .poll(() => rexCalls().length, { message: "the server should have got the start" })
+      .poll(() => rexCalls(rexDir).length, { message: "the server should have got the start" })
       .toBe(3);
   });
 
@@ -249,7 +236,7 @@ test("a session started from the page runs in one tab and is shown once it repor
     await expect
       .poll(() => unsentIn(page), { message: "the confirmed start should leave storage" })
       .toEqual([]);
-    const calls = rexCalls();
+    const calls = rexCalls(rexDir);
     token = calls[2]?.[4] ?? "";
     expect(token, "the tab's name should be docket's token").toMatch(/^dk-[0-9a-f]{8}$/);
     expect(calls, "rex should be asked for one tab in session docket").toEqual([

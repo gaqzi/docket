@@ -4,6 +4,7 @@
 import { expect } from "@playwright/test";
 import { ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import type { Server as Listener } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -106,4 +107,48 @@ export async function startServer(
     throw err;
   }
   return { url, dir, sessions, log: logPath, stop };
+}
+
+// Opening a port by its number again can fail for a while: something else may
+// hold it. So each such open is tried up to 10 times, and fails with the last
+// try's error.
+async function retried<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let left = 10; ; left--) {
+    try {
+      return await attempt();
+    } catch (err) {
+      if (left === 1) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+// Starts docket again on the port of url, the address a stopped server had, for
+// a page still open on it. args, log and binary are startServer's.
+export function restartServer(
+  url: string,
+  args: string[] = [],
+  log?: string,
+  binary?: string,
+): Promise<Server> {
+  const { port } = new URL(url);
+  return retried(() =>
+    startServer([...args, "-port", port], log, {}, undefined, binary),
+  );
+}
+
+// Opens listener on 127.0.0.1 at port.
+export function listenRetried(listener: Listener, port: number): Promise<void> {
+  return retried(
+    () =>
+      new Promise<void>((done, fail) => {
+        const settle = (err?: Error) => {
+          listener.off("error", settle).off("listening", settle);
+          if (err) fail(err);
+          else done();
+        };
+        listener.once("error", settle).once("listening", settle);
+        listener.listen(port, "127.0.0.1");
+      }),
+  );
 }

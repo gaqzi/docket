@@ -43,7 +43,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildBoardF } from "./board-f";
-import { Server, startServer } from "./server";
+import { restartServer, Server, startServer } from "./server";
 import { barBottom } from "./bar";
 
 const root = resolve(__dirname, "..");
@@ -518,7 +518,7 @@ async function outOfStepPageCatchesUp(browser: Browser, request: APIRequestConte
         { message: "the first server should free its port" },
       )
       .toBe("down");
-    servers.push(await startServer(["-port", new URL(full.url).port], log));
+    servers.push(await restartServer(full.url, [], log));
 
     await ask("f12", "Which host?");
     await page.unroute("**/api/board*");

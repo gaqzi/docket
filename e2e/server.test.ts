@@ -8,14 +8,20 @@
 // defaults are go tests (internal/listen's TestAddresses, cmd/docket's
 // run_test.go); every browser test reaches a server started with
 // -listen 127.0.0.1.
+// The retries of a restart and of a listener's re-listen, each up to 10 tries,
+// run against a stand-in docket and against a port the system gave to another
+// listener of the test.
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
+import { createServer, type AddressInfo, type Server as Listener } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { startServer } from "./server.ts";
+import { dirname, join, resolve } from "node:path";
+import { listenRetried, restartServer, startServer } from "./server.ts";
 
 // Runs body with DOCKET_BINARY set to a script with the given text and TMPDIR
 // pointing at a directory this test owns, so the server's temp directory is
@@ -95,6 +101,100 @@ test("a docket that cannot start fails the start with its own error", async () =
       assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
     },
   );
+});
+
+// The head of a stand-in that counts its runs in the file "tries" beside it,
+// with the number of this run in $n.
+const counted = `tries="$(dirname "$0")/tries"
+echo run >> "$tries"
+n=$(($(wc -l < "$tries")))`;
+
+const triesOf = (pidFile: string) => readFileSync(join(dirname(pidFile), "tries"), "utf8").trim().split("\n").length;
+
+// Listens on a port the system picks.
+async function onSystemPort(listener: Listener): Promise<number> {
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  return (listener.address() as AddressInfo).port;
+}
+
+test("a restart whose tenth try succeeds gives the server, started on the address's port", async () => {
+  // Answers for the stand-in, which opens no port.
+  const answering = createHttpServer((_, res) => res.end());
+  const port = await onSystemPort(answering);
+  const url = `http://127.0.0.1:${port}`;
+  try {
+    await withStandIn(
+      `${counted}
+[ "$n" -lt 10 ] && exit 1
+echo "$@" > "$(dirname "$0")/args"
+echo 'docket on ${url}/' >&2
+exec sleep 60`,
+      async (_, pidFile) => {
+        const server = await restartServer(url);
+        server.stop();
+
+        assert.equal(server.url, url);
+        assert.equal(triesOf(pidFile), 10);
+        assert.match(readFileSync(join(dirname(pidFile), "args"), "utf8"), new RegExp(` -port ${port} `));
+      },
+    );
+  } finally {
+    answering.closeAllConnections();
+    answering.close();
+  }
+});
+
+test("a restart that fails 10 times fails with the last try's error and tries no 11th time", async () => {
+  await withStandIn(
+    `${counted}
+echo "try $n cannot listen" >&2
+exit 1`,
+    async (own, pidFile) => {
+      // The stand-in never listens, so the port is only text to it.
+      const failure = await failureOf(restartServer("http://127.0.0.1:1"));
+
+      assert.match(failure, /try 10 cannot listen/);
+      assert.equal(triesOf(pidFile), 10);
+      assert.deepEqual(readdirSync(own), [], "every try's temp directory is removed");
+    },
+  );
+});
+
+test("a listener whose port is freed after 3 refusals opens it", async () => {
+  const holder = createServer();
+  const port = await onSystemPort(holder);
+  const listener = createServer();
+  let refusals = 0;
+  listener.on("error", () => {
+    if (++refusals === 3) holder.close();
+  });
+  try {
+    await listenRetried(listener, port);
+
+    assert.equal((listener.address() as AddressInfo).port, port);
+    // Not exactly 3: another process may be given the freed port before the next try.
+    assert.ok(refusals >= 3, `the port was refused at least 3 times (refused ${refusals})`);
+  } finally {
+    holder.close();
+    listener.close();
+  }
+});
+
+test("a listener whose port stays taken fails after 10 tries with the refusal", async () => {
+  const holder = createServer();
+  const port = await onSystemPort(holder);
+  const listener = createServer();
+  let refusals = 0;
+  listener.on("error", () => refusals++);
+  try {
+    await assert.rejects(listenRetried(listener, port), { code: "EADDRINUSE", port });
+
+    assert.equal(refusals, 10);
+  } finally {
+    holder.close();
+    listener.close();
+  }
 });
 
 // The real docket, built once for the tests that need it.

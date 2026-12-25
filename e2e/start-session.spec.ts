@@ -32,7 +32,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Server, startServer } from "./server";
+import { restartServer, Server, startServer } from "./server";
 import { rexCalls } from "./rex";
 
 const prompt = "/workflow:majordomo fix the flaky test";
@@ -83,7 +83,7 @@ async function restart() {
       { message: "the first server should free its port" },
     )
     .toBe("down");
-  server = await startServer([...flags, "-port", new URL(url).port], log);
+  server = await restartServer(url, flags, log);
 }
 
 test("a session started from the page runs in one tab and is shown once it reports in", async ({

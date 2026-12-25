@@ -35,23 +35,23 @@ func boardAt(t *testing.T, address, host string) boardAnswer {
 	return boardAnswer{res.StatusCode, publicKey.ReplaceAllString(got.Notifications.Key, "a public key")}
 }
 
-// startForPort starts docket like startOnFourDigitPort, but on a port the system
-// picks, which it returns from the start-up line.
-func startForPort(t *testing.T, flags ...string) string {
+// startForPort starts docket like startOnFourDigitPort, but with net.Listen on a
+// port the system picks, which it returns from the start-up line.
+func startForPort(t *testing.T, flags ...string) (address, port string) {
 	t.Helper()
 	r := startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", "0"}, flags...)...)
-	port := r.waitForPort(t)
+	port = r.waitForPort(t)
 	require.Equal(t, []string{"docket on http://0.0.0.0:" + port + "/"}, r.stderr.lines(), "expected only this output line")
-	return port
+	return "127.0.0.1:" + port, port
 }
 
 func TestRun_the_board_holds_the_notification_key_only_at_a_name_that_notifies(t *testing.T) {
 	t.Parallel()
 	// Only a row on the https port needs four digits, which the system does not
-	// promise, so the other rows let it pick.
+	// promise, so that row asks a stand-in for them; the others let it pick.
 	tests := []struct {
 		name  string
-		start func(*testing.T, ...string) string
+		start func(*testing.T, ...string) (address, port string)
 		flags []string
 		// host ends in a prefix that the listen port completes.
 		host string
@@ -65,9 +65,9 @@ func TestRun_the_board_holds_the_notification_key_only_at_a_name_that_notifies(t
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := tt.start(t, tt.flags...)
+			address, p := tt.start(t, tt.flags...)
 
-			got := boardAt(t, "127.0.0.1:"+p, tt.host+p)
+			got := boardAt(t, address, tt.host+p)
 
 			require.Equal(t, boardAnswer{200, tt.want}, got, "expected this answer from the board at %s", tt.host+p)
 		})

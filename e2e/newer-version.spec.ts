@@ -11,7 +11,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Server, startServer } from "./server";
+import { restartServer, Server, startServer } from "./server";
 import { barBottom } from "./bar";
 import { buildRestyled } from "./restyled";
 
@@ -165,7 +165,7 @@ test("an open page offers to reload a newer build, and pressing it keeps the uns
         { message: "the first server should free its port" },
       )
       .toBe("down");
-    server = await startServer(["-port", new URL(url).port], log, {}, undefined, restyled);
+    server = await restartServer(url, [], log, restyled);
     expect(await (await request.get(`${url}/style.css`)).text(), "the overlay should reach go:embed").toContain(
       "letter-spacing: 7px",
     );

@@ -6,19 +6,16 @@ import (
 	"errors"
 	"io"
 	"maps"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -84,10 +81,16 @@ func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), loo
 // startNamedOn is startNamed on the log given, such as that of a docket stopped.
 func startNamedOn(t *testing.T, log string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
+	return startThrough(t, net.Listen, log, interfaces, lookup, args...)
+}
+
+// startThrough is startNamedOn with docket opening its listeners with open.
+func startThrough(t *testing.T, open listenFunc, log string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
+	t.Helper()
 	stderr := &syncBuffer{}
 	args = append(args, "-log", log)
 	r := launch(t, stderr, func(ctx context.Context) error {
-		return run(ctx, args, interfaces, lookup, net.Listen, stderr)
+		return run(ctx, args, interfaces, lookup, open, stderr)
 	})
 	r.log = log
 	return r
@@ -278,61 +281,32 @@ func (r *running) settle(t *testing.T) ([]string, error) {
 	return r.await(t, func(lines []string) bool { return len(lines) >= 2 })
 }
 
-// onFourDigitPort calls open with a port from 5000 to 9999, which a 3 fits in
-// front of, and returns that port and open's error. The port is picked at random
-// and not probed, so nothing can take it between a test finding it and docket
-// opening it; only a port already taken moves on to another.
-//
-// One test of the start-up lines and listeners uses such a random port instead
-// of -port 0, only until bead dk-x7u is done:
-// TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed.
-func onFourDigitPort(t *testing.T, open func(port string) error) (string, error) {
-	t.Helper()
-	var err error
-	for range 50 {
-		port := strconv.Itoa(5000 + rand.IntN(5000))
-		err = open(port)
-		if !errors.Is(err, syscall.EADDRINUSE) {
-			return port, err
-		}
-	}
-	require.FailNow(t, "expected a free port from 5000 to 9999 within 50 picks", "last error: %v", err)
-	return "", nil
-}
+func TestRun_with_tailnet_uses_the_same_port_on_the_tailnet_address_and_on_localhost(t *testing.T) {
+	t.Parallel()
+	stand := &standInListen{}
+	r := startThrough(t, stand.listen, filepath.Join(t.TempDir(), "log.jsonl"), tailnetLoopbackAndLan, noNames, "-tailnet", "-port", "5123")
 
-// keepLeakedListenersOpen turns garbage collection off until the test ends, so
-// that the finalizer of a listener docket left open cannot close it and free its
-// port. Call it before docket starts: the listener is garbage once run returns.
-func keepLeakedListenersOpen(t *testing.T) {
-	t.Helper()
-	percent := debug.SetGCPercent(-1)
-	t.Cleanup(func() { debug.SetGCPercent(percent) })
-}
+	lines := r.waitForLines(t, 2)
+	err := r.stop(t)
 
-// requireListenableAgain requires 127.0.0.1:port to be free within 1s: a port
-// can stay taken for a short while after Close of its listener has returned.
-func requireListenableAgain(t *testing.T, port string) {
-	t.Helper()
-	var last testsetup.LastSeen
-	require.Eventually(t, func() bool {
-		again, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
-		if err == nil {
-			err = again.Close()
-		}
-		last.Set("%v", err)
-		return err == nil
-	}, time.Second, 10*time.Millisecond, "expected 127.0.0.1:%s to be closed again, got %v", port, &last)
+	wantAsked := []listenCall{{"tcp4", "100.89.80.60:5123"}, {"tcp4", "127.0.0.1:5123"}}
+	require.Equal(t, wantAsked, stand.asked(), "expected these addresses to be asked for")
+	wantLines := []string{"docket on http://100.89.80.60:5123/", "docket on http://127.0.0.1:5123/"}
+	require.Equal(t, wantLines, lines, "expected these start-up lines")
+	require.NoError(t, err, "expected nil on cancel")
 }
 
 func TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed(t *testing.T) {
-	keepLeakedListenersOpen(t)
-	port, err := onFourDigitPort(t, func(port string) error {
-		return finish(t, start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "203.0.113.9", "-port", port))
-	})
+	t.Parallel()
+	failure := errors.New("cannot assign requested address")
+	stand := &standInListen{failing: "127.0.0.2:5123", failure: failure}
+	r := startThrough(t, stand.listen, filepath.Join(t.TempDir(), "log.jsonl"), loopbackOnly, noNames, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "5123")
 
-	require.Error(t, err, "expected the second address to fail")
-	require.True(t, strings.HasPrefix(err.Error(), "cannot listen on 203.0.113.9:"+port+": "), "expected the second address to fail, got %v", err)
-	requireListenableAgain(t, port)
+	err := finish(t, r)
+
+	require.ErrorIs(t, err, failure, "expected the second address to fail")
+	require.ErrorContains(t, err, "cannot listen on 127.0.0.2:5123: cannot assign requested address", "expected the error to name the second address")
+	require.Equal(t, []string{"127.0.0.1:5123"}, stand.closedAddresses(), "expected the first listener to be closed")
 }
 
 func TestRun_refuses_a_request_with_a_foreign_host_header_on_a_listening_address(t *testing.T) {
@@ -432,32 +406,30 @@ func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_ho
 	require.Equal(t, want, got, "expected this status of each Host")
 }
 
-// startOnFourDigitPort starts docket on a four-digit port of every address of a
-// machine with a MagicDNS name, waits until it serves and returns the port.
-func startOnFourDigitPort(t *testing.T, flags ...string) string {
+// startAskingFor starts docket on port of every address of a machine with a
+// MagicDNS name, through a stand-in that does not open that port, waits until
+// it serves and returns where it really listens.
+func startAskingFor(t *testing.T, port string, flags ...string) string {
 	t.Helper()
-	var r *running
-	port, err := onFourDigitPort(t, func(port string) error {
-		r = startNamed(t, tailnetLoopbackAndLan, magicDNS, append([]string{"-listen", "0.0.0.0", "-port", port}, flags...)...)
-		_, err := r.await(t, func(lines []string) bool { return len(lines) >= 1 })
-		return err
-	})
-	require.NoError(t, err, "expected docket to start on port %s, got %q", port, r.stderr)
-	require.Equal(t, []string{"docket on http://0.0.0.0:" + port + "/"}, r.stderr.lines(), "expected only this output line")
-	return port
+	stand := &standInListen{}
+	args := append([]string{"-listen", "0.0.0.0", "-port", port}, flags...)
+	r := startThrough(t, stand.listen, filepath.Join(t.TempDir(), "log.jsonl"), tailnetLoopbackAndLan, magicDNS, args...)
+	lines := r.waitForLines(t, 1)
+	require.Equal(t, []string{"docket on http://0.0.0.0:" + port + "/"}, lines, "expected only this output line")
+	require.Equal(t, []listenCall{{"tcp4", "0.0.0.0:" + port}}, stand.asked(), "expected only this address to be asked for")
+	return stand.realAddress("0.0.0.0:" + port)
 }
 
-// skipUnlessFiveDigits skips the test when the system gave a shorter port.
-func skipUnlessFiveDigits(t *testing.T, port string) {
+// startOnFourDigitPort is startAskingFor on a port that a 3 fits in front of. It
+// returns where docket really listens and the port docket was asked for.
+func startOnFourDigitPort(t *testing.T, flags ...string) (address, port string) {
 	t.Helper()
-	if len(port) != 5 {
-		t.Skipf("the system gave port %s, not one of five digits", port)
-	}
+	return startAskingFor(t, "5123", flags...), "5123"
 }
 
 func TestRun_tailnet_allows_only_the_machines_ts_net_name_as_host_on_the_https_port(t *testing.T) {
 	t.Parallel()
-	p := startOnFourDigitPort(t, "-tailnet", "-host", "mybox.example", "-host", "other.feist-wage.ts.net")
+	address, p := startOnFourDigitPort(t, "-tailnet", "-host", "mybox.example", "-host", "other.feist-wage.ts.net")
 	want := map[string]int{
 		"coder.feist-wage.ts.net:" + p:  200,
 		"coder.feist-wage.ts.net:3" + p: 200,
@@ -475,16 +447,16 @@ func TestRun_tailnet_allows_only_the_machines_ts_net_name_as_host_on_the_https_p
 		"100.89.80.60:3" + p:            403,
 	}
 
-	got := statuses(t, "127.0.0.1:"+p, slices.Collect(maps.Keys(want))...)
+	got := statuses(t, address, slices.Collect(maps.Keys(want))...)
 
 	require.Equal(t, want, got, "expected this status of each Host")
 }
 
 func TestRun_without_tailnet_refuses_the_ts_net_name_on_the_https_port(t *testing.T) {
 	t.Parallel()
-	p := startOnFourDigitPort(t)
+	address, p := startOnFourDigitPort(t)
 
-	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
+	got := statuses(t, address, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
 
 	want := map[string]int{"coder.feist-wage.ts.net:" + p: 200, "coder.feist-wage.ts.net:3" + p: 403}
 	require.Equal(t, want, got, "expected this status of each Host")
@@ -510,17 +482,17 @@ func TestRun_a_post_from_the_https_port_is_accepted_only_from_the_ts_net_name_wi
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := startOnFourDigitPort(t, "-tailnet="+strconv.FormatBool(tt.tailnet))
+			address, p := startOnFourDigitPort(t, "-tailnet="+strconv.FormatBool(tt.tailnet))
 			body := `{"session":"s1","project":"/work/shop","source":"story-1","kind":"story","briefing":"b","asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`
-			req, err := http.NewRequest("POST", "http://127.0.0.1:"+p+"/api/asks", strings.NewReader(body))
-			require.NoError(t, err, "expected a request for 127.0.0.1:%s", p)
+			req, err := http.NewRequest("POST", "http://"+address+"/api/asks", strings.NewReader(body))
+			require.NoError(t, err, "expected a request for %s", address)
 			req.Host = tt.host + p
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Origin", tt.origin+p)
 
 			res, err := http.DefaultClient.Do(req)
 
-			require.NoError(t, err, "expected docket to answer on 127.0.0.1:%s", p)
+			require.NoError(t, err, "expected docket to answer on %s", address)
 			defer func() { _ = res.Body.Close() }()
 			require.Equal(t, tt.want, res.StatusCode, "expected this status for Host %s and Origin %s", req.Host, tt.origin+p)
 		})
@@ -529,10 +501,10 @@ func TestRun_a_post_from_the_https_port_is_accepted_only_from_the_ts_net_name_wi
 
 func TestRun_tailnet_on_a_five_digit_port_starts_and_allows_no_https_port(t *testing.T) {
 	t.Parallel()
-	p := startForPort(t, "-tailnet")
-	skipUnlessFiveDigits(t, p)
+	const p = "45123"
+	address := startAskingFor(t, p, "-tailnet")
 
-	got := statuses(t, "127.0.0.1:"+p, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
+	got := statuses(t, address, "coder.feist-wage.ts.net:"+p, "coder.feist-wage.ts.net:3"+p)
 
 	want := map[string]int{"coder.feist-wage.ts.net:" + p: 200, "coder.feist-wage.ts.net:3" + p: 403}
 	require.Equal(t, want, got, "expected this status of each Host")

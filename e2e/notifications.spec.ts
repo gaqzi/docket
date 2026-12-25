@@ -22,7 +22,7 @@ import { test, expect, BrowserContext, CDPSession, Page } from "@playwright/test
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Server, startServer } from "./server";
+import { restartServer, Server, startServer } from "./server";
 
 test.use({ channel: "chromium" });
 
@@ -30,18 +30,16 @@ const host = "docket.localhost";
 
 let server: Server;
 let logDir: string;
-let port: string;
 let origin: string;
 
+const flags = ["-host", host];
 // The log is outside the server's own directory, which its stop removes.
-const start = (portFlags: string[] = []) =>
-  startServer(["-host", host, ...portFlags], join(logDir, "log.jsonl"));
+const logPath = () => join(logDir, "log.jsonl");
 
 test.beforeEach(async ({ context }) => {
   logDir = mkdtempSync(join(tmpdir(), "docket-notify-"));
-  server = await start();
-  port = new URL(server.url).port;
-  origin = `http://${host}:${port}`;
+  server = await startServer(flags, logPath());
+  origin = `http://${host}:${new URL(server.url).port}`;
   await context.grantPermissions(["notifications"], { origin });
   await context.addInitScript(standInForPush);
 });
@@ -223,7 +221,7 @@ test("notifications are turned on and stay on", async ({ page, browser }) => {
         { message: "the first server should free its port" },
       )
       .toBe("down");
-    server = await start(["-port", port]);
+    server = await restartServer(server.url, flags, logPath());
     await page.reload();
 
     await expect(on(page)).toBeVisible();

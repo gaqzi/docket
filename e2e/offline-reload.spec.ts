@@ -33,7 +33,7 @@ import { createServer, request as send, type IncomingMessage, type ServerRespons
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Server, startServer } from "./server";
+import { listenRetried, Server, startServer } from "./server";
 import { buildRestyled } from "./restyled";
 
 // What the proxy does with a request: passes it on, at once or after a wait;
@@ -84,7 +84,7 @@ async function startProxy(target: string) {
         listener.close(() => done());
         listener.closeAllConnections();
       }),
-    accept: () => new Promise<void>((done) => listener.listen(port, "127.0.0.1", done)),
+    accept: () => listenRetried(listener, port),
     close: async () => {
       timers.forEach(clearTimeout);
       await proxy.refuse();

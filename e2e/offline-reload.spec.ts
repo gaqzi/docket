@@ -268,6 +268,22 @@ async function openDocket({ page, proxy }: Device, address = "/") {
   if (address !== "/") await pressTab(page, address);
 }
 
+// Waits until the kept page is of the build docket now serves.
+const expectKept = async ({ page, server }: Device) => {
+  const build = (await fetch(`${server.url}/`)).headers.get("docket-page-build");
+  expect(build, "docket names its build").toBeTruthy();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const kept = await (await caches.open("docket-page")).match("/");
+          return kept?.headers.get("docket-page-build");
+        }),
+      { message: "the newer build should be kept", timeout: 20_000, intervals: [100] },
+    )
+    .toBe(build);
+};
+
 // Longer than the 3 s a page file is waited for.
 const reload = (page: Page) => page.reload({ timeout: 10_000 });
 
@@ -803,7 +819,7 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
       await reload(page);
       await expectNotWaitedFor(page);
       await expectEarlierStyle(page);
-      await page.waitForTimeout(20_000);
+      await expectKept(device);
 
       await reload(page);
 
@@ -838,7 +854,7 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
       await expectEarlierStyle(page);
       // Time for the hung download to be given up, 10 s after its last byte, and
       // for another to arrive 5 s later.
-      await page.waitForTimeout(13_000);
+      await expectKept(device);
 
       await reload(page);
 
@@ -854,7 +870,7 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
       await expectNotWaitedFor(page);
       await expectEarlierStyle(page);
       // The last piece is sent 13 s after its request, and this reload took 3 s.
-      await page.waitForTimeout(12_000);
+      await expectKept(device);
       // Only later requests hang: the replies under way are left to end.
       proxy.replies = pageFiles("silence");
 
@@ -881,12 +897,13 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
       await reload(page);
       await expectEarlierStyle(page);
       // Those 7 s, then 5 s for the download that takes its place.
-      await page.waitForTimeout(16_000);
-      expect(asked, "page files asked for: two reloads and one more download, three each").toBe(9);
+      await expectKept(device);
 
       await reload(page);
 
       await expectChangedStyle(page);
+      // This reload took 3 s, in which a further download would have begun.
+      expect(asked, "page files asked for: three reloads and one more download, three each").toBe(12);
     },
 
     "a late older download does not replace a newer kept page": async (device) => {

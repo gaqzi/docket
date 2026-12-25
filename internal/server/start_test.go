@@ -3,7 +3,8 @@
 // open (the first row of the rex failures) is the unhappy path. Each further
 // rule is one test: the projects list, the token and mode, creating the rex
 // session, resends, refusals, the time limit and the page's, the log write, linking a session,
-// the board and replaying the log. e2e/start-session.spec.ts starts the server
+// the board and replaying the log, and two are of a start whose body stalls.
+// e2e/start-session.spec.ts starts the server
 // with the -rex and -workspace flags and checks their effect; only their default
 // values are untested outside the help text, in cmd/docket/main_test.go.
 //
@@ -21,9 +22,13 @@
 package server_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -368,6 +373,7 @@ func TestServer_a_resent_start_gets_the_first_reply_and_asks_rex_for_nothing(t *
 		{"sent again", func(*rexEnv) {}, okStart()},
 		{"after a restart", func(e *rexEnv) { e.restarted() }, okStart()},
 		{"with a body that would be refused", func(*rexEnv) {}, startRequest("p1:1", "nope", "default", "")},
+		{"with a body that cannot be decoded", func(*rexEnv) {}, changed("p1:1", pageRequest("/api/sessions/start", `{"project":`))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -592,6 +598,96 @@ func TestServer_a_start_and_one_queued_behind_it_are_refused_before_the_page_giv
 
 	e.requireRefused(got, 400, "rex could not open the tab: ")
 	e.requireRefused(queued, 400, "rex could not ")
+	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
+}
+
+// stalledStart is the connection of a start whose body never finishes.
+type stalledStart struct {
+	t       *testing.T
+	conn    net.Conn
+	replies *bufio.Reader
+}
+
+// stallStart sends the headers of a start and part of its body, and returns once
+// the server is reading the body.
+func (e *rexEnv) stallStart(change string) stalledStart {
+	e.t.Helper()
+	address := e.srv.Listener.Addr().String()
+	conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	// Runs before the server's Close, which waits for the running request.
+	e.t.Cleanup(func() { _ = conn.Close() })
+	s := stalledStart{t: e.t, conn: conn, replies: bufio.NewReader(conn)}
+	s.send(fmt.Sprintf("POST /api/sessions/start HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\n"+
+		"Docket-Page: p1\r\n%s: %s\r\nContent-Length: 1000\r\nExpect: 100-continue\r\n\r\n", address, changeHeader, change))
+	s.readWithin(5 * time.Second)
+	res, err := http.ReadResponse(s.replies, nil)
+	if err != nil || res.StatusCode != http.StatusContinue {
+		e.t.Fatalf("expected the server to ask for the stalled start's body, got %v %v", res, err)
+	}
+	s.send(`{"project":"docket",`)
+	return s
+}
+
+func (s stalledStart) send(text string) {
+	s.t.Helper()
+	if _, err := io.WriteString(s.conn, text); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s stalledStart) readWithin(limit time.Duration) {
+	s.t.Helper()
+	if err := s.conn.SetReadDeadline(time.Now().Add(limit)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// requireUnanswered checks that the server has neither answered the start nor
+// closed its connection.
+func (s stalledStart) requireUnanswered() {
+	s.t.Helper()
+	s.readWithin(10 * time.Millisecond)
+	if got, err := s.replies.Peek(1); !errors.Is(err, os.ErrDeadlineExceeded) {
+		s.t.Fatalf("expected the stalled start to be still unanswered, got %q %v", got, err)
+	}
+}
+
+// requireGivenUp checks that within limit the server answers the start with a
+// 4xx or closes its connection.
+func (s stalledStart) requireGivenUp(limit time.Duration) {
+	s.t.Helper()
+	s.readWithin(limit)
+	res, err := http.ReadResponse(s.replies, nil)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		s.t.Fatalf("expected the stalled start to be answered or dropped within %s", limit)
+	}
+	if err == nil && (res.StatusCode < 400 || res.StatusCode > 499) {
+		s.t.Fatalf("expected the stalled start to be answered with a 4xx, got %d", res.StatusCode)
+	}
+}
+
+func TestServer_a_start_whose_body_stalls_does_not_hold_up_another_start(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	stalled := e.stallStart("p1:1")
+
+	got := e.received(e.inBackground(t.Context(), startRequest("p1:2", "docket", "auto", firstPrompt)))
+
+	require.Equal(t, http.StatusOK, got.status, "the other start to succeed")
+	stalled.requireUnanswered()
+}
+
+func TestServer_a_start_whose_body_stalls_is_given_up_before_the_page_is_and_opens_no_tab(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+
+	stalled := e.stallStart("p1:1")
+
+	stalled.requireGivenUp(pageLimit)
+	require.Equal(t, [][]string(nil), e.rexCalls(), "no rex call")
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
 }
 

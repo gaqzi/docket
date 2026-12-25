@@ -1,10 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -88,9 +91,40 @@ func (r startRequest) firstViolation(projects []string, folder string) string {
 	return ""
 }
 
+// startBodyTimeout is how long a start's body may take to arrive, inside the
+// page's own wait of 10 s.
+const startBodyTimeout = 5 * time.Second
+
+// readStartRequest reads all of the body within startBodyTimeout and decodes it.
+// After a failed read the deadline stays on the connection, so that net/http
+// does not wait for the rest of the body either.
+func (s *server) readStartRequest(w http.ResponseWriter, r *http.Request) (startRequest, error) {
+	connection := http.NewResponseController(w)
+	s.setReadDeadline(connection, s.clock.Now().Add(startBodyTimeout))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		return startRequest{}, fmt.Errorf("cannot read the body: %w", err)
+	}
+	// net/http reads on behind the handler, and a deadline would cut that off.
+	s.setReadDeadline(connection, time.Time{})
+	var req startRequest
+	err = json.NewDecoder(bytes.NewReader(body)).Decode(&req)
+	return req, err
+}
+
+// setReadDeadline sets the connection's read deadline, none for the zero time. A
+// failure is only written to stderr: the body can be read without one.
+func (s *server) setReadDeadline(connection *http.ResponseController, deadline time.Time) {
+	if err := connection.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		fmt.Fprintf(s.stderr, "cannot set the read deadline to %v: %v\n", deadline, err)
+	}
+}
+
 // postStart opens a tab running claude. Every failure after the headers is
 // answered 400: the page retries a 5xx, which could open a second tab. The time
-// limit on rex counts from here, so it includes the wait for a start ahead.
+// limit on rex counts from here, so it includes reading the body and the wait
+// for a start ahead. The body is read before startMu is taken, so that one that
+// stalls holds up no other start.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -98,15 +132,17 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.rex.limited(r.Context(), "a start")
 	defer cancel()
+	// A resent start gets its first answer whatever its body holds, so bodyErr
+	// waits for the change id check.
+	req, bodyErr := s.readStartRequest(w, r)
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
 	page, mark, ok := s.pageChange(w, r)
 	if !ok {
 		return
 	}
-	var req startRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil {
-		writeBodyError(w, err)
+	if bodyErr != nil {
+		writeBodyError(w, bodyErr)
 		return
 	}
 	projects, err := listProjects(s.workspace)

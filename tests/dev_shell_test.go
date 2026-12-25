@@ -9,8 +9,9 @@
 // guard test, where it runs the command in the shell it was given. A stub
 // logs its working directory and arguments, one line per call.
 //
-// Every test runs in parallel; a stub is written with waitForNoWriters so a
-// parallel test's fork cannot hold it open for writing when it is executed.
+// Every test runs in parallel; a stub is written with
+// testsetup.WaitForNoWriters so a parallel test's fork cannot hold it open for
+// writing when it is executed.
 
 package tests_test
 
@@ -21,11 +22,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
 )
 
 var scriptNames = []string{"test", "server", "dev", "reports"}
@@ -54,25 +55,7 @@ func writeStub(t *testing.T, path, content string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755), "setup: create the folder of %s", path)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o755), "setup: write %s", path)
-	waitForNoWriters(t, path)
-}
-
-// waitForNoWriters returns once no process holds path open for writing: a
-// parallel test's fork inherits the write descriptor until its own exec, and
-// exec of path fails with ETXTBSY while any holder is left. The probe is a
-// read lease, which the kernel refuses with EAGAIN while a writer exists.
-func waitForNoWriters(t *testing.T, path string) {
-	t.Helper()
-	f, err := os.Open(path)
-	require.NoError(t, err, "setup: open %s to wait for its writers", path)
-	defer func() { _ = f.Close() }()
-	fd := f.Fd()
-	var errno syscall.Errno
-	require.Eventually(t, func() bool {
-		_, _, errno = syscall.Syscall(syscall.SYS_FCNTL, fd, syscall.F_SETLEASE, syscall.F_RDLCK)
-		return errno != syscall.EAGAIN
-	}, 10*time.Second, time.Millisecond, "expected the writers of %s to close within 10s", path)
-	require.Equal(t, syscall.Errno(0), errno, "expected the read lease on %s, got: %v", path, errno)
+	testsetup.WaitForNoWriters(t, path)
 }
 
 // install copies script/<name> and script/lib/dev-shell.sh into root/script.

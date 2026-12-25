@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/clock"
+	"docket/internal/testsetup"
 )
 
 // A show of bd and every run of git outlast any limit the test accepts.
@@ -88,16 +90,31 @@ func postAsk(t *testing.T, base, session, project string) {
 	require.Equal(t, http.StatusOK, res.StatusCode, "expected the ask of session %s to be posted", session)
 }
 
-// awaitPrefix waits until the board of docket at base lists the prefix.
+// awaitPrefix waits until the board of docket at base lists the prefix. An
+// answer that is not a 200 with JSON ends the wait at once.
 func awaitPrefix(t *testing.T, base, prefix string) {
 	t.Helper()
+	var last testsetup.LastSeen
+	var failed error
 	require.Eventually(t, func() bool {
 		var board struct {
 			Prefixes []string `json:"prefixes"`
 		}
 		got := getAnswer(t.Context(), base+"/api/board")
-		return json.Unmarshal([]byte(got.body), &board) == nil && slices.Contains(board.Prefixes, prefix)
-	}, 5*time.Second, 20*time.Millisecond, "expected the board to list the prefix %s", prefix)
+		last.Set("%d %s", got.status, got.body)
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		if got.status != http.StatusOK {
+			failed = fmt.Errorf("expected status 200, got %d %.200q", got.status, got.body)
+			return true
+		}
+		if err := json.Unmarshal([]byte(got.body), &board); err != nil {
+			failed = fmt.Errorf("expected a JSON board, got %.200q: %w", got.body, err)
+			return true
+		}
+		return slices.Contains(board.Prefixes, prefix)
+	}, 5*time.Second, 20*time.Millisecond, "expected the board to list the prefix %s, last got %v", prefix, &last)
+	require.NoError(t, failed, "expected the board to be read for the prefix %s", prefix)
 }
 
 func TestRun_ends_a_bd_run_and_a_git_run_after_5_seconds(t *testing.T) {

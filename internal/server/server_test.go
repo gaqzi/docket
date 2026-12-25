@@ -74,8 +74,8 @@ type env struct {
 	srv     *httptest.Server
 	// clock is the server's clock, set by start and its variants.
 	clock *testClock
-	// stop closes the server, for the tests of Close; only startNotifying and
-	// startHung set it.
+	// stop closes the server, for the tests of Close; only startNotifying,
+	// startHung and startFilesPrepared set it.
 	stop func()
 	// stopping tells the server it is stopping; only startWithStderr,
 	// startNotifying and startFilesWrapped set it.

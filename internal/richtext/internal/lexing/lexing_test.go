@@ -12,6 +12,7 @@ import (
 
 	"docket/internal/richtext/internal/highlight"
 	"docket/internal/richtext/internal/lexing"
+	"docket/internal/testsetup"
 )
 
 // atOnce is the most texts a pool lexes at once.
@@ -79,24 +80,11 @@ func lexTimed(t *testing.T, pool *lexing.Pool, lexer chroma.Lexer, body string, 
 	return lexed{}
 }
 
-// requireReceived waits for n values on ch.
-func requireReceived(t *testing.T, ch <-chan struct{}, n int, what string) {
-	t.Helper()
-
-	for i := range n {
-		select {
-		case <-ch:
-		case <-time.After(10 * time.Second):
-			require.FailNowf(t, "waited too long", "expected %d %s, got %d within 10s", n, what, i)
-		}
-	}
-}
-
 // requireEntered waits for n more blocking lexers to be in Tokenise.
 func requireEntered(t *testing.T, entered <-chan struct{}, n int) {
 	t.Helper()
 
-	requireReceived(t, entered, n, "more lexers to enter Tokenise")
+	testsetup.RequireReceived(t, entered, n, "more lexers to enter Tokenise")
 }
 
 // startBlocking asks the pool to lex n blocking lexers at once. entered holds
@@ -236,7 +224,7 @@ func TestPool_Lex_a_slow_iterator_is_stopped_at_its_next_token_after_the_limit(t
 
 	require.False(t, got.ok, "expected the lexing to be given up on at about 20ms")
 	require.LessOrEqual(t, got.elapsed, 2*time.Second, "expected Lex to return at about 20ms")
-	requireReceived(t, stopped, 1, "iterators told to stop at the next token after the limit")
+	testsetup.RequireReceived(t, stopped, 1, "iterators told to stop at the next token after the limit")
 	requireEverySlotFree(t, pool)
 }
 
@@ -389,11 +377,11 @@ func TestPool_Close_stops_an_iterating_lexer_at_its_next_token_and_waits_for_it(
 		}, nil
 	}}
 	done := lexLater(t, pool, lexer, strings.Repeat("a", 1<<20), 5*time.Second)
-	requireReceived(t, running, 1, "iterators running")
+	testsetup.RequireReceived(t, running, 1, "iterators running")
 
 	closed := closeLater(t, pool)
 
-	requireReceived(t, closed, 1, "returns of Close")
+	testsetup.RequireReceived(t, closed, 1, "returns of Close")
 	require.Len(t, stopped, 1, "expected the iterator to be stopped by the time Close returns")
 	require.False(t, requireAtOnce(t, done).ok, "expected no tokens from a lexer stopped at Close")
 }
@@ -410,7 +398,7 @@ func TestPool_Close_lets_a_caller_waiting_for_colours_go_at_once(t *testing.T) {
 
 	require.False(t, requireAtOnce(t, done).ok, "expected no tokens from a lexer still in Tokenise at Close")
 	free()
-	requireReceived(t, closed, 1, "returns of Close")
+	testsetup.RequireReceived(t, closed, 1, "returns of Close")
 }
 
 func TestPool_Close_waits_for_a_lexer_given_up_on_until_its_Tokenise_returns(t *testing.T) {
@@ -422,7 +410,7 @@ func TestPool_Close_waits_for_a_lexer_given_up_on_until_its_Tokenise_returns(t *
 	require.Never(t, func() bool { return len(closed) > 0 }, 200*time.Millisecond, 5*time.Millisecond,
 		"expected Close to wait while the lexer is in Tokenise")
 	release()
-	requireReceived(t, closed, 1, "returns of Close")
+	testsetup.RequireReceived(t, closed, 1, "returns of Close")
 }
 
 func TestPool_Close_lets_a_caller_waiting_for_a_slot_go_at_once_with_no_lexer_run(t *testing.T) {
@@ -444,7 +432,7 @@ func TestPool_Close_lets_a_caller_waiting_for_a_slot_go_at_once_with_no_lexer_ru
 	require.False(t, requireAtOnce(t, done).ok, "expected nothing for a call still waiting for a slot at Close")
 	require.Empty(t, ran, "expected no lexer to run")
 	releaseAll(releases)
-	requireReceived(t, closed, 1, "returns of Close")
+	testsetup.RequireReceived(t, closed, 1, "returns of Close")
 }
 
 // lexTimes asks the closed pool n times, so that an answer left to chance shows.

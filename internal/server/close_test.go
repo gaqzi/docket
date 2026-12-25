@@ -25,6 +25,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/testsetup"
 )
 
 const (
@@ -141,19 +142,21 @@ func startHung(t *testing.T, script string, projects int) *hungEnv {
 // awaitRuns waits until bd has been started n times.
 func (e *hungEnv) awaitRuns(n int) {
 	e.t.Helper()
-	require.Eventually(e.t, func() bool {
+	awaitCount(e.t, n, "bd runs", func() (int, error) {
 		pids, err := pidsIn(e.runs)
-		return err == nil && len(pids) >= n
-	}, 5*time.Second, 10*time.Millisecond, "expected %d bd runs to start", n)
+		return len(pids), err
+	})
 }
 
 // neverMoreRuns requires bd to be started no more than n times over a while.
 func (e *hungEnv) neverMoreRuns(n int) {
 	e.t.Helper()
+	var seen testsetup.LastSeen
 	require.Never(e.t, func() bool {
 		pids, err := pidsIn(e.runs)
+		seen.Set("%d (%v)", len(pids), err)
 		return err != nil || len(pids) > n
-	}, 300*time.Millisecond, 10*time.Millisecond, "expected no more than %d bd runs", n)
+	}, 300*time.Millisecond, 10*time.Millisecond, "expected no more than %d bd runs, got %v", n, &seen)
 }
 
 // requireEnded requires every bd process that was started to be gone.

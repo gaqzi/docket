@@ -6,8 +6,11 @@ package server_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"io/fs"
 	"mime/multipart"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,6 +18,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
 )
 
 // fileReportInHalves files page p1's report of an attachment and then the
@@ -59,13 +64,34 @@ func (e *env) fileReportInHalves(between func(), parts ...part) reply {
 	return got
 }
 
-// awaitAttachment waits until a staging folder holds the file.
+// awaitAttachment waits until a staging folder holds the file with something in
+// it. A failure to look for it ends the wait at once.
 func (e *env) awaitAttachment(name string) {
 	e.t.Helper()
+	var seen testsetup.LastSeen
+	var failed error
 	require.Eventually(e.t, func() bool {
-		found, err := filepath.Glob(filepath.Join(e.reports, ".staging-*", name))
-		return err == nil && len(found) == 1
-	}, 10*time.Second, time.Millisecond, "expected %s in a staging folder within 10 seconds", name)
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		var found []string
+		found, failed = filepath.Glob(filepath.Join(e.reports, ".staging-*", name))
+		seen.Set("the files %v", found)
+		if failed != nil || len(found) != 1 {
+			return failed != nil
+		}
+		info, err := os.Stat(found[0])
+		// The folder may be gone since it was listed.
+		if errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		if err != nil {
+			failed = err
+			return true
+		}
+		seen.Set("the files %v, of %d bytes", found, info.Size())
+		return info.Size() > 0
+	}, 10*time.Second, time.Millisecond, "expected %s with something in it in a staging folder within 10 seconds, last saw %v", name, &seen)
+	require.NoError(e.t, failed, "expected to look for %s in a staging folder", name)
 }
 
 func TestServer_a_staging_folder_that_cannot_be_removed_is_left_and_the_report_answered_as_refused(t *testing.T) {

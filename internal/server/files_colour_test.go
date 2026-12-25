@@ -105,7 +105,7 @@ func TestServer_Close_leaves_a_go_file_asked_for_afterwards_plain(t *testing.T) 
 	f.put(shop, "web/cart.go", cartText)
 	f.ask("s1", shop)
 
-	f.closeServer()
+	f.stop()
 	got := f.openAccepting("s1", "web/cart.go", "")
 
 	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, cartText)+`}`, reply{status: got.status, body: got.body}, 200)

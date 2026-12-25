@@ -36,6 +36,8 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/server"
+
+	"docket/internal/testsetup"
 )
 
 const standInBd = `#!/bin/sh
@@ -175,34 +177,15 @@ func (b *beadEnv) prefixes() []string {
 	return got
 }
 
-// lastSeen is what a wait's condition saw last, for the wait's message, which is
-// formatted while a condition may still run.
-type lastSeen struct {
-	mu   sync.Mutex
-	text string
-}
-
-func (s *lastSeen) set(format string, args ...any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.text = fmt.Sprintf(format, args...)
-}
-
-func (s *lastSeen) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.text
-}
-
 // awaitPrefixes polls the board until it lists exactly want.
 func (b *beadEnv) awaitPrefixes(want ...string) {
 	b.t.Helper()
-	var seen lastSeen
+	var seen testsetup.LastSeen
 	var failed error
 	require.Eventually(b.t, func() bool {
 		var got []string
 		got, failed = b.tryPrefixes()
-		seen.set("%v", got)
+		seen.Set("%v", got)
 		return failed != nil || slices.Equal(want, got)
 	}, 5*time.Second, 20*time.Millisecond, "expected the board to list the prefixes %v, last got %v", want, &seen)
 	require.NoError(b.t, failed, "expected the board's prefixes to be read")
@@ -212,10 +195,10 @@ func (b *beadEnv) awaitPrefixes(want ...string) {
 // not list exactly want, or cannot be read.
 func (b *beadEnv) neverOtherPrefixes(window time.Duration, want ...string) {
 	b.t.Helper()
-	var seen lastSeen
+	var seen testsetup.LastSeen
 	require.Never(b.t, func() bool {
 		got, err := b.tryPrefixes()
-		seen.set("%v (%v)", got, err)
+		seen.Set("%v (%v)", got, err)
 		return err != nil || !slices.Equal(want, got)
 	}, window, 20*time.Millisecond, "expected the board to keep listing the prefixes %v, got %v", want, &seen)
 }
@@ -225,12 +208,12 @@ func (b *beadEnv) neverOtherPrefixes(window time.Duration, want ...string) {
 // prefixes does not tell two projects of one prefix apart.
 func (b *beadEnv) awaitTitle(id, project, want string) {
 	b.t.Helper()
-	var seen lastSeen
+	var seen testsetup.LastSeen
 	var failed error
 	require.Eventually(b.t, func() bool {
 		var got reply
 		got, failed = b.tryExec(showRequest(id, project))
-		seen.set("%d %s", got.status, got.body)
+		seen.Set("%d %s", got.status, got.body)
 		var have beadReply
 		return failed != nil || got.status == 200 && json.Unmarshal([]byte(got.body), &have) == nil && have.Title == want
 	}, 5*time.Second, 20*time.Millisecond, "expected %s to show %q, last got %v", id, want, &seen)
@@ -322,17 +305,17 @@ func (b *beadEnv) lookups() []string {
 // poke, when set, whose failure fails the test too.
 func (b *beadEnv) neverMoreLookups(n int, window time.Duration, poke func() (reply, error)) {
 	b.t.Helper()
-	var seen lastSeen
+	var seen testsetup.LastSeen
 	require.Never(b.t, func() bool {
 		if poke != nil {
 			if _, err := poke(); err != nil {
-				seen.set("%v", err)
+				seen.Set("%v", err)
 				return true
 			}
 		}
 		calls, err := b.tryCalls()
 		lookups := callsOfKind(calls, lookupCall)
-		seen.set("%q (%v)", lookups, err)
+		seen.Set("%q (%v)", lookups, err)
 		return err != nil || len(lookups) > n
 	}, window, 20*time.Millisecond, "expected no more than %d prefix lookups, got %v", n, &seen)
 }
@@ -572,21 +555,10 @@ func TestBeads_answers_503_when_too_many_bd_runs_are_in_flight(t *testing.T) {
 // awaitShows waits until the stand-in has been asked to show n beads.
 func (b *beadEnv) awaitShows(n int) {
 	b.t.Helper()
-	var seen lastSeen
-	var failed error
-	require.Eventually(b.t, func() bool {
-		var calls []string
-		calls, failed = b.tryCalls()
-		shows := 0
-		for _, call := range calls {
-			if strings.Contains(call, showCall) {
-				shows++
-			}
-		}
-		seen.set("%d", shows)
-		return failed != nil || shows >= n
-	}, 5*time.Second, 20*time.Millisecond, "expected %d bd shows within 5s, last saw %s", n, &seen)
-	require.NoError(b.t, failed, "expected the stand-in's log to be readable")
+	awaitCount(b.t, n, "bd shows", func() (int, error) {
+		calls, err := b.tryCalls()
+		return len(callsOfKind(calls, showCall)), err
+	})
 }
 
 func TestBeads_a_fifth_bead_read_at_once_is_answered_503_and_the_fourth_is_not(t *testing.T) {
@@ -835,14 +807,8 @@ func TestBeads_serves_only_the_fields_a_bead_has(t *testing.T) {
 // awaitLookups waits until the stand-in has logged n prefix lookups.
 func awaitLookups(b *beadEnv, n int) {
 	b.t.Helper()
-	var seen lastSeen
-	var failed error
-	require.Eventually(b.t, func() bool {
-		var calls []string
-		calls, failed = b.tryCalls()
-		lookups := callsOfKind(calls, lookupCall)
-		seen.set("%v", lookups)
-		return failed != nil || len(lookups) >= n
-	}, 5*time.Second, 20*time.Millisecond, "expected %d prefix lookups, got %v", n, &seen)
-	require.NoError(b.t, failed, "expected the stand-in's log to be readable")
+	awaitCount(b.t, n, "prefix lookups", func() (int, error) {
+		calls, err := b.tryCalls()
+		return len(callsOfKind(calls, lookupCall)), err
+	})
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/clock"
+	"docket/internal/testsetup"
 )
 
 func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *testing.T) {
@@ -33,21 +34,15 @@ func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *
 	base := "http://127.0.0.1:" + r.waitForPort(t)
 	postAsk(t, base, "s1", project)
 	require.Equal(t, http.StatusOK, getAnswer(t.Context(), base+"/api/board").status, "expected the board to be served")
-	var pid int
-	require.Eventually(t, func() bool {
-		raw, err := os.ReadFile(runs)
-		if err != nil {
-			return false
-		}
-		pid, err = strconv.Atoi(strings.TrimSpace(string(raw)))
-		return err == nil
-	}, 3*time.Second, 10*time.Millisecond, "expected the board request to start bd")
-	t.Cleanup(func() {
-		_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed (agreed cleanup-failure-dropped)
-	})
+	t.Cleanup(func() { killPids(t, runs) })
+	awaitText(t, runs, "expected the board request to start bd")
+	raw, err := os.ReadFile(runs)
+	require.NoError(t, err, "expected to read the process id of bd")
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	require.NoError(t, err, "expected the process id of bd, got %q", raw)
 
 	stopping := clock.System{}.Start()
-	err := r.stop(t)
+	err = r.stop(t)
 	took := clock.System{}.Since(stopping)
 
 	require.NoError(t, err, "expected run to return nil on cancel")
@@ -77,13 +72,25 @@ func killPids(t *testing.T, paths ...string) {
 	require.NoError(t, errors.Join(errs...), "cleanup: expected to read every process id")
 }
 
-// awaitText waits until the file holds something.
+// awaitText waits until the file holds something. A file that is there and
+// cannot be read ends the wait at once.
 func awaitText(t *testing.T, path, message string) {
 	t.Helper()
+	var last testsetup.LastSeen
+	var failed error
 	require.Eventually(t, func() bool {
 		raw, err := os.ReadFile(path)
-		return err == nil && len(raw) > 0
-	}, 3*time.Second, 10*time.Millisecond, message)
+		if errors.Is(err, os.ErrNotExist) {
+			last.Set("%v", err)
+			return false
+		}
+		last.Set("%q", raw)
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		failed = err
+		return err != nil || len(raw) > 0
+	}, 3*time.Second, 10*time.Millisecond, "%s, last read %v", message, &last)
+	require.NoError(t, failed, message)
 }
 
 func TestRun_on_cancel_leaves_no_line_for_a_file_request_still_waiting_on_git(t *testing.T) {

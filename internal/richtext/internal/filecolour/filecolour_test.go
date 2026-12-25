@@ -11,6 +11,7 @@ import (
 
 	"docket/internal/richtext/internal/filecolour"
 	"docket/internal/richtext/internal/highlight"
+	"docket/internal/testsetup"
 )
 
 // blockingLexer does all its work in Tokenise, as the eager lexers do. It says
@@ -34,19 +35,6 @@ func (b blockingLexer) Tokenise(string, ...chroma.TokeniseOption) (iter.Seq[chro
 	return func(func(chroma.Token) bool) { b.ended <- struct{}{} }, nil
 }
 
-// requireReceived waits for n values on ch.
-func requireReceived(t *testing.T, ch <-chan struct{}, n int, what string) {
-	t.Helper()
-
-	for i := range n {
-		select {
-		case <-ch:
-		case <-time.After(10 * time.Second):
-			require.FailNowf(t, "waited too long", "expected %d %s, got %d within 10s", n, what, i)
-		}
-	}
-}
-
 // newBlocked is a Colourer whose python lexer blocks until the test ends, when
 // each of the given number of runs of it is waited for.
 func newBlocked(t *testing.T, runs int) (*filecolour.Colourer, blockingLexer) {
@@ -60,7 +48,7 @@ func newBlocked(t *testing.T, runs int) (*filecolour.Colourer, blockingLexer) {
 	lexer := blockingLexer{entered: entered, release: make(chan struct{}), ended: ended}
 	t.Cleanup(func() {
 		close(lexer.release)
-		requireReceived(t, lexer.ended, runs, "blocked lexers to end")
+		testsetup.RequireReceived(t, lexer.ended, runs, "blocked lexers to end")
 	})
 	c := filecolour.New(func(language string) chroma.Lexer {
 		if language != "python" {
@@ -81,7 +69,7 @@ func giveUpOnFiles(t *testing.T, c *filecolour.Colourer, lexer blockingLexer, n 
 	for range n {
 		calls.Go(func() { c.Tokens("a.py", "a") })
 	}
-	requireReceived(t, lexer.entered, n, "files to be lexed at once")
+	testsetup.RequireReceived(t, lexer.entered, n, "files to be lexed at once")
 	calls.Wait()
 }
 

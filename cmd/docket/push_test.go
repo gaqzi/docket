@@ -4,9 +4,6 @@ package main
 // push service that only this machine has.
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
@@ -17,6 +14,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
 )
 
 // pushService listens as a device's push service: it hangs up on every
@@ -55,11 +54,9 @@ func pushService(t *testing.T) (string, <-chan struct{}) {
 // turnOnDevice turns notifications on at host for a device of the endpoint.
 func turnOnDevice(t *testing.T, base, host, endpoint string) {
 	t.Helper()
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
-	require.NoError(t, err, "expected to make the device's key")
-	encode := base64.RawURLEncoding.EncodeToString
+	device := testsetup.NewDevice(t)
 	body, err := json.Marshal(map[string]any{"on": true, "subscription": map[string]any{"endpoint": endpoint,
-		"keys": map[string]string{"p256dh": encode(key.PublicKey().Bytes()), "auth": encode(make([]byte, 16))}}})
+		"keys": map[string]string{"p256dh": device.P256dh(), "auth": device.Auth()}}})
 	require.NoError(t, err, "expected the subscription to marshal")
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/api/notifications", strings.NewReader(string(body)))
 	require.NoError(t, err, "expected a request to turn notifications on")

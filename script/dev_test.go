@@ -108,9 +108,29 @@ var devFiles = []string{
 }
 
 type devRun struct {
-	root, state, out string
-	cmd              *exec.Cmd
-	done             chan struct{}
+	root, state string
+	// out holds what script/dev and every docket printed.
+	out  textFile
+	cmd  *exec.Cmd
+	done chan struct{}
+}
+
+// textFile is a file a test reads. Formatted, it is read then, so that a
+// wait's message shows what the file holds when the wait fails, not when it
+// started.
+type textFile string
+
+func (f textFile) read() (string, error) {
+	b, err := os.ReadFile(string(f))
+	return string(b), err
+}
+
+func (f textFile) String() string {
+	s, err := f.read()
+	if err != nil {
+		return err.Error()
+	}
+	return s
 }
 
 type serving struct {
@@ -165,7 +185,7 @@ func startDevFrom(t *testing.T, caller, root, state string, env []string, flags 
 	cmd.Stderr = out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	require.NoError(t, cmd.Start(), "setup: start script/dev")
-	d := &devRun{root: root, state: state, out: outPath, cmd: cmd, done: make(chan struct{})}
+	d := &devRun{root: root, state: state, out: textFile(outPath), cmd: cmd, done: make(chan struct{})}
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		defer close(d.done)
@@ -178,7 +198,11 @@ func startDevFrom(t *testing.T, caller, root, state string, env []string, flags 
 	})
 	t.Cleanup(func() {
 		errs := []error{killProcess(-cmd.Process.Pid)}
-		for _, pid := range d.runPids(t) {
+		// A failed listing is reported below, after the pids it did give are
+		// killed.
+		pids, err := d.tryRunPids()
+		errs = append(errs, err)
+		for _, pid := range pids {
 			errs = append(errs, killProcess(pid))
 		}
 		wg.Wait()
@@ -198,27 +222,21 @@ func killProcess(pid int) error {
 	return nil
 }
 
-// output, serving, runPids and elmRuns are also called from the conditions of
-// require.Eventually and require.Never, which run on another goroutine, so
-// they report with t.Errorf.
 func (d *devRun) output(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(d.out)
-	if err != nil {
-		t.Errorf("expected to read the output of script/dev: %v", err)
-	}
-	return string(b)
+	out, err := d.out.read()
+	require.NoError(t, err, "expected to read the output of script/dev")
+	return out
 }
 
-func parseServing(t *testing.T, path string) (serving, bool) {
-	t.Helper()
+// parseServing reads the serving file; there is none while no docket serves.
+func parseServing(path string) (serving, bool, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return serving{}, false
+		return serving{}, false, nil
 	}
 	if err != nil {
-		t.Errorf("expected to read the serving file: %v", err)
-		return serving{}, false
+		return serving{}, false, fmt.Errorf("expected to read the serving file: %w", err)
 	}
 	var s serving
 	for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
@@ -226,11 +244,11 @@ func parseServing(t *testing.T, path string) (serving, bool) {
 		switch k {
 		case "pid":
 			if s.pid, err = strconv.Atoi(v); err != nil {
-				t.Errorf("expected a pid in the serving file: %v", err)
+				return serving{}, false, fmt.Errorf("expected a pid in the serving file: %w", err)
 			}
 		case "stamp":
 			if s.stamp, err = strconv.ParseInt(v, 10, 64); err != nil {
-				t.Errorf("expected a build stamp in the serving file: %v", err)
+				return serving{}, false, fmt.Errorf("expected a build stamp in the serving file: %w", err)
 			}
 		case "args":
 			s.args = v
@@ -238,32 +256,50 @@ func parseServing(t *testing.T, path string) (serving, bool) {
 			s.board = v
 		}
 	}
-	return s, s.pid != 0
+	return s, s.pid != 0, nil
 }
 
-// serving is the docket answering now, if any.
+// tryServing is the docket answering now, if any. It is for a wait's condition:
+// it returns its failure and asserts nothing.
+func (d *devRun) tryServing() (serving, bool, error) {
+	return parseServing(filepath.Join(d.state, "serving"))
+}
+
+// serving is tryServing for the test's goroutine.
 func (d *devRun) serving(t *testing.T) (serving, bool) {
 	t.Helper()
-	return parseServing(t, filepath.Join(d.state, "serving"))
+	s, ok, err := d.tryServing()
+	require.NoError(t, err, "expected to read which docket is serving")
+	return s, ok
 }
 
-// runPids are the pids of every stub docket that ever started.
-func (d *devRun) runPids(t *testing.T) []int {
-	t.Helper()
+// tryRunPids are the pids of every stub docket that ever started. Like
+// tryServing it returns its failure and asserts nothing; with an error come the
+// pids it could read.
+func (d *devRun) tryRunPids() ([]int, error) {
 	entries, err := os.ReadDir(filepath.Join(d.state, "runs"))
+	var errs []error
 	// There is no runs directory until a docket has started.
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("expected to list the docket runs: %v", err)
+		errs = append(errs, fmt.Errorf("expected to list the docket runs: %w", err))
 	}
 	var pids []int
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
 		if err != nil {
-			t.Errorf("expected a pid as the name of a docket run: %v", err)
+			errs = append(errs, fmt.Errorf("expected a pid as the name of a docket run: %w", err))
 			continue
 		}
 		pids = append(pids, pid)
 	}
+	return pids, errors.Join(errs...)
+}
+
+// runPids is tryRunPids for the test's goroutine.
+func (d *devRun) runPids(t *testing.T) []int {
+	t.Helper()
+	pids, err := d.tryRunPids()
+	require.NoError(t, err, "expected to read which dockets ran")
 	return pids
 }
 
@@ -277,15 +313,66 @@ func alive(pid int) bool {
 	return s[strings.LastIndex(s, ")")+2] != 'Z'
 }
 
+// formatted is text made when it is formatted, for what a wait's message shows
+// of the time the wait failed.
+type formatted func() string
+
+func (f formatted) String() string { return f() }
+
 // tick is how often a condition is polled.
 const tick = 50 * time.Millisecond
 
-// servingAfter reports a docket answering whose build started at or after ns.
-func (d *devRun) servingAfter(t *testing.T, ns int64) func() bool {
+// waitFor waits until met holds. An error of met ends the wait at once.
+func waitFor(t *testing.T, within time.Duration, met func() (bool, error), msg string, args ...any) {
 	t.Helper()
-	return func() bool {
-		s, ok := d.serving(t)
-		return ok && s.stamp >= ns && alive(s.pid)
+	var failed error
+	require.Eventually(t, func() bool {
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		var ok bool
+		ok, failed = met()
+		return failed != nil || ok
+	}, within, tick, append([]any{msg}, args...)...)
+	require.NoError(t, failed, append([]any{msg}, args...)...)
+}
+
+// readFailure is the error that ended a requireNever, for its message.
+type readFailure struct{ err error }
+
+func (f *readFailure) String() string {
+	if f.err == nil {
+		return ""
+	}
+	return "\n" + f.err.Error()
+}
+
+// requireNever requires met not to hold within the time given. An error of met
+// ends the wait at once and is in the message.
+func requireNever(t *testing.T, within time.Duration, met func() (bool, error), msg string, args ...any) {
+	t.Helper()
+	var failed readFailure
+	require.Never(t, func() bool {
+		ok, err := met()
+		if err != nil {
+			failed.err = err
+		}
+		return err != nil || ok
+	}, within, tick, append(append([]any{msg + "%s"}, args...), &failed)...)
+}
+
+// printed reports script/dev having printed want.
+func (d *devRun) printed(want string) func() (bool, error) {
+	return func() (bool, error) {
+		out, err := d.out.read()
+		return strings.Contains(out, want), err
+	}
+}
+
+// servingAfter reports a docket answering whose build started at or after ns.
+func (d *devRun) servingAfter(ns int64) func() (bool, error) {
+	return func() (bool, error) {
+		s, ok, err := d.tryServing()
+		return ok && s.stamp >= ns && alive(s.pid), err
 	}
 }
 
@@ -293,10 +380,10 @@ func (d *devRun) servingAfter(t *testing.T, ns int64) func() bool {
 // is not noise, so tests snapshot the output only after this.
 func (d *devRun) waitUp(t *testing.T) serving {
 	t.Helper()
-	require.Eventually(t, func() bool {
-		s, ok := d.serving(t)
-		return ok && alive(s.pid)
-	}, 10*time.Second, tick, "expected docket to answer within 10s after script/dev started; output:\n%s", d.output(t))
+	waitFor(t, 10*time.Second, func() (bool, error) {
+		s, ok, err := d.tryServing()
+		return ok && alive(s.pid), err
+	}, "expected docket to answer within 10s after script/dev started; output:\n%s", d.out)
 	s, _ := d.serving(t)
 	return s
 }
@@ -306,7 +393,7 @@ func (d *devRun) requireRunning(t *testing.T) {
 	t.Helper()
 	select {
 	case <-d.done:
-		require.FailNow(t, "expected script/dev to keep running", "output:\n%s", d.output(t))
+		require.FailNow(t, "expected script/dev to keep running", "output:\n%s", d.out)
 	default:
 	}
 }
@@ -342,13 +429,13 @@ type elmRun struct {
 	args  string
 }
 
-// elmRuns is every run of the stub elm since the start.
-func (d *devRun) elmRuns(t *testing.T) []elmRun {
-	t.Helper()
+// tryElmRuns is every run of the stub elm since the start. Like tryServing it
+// returns its failure and asserts nothing.
+func (d *devRun) tryElmRuns() ([]elmRun, error) {
 	b, err := os.ReadFile(filepath.Join(d.state, "elm.log"))
 	// There is no elm.log until elm has run.
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("expected to read elm.log: %v", err)
+		return nil, fmt.Errorf("expected to read elm.log: %w", err)
 	}
 	var runs []elmRun
 	for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
@@ -359,11 +446,18 @@ func (d *devRun) elmRuns(t *testing.T) []elmRun {
 		stamp, args, _ := strings.Cut(line, " ")
 		n, err := strconv.ParseInt(stamp, 10, 64)
 		if err != nil {
-			t.Errorf("expected a stamp on each line of elm.log: %v", err)
-			continue
+			return nil, fmt.Errorf("expected a stamp on each line of elm.log: %w", err)
 		}
 		runs = append(runs, elmRun{stamp: n, args: args})
 	}
+	return runs, nil
+}
+
+// elmRuns is tryElmRuns for the test's goroutine.
+func (d *devRun) elmRuns(t *testing.T) []elmRun {
+	t.Helper()
+	runs, err := d.tryElmRuns()
+	require.NoError(t, err, "expected to read the runs of elm")
 	return runs
 }
 
@@ -441,10 +535,10 @@ func TestScriptDev_RestartsDocketOnANewBuildWhenAServerSourceIsSaved(t *testing.
 			saved := save(t, root, tt.path, "// saved "+tt.path+"\n")
 
 			want := "script/dev: " + tt.path + " changed; rebuilding"
-			require.Eventually(t, func() bool { return strings.Contains(d.output(t), want) }, 3*time.Second, tick,
-				"expected script/dev to print %q within 3s; output:\n%s", want, d.output(t))
-			require.Eventually(t, d.servingAfter(t, saved), 10*time.Second, tick,
-				"expected a docket built after the save to answer within 10s; output:\n%s", d.output(t))
+			waitFor(t, 3*time.Second, d.printed(want),
+				"expected script/dev to print %q within 3s; output:\n%s", want, d.out)
+			waitFor(t, 10*time.Second, d.servingAfter(saved),
+				"expected a docket built after the save to answer within 10s; output:\n%s", d.out)
 			after, _ := d.serving(t)
 			require.False(t, alive(before.pid), "expected the docket that ran before to have exited")
 			require.True(t, exists(filepath.Join(state, "exited", strconv.Itoa(before.pid))), "expected the previous docket to have stopped on SIGTERM and finished exiting")
@@ -532,13 +626,16 @@ func TestScriptDev_IgnoresASavedFileThatIsNotAServerSource(t *testing.T) {
 			printed := d.output(t)
 
 			save(t, root, path, "// saved "+path+"\n")
-			require.Never(t, func() bool {
-				now := d.output(t)
+			requireNever(t, 3*time.Second, func() (bool, error) {
+				now, err := d.out.read()
+				if err != nil {
+					return false, err
+				}
 				if now != printed {
 					t.Logf("output of script/dev\nbefore the save:\n%s\nnow:\n%s", printed, now)
 				}
-				return now != printed
-			}, 3*time.Second, tick, "expected script/dev to print nothing 3 seconds after saving %s", path)
+				return now != printed, nil
+			}, "expected script/dev to print nothing 3 seconds after saving %s", path)
 
 			require.Equal(t, printed, d.output(t), "expected script/dev to print nothing 3 seconds after saving %s", path)
 			after, ok := d.serving(t)
@@ -557,8 +654,8 @@ func TestScriptDev_KeepsTheLogAcrossARestart(t *testing.T) {
 
 	saved := save(t, root, "internal/server/server.go", "// saved\n")
 
-	require.Eventually(t, d.servingAfter(t, saved), 10*time.Second, tick,
-		"expected a docket built after the save within 10s; output:\n%s", d.output(t))
+	waitFor(t, 10*time.Second, d.servingAfter(saved),
+		"expected a docket built after the save within 10s; output:\n%s", d.out)
 	after, _ := d.serving(t)
 	require.Equal(t, "ask c1,", after.board, "expected the docket built after the save to show c1")
 }
@@ -572,8 +669,8 @@ func TestScriptDev_KeepsThePreviousDocketServingWhenABuildFails(t *testing.T) {
 	save(t, root, "internal/server/server.go", "SYNTAX_ERROR\n")
 
 	want := "script/dev: build failed; still serving the previous build"
-	require.Eventually(t, func() bool { return strings.Contains(d.output(t), want) }, 5*time.Second, tick,
-		"expected script/dev to print %q within 5s; output:\n%s", want, d.output(t))
+	waitFor(t, 5*time.Second, d.printed(want),
+		"expected script/dev to print %q within 5s; output:\n%s", want, d.out)
 	require.Contains(t, d.output(t), "internal/server/server.go:1:1: syntax error: unexpected SYNTAX_ERROR", "expected script/dev to print the compiler's error")
 	after, ok := d.serving(t)
 	require.True(t, ok && alive(after.pid), "expected the docket that ran before to still answer")
@@ -586,14 +683,12 @@ func TestScriptDev_RestartsDocketWhenAFailedBuildIsFixed(t *testing.T) {
 	d := startDev(t, root, state, env)
 	d.waitUp(t)
 	save(t, root, "internal/server/server.go", "SYNTAX_ERROR\n")
-	require.Eventually(t, func() bool {
-		return strings.Contains(d.output(t), "script/dev: build failed; still serving the previous build")
-	}, 5*time.Second, tick, "expected the build to fail first, within 5s; output:\n%s", d.output(t))
+	waitFor(t, 5*time.Second, d.printed("script/dev: build failed; still serving the previous build"), "expected the build to fail first, within 5s; output:\n%s", d.out)
 
 	saved := save(t, root, "internal/server/server.go", "// compiles again\n")
 
-	require.Eventually(t, d.servingAfter(t, saved), 3*time.Second, tick,
-		"expected a docket built after the fix to answer within 3s; output:\n%s", d.output(t))
+	waitFor(t, 3*time.Second, d.servingAfter(saved),
+		"expected a docket built after the fix to answer within 3s; output:\n%s", d.out)
 }
 
 func TestScriptDev_RetriesAFailedElmBuildOnTheNextSaveOfAnyPath(t *testing.T) {
@@ -602,15 +697,16 @@ func TestScriptDev_RetriesAFailedElmBuildOnTheNextSaveOfAnyPath(t *testing.T) {
 	d := startDev(t, root, state, env)
 	d.waitUp(t)
 	save(t, root, "web/src/Main.elm", "ELM_ERROR\n")
-	require.Eventually(t, func() bool {
-		return strings.Contains(d.output(t), "script/dev: build failed; still serving the previous build")
-	}, 5*time.Second, tick, "expected the Elm build to fail first, within 5s; output:\n%s", d.output(t))
+	waitFor(t, 5*time.Second, d.printed("script/dev: build failed; still serving the previous build"), "expected the Elm build to fail first, within 5s; output:\n%s", d.out)
 	require.Len(t, d.elmStamps(t), 2, "expected elm to have run at startup and for the failed save")
 
 	save(t, root, "internal/server/server.go", "// saved\n")
 
-	require.Eventually(t, func() bool { return len(d.elmStamps(t)) >= 3 }, 5*time.Second, tick,
-		"expected elm to run a third time within 5s of the next save, as the page is still stale")
+	waitFor(t, 5*time.Second, func() (bool, error) {
+		runs, err := d.tryElmRuns()
+		return len(runs) >= 3, err
+	},
+		"expected elm to run a third time within 5s of the next save, as the page is still stale; elm.log:\n%s", textFile(filepath.Join(state, "elm.log")))
 	after, ok := d.serving(t)
 	require.True(t, ok && alive(after.pid), "expected a docket to still answer")
 }
@@ -627,8 +723,8 @@ func TestScriptDev_WaitsForAChangeWhenTheDocketDiedAndABuildFails(t *testing.T) 
 	save(t, root, "internal/server/server.go", "SYNTAX_ERROR\n")
 
 	want := "script/dev: build failed; waiting for a change"
-	require.Eventually(t, func() bool { return strings.Contains(d.output(t), want) }, 5*time.Second, tick,
-		"expected script/dev to print %q within 5s; output:\n%s", want, d.output(t))
+	waitFor(t, 5*time.Second, d.printed(want),
+		"expected script/dev to print %q within 5s; output:\n%s", want, d.out)
 	require.NotContains(t, d.output(t), "still serving the previous build", "expected no claim of a previous build serving")
 }
 
@@ -656,12 +752,12 @@ func TestScriptDev_WaitsForAFixWhenTheFirstBuildFails(t *testing.T) {
 	d := startDev(t, root, state, env)
 
 	want := "script/dev: build failed; waiting for a change"
-	require.Eventually(t, func() bool { return strings.Contains(d.output(t), want) }, 5*time.Second, tick,
-		"expected script/dev to print %q within 5s; output:\n%s", want, d.output(t))
-	require.Never(t, func() bool {
-		_, up := d.serving(t)
-		return up
-	}, 1500*time.Millisecond, tick, "expected no docket started after the first build failed")
+	waitFor(t, 5*time.Second, d.printed(want),
+		"expected script/dev to print %q within 5s; output:\n%s", want, d.out)
+	requireNever(t, 1500*time.Millisecond, func() (bool, error) {
+		_, up, err := d.tryServing()
+		return up, err
+	}, "expected no docket started after the first build failed")
 	_, up := d.serving(t)
 	require.False(t, up, "expected no docket started after the first build failed")
 	require.Equal(t, []int(nil), d.runPids(t), "expected no docket process ever started before the fix")
@@ -669,8 +765,8 @@ func TestScriptDev_WaitsForAFixWhenTheFirstBuildFails(t *testing.T) {
 
 	saved := save(t, root, "internal/server/server.go", "// compiles\n")
 
-	require.Eventually(t, d.servingAfter(t, saved), 3*time.Second, tick,
-		"expected docket to answer within 3s of the fix; output:\n%s", d.output(t))
+	waitFor(t, 3*time.Second, d.servingAfter(saved),
+		"expected docket to answer within 3s of the fix; output:\n%s", d.out)
 }
 
 func TestScriptDev_BuildsASaveMadeDuringABuildAfterIt(t *testing.T) {
@@ -681,23 +777,23 @@ func TestScriptDev_BuildsASaveMadeDuringABuildAfterIt(t *testing.T) {
 	writeFile(t, filepath.Join(state, "hold"), "", "setup: hold the next build")
 	save(t, root, "cmd/docket/main.go", "// first\n")
 	require.Eventually(t, func() bool { return exists(filepath.Join(state, "building")) }, 5*time.Second, tick,
-		"expected the build after the first save to start within 5s; output:\n%s", d.output(t))
+		"expected the build after the first save to start within 5s; output:\n%s", d.out)
 
 	second := save(t, root, "internal/server/server.go", "// second\n")
 
 	secondMsg := "script/dev: internal/server/server.go changed; rebuilding"
-	require.Never(t, func() bool {
-		out := d.output(t)
+	requireNever(t, 2500*time.Millisecond, func() (bool, error) {
+		out, err := d.out.read()
 		early := strings.Contains(out, secondMsg)
 		if early {
 			t.Logf("output of script/dev:\n%s", out)
 		}
-		return early
-	}, 2500*time.Millisecond, tick, "expected the second save to be built only after the first build ended")
+		return early, err
+	}, "expected the second save to be built only after the first build ended")
 	require.NotContains(t, d.output(t), secondMsg, "expected the second save to be built only after the first build ended")
 	require.NoError(t, os.Remove(filepath.Join(state, "hold")), "setup: release the held build")
-	require.Eventually(t, d.servingAfter(t, second), 10*time.Second, tick,
-		"expected the docket left running to be built after the second save, within 10s; output:\n%s", d.output(t))
+	waitFor(t, 10*time.Second, d.servingAfter(second),
+		"expected the docket left running to be built after the second save, within 10s; output:\n%s", d.out)
 	out := d.output(t)
 	first := strings.Index(out, "script/dev: cmd/docket/main.go changed; rebuilding")
 	later := strings.Index(out, secondMsg)
@@ -714,8 +810,17 @@ func TestScriptDev_StopsEverythingOnCtrlC(t *testing.T) {
 	require.NoError(t, syscall.Kill(-d.cmd.Process.Pid, syscall.SIGINT), "expected to send Ctrl-C to script/dev")
 
 	d.requireExit(t, 5*time.Second)
-	require.Eventually(t, func() bool { return !slices.ContainsFunc(d.runPids(t), alive) }, 3*time.Second, tick,
-		"expected no docket started by script/dev to be left running within 3s")
+	waitFor(t, 3*time.Second, func() (bool, error) {
+		pids, err := d.tryRunPids()
+		return !slices.ContainsFunc(pids, alive), err
+	},
+		"expected no docket started by script/dev to be left running within 3s; still running: %v", formatted(func() string {
+			pids, err := d.tryRunPids()
+			if err != nil {
+				return err.Error()
+			}
+			return fmt.Sprint(slices.DeleteFunc(pids, func(pid int) bool { return !alive(pid) }))
+		}))
 }
 
 func TestScriptDev_RunsDocketWithTailnetAndTheFlagsGiven(t *testing.T) {

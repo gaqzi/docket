@@ -1,4 +1,4 @@
-// Package testsetup holds what tests of more than one package stand in with.
+// Package testsetup holds what the tests of more than one package share.
 package testsetup
 
 import (

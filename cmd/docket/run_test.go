@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"docket/internal/listen"
+	"docket/internal/testsetup"
 
 	"github.com/stretchr/testify/require"
 )
@@ -63,11 +64,9 @@ func tailnetAndLoopback() ([]listen.Interface, error) {
 
 type running struct {
 	stderr *syncBuffer
-	// done holds what run returned, to be received once.
-	done chan error
 	// returned is closed once run has returned.
 	returned chan struct{}
-	// err is what run returned too, to be read only after returned is closed.
+	// err is what run returned, to be read only after returned is closed.
 	err     error
 	serving sync.WaitGroup
 	cancel  context.CancelFunc
@@ -94,11 +93,10 @@ func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), loo
 func launch(t *testing.T, stderr *syncBuffer, serveUntil func(context.Context) error) *running {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	r := &running{stderr: stderr, done: make(chan error, 1), returned: make(chan struct{}), cancel: cancel}
+	r := &running{stderr: stderr, returned: make(chan struct{}), cancel: cancel}
 	r.serving.Go(func() {
 		defer close(r.returned)
 		r.err = serveUntil(ctx)
-		r.done <- r.err
 	})
 	t.Cleanup(func() {
 		cancel()
@@ -170,9 +168,9 @@ func (r *running) waitForPort(t *testing.T) string {
 func (r *running) result(t *testing.T, timedOut string) error {
 	t.Helper()
 	select {
-	case err := <-r.done:
+	case <-r.returned:
 		r.serving.Wait()
-		return err
+		return r.err
 	case <-time.After(5 * time.Second):
 		require.FailNow(t, timedOut)
 		return nil
@@ -275,19 +273,7 @@ func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *t
 // settle waits until run has returned or printed both start-up lines.
 func (r *running) settle(t *testing.T) ([]string, error) {
 	t.Helper()
-	var lines []string
-	var err error
-	require.Eventually(t, func() bool {
-		select {
-		case err = <-r.done:
-			lines = r.stderr.lines()
-			return true
-		default:
-		}
-		lines = r.stderr.lines()
-		return len(lines) >= 2
-	}, 5*time.Second, 10*time.Millisecond, "expected run to return or to print two start-up lines within 5s, got %q", r.stderr)
-	return lines, err
+	return r.await(t, func(lines []string) bool { return len(lines) >= 2 })
 }
 
 // startTailnetOnFourDigitPort starts docket with -tailnet on a machine with a
@@ -378,10 +364,15 @@ func keepLeakedListenersOpen(t *testing.T) {
 // can stay taken for a short while after Close of its listener has returned.
 func requireListenableAgain(t *testing.T, port string) {
 	t.Helper()
+	var last testsetup.LastSeen
 	require.Eventually(t, func() bool {
 		again, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
-		return err == nil && again.Close() == nil
-	}, time.Second, 10*time.Millisecond, "expected 127.0.0.1:%s to be closed again", port)
+		if err == nil {
+			err = again.Close()
+		}
+		last.Set("%v", err)
+		return err == nil
+	}, time.Second, 10*time.Millisecond, "expected 127.0.0.1:%s to be closed again, got %v", port, &last)
 }
 
 func TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed(t *testing.T) {

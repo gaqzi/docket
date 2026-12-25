@@ -43,6 +43,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/testsetup"
 )
 
 const standInGit = `#!/bin/sh
@@ -66,15 +67,11 @@ type fileEnv struct {
 	root   string
 	gitLog string
 	stderr *syncBuffer
-	// clock is the server's clock.
-	clock *testClock
 	// sessions is the server's sessions directory; pids numbers the files in it.
 	sessions string
 	pids     atomic.Int64
 	// reads are the goroutines of openLater.
 	reads sync.WaitGroup
-	// closeServer ends the server's background work, as a stop does.
-	closeServer func()
 }
 
 func startFiles(t *testing.T) *fileEnv {
@@ -125,9 +122,10 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 		prepare(srv)
 	}
 	srv.Start()
-	t.Cleanup(h.Close)
+	stop := sync.OnceFunc(h.Close)
+	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
-	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), reports: filepath.Join(root, "reports"), log: fl, srv: srv, stopping: h.Stopping}, root: root, gitLog: gitLog, stderr: stderr, clock: clk, sessions: sessions, closeServer: h.Close}
+	f := &fileEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), reports: filepath.Join(root, "reports"), log: fl, srv: srv, clock: clk, stop: stop, stopping: h.Stopping}, root: root, gitLog: gitLog, stderr: stderr, sessions: sessions}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(f.Close)
@@ -316,25 +314,25 @@ func (f *fileEnv) readGitCalls() ([]string, error) {
 
 // awaitCount waits until count reaches n. An error of count ends the wait at
 // once.
-func (f *fileEnv) awaitCount(n int, what string, count func() (int, error)) {
-	f.t.Helper()
-	var seen lastSeen
+func awaitCount(t *testing.T, n int, what string, count func() (int, error)) {
+	t.Helper()
+	var seen testsetup.LastSeen
 	var failed error
-	require.Eventually(f.t, func() bool {
+	require.Eventually(t, func() bool {
 		// Off the test's goroutine: a failure ends the wait, and is asserted on
 		// below.
 		var got int
 		got, failed = count()
-		seen.set("%d", got)
+		seen.Set("%d", got)
 		return failed != nil || got >= n
 	}, 5*time.Second, 20*time.Millisecond, "expected %d %s within 5s, last saw %s", n, what, &seen)
-	require.NoError(f.t, failed, "expected the %s to be readable", what)
+	require.NoError(t, failed, "expected the %s to be readable", what)
 }
 
 // awaitGitCalls waits until the stand-in has logged n calls.
 func (f *fileEnv) awaitGitCalls(n int) {
 	f.t.Helper()
-	f.awaitCount(n, "git calls", func() (int, error) {
+	awaitCount(f.t, n, "git calls", func() (int, error) {
 		calls, err := f.readGitCalls()
 		return len(calls), err
 	})
@@ -343,7 +341,7 @@ func (f *fileEnv) awaitGitCalls(n int) {
 // awaitOpened waits until the log holds n file.opened lines.
 func (f *fileEnv) awaitOpened(n int) {
 	f.t.Helper()
-	f.awaitCount(n, "file.opened lines", f.countOpened)
+	awaitCount(f.t, n, "file.opened lines", f.countOpened)
 }
 
 // countOpened counts the file.opened lines for a wait: it returns its failure

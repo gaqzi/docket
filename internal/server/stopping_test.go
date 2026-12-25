@@ -11,7 +11,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -94,14 +93,7 @@ func (f *watchedFiles) uploadHeld() context.CancelFunc {
 	f.doLater(req)
 	// Runs before the wait for the request, which ends only with its body.
 	f.t.Cleanup(func() { _ = holder.Close() })
-	require.Eventually(f.t, func() bool {
-		stored, err := filepath.Glob(filepath.Join(f.root, "reports", ".staging-*", "card.png"))
-		if err != nil || len(stored) != 1 {
-			return false
-		}
-		info, err := os.Stat(stored[0])
-		return err == nil && info.Size() > 0
-	}, 5*time.Second, 10*time.Millisecond, "expected the server to have stored part of the attachment")
+	f.awaitAttachment("card.png")
 	return cancel
 }
 

@@ -802,17 +802,20 @@ func logHolding(t *testing.T, content string) string {
 const cutOffLine = `{"seq":2,"at":"2026-12-17T10:00:00Z","se`
 
 func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *testing.T) {
-	whole := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle"}}` + "\n"
 	tests := []struct {
-		name      string
-		flags     []string
+		name  string
+		flags []string
+		// at dates the whole line. A line written on a later day starts a new
+		// file, so a case that writes one dates it on a day that is never over.
+		at        string
 		wantAdded string
 	}{
-		{name: "with no name that notifies", flags: nil, wantAdded: `^$`},
-		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, wantAdded: `^\{"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
+		{name: "with no name that notifies", flags: nil, at: "2026-12-17T10:00:00Z", wantAdded: `^$`},
+		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, at: "2999-12-17T10:00:00Z", wantAdded: `^\{"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			whole := `{"seq":1,"at":"` + tt.at + `","session":"s1","action":"session.state","data":{"status":"idle"}}` + "\n"
 			logFile := logHolding(t, whole+cutOffLine)
 			r := startOnLog(t, logFile, tt.flags...)
 

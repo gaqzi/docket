@@ -9,8 +9,9 @@ import (
 )
 
 // postState logs what a session says it is doing, when that differs from what
-// it last said or docket was turned off in it since, and then its name when
-// that is new, also for a state that is not logged.
+// it last said, or from what a restart would show it last said, or when docket
+// was turned off in it since, and then its name when that is new, also for a
+// state that is not logged.
 func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -29,7 +30,8 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	held, ok := s.board.SessionState(session)
-	if ok && sameButProject(held, state) && !s.board.StateOff(session) {
+	after, kept := s.restarted.SessionState(session)
+	if ok && kept && sameButProject(held, state) && sameButProject(after, state) && !s.board.StateOff(session) {
 		s.logName(session, work.ReadNames(s.sessionsDir)[session])
 		writeJSON(w, http.StatusOK, map[string]string{})
 		return

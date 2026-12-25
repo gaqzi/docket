@@ -1,6 +1,9 @@
 package server
 
-import "io"
+import (
+	"io"
+	"time"
+)
 
 // Option changes one setting of New from its default.
 type Option interface {
@@ -18,6 +21,7 @@ type options struct {
 	home        string
 	workspace   string
 	logDir      string
+	zone        *time.Location
 }
 
 type buildOption string
@@ -93,3 +97,12 @@ func (d logDirOption) apply(o *options) { o.logDir = string(d) }
 // WithLogDir names the log's folder, whose handovers folder a landing session is
 // told to write its hand-off in.
 func WithLogDir(dir string) Option { return logDirOption(dir) }
+
+type dailyLogOption struct{ zone *time.Location }
+
+func (d dailyLogOption) apply(o *options) { o.zone = d.zone }
+
+// WithDailyLog has a new log file started each day in zone: by the first line
+// written after that day while the board is empty. Nil, the default, keeps the
+// log in one file.
+func WithDailyLog(zone *time.Location) Option { return dailyLogOption{zone: zone} }

@@ -85,6 +85,8 @@ type rexSetup struct {
 	stderr    io.Writer
 	// logNow dates the log's lines, nil for the system's time.
 	logNow func() time.Time
+	// opts are further options of the server.
+	opts []server.Option
 }
 
 // startRex starts a server whose rex is the stand-in, after change has altered
@@ -137,8 +139,8 @@ func (e *rexEnv) serve() {
 	}
 	noBd := server.Bd{Path: bd, Limit: pathBd.Limit}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
-		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr))
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
+			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr)}, e.setup.opts...)...)
 	if err != nil {
 		e.t.Fatalf("expected the server to start: %v", err)
 	}

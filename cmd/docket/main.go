@@ -212,6 +212,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(*workspace),
 		server.WithLogDir(filepath.Dir(*logPath)),
+		server.WithDailyLog(time.Local),
 	)
 	if err != nil {
 		closeAll(listeners)

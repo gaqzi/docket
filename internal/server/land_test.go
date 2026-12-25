@@ -86,7 +86,7 @@ func (e *rexEnv) asks(session string, questions ...string) {
 	require.Equal(e.t, 200, got.status, "the ask to be posted: "+got.body)
 }
 
-func (e *rexEnv) requireOK(got reply) {
+func (e *env) requireOK(got reply) {
 	e.t.Helper()
 	require.Equal(e.t, 200, got.status, "the card to change: "+got.body)
 }

@@ -51,6 +51,25 @@ type failingLog struct {
 	onFail func()
 	// onAppend, when set, runs after a write succeeds.
 	onAppend func()
+	// refused, when set, is added to the rows a new file's first line names to
+	// apply.
+	refused []log.Row
+	// mendFails, when set, is what Mend fails with. The log's own appends do
+	// not come through here.
+	mendFails error
+}
+
+func (f *failingLog) Mend() error {
+	if f.mendFails != nil {
+		return f.mendFails
+	}
+	return f.Log.Mend()
+}
+
+func (f *failingLog) Next(at time.Time, started log.Started, entries []log.Entry) (log.Next, error) {
+	next, err := f.Log.Next(at, started, entries)
+	next.Apply = append(next.Apply, f.refused...)
+	return next, err
 }
 
 func (f *failingLog) Append(session, action string, data any) (log.Line, error) {

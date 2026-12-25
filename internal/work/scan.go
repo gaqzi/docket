@@ -357,6 +357,12 @@ func pidRuns(pid int) bool {
 // holdsSession reports whether a session file names id as its session id or
 // as a former one.
 func holdsSession(data []byte, id string) bool {
+	return slices.Contains(sessionIDs(data), id)
+}
+
+// sessionIDs returns the session id of a session file and its former ones, nil
+// for a file that is not valid.
+func sessionIDs(data []byte) []string {
 	var s struct {
 		SessionID   string `json:"sessionId"`
 		FormerNames []struct {
@@ -364,16 +370,28 @@ func holdsSession(data []byte, id string) bool {
 		} `json:"formerNames"`
 	}
 	if err := json.Unmarshal(data, &s); err != nil {
-		return false
+		return nil
 	}
-	if s.SessionID == id {
-		return true
+	ids := []string{s.SessionID}
+	for _, former := range s.FormerNames {
+		ids = append(ids, former.SessionID)
 	}
-	return slices.ContainsFunc(s.FormerNames, func(f struct {
-		SessionID string `json:"sessionId"`
-	}) bool {
-		return f.SessionID == id
-	})
+	return ids
+}
+
+// RunningSessions returns the ids the session files in sessionsDir name, as
+// their session id or a former one. It is empty for "" and for a folder that
+// cannot be read, and leaves out a file that cannot be.
+func RunningSessions(sessionsDir string) map[string]bool {
+	running := map[string]bool{}
+	for _, data := range readSessionFiles(sessionsDir) {
+		for _, id := range sessionIDs(data) {
+			if id != "" {
+				running[id] = true
+			}
+		}
+	}
+	return running
 }
 
 // SessionRunsIn reports whether a session file in sessionsDir holds session id

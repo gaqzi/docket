@@ -45,6 +45,13 @@ type Log interface {
 	Lines() []log.Line
 	Named() (apply, repeats []log.Row)
 	Append(session, action string, data any) (log.Line, error)
+	// Mend makes the log whole and keeps a new file under its name.
+	Mend() error
+	// First, ClosedName, Next and Start are what starting a new file takes.
+	First() (log.Line, bool)
+	ClosedName(zone *time.Location) (string, error)
+	Next(at time.Time, started log.Started, entries []log.Entry) (log.Next, error)
+	Start(next log.Next) error
 }
 
 // Clock tells the server the time; clock.System satisfies it. Handlers call it
@@ -107,7 +114,12 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
-	scans      recorder
+	// restarted is what a restart on the log's file would build: board itself
+	// until a new file is started. Guarded by mu.
+	restarted *board.State
+	// zone is where a day of the log ends, nil for a log kept in one file.
+	zone  *time.Location
+	scans recorder
 	// stderr is where requests and the landing watcher write; stopping silences
 	// it.
 	stderr io.Writer
@@ -245,7 +257,8 @@ func (s *Server) Close() {
 // New replays the log into a board and returns the handler: the rows its first
 // line names to apply, then those of repeats, then its lines. It fails with
 // "cannot read log line <n>: <reason>" on a line the board cannot apply, and
-// naming the file and the seq on a named row it cannot take.
+// naming the file and the seq on a named row it cannot take. With WithDailyLog
+// a line written, here or by a request, can start a new log file first.
 //
 // clk tells the handler the time.
 // pageURL is the address of the page, given back to a session that posts asks.
@@ -282,6 +295,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		build:            set.build,
 		log:              sessionLog,
 		board:            board.New(),
+		zone:             set.zone,
 		scans:            prom,
 		backgroundStderr: set.stderr,
 		reported:         map[[sha256.Size]byte]bool{},
@@ -315,6 +329,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		tried:        map[landStep]bool{},
 		heldEnter:    map[landStep]string{},
 	}
+	s.restarted = s.board
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.unitsScanned.Store(set.sessionsDir == "")
@@ -1177,8 +1192,9 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 }
 
 // record checks a line and logs it, and refuses one the board takes with
-// errStopping once the server is stopping. The line of a rex step already begun
-// goes through recordStep instead. The caller holds s.mu.
+// errStopping once the server is stopping. It fails as appendLine does. The line
+// of a rex step already begun goes through recordStep instead. The caller holds
+// s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
 	if err := s.checkLine(session, action, data); err != nil {
 		return log.Line{}, err
@@ -1202,22 +1218,45 @@ func (s *server) recordStep(session, action string, data any) (log.Line, error) 
 // checkLine tells why the line cannot be logged: data does not encode, or the
 // board refuses it. The caller holds s.mu.
 func (s *server) checkLine(session, action string, data any) error {
+	return checkOn(s.board, session, action, data)
+}
+
+// checkOn is checkLine against the state given.
+func checkOn(state *board.State, session, action string, data any) error {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("cannot encode %s data: %w", action, err)
 	}
-	return s.board.Check(log.Line{Session: session, Action: action, Data: raw})
+	return state.Check(log.Line{Session: session, Action: action, Data: raw})
 }
 
 // appendLine appends a line that checkLine passed to the log, and only then
-// applies it. The caller holds s.mu.
+// applies it. It first starts a new log file when one is due. After a new file
+// it also fails, writing no line, with the refusal a restart on the file would
+// give the line, once the log is mended, as the line may have started the file.
+// The caller holds s.mu.
 func (s *server) appendLine(session, action string, data any) (log.Line, error) {
+	s.startNewFileIfDue()
+	data = s.wholeState(session, data)
+	if s.restarted != s.board {
+		if err := checkOn(s.restarted, session, action, data); err != nil {
+			if mendErr := s.log.Mend(); mendErr != nil {
+				return log.Line{}, &logWriteError{mendErr}
+			}
+			return log.Line{}, err
+		}
+	}
 	line, err := s.log.Append(session, action, data)
 	if err != nil {
 		return log.Line{}, &logWriteError{err}
 	}
 	if err := s.board.Apply(line); err != nil {
 		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
+	}
+	if s.restarted != s.board {
+		if err := s.restarted.Apply(line); err != nil {
+			return log.Line{}, fmt.Errorf("cannot apply logged line %d as a restart would: %w", line.Seq, err)
+		}
 	}
 	s.lastSeq.Store(int64(line.Seq))
 	return line, nil

@@ -30,11 +30,17 @@ type Line struct {
 }
 
 // Log is an open log file holding every line read from it or appended to it.
-// Before it removes or ends anything in the file it checks that the file still
-// ends as it expects, without locking it. It is not safe for concurrent use.
+// After Start that is the new file, and the lines are the new file's. Before it
+// removes or ends anything in the file it checks that the file still ends as it
+// expects, without locking it. It is not safe for concurrent use.
 type Log struct {
 	file File
-	now  func() time.Time
+	// path is where Open found the file, "" for a Log made by New.
+	path string
+	// unsyncedFolder tells that Start has renamed a file over path and the folder
+	// has not been synced since.
+	unsyncedFolder bool
+	now            func() time.Time
 	// size is the length of the file up to the end of its last whole line.
 	size  int64
 	lines []Line
@@ -78,6 +84,7 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
+	l.path = path
 	folder := filepath.Dir(path)
 	if l.apply, err = readRows(folder, l.started.Apply); err != nil {
 		return nil, err
@@ -162,11 +169,18 @@ func unfinishedEnd(raw []byte) (cutOff int, unterminated bool) {
 // Mend makes the file end with a whole line: it drops a cut-off last line, or
 // adds the newline a whole last line lacks, and syncs the file. As soon as it
 // has dropped a line it calls the function given to New, once. On a file that
-// needs neither it does nothing. It fails, leaving the file as it was, when
-// the file no longer ends as it was read ("the log changed") or its end cannot
-// be read. It returns the error of a truncate, write or sync that failed. It
-// can be called again after a failure.
+// needs neither it does nothing. The first Mend after Start syncs the folder
+// before anything else, and fails while it cannot. It fails, leaving the file as
+// it was, when the file no longer ends as it was read ("the log changed") or its
+// end cannot be read. It returns the error of a truncate, write or sync that
+// failed. It can be called again after a failure.
 func (l *Log) Mend() error {
+	if l.unsyncedFolder {
+		if err := syncFolder(filepath.Dir(l.path)); err != nil {
+			return fmt.Errorf("cannot keep the new log %s: %w", l.path, err)
+		}
+		l.unsyncedFolder = false
+	}
 	if len(l.cutOff) > 0 {
 		return l.dropCutOffLine()
 	}
@@ -244,17 +258,11 @@ func (l *Log) Append(session, action string, data any) (Line, error) {
 	if err := l.Mend(); err != nil {
 		return Line{}, err
 	}
-	raw, err := json.Marshal(data)
-	if err != nil {
-		return Line{}, fmt.Errorf("cannot encode %s data: %w", action, err)
-	}
 	number := len(l.lines) + 1
-	line := Line{Seq: l.nextSeq(), At: l.now().UTC(), Session: session, Action: action, Data: raw}
-	text, err := json.Marshal(line)
+	line, text, err := encodeLine(number, l.nextSeq(), l.now(), Entry{Session: session, Action: action, Data: data})
 	if err != nil {
-		return Line{}, fmt.Errorf("cannot encode log line %d: %w", number, err)
+		return Line{}, err
 	}
-	text = append(text, '\n')
 	if _, err := l.file.Write(text); err != nil {
 		return Line{}, l.rollback(fmt.Errorf("cannot write log line %d: %w", number, err), text)
 	}
@@ -264,6 +272,21 @@ func (l *Log) Append(session, action string, data any) (Line, error) {
 	l.size += int64(len(text))
 	l.lines = append(l.lines, line)
 	return line, nil
+}
+
+// encodeLine returns the line of the entry, and its text in the file with the
+// newline. number is its place in the file, which errors name.
+func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
+	raw, err := json.Marshal(e.Data)
+	if err != nil {
+		return Line{}, nil, fmt.Errorf("cannot encode %s data: %w", e.Action, err)
+	}
+	line := Line{Seq: seq, At: at.UTC(), Session: e.Session, Action: e.Action, Data: raw}
+	text, err := json.Marshal(line)
+	if err != nil {
+		return Line{}, nil, fmt.Errorf("cannot encode log line %d: %w", number, err)
+	}
+	return line, append(text, '\n'), nil
 }
 
 // rollback truncates the file to its size before the failed write of written

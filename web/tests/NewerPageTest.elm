@@ -125,7 +125,7 @@ suite =
             \_ ->
                 case Decode.decodeValue Main.modelDecoder (Main.encodeModel offering) of
                     Ok saved ->
-                        Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                        Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                             |> Tuple.first
                             |> apply
                                 [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved })

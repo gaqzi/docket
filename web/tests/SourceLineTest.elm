@@ -178,7 +178,7 @@ askingTitles =
                 let
                     restoring : Main.Model
                     restoring =
-                        Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False } |> Tuple.first
+                        Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False } |> Tuple.first
 
                     restored : Main.Model
                     restored =

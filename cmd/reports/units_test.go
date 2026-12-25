@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,6 +100,7 @@ func TestBlock(t *testing.T) {
 			r:       reportAt(6, "t"),
 			entries: append(six, step(7, "report.filed")),
 			want: "r1 A b t\n" +
+				"page commit: unknown\n" +
 				"actions before it:\n" +
 				"  2 T two s1 {\"n\":1}\n" +
 				"  3 T three s1 {\"n\":1}\n" +
@@ -111,6 +113,7 @@ func TestBlock(t *testing.T) {
 			r:       reportAt(1, "t"),
 			entries: []entry{step(1, "one"), step(2, "report.filed")},
 			want: "r1 A b t\n" +
+				"page commit: unknown\n" +
 				"actions before it:\n" +
 				"  1 T one s1 {\"n\":1}\n",
 		},
@@ -121,6 +124,7 @@ func TestBlock(t *testing.T) {
 			want: "r1 A b first\n" +
 				"  second\n" +
 				"  third\n" +
+				"page commit: unknown\n" +
 				"actions before it:\n",
 		},
 		{
@@ -129,6 +133,7 @@ func TestBlock(t *testing.T) {
 			files:   []string{"/f/r1/shot.png", "/f/r1/log.txt"},
 			entries: []entry{step(1, "report.filed")},
 			want: "r1 A b t\n" +
+				"page commit: unknown\n" +
 				"files:\n" +
 				"  /f/r1/shot.png\n" +
 				"  /f/r1/log.txt\n" +
@@ -156,68 +161,68 @@ func TestBlock_escapes_values_that_could_start_a_line_or_carry_a_control(t *test
 			name:    "a text holding an escape sequence is quoted",
 			r:       reportAt(0, "x\x1b[2J"),
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b \"x\\x1b[2J\"\nactions before it:\n",
+			want:    "r1 A b \"x\\x1b[2J\"\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a text line after the first holding an escape sequence is quoted",
 			r:       reportAt(0, "first\nbad\x1b[2J"),
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b first\n  \"bad\\x1b[2J\"\nactions before it:\n",
+			want:    "r1 A b first\n  \"bad\\x1b[2J\"\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a text line holding a carriage return is quoted",
 			r:       reportAt(0, "a\rb"),
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b \"a\\rb\"\nactions before it:\n",
+			want:    "r1 A b \"a\\rb\"\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a text line holding a line separator is quoted",
 			r:       reportAt(0, "a\u2028b"),
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b \"a\\u2028b\"\nactions before it:\n",
+			want:    "r1 A b \"a\\u2028b\"\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a text with a newline still gives an indented second line",
 			r:       reportAt(0, "first\nsecond"),
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b first\n  second\nactions before it:\n",
+			want:    "r1 A b first\n  second\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a build holding a newline is quoted",
 			r:       report{ID: "r1", Build: "b\nr9 forged", Text: "t", at: "A"},
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A \"b\\nr9 forged\" t\nactions before it:\n",
+			want:    "r1 A \"b\\nr9 forged\" t\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "an at holding an escape sequence is quoted",
 			r:       report{ID: "r1", Build: "b", Text: "t", at: "A\x1b[2J"},
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 \"A\\x1b[2J\" b t\nactions before it:\n",
+			want:    "r1 \"A\\x1b[2J\" b t\npage commit: unknown\nactions before it:\n",
 		},
 		{
 			name:    "a file name holding a newline and an escape sequence is quoted on one line",
 			r:       reportAt(0, "t"),
 			files:   []string{"/f/r1/a\nactions before it:\x1b[2J"},
 			entries: []entry{step(1, "report.filed")},
-			want:    "r1 A b t\nfiles:\n  \"/f/r1/a\\nactions before it:\\x1b[2J\"\nactions before it:\n",
+			want:    "r1 A b t\npage commit: unknown\nfiles:\n  \"/f/r1/a\\nactions before it:\\x1b[2J\"\nactions before it:\n",
 		},
 		{
 			name:    "an action session holding a newline is quoted",
 			r:       reportAt(1, "t"),
 			entries: []entry{{Seq: 1, At: "T", Session: "s\nr9 forged", Action: "step", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
-			want:    "r1 A b t\nactions before it:\n  1 T step \"s\\nr9 forged\" {\"n\":1}\n",
+			want:    "r1 A b t\npage commit: unknown\nactions before it:\n  1 T step \"s\\nr9 forged\" {\"n\":1}\n",
 		},
 		{
 			name:    "an action name holding a carriage return is quoted",
 			r:       reportAt(1, "t"),
 			entries: []entry{{Seq: 1, At: "T", Session: "s1", Action: "st\rep", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
-			want:    "r1 A b t\nactions before it:\n  1 T \"st\\rep\" s1 {\"n\":1}\n",
+			want:    "r1 A b t\npage commit: unknown\nactions before it:\n  1 T \"st\\rep\" s1 {\"n\":1}\n",
 		},
 		{
 			name:    "an action at holding an escape sequence is quoted",
 			r:       reportAt(1, "t"),
 			entries: []entry{{Seq: 1, At: "T\x1b[2J", Session: "s1", Action: "step", Data: json.RawMessage(`{"n":1}`)}, step(2, "report.filed")},
-			want:    "r1 A b t\nactions before it:\n  1 \"T\\x1b[2J\" step s1 {\"n\":1}\n",
+			want:    "r1 A b t\npage commit: unknown\nactions before it:\n  1 \"T\\x1b[2J\" step s1 {\"n\":1}\n",
 		},
 	}
 	for _, tt := range tests {
@@ -357,8 +362,10 @@ func TestRun_succeeds_although_every_write_to_stdout_fails(t *testing.T) {
 			flags: []string{},
 			want: []string{
 				"r1 2026-12-20T11:09:51Z abc123 odd\n" +
+					"page commit: unknown\n" +
 					"actions before it:\n",
 				"r2 2026-12-20T11:10:00Z abc123 even\n" +
+					"page commit: unknown\n" +
 					"actions before it:\n" +
 					`  1 2026-12-20T11:09:51Z report.filed s1 {"id":"r1","build":"abc123","text":"odd"}` + "\n",
 			},
@@ -384,6 +391,56 @@ func TestRun_succeeds_although_every_write_to_stdout_fails(t *testing.T) {
 
 			require.NoError(t, err, "expected run to succeed although stdout fails")
 			require.Equal(t, tt.want, stdout.written, "expected a write of every report to be attempted")
+		})
+	}
+}
+
+func TestPageCommitLine(t *testing.T) {
+	tests := []struct {
+		name   string
+		server string
+		page   string
+		want   string
+	}{
+		{"the same commit", "abc123", "abc123", "page commit: abc123 (same as the server's)"},
+		{"an older page", "def456", "abc123", "page commit: abc123 (differs from the server's def456)"},
+		{"a modified server", "abc123-modified", "abc123", "page commit: abc123 (differs from the server's abc123-modified)"},
+		{"both modified", "abc123-modified", "abc123-modified", "page commit: abc123-modified (same as the server's)"},
+		{"an unknown server", "unknown", "abc123", "page commit: abc123"},
+		{"an unknown server and a page commit holding a newline", "unknown", "abc123\nr9 forged", "page commit: \"abc123\\nr9 forged\""},
+		{"an unknown page", "abc123", "unknown", "page commit: unknown"},
+		{"both unknown", "unknown", "unknown", "page commit: unknown"},
+		{"no page commit", "abc123", "", "page commit: unknown"},
+		{"a page commit holding a newline", "abc123", "abc123\nr9 forged", "page commit: \"abc123\\nr9 forged\" (differs from the server's abc123)"},
+		{"a server commit holding an escape", "def\x1b", "abc123", "page commit: abc123 (differs from the server's \"def\\x1b\")"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, pageCommitLine(tt.server, tt.page), "expected the page commit line")
+		})
+	}
+}
+
+func TestRun_shows_the_pages_commit_from_the_line(t *testing.T) {
+	tests := []struct {
+		name string
+		// pageCommit is the report's pageCommit field, left out when empty.
+		pageCommit string
+		want       string
+	}{
+		{"with a page commit", `,"pageCommit":"abc123"`, "r1 A def456 cards jump\npage commit: abc123 (differs from the server's def456)\n"},
+		{"without a page commit", ``, "r1 A def456 cards jump\npage commit: unknown\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logPath := filepath.Join(t.TempDir(), "log.jsonl")
+			writeReportFile(t, logPath, `{"seq":1,"at":"A","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"`+tt.pageCommit+`}}`+"\n")
+			var stdout bytes.Buffer
+
+			err := run([]string{"--log", logPath}, &stdout, io.Discard)
+
+			require.NoError(t, err, "expected the listing")
+			require.Equal(t, tt.want+"actions before it:\n", stdout.String(), "expected the report's block")
 		})
 	}
 }

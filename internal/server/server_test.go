@@ -1023,8 +1023,9 @@ func wantFiled(id, text string, attachments ...string) filedData {
 	}
 }
 
-// wantLine is the data of a report.filed line written in the folder format:
-// no model, messages or scroll key, and the format marker.
+// wantLine is the data of a report.filed line written in the folder format for a
+// page that sent no commit: no model, messages or scroll key, the folder marker
+// and the page-commit format.
 func wantLine(id, text string, attachments ...string) map[string]any {
 	if attachments == nil {
 		attachments = []string{}
@@ -1033,7 +1034,7 @@ func wantLine(id, text string, attachments ...string) map[string]any {
 	for i, a := range attachments {
 		names[i] = a
 	}
-	return map[string]any{"id": id, "text": text, "build": reportBuild, "attachments": names, "page": "folder"}
+	return map[string]any{"id": id, "text": text, "build": reportBuild, "attachments": names, "page": "folder", "pageCommit": "unknown", "format": "page-commit"}
 }
 
 func decodeMap(t *testing.T, raw string) map[string]any {
@@ -1293,6 +1294,14 @@ func TestServer_refuses_a_report_with_400_and_leaves_nothing_logged_or_written(t
 		{"page without messages", "p1", []part{text("look"), page(`{"model":{},"scroll":{}}`)}, "page is not valid: "},
 		{"page without a model", "p1", []part{text("look"), page(`{"messages":[],"scroll":{}}`)}, "page is not valid: "},
 		{"page without a scroll", "p1", []part{text("look"), page(`{"model":{},"messages":[]}`)}, "page is not valid: "},
+		{"an uppercase page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"ABC123"}`)}, "page is not valid: "},
+		{"a branch name as page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"main"}`)}, "page is not valid: "},
+		{"a -dirty page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"abc123-dirty"}`)}, "page is not valid: "},
+		{"a bare -modified as page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"-modified"}`)}, "page is not valid: "},
+		{"a modified unknown page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"unknown-modified"}`)}, "page is not valid: "},
+		{"a two-line page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"abc123\nr9 forged"}`)}, "page is not valid: "},
+		{"a 65-digit page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":"` + strings.Repeat("a", 65) + `"}`)}, "page is not valid: "},
+		{"a number as page commit", "p1", []part{text("look"), page(`{"model":{},"messages":[],"scroll":{},"commit":123}`)}, "page is not valid: "},
 		{"two files with one base name", "p1", []part{text("look"), page(pageJSON), file("a/card.png", "1"), file("b/card.png", "2")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
 		{"a file named log.jsonl", "p1", []part{text("look"), page(pageJSON), file("log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},
 		{"a file named log.jsonl in a folder", "p1", []part{text("look"), page(pageJSON), file("x/log.jsonl", "1")}, "attachment names must differ and none may be log.jsonl, page.json or seq"},

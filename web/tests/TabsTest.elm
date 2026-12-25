@@ -573,7 +573,7 @@ reports =
                         in
                         case Decode.decodeValue Main.reportDecoder filed of
                             Ok report ->
-                                Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                                     |> Tuple.first
                                     |> apply [ Main.ReportLoaded (Ok report) ]
                                     |> viewing
@@ -638,7 +638,7 @@ waitingSessions =
                             in
                             case Decode.decodeValue Main.reportDecoder filed of
                                 Ok report ->
-                                    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                                    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                                         |> Tuple.first
                                         |> apply [ Main.ReportLoaded (Ok report) ]
                                         |> Expect.all
@@ -730,7 +730,7 @@ toBacklog =
 
 opened : String -> Main.Model
 opened view =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = view, unsent = Nothing, touch = False } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = Nothing, touch = False } |> Tuple.first
 
 
 onBacklog : Main.Model

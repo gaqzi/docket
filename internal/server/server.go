@@ -340,10 +340,10 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		s.signer = signer
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", serveBoardShell)
-	mux.HandleFunc("GET /work", serveWorkShell)
-	mux.HandleFunc("GET /backlog", serveBacklogShell)
-	mux.HandleFunc("GET /_internal/style-guide/{$}", serveGuideShell)
+	mux.HandleFunc("GET /{$}", s.serveBoardShell)
+	mux.HandleFunc("GET /work", s.serveWorkShell)
+	mux.HandleFunc("GET /backlog", s.serveBacklogShell)
+	mux.HandleFunc("GET /_internal/style-guide/{$}", s.serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
 	mux.HandleFunc("GET /manifest.webmanifest", serveManifest)
@@ -446,47 +446,49 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // currentPageBuild is the id of the page files this binary serves.
 var currentPageBuild = pageshell.BuildID(pageshell.Template, pageshell.BoardHead, web.App, web.Style)
 
-func serveBoardShell(w http.ResponseWriter, r *http.Request) {
-	serveAppShell(w, r, "board")
+func (s *server) serveBoardShell(w http.ResponseWriter, r *http.Request) {
+	s.serveAppShell(w, r, "board")
 }
 
-func serveWorkShell(w http.ResponseWriter, r *http.Request) {
-	serveAppShell(w, r, "work")
+func (s *server) serveWorkShell(w http.ResponseWriter, r *http.Request) {
+	s.serveAppShell(w, r, "work")
 }
 
-func serveBacklogShell(w http.ResponseWriter, r *http.Request) {
-	serveAppShell(w, r, "backlog")
+func (s *server) serveBacklogShell(w http.ResponseWriter, r *http.Request) {
+	s.serveAppShell(w, r, "backlog")
 }
 
 // serveAppShell answers with the shell that starts the page at view, handing it
 // the report the query names.
-func serveAppShell(w http.ResponseWriter, r *http.Request, view string) {
+func (s *server) serveAppShell(w http.ResponseWriter, r *http.Request, view string) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
 		report, _ = json.Marshal(id) //nolint:errcheck // a string always encodes
 	}
-	writeShell(w, pageshell.BoardHead, report, view)
+	writeShell(w, pageshell.BoardHead, s.build, report, view)
 }
 
 // serveGuideShell answers with the shell that starts the page as the style
 // guide, which links the stylesheet as the board shell does, and nothing to
 // install.
-func serveGuideShell(w http.ResponseWriter, _ *http.Request) {
-	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", []byte("null"), "style-guide")
+func (s *server) serveGuideShell(w http.ResponseWriter, _ *http.Request) {
+	writeShell(w, "<link rel=\"stylesheet\" href=\"/style.css\">\n", s.build, []byte("null"), "style-guide")
 }
 
-func writeShell(w http.ResponseWriter, head string, report []byte, view string) {
+func writeShell(w http.ResponseWriter, head, commit string, report []byte, view string) {
 	page, err := json.Marshal(newPageID())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	// json.Marshal escapes <, > and &, so the value cannot close the script.
+	pageCommit, _ := json.Marshal(commit) //nolint:errcheck // a string always encodes
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Docket-Page-Build", currentPageBuild)
-	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, currentPageBuild, view) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, pageCommit, currentPageBuild, view) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 // newPageID returns a random UUIDv4. The page cannot mint its own: browsers

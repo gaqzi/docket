@@ -34,6 +34,7 @@ suite =
         , theStore
         , aRestoredPage
         , theList
+        , thePageCommit
         ]
 
 
@@ -537,10 +538,10 @@ theStore =
                                 |> List.map (Encode.encode 0)
                                 |> Expect.equal expected
                 )
-                [ ( "the board", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
-                , ( "the backlog", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "backlog", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
-                , ( "a restored report", { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }, [] )
-                , ( "the style guide", { page = "page-1", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }, [] )
+                [ ( "the board", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
+                , ( "the backlog", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False }, [ """{"list":true}""" ] )
+                , ( "a restored report", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }, [] )
+                , ( "the style guide", { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Nothing, touch = False }, [] )
                 ]
             )
         , describe "answers as a message"
@@ -716,6 +717,107 @@ theList =
                     |> Result.map (entriesShow [ ( "too big", "Not filed: no" ), ( "two", "Sending…" ) ])
                     |> Result.withDefault (Expect.fail "the model did not decode")
         ]
+
+
+{-| Fixtures.fresh is a page served at commit abc123.
+-}
+thePageCommit : Test
+thePageCommit =
+    describe "the commit of the page a report is filed from"
+        [ test "is stored as commit in the whole and the by-reference form of the page" <|
+            \_ ->
+                apply (boxWith "cards jump" []) Fixtures.fresh
+                    |> commitsStored
+                    |> Expect.equal (Ok [ "abc123", "abc123" ])
+        , test "is sent unchanged when a page served at a later commit sends the kept report" <|
+            \_ ->
+                apply (boxWith "cards jump" []) Fixtures.fresh
+                    |> storedPages
+                    |> Result.map
+                        (\( page, refPage ) ->
+                            let
+                                kept : Main.Msg
+                                kept =
+                                    Main.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] })
+                            in
+                            apply [ listed [ "cards jump" ] ] servedLater
+                                |> (\m -> Main.reportUploadFor m kept)
+                                |> Maybe.map (.page >> commitOf)
+                        )
+                    |> Expect.equal (Ok (Just (Ok "abc123")))
+        , test "is the open page's when a refused report is put back in the box and filed again" <|
+            \_ ->
+                apply (boxWith "too big" []) Fixtures.fresh
+                    |> storedPages
+                    |> Result.andThen
+                        (\( page, refPage ) ->
+                            let
+                                kept : Main.Msg
+                                kept =
+                                    Main.ReportRead "old-page:r1" (Outbox.Found { page = page, refPage = Just refPage, files = [] })
+                            in
+                            apply
+                                [ listed [ "too big" ]
+                                , kept
+                                , replied "old-page:r1" (Outbox.Refused "no")
+                                , Main.ReportPutBack "old-page:r1"
+                                , kept
+                                ]
+                                servedLater
+                                |> commitsStored
+                        )
+                    |> Expect.equal (Ok [ "def456", "def456" ])
+        , test "is the open page's when a report is filed while looking at a restored one" <|
+            \_ ->
+                let
+                    report : Result String Main.Report
+                    report =
+                        Fixtures.filedPage scroll Fixtures.fresh
+                            |> Decode.decodeValue Main.reportDecoder
+                            |> Result.mapError Decode.errorToString
+                in
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+                    |> Tuple.first
+                    |> apply (Main.ReportLoaded report :: boxWith "still broken" [])
+                    |> commitsStored
+                    |> Expect.equal (Ok [ "def456", "def456" ])
+        , test "is not part of the model a report carries" <|
+            \_ ->
+                Main.encodeModel Fixtures.fresh
+                    |> Encode.encode 0
+                    |> String.contains "abc123"
+                    |> Expect.equal False
+        ]
+
+
+{-| A page served at commit def456, with nothing filed on it.
+-}
+servedLater : Main.Model
+servedLater =
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "def456", report = Nothing, view = "board", unsent = Nothing, touch = False }
+        |> Tuple.first
+
+
+{-| The whole and the by-reference page that filing what the box holds would store.
+-}
+storedPages : Main.Model -> Result String ( String, String )
+storedPages =
+    putField (Decode.map2 Tuple.pair (Decode.field "page" Decode.string) (Decode.field "refPage" Decode.string))
+
+
+commitOf : String -> Result String String
+commitOf page =
+    Decode.decodeString (Decode.field "commit" Decode.string) page
+        |> Result.mapError (\_ -> "the page holds no commit")
+
+
+{-| The commit in each of the two stored pages.
+-}
+commitsStored : Main.Model -> Result String (List String)
+commitsStored model =
+    storedPages model
+        |> Result.andThen
+            (\( page, refPage ) -> Result.map2 (\whole reference -> [ whole, reference ]) (commitOf page) (commitOf refPage))
 
 
 type Op
@@ -911,7 +1013,7 @@ restored =
                 |> Decode.decodeValue Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
-    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
         |> Tuple.first
         |> apply [ Main.ReportLoaded report ]
 

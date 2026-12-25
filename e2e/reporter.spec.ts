@@ -266,6 +266,10 @@ test("a report keeps what was on screen and its folder restores the page", async
   expect(last.data.build, "the build is the repo's revision").toBe(
     expectedBuild,
   );
+  expect(
+    last.data.pageCommit,
+    "the page's commit is that of the docket serving it",
+  ).toBe(expectedBuild);
   expect(last.data.attachments).toEqual(["card.png"]);
   expect(last.data.page, "the line names the folder format").toBe("folder");
   expect(last.data.model, "the line holds no model").toBeUndefined();

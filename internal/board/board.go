@@ -39,6 +39,14 @@ const (
 	formatKindChange = "kind-change"
 )
 
+// The Mark.Format values of a report.filed line: formatPageCommit says the line
+// carries the commit of the page it was filed from, formatPageCommitChange that
+// it carries a change id too.
+const (
+	formatPageCommit       = "page-commit"
+	formatPageCommitChange = "page-commit-change"
+)
+
 // Posted is the data of an asks.posted line. A line of the kind format has
 // Format set to formatKind and a Kind; one of the kind-change format has Format
 // set to formatKindChange, a Kind and a Change; a line from before these formats
@@ -98,6 +106,16 @@ func PostedMarkOf(id string) Mark {
 		return Mark{Format: formatKind}
 	}
 	return Mark{Change: id, Format: formatKindChange}
+}
+
+// FiledMarkOf returns the Format and Change of the report.filed line for the
+// change id. For "", a report sent with no id, that is formatPageCommit and no
+// Change.
+func FiledMarkOf(id string) Mark {
+	if id == "" {
+		return Mark{Format: formatPageCommit}
+	}
+	return Mark{Change: id, Format: formatPageCommitChange}
 }
 
 // Answered is the data of a card.answered line.
@@ -160,13 +178,16 @@ const PageFolder = "folder"
 // that served the page, and the names of the attachments. A line in the folder
 // format has Page set to PageFolder and holds the page (its model, the messages
 // since it loaded, and its scroll) in the report's folder; a line from before
-// that format holds the page itself in Model, Messages and Scroll.
+// that format holds the page itself in Model, Messages and Scroll. A line of the
+// page-commit or page-commit-change format has a PageCommit, the commit of the
+// page the report was filed from; a line from before these formats has none.
 type Filed struct {
 	Mark
 
 	ID          string          `json:"id"`
 	Text        string          `json:"text"`
 	Build       string          `json:"build"`
+	PageCommit  string          `json:"pageCommit,omitempty"`
 	Attachments []string        `json:"attachments"`
 	Page        string          `json:"page,omitempty"`
 	Model       json.RawMessage `json:"model,omitempty"`
@@ -586,10 +607,13 @@ func (s *State) session(id string) *session {
 // plan checks the line against the state and returns the change it makes,
 // which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
-	// An asks.posted line has formats of its own.
+	// An asks.posted and a report.filed line have formats of their own.
 	read := readMark
-	if l.Action == ActionPosted {
+	switch l.Action {
+	case ActionPosted:
 		read = readPostedMark
+	case ActionReportFiled:
+		read = readFiledMark
 	}
 	mark, err := read(l)
 	if err != nil {
@@ -794,6 +818,31 @@ func readPosted(l log.Line) (Posted, error) {
 		return Posted{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
 	}
 	return d, nil
+}
+
+// readFiledMark returns the Mark of a report.filed line, refusing a format it
+// does not know, a line of the page-commit or page-commit-change format that has
+// no page commit and a line of the page-commit-change format that has no change.
+func readFiledMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	known := []string{strconv.Quote(formatChange), strconv.Quote(formatPageCommit), strconv.Quote(formatPageCommitChange)}
+	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
+		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d Filed
+	if err := decode(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if (d.Format == formatPageCommit || d.Format == formatPageCommitChange) && d.PageCommit == "" {
+		return Mark{}, refuse(Invalid, "data of %s has the format %q and no page commit", l.Action, d.Format)
+	}
+	if d.Format == formatPageCommitChange && d.Change == "" {
+		return Mark{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+	}
+	return d.Mark, nil
 }
 
 // withdrawable returns the cards named, or the refusal for the first one that

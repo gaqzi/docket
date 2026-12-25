@@ -81,6 +81,7 @@ type alias Model =
     , connection : Connection.State
     , push : Maybe Push.Found -- Nothing until the shell reports web push
     , pageBuild : String
+    , pageCommit : String -- of the docket that served this page, sent with its reports
     , newerPage : Bool -- the latest reply that named the page served named another than pageBuild
     , touch : Bool -- this page's device is a phone, not saved
     , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
@@ -169,6 +170,7 @@ changes not yet sent, and touch that the device has a touch screen and no mouse.
 type alias Flags =
     { page : String
     , pageBuild : String
+    , pageCommit : String
     , report : Maybe String
     , view : String
     , unsent : Maybe String
@@ -1158,6 +1160,7 @@ init flags =
             , connection = Connection.initial
             , push = Nothing
             , pageBuild = flags.pageBuild
+            , pageCommit = flags.pageCommit
             , newerPage = False
             , touch = flags.touch
             , shiftHeld = Set.empty
@@ -3714,6 +3717,7 @@ restoreReport report model =
                 , reports = Outbox.restored model.reports saved.reports
                 , start = Start.restored model.start saved.start
                 , pageBuild = model.pageBuild
+                , pageCommit = model.pageCommit
                 , newerPage = model.newerPage
                 , touch = model.touch
                 , boardTag = model.boardTag
@@ -3774,7 +3778,7 @@ reportMessages model =
 -}
 wholePage : List Msg -> Model -> Scroll -> Encode.Value
 wholePage kept model scroll =
-    pageObject (encodeModel model) (List.map encodeMsg kept) scroll
+    pageObject model.pageCommit (encodeModel model) (List.map encodeMsg kept) scroll
 
 
 {-| The page with the cards of each board docket served with an ETag named by
@@ -3782,13 +3786,14 @@ reference.
 -}
 referencePage : List Msg -> Model -> Scroll -> Encode.Value
 referencePage kept model scroll =
-    pageObject (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
+    pageObject model.pageCommit (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
 
 
-pageObject : Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
-pageObject model msgs scroll =
+pageObject : String -> Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
+pageObject commit model msgs scroll =
     Encode.object
-        [ ( "model", model )
+        [ ( "commit", Encode.string commit )
+        , ( "model", model )
         , ( "restoreFrom", Encode.string "model" )
         , ( "messages", Encode.list identity msgs )
         , ( "scroll", encodeScroll scroll )
@@ -5292,6 +5297,7 @@ modelDecoder =
                         , connection = connection
                         , push = push
                         , pageBuild = ""
+                        , pageCommit = ""
                         , newerPage = False
                         , touch = False
                         , shiftHeld = shiftHeld

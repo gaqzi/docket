@@ -15,14 +15,14 @@ import Test.Html.Selector exposing (Selector, attribute, exactText, id)
 
 fresh : Main.Model
 fresh =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False } |> Tuple.first
 
 
 {-| The page as fresh, open on a phone.
 -}
 phone : Main.Model
 phone =
-    Main.init { page = "page-1", pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = True } |> Tuple.first
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = True } |> Tuple.first
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends

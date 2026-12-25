@@ -742,8 +742,8 @@ heldRefusals =
                                 |> Expect.equal written
                 )
                 [ ( "held starts and none waiting: the oldest, which is shown", flagsHolding "page-4" twoHeld, [ "remove page-3:s1" ] )
-                , ( "a report's page: none", { page = "page-4", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Just (asStored twoHeld), touch = False }, [] )
-                , ( "the style guide: none", { page = "page-4", pageBuild = "build-1", report = Nothing, view = "style-guide", unsent = Just (asStored twoHeld), touch = False }, [] )
+                , ( "a report's page: none", { page = "page-4", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Just (asStored twoHeld), touch = False }, [] )
+                , ( "the style guide: none", { page = "page-4", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "style-guide", unsent = Just (asStored twoHeld), touch = False }, [] )
                 , ( "a start waiting before a held one: none", flagsHolding "page-4" (storageAfter [ refused ] twoReloaded twoStored), [] )
                 , ( "no held start: none", flagsHolding "page-4" [], [] )
                 ]
@@ -792,7 +792,7 @@ restoredPages =
                     |> editableWith refusal
         , test "leaves a start in storage alone" <|
             \_ ->
-                Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = storedStart, touch = False }
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = storedStart, touch = False }
                     |> Tuple.first
                     |> (\m -> starts m Main.Started)
                     |> Expect.equal []
@@ -1689,7 +1689,7 @@ plainThenSelection =
     let
         tab : Main.Model
         tab =
-            Main.init { page = "page-3", pageBuild = "build-1", report = Nothing, view = "backlog", unsent = Nothing, touch = False }
+            Main.init { page = "page-3", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "backlog", unsent = Nothing, touch = False }
                 |> Tuple.first
                 |> apply
                     [ bothProjects
@@ -2080,7 +2080,7 @@ restoredWithId beadId live =
                 |> Decode.decodeString Main.reportDecoder
                 |> Result.mapError Decode.errorToString
     in
-    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
         |> Tuple.first
         |> apply [ Main.ReportLoaded report ]
 
@@ -2125,7 +2125,7 @@ storedStart =
 -}
 reloaded : Main.Model
 reloaded =
-    Main.init { page = "page-2", pageBuild = "build-1", report = Nothing, view = "board", unsent = storedStart, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = storedStart, touch = False }
         |> Tuple.first
 
 
@@ -2160,7 +2160,7 @@ submittedInTab page project mode firstPrompt =
     let
         tab : Main.Model
         tab =
-            Main.init { page = page, pageBuild = "build-1", report = Nothing, view = "board", unsent = Nothing, touch = False }
+            Main.init { page = page, pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False }
                 |> Tuple.first
                 |> apply
                     [ Main.StartOpened
@@ -2185,7 +2185,7 @@ reload page held =
 -}
 flagsHolding : String -> List Encode.Value -> Main.Flags
 flagsHolding page held =
-    { page = page, pageBuild = "build-1", report = Nothing, view = "board", unsent = Just (asStored held), touch = False }
+    { page = page, pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (asStored held), touch = False }
 
 
 asStored : List Encode.Value -> String
@@ -2244,7 +2244,7 @@ heldOnly =
 
 restoredFrom : Main.Model -> Main.Model
 restoredFrom live =
-    Main.init { page = "page-2", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+    Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
         |> Tuple.first
         |> apply [ Main.ReportLoaded (reportOf live) ]
 

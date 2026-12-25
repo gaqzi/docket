@@ -1104,7 +1104,7 @@ reloaded : List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
 reloaded list want model =
     case run list model of
         Ok ( _, held ) ->
-            Main.init { page = "page-2", pageBuild = "build-1", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False }
+            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False }
                 |> Tuple.first
                 |> want
 
@@ -1118,7 +1118,7 @@ restored : List Step -> (Main.Model -> Expectation) -> Expectation
 restored list want =
     steps list
         (\saved ->
-            Main.init { page = "page-1", pageBuild = "build-1", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+            Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
                 |> Tuple.first
                 |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
                 |> want

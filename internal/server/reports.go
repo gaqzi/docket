@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -35,7 +37,7 @@ const (
 // or info holds no revision. It takes the results of debug.ReadBuildInfo.
 func BuildLabel(info *debug.BuildInfo, ok bool) string {
 	if !ok || info == nil {
-		return "unknown"
+		return unknownCommit
 	}
 	var revision, modified string
 	for _, setting := range info.Settings {
@@ -48,20 +50,29 @@ func BuildLabel(info *debug.BuildInfo, ok bool) string {
 	}
 	switch {
 	case revision == "":
-		return "unknown"
+		return unknownCommit
 	case modified == "true":
 		return revision + "-modified"
 	}
 	return revision
 }
 
+// unknownCommit is the label of a build, or of a page, whose commit is not known.
+const unknownCommit = "unknown"
+
+// pageCommitPattern matches the commits a report may name as its page's.
+var pageCommitPattern = regexp.MustCompile(`^(unknown|[0-9a-f]{1,64}(-modified)?)$`)
+
 // upload is a report's multipart body once read: the attachments are already
-// stored in the staging folder, and the page is as sent.
+// stored in the staging folder, and the page is as sent but for its commit,
+// which is held apart.
 type upload struct {
-	text    string
-	names   []string
-	page    pageParts
-	staging string
+	text  string
+	names []string
+	page  pageParts
+	// pageCommit is the commit of the page the report was filed from.
+	pageCommit string
+	staging    string
 }
 
 type pageParts struct {
@@ -70,6 +81,8 @@ type pageParts struct {
 	Scroll   json.RawMessage `json:"scroll"`
 	// RestoreFrom marks how the page is restored; it is kept exactly as sent.
 	RestoreFrom json.RawMessage `json:"restoreFrom,omitempty"`
+	// Commit is recorded in the report's line, and not kept in page.json.
+	Commit string `json:"commit,omitempty"`
 }
 
 func (p pageParts) violation() string {
@@ -80,6 +93,8 @@ func (p pageParts) violation() string {
 		return "scroll is missing"
 	case len(p.Messages) == 0 || p.Messages[0] != '[':
 		return "messages is missing or not an array"
+	case p.Commit != "" && !pageCommitPattern.MatchString(p.Commit):
+		return fmt.Sprintf("commit %.80q is not unknown or 1 to 64 lowercase hex digits, with or without -modified", p.Commit)
 	}
 	return ""
 }
@@ -114,7 +129,10 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	filed := board.Filed{Mark: mark, ID: s.board.NextReportID(), Text: up.text, Build: s.build, Attachments: up.names, Page: board.PageFolder}
+	filed := board.Filed{
+		Mark: board.FiledMarkOf(mark.Change), ID: s.board.NextReportID(), Text: up.text,
+		Build: s.build, PageCommit: up.pageCommit, Attachments: up.names, Page: board.PageFolder,
+	}
 	// Once stopping, the line would be refused, so no folder is moved or placed:
 	// docket may exit before the placed one is removed.
 	if s.stopping.Load() {
@@ -262,6 +280,8 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	if up.names == nil {
 		up.names = []string{}
 	}
+	up.pageCommit = cmp.Or(page.Commit, unknownCommit)
+	page.Commit = ""
 	up.page = page
 	return up, nil
 }

@@ -383,6 +383,9 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), board.Invalid},
 		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), board.Invalid},
 		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), board.Invalid},
+		{"the page-commit format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","format":"page-commit"}`), board.Invalid},
+		{"the page-commit-change format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","change":"p1:4","format":"page-commit-change"}`), board.Invalid},
+		{"the page-commit-change format with no change", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","pageCommit":"abc123","format":"page-commit-change"}`), board.Invalid},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

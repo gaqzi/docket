@@ -45,7 +45,9 @@ type entry struct {
 type filed struct {
 	ID    string `json:"id"`
 	Build string `json:"build"`
-	Text  string `json:"text"`
+	// PageCommit is empty on a line from before reports named it.
+	PageCommit string `json:"pageCommit"`
+	Text       string `json:"text"`
 }
 
 // report is a filed report with its position in the log.
@@ -218,8 +220,23 @@ func summaryLine(r report, outcome string) string {
 	return fmt.Sprintf("%s %s %s %s", escape(r.ID), escape(r.at), escape(outcome), escape(firstLine(r.Text)))
 }
 
+// pageCommitLine says which commit the page of a report was filed from, and how
+// it compares with the server's where both are known.
+func pageCommitLine(server, page string) string {
+	switch {
+	case page == "" || page == "unknown":
+		return "page commit: unknown"
+	case server == "unknown":
+		return "page commit: " + escape(page)
+	case page == server:
+		return "page commit: " + escape(page) + " (same as the server's)"
+	}
+	return "page commit: " + escape(page) + " (differs from the server's " + escape(server) + ")"
+}
+
 // block is the listing of one report: a header with the first line of its
-// text, the rest of the text, its files and the actions before it.
+// text, the rest of the text, its page's commit, its files and the actions before
+// it.
 func block(r report, files []string, entries []entry) string {
 	var b strings.Builder
 	first, rest, _ := strings.Cut(r.Text, "\n")
@@ -227,6 +244,7 @@ func block(r report, files []string, entries []entry) string {
 	for line := range strings.Lines(rest) {
 		fmt.Fprintf(&b, "  %s\n", escape(strings.TrimRight(line, "\n")))
 	}
+	fmt.Fprintln(&b, pageCommitLine(r.Build, r.PageCommit))
 	if len(files) > 0 {
 		b.WriteString("files:\n")
 		for _, f := range files {

@@ -488,7 +488,7 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 		{"a later", nil, laterRequest("c1"), map[string]any{"card": "c1"}, "change"},
 		{"an undo", answered, undoRequest(""), map[string]any{"card": "c1"}, "change"},
 		{"a send", answered, sendRequest("s1"), map[string]any{"session": "s1", "batch": "b1"}, "change"},
-		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{}), "change"},
+		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{}), "page-commit-change"},
 		{"asks", nil, asksRequest(okCall(okAsk("Which disk?"))), asked, "kind-change"},
 		{"a withdraw whose body names a change", nil, ownMark, map[string]any{"cards": []any{"c1"}}, "change"},
 	}
@@ -500,7 +500,7 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 
 			e.given(tt.send)
 
-			require.Equal(t, tt.want, e.lastData(), "expected the line's data with no change or format")
+			require.Equal(t, tt.want, e.lastData(), "expected the line's data as it is with no change id")
 		})
 		t.Run(tt.name+" with the header", func(t *testing.T) {
 			t.Parallel()
@@ -659,10 +659,13 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 	}{
 		{"an answered line", line("card.answered", `{"card":"c2","answer":"yes","change":"p1:4","format":"later-format"}`)},
 		{"an answered line naming the format of asks", line("card.answered", `{"card":"c2","answer":"yes","format":"kind"}`)},
+		{"an answered line naming the format of reports", line("card.answered", `{"card":"c2","answer":"yes","pageCommit":"abc123","format":"page-commit"}`)},
+		{"an answered line naming the format of reports with a change", line("card.answered", `{"card":"c2","answer":"yes","pageCommit":"abc123","change":"p1:4","format":"page-commit-change"}`)},
 		{"a later line", line("card.later", `{"card":"c2","change":"p1:4","format":"later-format"}`)},
 		{"an undone line", line("card.undone", `{"card":"c1","change":"p1:4","format":"later-format"}`)},
 		{"a sent line", line("session.sent", `{"session":"s1","batch":"b1","change":"p1:4","format":"later-format"}`)},
 		{"a report line", line("report.filed", `{"id":"r1","text":"look","build":"abc123","attachments":[],"page":"folder","change":"p1:4","format":"later-format"}`)},
+		{"a report line naming the format of asks", line("report.filed", `{"id":"r2","page":"folder","format":"kind"}`)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

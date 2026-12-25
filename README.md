@@ -80,7 +80,9 @@ refuses stays listed, to put back in the box or discard.
 The report is filed as a `report.filed` line in the session log and as a
 folder `reports/<id>/` beside the log file, holding the attachments, the
 page as it stood (`page.json`: its model, messages and scroll) and the
-number of the report's log line (`seq`).
+number of the report's log line (`seq`). The log line holds the server's
+commit and the commit of the page the report was filed from, and
+`script/reports` shows both, saying when they differ.
 
 ## Reproduce a report
 

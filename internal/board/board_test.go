@@ -383,9 +383,9 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
 
-			var gotChecked, gotApplied *board.Refusal
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			var gotChecked, gotApplied *board.RefusalError
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
 			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
 			require.Equal(t, "r2", s.NextReportID(), "expected the refused line not to be held")
@@ -419,9 +419,9 @@ func TestState_Apply_still_refuses_an_unknown_action_beside_file_opened(t *testi
 	checked := s.Check(unknown)
 	applied := s.Apply(unknown)
 
-	var gotChecked, gotApplied *board.Refusal
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	var gotChecked, gotApplied *board.RefusalError
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 	require.Equal(t, board.Invalid, gotApplied.Kind, "expected the unknown action to be Invalid")
 }
 
@@ -489,9 +489,9 @@ func TestState_Check_and_Apply_refuse_an_undo_that_does_not_match_the_last_pick_
 			checked := s.Check(c.undo)
 			applied := s.Apply(c.undo)
 
-			var gotChecked, gotApplied *board.Refusal
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			var gotChecked, gotApplied *board.RefusalError
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, board.Conflict, gotChecked.Kind, "expected Check's refusal kind")
 			require.Equal(t, board.Conflict, gotApplied.Kind, "expected Apply's refusal kind")
 			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
@@ -523,8 +523,8 @@ func TestState_Apply_a_send_drops_only_the_undo_entries_of_the_cards_it_sent(t *
 
 	err := s.Apply(undone(6, "c1"))
 
-	var got *board.Refusal
-	require.ErrorAs(t, err, &got, "expected a Refusal for undoing the sent c1")
+	var got *board.RefusalError
+	require.ErrorAs(t, err, &got, "expected a RefusalError for undoing the sent c1")
 	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
 }
 
@@ -544,8 +544,8 @@ func TestState_Apply_a_send_leaves_the_undo_entries_of_other_sessions(t *testing
 		`{"session":"s2","project":"/work/shop","cards":[` + cardJSON("c2", "story-2", "Q2", "open", "") + `]}]}`
 	requireView(t, want, s, "c2 back to open in s2 and c1 still sent in s1")
 	err := s.Apply(undone(7, "c1"))
-	var got *board.Refusal
-	require.ErrorAs(t, err, &got, "expected a Refusal for undoing the sent c1")
+	var got *board.RefusalError
+	require.ErrorAs(t, err, &got, "expected a RefusalError for undoing the sent c1")
 	require.Equal(t, board.Conflict, got.Kind, "expected the refusal kind of undoing the sent card")
 }
 
@@ -635,9 +635,9 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_the_cards_it_withdre
 	checked := s.Check(undone(4, "c1"))
 	applied := s.Apply(undone(4, "c1"))
 
-	var gotChecked, gotApplied *board.Refusal
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	var gotChecked, gotApplied *board.RefusalError
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
 	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
 	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
@@ -656,9 +656,9 @@ func TestState_Apply_a_withdrawal_drops_the_undo_entries_of_every_card_it_withdr
 	checked := s.Check(undone(5, "c2"))
 	applied := s.Apply(undone(5, "c2"))
 
-	var gotChecked, gotApplied *board.Refusal
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	var gotChecked, gotApplied *board.RefusalError
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 	require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind of undoing a withdrawn card's pick")
 	require.Equal(t, "nothing to undo", gotChecked.Text, "expected Check's refusal text")
 	require.Equal(t, "nothing to undo", gotApplied.Text, "expected Apply's refusal text")
@@ -710,9 +710,9 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 			checked := s.Check(c.line)
 			applied := s.Apply(c.line)
 
-			var gotChecked, gotApplied *board.Refusal
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			var gotChecked, gotApplied *board.RefusalError
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, c.kind, gotChecked.Kind, "expected Check's refusal kind")
 			require.Equal(t, c.kind, gotApplied.Kind, "expected Apply's refusal kind")
 			require.Equal(t, c.text, gotChecked.Text, "expected Check's refusal text")
@@ -754,9 +754,9 @@ func TestState_Apply_an_answer_or_a_parking_of_a_withdrawn_card_is_refused_and_c
 			checked := s.Check(c.next)
 			applied := s.Apply(c.next)
 
-			var gotChecked, gotApplied *board.Refusal
-			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+			var gotChecked, gotApplied *board.RefusalError
+			require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+			require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 			require.Equal(t, board.Conflict, gotApplied.Kind, "expected the refusal kind")
 			require.Equal(t, "card c1 was withdrawn", gotChecked.Text, "expected Check's refusal text")
 			require.Equal(t, "card c1 was withdrawn", gotApplied.Text, "expected Apply's refusal text")

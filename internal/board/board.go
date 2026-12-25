@@ -173,17 +173,17 @@ const (
 	Conflict
 )
 
-// Refusal is the error for a line that does not fit the state. Its text is
+// RefusalError is the error for a line that does not fit the state. Its text is
 // the one shown to the caller.
-type Refusal struct {
+type RefusalError struct {
 	Kind Kind
 	Text string
 }
 
-func (r *Refusal) Error() string { return r.Text }
+func (r *RefusalError) Error() string { return r.Text }
 
 func refuse(kind Kind, format string, args ...any) error {
-	return &Refusal{Kind: kind, Text: fmt.Sprintf(format, args...)}
+	return &RefusalError{Kind: kind, Text: fmt.Sprintf(format, args...)}
 }
 
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
@@ -348,14 +348,14 @@ func (s *State) Project(id string) (string, bool) {
 	return sess.project, true
 }
 
-// Check reports the Refusal Apply would give the line, changing nothing.
+// Check reports the RefusalError Apply would give the line, changing nothing.
 func (s *State) Check(l log.Line) error {
 	_, err := s.plan(l)
 	return err
 }
 
 // Apply changes the state by the line, or returns an error and changes
-// nothing. A refusal is a *Refusal.
+// nothing. A refusal is a *RefusalError.
 func (s *State) Apply(l log.Line) error {
 	change, err := s.plan(l)
 	if err != nil {

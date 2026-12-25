@@ -47,9 +47,9 @@ func TestState_SessionState(t *testing.T) {
 
 func requireRefusalsNaming(t *testing.T, session string, checked, applied error) {
 	t.Helper()
-	var gotChecked, gotApplied *board.Refusal
-	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a Refusal")
-	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a Refusal")
+	var gotChecked, gotApplied *board.RefusalError
+	require.ErrorAs(t, checked, &gotChecked, "expected Check to refuse with a RefusalError")
+	require.ErrorAs(t, applied, &gotApplied, "expected Apply to refuse with a RefusalError")
 	require.Contains(t, gotChecked.Text, session, "expected the refusal of Check to name the session")
 	require.Contains(t, gotApplied.Text, session, "expected the refusal of Apply to name the session")
 }

@@ -1033,7 +1033,7 @@ func (s *server) writeFailure(w http.ResponseWriter, err error) {
 			return
 		}
 	}
-	var refusal *board.Refusal
+	var refusal *board.RefusalError
 	if errors.As(err, &refusal) {
 		status := map[board.Kind]int{board.Invalid: http.StatusBadRequest, board.NotFound: http.StatusNotFound, board.Conflict: http.StatusConflict}[refusal.Kind]
 		writeError(w, status, refusal.Text)

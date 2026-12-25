@@ -26,10 +26,10 @@ type cardRef struct {
 
 // resolvePage returns the page with each card reference, in the model's board
 // and in those of the messages, replaced by the card held, and without the
-// model's boardTag. It fails with a Conflict *board.Refusal for a board from
-// another log or a card that is not held, and with an Invalid one for a board
-// whose seq cannot be read or a card reference that does not decode to a card id
-// and a known status.
+// model's boardTag. It fails with a Conflict *board.RefusalError for a board
+// from another log or a card that is not held, and with an Invalid one for a
+// board whose seq cannot be read or a card reference that does not decode to a
+// card id and a known status.
 func resolvePage(held *board.State, page pageParts) (pageParts, error) {
 	var err error
 	if page.Model, err = resolveModel(held, page.Model); err != nil {
@@ -149,14 +149,14 @@ func checkSameLog(held *board.State, rawSeq json.RawMessage, tag string) error {
 		return refused("page is not valid: board seq %q: %v", rawSeq, err)
 	}
 	if !strings.HasPrefix(tag, `"`+held.LineID(seq)) {
-		return &board.Refusal{Kind: board.Conflict, Text: fmt.Sprintf("page holds the board at seq %d from another log", seq)}
+		return &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page holds the board at seq %d from another log", seq)}
 	}
 	return nil
 }
 
 // decodeCardRef decodes sent, whose members are fields. It fails with an
-// Invalid *board.Refusal if it does not decode, or unless it names a card id and
-// a known status.
+// Invalid *board.RefusalError if it does not decode, or unless it names a card
+// id and a known status.
 func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 	var ref cardRef
 	known := []string{"open", "later", "answered", "sent", "withdrawn"}
@@ -175,7 +175,7 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 	card, ok := held.Card(*ref.Ref)
 	if !ok {
-		return nil, &board.Refusal{Kind: board.Conflict, Text: fmt.Sprintf("page names card %s that docket does not have", *ref.Ref)}
+		return nil, &board.RefusalError{Kind: board.Conflict, Text: fmt.Sprintf("page names card %s that docket does not have", *ref.Ref)}
 	}
 	card.Status = ref.Status
 	if ref.Status != "sent" && ref.Status != "withdrawn" {

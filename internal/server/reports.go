@@ -85,7 +85,7 @@ func (p pageParts) violation() string {
 }
 
 func refused(format string, args ...any) error {
-	return &board.Refusal{Kind: board.Invalid, Text: fmt.Sprintf(format, args...)}
+	return &board.RefusalError{Kind: board.Invalid, Text: fmt.Sprintf(format, args...)}
 }
 
 func (s *server) postReport(w http.ResponseWriter, r *http.Request) {

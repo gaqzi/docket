@@ -5,8 +5,9 @@ import (
 	"sync"
 )
 
-// background owns the work that outlives the request that asked for it: it can
-// end that work and wait for it. It is safe for concurrent use.
+// background owns the work that Close has to end and wait for: what outlives
+// the request that asked for it, and the bd runs of requests. It is safe for
+// concurrent use.
 type background struct {
 	running sync.WaitGroup
 
@@ -39,16 +40,17 @@ func (b *background) start(ctx context.Context, work func(context.Context)) bool
 }
 
 // join takes on a piece of work that the caller runs itself. It returns a
-// context that keeps the values of ctx and that only Close cancels, and done,
-// which the caller calls once the work has returned: Close waits for that.
-// After Close, ok is false and there is nothing to call.
+// context that ends when ctx does or at Close, and done, which the caller calls
+// once the work has returned: Close waits for that. A caller whose work is to
+// outlive ctx passes context.WithoutCancel(ctx). After Close, ok is false and
+// there is nothing to call.
 func (b *background) join(ctx context.Context) (joined context.Context, done func(), ok bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return nil, nil, false
 	}
-	joined, id := b.register(context.WithoutCancel(ctx))
+	joined, id := b.register(ctx)
 	b.running.Add(1)
 	return joined, func() {
 		defer b.running.Done()

@@ -225,6 +225,8 @@ func TestBacklog_lists_the_beads_when_a_title_from_bd_is_not_valid_utf8(t *testi
 func TestBacklog_shows_a_run_that_gets_no_slot_as_late(t *testing.T) {
 	t.Parallel()
 	b, dir := alpha(t, 500*time.Millisecond)
+	b.write(dir, ".holders", "")
+	t.Cleanup(func() { killAll(t, filepath.Join(dir, ".holders")) })
 	b.write(dir, ".slowupdate", "")
 	b.sendChanges(4, dir)
 	b.awaitUpdates(4)

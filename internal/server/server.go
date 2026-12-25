@@ -111,8 +111,8 @@ type server struct {
 	// prioritizing holds the priority changes in flight.
 	prioritizing changeGate
 
-	// background owns the prefix lookups, the priority changes' bd runs and the
-	// sends to push devices.
+	// background owns the prefix lookups, the bd runs of requests and the sends
+	// to push devices.
 	background *background
 	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
@@ -172,12 +172,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 // then on a request leaves no log line and prints nothing.
 func (s *Server) Stopping() { s.stopping.Store(true) }
 
-// Close ends the prefix lookups, the priority changes' bd runs, the sends to
-// push devices and the colouring of files still running or waiting, and returns
-// once they have. Call Stopping first: a priority change waiting its turn may
-// otherwise still start its bd. Nothing else starts afterwards, so a file read
-// later is answered plain and a priority change sent later gets no answer. Call
-// Close once no more requests are to be served.
+// Close ends the prefix lookups, every other bd run, the sends to push devices
+// and the colouring of files still running or waiting, and returns once they
+// have. Call Stopping first: a priority change waiting its turn may otherwise
+// still start its bd. Nothing else starts afterwards, so a file read later is
+// answered plain, a priority change or a bead read sent later gets no answer,
+// and a backlog read later says of each project it would have read that docket
+// is stopping. Call Close once no more requests are to be served.
 func (s *Server) Close() {
 	s.background.Close()
 	s.colours.Close()

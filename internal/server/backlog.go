@@ -171,8 +171,12 @@ func (s *server) markReadyBeads(ctx context.Context, project string, beads []bac
 }
 
 // backlogRunReason is what the page reads about an error of runBacklogBd. One
-// that holds no *bdError is a run that never got its turn.
+// that is not errStopping and holds no *bdError is a run that never got its
+// turn.
 func (s *server) backlogRunReason(err error, project string, args []string) string {
+	if errors.Is(err, errStopping) {
+		return err.Error()
+	}
 	failed, ok := errors.AsType[*bdError](err)
 	if !ok {
 		return bdTooLate
@@ -181,13 +185,20 @@ func (s *server) backlogRunReason(err error, project string, args []string) stri
 }
 
 // runBacklogBd runs bd in the project once one of s.backlogRuns is free. The
-// wait and the run are each limited by the bd timeout.
+// wait and the run are each limited by the bd timeout. Server.Close ends the
+// run and waits for it; after Close it fails with errStopping.
 func (s *server) runBacklogBd(ctx context.Context, project string, args ...string) ([]byte, error) {
 	release, err := s.claimBacklogRun(ctx, project, args[0])
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	// Joined once the turn is got: a run whose turn Close freed starts no bd.
+	ctx, done, ok := s.background.join(ctx)
+	if !ok {
+		return nil, errStopping
+	}
+	defer done()
 	return s.runClaimedBd(ctx, project, args...)
 }
 

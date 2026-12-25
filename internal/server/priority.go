@@ -108,7 +108,7 @@ func (s *server) postPriority(w http.ResponseWriter, r *http.Request) {
 // with errStopping when Close has been called before the run returns, and when
 // the server is stopping by the time the run gets its turn.
 func (s *server) runPriorityUpdate(ctx context.Context, project string, args []string) error {
-	ctx, done, ok := s.background.join(ctx)
+	ctx, done, ok := s.background.join(context.WithoutCancel(ctx))
 	if !ok {
 		return errStopping
 	}

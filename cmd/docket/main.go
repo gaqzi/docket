@@ -34,7 +34,7 @@ type usageError struct{ msg string }
 func (e usageError) Error() string { return e.msg }
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals(signal.Ignored(syscall.SIGHUP))...)
 	defer stop()
 	// Not cancelled with ctx: a Ctrl-C during the lookup at start is acted on
 	// when the lookup ends.
@@ -48,6 +48,17 @@ func main() {
 		os.Exit(2)
 	}
 	os.Exit(1)
+}
+
+// stopSignals are the signals docket stops on. A closed terminal sends SIGHUP,
+// which stays ignored where docket was started ignoring it, as under nohup:
+// catching it would end that.
+func stopSignals(hangupIgnored bool) []os.Signal {
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if hangupIgnored {
+		return signals
+	}
+	return append(signals, syscall.SIGHUP)
 }
 
 // magicDNSNames returns a lookup of the names Tailscale's resolver gives an

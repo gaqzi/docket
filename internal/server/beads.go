@@ -2,18 +2,22 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -196,24 +200,67 @@ func (b *prefixBook) byProject() map[string]string {
 	return out
 }
 
+// runShowBd runs a bead read's bd show in the project, limited by the bd
+// timeout. Server.Close ends the run and waits for it; after Close it fails
+// with errStopping.
+func (s *server) runShowBd(ctx context.Context, project string, args ...string) ([]byte, error) {
+	ctx, done, ok := s.background.join(ctx)
+	if !ok {
+		return nil, errStopping
+	}
+	defer done()
+	run, cancel := context.WithTimeout(ctx, s.prefixes.timeout)
+	defer cancel()
+	return runBd(run, s.prefixes.bd, project, args...)
+}
+
 // bdTooLate is what the page reads when bd did not answer within its time.
 const bdTooLate = "bd did not answer in time"
 
 // runBd runs bd with an argument list in dir and returns its stdout. A failure
-// is a *bdError holding bd's stderr.
+// is a *bdError holding bd's stderr. bd runs in a process group of its own, so
+// that a Ctrl-C reaches docket alone and docket ends bd itself; when ctx ends,
+// the whole group is killed.
 func runBd(ctx context.Context, bd, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, bd, args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, &bdError{stderr: bdTooLate, cause: ctx.Err()}
 		}
+		// With SysProcAttr set, a missing dir is reported as a failure to
+		// execute bd.
+		if cmd.Process == nil {
+			err = cmp.Or(chdirError(dir), err)
+		}
 		return nil, &bdError{stderr: stderr.String(), cause: err}
 	}
 	return stdout.Bytes(), nil
+}
+
+// killGroup kills the process group that pid leads. It returns
+// os.ErrProcessDone when the group has no process left.
+func killGroup(pid int) error {
+	err := syscall.Kill(-pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return os.ErrProcessDone
+	}
+	return err
+}
+
+// chdirError returns why dir cannot be changed to, as far as a stat of it
+// tells, else nil.
+func chdirError(dir string) error {
+	_, err := os.Stat(dir)
+	if failed, ok := errors.AsType[*fs.PathError](err); ok {
+		return &fs.PathError{Op: "chdir", Path: dir, Err: failed.Err}
+	}
+	return err
 }
 
 type bdError struct {
@@ -330,10 +377,12 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "too many beads are being read, try again")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.prefixes.timeout)
-	defer cancel()
 	args := []string{"show", "--json", "--", id}
-	out, err := runBd(ctx, s.prefixes.bd, project, args...)
+	out, err := s.runShowBd(r.Context(), project, args...)
+	if errors.Is(err, errStopping) {
+		s.writeFailure(w, err)
+		return
+	}
 	if failed, ok := errors.AsType[*bdError](err); ok {
 		if strings.Contains(failed.stderr, "not found") {
 			notFound()

@@ -97,8 +97,9 @@ func TestRun_on_cancel_leaves_no_line_for_a_file_request_still_waiting_on_git(t 
 	bin, project, sessions := t.TempDir(), t.TempDir(), t.TempDir()
 	bds, children, gits := filepath.Join(bin, "bds"), filepath.Join(bin, "children"), filepath.Join(bin, "gits")
 	// bd leaves a child holding its output, so the stop takes long enough for
-	// the file request's handler to end within it.
-	bd := "#!/bin/sh\nsleep 30 &\necho $! >> '" + children + "'\necho $$ >> '" + bds + "'\nexec sleep 30\n"
+	// the file request's handler to end within it. Job control gives the child a
+	// process group of its own, which ending bd does not reach.
+	bd := "#!/bin/sh\nbash -c 'set -m; sleep 30 & echo $! >> \"$0\"; echo \"$1\" >> \"$2\"; wait' '" + children + "' $$ '" + bds + "' &\nexec sleep 30\n"
 	git := "#!/bin/sh\necho $$ >> '" + gits + "'\nexec sleep 30\n"
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "bd"), []byte(bd), 0o755), "expected to write the stand-in bd")
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0o755), "expected to write the stand-in git")

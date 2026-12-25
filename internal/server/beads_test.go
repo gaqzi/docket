@@ -27,7 +27,8 @@
 // file to stderr and exits 1. ".listslow" and
 // ".readyslow" make list and ready outlast the time limit, a ".readyfail" file
 // holds the stderr text of a failing ready, and ".slowupdate" makes update
-// outlast the limit and keep its output open after it is killed. Every call is
+// outlast the limit and keep its output open after it is killed, through a
+// child outside its process group whose id it adds to ".holders". Every call is
 // appended to a log.
 
 package server_test
@@ -108,8 +109,9 @@ if [ "$1" = update ]; then
     ulimit -c 0
     exec env --default-signal="$(cat .updatesignal)" sh -c 'if [ -s .updatetrap ]; then trap "cat .updatetrap >&2; exit 1" "$0"; fi; kill -s "$0" $$' "$(cat .updatesignal)"
   fi
-  # Without exec: the child holds the output on past the kill.
-  if [ -f .slowupdate ]; then sleep 3; fi
+  # Job control gives the sleep a process group of its own, which ending bd
+  # does not reach: it holds the output on past the kill.
+  if [ -f .slowupdate ]; then bash -c 'set -m; sleep 3 & echo $! >> .holders; wait'; fi
   if [ -f .updatefail ]; then
     cat .updatefail >&2
     if [ -f .updatestatus ]; then exit "$(cat .updatestatus)"; fi

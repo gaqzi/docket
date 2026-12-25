@@ -1,20 +1,25 @@
-// What Close does with the work the server has in the background: the prefix
-// lookups and the sends to push devices.
+// What Close does with the work the server has in the background, the prefix
+// lookups and the sends to push devices, and with the bd runs of requests; and
+// what ending a bd run does to its process group.
 //
-// The bd of startHung never answers. It appends its process id to a file and
-// then sleeps far past every wait of these tests, under a time limit of a
-// minute, so that only Close can end it in time. The test of the second lookup
-// of a failed one uses the stand-in bd of beads_test.go, whose lookup fails.
+// The stand-in bd of startHung is the script a test gives it. The bd that hangs
+// appends its process id to a file and then sleeps far past every wait of these
+// tests, under a time limit of a minute, so that only Close can end it in time,
+// except in the test of the time limit. The test of the second lookup of a
+// failed one uses the stand-in bd of beads_test.go, whose lookup fails.
 
 package server_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +45,27 @@ sleep 30 &
 echo $! >> 'CHILDREN'
 echo $$ >> 'RUNS'
 exec sleep 30
+`
+	// hungBdWithHolder also leaves a process in a group of its own, which holds
+	// its output and which ending bd does not reach. bd's id is recorded once
+	// that process is started, so that a recorded run is one that has it.
+	hungBdWithHolder = `#!/bin/sh
+bash -c 'set -m; sleep 30 & echo $! >> "$0"; echo "$1" >> "$2"; wait' 'HOLDERS' $$ 'RUNS' &
+exec sleep 30
+`
+	// hungRequestBd answers a prefix lookup with the name of the project's
+	// folder, hangs on the command HUNG and lists nothing on any other.
+	hungRequestBd = `#!/bin/sh
+if [ "$1" = config ]; then echo "${PWD##*/}"; exit 0; fi
+if [ "$1" != HUNG ]; then echo '[]'; exit 0; fi
+echo $$ >> 'RUNS'
+exec sleep 30
+`
+	// recordingBd answers at once and records each run that is no prefix lookup.
+	recordingBd = `#!/bin/sh
+if [ "$1" = config ]; then echo "${PWD##*/}"; exit 0; fi
+echo $$ >> 'RUNS'
+echo '[]'
 `
 )
 
@@ -102,7 +128,15 @@ type hungEnv struct {
 
 	projects []string
 	runs     string
+	children string
 	stderr   *syncBuffer
+	// requests are the goroutines of the requests sent off the test's goroutine.
+	requests sync.WaitGroup
+}
+
+// Close waits for the requests sent off the test's goroutine.
+func (e *hungEnv) Close() {
+	e.requests.Wait()
 }
 
 // startHung starts a server whose bd is the script, with a session on the board
@@ -110,11 +144,23 @@ type hungEnv struct {
 // started.
 func startHung(t *testing.T, script string, projects int) *hungEnv {
 	t.Helper()
+	return startHungWithLimit(t, script, projects, time.Minute)
+}
+
+// startHungWithLimit is startHung with limit ending each bd run.
+func startHungWithLimit(t *testing.T, script string, projects int, limit time.Duration) *hungEnv {
+	t.Helper()
+	e := &hungEnv{}
+	// Registered first, so it runs last, once the test's context, which the
+	// requests are sent on, has ended them.
+	t.Cleanup(e.Close)
 	root := t.TempDir()
 	runs, children := filepath.Join(root, "runs"), filepath.Join(root, "children")
 	require.NoError(t, os.WriteFile(runs, nil, 0o644), "setup: write the file of runs")
 	require.NoError(t, os.WriteFile(children, nil, 0o644), "setup: write the file of children")
-	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children).Replace(script)
+	holders := filepath.Join(root, "holders")
+	require.NoError(t, os.WriteFile(holders, nil, 0o644), "setup: write the file of holders")
+	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children, "HOLDERS", holders).Replace(script)
 	bd := filepath.Join(root, "bd")
 	require.NoError(t, os.WriteFile(bd, []byte(script), 0o755), "setup: write the stand-in bd")
 	l, err := log.Open(filepath.Join(root, "log.jsonl"))
@@ -122,7 +168,7 @@ func startHung(t *testing.T, script string, projects int) *hungEnv {
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: time.Minute}, pathGit, http.DefaultClient,
+	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: limit}, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
@@ -131,8 +177,9 @@ func startHung(t *testing.T, script string, projects int) *hungEnv {
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
 	// Registered last, so it runs first and frees a Close stuck on a bd.
-	t.Cleanup(func() { killAll(t, runs, children) })
-	e := &hungEnv{env: &env{t: t, log: fl, srv: srv, stop: stop}, runs: runs, stderr: stderr}
+	t.Cleanup(func() { killAll(t, runs, children, holders) })
+	e.env = &env{t: t, log: fl, srv: srv, stop: stop}
+	e.runs, e.children, e.stderr = runs, children, stderr
 	for i := range projects {
 		project := t.TempDir()
 		got := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project = "s"+strconv.Itoa(i), project }))
@@ -178,6 +225,132 @@ func requireGone(t *testing.T, path string) {
 	}
 }
 
+// awaitChildrenGone waits until every child bd left in its group is gone. They
+// are not children of the server, so another process reaps them, in its own
+// time.
+func (e *hungEnv) awaitChildrenGone() {
+	e.t.Helper()
+	pids, err := pidsIn(e.children)
+	require.NoError(e.t, err, "expected to read the ids of the children of bd")
+	require.Eventually(e.t, func() bool {
+		return !slices.ContainsFunc(pids, func(pid int) bool { return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) })
+	}, 5*time.Second, 10*time.Millisecond, "expected the children of bd %v to have ended", pids)
+}
+
+// requireRunCount requires bd to have recorded exactly n runs.
+func (e *hungEnv) requireRunCount(n int) {
+	e.t.Helper()
+	pids, err := pidsIn(e.runs)
+	require.NoError(e.t, err, "expected to read the ids of the bd processes")
+	require.Len(e.t, pids, n, "expected %d bd runs", n)
+}
+
+// awaitProjectPrefixes waits until the board lists the prefix of each project,
+// which the stand-in bd gives as the name of its folder.
+func (e *hungEnv) awaitProjectPrefixes() {
+	e.t.Helper()
+	var names []string
+	for _, project := range e.projects {
+		names = append(names, filepath.Base(project))
+	}
+	slices.Sort(names)
+	raw, err := json.Marshal(names)
+	require.NoError(e.t, err, "setup: marshal the prefixes")
+	want := `"prefixes":` + string(raw)
+	var seen testsetup.LastSeen
+	require.Eventually(e.t, func() bool {
+		got, err := e.tryBoard()
+		seen.Set("%s (%v)", got.body, err)
+		return err == nil && strings.Contains(got.body, want)
+	}, 5*time.Second, 20*time.Millisecond, "expected the board to hold %s, last got %v", want, &seen)
+}
+
+// sendGet sends a GET of the path off the test's goroutine. The channel it
+// returns is closed once the request has ended, however it ended.
+func (e *hungEnv) sendGet(path string) <-chan struct{} {
+	e.t.Helper()
+	req := e.newRequest(request{method: "GET", path: path}, http.NoBody)
+	ended := make(chan struct{})
+	e.requests.Go(func() {
+		defer close(ended)
+		e.roundTrip(req)
+	})
+	return ended
+}
+
+func beadPath(e *hungEnv) string {
+	return "/api/beads/" + filepath.Base(e.projects[0]) + "-1?project=" + url.QueryEscape(e.projects[0])
+}
+
+func backlogPath(*hungEnv) string { return "/api/backlog" }
+
+// 6 projects for bd list: 4 have theirs running and 2 wait for a place.
+func TestServer_Close_ends_a_bd_run_of_a_request_waits_for_it_and_starts_none_waiting(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		command  string
+		projects int
+		path     func(*hungEnv) string
+		running  int
+	}{
+		{"bd show of a bead", "show", 1, beadPath, 1},
+		{"bd list of the backlog", "list", 6, backlogPath, 4},
+		{"bd ready of the backlog", "ready", 1, backlogPath, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startHung(t, strings.Replace(hungRequestBd, "HUNG", tt.command, 1), tt.projects)
+			e.awaitProjectPrefixes()
+			ended := e.sendGet(tt.path(e))
+			e.awaitRuns(tt.running)
+
+			requireStops(t, e.stop)
+
+			e.requireEnded()
+			requireClosed(t, ended, "expected the request to end")
+			e.requireRunCount(tt.running)
+		})
+	}
+}
+
+func TestServer_Close_leaves_a_bd_run_of_a_later_request_not_started(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		path func(*hungEnv) string
+	}{
+		{"bd show of a bead", beadPath},
+		{"bd list and bd ready of the backlog", backlogPath},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startHung(t, recordingBd, 1)
+			e.awaitProjectPrefixes()
+			requireStops(t, e.stop)
+
+			ended := e.sendGet(tt.path(e))
+
+			requireClosed(t, ended, "expected the request to end")
+			e.requireRunCount(0)
+		})
+	}
+}
+
+// The lookup is the run: its limit is long enough for the stand-in to have
+// started its child.
+func TestServer_a_bd_run_ended_by_its_time_limit_takes_the_child_in_its_group_with_it(t *testing.T) {
+	t.Parallel()
+	e := startHungWithLimit(t, hungBdWithChild, 1, 2*time.Second)
+
+	e.board()
+	e.awaitRuns(1)
+
+	e.awaitChildrenGone()
+}
+
 func TestServer_Close_ends_the_running_and_the_queued_lookups_and_waits_for_them(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -185,7 +358,8 @@ func TestServer_Close_ends_the_running_and_the_queued_lookups_and_waits_for_them
 		script string
 	}{
 		{"a bd that never answers", hungBd},
-		{"a bd that leaves a child holding its output", hungBdWithChild},
+		{"a bd that leaves a child in its group holding its output", hungBdWithChild},
+		{"a bd that leaves a child outside its group holding its output", hungBdWithHolder},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,6 +372,7 @@ func TestServer_Close_ends_the_running_and_the_queued_lookups_and_waits_for_them
 			requireStops(t, e.stop)
 
 			e.requireEnded()
+			e.awaitChildrenGone()
 			e.neverMoreRuns(4)
 			require.Equal(t, 200, board.status, "expected the board to be answered while its lookups run")
 			require.Empty(t, e.stderr.String(), "expected nothing on stderr")

@@ -8,9 +8,12 @@
 // field: 16 pixels or more on the phone, upright and sideways, below which a
 // phone zooms in on the field, and 14 pixels in the answer field with a mouse,
 // at 1280 and 390. And 16 pixels or more on the phone in a text input added to
-// a card, the page having none of its own. These alone prove that layout and
-// those sizes; both are seen only by a browser. The zoom itself Chromium does
-// not show. A phone is a context with isMobile (which is what makes Chromium
+// a card, the page having none of its own. And, on the phone, upright and
+// sideways, a card's opened detail: its paragraph at 13 pixels under the
+// question's 16, and its size adjustment, like the html element's, 100%, without
+// which an iPhone enlarges text by itself. These alone prove that layout, those
+// sizes and that adjustment; all are seen only by a browser. The zoom and the
+// enlarging themselves Chromium does not show. A phone is a context with isMobile (which is what makes Chromium
 // honour the viewport tag), hasTouch and 390x844. That both shells carry the
 // viewport tag is a go test (internal/server/styleguide_test.go). park and Use
 // on the field's line in a wide window is answer-textarea.spec.ts; which
@@ -160,6 +163,9 @@ async function openAtWidth(page: Page, width: number) {
 
 const fontSize = (l: Locator) =>
   l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+
+const sizeAdjust = (l: Locator) =>
+  l.evaluate((el) => getComputedStyle(el).getPropertyValue("text-size-adjust"));
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
@@ -483,6 +489,33 @@ async function postQuestion(
   expect(posted.status(), "POST /api/asks should succeed").toBe(200);
 }
 
+async function postDetail(
+  request: APIRequestContext,
+  session: string,
+  question: string,
+  detail: { title: string; body: string },
+) {
+  const posted = await request.post(`${server.url}/api/asks`, {
+    data: {
+      session,
+      project: shop,
+      source: "story-2",
+      kind: "story",
+      briefing: "the next step",
+      asks: [
+        {
+          question,
+          options: ["yes", "no"],
+          recommendation: "yes",
+          why: "It is still in use.",
+          details: [detail],
+        },
+      ],
+    },
+  });
+  expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+}
+
 test("a long path in a question does not push the page sideways", async ({
   browser,
   request,
@@ -510,6 +543,7 @@ test("a long path in a question does not push the page sideways", async ({
 
 test("a card and its answer field take the screen's width", async ({
   browser,
+  request,
   page: mouse,
 }) => {
   const { page, context } = await openOnPhone(browser);
@@ -621,6 +655,41 @@ test("a card and its answer field take the screen's width", async ({
       "data-state",
       "answered, typed",
     );
+  });
+
+  await postDetail(request, "s2", "Which port should the proxy listen on?", {
+    title: "Today",
+    body: "We use 4747.",
+  });
+
+  for (const [way, viewport] of [
+    ["upright", { width: 390, height: 844 }],
+    ["sideways", { width: 844, height: 390 }],
+  ] as const) {
+    await test.step(`held ${way}, a card's opened detail keeps the size the page gives it`, async () => {
+      await page.setViewportSize(viewport);
+      await page.reload();
+      const detailed = card(page, "c2");
+      const paragraph = detailed.locator("details p", { hasText: "We use 4747." });
+
+      await detailed.locator("summary", { hasText: "Today" }).tap();
+
+      await expect(paragraph).toBeVisible();
+      expect
+        .soft(
+          {
+            sizeAdjust: await sizeAdjust(paragraph),
+            paragraphFontSize: await fontSize(paragraph),
+            questionFontSize: await fontSize(detailed.locator('[data-part="question"]')),
+          },
+          `the detail's paragraph and the question, held ${way}`,
+        )
+        .toEqual({ sizeAdjust: "100%", paragraphFontSize: 13, questionFontSize: 16 });
+    });
+  }
+
+  await test.step("the page's html element has the size adjustment 100%", async () => {
+    expect(await sizeAdjust(page.locator("html")), "the html element's size adjustment").toBe("100%");
   });
 
   await context.close();

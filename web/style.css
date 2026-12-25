@@ -1,4 +1,6 @@
 :root {
+  /* An iPhone enlarges text by itself without this; do not tidy it away. */
+  -webkit-text-size-adjust: 100%;
   --board-ground: #eeeeee;
   --card-ground: #f6f6f4;
   --ink: #111111;

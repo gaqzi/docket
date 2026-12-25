@@ -251,7 +251,7 @@ A line is flushed before its request is answered and is never rewritten.
 
 The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
 
-The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
+The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. The one exception is a last line cut off while it was written, one that has no newline and is not JSON: the server drops it and says so on stderr. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
 \## Rationale
 \- Any state in the kept files can be explained line by line and filtered to one session.
 \- Replaying on start gives persistence and the reproduction harness with one mechanism.
@@ -266,6 +266,7 @@ The log is the server's only state: on start the server applies the rows the fir
 #### How it was decided
 
 Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
+The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
 
 ## To decide
 

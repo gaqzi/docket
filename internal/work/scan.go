@@ -1,8 +1,11 @@
+// Package work reads the work-status records that dispatchers and workers
+// write, and lists them as the units the board shows.
 package work
 
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"docket/internal/work/internal/record"
 )
 
 // Unit is one line of work as the board shows it.
@@ -45,6 +50,10 @@ type Unit struct {
 	ProjectPath string `json:"-"`
 	State       string `json:"-"`
 }
+
+// Line is one record line as written: its number, counted from 1 at the
+// "version: 1" line, and its text.
+type Line = record.Line
 
 // Located is a unit with the path of the record it came from.
 type Located struct {
@@ -108,7 +117,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 				continue
 			}
 			stats.Records++
-			record, err := Parse(string(text))
+			parsed, err := record.Parse(string(text))
 			if err != nil {
 				continue
 			}
@@ -116,9 +125,9 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			if err != nil {
 				continue
 			}
-			unit := toUnit(filepath.Base(path), record, stopped(sessionsDir, record))
-			unit.SessionName = sessionNameOf(sessionFiles, record.Session)
-			found = append(found, Located{Unit: unit, Path: path, NoColon: record.NoColon, Modified: info.ModTime()})
+			unit := toUnit(filepath.Base(path), parsed, stopped(sessionsDir, parsed))
+			unit.SessionName = sessionNameOf(sessionFiles, parsed.Session)
+			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon, Modified: info.ModTime()})
 		}
 	}
 	return found, stats
@@ -163,6 +172,8 @@ func Shown(units []Unit) []Unit {
 	}
 	return shown
 }
+
+var errNoCwd = errors.New("session file has no cwd")
 
 // maxFileBytes caps what a scan reads from one record or session file.
 const maxFileBytes = 64 * 1024
@@ -268,7 +279,7 @@ func HasRecord(project, unit string) bool {
 	})
 }
 
-func toUnit(file string, r Record, stopped bool) Unit {
+func toUnit(file string, r record.Record, stopped bool) Unit {
 	u := Unit{Stopped: stopped, Unit: file, Project: filepath.Base(r.Project), Title: r.Title, Standing: r.Standing, Step: r.Step, WaitingOn: r.WaitingOn, Why: r.Why, Branch: r.Branch, Land: r.Land,
 		Session: r.Session, ProjectPath: r.Project, State: r.State}
 	if r.Standing == "landed" {
@@ -313,7 +324,7 @@ func Order(units []Unit) []Unit {
 }
 
 // stopped reports whether a working or blocked record has lost its session.
-func stopped(sessionsDir string, r Record) bool {
+func stopped(sessionsDir string, r record.Record) bool {
 	if r.Standing != "working" && r.Standing != "blocked" {
 		return false
 	}

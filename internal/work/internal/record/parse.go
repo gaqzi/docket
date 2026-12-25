@@ -1,9 +1,8 @@
-// Package work reads the work-status records that dispatchers and workers
-// write, and lists them as the units the board shows.
-package work
+// Package record parses one work-status record, the file that dispatchers and
+// workers write for a unit of work.
+package record
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 )
@@ -77,5 +76,3 @@ func (r *Record) set(key, value string) {
 		*field = value
 	}
 }
-
-var errNoCwd = errors.New("session file has no cwd")

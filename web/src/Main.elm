@@ -3804,7 +3804,7 @@ reportMessages model =
 -}
 wholePage : List Msg -> Model -> Scroll -> Encode.Value
 wholePage kept model scroll =
-    pageObject model.pageCommit (encodeModel model) (List.map encodeMsg kept) scroll
+    pageObject model (encodeModel model) (List.map encodeMsg kept) scroll
 
 
 {-| The page with the cards of each board docket served with an ETag named by
@@ -3812,13 +3812,16 @@ reference.
 -}
 referencePage : List Msg -> Model -> Scroll -> Encode.Value
 referencePage kept model scroll =
-    pageObject model.pageCommit (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
+    pageObject model (encodeReferenceModel model) (List.map encodeReferenceMsg kept) scroll
 
 
-pageObject : String -> Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
-pageObject commit model msgs scroll =
+{-| A report's page: the page's commit, with its model and messages as given in
+either form.
+-}
+pageObject : Model -> Encode.Value -> List Encode.Value -> Scroll -> Encode.Value
+pageObject page model msgs scroll =
     Encode.object
-        [ ( "commit", Encode.string commit )
+        [ ( "commit", Encode.string page.pageCommit )
         , ( "model", model )
         , ( "restoreFrom", Encode.string "model" )
         , ( "messages", Encode.list identity msgs )

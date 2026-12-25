@@ -12,6 +12,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
+import { setHidden } from "./visibility";
 
 let server: Server;
 
@@ -38,17 +39,6 @@ const afterSteps = (page: Page, millis: number, assertion: () => Promise<void>) 
     await page.clock.runFor(millis);
     await assertion();
   }).toPass({ intervals: [10], timeout: 10_000 });
-
-// Hides the page behind another app, or brings it back in front.
-const setHidden = (page: Page, hidden: boolean) =>
-  page.evaluate((hidden) => {
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => (hidden ? "hidden" : "visible"),
-    });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, hidden);
 
 // Reload's place on the line, at this window size.
 async function expectReloadOnItsOwnRow(page: Page, width: number) {

@@ -4,6 +4,7 @@ module Connection exposing (State, clockRead, decoder, encode, failure, initial,
 not. Every function here is pure.
 -}
 
+import ConnectionRecord
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -56,34 +57,41 @@ replyTimed time (State state) =
     State { state | repliedAt = Just time }
 
 
-{-| Counts a poll that did not reach docket: a network error, a timeout or a 5xx. Any other error leaves the count as it was.
+{-| How a poll that did not reach docket failed: a network error, a timeout or a
+5xx. Nothing for any other error.
+-}
+outcome : Http.Error -> Maybe ConnectionRecord.Outcome
+outcome error =
+    case error of
+        Http.NetworkError ->
+            Just ConnectionRecord.NetworkError
+
+        Http.Timeout ->
+            Just ConnectionRecord.Timeout
+
+        Http.BadStatus status ->
+            if status >= 500 then
+                Just ConnectionRecord.ServerError
+
+            else
+                Nothing
+
+        Http.BadUrl _ ->
+            Nothing
+
+        Http.BadBody _ ->
+            Nothing
+
+
+{-| Counts a poll that did not reach docket (see outcome). Any other error leaves the count as it was.
 -}
 failure : Http.Error -> State -> State
 failure error (State state) =
-    let
-        unreachable : Bool
-        unreachable =
-            case error of
-                Http.NetworkError ->
-                    True
-
-                Http.Timeout ->
-                    True
-
-                Http.BadStatus status ->
-                    status >= 500
-
-                Http.BadUrl _ ->
-                    False
-
-                Http.BadBody _ ->
-                    False
-    in
-    if unreachable then
-        State { state | failures = state.failures + 1 }
+    if outcome error == Nothing then
+        State state
 
     else
-        State state
+        State { state | failures = state.failures + 1 }
 
 
 {-| The sentence saying that the board may be old; Nothing until 2 polls in a

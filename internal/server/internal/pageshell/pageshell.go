@@ -265,6 +265,7 @@ window.addEventListener("click", (e) => {
   if (e.target.closest(keepsBeadOpen) || (e.detail > 0 && pressKeepsBeadOpen)) return;
   app.ports.clickedOutsideBead.send(null);
 }, {capture: true});
+const onReport = () => new URLSearchParams(location.search).has("report");
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});
 app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
@@ -275,7 +276,6 @@ reportPush(findPush());
 // Each tab has its own address and keeps the scroll position it was left at,
 // across a reload too. A report's address is no tab's.
 const scrollStoreName = "docket-scroll";
-const onReport = () => new URLSearchParams(location.search).has("report");
 // The history entry of a report left by a tab says which screen it showed.
 const screenPaths = {board: "/", work: "/work", backlog: "/backlog"};
 const screenAt = () => (history.state && history.state.screen) ||

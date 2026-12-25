@@ -316,6 +316,13 @@ func (f *fileEnv) readGitCalls() ([]string, error) {
 // once.
 func awaitCount(t *testing.T, n int, what string, count func() (int, error)) {
 	t.Helper()
+	awaitCountWithin(t, 5*time.Second, n, what, count, "")
+}
+
+// awaitCountWithin is awaitCount giving up after the time given, with after
+// ending the message of a wait that gave up.
+func awaitCountWithin(t *testing.T, within time.Duration, n int, what string, count func() (int, error), after any) {
+	t.Helper()
 	var seen testsetup.LastSeen
 	var failed error
 	require.Eventually(t, func() bool {
@@ -325,7 +332,7 @@ func awaitCount(t *testing.T, n int, what string, count func() (int, error)) {
 		got, failed = count()
 		seen.Set("%d", got)
 		return failed != nil || got >= n
-	}, 5*time.Second, 20*time.Millisecond, "expected %d %s within 5s, last saw %s", n, what, &seen)
+	}, within, 20*time.Millisecond, "expected %d %s within %v, last saw %s%v", n, what, within, &seen, after)
 	require.NoError(t, failed, "expected the %s to be readable", what)
 }
 

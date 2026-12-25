@@ -54,10 +54,11 @@ bash -c 'set -m; sleep 30 & echo $! >> "$0"; echo "$1" >> "$2"; wait' 'HOLDERS' 
 exec sleep 30
 `
 	// hungRequestBd answers a prefix lookup with the name of the project's
-	// folder, hangs on the command HUNG and lists nothing on any other.
+	// folder, hangs on the command HUNG once the file HANG is there, and
+	// otherwise lists nothing.
 	hungRequestBd = `#!/bin/sh
 if [ "$1" = config ]; then echo "${PWD##*/}"; exit 0; fi
-if [ "$1" != HUNG ]; then echo '[]'; exit 0; fi
+if [ "$1" != HUNG ] || [ ! -f 'HANG' ]; then echo '[]'; exit 0; fi
 echo $$ >> 'RUNS'
 exec sleep 30
 `
@@ -130,6 +131,8 @@ type hungEnv struct {
 	runs     string
 	children string
 	stderr   *syncBuffer
+	// hang is the file that lets hungRequestBd hang.
+	hang string
 	// requests are the goroutines of the requests sent off the test's goroutine.
 	requests sync.WaitGroup
 }
@@ -160,7 +163,8 @@ func startHungWithLimit(t *testing.T, script string, projects int, limit time.Du
 	require.NoError(t, os.WriteFile(children, nil, 0o644), "setup: write the file of children")
 	holders := filepath.Join(root, "holders")
 	require.NoError(t, os.WriteFile(holders, nil, 0o644), "setup: write the file of holders")
-	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children, "HOLDERS", holders).Replace(script)
+	hang := filepath.Join(root, "hang")
+	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children, "HOLDERS", holders, "HANG", hang).Replace(script)
 	bd := filepath.Join(root, "bd")
 	require.NoError(t, os.WriteFile(bd, []byte(script), 0o755), "setup: write the stand-in bd")
 	l, err := log.Open(filepath.Join(root, "log.jsonl"))
@@ -180,6 +184,7 @@ func startHungWithLimit(t *testing.T, script string, projects int, limit time.Du
 	t.Cleanup(func() { killAll(t, runs, children, holders) })
 	e.env = &env{t: t, log: fl, srv: srv, stop: stop}
 	e.runs, e.children, e.stderr = runs, children, stderr
+	e.hang = hang
 	for i := range projects {
 		project := t.TempDir()
 		got := e.postCall(okCall(okAsk("Which port?")).with(func(c *call) { c.Session, c.Project = "s"+strconv.Itoa(i), project }))
@@ -262,7 +267,7 @@ func (e *hungEnv) awaitProjectPrefixes() {
 		got, err := e.tryBoard()
 		seen.Set("%s (%v)", got.body, err)
 		return err == nil && strings.Contains(got.body, want)
-	}, 5*time.Second, 20*time.Millisecond, "expected the board to hold %s, last got %v", want, &seen)
+	}, 5*time.Second, 20*time.Millisecond, "expected the board to hold %s, last got %v%v", want, &seen, backlogAtFailure{e.env})
 }
 
 // sendGet sends a GET of the path off the test's goroutine. The channel it
@@ -303,6 +308,7 @@ func TestServer_Close_ends_a_bd_run_of_a_request_waits_for_it_and_starts_none_wa
 			t.Parallel()
 			e := startHung(t, strings.Replace(hungRequestBd, "HUNG", tt.command, 1), tt.projects)
 			e.awaitProjectPrefixes()
+			require.NoError(t, os.WriteFile(e.hang, nil, 0o644), "setup: let bd hang")
 			ended := e.sendGet(tt.path(e))
 			e.awaitRuns(tt.running)
 

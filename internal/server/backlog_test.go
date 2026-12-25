@@ -29,18 +29,14 @@ import (
 	"docket/internal/testsetup"
 )
 
-// heldBdLimit is long enough that a held bd run ends only when its test
-// releases it.
-const heldBdLimit = 20 * time.Second
-
 func (b *beadEnv) backlog() reply {
 	b.t.Helper()
 	return b.do("GET", "/api/backlog", "", "")
 }
 
 // tryBacklog is backlog for a goroutine.
-func (b *beadEnv) tryBacklog() (reply, error) {
-	return b.tryExec(jsonRequest("GET", "/api/backlog", "", ""))
+func (e *env) tryBacklog() (reply, error) {
+	return e.tryExec(jsonRequest("GET", "/api/backlog", "", ""))
 }
 
 // backlogLater reads the backlog off the test's goroutine; a request that fails
@@ -68,7 +64,7 @@ func (b *beadEnv) awaitBacklog(want string) {
 		got, failed = b.tryBacklog()
 		seen.Set("%d %s", got.status, got.body)
 		return failed != nil || got.status == 200 && sameJSON(want, got.body)
-	}, 5*time.Second, 20*time.Millisecond, "expected the backlog %s, last got %v", want, &seen)
+	}, b.prefixWait(), 20*time.Millisecond, "expected the backlog %s, last got %v", want, &seen)
 	require.NoError(b.t, failed, "expected the backlog to be answered")
 }
 
@@ -130,27 +126,6 @@ func heldRuns(calls, listHeld []string) int {
 	return held
 }
 
-// askHalfHeldProjects puts a session on the board for each of 6 new projects,
-// the i-th named and prefixed p<i>: the first 3 have their bd list held, the
-// others their bd ready.
-func (b *beadEnv) askHalfHeldProjects() (listHeld, readyHeld, prefixes, entries []string) {
-	b.t.Helper()
-	for i := range 6 {
-		name := fmt.Sprintf("p%d", i)
-		dir := b.project(name, name)
-		if i < 3 {
-			b.write(dir, ".holdlist", "")
-			listHeld = append(listHeld, dir)
-		} else {
-			b.write(dir, ".holdready", "")
-			readyHeld = append(readyHeld, dir)
-		}
-		b.ask(fmt.Sprintf("s%d", i), dir)
-		prefixes, entries = append(prefixes, name), append(entries, listedProject(dir))
-	}
-	return listHeld, readyHeld, prefixes, entries
-}
-
 // releaser is the release of what the files of the name hold back in each
 // directory, by removing them. The test's end releases too.
 func (b *beadEnv) releaser(name string, dirs ...string) (release func()) {
@@ -168,14 +143,24 @@ func (b *beadEnv) releaser(name string, dirs ...string) (release func()) {
 	return release
 }
 
-// askHeldProjects puts a session on the board for each of n new projects, the
-// i-th named and prefixed p<i>, whose bd list is held.
-func (b *beadEnv) askHeldProjects(n int) (dirs, prefixes, entries []string) {
+// hold writes the file of the name in each directory and returns its releaser.
+// A test holds once the prefixes are known, so that the backlog a failed wait
+// for them reads runs nothing held.
+func (b *beadEnv) hold(name string, dirs ...string) (release func()) {
+	b.t.Helper()
+	for _, dir := range dirs {
+		b.write(dir, name, "")
+	}
+	return b.releaser(name, dirs...)
+}
+
+// askProjects puts a session on the board for each of n new projects, the i-th
+// named and prefixed p<i>.
+func (b *beadEnv) askProjects(n int) (dirs, prefixes, entries []string) {
 	b.t.Helper()
 	for i := range n {
 		name := fmt.Sprintf("p%d", i)
 		dir := b.project(name, name)
-		b.write(dir, ".holdlist", "")
 		b.ask(fmt.Sprintf("s%d", i), dir)
 		dirs, prefixes, entries = append(dirs, dir), append(prefixes, name), append(entries, listedProject(dir))
 	}
@@ -294,10 +279,9 @@ func TestBacklog_a_slow_bd_list_does_not_delay_the_board(t *testing.T) {
 	t.Parallel()
 	b := startBeadWithLimit(t, "", nil, heldBdLimit)
 	shop := b.project("shop", "sh")
-	b.write(shop, ".holdlist", "")
-	release := b.releaser(".holdlist", shop)
 	b.ask("s1", shop)
 	b.awaitPrefixes("sh")
+	release := b.hold(".holdlist", shop)
 	pending := b.backlogLater()
 	b.awaitLists(1)
 
@@ -311,12 +295,12 @@ func TestBacklog_a_slow_bd_list_does_not_delay_the_board(t *testing.T) {
 func TestBacklog_runs_at_most_4_bd_lists_at_once_and_still_lets_a_bead_be_read(t *testing.T) {
 	t.Parallel()
 	b := startBeadWithLimit(t, "", nil, heldBdLimit)
-	dirs, prefixes, entries := b.askHeldProjects(6)
-	release := b.releaser(".holdlist", dirs...)
+	dirs, prefixes, entries := b.askProjects(6)
 	// The first of them again: making a project that is there changes nothing.
 	p0 := b.project("p0", "p0")
 	b.bead(p0, "p0-1", "Ship the cart")
 	b.awaitPrefixes(prefixes...)
+	release := b.hold(".holdlist", dirs...)
 
 	first, second := b.backlogLater(), b.backlogLater()
 	b.awaitLists(4)
@@ -389,10 +373,9 @@ func TestBacklog_runs_bd_ready_only_after_the_projects_bd_list_has_answered(t *t
 	shop := b.project("shop", "sh")
 	b.write(shop, ".list.json", "["+labelledBead("sh-1", 2)+"]")
 	b.write(shop, ".ready.json", `[{"id":"sh-1"}]`)
-	b.write(shop, ".holdlist", "")
-	release := b.releaser(".holdlist", shop)
 	b.ask("s1", shop)
 	b.awaitPrefixes("sh")
+	release := b.hold(".holdlist", shop)
 
 	pending := b.backlogLater()
 	b.awaitLists(1)
@@ -407,9 +390,10 @@ func TestBacklog_runs_bd_ready_only_after_the_projects_bd_list_has_answered(t *t
 func TestBacklog_runs_at_most_4_of_bd_list_and_bd_ready_together(t *testing.T) {
 	t.Parallel()
 	b := startBeadWithLimit(t, "", nil, heldBdLimit)
-	listHeld, readyHeld, prefixes, entries := b.askHalfHeldProjects()
-	releaseLists, releaseReadies := b.releaser(".holdlist", listHeld...), b.releaser(".holdready", readyHeld...)
+	dirs, prefixes, entries := b.askProjects(6)
 	b.awaitPrefixes(prefixes...)
+	listHeld, readyHeld := dirs[:3], dirs[3:]
+	releaseLists, releaseReadies := b.hold(".holdlist", listHeld...), b.hold(".holdready", readyHeld...)
 	countHeld := func(calls []string) int { return heldRuns(calls, listHeld) }
 
 	pending := b.backlogLater()

@@ -68,7 +68,7 @@ func (b *beadEnv) restartBead() *beadEnv {
 func (b *beadEnv) restartBeadWith(sessions string, stderr io.Writer) *beadEnv {
 	b.t.Helper()
 	b.srv.Close()
-	return serveBead(b.t, b.root, sessions, stderr, pathBd.Limit)
+	return serveBead(b.t, b.root, sessions, stderr, b.limit)
 }
 
 func (b *beadEnv) updates() []string {
@@ -181,7 +181,7 @@ func TestPriority_a_request_that_is_not_valid_is_refused_and_runs_no_bd(t *testi
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b, _ := alpha(t, 500*time.Millisecond)
+			b, _ := alpha(t, bdLimit)
 			r := priorityRequest(tt.change, "al-1", "", 1)
 			r.headers["Docket-Page"], r.body = tt.page, tt.body
 			before := b.logged()
@@ -203,9 +203,18 @@ func (b *beadEnv) awaitAnswer(r request) reply {
 		got, failed = b.tryExec(r)
 		seen.Set("%d %s", got.status, got.body)
 		return failed != nil || got.status != 503
-	}, 5*time.Second, 20*time.Millisecond, "expected an answer other than 503, last got %v", &seen)
+	}, b.prefixWait(), 20*time.Millisecond, "expected an answer other than 503, last got %v%v", &seen, backlogAtFailure{b.env})
 	require.NoError(b.t, failed, "expected the change to be answered")
 	return got
+}
+
+// requireLands sends r as awaitAnswer does and requires it to be answered 200
+// with {}.
+func (b *beadEnv) requireLands(r request) {
+	b.t.Helper()
+	got := b.awaitAnswer(r)
+	require.Equal(b.t, 200, got.status, "expected the change to land, got body %s%v", got.body, backlogAtFailure{b.env})
+	b.requireJSON(`{}`, got, 200)
 }
 
 // requireRefused is requireError for a change that ran no bd update and logged
@@ -245,7 +254,7 @@ func TestPriority_a_change_is_answered_503_while_its_prefix_is_looked_up_and_lan
 
 			b.requireRefused(refused, 503, "docket does not know the beads of "+tt.prefix+" yet", before)
 			release()
-			b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+			b.requireLands(change)
 			require.Equal(t, []string{updateCall(dir, tt.id, 1)}, b.updates(), "expected bd update run once")
 		})
 	}
@@ -255,7 +264,7 @@ func TestPriority_a_change_is_answered_503_while_its_prefix_is_looked_up_and_lan
 // starts the lookup.
 func TestPriority_a_change_kept_across_a_restart_starts_the_lookups_and_lands(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, heldBdLimit)
 	b.write(dir, ".holdprefix", "")
 	release := b.releaser(".holdprefix", dir)
 	b = b.restartBead()
@@ -266,7 +275,7 @@ func TestPriority_a_change_kept_across_a_restart_starts_the_lookups_and_lands(t 
 
 	b.requireRefused(refused, 503, "docket does not know the beads of al yet", before)
 	release()
-	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	b.requireLands(change)
 	require.Equal(t, []string{updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once")
 }
 
@@ -287,7 +296,7 @@ func TestPriority_waits_for_the_named_project_and_does_not_run_bd_in_another_of_
 
 	b.requireRefused(refused, 503, "docket does not know the beads of al yet", before)
 	release()
-	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	b.requireLands(change)
 	require.Equal(t, []string{updateCall(second, "al-1", 1)}, b.updates(), "expected bd update run once, in the named project")
 }
 
@@ -331,7 +340,7 @@ func (b *beadEnv) repeatUntilLookups(n int, r request) []reply {
 		got, failed = b.tryExec(r)
 		answers = append(answers, got)
 		return failed != nil
-	}, 5*time.Second, 20*time.Millisecond, "expected %d prefix lookups, got %v", n, &seen)
+	}, b.prefixWait(), 20*time.Millisecond, "expected %d prefix lookups, got %v%v", n, &seen, backlogAtFailure{b.env})
 	require.NoError(b.t, failed, "expected the request to be answered")
 	return answers
 }
@@ -361,7 +370,7 @@ func TestPriority_a_change_starts_the_second_lookup_of_a_failed_one_and_lands(t 
 	b.requireEachRefused(starting, 503, notYet, before)
 	b.requireRefused(during, 503, notYet, before)
 	release()
-	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	b.requireLands(change)
 	require.Equal(t, []string{updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once")
 }
 
@@ -381,7 +390,7 @@ func TestPriority_a_change_waits_for_a_second_lookup_that_a_backlog_read_started
 
 	b.requireRefused(during, 503, "docket does not know the beads of al yet", before)
 	release()
-	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	b.requireLands(change)
 	require.Equal(t, []string{updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once")
 }
 
@@ -495,7 +504,7 @@ func TestPriority_a_change_for_a_project_known_only_through_work_units_lands_aft
 
 	b.requireRefused(unscanned, 503, "docket does not know the beads of bl yet", nil)
 	b.awaitPrefixes("bl")
-	b.requireJSON(`{}`, b.awaitAnswer(change), 200)
+	b.requireLands(change)
 	require.Equal(t, []string{updateCall(blog, "bl-1", 1)}, b.updates(), "expected bd update run once")
 }
 
@@ -551,7 +560,7 @@ func TestPriority_a_bd_failure_is_answered_400_and_the_change_can_be_sent_again(
 // from the change's own line.
 func TestPriority_a_resent_change_is_answered_as_before_and_runs_no_bd(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, bdLimit)
 	change := priorityRequest("p1:1", "al-1", dir, 1)
 	first := b.changeSeq(change)
 	b.ask("s2", dir)
@@ -568,7 +577,7 @@ func TestPriority_a_resent_change_is_answered_as_before_and_runs_no_bd(t *testin
 
 func TestPriority_a_change_resent_after_a_restart_is_answered_and_runs_no_bd(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, bdLimit)
 	change := priorityRequest("p1:1", "al-1", dir, 1)
 	b.given(change)
 	b = b.restartBead()
@@ -715,9 +724,8 @@ func TestPriority_a_change_cut_off_by_the_stop_is_not_logged_and_its_resend_land
 	require.Empty(t, stderr.String(), "expected nothing on stderr")
 
 	b = b.restartBeadWith("", restarted)
-	resent := b.awaitAnswer(change)
+	b.requireLands(change)
 
-	b.requireJSON(`{}`, resent, 200)
 	require.Equal(t, []string{updateCall(dir, "al-1", 1), updateCall(dir, "al-1", 1)}, b.updates(), "expected bd update run once more, with the same priority")
 	require.Len(t, b.prioritized(), 1, "expected one bead.prioritized line")
 	require.Empty(t, restarted.String(), "expected nothing on stderr after the restart")
@@ -788,9 +796,8 @@ func TestPriority_Close_ends_the_running_updates_starts_none_waiting_and_answers
 
 	release()
 	b = b.restartBeadWith("", restarted)
-	resent := b.awaitAnswer(priorityRequest("p1:0", "al-0", dir, 1))
+	b.requireLands(priorityRequest("p1:0", "al-0", dir, 1))
 
-	b.requireJSON(`{}`, resent, 200)
 	require.Len(t, b.prioritized(), 1, "expected one bead.prioritized line")
 	require.Empty(t, restarted.String(), "expected nothing on stderr after the restart")
 }
@@ -817,7 +824,7 @@ func TestPriority_a_change_waiting_for_its_turn_runs_no_bd_once_the_server_is_st
 func TestPriority_a_change_arriving_after_Close_runs_no_bd_and_gets_no_answer(t *testing.T) {
 	t.Parallel()
 	stderr := &syncBuffer{}
-	b, dir := alphaWithStderr(t, heldBdLimit, stderr)
+	b, dir := alphaWithStderr(t, bdLimit, stderr)
 	before := b.logged()
 	requireStops(t, b.stop)
 
@@ -853,7 +860,7 @@ func TestPriority_a_bd_update_stopped_by_a_signal_is_answered_503_and_the_resend
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			stderr := &syncBuffer{}
-			b, dir := alphaWithStderr(t, heldBdLimit, stderr)
+			b, dir := alphaWithStderr(t, bdLimit, stderr)
 			b.write(dir, ".updatetrap", tt.caught)
 			b.write(dir, ".updatesignal", tt.signal)
 			release := b.releaser(".updatesignal", dir)
@@ -876,7 +883,7 @@ func TestPriority_a_bd_update_stopped_by_a_signal_is_answered_503_and_the_resend
 
 func TestPriority_a_bd_update_that_outlasts_the_limit_is_answered_400(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, slowBdLimit)
 	b.hangUpdates(dir)
 	before := b.logged()
 
@@ -889,7 +896,7 @@ func TestPriority_a_bd_update_that_outlasts_the_limit_is_answered_400(t *testing
 // Whether the cause names a core dump depends on the machine.
 func TestPriority_a_bd_update_that_crashes_is_answered_400(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, heldBdLimit)
+	b, dir := alpha(t, bdLimit)
 	b.write(dir, ".updatesignal", "SEGV")
 	before := b.logged()
 
@@ -958,7 +965,7 @@ func TestBacklog_carries_the_seq_of_the_last_line_logged_before_its_bd_reads_beg
 // A log write that hangs holds the server's lock.
 func TestBacklog_carries_its_seq_without_waiting_for_the_servers_lock(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, bdLimit)
 	held, free := make(chan struct{}), make(chan struct{})
 	b.env.log.fail = true
 	b.env.log.onFail = func() {

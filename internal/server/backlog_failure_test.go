@@ -34,15 +34,16 @@ func TestBacklog_runs_a_failed_prefix_lookup_a_second_time_and_shows_the_failure
 		file   string
 		stderr string
 		want   string
+		limit  time.Duration
 	}{
-		{"bd fails", ".prefixfail", lockedDB, "Error: database is locked"},
-		{"bd fails with no stderr", ".prefixfail", "", "bd config get issue_prefix failed: exit status 1"},
-		{"bd does not answer", ".slowprefix", "", "bd did not answer in time"},
+		{"bd fails", ".prefixfail", lockedDB, "Error: database is locked", bdLimit},
+		{"bd fails with no stderr", ".prefixfail", "", "bd config get issue_prefix failed: exit status 1", bdLimit},
+		{"bd does not answer", ".slowprefix", "", "bd did not answer in time", slowBdLimit},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b := startBead(t, "")
+			b := startBeadWithLimit(t, "", nil, tt.limit)
 			dir := b.project("beta", "")
 			b.write(dir, tt.file, tt.stderr)
 			b.ask("s1", dir)
@@ -180,20 +181,21 @@ func TestBacklog_shows_a_failed_bd_run_on_its_project(t *testing.T) {
 		content   string
 		want      string
 		readyRuns int
+		limit     time.Duration
 	}{
-		{"bd list does not answer", ".listslow", "", noList + tooLate + `"`, 0},
-		{"bd list gives no bead list", ".list.json", "oops", noList + notAList + `"`, 0},
-		{"bd list fails with no stderr", ".listfail", "", noList + listFailed + `"`, 0},
-		{"bd list warns about permissions before it says why", ".listfail", permissionsWarning + lockedDB, noList + `Error: database is locked"`, 0},
-		{"bd ready fails", ".readyfail", lockedDB, noReady + `Error: database is locked"`, 1},
-		{"bd ready does not answer", ".readyslow", "", noReady + tooLate + `"`, 1},
-		{"bd ready gives no bead list", ".ready.json", "oops", noReady + notAList + `"`, 1},
-		{"bd ready fails with no stderr", ".readyfail", "", noReady + readyFail + `"`, 1},
+		{"bd list does not answer", ".listslow", "", noList + tooLate + `"`, 0, slowBdLimit},
+		{"bd list gives no bead list", ".list.json", "oops", noList + notAList + `"`, 0, bdLimit},
+		{"bd list fails with no stderr", ".listfail", "", noList + listFailed + `"`, 0, bdLimit},
+		{"bd list warns about permissions before it says why", ".listfail", permissionsWarning + lockedDB, noList + `Error: database is locked"`, 0, bdLimit},
+		{"bd ready fails", ".readyfail", lockedDB, noReady + `Error: database is locked"`, 1, bdLimit},
+		{"bd ready does not answer", ".readyslow", "", noReady + tooLate + `"`, 1, slowBdLimit},
+		{"bd ready gives no bead list", ".ready.json", "oops", noReady + notAList + `"`, 1, bdLimit},
+		{"bd ready fails with no stderr", ".readyfail", "", noReady + readyFail + `"`, 1, bdLimit},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			b := startBead(t, "")
+			b := startBeadWithLimit(t, "", nil, tt.limit)
 			dir := b.project("alpha", "al")
 			b.write(dir, ".list.json", listed)
 			b.write(dir, tt.file, tt.content)
@@ -227,7 +229,7 @@ func TestBacklog_lists_the_beads_when_a_title_from_bd_is_not_valid_utf8(t *testi
 // their kill, longer than the backlog's bd list waits.
 func TestBacklog_shows_a_run_that_gets_no_slot_as_late(t *testing.T) {
 	t.Parallel()
-	b, dir := alpha(t, 500*time.Millisecond)
+	b, dir := alpha(t, slowBdLimit)
 	b.write(dir, ".holders", "")
 	t.Cleanup(func() { killAll(t, filepath.Join(dir, ".holders")) })
 	b.write(dir, ".slowupdate", "")

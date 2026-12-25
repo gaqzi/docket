@@ -10,8 +10,9 @@
 // a ".prefixfailonce" file that of a lookup that fails once and holds the next
 // one, "<id>.json" for show, a
 // ".fail" file holds the stderr text of a failing show and a ".slow" file makes
-// show outlast the server's bd time limit and a ".slowprefix" file does the same
-// for the prefix lookup, which would then answer if it were let run; a
+// show take 3 s, past slowBdLimit, and print nothing when it is let run to the
+// end, and a ".slowprefix" file makes the prefix lookup take 1 s, past it too,
+// and then answer if it was let run; a
 // ".failprefix" file makes config get print the prefix and then fail; a
 // ".block" file holds show back until a ".release" file is there. list answers
 // ".list.json" ([] without one) when asked for JSON with no limit, and a
@@ -25,9 +26,9 @@
 // ".updatesignal" file names a signal update ends itself by; where an
 // ".updatetrap" file is not empty, update catches the signal instead, writes the
 // file to stderr and exits 1. ".listslow" and
-// ".readyslow" make list and ready outlast the time limit, a ".readyfail" file
+// ".readyslow" make list and ready take 3 s, a ".readyfail" file
 // holds the stderr text of a failing ready, and ".slowupdate" makes update
-// outlast the limit and keep its output open after it is killed, through a
+// outlast slowBdLimit and keep its output open after it is killed, through a
 // child outside its process group whose id it adds to ".holders". Every call is
 // appended to a log.
 
@@ -132,6 +133,17 @@ const (
 	updateKind = "|update\x00"
 )
 
+// The limits of a server's bd runs, chosen by what a test needs of them.
+const (
+	// slowBdLimit is for a test whose bd run has to outlast its limit.
+	slowBdLimit = 500 * time.Millisecond
+	// bdLimit is for a bd run that is to answer, however busy the machine.
+	bdLimit = 5 * time.Second
+	// heldBdLimit is long enough that a held bd run ends only when its test
+	// releases it, or closes the server.
+	heldBdLimit = 20 * time.Second
+)
+
 // beadEnv is a server with the stand-in bd and the log of its calls.
 type beadEnv struct {
 	*env
@@ -139,12 +151,20 @@ type beadEnv struct {
 	root    string
 	log     string
 	handler http.Handler
+	// limit ends each of the server's bd runs.
+	limit time.Duration
 	// reads are the goroutines of the requests sent off the test's goroutine.
 	reads sync.WaitGroup
 }
 
-// startBead starts a server whose bd is the stand-in; the stand-in's log path
-// is baked into the script, so the tests stay parallel without PATH or env.
+// prefixWait is how long a test waits for what a prefix lookup brings: longer
+// than the server's limit, so that a lookup that runs late has failed, and says
+// why, before the wait gives up.
+func (b *beadEnv) prefixWait() time.Duration { return b.limit + 5*time.Second }
+
+// startBead starts a server whose bd is the stand-in, with bdLimit ending each
+// bd run; the stand-in's log path is baked into the script, so the tests stay
+// parallel without PATH or env.
 func startBead(t *testing.T, sessions string) *beadEnv {
 	t.Helper()
 	return startBeadWithStderr(t, sessions, nil)
@@ -153,7 +173,7 @@ func startBead(t *testing.T, sessions string) *beadEnv {
 // startBeadWithStderr is startBead with the server's stderr lines going to stderr.
 func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadEnv {
 	t.Helper()
-	return startBeadWithLimit(t, sessions, stderr, 500*time.Millisecond)
+	return startBeadWithLimit(t, sessions, stderr, bdLimit)
 }
 
 // startBeadWithLimit is startBeadWithStderr with limit ending each bd run; each
@@ -187,7 +207,7 @@ func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
-	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv, stop: stop, stopping: h.Stopping}, root: root, log: filepath.Join(root, "bd.log"), handler: h}
+	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv, stop: stop, stopping: h.Stopping}, root: root, log: filepath.Join(root, "bd.log"), handler: h, limit: limit}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(b.Close)
@@ -250,6 +270,19 @@ func (b *beadEnv) prefixes() []string {
 	return got
 }
 
+// backlogAtFailure reads GET /api/backlog only when it is formatted, which is
+// once a wait or a check has failed: the backlog carries bd's error of each
+// project whose lookup failed.
+type backlogAtFailure struct{ e *env }
+
+func (f backlogAtFailure) String() string {
+	got, err := f.e.tryBacklog()
+	if err != nil {
+		return "; the backlog: " + err.Error()
+	}
+	return fmt.Sprintf("; the backlog: %d %s", got.status, got.body)
+}
+
 // awaitPrefixes polls the board until it lists exactly want.
 func (b *beadEnv) awaitPrefixes(want ...string) {
 	b.t.Helper()
@@ -260,7 +293,7 @@ func (b *beadEnv) awaitPrefixes(want ...string) {
 		got, failed = b.tryPrefixes()
 		seen.Set("%v", got)
 		return failed != nil || slices.Equal(want, got)
-	}, 5*time.Second, 20*time.Millisecond, "expected the board to list the prefixes %v, last got %v", want, &seen)
+	}, b.prefixWait(), 20*time.Millisecond, "expected the board to list the prefixes %v, last got %v%v", want, &seen, backlogAtFailure{b.env})
 	require.NoError(b.t, failed, "expected the board's prefixes to be read")
 }
 
@@ -289,7 +322,7 @@ func (b *beadEnv) awaitTitle(id, project, want string) {
 		seen.Set("%d %s", got.status, got.body)
 		var have beadReply
 		return failed != nil || got.status == 200 && json.Unmarshal([]byte(got.body), &have) == nil && have.Title == want
-	}, 5*time.Second, 20*time.Millisecond, "expected %s to show %q, last got %v", id, want, &seen)
+	}, b.prefixWait(), 20*time.Millisecond, "expected %s to show %q, last got %v%v", id, want, &seen, backlogAtFailure{b.env})
 	require.NoError(b.t, failed, "expected %s to be answered", id)
 }
 
@@ -484,7 +517,7 @@ func TestBoard_leaves_a_project_without_a_prefix_when_its_bd_prints_one_and_fail
 
 func TestBoard_runs_a_queued_lookup_with_its_whole_time_limit_once_a_slot_is_free(t *testing.T) {
 	t.Parallel()
-	b := startBead(t, "")
+	b := startBeadWithLimit(t, "", nil, slowBdLimit)
 	// Four lookups that run past the limit hold every slot for longer than it.
 	b.askSlowProjects(4)
 	b.board()
@@ -623,7 +656,7 @@ func TestBeads_answers_503_when_too_many_bd_runs_are_in_flight(t *testing.T) {
 	counts := b.statusCounts("/api/beads/sh-12?project="+url.QueryEscape(shop), requests)
 
 	require.Positive(t, counts[503], "expected some requests refused with 503, got %v", counts)
-	require.Positive(t, counts[502], "expected some requests run (502, slow bd), got %v", counts)
+	require.Positive(t, counts[502], "expected some requests run (502, a bd show that prints nothing), got %v", counts)
 	require.Equal(t, requests, counts[503]+counts[502], "expected every request run or refused, got %v", counts)
 	require.Len(t, b.shows(), counts[502], "expected one bd show for each request not refused")
 }
@@ -639,7 +672,7 @@ func (b *beadEnv) awaitShows(n int) {
 
 func TestBeads_a_fifth_bead_read_at_once_is_answered_503_and_the_fourth_is_not(t *testing.T) {
 	t.Parallel()
-	b := startBeadWithLimit(t, "", nil, 20*time.Second)
+	b := startBeadWithLimit(t, "", nil, heldBdLimit)
 	shop := b.project("shop", "sh")
 	b.write(shop, ".block", "")
 	b.bead(shop, "sh-12", "Carts")
@@ -824,7 +857,7 @@ func TestBeads_answers_502_with_the_reason_bd_gave_when_bd_fails_otherwise(t *te
 
 func TestBeads_answers_502_when_bd_runs_past_its_time_limit(t *testing.T) {
 	t.Parallel()
-	b := startBead(t, "")
+	b := startBeadWithLimit(t, "", nil, slowBdLimit)
 	shop := b.project("shop", "sh")
 	b.write(shop, ".slow", "")
 	b.ask("s1", shop)
@@ -839,7 +872,7 @@ func TestBeads_answers_502_when_bd_runs_past_its_time_limit(t *testing.T) {
 
 func TestBeads_leaves_a_project_without_a_prefix_when_its_lookup_runs_past_the_time_limit(t *testing.T) {
 	t.Parallel()
-	b := startBead(t, "")
+	b := startBeadWithLimit(t, "", nil, slowBdLimit)
 	shop := b.project("shop", "sh")
 	slow := b.project("slow", "sl")
 	b.write(slow, ".slowprefix", "")
@@ -889,8 +922,8 @@ func TestBeads_serves_only_the_fields_a_bead_has(t *testing.T) {
 // awaitLookups waits until the stand-in has logged n prefix lookups.
 func awaitLookups(b *beadEnv, n int) {
 	b.t.Helper()
-	awaitCount(b.t, n, "prefix lookups", func() (int, error) {
+	awaitCountWithin(b.t, b.prefixWait(), n, "prefix lookups", func() (int, error) {
 		calls, err := b.tryCalls()
 		return len(callsOfKind(calls, lookupCall)), err
-	})
+	}, backlogAtFailure{b.env})
 }

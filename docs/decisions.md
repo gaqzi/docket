@@ -15,6 +15,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-2q5 | Tests and measurements of docket use generated cards (`e2e/board-f.ts`), never a copy of the owner's log or sessions folder, except to reproduce a filed report | docket |
 | dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
 | dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
+| dk-8g7 | Docket ends every bd run it started when it stops | docket |
 
 ## Accepted
 
@@ -267,6 +268,28 @@ The log is the server's only state: on start the server applies the rows the fir
 
 Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
 The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
+
+### dk-8g7: Docket ends every bd run it started when it stops
+
+Areas: docket
+
+\## Context
+Docket runs bd to read beads and to set a priority. A Ctrl-C, a SIGTERM or a closed terminal stops docket while such a run may still be going. bd runs in a process group of its own, so the terminal's signal does not reach it.
+
+\## Decision
+When docket stops, by Ctrl-C, SIGTERM or a closed terminal, it ends every bd run it started, with that run's children, and waits for them before it exits. A story that starts bd in a new way keeps this and tests it.
+
+\## Rationale
+A bd run left behind has no time limit any more and can write over a newer priority. dk-9ps.4 left this open and took three fix rounds.
+
+\## Alternatives Considered
+\- **Let a running bd finish on its own:** it can write an old priority after docket has started again and set a newer one.
+\- **Leave bd in docket's own process group:** a Ctrl-C kills bd before docket knows it is stopping, so a change bd may have written is shown as failed.
+\- **A rule per story instead of a decision:** dk-9ps.4 shows a story can miss it.
+
+#### How it was decided
+
+Proposed by dk-9ps's dispatcher at its close-out; the owner approved the text on docket card c987, 2026-12-25.
 
 ## To decide
 

@@ -721,17 +721,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body := boardReply{Units: []work.Unit{}, Running: []runningLine{}, Home: s.home}
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
-			names, unreadable := s.scanUnits()
-			// Before anything else reads a folder, so that these lines are
-			// written after the lock is released.
-			reports = append(s.reportColonless(), s.unreadable.lines(unreadable)...)
-			s.scanned, s.scannedAt = true, s.clock.Start()
-			s.logStatuses()
-			s.logNames(names)
-			reports = append(reports, s.endGoneSessions()...)
-			if err := s.logReviewed(); err != nil {
-				errout.Printf(s.stderr, "cannot log that a report is reviewed: %v\n", err)
-			}
+			reports = s.rescanUnits()
 		}
 		body.Units = work.Shown(s.units)
 		body.Running = s.docket.lines(s.running, s.clock)
@@ -740,16 +730,40 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.LastChange()
-	known := s.knownProjects(s.board.Projects())
-	s.known.set(known)
-	s.prefixes.observe(ctx, known)
-	s.unitsScanned.Store(true)
+	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
 	if named {
 		body.Notifications, err = s.notifications()
 	}
 	return body, s.board.LineID(body.Seq), reports, err
+}
+
+// rescanUnits scans the units and logs their statuses and names. It returns the
+// stderr lines the scan owes, for the caller to write once it holds s.mu no
+// longer. The caller holds s.mu.
+func (s *server) rescanUnits() (reports []string) {
+	names, unreadable := s.scanUnits()
+	// Before anything else reads a folder, so that these lines are written
+	// after the lock is released.
+	reports = append(s.reportColonless(), s.unreadable.lines(unreadable)...)
+	s.scanned, s.scannedAt = true, s.clock.Start()
+	s.logStatuses()
+	s.logNames(names)
+	reports = append(reports, s.endGoneSessions()...)
+	if err := s.logReviewed(); err != nil {
+		errout.Printf(s.stderr, "cannot log that a report is reviewed: %v\n", err)
+	}
+	return reports
+}
+
+// refreshProjects takes in the projects docket now knows and starts the prefix
+// lookups of the new ones, which outlive ctx. The caller holds s.mu.
+func (s *server) refreshProjects(ctx context.Context) {
+	known := s.knownProjects(s.board.Projects())
+	s.known.set(known)
+	s.prefixes.observe(ctx, known)
+	s.unitsScanned.Store(true)
 }
 
 // scanUnits reads the units of the sessions' folders and of the remembered

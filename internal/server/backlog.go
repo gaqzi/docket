@@ -85,16 +85,24 @@ type backlogReply struct {
 // waits for none, the retry it starts included.
 func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Docket-Seq", strconv.FormatInt(s.lastSeq.Load(), 10))
-	known := s.known.get()
-	s.prefixes.observe(r.Context(), known)
-	// Failures first: a retry that succeeds in between leaves its project in
-	// both, and never in neither.
-	failures := s.prefixes.failures()
-	shown := shownProjects(known, s.prefixes.byProject(), failures)
-	s.prefixes.retryFailed(r.Context(), shown)
+	shown, failures := s.backlogProjects(r.Context())
 	sections := s.listBacklog(r.Context(), shown, failures)
 	nameStarts(sections, s.workspace, s.startableNames())
 	writeJSON(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections})
+}
+
+// backlogProjects returns the known projects the backlog shows and the reason
+// of each whose prefix lookup failed. It waits for no lookup, and starts those
+// that are due, which outlive ctx.
+func (s *server) backlogProjects(ctx context.Context) (shown []string, failures map[string]string) {
+	known := s.known.get()
+	s.prefixes.observe(ctx, known)
+	// Failures first: a retry that succeeds in between leaves its project in
+	// both, and never in neither.
+	failures = s.prefixes.failures()
+	shown = shownProjects(known, s.prefixes.byProject(), failures)
+	s.prefixes.retryFailed(ctx, shown)
+	return shown, failures
 }
 
 // startableNames returns the names of the projects a session can be started in.
@@ -112,10 +120,17 @@ func (s *server) startableNames() []string {
 // of the names in workspace.
 func nameStarts(sections []backlogProject, workspace string, names []string) {
 	for i, section := range sections {
-		if slices.Contains(names, section.Name) && section.Project == filepath.Join(workspace, section.Name) {
+		if isStartable(section.Project, workspace, names) {
 			sections[i].StartAs = section.Name
 		}
 	}
+}
+
+// isStartable reports whether project is the directory of one of the names in
+// workspace.
+func isStartable(project, workspace string, names []string) bool {
+	name := filepath.Base(project)
+	return slices.Contains(names, name) && project == filepath.Join(workspace, name)
 }
 
 // shownWorkspace is shownFolder of the workspace without its trailing slash, and

@@ -1879,10 +1879,13 @@ func TestServer_a_report_still_waiting_after_the_rex_time_limit_gets_no_response
 	waited := time.Since(sent)
 	e.poll(time.Minute)
 	again := e.received(e.report(token))
+	counted := e.scrape()
 
 	require.Error(t, first.err, "no response, got "+strconv.Itoa(first.reply.status)+" "+first.reply.body)
 	require.GreaterOrEqual(t, waited, limit, "held for the time limit, waited "+waited.String())
 	e.requireJSON(`{}`, again, 200)
+	// The dropped request is not counted: only the answered one is.
+	requireLine(t, counted, `docket_http_request_seconds_count{route="POST /api/sessions/{session}/started",code="200"} 1`)
 }
 
 func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t *testing.T) {

@@ -191,11 +191,10 @@ func (s *server) markOpening(token string) (done func()) {
 // pendingCheck is how often a wait looks whether a pending restart has settled.
 const pendingCheck = 50 * time.Millisecond
 
-// awaitOpening returns once no start of the token's tab is running or pending.
-// A restart still pending after the rex time limit, as one can be after a docket
-// restart, drops the connection: the mod posts again only when it gets no
-// answer.
-func (s *server) awaitOpening(token string) {
+// awaitOpening returns true once no start of the token's tab is running or
+// pending, and false for a restart still pending after the rex time limit, as
+// one can be after a docket restart.
+func (s *server) awaitOpening(token string) bool {
 	limit := time.After(s.rex.timeout)
 	for {
 		ended, pending := s.openingState(token)
@@ -203,13 +202,27 @@ func (s *server) awaitOpening(token string) {
 			if ended != nil {
 				<-ended
 			}
-			return
+			return true
 		}
 		select {
 		case <-limit:
-			panic(http.ErrAbortHandler)
+			return false
 		case <-time.After(pendingCheck):
 		}
+	}
+}
+
+// dropUnanswered closes the request's connection with nothing written to it. A
+// connection that cannot be taken over, as in HTTP/2, is cut by its write
+// deadline, and only a writer that takes neither is answered.
+func dropUnanswered(w http.ResponseWriter) {
+	connection, _, err := http.NewResponseController(w).Hijack()
+	if err == nil {
+		_ = connection.Close()
+		return
+	}
+	if !cutByDeadline(w) {
+		writeError(w, http.StatusInternalServerError, "docket cannot drop this request")
 	}
 }
 
@@ -255,8 +268,9 @@ func newToken() string {
 
 // postStarted links the Claude session id to the tab it runs in. A report that
 // arrives while the tab's start is running or pending waits as awaitOpening
-// does. A session that ends during the wait is not linked, and its report is
-// still answered 200.
+// does, and gets no answer when that wait runs out: the mod posts again only
+// when it gets none. A session that ends during the wait is not linked, and its
+// report is still answered 200.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -273,7 +287,10 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	arrived := s.seqNow()
-	s.awaitOpening(req.Tab)
+	if !s.awaitOpening(req.Tab) {
+		dropUnanswered(w)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.board.EndedSince(session, arrived) && !s.board.IsLinked(session, req.Tab) {

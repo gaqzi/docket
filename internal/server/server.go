@@ -3,6 +3,7 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/pprof"
 	"net/url"
@@ -377,12 +379,15 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 
 // timeRequests serves each request with next and records its route pattern,
 // status code and duration; a request no route matched is recorded as
-// "unmatched".
+// "unmatched", and one whose connection was taken over is not recorded.
 func timeRequests(clk Clock, rec recorder, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := clk.Start()
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		next.ServeHTTP(sw, r)
+		if sw.hijacked {
+			return
+		}
 		route := r.Pattern
 		if route == "" {
 			route = "unmatched"
@@ -395,8 +400,9 @@ func timeRequests(clk Clock, rec recorder, next http.Handler) http.Handler {
 type statusWriter struct {
 	http.ResponseWriter
 
-	code    int
-	written bool
+	code     int
+	written  bool
+	hijacked bool
 }
 
 func (w *statusWriter) WriteHeader(code int) {
@@ -416,6 +422,16 @@ func (w *statusWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
+}
+
+// Hijack takes the connection over, and notes that it did.
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	connection, buffered, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err != nil {
+		return nil, nil, fmt.Errorf("hijack the connection: %w", err)
+	}
+	w.hijacked = true
+	return connection, buffered, nil
 }
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -1200,10 +1216,8 @@ func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
 // Close ended, gets no answer, as the stop is about to cut the connection.
 func (s *server) writeFailure(w http.ResponseWriter, err error) {
 	if errors.Is(err, errStopping) {
-		// A write deadline long past lets nothing out, and the connection is
-		// closed. A writer that takes no deadline is answered as for any
-		// failure.
-		if cut := http.NewResponseController(w).SetWriteDeadline(time.Unix(1, 0)); cut == nil {
+		// A writer that cannot be cut is answered as for any failure.
+		if cutByDeadline(w) {
 			return
 		}
 	}
@@ -1218,6 +1232,13 @@ func (s *server) writeFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	writeError(w, http.StatusInternalServerError, err.Error())
+}
+
+// cutByDeadline gives the request's connection a write deadline long past, which
+// lets nothing out and closes it. It reports false for a writer that takes no
+// deadline, which the caller has still to answer.
+func cutByDeadline(w http.ResponseWriter) bool {
+	return http.NewResponseController(w).SetWriteDeadline(time.Unix(1, 0)) == nil
 }
 
 // publicError is a failure whose text is safe to answer with; cause holds the

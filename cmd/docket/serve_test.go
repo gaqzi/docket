@@ -4,16 +4,21 @@ package main
 // path can make a listener fail or see when serve's goroutines have ended.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/clock"
 )
 
 // openListener accepts nothing: Accept returns once the listener is closed.
@@ -124,20 +129,6 @@ func dialling(ln net.Listener) (func(), <-chan error) {
 	}, dialled
 }
 
-func TestServe_on_cancel_tells_that_it_is_stopping_while_the_listeners_are_still_open(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err, "expected to listen on a free port")
-	stopping, dialled := dialling(ln)
-	r := startServeStopping(t, stopping, http.NotFoundHandler(), ln)
-	requireServed(t, ln)
-
-	stopErr := r.stop(t)
-
-	require.NoError(t, stopErr, "expected serve to return nil on cancel")
-	require.Len(t, dialled, 1, "expected serve to have told that it is stopping")
-	require.NoError(t, <-dialled, "expected the listener to be open still")
-}
-
 func TestServe_on_a_failing_listener_tells_that_it_is_stopping_while_the_others_are_still_open(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err, "expected to listen on a free port")
@@ -217,33 +208,107 @@ func TestServe_on_cancel_returns_only_once_the_goroutine_of_every_listener_has_e
 	require.NoError(t, err, "expected serve to return nil on cancel")
 }
 
-func TestServe_on_cancel_closes_the_connection_of_a_request_in_flight_without_waiting_for_it(t *testing.T) {
-	entered := make(chan struct{})
-	held := make(chan struct{})
-	ended := make(chan struct{})
-	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		defer close(ended)
+// heldServe is serve with a request in flight, which its handler holds until
+// release.
+type heldServe struct {
+	r    *running
+	ln   net.Listener
+	conn net.Conn
+	// release lets the handler answer; ended is closed once it has.
+	release func()
+	ended   chan struct{}
+}
+
+// startHeldServe starts serve, sends it a request and returns once the handler
+// has it. stopping is what serve is to call as it stops.
+func startHeldServe(t *testing.T, stopping func(*heldServe)) *heldServe {
+	t.Helper()
+	entered, held := make(chan struct{}), make(chan struct{})
+	s := &heldServe{ended: make(chan struct{}), release: sync.OnceFunc(func() { close(held) })}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		defer close(s.ended)
 		close(entered)
 		<-held
+		w.WriteHeader(http.StatusTeapot)
 	})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err, "expected to listen on a free port")
-	r := startServe(t, handler, ln)
-	release := sync.OnceFunc(func() { close(held) })
-	t.Cleanup(release)
-	conn, err := net.Dial("tcp", ln.Addr().String())
+	s.ln = ln
+	s.conn, err = net.Dial("tcp", ln.Addr().String())
 	require.NoError(t, err, "expected to connect to %s", ln.Addr())
-	defer func() { _ = conn.Close() }()
-	_, err = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: docket\r\n\r\n")
+	t.Cleanup(func() { _ = s.conn.Close() }) //nolint:errcheck // serve may have closed it already (agreed cleanup-failure-dropped)
+	require.NoError(t, s.conn.SetDeadline(time.Now().Add(15*time.Second)), "expected to set a deadline")
+	s.r = startServeStopping(t, func() { stopping(s) }, handler, ln)
+	t.Cleanup(s.release)
+	_, err = io.WriteString(s.conn, "GET / HTTP/1.1\r\nHost: docket\r\n\r\n")
 	require.NoError(t, err, "expected to send a request")
 	requireClosed(t, entered, "expected the request to reach the handler")
+	return s
+}
 
-	stopErr := r.stop(t)
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)), "expected to set a read deadline")
-	_, readErr := conn.Read(make([]byte, 1))
-	release()
-	requireClosed(t, ended, "expected the handler to end once released")
+func TestServe_on_cancel_answers_a_request_in_flight_before_it_tells_that_it_is_stopping(t *testing.T) {
+	// One place for the one call serve is to make: whether the handler had
+	// ended by then.
+	told := make(chan bool, 1)
+	s := startHeldServe(t, func(s *heldServe) {
+		select {
+		case <-s.ended:
+			told <- true
+		default:
+			told <- false
+		}
+	})
 
-	require.NoError(t, stopErr, "expected serve to return nil on cancel")
-	require.ErrorIs(t, readErr, io.EOF, "expected the client's connection to be closed")
+	s.r.cancel()
+	require.Eventually(t, func() bool {
+		conn, err := net.Dial("tcp", s.ln.Addr().String())
+		if err == nil {
+			_ = conn.Close() //nolint:errcheck // only whether it connects matters (agreed cleanup-failure-dropped)
+		}
+		return errors.Is(err, syscall.ECONNREFUSED)
+	}, 2*time.Second, 10*time.Millisecond, "expected a new connection to be refused after the cancel")
+	require.Never(t, func() bool { return len(told) > 0 || s.r.hasReturned() }, 200*time.Millisecond, 10*time.Millisecond,
+		"expected serve neither to tell that it is stopping nor to return while a request is in flight")
+	s.release()
+	res, readErr := http.ReadResponse(bufio.NewReader(s.conn), nil)
+	serveErr := s.r.result(t, "expected serve to return once the request is answered")
+
+	require.NoError(t, readErr, "expected the request to be answered")
+	require.NoError(t, res.Body.Close(), "expected the answer to close")
+	require.Equal(t, http.StatusTeapot, res.StatusCode, "expected the handler's answer")
+	require.NoError(t, serveErr, "expected serve to return nil on cancel")
+	require.Len(t, told, 1, "expected serve to have told that it is stopping")
+	require.True(t, <-told, "expected serve to tell that it is stopping only once the request had ended")
+}
+
+func TestServe_on_cancel_tells_that_it_is_stopping_before_it_cuts_a_request_still_in_flight_after_5_seconds(t *testing.T) {
+	t.Parallel()
+	// One place for the one call serve is to make: how reading the client's
+	// connection went then.
+	told := make(chan error, 1)
+	s := startHeldServe(t, func(s *heldServe) {
+		err := s.conn.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		if err == nil {
+			_, err = s.conn.Read(make([]byte, 1))
+		}
+		told <- err
+	})
+
+	cancelled := clock.System{}.Start()
+	s.r.cancel()
+	select {
+	case <-s.r.returned:
+	case <-time.After(8 * time.Second):
+		require.FailNow(t, "expected serve to return although the request never ends")
+	}
+	took := clock.System{}.Since(cancelled)
+	require.NoError(t, s.conn.SetReadDeadline(time.Now().Add(5*time.Second)), "expected to set a read deadline")
+	_, readErr := s.conn.Read(make([]byte, 1))
+
+	require.NoError(t, s.r.err, "expected serve to return nil on cancel")
+	require.GreaterOrEqual(t, took, 5*time.Second, "expected serve to wait 5s for the request")
+	require.Less(t, took, 7*time.Second, "expected serve to stop waiting within 7s")
+	require.ErrorIs(t, readErr, io.EOF, "expected the client's connection to be closed with no answer")
+	require.Len(t, told, 1, "expected serve to have told that it is stopping")
+	require.ErrorIs(t, <-told, os.ErrDeadlineExceeded, "expected the connection to be open still when serve told")
 }

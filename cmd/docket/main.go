@@ -28,6 +28,15 @@ import (
 // programLimit ends each run of bd and of git.
 const programLimit = 5 * time.Second
 
+// stopLimit is how long serve waits for the requests in flight before it cuts
+// them.
+const stopLimit = 5 * time.Second
+
+// silentLimit is how long into a stop serve closes the connections with no
+// request read yet. None of them is ever answered: the wait is only so that one
+// accepted as the listeners closed is tracked before the close.
+const silentLimit = 100 * time.Millisecond
+
 // usageError is a mistake in the command line, which exits with status 2.
 type usageError struct{ msg string }
 
@@ -242,11 +251,14 @@ func closeAll(listeners []net.Listener) {
 }
 
 // serve serves handler on each listener until one fails, which returns its
-// error, or ctx is cancelled, which returns nil. Either way it calls stopping,
-// then closes the server and returns once no listener is served any more. What
-// handler still does in the background is left to the caller to end.
+// error, or ctx is cancelled, which returns nil. On a cancel it first stops
+// accepting and waits up to stopLimit for the requests in flight. Either way it
+// then calls stopping, closes the server and returns once no listener is served
+// any more. What handler still does in the background is left to the caller to
+// end.
 func serve(ctx context.Context, listeners []net.Listener, handler http.Handler, stopping func()) error {
-	srv := &http.Server{Handler: handler}
+	silent := &newConns{conns: map[net.Conn]struct{}{}}
+	srv := &http.Server{Handler: handler, ConnState: silent.track}
 	// One place per listener, each of which sends once, so no send blocks
 	// although only the first error is received.
 	failed := make(chan error, len(listeners))
@@ -258,12 +270,50 @@ func serve(ctx context.Context, listeners []net.Listener, handler http.Handler, 
 	select {
 	case err = <-failed:
 	case <-ctx.Done():
+		finishRequests(context.WithoutCancel(ctx), srv, silent)
 	}
 	// Told first, as closing the connections wakes the requests still running.
 	stopping()
 	_ = srv.Close()
 	serving.Wait()
 	return err
+}
+
+// finishRequests stops srv accepting and returns once the requests in flight
+// are answered, or after stopLimit.
+func finishRequests(ctx context.Context, srv *http.Server, silent *newConns) {
+	ctx, cancel := context.WithTimeout(ctx, stopLimit)
+	defer cancel()
+	// Shutdown alone waits 5s for a connection that has sent nothing.
+	closing := time.AfterFunc(silentLimit, silent.close)
+	defer closing.Stop()
+	// What it fails with leaves nothing to do but close the server.
+	_ = srv.Shutdown(ctx)
+}
+
+// newConns are a server's connections that have no request yet.
+type newConns struct {
+	mu    sync.Mutex
+	conns map[net.Conn]struct{}
+}
+
+// track is the server's ConnState hook.
+func (n *newConns) track(conn net.Conn, state http.ConnState) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if state == http.StateNew {
+		n.conns[conn] = struct{}{}
+		return
+	}
+	delete(n.conns, conn)
+}
+
+func (n *newConns) close() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for conn := range n.conns {
+		_ = conn.Close()
+	}
 }
 
 func defaultLogPath() string {

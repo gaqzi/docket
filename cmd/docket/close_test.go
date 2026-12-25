@@ -1,11 +1,9 @@
 package main
 
 // This test is in package main to run docket through run, in process, where a
-// stand-in bd and git can be put first on PATH.
+// stand-in bd can be put first on PATH.
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -91,56 +88,4 @@ func awaitText(t *testing.T, path, message string) {
 		return err != nil || len(raw) > 0
 	}, 3*time.Second, 10*time.Millisecond, "%s, last read %v", message, &last)
 	require.NoError(t, failed, message)
-}
-
-func TestRun_on_cancel_leaves_no_line_for_a_file_request_still_waiting_on_git(t *testing.T) {
-	bin, project, sessions := t.TempDir(), t.TempDir(), t.TempDir()
-	bds, children, gits := filepath.Join(bin, "bds"), filepath.Join(bin, "children"), filepath.Join(bin, "gits")
-	// bd leaves a child holding its output, so the stop takes long enough for
-	// the file request's handler to end within it. Job control gives the child a
-	// process group of its own, which ending bd does not reach.
-	bd := "#!/bin/sh\nbash -c 'set -m; sleep 30 & echo $! >> \"$0\"; echo \"$1\" >> \"$2\"; wait' '" + children + "' $$ '" + bds + "' &\nexec sleep 30\n"
-	git := "#!/bin/sh\necho $$ >> '" + gits + "'\nexec sleep 30\n"
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "bd"), []byte(bd), 0o755), "expected to write the stand-in bd")
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0o755), "expected to write the stand-in git")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")
-	session, err := json.Marshal(map[string]string{"sessionId": "s1", "cwd": project})
-	require.NoError(t, err, "expected the session file to marshal")
-	require.NoError(t, os.WriteFile(filepath.Join(sessions, "1.json"), session, 0o644), "expected to write the session file")
-	logFile := filepath.Join(t.TempDir(), "log.jsonl")
-	var requests sync.WaitGroup
-	// Registered before docket starts, so these run after docket has stopped.
-	t.Cleanup(requests.Wait)
-	t.Cleanup(func() { killPids(t, bds, children, gits) })
-	stderr := &syncBuffer{}
-	r := launch(t, stderr, func(ctx context.Context) error {
-		return run(ctx, []string{"-listen", "127.0.0.1", "-port", "0", "-sessions", sessions, "-log", logFile}, loopbackOnly, noNames, stderr)
-	})
-	base := "http://127.0.0.1:" + r.waitForPort(t)
-	postAsk(t, base, "s1", project)
-	require.Equal(t, http.StatusOK, getAnswer(t.Context(), base+"/api/board").status, "expected the board to be served")
-	awaitText(t, bds, "expected the board request to start bd")
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/api/files?session=s1&path=notes.txt", nil)
-	require.NoError(t, err, "expected a request for the file")
-	req.Header.Set("Docket-Page", "p1")
-	requests.Go(func() { t.Log("the file request got", doAnswer(req)) })
-	awaitText(t, gits, "expected the file request to start git")
-	before := readLog(t, logFile)
-
-	stopErr := r.stop(t)
-
-	// The stop cut the file request off, so it ends.
-	requests.Wait()
-	require.NoError(t, stopErr, "expected run to return nil on cancel")
-	require.Equal(t, before, readLog(t, logFile), "expected no line logged by the stop")
-	require.Len(t, stderr.lines(), 1, "expected only the start-up line on stderr, got %q", stderr)
-}
-
-// readLog is the log as written.
-func readLog(t *testing.T, path string) string {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err, "expected to read the log")
-	return string(raw)
 }

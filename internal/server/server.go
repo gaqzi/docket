@@ -655,15 +655,9 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body := boardReply{Units: []work.Unit{}, Home: s.home}
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
-			start := s.clock.Start()
-			var stats work.ScanStats
-			var names work.Names
-			s.located, stats, names = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
-			s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
+			names := s.scanUnits()
 			reports = s.reportColonless()
-			s.units = work.Order(work.UnitsOf(s.located))
 			s.scanned, s.scannedAt = true, s.clock.Start()
-			s.trustProjects()
 			s.logStatuses()
 			s.logNames(names)
 		}
@@ -682,6 +676,20 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		body.Notifications, err = s.notifications()
 	}
 	return body, s.board.LineID(body.Seq), reports, err
+}
+
+// scanUnits reads the units of the sessions' folders and of the remembered
+// projects, and trusts their projects. It returns the names the session files
+// give. The caller holds s.mu.
+func (s *server) scanUnits() work.Names {
+	start := s.clock.Start()
+	var stats work.ScanStats
+	var names work.Names
+	s.located, stats, names = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
+	s.units = work.Order(work.UnitsOf(s.located))
+	s.trustProjects()
+	return names
 }
 
 // cardsFor returns the changes since the page's seq, or the shown board and

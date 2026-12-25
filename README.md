@@ -86,17 +86,46 @@ commit and the commit of the page the report was filed from, and
 
 ## Reproduce a report
 
-1. In a new folder that only you can enter, copy the report's folder to
-   where docket looks for it and, beside it, cut the main log at the
-   report's line, leaving out the key that signs notifications (the copy
-   still holds the addresses and keys of the devices they are on for).
-   Where `/tmp/r1` already exists this stops and writes nothing: remove
-   it, or use another name throughout.
-   `mkdir -m 700 /tmp/r1 && mkdir /tmp/r1/reports && cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1 && head -n "$(cat /tmp/r1/reports/r1/seq)" ~/.local/state/docket/log.jsonl | sed 's/"private":"[^"]*"/"private":"left-out"/' > /tmp/r1/log.jsonl`
+Closed log files lie beside the log, each named by the day of its first
+line (`log-2026-03-10.jsonl`), with a number added when the name is
+taken (`log-2026-03-10-2.jsonl`). A new file is started by the first
+line written after midnight in the server's timezone while the board is
+empty.
+
+1. Run the block below with `sh` or `bash` (in fish, start `bash`
+   first). In a new folder that only you can enter, it copies the
+   report's folder to where docket looks for it and, beside it, cuts the
+   file that holds the report's line at that line, as `log.jsonl`, and
+   copies the files its first line points to, leaving out the key that
+   signs notifications (the copy still holds the addresses and keys of
+   the devices they are on for). Where `/tmp/r1` already exists this
+   stops and writes nothing: remove it, or use another name throughout.
+
+   ```sh
+   (
+     set -e
+     mkdir -m 700 /tmp/r1
+     mkdir /tmp/r1/reports
+     cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1
+     seq=$(cat /tmp/r1/reports/r1/seq)
+     cd ~/.local/state/docket
+     # The report's file starts at the highest seq that is not past its line.
+     file=$(for f in log.jsonl log-????-??-??*.jsonl; do
+         [ -f "$f" ] && echo "$(head -n 1 "$f" | sed 's/^{"seq":\([0-9]*\).*/\1/') $f"
+       done | awk -v seq="$seq" '$1 <= seq' | sort -rn | head -n 1 | cut -d ' ' -f 2)
+     nokey='s/"private":"[^"]*"/"private":"left-out"/'
+     sed "/^{\"seq\":$seq,/q" "$file" | sed "$nokey" > /tmp/r1/log.jsonl
+     head -n 1 /tmp/r1/log.jsonl | grep '"action":"log.started"' |
+       grep -o '"file":"[^"]*"' | cut -d '"' -f 4 | sort -u |
+       while read -r named; do sed "$nokey" "$named" > "/tmp/r1/$named"; done
+   )
+   ```
+
 2. Start docket on that log:
    `go run ./cmd/docket -rex false -log /tmp/r1/log.jsonl`. `-rex false`
    keeps this docket off your real tabs, which it would otherwise type
    into, open and close for the landings in the copied log.
+
 3. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and
    scrolls to the recorded position. Work on the copy only: it is a

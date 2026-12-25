@@ -35,8 +35,11 @@
 # over 15 s adds a "go test: over budget" line naming its slowest packages;
 # over 30 s it is FAILED even when every test passed. A browser test over 30 s
 # adds a "browser test: over budget" line naming its slowest tests; over 45 s
-# it is FAILED even when every test passed. script/lib/go-summary.ts words the
-# go test lines and script/lib/browser-summary.ts the browser lines.
+# it is FAILED even when every test passed, except on a busy machine, where
+# passing tests only warn. Busy is a 1-minute load, read as the browser tests
+# start and rounded to 0.1, of 1 or more per core; a load that cannot be read
+# counts as not busy. script/lib/go-summary.ts words the go test lines and
+# script/lib/browser-summary.ts the browser lines.
 # Everything the checks print goes to the log, a new file
 # tmp/test/<UTC time>.<unique>.log per run, under a "== <check>" line per
 # check; logs are never removed. If the log cannot
@@ -163,16 +166,20 @@ go_guards_check() {
 }
 
 # browser_check runs Playwright with its JSON reporter and prints the summary
-# script/lib/browser-summary.ts makes of that report; no summary fails the
-# check.
+# script/lib/browser-summary.ts makes of that report and of the load and core
+# count script/lib/machine-load.ts prints before Playwright starts; no summary
+# fails the check.
 browser_check() {
 	echo "== browser test" >>"$log"
 	pwreport=$(mktemp "$logdir/playwright.XXXXXX" 2>/dev/null) || {
 		echo "script/test: cannot create the Playwright report under $logdir"
 		exit 2
 	}
+	read -r load cores <<-EOF
+		$(node script/lib/machine-load.ts 2>>"$log")
+	EOF
 	PLAYWRIGHT_JSON_OUTPUT_FILE=$pwreport node_modules/.bin/playwright test --reporter=list,json >>"$log" 2>&1
-	summary=$(node script/lib/browser-summary.ts "$pwreport" $? 2>>"$log")
+	summary=$(node script/lib/browser-summary.ts "$pwreport" $? "$load" "$cores" 2>>"$log")
 	summarised=$?
 	rm -f "$pwreport"
 	if [ -z "$summary" ]; then

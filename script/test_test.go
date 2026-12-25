@@ -8,9 +8,13 @@
 // unchanged, is the happy path above. The summary of dk-5lb.62 adds the
 // passing summary, a table of the failing ones, one log per run, and the log
 // that cannot be created. The budget of dk-2wu.5 is
-// script/lib/browser-summary.test.ts's; here one row on each side of 45 s shows
-// that script/test prints its over-budget line, and names the browser test as
-// failed only over 45 s. The budget of dk-059.1 is two: a passing lint is part
+// script/lib/browser-summary.test.ts's; here one row under 45 s, with
+// dk-5lb.116's two runs as the rows over it, shows that script/test prints its
+// over-budget line, and names the browser test as failed only over 45 s.
+// dk-5lb.116 budgets those two: one on a busy machine, which only warns, and
+// one whose load rises while the browser tests run, which fails; its other cases
+// are script/lib's node tests. The load comes from a stub node, and every other
+// run's machine is quiet. The budget of dk-059.1 is two: a passing lint is part
 // of the happy path, and a failing one is a row of the failing summaries. The
 // budget of dk-zx7 is every acceptance scenario, as script/test is all glue: one
 // table of runs with a target (the four targets and a failing check), one of
@@ -65,10 +69,22 @@ const stubTail = "n=$(basename \"$0\")\n" +
 // stub is a script that logs like stubHead and passes unless $STUB_FAIL says so.
 const stub = stubHead + stubTail
 
-// nodeStub stands in for the node tests (node --test) and hands every other
-// call, such as the one that reads the browser report, to the real node at
-// $REAL_NODE.
-const nodeStub = "#!/bin/sh\n[ \"$1\" = --test ] || exec \"$REAL_NODE\" \"$@\"\n" + stubHead + stubTail
+// nodeStub stands in for the node tests (node --test) and for the command that
+// reads the load, and hands every other call, such as the one that reads the
+// browser report, to the real node at $REAL_NODE. It answers the load command
+// with a load and 16 cores, and does not log it: $MACHINE_LOAD (0.50, a quiet
+// machine, when unset) until $LOG shows that playwright ran, and from then on
+// $MACHINE_LOAD_AFTER (the same load when unset).
+const nodeStub = "#!/bin/sh\n" +
+	"if [ \"$*\" = script/lib/machine-load.ts ]; then\n" +
+	"l=${MACHINE_LOAD:-0.50}\n" +
+	"! grep -qs '^playwright' \"$LOG\" || l=${MACHINE_LOAD_AFTER:-$l}\n" +
+	"echo \"$l 16\"\n" +
+	"exit\n" +
+	"fi\n" +
+	"[ \"$1\" = --test ] || exec \"$REAL_NODE\" \"$@\"\n" +
+	stubHead +
+	stubTail
 
 // playwrightStub is stub that first writes $PW_REPORT to the file
 // $PLAYWRIGHT_JSON_OUTPUT_FILE names, as the json reporter does: a passing
@@ -597,6 +613,8 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 		stderr    string
 		goMs      string
 		goOutput  string
+		load      string
+		loadAfter string
 	}{
 		{
 			name:   "a check that also writes to stderr keeps it in the log",
@@ -711,8 +729,30 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantCode: 1,
 		},
 		{
-			name:   "the browser test passes but takes over 45 s",
+			name:   "the browser test passes over 45 s on a busy machine, so it only warns",
 			report: onePassingTestReport(47200),
+			load:   "33.30",
+			wantLines: []string{
+				"format: ok",
+				"elm make: ok",
+				"lint: ok",
+				"go vet: ok",
+				"go guards: ok",
+				"go test: ok (1.0 s)",
+				"elm-test: ok",
+				"mod tests: ok",
+				"node test: ok",
+				"browser test: ok (1 passed, 0 failed, 0 flaky, 0 skipped; 47.2 s)",
+				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s; not failed: load 33.3 > 16, on a 16 core machine",
+				"script/test: all checks passed; full output in LOG",
+			},
+			wantCode: 0,
+		},
+		{
+			name:      "the load as the browser tests start decides, not the load as they end",
+			report:    onePassingTestReport(47200),
+			load:      "4.00",
+			loadAfter: "33.30",
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
@@ -724,7 +764,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"mod tests: ok",
 				"node test: ok",
 				"browser test: FAILED (1 passed, 0 failed, 0 flaky, 0 skipped; 47.2 s)",
-				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s",
+				"browser test: over budget (47.2 s > 45 s); slowest: board.spec.ts:99 5.1 s; load 4.0 < 16, on a 16 core machine",
 				"script/test: failed: browser test; full output in LOG",
 			},
 			wantCode: 1,
@@ -864,7 +904,8 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			root, _, env := newRepo(t, stub)
 			installTools(t, root)
 			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr,
-				"GO_TEST_MS="+c.goMs, "GO_OUTPUT="+c.goOutput)
+				"GO_TEST_MS="+c.goMs, "GO_OUTPUT="+c.goOutput,
+				"MACHINE_LOAD="+c.load, "MACHINE_LOAD_AFTER="+c.loadAfter)
 
 			got := runSeparately(t, root, env)
 

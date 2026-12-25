@@ -170,7 +170,7 @@ test("a session started from the page runs in one tab and is shown once it repor
     await expectFrozen();
     await expect
       .poll(() => rexCalls().length, { message: "the server should have got the start" })
-      .toBe(2);
+      .toBe(3);
   });
 
   await test.step("Escape hides the waiting form, and the button shows it again", async () => {
@@ -250,10 +250,11 @@ test("a session started from the page runs in one tab and is shown once it repor
       .poll(() => unsentIn(page), { message: "the confirmed start should leave storage" })
       .toEqual([]);
     const calls = rexCalls();
-    token = calls[1]?.[4] ?? "";
+    token = calls[2]?.[4] ?? "";
     expect(token, "the tab's name should be docket's token").toMatch(/^dk-[0-9a-f]{8}$/);
     expect(calls, "rex should be asked for one tab in session docket").toEqual([
       ["ls", "--json"],
+      ["window", "ls", "-s", "docket", "--json"],
       [
         "window",
         "new",

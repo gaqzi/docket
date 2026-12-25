@@ -2,7 +2,8 @@
 // on the board is the happy path of the start boundary, and a tab rex cannot
 // open (the first row of the rex failures) is the unhappy path. Each further
 // rule is one test: the projects list, the token and mode, creating the rex
-// session, resends, refusals, the time limit and the page's, the log write, linking a session,
+// session, resends, finding the tab an earlier try left, a start with no change
+// id, refusals, the time limit and the page's, the log write, linking a session,
 // the board and replaying the log, and two are of a start whose body stalls.
 // e2e/start-session.spec.ts starts the server
 // with the -rex and -workspace flags and checks their effect; only their default
@@ -10,7 +11,8 @@
 //
 // rex is a stand-in shell script, testdata/rex, that prints what the installed rex prints and
 // records the arguments of every call. In its directory, a "fail-ls",
-// "fail-new" or "fail-window" file holds the stderr text of that failing call,
+// "fail-new", "fail-window" or "fail-window-ls" file holds the stderr text of that
+// failing call, "hang-window" makes "window new" open its window and not answer,
 // "ls.json" replaces the session list, "hold-ls" keeps "ls" running until it is
 // removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
 // the seconds each call takes and "hold" keeps "window new" running until it is
@@ -234,6 +236,8 @@ func windowArgs(token, dir, mode, prompt string) []string {
 		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode, "-n", token}
 }
 
+var windowListArgs = []string{"window", "ls", "-s", "docket", "--json"}
+
 func startRequest(change, project, mode, prompt string) request {
 	return changed(change, pageRequest("/api/sessions/start", mustJSONString(map[string]string{"project": project, "mode": mode, "prompt": prompt})))
 }
@@ -318,7 +322,7 @@ func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once
 	after := e.load()
 
 	e.requireJSON(`{"token":"`+start.Token+`","window":"window:w1"}`, posted, 200)
-	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(start.Token, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowListArgs, windowArgs(start.Token, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
 	e.requireJSON(e.loadedBoard(1), before, 200)
 	e.requireJSON(`{}`, linked, 200)
 	require.Equal(t, []loggedLine{
@@ -340,20 +344,20 @@ func TestServer_each_start_opens_a_tab_of_its_own_token_in_the_mode_asked(t *tes
 	require.NotEqual(t, first.Token, second.Token, "expected two starts to get two tokens")
 	require.Equal(t, "window:w2", second.Window, "the second start's own window")
 	require.Equal(t, [][]string{
-		{"ls", "--json"}, windowArgs(first.Token, dir, "auto", firstPrompt),
-		{"ls", "--json"}, windowArgs(second.Token, dir, "bypassPermissions", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(first.Token, dir, "auto", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(second.Token, dir, "bypassPermissions", firstPrompt),
 	}, e.rexCalls(), "the rex calls of both starts")
 }
 
 func TestServer_rex_is_asked_to_create_the_docket_session_only_when_it_lists_none(t *testing.T) {
 	t.Parallel()
-	missing := []string{"ls --json", "new docket", "window new"}
+	missing := []string{"ls --json", "new docket", "window ls", "window new"}
 	tests := []struct {
 		name string
 		list string
 		want []string
 	}{
-		{"docket listed after another session", `{"sessions":[{"session_id":"session:1","label":"shy-savanna"},{"session_id":"session:2","label":"docket"}]}`, []string{"ls --json", "window new"}},
+		{"docket listed after another session", `{"sessions":[{"session_id":"session:1","label":"shy-savanna"},{"session_id":"session:2","label":"docket"}]}`, []string{"ls --json", "window ls", "window new"}},
 		{"only another session", `{"sessions":[{"session_id":"session:1","label":"shy-savanna"}]}`, missing},
 		{"an empty list", `{"sessions":[]}`, missing},
 		{"a null list", `{"sessions":null}`, missing},
@@ -419,6 +423,57 @@ func TestServer_a_resent_start_gets_the_first_reply_and_asks_rex_for_nothing(t *
 	}
 }
 
+func TestServer_a_resent_start_logs_the_tab_an_earlier_try_opened_and_opens_no_other(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// breaks makes the first try end with its tab open and no line, and mends
+		// undoes that for the resend.
+		breaks, mends func(e *rexEnv)
+	}{
+		{"rex did not answer within its limit",
+			func(e *rexEnv) { e.standIn("hang-window", "") }, func(e *rexEnv) { e.removeStandIn("hang-window") }},
+		// The restart opens the log anew, which mends it.
+		{"docket ended before it logged the start",
+			func(e *rexEnv) { e.log.fail = true }, func(*rexEnv) {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Long enough for the calls before the one that hangs.
+			e := startRex(t, func(o *rexSetup) { o.rex.Limit = 2 * time.Second })
+			tt.breaks(e)
+			failed := e.exec(okStart())
+			lines := e.logged()
+			tt.mends(e)
+			e.restarted()
+
+			got := e.exec(okStart())
+
+			require.Equal(t, 400, failed.status, "the first try to be refused: %s", failed.body)
+			require.Equal(t, []logged(nil), lines, "nothing logged by the first try")
+			require.Equal(t, []string{"ls --json", "window ls", "window new", "ls --json", "window ls"}, e.commands(), "one tab opened, and found by the resend")
+			token := e.openedToken()
+			e.requireJSON(`{"token":"`+token+`","window":"window:w1"}`, got, 200)
+			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": token, "window": "window:w1",
+				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
+		})
+	}
+}
+
+// With no change id no start can be a second try, so there is no tab to look for.
+func TestServer_a_start_with_no_change_id_opens_a_tab_of_its_own_without_looking_for_one(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	unmarked := pageRequest("/api/sessions/start", mustJSONString(map[string]string{"project": "docket", "mode": "auto", "prompt": firstPrompt}))
+
+	first := e.started(unmarked)
+	second := e.started(unmarked)
+
+	require.NotEqual(t, first.Token, second.Token, "expected two starts to get two tokens")
+	require.Equal(t, []string{"ls --json", "window new", "ls --json", "window new"}, e.commands(), "the rex calls of both starts")
+}
+
 // inBackground sends r on its own goroutine under ctx. The test's end waits for
 // it, so ctx must end with the test.
 func (e *rexEnv) inBackground(ctx context.Context, r request) <-chan sentReply {
@@ -447,12 +502,12 @@ func TestServer_a_resend_after_the_connection_dropped_during_a_start_opens_one_t
 
 	resend := e.inBackground(t.Context(), okStart())
 	// Time for a server that does not make the resend wait to ask rex again.
-	e.neverAskRexPast(2, 500*time.Millisecond)
+	e.neverAskRexPast(3, 500*time.Millisecond)
 	e.removeStandIn("hold")
 	got := e.received(resend)
 
-	require.Equal(t, []string{"ls --json", "window new"}, e.commands(), "one tab opened")
-	e.requireJSON(`{"token":"`+e.rexCalls()[1][4]+`","window":"window:w1"}`, got, 200)
+	require.Equal(t, []string{"ls --json", "window ls", "window new"}, e.commands(), "one tab opened")
+	e.requireJSON(`{"token":"`+e.openedToken()+`","window":"window:w1"}`, got, 200)
 	require.Len(t, e.logged(), 1, "one session.started line")
 }
 
@@ -553,7 +608,8 @@ func TestServer_a_start_rex_fails_is_answered_400_logs_nothing_and_can_be_retrie
 		want  string
 		calls []string
 	}{
-		{"the tab cannot be opened", "fail-window", docketListed, "rex could not open the tab: Error: no server", []string{"ls --json", "window new"}},
+		{"the tab cannot be opened", "fail-window", docketListed, "rex could not open the tab: Error: no server", []string{"ls --json", "window ls", "window new"}},
+		{"the tab of an earlier try cannot be looked for", "fail-window-ls", docketListed, "rex could not list the windows of session docket: Error: no server", []string{"ls --json", "window ls"}},
 		{"the session cannot be created", "fail-new", noSessions, "rex could not create session docket: Error: no server", []string{"ls --json", "new docket"}},
 		{"the sessions cannot be listed", "fail-ls", noSessions, "rex could not list its sessions: Error: no server", []string{"ls --json"}},
 	}
@@ -606,7 +662,7 @@ func TestServer_a_start_and_one_queued_behind_it_are_refused_before_the_page_giv
 	got := e.received(first)
 	queued := e.received(second)
 
-	e.requireRefused(got, 400, "rex could not open the tab: ")
+	e.requireRefused(got, 400, "rex could not list the windows of session docket: ")
 	e.requireRefused(queued, 400, "rex could not ")
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
 }
@@ -701,7 +757,8 @@ func TestServer_a_start_whose_body_stalls_is_given_up_before_the_page_is_and_ope
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
 }
 
-// The tab is open by then, and the page retries a 5xx, which would open another.
+// The tab is open by then. The page shows a 400 on its form; a 5xx it would only
+// retry.
 func TestServer_a_start_whose_log_write_fails_is_answered_400(t *testing.T) {
 	t.Parallel()
 	e := startRex(t)
@@ -796,7 +853,7 @@ func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start
 			e.standIn("hold", "")
 			start := e.inBackground(t.Context(), okStart())
 			e.awaitCommand("window new")
-			token := e.rexCalls()[1][4]
+			token := e.openedToken()
 
 			report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/started", mustJSONString(map[string]string{"tab": token})))
 			// Time for a server that does not make the report wait to answer it.

@@ -549,7 +549,7 @@ func TestServer_an_end_while_the_land_is_with_rex_starts_no_land(t *testing.T) {
 			e.standIn(tt.hold, "")
 			before := len(e.commands())
 			land := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
-			e.awaitCommand(tt.submitted[len(tt.submitted)-1])
+			e.awaitCalls(before + len(tt.submitted))
 
 			e.ends("claude-1")
 			e.removeStandIn(tt.hold)
@@ -1039,7 +1039,7 @@ func TestServer_a_report_held_when_the_end_of_its_session_is_posted_does_not_und
 			e.standIn("hold", "")
 			start := e.inBackground(t.Context(), okStart())
 			e.awaitCommand("window new")
-			report := e.heldReport("claude-1", e.rexCalls()[1][4])
+			report := e.heldReport("claude-1", e.openedToken())
 			tt.given(e)
 
 			e.ends("claude-1")

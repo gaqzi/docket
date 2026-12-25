@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,10 +122,11 @@ func (s *server) setReadDeadline(connection *http.ResponseController, deadline t
 }
 
 // postStart opens a tab running claude. Every failure after the headers is
-// answered 400: the page retries a 5xx, which could open a second tab. The time
-// limit on rex counts from here, so it includes reading the body and the wait
-// for a start ahead. The body is read before startMu is taken, so that one that
-// stalls holds up no other start.
+// answered 400, which the page shows on its form; a 5xx it would only retry. The
+// time limit on rex counts from here, so it includes reading the body and the
+// wait for a start ahead. The body is read before startMu is taken, so that one
+// that stalls holds up no other start. A start with a change id takes the tab an
+// earlier try of it left, if there is one.
 func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -158,10 +160,14 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
-	token := newToken()
+	token, earlier := newToken(), ""
+	if mark.Change != "" {
+		token = changeToken(mark.Change)
+		earlier = token
+	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(token)()
-	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt})
+	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt}, earlier)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, rexText(err))
 		return
@@ -240,15 +246,22 @@ func (s *server) openingState(token string) (ended <-chan struct{}, pending bool
 }
 
 // openSessionTab has rex open the tab of a new claude session, as the token,
-// directory, mode and prompt of start say, and returns start with its window.
-func (s *server) openSessionTab(ctx context.Context, start board.Started) (board.Started, error) {
-	if err := s.rex.ensureSession(ctx); err != nil {
+// directory, mode and prompt of start say, and returns start with its window. A
+// tab rex already has under the token earlier is returned in place of a new one.
+func (s *server) openSessionTab(ctx context.Context, start board.Started, earlier string) (board.Started, error) {
+	window, err := s.findTab(ctx, earlier)
+	if err != nil {
 		return board.Started{}, err
+	}
+	if window != "" {
+		start.Window = window
+		return start, nil
 	}
 	return s.openTab(ctx, start)
 }
 
-// openTab is openSessionTab in a docket session that exists.
+// openTab is openSessionTab without the look-up of an earlier tab, for a docket
+// session known to exist.
 func (s *server) openTab(ctx context.Context, start board.Started) (board.Started, error) {
 	window, err := s.rex.openWindow(ctx, tab{
 		label:   start.Token,
@@ -261,6 +274,13 @@ func (s *server) openTab(ctx context.Context, start board.Started) (board.Starte
 	}
 	start.Window = window
 	return start, nil
+}
+
+// changeToken returns "dk-" and 8 hex digits of the change id's SHA-256, so
+// that every try of a start names its tab alike.
+func changeToken(change string) string {
+	sum := sha256.Sum256([]byte(change))
+	return fmt.Sprintf("dk-%x", sum[:4])
 }
 
 // newToken returns "dk-" and 8 random hex digits.

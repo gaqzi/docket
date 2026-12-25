@@ -31,6 +31,8 @@ case "$1 $2" in
   fail window
   # One line for each window opened: its label.
   echo "$5" >> "$d/windows"
+  # The window is open, and rex does not say so.
+  if [ -f "$d/hang-window" ]; then exec sleep 30; fi
   printf '{"window_id":"window:w%s"}\n' $(wc -l < "$d/windows")
   ;;
 "window ls")

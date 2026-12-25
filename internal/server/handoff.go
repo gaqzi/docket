@@ -426,7 +426,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	}
 	token := cmp.Or(l.Opening, newToken())
 	defer s.markOpening(token)()
-	window, err := s.findSuccessor(ctx, l.Opening)
+	window, err := s.findTab(ctx, l.Opening)
 	// Not knowing whether the tab is open, look again at the next poll.
 	if err != nil && l.Opening != "" {
 		return "", err
@@ -483,9 +483,9 @@ func isJavaScriptSpace(r rune) bool {
 	return r == '\uFEFF' || r != '\u0085' && unicode.IsSpace(r)
 }
 
-// findSuccessor makes sure the docket session exists and returns the window of
-// the tab rex has under the token, "" when it has none or the token is "".
-func (s *server) findSuccessor(ctx context.Context, token string) (string, error) {
+// findTab makes sure the docket session exists and returns the window of the tab
+// rex has under the token, "" when it has none or the token is "".
+func (s *server) findTab(ctx context.Context, token string) (string, error) {
 	if err := s.rex.ensureSession(ctx); err != nil {
 		return "", err
 	}

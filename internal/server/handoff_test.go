@@ -1221,15 +1221,15 @@ func TestServer_a_restart_queued_behind_a_start_has_its_whole_time_limit_for_rex
 	e.standIn("hold", "")
 	rexCalls := len(e.rexCalls())
 	start := e.inBackground(t.Context(), startRequest("p1:9", "docket", "auto", "another"))
-	e.awaitCalls(rexCalls + 2)
+	e.awaitCalls(rexCalls + 3)
 	wait := e.pollInBackground(0)
 	e.awaitAction("handoff.complete")
 	// Time for the poll to reach the wait for the start.
-	e.neverAskRexPast(rexCalls+2, 200*time.Millisecond)
+	e.neverAskRexPast(rexCalls+3, 200*time.Millisecond)
 
 	e.removeStandIn("hold")
 	require.Eventually(t, held.Load, 10*time.Second, 10*time.Millisecond, "expected the start to write its line")
-	e.neverAskRexPast(rexCalls+2, limit+500*time.Millisecond)
+	e.neverAskRexPast(rexCalls+3, limit+500*time.Millisecond)
 	free()
 	got := e.received(start)
 	wait()

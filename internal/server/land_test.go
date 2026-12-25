@@ -474,8 +474,9 @@ func TestServer_a_card_posted_while_rex_looks_for_the_tab_refuses_the_land(t *te
 	e, _ := startLand(t)
 	e.linked("claude-1")
 	e.standIn("hold-window-ls", "")
+	rexCalls := len(e.rexCalls())
 	land := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
-	e.awaitCommand("window ls")
+	e.awaitCalls(rexCalls + 1)
 
 	e.asks("claude-1", "Which port?")
 	e.removeStandIn("hold-window-ls")

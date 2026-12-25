@@ -85,7 +85,7 @@ func TestServer_Close_waits_for_the_rex_step_of_a_request_and_logs_it(t *testing
 		want  stopSeen
 	}{
 		{name: "a start", given: plainRex, send: okStart(), hold: "hold", asked: "window new",
-			want: stopSeen{Actions: []string{"session.started"}, Commands: []string{"ls --json", "window new"}}},
+			want: stopSeen{Actions: []string{"session.started"}, Commands: []string{"ls --json", "window ls", "window new"}}},
 		{name: "a land, in the paste", given: linkedRex, send: pageRequest("/api/sessions/claude-1/land", `{}`), hold: "hold-send", asked: "send -s",
 			want: stopSeen{Actions: []string{"land.requested", "land.typed"}, Commands: typingCommands}},
 		{name: "the owner ending a session", given: plainClosable, send: closeRequest(closeChange, "claude-1"), hold: "hold-close", asked: "window close",
@@ -211,7 +211,7 @@ func TestServer_a_request_waiting_for_its_turn_at_a_stop_gets_no_answer_and_asks
 	}{
 		{name: "a start behind a start", given: plainRex,
 			first: okStart(), queued: startRequest("p1:2", "docket", "auto", firstPrompt), hold: "hold", asked: "window new",
-			want: stopSeen{Actions: []string{"session.started"}, Commands: []string{"ls --json", "window new"}}},
+			want: stopSeen{Actions: []string{"session.started"}, Commands: []string{"ls --json", "window ls", "window new"}}},
 		{name: "a close behind a close", given: queuedEnv,
 			first: closeRequest(closeChange, "claude-1"), queued: closeRequest("p1:3", "claude-2"), hold: "hold-close", asked: "window close",
 			want: stopSeen{Actions: []string{"session.closed"}, Commands: []string{"window close"}}},
@@ -297,8 +297,8 @@ func TestServer_a_restart_waiting_behind_a_page_start_at_a_stop_takes_no_step(t 
 	e.standIn("hold", "")
 	calls, lines, rexCalls := len(e.commands()), len(e.lines()), len(e.rexCalls())
 	start := e.inBackground(t.Context(), startRequest("p1:2", "docket", "auto", firstPrompt))
-	// The list of sessions, then the new tab.
-	e.awaitCalls(rexCalls + 2)
+	// The list of sessions, the look for the tab, then the new tab.
+	e.awaitCalls(rexCalls + 3)
 	wait := e.pollInBackground(0)
 	// The restart's last line before it waits for its turn.
 	e.awaitAction("handoff.complete")
@@ -309,7 +309,7 @@ func TestServer_a_restart_waiting_behind_a_page_start_at_a_stop_takes_no_step(t 
 	wait()
 	got := stopSeen{Actions: e.newActions(lines), Commands: e.newCommands(calls)}
 
-	require.Equal(t, stopSeen{Actions: []string{"handoff.complete", "session.started"}, Commands: []string{"ls --json", "window new"}}, got, "expected only the page start's tab opened and logged")
+	require.Equal(t, stopSeen{Actions: []string{"handoff.complete", "session.started"}, Commands: []string{"ls --json", "window ls", "window new"}}, got, "expected only the page start's tab opened and logged")
 }
 
 func TestServer_a_stop_keeps_the_watch_from_the_next_landings_step(t *testing.T) {

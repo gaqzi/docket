@@ -682,7 +682,7 @@ func TestServer_a_land_not_yet_logged_as_requested_when_its_session_is_removed_t
 	e.standIn("hold-window-ls", "")
 	before := len(e.commands())
 	land := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
-	e.awaitCommand("window ls")
+	e.awaitCalls(before + 1)
 
 	e.removed(removeChange, "claude-1")
 	e.removeStandIn("hold-window-ls")

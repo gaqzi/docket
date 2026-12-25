@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"docket/internal/board"
+	"docket/internal/log"
 )
 
 // absoluteFolder returns the named folder as an absolute path, and "" for "".
@@ -337,8 +338,27 @@ func (s *server) seqNow() int {
 	return s.board.Seq()
 }
 
-// postEnded logs that the Claude session id has ended, which stops a landing
-// whose hand-off is not finished by now. It reads no body.
+// endSession logs that the Claude session id has ended, which stops a landing
+// whose hand-off is not finished by now, and returns the line. The caller holds
+// s.mu.
+func (s *server) endSession(session string) (log.Line, error) {
+	if err := s.lookForLastHandOff(session); err != nil {
+		return log.Line{}, err
+	}
+	before := s.board.Seq()
+	line, err := s.record(session, board.ActionEnded, struct{}{})
+	if err != nil {
+		return log.Line{}, err
+	}
+	// The land the end stopped no longer keeps the session from landing.
+	if s.board.LandStoppedSince(session, before) {
+		delete(s.landings, session)
+	}
+	return line, nil
+}
+
+// postEnded records the end of the Claude session id, as endSession does. It
+// reads no body.
 func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -351,19 +371,10 @@ func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.lookForLastHandOff(session); err != nil {
-		s.writeFailure(w, err)
-		return
-	}
-	before := s.board.Seq()
-	line, err := s.record(session, board.ActionEnded, struct{}{})
+	line, err := s.endSession(session)
 	if err != nil {
 		s.writeFailure(w, err)
 		return
-	}
-	// The land the end stopped no longer keeps the session from landing.
-	if s.board.LandStoppedSince(session, before) {
-		delete(s.landings, session)
 	}
 	s.writeChangeReply(w, line)
 }

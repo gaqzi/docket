@@ -354,6 +354,16 @@ func pidRuns(pid int) bool {
 	return err == nil || err == syscall.EPERM
 }
 
+// idFields is the part of a session file that holds its session ids.
+type idFields struct {
+	SessionID   string     `json:"sessionId"`
+	FormerNames []formerID `json:"formerNames"`
+}
+
+type formerID struct {
+	SessionID string `json:"sessionId"`
+}
+
 // holdsSession reports whether a session file names id as its session id or
 // as a former one.
 func holdsSession(data []byte, id string) bool {
@@ -363,17 +373,17 @@ func holdsSession(data []byte, id string) bool {
 // sessionIDs returns the session id of a session file and its former ones, nil
 // for a file that is not valid.
 func sessionIDs(data []byte) []string {
-	var s struct {
-		SessionID   string `json:"sessionId"`
-		FormerNames []struct {
-			SessionID string `json:"sessionId"`
-		} `json:"formerNames"`
-	}
+	var s idFields
 	if err := json.Unmarshal(data, &s); err != nil {
 		return nil
 	}
-	ids := []string{s.SessionID}
-	for _, former := range s.FormerNames {
+	return s.ids()
+}
+
+// ids returns the session id and the former ones, "" for one not given.
+func (f idFields) ids() []string {
+	ids := []string{f.SessionID}
+	for _, former := range f.FormerNames {
 		ids = append(ids, former.SessionID)
 	}
 	return ids

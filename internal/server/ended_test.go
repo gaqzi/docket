@@ -109,11 +109,11 @@ func TestServer_an_ended_post_marks_the_session_ended_keeps_its_cards_and_logs_o
 func TestServer_refuses_an_ended_post_that_is_not_well_formed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		session string
-		type_   string
-		status  int
-		want    string
+		name        string
+		session     string
+		contentType string
+		status      int
+		want        string
 	}{
 		{"not posted as JSON", "claude-1", "text/plain", 415, "Content-Type must be application/json"},
 		{"a session id that is not one", "..%2Fvictim", "application/json", 400, "session must be 1 to 128"},
@@ -126,7 +126,7 @@ func TestServer_refuses_an_ended_post_that_is_not_well_formed(t *testing.T) {
 			e.linked("claude-1")
 			lines := e.logged()
 
-			got := e.exec(request{method: "POST", path: "/api/sessions/" + tt.session + "/ended", headers: map[string]string{"Content-Type": tt.type_}})
+			got := e.exec(request{method: "POST", path: "/api/sessions/" + tt.session + "/ended", headers: map[string]string{"Content-Type": tt.contentType}})
 
 			e.requireRefused(got, tt.status, tt.want)
 			require.Equal(t, lines, e.logged(), "nothing logged")
@@ -704,7 +704,7 @@ func TestServer_an_end_while_the_request_for_the_hand_off_is_under_way_presses_n
 
 			require.Equal(t, tt.want, commands, "the rex calls up to the held one and none after it")
 			require.Equal(t, []string{"session.ended"}, without(actions, "session.state"), "no step of the landing logged after the end")
-			require.Equal(t, "", stderr.String(), "no request reported as failed")
+			require.Empty(t, stderr.String(), "no request reported as failed")
 			require.Equal(t, marks{}, back, "back with no label of the landing")
 			e.landsAgain(logDir)
 			require.Equal(t, slices.Concat(typingCommands, restartCommands), e.newCommands(calls), "a new land typed and followed")
@@ -860,12 +860,13 @@ func (e *rexEnv) actionsOf(session string, n int) []string {
 
 // openPipeForWriting opens and closes path for writing without blocking, which
 // lets a read that waits on a named pipe there go on.
-func openPipeForWriting(path string) {
+func openPipeForWriting(t *testing.T, path string) {
+	t.Helper()
 	fd, err := syscall.Open(path, syscall.O_WRONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return
 	}
-	_ = syscall.Close(fd)
+	require.NoError(t, syscall.Close(fd), "expected %s to be closed", path)
 }
 
 // namedPipe makes a named pipe at path, which a read waits on until someone
@@ -876,7 +877,7 @@ func (e *rexEnv) namedPipe(path string) (release func()) {
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		e.t.Fatal(err)
 	}
-	release = func() { openPipeForWriting(path) }
+	release = func() { openPipeForWriting(e.t, path) }
 	e.t.Cleanup(release)
 	return release
 }
@@ -903,21 +904,20 @@ func TestServer_an_end_with_a_hand_off_that_cannot_be_read_calls_the_landing_off
 			release := tt.put(e, handOffPath(logDir, "claude-1"))
 			calls, lines := e.commands(), len(e.lines())
 
-			select {
-			case got := <-e.inBackground(t.Context(), endedRequest("claude-1")):
-				require.Equal(t, nil, got.err, "the ended post to be sent")
-				e.requireJSON(`{}`, got.reply, 200)
-			case <-time.After(5 * time.Second):
-				release()
-				t.Fatal("expected the ended post to be answered within 5 seconds")
-			}
+			replies := e.inBackground(t.Context(), endedRequest("claude-1"))
+			// Cleanups run last first: a read still waiting is let go before the
+			// server is closed, which would wait for it.
+			t.Cleanup(release)
+			got := e.endedWithin(replies, 5*time.Second)
+			require.NoError(t, got.err, "the ended post to be sent")
+			e.requireJSON(`{}`, got.reply, 200)
 			atEnd := stderr.String()
 			e.poll(10 * time.Minute)
 
 			require.Equal(t, []loggedLine{endedLine("claude-1")}, e.newLines(lines), "the end alone")
 			require.Equal(t, calls, e.commands(), "nothing typed, opened or closed after the end")
 			require.Equal(t, endedMark, e.marks("claude-1"), "ended alone")
-			require.Equal(t, true, strings.Contains(atEnd, "cannot take the last hand-off of session claude-1: "), "the failure on stderr: "+atEnd)
+			require.Contains(t, atEnd, "cannot take the last hand-off of session claude-1: ", "the failure on stderr")
 		})
 	}
 }
@@ -933,7 +933,7 @@ func TestServer_a_poll_does_not_wait_on_a_hand_off_that_is_a_named_pipe(t *testi
 
 	require.Equal(t, []loggedLine{}, e.newLines(lines), "nothing logged")
 	require.Equal(t, calls, e.commands(), "nothing typed, opened or closed")
-	require.Equal(t, true, strings.Contains(stderr.String(), "cannot go on with the landing of session claude-1: cannot read the hand-off "), "the failure on stderr: "+stderr.String())
+	require.Contains(t, stderr.String(), "cannot go on with the landing of session claude-1: cannot read the hand-off ", "the failure on stderr")
 }
 
 // waitingOf is the session's waiting flag on the board, nil when it has none.
@@ -985,9 +985,9 @@ func TestServer_the_end_of_a_session_clears_its_waiting_flag_for_good(t *testing
 			again := e.waitingOf("claude-1")
 
 			require.Equal(t, any(promptedFlag), before, "flagged before the end")
-			require.Equal(t, nil, atEnd, "no flag once ended")
-			require.Equal(t, nil, restarted, "no flag after a docket restart")
-			require.Equal(t, nil, asked, "the old flag not back with the ask")
+			require.Nil(t, atEnd, "no flag once ended")
+			require.Nil(t, restarted, "no flag after a docket restart")
+			require.Nil(t, asked, "the old flag not back with the ask")
 			require.Equal(t, any(promptedFlag), again, "the same state posted anew shows")
 		})
 	}
@@ -1003,8 +1003,8 @@ func TestServer_the_end_of_a_session_with_no_stack_clears_its_waiting_flag(t *te
 	asked := e.waitingOf("s2")
 	e.restarted()
 
-	require.Equal(t, nil, asked, "no old flag on its first card")
-	require.Equal(t, nil, e.waitingOf("s2"), "none after a docket restart")
+	require.Nil(t, asked, "no old flag on its first card")
+	require.Nil(t, e.waitingOf("s2"), "none after a docket restart")
 }
 
 func TestServer_a_waiting_state_posted_after_the_end_is_flagged(t *testing.T) {
@@ -1076,6 +1076,6 @@ func (e *rexEnv) heldReport(session, tab string) <-chan sentReply {
 		e.t.Fatal("expected the server to read the report")
 	}
 	// Time for the server to go from reading the report to holding it.
-	time.Sleep(500 * time.Millisecond)
+	require.Never(e.t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer to the report while the start is held")
 	return report
 }

@@ -485,7 +485,7 @@ func TestServer_a_land_that_cannot_remove_the_old_hand_off_file_types_nothing(t 
 	t.Parallel()
 	e, logDir := startLand(t)
 	e.linked("claude-1")
-	writeFile(t, filepath.Join(handOffPath(logDir, "claude-1"), "kept"), "")
+	e.writeInTemp(filepath.Join(handOffPath(logDir, "claude-1"), "kept"), "")
 	lines := len(e.lines())
 
 	got := e.land("claude-1")

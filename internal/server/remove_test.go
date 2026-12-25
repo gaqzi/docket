@@ -56,6 +56,15 @@ func removeLineNaming(change, session string, cards ...string) loggedLine {
 	return line
 }
 
+// removeLineOf is the line of a remove with the list named, nil for one with no
+// list.
+func removeLineOf(change, session string, named []string) loggedLine {
+	if named == nil {
+		return removeLine(change, session)
+	}
+	return removeLineNaming(change, session, named...)
+}
+
 // noNullCards is lines without any "cards": null, which says the same as no
 // "cards" in the line of a remove that named none.
 func noNullCards(lines []loggedLine) []loggedLine {
@@ -323,10 +332,7 @@ func TestServer_a_remove_withdraws_the_cards_it_names_and_hides_the_session_once
 			e.requireOK(e.state("s1", stateBody("/work/shop", "permission prompt", "")))
 			tt.given(e)
 			before := len(e.lines())
-			want := removeLine(removeChange, "s1")
-			if tt.named != nil {
-				want = removeLineNaming(removeChange, "s1", tt.named...)
-			}
+			want := removeLineOf(removeChange, "s1", tt.named)
 
 			got, seq := e.sendWithSeq(namingRequest(removeChange, "s1", tt.body))
 			logged := e.newLines(before)
@@ -389,11 +395,13 @@ func TestServer_a_remove_that_leaves_a_card_still_stops_a_step_under_way(t *test
 	t.Parallel()
 	// polled holds the request for the hand-off of a typed land.
 	polled := func(t *testing.T, hold string) (*rexEnv, func() (wait func())) {
+		t.Helper()
 		e, _ := landedEnv(t)
 		e.standIn(hold, "")
 		return e, func() func() { return e.pollInBackground(10 * time.Minute) }
 	}
 	landing := func(t *testing.T, hold string) (*rexEnv, func() (wait func())) {
+		t.Helper()
 		e, _ := startLand(t)
 		e.linked("claude-1")
 		e.standIn(hold, "")

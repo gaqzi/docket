@@ -83,7 +83,9 @@ func (e *rexEnv) closables() []string {
 	closables := []string{}
 	for _, s := range b.Sessions {
 		if _, ok := s["closable"]; ok {
-			closables = append(closables, s["session"].(string))
+			session, named := s["session"].(string)
+			require.True(e.t, named, "expected a session id, got %v", s["session"])
+			closables = append(closables, session)
 		}
 	}
 	return closables
@@ -398,7 +400,7 @@ func TestServer_a_second_close_while_rex_is_still_closing_asks_it_once(t *testin
 
 			second := e.inBackground(t.Context(), closeRequest(tt.change, "claude-1"))
 			// Time for the second close to arrive while rex runs.
-			time.Sleep(500 * time.Millisecond)
+			e.neverAskRexPast(calls+1, 500*time.Millisecond)
 			e.removeStandIn("hold-close")
 			gotSecond := e.received(second)
 			gotFirst := e.received(first)
@@ -443,7 +445,7 @@ func TestServer_a_close_whose_connection_drops_while_rex_runs_still_finishes(t *
 	drop()
 	<-first
 	// Time for the server to see the connection gone.
-	time.Sleep(300 * time.Millisecond)
+	e.neverAskRexPast(calls+1, 300*time.Millisecond)
 	e.removeStandIn("hold-close")
 	e.awaitLine("p1", "session.closed")
 	resent := e.close(closeChange, "claude-1")

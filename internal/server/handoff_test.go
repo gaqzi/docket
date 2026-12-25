@@ -80,7 +80,16 @@ func handOffPath(logDir, session string) string {
 
 func (e *rexEnv) writeHandOff(logDir, session, content string) {
 	e.t.Helper()
-	writeFile(e.t, handOffPath(logDir, session), content)
+	e.writeInTemp(handOffPath(logDir, session), content)
+}
+
+// writeInTemp writes path, which must be in the temporary directory.
+func (e *rexEnv) writeInTemp(path, content string) {
+	e.t.Helper()
+	rel, err := filepath.Rel(e.root, path)
+	require.NoError(e.t, err, "expected %s to be in the temporary directory", path)
+	require.True(e.t, filepath.IsLocal(rel), "expected %s to be in the temporary directory", path)
+	writeFile(e.t, filepath.Join(e.root, rel), content)
 }
 
 // typedAt is when the last land.typed line of the session was written.

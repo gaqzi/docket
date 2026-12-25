@@ -173,11 +173,11 @@ func TestServer_docket_off_in_a_session_it_does_not_know_is_logged_and_holds_no_
 func TestServer_refuses_an_off_post_that_is_not_well_formed(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		session string
-		type_   string
-		status  int
-		want    string
+		name        string
+		session     string
+		contentType string
+		status      int
+		want        string
 	}{
 		{"not posted as JSON", "claude-1", "text/plain", 415, "Content-Type must be application/json"},
 		{"a session id that is not one", strings.Repeat("s", 129), "application/json", 400, "session must be 1 to 128"},
@@ -188,7 +188,7 @@ func TestServer_refuses_an_off_post_that_is_not_well_formed(t *testing.T) {
 			e := startRex(t)
 			lines := e.logged()
 
-			got := e.exec(request{method: "POST", path: "/api/sessions/" + tt.session + "/off", headers: map[string]string{"Content-Type": tt.type_}})
+			got := e.exec(request{method: "POST", path: "/api/sessions/" + tt.session + "/off", headers: map[string]string{"Content-Type": tt.contentType}})
 
 			e.requireRefused(got, tt.status, tt.want)
 			require.Equal(t, lines, e.logged(), "nothing logged")

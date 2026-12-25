@@ -476,8 +476,8 @@ leaves the field. An event without a code still decodes by its key.
 keyDecoder : Model -> Decoder Msg
 keyDecoder model =
     if model.screen == "backlog" && model.choosing /= Nothing then
-        -- Outside a field, the open choices take every key.
-        Decode.maybe outsideFields
+        -- Outside a field and the start form, the open choices take every key.
+        Decode.maybe (outsideStartForm |> Decode.andThen (\() -> outsideFields))
             |> Decode.andThen
                 (\outside ->
                     if outside == Nothing then

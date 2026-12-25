@@ -312,23 +312,57 @@ focusing =
 startForm : Test
 startForm =
     describe "bead keys and the start form on the backlog"
-        [ describe "typed on the focused form of a waiting start do nothing to the beads"
+        [ describe "typed in the start form, a key does there what it does with no choices open, and nothing to the beads"
             (List.map
                 (\attempt ->
                     test attempt.name <|
                         \_ ->
                             let
-                                waiting : Main.Model
-                                waiting =
-                                    attempt.page |> apply startSubmitted
+                                inForm : Main.Model
+                                inForm =
+                                    attempt.page |> apply attempt.form
                             in
-                            ( heard (plain attempt.key) waiting, heard (onStartForm attempt.key) waiting )
-                                |> Expect.equal ( attempt.onBody, [] )
+                            ( heard (plain attempt.key) inForm, heard (attempt.typedIn attempt.key) inForm )
+                                |> Expect.equal ( attempt.onBody, attempt.inTheForm )
                 )
-                [ { name = "j", page = three |> focus "al-2", key = "j", onBody = [ Main.BeadMoved (inAlpha "al-3") ] }
-                , { name = "k", page = three |> focus "al-2", key = "k", onBody = [ Main.BeadMoved (inAlpha "al-1") ] }
-                , { name = "p", page = three |> focus "al-2", key = "p", onBody = [ Main.ChoicesOpened (inAlpha "al-2") ] }
-                , { name = "a digit with a bead's choices open", page = three |> openOn "al-2", key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ] }
+                [ { name = "j on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BeadMoved (inAlpha "al-3") ], inTheForm = [] }
+                , { name = "k on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "k", onBody = [ Main.BeadMoved (inAlpha "al-1") ], inTheForm = [] }
+                , { name = "p on a waiting form does not open the choices", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "p", onBody = [ Main.ChoicesOpened (inAlpha "al-2") ], inTheForm = [] }
+                , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ], inTheForm = [] }
+                , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
+                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.KeyListToggled ] }
+                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.ReportOpened ] }
+                , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ], inTheForm = [] }
+                , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
+                , { name = "? in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "?", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
+                , { name = "~ in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "~", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
+                ]
+            )
+        , describe "with a bead's choices open and the focus in the start form, Esc closes the choices first and hides the form on the next press"
+            (List.map
+                (\attempt ->
+                    test attempt.name <|
+                        \_ ->
+                            let
+                                opened : Main.Model
+                                opened =
+                                    three |> apply attempt.before |> openOn "al-2" |> apply attempt.after
+
+                                escape : Main.Model -> Main.Model
+                                escape =
+                                    keyed (attempt.typedIn "Escape")
+                            in
+                            opened
+                                |> Expect.all
+                                    [ escape >> openChoices 0
+                                    , escape >> viewing >> Query.has [ Test.Html.Selector.id "start-box" ]
+                                    , escape >> escape >> viewing >> Query.hasNot [ Test.Html.Selector.id "start-box" ]
+                                    ]
+                )
+                [ { name = "a waiting form, opened again over the choices", before = startSubmitted ++ [ Main.StartClosed ], after = [ Main.StartOpened ], typedIn = onStartForm }
+                , { name = "a form being written", before = startWritten, after = [], typedIn = inPrompt }
                 ]
             )
         , test "once the form of a waiting start is closed, j, k, p and a digit move the focus and set a priority" <|
@@ -775,17 +809,23 @@ keeping =
 -- PAGES
 
 
-{-| The start form opened, filled in and submitted, its start not yet confirmed.
+{-| The start form opened and filled in, not yet submitted.
 -}
-startSubmitted : List Main.Msg
-startSubmitted =
+startWritten : List Main.Msg
+startWritten =
     [ Main.StartOpened
     , Main.ProjectsLoaded (Ok [ "docket" ])
     , Main.StartProjectPicked "docket"
     , Main.StartModePicked "auto"
     , Main.StartPromptTyped "fix it"
-    , Main.StartSubmitted
     ]
+
+
+{-| The start form opened, filled in and submitted, its start not yet confirmed.
+-}
+startSubmitted : List Main.Msg
+startSubmitted =
+    startWritten ++ [ Main.StartSubmitted ]
 
 
 inAlpha : String -> { project : String, id : String }
@@ -802,6 +842,17 @@ onStartForm pressedKey =
         [ ( "key", Encode.string pressedKey )
         , ( "repeat", Encode.bool False )
         , ( "target", Encode.object [ ( "tagName", Encode.string "DIV" ), ( "id", Encode.string "start-box" ), ( "isContentEditable", Encode.bool False ) ] )
+        ]
+
+
+{-| A keydown in the prompt of a start form being written.
+-}
+inPrompt : String -> Encode.Value
+inPrompt pressedKey =
+    Encode.object
+        [ ( "key", Encode.string pressedKey )
+        , ( "repeat", Encode.bool False )
+        , ( "target", Encode.object [ ( "tagName", Encode.string "TEXTAREA" ), ( "id", Encode.string "start-prompt" ), ( "isContentEditable", Encode.bool False ) ] )
         ]
 
 

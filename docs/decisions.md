@@ -16,6 +16,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-61o | Text a session reads on every call holds only what changes its next move | session-mod |
 | dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
 | dk-8g7 | Docket ends every bd run it started when it stops | docket |
+| dk-feh | Docket finishes and logs the rex step it has begun before it stops | docket |
 
 ## Accepted
 
@@ -290,6 +291,28 @@ A bd run left behind has no time limit any more and can write over a newer prior
 #### How it was decided
 
 Proposed by dk-9ps's dispatcher at its close-out; the owner approved the text on docket card c987, 2026-12-25.
+
+### dk-feh: Docket finishes and logs the rex step it has begun before it stops
+
+Areas: docket
+
+\## Context
+Docket runs rex to open, close and type into the tabs its sessions run in. A Ctrl-C, a SIGTERM or a closed terminal can stop docket in the middle of such a step. What rex did cannot be taken back, and docket knows of it only from its log.
+
+\## Decision
+When docket stops, a rex step that has begun runs to its end and its line is logged before docket exits. Each rex run keeps its own time limit. A step still waiting for its turn does not begin and logs nothing. A story that runs rex in a new way keeps this and tests it.
+
+\## Rationale
+A step cut off is done but not logged, so docket does it again after a restart: it types a text twice, or opens a second session for one start. With a hung rex, docket takes up to about 13 seconds to exit, which costs less.
+
+\## Alternatives Considered
+\- **End the rex run, as dk-8g7 does for bd:** a bd write left behind can overwrite a newer one, so ending it is safer; a rex step cut off is repeated.
+\- **Exit at once and compare with rex's tabs at the next start:** an open tab can be found again, but a text already typed cannot.
+\- **A rule per story instead of a decision:** this broke when main's server was rebuilt, and only the review after the rebase found it.
+
+#### How it was decided
+
+Proposed by dk-mt7's dispatcher at its close-out; the owner approved the text on docket card c995, 2026-12-25, saying: "I don't mind it taking a bit longer as long as it consistently works. But if you we can't make it work consistently we should change to the json mode of running sessions instead".
 
 ## To decide
 

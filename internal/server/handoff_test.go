@@ -1895,29 +1895,26 @@ func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t 
 // awaitCalls returns once rex has been called n times.
 func (e *rexEnv) awaitCalls(n int) {
 	e.t.Helper()
-	var seen testsetup.LastSeen
-	require.Eventually(e.t, func() bool {
-		got, err := e.rexCallCount()
-		seen.Set("%d (%v)", got, err)
-		return got >= n
-	}, 5*time.Second, 10*time.Millisecond, "expected %d rex calls, got %v", n, &seen)
+	awaitCount(e.t, n, "rex calls", func() (int, error) {
+		calls, err := e.readRexCalls()
+		return len(calls), err
+	})
 }
 
 // neverAskRexPast fails once rex has been called more than n times within the
-// time given.
+// time given, and when the calls could not be read.
 func (e *rexEnv) neverAskRexPast(n int, window time.Duration) {
 	e.t.Helper()
 	var seen testsetup.LastSeen
+	var failed atomic.Value
 	require.Never(e.t, func() bool {
-		got, err := e.rexCallCount()
-		seen.Set("%d (%v)", got, err)
-		return got > n
+		// Off the test's goroutine: a failure is asserted on below.
+		calls, err := e.readRexCalls()
+		if err != nil {
+			failed.Store(err)
+		}
+		seen.Set("%d", len(calls))
+		return len(calls) > n
 	}, window, 10*time.Millisecond, "expected no more than %d rex calls, got %v", n, &seen)
-}
-
-// rexCallCount is how many calls the stand-in has recorded. It asserts nothing,
-// so that a wait's condition can call it.
-func (e *rexEnv) rexCallCount() (int, error) {
-	raw, err := os.ReadFile(filepath.Join(e.rex, "calls"))
-	return strings.Count(string(raw), "\x1e"), err
+	require.Nil(e.t, failed.Load(), "expected the rex calls to be readable")
 }

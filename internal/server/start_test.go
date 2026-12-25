@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -44,6 +45,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/testsetup"
 )
 
 const firstPrompt = "/workflow:majordomo fix the flaky test"
@@ -54,6 +56,9 @@ var tokenPattern = regexp.MustCompile(`^dk-[0-9a-f]{8}$`)
 // folder under it that holds the project "docket".
 type rexEnv struct {
 	*env
+
+	// root is the temporary directory that holds every other one.
+	root string
 	// home is the server's home folder.
 	home      string
 	workspace string
@@ -62,7 +67,12 @@ type rexEnv struct {
 	setup rexSetup
 	// docket is the server last started.
 	docket *server.Server
+	// requests are the goroutines of the requests sent off the test's goroutine.
+	requests sync.WaitGroup
 }
+
+// Close waits for the requests sent off the test's goroutine.
+func (e *rexEnv) Close() { e.requests.Wait() }
 
 // rexSetup is what a rexEnv hands its server.
 type rexSetup struct {
@@ -78,7 +88,7 @@ type rexSetup struct {
 func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	t.Helper()
 	root := t.TempDir()
-	e := &rexEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl")}, home: filepath.Join(root, "home"), rex: filepath.Join(root, "rex")}
+	e := &rexEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl")}, root: root, home: filepath.Join(root, "home"), rex: filepath.Join(root, "rex")}
 	e.workspace = filepath.Join(e.home, "workspace")
 	e.mkdir(filepath.Join(e.workspace, "docket"))
 	e.mkdir(e.rex)
@@ -142,11 +152,13 @@ func (e *rexEnv) restarted() {
 	e.serve()
 }
 
+// mkdir makes dir, which must be in the temporary directory.
 func (e *rexEnv) mkdir(dir string) {
 	e.t.Helper()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		e.t.Fatal(err)
-	}
+	rel, err := filepath.Rel(e.root, dir)
+	require.NoError(e.t, err, "expected %s to be in the temporary directory", dir)
+	require.True(e.t, filepath.IsLocal(rel), "expected %s to be in the temporary directory", dir)
+	require.NoError(e.t, os.MkdirAll(filepath.Join(e.root, rel), 0o755), "expected %s to be made", dir)
 }
 
 // standIn writes a file that steers the stand-in rex.
@@ -165,25 +177,36 @@ func (e *rexEnv) removeStandIn(name string) {
 // rexCalls lists the arguments of each call of the stand-in, in order.
 func (e *rexEnv) rexCalls() [][]string {
 	e.t.Helper()
+	calls, err := e.readRexCalls()
+	require.NoError(e.t, err, "expected the rex calls to be read")
+	return calls
+}
+
+// readRexCalls is rexCalls that is safe to call off the test's goroutine.
+func (e *rexEnv) readRexCalls() ([][]string, error) {
 	raw, err := os.ReadFile(filepath.Join(e.rex, "calls"))
 	if os.IsNotExist(err) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		e.t.Fatal(err)
+		return nil, err
 	}
 	var calls [][]string
-	for _, c := range strings.Split(strings.TrimSuffix(string(raw), "\x1e"), "\x1e") {
+	for c := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\x1e"), "\x1e") {
 		calls = append(calls, strings.Split(strings.TrimSuffix(c, "\x1f"), "\x1f"))
 	}
-	return calls
+	return calls, nil
 }
 
 // commands is the first two arguments of each rex call.
 func (e *rexEnv) commands() []string {
 	e.t.Helper()
+	return commandsOf(e.rexCalls())
+}
+
+func commandsOf(calls [][]string) []string {
 	var commands []string
-	for _, c := range e.rexCalls() {
+	for _, c := range calls {
 		commands = append(commands, strings.Join(c[:min(2, len(c))], " "))
 	}
 	return commands
@@ -191,18 +214,18 @@ func (e *rexEnv) commands() []string {
 
 func (e *rexEnv) awaitCommand(command string) {
 	e.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		for _, c := range e.commands() {
-			if c == command {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			e.t.Fatalf("expected rex to be asked %q, got %q", command, e.commands())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var seen testsetup.LastSeen
+	var failed error
+	require.Eventually(e.t, func() bool {
+		// Off the test's goroutine: a failure ends the wait, and is asserted on
+		// below.
+		var calls [][]string
+		calls, failed = e.readRexCalls()
+		commands := commandsOf(calls)
+		seen.Set("%q", commands)
+		return failed != nil || slices.Contains(commands, command)
+	}, 5*time.Second, 10*time.Millisecond, "expected rex to be asked %q, got %s", command, &seen)
+	require.NoError(e.t, failed, "expected the rex calls to be read")
 }
 
 func windowArgs(token, dir, mode, prompt string) []string {
@@ -225,12 +248,18 @@ type startReply struct {
 // started sends the start r, requires it to succeed and returns its reply.
 func (e *rexEnv) started(r request) startReply {
 	e.t.Helper()
-	got := e.exec(r)
-	var reply startReply
-	if got.status != 200 || json.Unmarshal([]byte(got.body), &reply) != nil || !tokenPattern.MatchString(reply.Token) {
-		e.t.Fatalf("expected the start to answer 200 with a token dk-<8 hex digits>, got %d %s", got.status, got.body)
-	}
-	return reply
+	return e.startReplyOf(e.exec(r))
+}
+
+// startReplyOf requires got to be a successful start's reply and returns it.
+func (e *rexEnv) startReplyOf(got reply) startReply {
+	e.t.Helper()
+	const want = "expected the start to answer 200 with a token dk-<8 hex digits>, got %d %s"
+	require.Equal(e.t, 200, got.status, want, got.status, got.body)
+	var start startReply
+	require.NoError(e.t, json.Unmarshal([]byte(got.body), &start), want, got.status, got.body)
+	require.Regexp(e.t, tokenPattern, start.Token, want, got.status, got.body)
+	return start
 }
 
 // reportIn is the mod's post of the Claude session id running in the tab.
@@ -282,10 +311,7 @@ func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once
 	dir := filepath.Join(e.workspace, "docket")
 
 	posted := e.exec(okStart())
-	var start startReply
-	if err := json.Unmarshal([]byte(posted.body), &start); err != nil || !tokenPattern.MatchString(start.Token) {
-		t.Fatalf("expected a token dk-<8 hex digits>, got %d %s", posted.status, posted.body)
-	}
+	start := e.startReplyOf(posted)
 	calls := e.rexCalls()
 	before := e.load()
 	linked := e.reportIn("claude-1", start.Token)
@@ -311,9 +337,7 @@ func TestServer_each_start_opens_a_tab_of_its_own_token_in_the_mode_asked(t *tes
 	first := e.started(okStart())
 	second := e.started(startRequest("p1:2", "docket", "bypassPermissions", firstPrompt))
 
-	if first.Token == second.Token {
-		t.Fatalf("expected two starts to get two tokens, both got %s", first.Token)
-	}
+	require.NotEqual(t, first.Token, second.Token, "expected two starts to get two tokens")
 	require.Equal(t, "window:w2", second.Window, "the second start's own window")
 	require.Equal(t, [][]string{
 		{"ls", "--json"}, windowArgs(first.Token, dir, "auto", firstPrompt),
@@ -355,7 +379,7 @@ func (e *rexEnv) sendWithSeq(r request) (reply, string) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		e.t.Fatal(err)
@@ -395,12 +419,19 @@ func TestServer_a_resent_start_gets_the_first_reply_and_asks_rex_for_nothing(t *
 	}
 }
 
-// inBackground sends r on its own goroutine under ctx.
+// inBackground sends r on its own goroutine under ctx. The test's end waits for
+// it, so ctx must end with the test.
 func (e *rexEnv) inBackground(ctx context.Context, r request) <-chan sentReply {
 	e.t.Helper()
-	req := e.newRequest(r, strings.NewReader(r.body)).WithContext(ctx)
+	req, err := http.NewRequestWithContext(ctx, r.method, e.srv.URL+r.path, strings.NewReader(r.body))
+	require.NoError(e.t, err, "expected the request %s %s to be made", r.method, r.path)
+	for k, v := range r.headers {
+		req.Header.Set(k, v)
+	}
+	req.Host = r.host
 	replies := make(chan sentReply, 1)
-	go func() { replies <- e.roundTrip(req) }()
+	e.requests.Go(func() { replies <- e.roundTrip(req) })
+	e.t.Cleanup(e.Close)
 	return replies
 }
 
@@ -416,13 +447,13 @@ func TestServer_a_resend_after_the_connection_dropped_during_a_start_opens_one_t
 
 	resend := e.inBackground(t.Context(), okStart())
 	// Time for a server that does not make the resend wait to ask rex again.
-	time.Sleep(500 * time.Millisecond)
+	e.neverAskRexPast(2, 500*time.Millisecond)
 	e.removeStandIn("hold")
 	got := e.received(resend)
 
 	require.Equal(t, []string{"ls --json", "window new"}, e.commands(), "one tab opened")
 	e.requireJSON(`{"token":"`+e.rexCalls()[1][4]+`","window":"window:w1"}`, got, 200)
-	require.Equal(t, 1, len(e.logged()), "one session.started line")
+	require.Len(t, e.logged(), 1, "one session.started line")
 }
 
 func TestServer_a_running_start_does_not_hold_up_the_board(t *testing.T) {
@@ -542,7 +573,7 @@ func TestServer_a_start_rex_fails_is_answered_400_logs_nothing_and_can_be_retrie
 			require.Equal(t, tt.calls, calls, "the rex calls of the failed start")
 			require.Equal(t, []logged(nil), lines, "nothing logged by the failed start")
 			require.Equal(t, 200, retried.status, "the retry to start the session")
-			require.Equal(t, 1, len(e.logged()), "one line, of the retry")
+			require.Len(t, e.logged(), 1, "one line, of the retry")
 		})
 	}
 }
@@ -718,9 +749,7 @@ func TestServer_lists_the_directories_of_the_workspace_sorted_without_hidden_one
 func TestServer_lists_an_empty_workspace_as_an_empty_list(t *testing.T) {
 	t.Parallel()
 	e := startRex(t)
-	if err := os.Remove(filepath.Join(e.workspace, "docket")); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Remove(filepath.Join(e.workspace, "docket")), "expected the project to be removed")
 
 	got := e.do("GET", "/api/projects", "", "")
 
@@ -792,7 +821,7 @@ func TestServer_a_report_sent_while_its_tab_is_still_opening_waits_for_the_start
 
 			report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/started", mustJSONString(map[string]string{"tab": token})))
 			// Time for a server that does not make the report wait to answer it.
-			time.Sleep(500 * time.Millisecond)
+			require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer while the tab is opening")
 			tt.during(e)
 			e.removeStandIn("hold")
 			got := e.received(report)
@@ -851,6 +880,14 @@ func TestServer_a_restarted_server_still_shows_a_linked_session(t *testing.T) {
 	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), e.load(), 200)
 }
 
+// shownSessions is the linked session when shown, else an empty list.
+func (e *rexEnv) shownSessions(shown bool, session string) []map[string]any {
+	if !shown {
+		return []map[string]any{}
+	}
+	return []map[string]any{e.linkedSession(session)}
+}
+
 func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -869,10 +906,7 @@ func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testin
 
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
-			sessions := []map[string]any{e.linkedSession("claude-1")}
-			if !tt.shown {
-				sessions = []map[string]any{}
-			}
+			sessions := e.shownSessions(tt.shown, "claude-1")
 			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "prefixes": []any{}}), got, 200)
 		})
 	}
@@ -926,7 +960,7 @@ func TestServer_starts_on_a_log_of_older_lines_and_start_and_link_lines(t *testi
 	resent := e.exec(okStart())
 
 	prompt := firstPrompt
-	require.Equal(t, 2, len(sessions), "the older session and the linked one")
+	require.Len(t, sessions, 2, "the older session and the linked one")
 	require.Equal(t, (*string)(nil), sessions[0].FirstPrompt, "no first prompt for the older session")
 	require.Equal(t, []sinceCard{{"c1", "answered"}, {"c2", "open"}}, sessions[0].Cards, "the older lines' cards")
 	require.Equal(t, startedSession{Session: "claude-1", Project: dir, FirstPrompt: &prompt, Cards: []sinceCard{}}, sessions[1], "the linked session")

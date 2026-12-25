@@ -822,10 +822,10 @@ viewMark mark =
 question with its answers.
 -}
 viewRemove : String -> Remove msg -> Html msg
-viewRemove session remove =
+viewRemove name remove =
     if remove.asking then
         div [ attribute "data-part" "remove-question" ]
-            [ span [] [ text ("Remove " ++ session ++ " from the docket?") ]
+            [ span [] [ text ("Remove " ++ name ++ " from the docket?") ]
             , button [ onClick remove.onYes ] [ text "Yes" ]
             , button [ onClick remove.onNo ] [ text "No" ]
             ]
@@ -837,11 +837,11 @@ viewRemove session remove =
 {-| The line in the place of a removed session's stack, with the mark of a
 remove not yet taken or why it was refused.
 -}
-removedLine : { session : String, unsent : Bool, refused : Maybe String } -> Html msg
+removedLine : { name : String, unsent : Bool, refused : Maybe String } -> Html msg
 removedLine removal =
     div [ attribute "data-part" "removed" ]
         (List.filterMap identity
-            [ Just (div [] [ text ("Removed " ++ removal.session) ])
+            [ Just (div [] [ text ("Removed " ++ removal.name) ])
             , if removal.unsent then
                 Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
 

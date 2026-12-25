@@ -86,19 +86,9 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 	var found []Located
 	seen := map[string]bool{}
 	cwds := []string{}
-	var sessionFiles [][]byte
-	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
-	for _, e := range entries {
-		file := filepath.Join(sessionsDir, e.Name())
-		if filepath.Ext(file) != ".json" {
-			continue
-		}
-		data, err := readSmallFile(file)
-		if err != nil {
-			continue
-		}
-		stats.SessionFiles++
-		sessionFiles = append(sessionFiles, data)
+	sessionFiles := readSessionFiles(sessionsDir)
+	stats.SessionFiles = len(sessionFiles)
+	for _, data := range sessionFiles {
 		if cwd, err := cwdOf(data); err == nil {
 			cwds = append(cwds, cwd)
 		}
@@ -131,6 +121,25 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 		}
 	}
 	return found, stats
+}
+
+// readSessionFiles returns what each session file of sessionsDir holds, skipping
+// one that cannot be read.
+func readSessionFiles(sessionsDir string) [][]byte {
+	var files [][]byte
+	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
+	for _, e := range entries {
+		file := filepath.Join(sessionsDir, e.Name())
+		if filepath.Ext(file) != ".json" {
+			continue
+		}
+		data, err := readSmallFile(file)
+		if err != nil {
+			continue
+		}
+		files = append(files, data)
+	}
+	return files
 }
 
 // UnitsOf keeps one record for each pair of project path and unit name: the

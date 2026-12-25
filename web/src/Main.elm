@@ -6705,7 +6705,7 @@ viewEntry model entry slots =
             viewSession model session sources slots
 
         Gone removal ->
-            Piece.removedLine { session = removal.session, unsent = removal.unsent, refused = removal.refused }
+            Piece.removedLine { name = removal.session, unsent = removal.unsent, refused = removal.refused }
 
 
 {-| The path with the home folder it is under written as ~. A home folder of ""

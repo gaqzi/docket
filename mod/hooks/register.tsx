@@ -253,13 +253,18 @@ async function keep($: EngineInterface, answer: string) {
   long = { session, mark, text: answer }
 }
 
-// Starts the write at once; later reports wait for it and every earlier one.
-function remember($: EngineInterface, answer: string) {
+// Later reports wait for this write and every earlier one.
+function holdReportsFor(writing: Promise<unknown>) {
   // A refused write leaves the value as it was; the turn goes on.
-  const write = keep($, answer).catch(() => {})
+  const write = writing.catch(() => {})
   written = Promise.all([written, write])
 
   return write
+}
+
+// Starts the write at once.
+function remember($: EngineInterface, answer: string) {
+  return holdReportsFor(keep($, answer))
 }
 
 // What a post says of the session, or nothing while the docket is off.

@@ -174,9 +174,14 @@ func (s *State) waiting(id string) *Waiting {
 	if w.Message == "" {
 		return w
 	}
-	if held.messageDoc == nil {
-		held.messageDoc = richtext.Markdown(w.Message)
-	}
-	w.MessageDoc = held.messageDoc
+	w.MessageDoc = held.renderedMessage()
 	return w
+}
+
+// renderedMessage is the last message parsed as markdown.
+func (h *heldState) renderedMessage() []richtext.Block {
+	if h.messageDoc == nil {
+		h.messageDoc = richtext.Markdown(h.state.LastMessage)
+	}
+	return h.messageDoc
 }

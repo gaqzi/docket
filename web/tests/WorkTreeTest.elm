@@ -2,6 +2,7 @@ module WorkTreeTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
+import Fixtures
 import RichText
 import Test exposing (Test, describe, test)
 import WorkTree
@@ -24,6 +25,9 @@ suite =
                                   , label = "s-1a2b3c"
                                   , waiting = 0
                                   , units = [ unitIn "docket" "s-1a2b3c4d5e" "dk-1" ]
+                                  , status = ""
+                                  , withoutDocket = False
+                                  , inTerminal = False
                                   }
                                 ]
                           }
@@ -102,6 +106,214 @@ suite =
                     |> List.concatMap .sessions
                     |> List.map .waiting
                     |> Expect.equal [ 2 ]
+        , runningSuite
+        ]
+
+
+runningSuite : Test
+runningSuite =
+    describe "the board's running sessions"
+        [ test "a running session with no unit has a line in its project, with its status and waiting threads" <|
+            \_ ->
+                let
+                    running : Board.Running
+                    running =
+                        Fixtures.running "s2"
+                in
+                WorkTree.build
+                    (runningBoard [ { running | name = "Plan the backlog" } ]
+                        []
+                        [ sessionWith "s2" [ cardWith "c1" Open, cardWith "c2" Later ] ]
+                    )
+                    |> Expect.equal
+                        [ { name = "docket"
+                          , sessions =
+                                [ { id = "s2"
+                                  , label = "Plan the backlog"
+                                  , waiting = 2
+                                  , units = []
+                                  , status = "idle"
+                                  , withoutDocket = False
+                                  , inTerminal = False
+                                  }
+                                ]
+                          }
+                        ]
+        , describe "a running session's line is labelled, whatever its unit calls it"
+            (List.map
+                (\( title, name, label ) ->
+                    test title <|
+                        \_ ->
+                            let
+                                running : Board.Running
+                                running =
+                                    Fixtures.running "s-1a2b3c4d5e"
+                            in
+                            WorkTree.build (runningBoard [ { running | name = name } ] [ named ] [])
+                                |> List.concatMap .sessions
+                                |> List.map .label
+                                |> Expect.equal [ label ]
+                )
+                [ ( "with its running name when it has one", "Fix fonts", "Fix fonts" )
+                , ( "with the first 8 characters of its id when it has no name", "", "s-1a2b3c" )
+                ]
+            )
+        , describe "a line's status, and whether it waits in its terminal"
+            (List.map
+                (\( title, ( status, waitingFor ), want ) ->
+                    test title <|
+                        \_ ->
+                            let
+                                running : Board.Running
+                                running =
+                                    Fixtures.running "s1"
+                            in
+                            WorkTree.build (runningBoard [ { running | status = status, waitingFor = waitingFor } ] [] [])
+                                |> List.concatMap .sessions
+                                |> List.map (\s -> ( s.status, s.inTerminal ))
+                                |> Expect.equal [ want ]
+                )
+                [ ( "busy is shown as written", ( "busy", "" ), ( "busy", False ) )
+                , ( "a status docket does not know is shown as written", ( "shell", "" ), ( "shell", False ) )
+                , ( "no status shows none", ( "", "" ), ( "", False ) )
+                , ( "waiting with a reason says what for", ( "waiting", "permission prompt" ), ( "waiting: permission prompt", True ) )
+                , ( "waiting with no reason says waiting", ( "waiting", "" ), ( "waiting", True ) )
+                ]
+            )
+        , describe "only docket off is marked without docket"
+            (List.map
+                (\( title, docket, want ) ->
+                    test title <|
+                        \_ ->
+                            let
+                                running : Board.Running
+                                running =
+                                    Fixtures.running "s1"
+                            in
+                            WorkTree.build (runningBoard [ { running | docket = docket } ] [] [])
+                                |> List.concatMap .sessions
+                                |> List.map .withoutDocket
+                                |> Expect.equal [ want ]
+                )
+                [ ( "off is marked", "off", True )
+                , ( "on is not", "on", False )
+                , ( "unknown is not", "unknown", False )
+                ]
+            )
+        , test "units under a running session's id and former id show on its one line, which counts the threads of the ids shown" <|
+            \_ ->
+                let
+                    running : Board.Running
+                    running =
+                        Fixtures.running "new"
+                in
+                WorkTree.build
+                    (runningBoard [ { running | formerly = [ "old", "older" ], name = "Docket dispatch" } ]
+                        [ unitIn "docket" "old" "dk-1", unitIn "docket" "new" "dk-2" ]
+                        [ sessionWith "new" [ cardWith "c1" Open ]
+                        , sessionWith "old" [ cardWith "c2" Later ]
+                        , sessionWith "older" [ cardWith "c3" Open ]
+                        ]
+                    )
+                    |> Expect.equal
+                        [ { name = "docket"
+                          , sessions =
+                                [ { id = "new"
+                                  , label = "Docket dispatch"
+                                  , waiting = 2
+                                  , units = [ unitIn "docket" "old" "dk-1", unitIn "docket" "new" "dk-2" ]
+                                  , status = "idle"
+                                  , withoutDocket = False
+                                  , inTerminal = False
+                                  }
+                                ]
+                          }
+                        ]
+        , test "a unit recorded only under a running session's former id shows on its one line" <|
+            \_ ->
+                let
+                    running : Board.Running
+                    running =
+                        Fixtures.running "new"
+                in
+                WorkTree.build
+                    (runningBoard [ { running | formerly = [ "old" ], name = "Docket dispatch" } ]
+                        [ unitIn "docket" "old" "dk-1" ]
+                        []
+                    )
+                    |> Expect.equal
+                        [ { name = "docket"
+                          , sessions =
+                                [ { id = "new"
+                                  , label = "Docket dispatch"
+                                  , waiting = 0
+                                  , units = [ unitIn "docket" "old" "dk-1" ]
+                                  , status = "idle"
+                                  , withoutDocket = False
+                                  , inTerminal = False
+                                  }
+                                ]
+                          }
+                        ]
+        , test "a session with units in two projects has a line in each, with its state and mark, and none in its running project" <|
+            \_ ->
+                let
+                    running : Board.Running
+                    running =
+                        Fixtures.running "s1"
+                in
+                WorkTree.build
+                    (runningBoard [ { running | project = "shop", status = "waiting", docket = "off" } ]
+                        [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ]
+                        []
+                    )
+                    |> List.map (\p -> ( p.name, List.map (\s -> ( s.status, s.withoutDocket, s.inTerminal )) p.sessions ))
+                    |> Expect.equal
+                        [ ( "blog", [ ( "waiting", True, True ) ] )
+                        , ( "docket", [ ( "waiting", True, True ) ] )
+                        ]
+        , test "projects of units and of running sessions are ordered together by name" <|
+            \_ ->
+                let
+                    running : String -> String -> Board.Running
+                    running id project =
+                        let
+                            base : Board.Running
+                            base =
+                                Fixtures.running id
+                        in
+                        { base | project = project }
+                in
+                WorkTree.build (runningBoard [ running "s1" "shop", running "s2" "blog" ] [ unitIn "docket" "" "dk-1" ] [])
+                    |> List.map .name
+                    |> Expect.equal [ "blog", "docket", "shop" ]
+        , test "sessions with units come first in the board's order, then the rest by label and id, then no session" <|
+            \_ ->
+                let
+                    running : String -> String -> Board.Running
+                    running id name =
+                        let
+                            base : Board.Running
+                            base =
+                                Fixtures.running id
+                        in
+                        { base | name = name }
+                in
+                WorkTree.build
+                    (runningBoard
+                        [ running "i1" "alpha"
+                        , running "i4" "alpha"
+                        , running "i3" "beta"
+                        , running "i2" "Zed"
+                        , running "sa" "aaa"
+                        , running "sb" "zzz"
+                        ]
+                        [ unitIn "docket" "" "dk-1", unitIn "docket" "sb" "dk-2", unitIn "docket" "sa" "dk-3" ]
+                        []
+                    )
+                    |> List.concatMap .sessions
+                    |> List.map .id
+                    |> Expect.equal [ "sb", "sa", "i2", "i1", "i4", "i3", "" ]
         ]
 
 
@@ -115,9 +327,19 @@ named =
     { u | sessionName = "Docket dispatch" }
 
 
+runningBoard : List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+runningBoard running units sessions =
+    let
+        board : Board.Board
+        board =
+            boardOf units sessions
+    in
+    { board | running = running }
+
+
 boardOf : List Board.Unit -> List Board.Session -> Board.Board
 boardOf units sessions =
-    { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = units, sessions = sessions }
+    { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = units, sessions = sessions }
 
 
 unitIn : String -> String -> String -> Board.Unit

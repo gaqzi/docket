@@ -1,4 +1,4 @@
-module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, sameRequests, session, storageWrite)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite)
 
 import Api
 import Board exposing (Status(..))
@@ -83,9 +83,16 @@ closable name cards =
     { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Just "landed", closable = True, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
 
 
+{-| A running session: idle in project "docket" with docket on, and no name.
+-}
+running : String -> Board.Running
+running id =
+    { session = id, formerly = [], name = "", project = "docket", status = "idle", waitingFor = "", docket = "on" }
+
+
 board : Board.Board
 board =
-    { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+    { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
 
 
 {-| The page in the record that filing a report from this model would store, null

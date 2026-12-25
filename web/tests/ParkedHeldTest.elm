@@ -491,12 +491,12 @@ session cards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq cards =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "/home/ba", prefixes = [], units = [], sessions = [ session cards ] })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [ session cards ] })
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
-    Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", prefixes = [], units = [], sessions = [ session cards ] }
+    Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [ session cards ] }
 
 
 {-| The open c1, c2 and c3, and the parked c5 and c6, after the messages.

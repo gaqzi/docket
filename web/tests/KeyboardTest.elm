@@ -1603,13 +1603,13 @@ withCards cards =
 
 withSessions : List Board.Session -> Main.Model
 withSessions sessions =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
         |> Tuple.first
 
 
 arrivedAfter : List Board.Session -> List Board.Session -> Main.Model
 arrivedAfter first later_ =
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = later_ })) (withSessions first)
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = later_ })) (withSessions first)
         |> Tuple.first
 
 

@@ -938,6 +938,7 @@ threaded =
         board =
             { seq = 1
             , home = ""
+            , running = []
             , prefixes = []
             , units = []
             , notifications = Nothing

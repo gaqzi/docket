@@ -2,6 +2,7 @@ module TitleTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
+import Fixtures
 import RichText
 import Test exposing (Test, describe, test)
 import Title
@@ -13,6 +14,7 @@ suite =
         [ countsSuite
         , sentSuite
         , blockedSuite
+        , waitingSuite
         ]
 
 
@@ -89,12 +91,52 @@ blockedSuite =
         )
 
 
+waitingSuite : Test
+waitingSuite =
+    describe "a running session that waits in its terminal counts once, unless a unit of its own is counted"
+        (List.map
+            (\{ name, status, cards, units, title } ->
+                test name <|
+                    \_ ->
+                        let
+                            board : Board.Board
+                            board =
+                                boardWith cards units
+
+                            running : Board.Running
+                            running =
+                                Fixtures.running "s1"
+                        in
+                        { board | running = [ { running | formerly = [ "s0" ], status = status } ] }
+                            |> Title.fromBoard
+                            |> Expect.equal title
+            )
+            [ { name = "waiting with no thread and no unit", status = "waiting", cards = [], units = [], title = "(1 blocked) docket" }
+            , { name = "waiting with two open threads", status = "waiting", cards = [ cardIn Open, cardIn Open ], units = [], title = "(2, 1 blocked) docket" }
+            , { name = "not waiting", status = "busy", cards = [], units = [], title = "docket" }
+            , { name = "waiting with a counted unit", status = "waiting", cards = [], units = [ { blockedOnYou | session = "s1" } ], title = "(1 blocked) docket" }
+            , { name = "waiting with a counted unit under a former id", status = "waiting", cards = [], units = [ { blockedOnYou | session = "s0" } ], title = "(1 blocked) docket" }
+            , { name = "waiting with a blocked unit its thread keeps from counting", status = "waiting", cards = [ cardIn Open ], units = [ { blockedOnYou | session = "s1" } ], title = "(1, 1 blocked) docket" }
+            , { name = "waiting with working units in two projects"
+              , status = "waiting"
+              , cards = []
+              , units =
+                    [ { blockedOnYou | standing = "working", waitingOn = "", session = "s1" }
+                    , { blockedOnYou | unit = "bl-1", project = "/work/q", standing = "working", waitingOn = "", session = "s1" }
+                    ]
+              , title = "(1 blocked) docket"
+              }
+            ]
+        )
+
+
 boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
     { notifications = Nothing
     , undo = Nothing
     , seq = 1
     , home = ""
+    , running = []
     , prefixes = []
     , units = units
     , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]

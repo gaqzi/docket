@@ -509,7 +509,7 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 	e.requireJSON(`{"seq":2,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
 		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"kind":"story","question":"Which port?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":`+para("It is free on every machine.")+`,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+para("We log everything at info.")+`}],`+
-		`"status":"answered","answer":"8080"}]}],"home":"","units":[],"prefixes":[],"undo":"c1"}`,
+		`"status":"answered","answer":"8080"}]}],"home":"","units":[],"running":[],"prefixes":[],"undo":"c1"}`,
 		e.board(), 200)
 }
 
@@ -837,7 +837,7 @@ func TestServer_shows_a_detail_with_the_option_it_explains_and_keeps_it_across_a
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
 		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
 		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
-		`"status":"open","answer":""}]}],"home":"","units":[],"prefixes":[]}`
+		`"status":"open","answer":""}]}],"home":"","units":[],"running":[],"prefixes":[]}`
 	e.requireJSON(wantBoard, e.board(), 200)
 	e = e.restart()
 	e.requireJSON(wantBoard, e.board(), 200)
@@ -1919,7 +1919,7 @@ func withUndo(board, card string) string {
 
 // boardOf is the board JSON for one session holding the cards, at the seq.
 func boardOf(seq int, cards ...string) string {
-	return fmt.Sprintf(`{"seq":%d,"sessions":[{"session":"s1","project":"/work/shop","cards":[%s]}],"home":"","units":[],"prefixes":[]}`, seq, strings.Join(cards, ","))
+	return fmt.Sprintf(`{"seq":%d,"sessions":[{"session":"s1","project":"/work/shop","cards":[%s]}],"home":"","units":[],"running":[],"prefixes":[]}`, seq, strings.Join(cards, ","))
 }
 
 func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_under_the_page(t *testing.T) {
@@ -2036,7 +2036,7 @@ func TestServer_undo_after_a_send_takes_back_the_pick_of_another_session_then_an
 
 	e.requireJSON(`{"card":"c2"}`, first, 200)
 	e.requireJSON(`{"seq":6,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+shopCard("c1", "Which port?", "sent", "8080")+`]},`+
-		`{"session":"s2","project":"/work/shop","cards":[`+strings.Replace(shopCard("c2", "Which host?", "open", ""), "story-1", "story-2", 1)+`]}],"home":"","units":[],"prefixes":[]}`, afterFirst, 200)
+		`{"session":"s2","project":"/work/shop","cards":[`+strings.Replace(shopCard("c2", "Which host?", "open", ""), "story-1", "story-2", 1)+`]}],"home":"","units":[],"running":[],"prefixes":[]}`, afterFirst, 200)
 	e.requireRefused(second, 409, "nothing to undo")
 	e.requireUnchanged(boardBefore, logBefore)
 }
@@ -2192,7 +2192,7 @@ func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_
 		`"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080",`+
 		`"why":"# Plan","whyDoc":[{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]}],"details":[`+
 		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],`+
-		`"status":"open","answer":""}]}],"home":"","units":[],"prefixes":[]}`,
+		`"status":"open","answer":""}]}],"home":"","units":[],"running":[],"prefixes":[]}`,
 		e.board(), 200)
 }
 

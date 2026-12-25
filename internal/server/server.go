@@ -168,6 +168,10 @@ type server struct {
 	home        string
 	units       []work.Unit
 	located     []work.Located
+	// running holds the sessions the last scan found running, and docket what is
+	// known of their use of docket; guarded by mu.
+	running []work.Running
+	docket  docketUse
 	// scanned says a scan has ended; scannedAt, the mark of when the last one
 	// did, means nothing until then.
 	scanned   bool
@@ -339,6 +343,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		doneUnlogged: map[string]int{},
 		tried:        map[landStep]bool{},
 		heldEnter:    map[landStep]string{},
+		docket:       newDocketUse(),
 	}
 	s.restarted = s.board
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
@@ -559,9 +564,10 @@ func servePNG(image []byte) http.HandlerFunc {
 type boardReply struct {
 	board.View
 
-	Units    []work.Unit `json:"units"`
-	Prefixes []string    `json:"prefixes"`
-	Home     string      `json:"home"`
+	Units    []work.Unit   `json:"units"`
+	Running  []runningLine `json:"running"`
+	Prefixes []string      `json:"prefixes"`
+	Home     string        `json:"home"`
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
 	Whole bool `json:"whole,omitempty"`
@@ -670,15 +676,16 @@ func ifNoneMatchHits(values []string, etag string) bool {
 	return slices.Contains(tags, "*") || slices.Contains(tags, etag)
 }
 
-// boardBody builds the reply to a page at since (see cardsFor), the LineID of
-// its seq, and the stderr lines the scan it ran owes, for the caller to write.
-// named says the request came to a name that notifies. The prefix lookups it
-// starts outlive ctx.
+// boardBody builds the reply to a page at since (see cardsFor), with all the
+// units and running sessions whatever since says, the LineID of its seq, and
+// the stderr lines the scan it ran owes, for the caller to write. named says
+// the request came to a name that notifies. The prefix lookups it starts
+// outlive ctx.
 func (s *server) boardBody(ctx context.Context, since *uint64, match []string, named bool) (boardReply, string, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var reports []string
-	body := boardReply{Units: []work.Unit{}, Home: s.home}
+	body := boardReply{Units: []work.Unit{}, Running: []runningLine{}, Home: s.home}
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
 			names := s.scanUnits()
@@ -689,6 +696,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 			s.endGoneSessions()
 		}
 		body.Units = work.Shown(s.units)
+		body.Running = s.docket.lines(s.running, s.clock)
 	}
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
@@ -706,16 +714,18 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 }
 
 // scanUnits reads the units of the sessions' folders and of the remembered
-// projects, and trusts their projects. It returns the names the session files
-// give. The caller holds s.mu.
+// projects, trusts their projects, and keeps the sessions that run, marking
+// when each was first found. It returns the names the session files give. The
+// caller holds s.mu.
 func (s *server) scanUnits() work.Names {
 	start := s.clock.Start()
 	var stats work.ScanStats
 	var names work.Names
-	s.located, stats, names = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+	s.located, stats, names, s.running = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 	s.units = work.Order(work.UnitsOf(s.located))
 	s.trustProjects()
+	s.docket.markFound(s.running, s.clock)
 	return names
 }
 
@@ -1111,10 +1121,20 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, r.PathValue("session"), board.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
 }
 
+// postClaim hands the session its next batch. The body is optional and says
+// whether the session runs with docket; that is held for any session, known or
+// not. The body is read before mu is taken, so that one that stalls holds up no
+// other request, and one that cannot be read claims and changes nothing.
 func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	session := r.PathValue("session")
+	said, err := readDocketWord(w, r)
+	if err != nil {
+		writeBodyError(w, err)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.docket.claimed[session] = said
 	if !s.board.Knows(session) {
 		writeError(w, http.StatusNotFound, "unknown session "+session)
 		return

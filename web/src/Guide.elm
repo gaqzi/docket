@@ -388,10 +388,13 @@ sampleWorkTree noop =
             , units = shopUnits
             , folded = False
             , waiting = 2
+            , inTerminal = True
             , onToggle = noop
             , sessions =
                 [ Piece.workSession
                     { label = "Shop dispatch"
+                    , status = "busy"
+                    , withoutDocket = False
                     , waiting = 2
                     , units =
                         [ sampleLine noop True (sampleUnit "done" "" "" False)
@@ -405,7 +408,16 @@ sampleWorkTree noop =
                         ]
                     }
                 , Piece.workSession
+                    { label = "Fix fonts"
+                    , status = "waiting: permission prompt"
+                    , withoutDocket = True
+                    , waiting = 0
+                    , units = []
+                    }
+                , Piece.workSession
                     { label = "no session"
+                    , status = ""
+                    , withoutDocket = False
                     , waiting = 0
                     , units = []
                     }
@@ -416,6 +428,7 @@ sampleWorkTree noop =
             , units = [ withId "dk-21" (sampleUnit "working" "" "" False), withId "dk-22" (sampleUnit "done" "" "" False) ]
             , folded = True
             , waiting = 3
+            , inTerminal = False
             , onToggle = noop
             , sessions = []
             }
@@ -424,6 +437,7 @@ sampleWorkTree noop =
             , units = [ withId "dk-31" (sampleUnit "blocked" "human" "" False) ]
             , folded = True
             , waiting = 0
+            , inTerminal = False
             , onToggle = noop
             , sessions = []
             }

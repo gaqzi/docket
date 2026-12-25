@@ -186,6 +186,7 @@ noAgents =
             , { name = "is on Work once the board of an empty log arrives, at seq 0", view = "work", msgs = [ boardWithUnits 0 [] [] ], lines = 1 }
             , { name = "is not on Work while a unit is listed", view = "work", msgs = [ oneBlocked ], lines = 0 }
             , { name = "comes to Work when a later board drops the last unit", view = "work", msgs = [ oneBlocked, boardWithUnits 2 [] [] ], lines = 1 }
+            , { name = "is not on Work while a running session with no unit is listed", view = "work", msgs = [ waitingRunning ], lines = 0 }
             , { name = "is not on the threads with no units", view = "board", msgs = [ boardWithUnits 1 [] [] ], lines = 0 }
             ]
         )
@@ -305,6 +306,13 @@ links =
             , { name = "a unit blocked in a waiting session with no waiting thread reads Work (1 blocked)"
               , view = "board"
               , msgs = [ waitingBlocked ]
+              , threads = "Threads"
+              , work = "Work (1 blocked)"
+              , current = "/"
+              }
+            , { name = "a running session with no unit waiting in its terminal reads Work (1 blocked)"
+              , view = "board"
+              , msgs = [ waitingRunning ]
               , threads = "Threads"
               , work = "Work (1 blocked)"
               , current = "/"
@@ -807,6 +815,20 @@ oneBlocked =
         [ { blockedUnit | session = "s2" }
         , { blockedUnit | unit = "dk-2", standing = "working", waitingOn = "", session = "s2" }
         ]
+
+
+waitingRunning : Main.Msg
+waitingRunning =
+    let
+        board : Board.Board
+        board =
+            boardOf []
+
+        running : Board.Running
+        running =
+            Fixtures.running "s3"
+    in
+    Main.BoardLoaded Nothing (Ok { board | running = [ { running | status = "waiting" } ] })
 
 
 boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Main.Msg

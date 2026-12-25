@@ -607,7 +607,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_closable_changed_after_t
 			e := closableEnv(t)
 			tt.given(e)
 			changes := func(sessions ...map[string]any) string {
-				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "prefixes": []any{}})
+				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}})
 			}
 
 			before := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq-1), "", "")

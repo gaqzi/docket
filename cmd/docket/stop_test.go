@@ -372,13 +372,13 @@ func TestDocket_at_SIGTERM_answers_the_claim_it_has_not_answered_yet_and_exits(t
 	postFromPage(t, d.base+"/api/cards/c1/answer", `{"answer":"b"}`)
 	postFromPage(t, d.base+"/api/sessions/s1/send", "")
 	sent := len(readLogLines(t, d.log))
-	// The claim reads no body, so docket logs it and holds its answer back until
-	// the body is there.
-	claim := d.hold(t, "/api/sessions/s1/claim", "x")
-	require.Eventually(t, func() bool {
-		raw, err := os.ReadFile(d.log)
-		return err == nil && strings.Count(string(raw), "\n") == sent+1
-	}, 5*time.Second, 10*time.Millisecond, "expected the claim to reach docket and be logged")
+	// The claim waits for its body, which docket tells with 100 Continue.
+	claim := d.hold(t, "/api/sessions/s1/claim", `{"on":true}`, "Expect: 100-continue")
+	asked, err := http.ReadResponse(claim.in, nil)
+	require.NoError(t, err, "expected docket to ask for the body")
+	require.NoError(t, asked.Body.Close(), "expected the answer to close")
+	require.Equal(t, http.StatusContinue, asked.StatusCode, "expected docket to ask for the body before it answers the claim")
+	require.Len(t, readLogLines(t, d.log), sent, "expected nothing claimed before the body is there")
 
 	d.signalGroup(t, syscall.SIGTERM)
 	d.requireRefused(t)

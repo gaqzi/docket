@@ -308,7 +308,7 @@ func (e *rexEnv) load() reply { return e.do("GET", "/api/board", "", "") }
 // loadedBoard is the JSON of a first load at seq with the sessions.
 func (e *rexEnv) loadedBoard(seq int, sessions ...map[string]any) string {
 	return mustJSONString(map[string]any{"seq": seq, "sessions": append([]map[string]any{}, sessions...),
-		"home": e.home, "units": []any{}, "prefixes": []any{}, "whole": true})
+		"home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}, "whole": true})
 }
 
 func (e *rexEnv) linkedSession(session string) map[string]any {
@@ -964,7 +964,7 @@ func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testin
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
 			sessions := e.shownSessions(tt.shown, "claude-1")
-			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "prefixes": []any{}}), got, 200)
+			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}}), got, 200)
 		})
 	}
 }

@@ -915,6 +915,20 @@ test('with the docket off, a claim still delivers the batch as one prompt', asyn
   })
 })
 
+test('each claim says whether the docket is on: not before /docket on, so after it, and not after /docket off', async ($, on) => {
+  const seen: Request[] = []
+  const { clock } = await session($, on, docket(), seen)
+
+  await clock.advance(POLL_MS)
+  await run($, 'on')
+  await clock.advance(POLL_MS)
+  await run($, 'off')
+  await clock.advance(POLL_MS)
+
+  const claimed = seen.filter(one => one.url === `${BASE}api/sessions/s1/claim`).map(one => one.body)
+  expect(claimed).toEqual([{ on: false }, { on: true }, { on: false }])
+})
+
 test('/docket says where the session stands', async ($, on) => {
   const { clock, invalidated } = await session($, on)
   const off = await run($)

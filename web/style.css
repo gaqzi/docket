@@ -1595,7 +1595,21 @@ body {
 [data-piece="work-session"] .session-line {
   color: var(--ink-muted);
   display: flex;
-  gap: 0.75em;
+  flex-wrap: wrap;
+  gap: 0 0.75em;
+  overflow: hidden;
+}
+
+/* A part moves to the next line whole; only one longer than a line breaks. */
+[data-piece="work-session"] .session-line [data-part] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="work-session"] .session-line [data-part="label"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-piece="work-session"] [data-part="waiting"] {

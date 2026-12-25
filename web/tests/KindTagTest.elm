@@ -43,6 +43,7 @@ suite =
                                     , undo = Nothing
                                     , seq = 1
                                     , home = ""
+                                    , running = []
                                     , prefixes = []
                                     , units = []
                                     , sessions = [ Fixtures.session [ dk9, { dk9 | id = "c2" } ] ]

@@ -1347,6 +1347,7 @@ twoStacks =
             (Ok
                 { seq = 1
                 , home = ""
+                , running = []
                 , prefixes = []
                 , units = []
                 , notifications = Nothing
@@ -1453,7 +1454,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, home = "", prefixes = [], units = [], notifications = Nothing, undo = undo, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 {-| The open c2, which follows the card of that id: the board serves its quote
@@ -1504,6 +1505,7 @@ withClosable =
             (Ok
                 { seq = 1
                 , home = ""
+                , running = []
                 , prefixes = []
                 , units = []
                 , notifications = Nothing

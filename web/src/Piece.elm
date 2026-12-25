@@ -2129,8 +2129,8 @@ summaryLine counts =
 
 
 {-| The links to the Threads, Work and Backlog tabs, the current screen's marked;
-Threads counts the threads waiting and Work the units blocked on the owner in
-their terminal, when there are any. Backlog counts the ready beads, none
+Threads counts the threads waiting and Work the units and sessions that wait on
+the owner in their terminal, when there are any. Backlog counts the ready beads, none
 included, unless there is no count yet. A plain click sends
 `onOpen` with the tab's screen; any other click is the browser's.
 -}
@@ -3027,7 +3027,7 @@ noUnclosedBeads =
     p [] [ text "No unclosed beads" ]
 
 
-{-| What Work reads when the board has no units.
+{-| What Work reads when the board has no units and no running sessions.
 -}
 noAgents : Html msg
 noAgents =
@@ -3045,13 +3045,15 @@ work config =
 {-| One project in the work section: a header button holding a chevron, the
 name, a summary of its units' states and, when folded, how many asks wait;
 then, unless folded, the given session pieces. The header says whether a
-unit is blocked on the owner.
+unit is blocked on the owner or, by `inTerminal`, a session waits in its
+terminal.
 -}
 workProject :
     { name : String
     , units : List Board.Unit
     , folded : Bool
     , waiting : Int
+    , inTerminal : Bool
     , onToggle : msg
     , sessions : List (Html msg)
     }
@@ -3067,7 +3069,7 @@ workProject config =
         , attribute "data-piece" "work-project"
         , attribute "data-state" (ifElse config.folded "folded" "unfolded")
         ]
-        (projectHeader config blockedOnOwner
+        (projectHeader config (blockedOnOwner || config.inTerminal)
             :: (if config.folded then
                     []
 
@@ -3078,19 +3080,19 @@ workProject config =
 
 
 projectHeader : { a | name : String, units : List Board.Unit, folded : Bool, waiting : Int, onToggle : msg } -> Bool -> Html msg
-projectHeader config blockedOnOwner =
+projectHeader config blocked =
     button
         [ class "project-header"
         , attribute "data-part" "header"
         , type_ "button"
         , attribute "aria-expanded" (boolText (not config.folded))
-        , attribute "data-blocked" (boolText blockedOnOwner)
+        , attribute "data-blocked" (boolText blocked)
         , onClick config.onToggle
         ]
         ([ span [] [ text (ifElse config.folded "▸" "▾") ]
          , span [ attribute "data-part" "name" ] [ text config.name ]
-         , projectSummary config.units
          ]
+            ++ projectSummary config.units
             ++ (if config.folded && config.waiting > 0 then
                     [ span [ attribute "data-part" "waiting" ] [ text (waitingText config.waiting) ] ]
 
@@ -3114,24 +3116,33 @@ ifElse flag yes no =
         no
 
 
-projectSummary : List Board.Unit -> Html msg
+{-| The project header's count of units by state, or nothing when there are
+no units to count.
+-}
+projectSummary : List Board.Unit -> List (Html msg)
 projectSummary units =
     let
         states : List ( String, Int )
         states =
             workSummary units
-
-        label : String
-        label =
-            String.join ", " (List.map (\( state, count ) -> String.fromInt count ++ " " ++ state) states)
     in
-    span
-        [ attribute "data-part" "summary"
-        , attribute "role" "img"
-        , attribute "aria-label" label
-        , Html.Attributes.title label
+    if List.isEmpty states then
+        []
+
+    else
+        let
+            label : String
+            label =
+                String.join ", " (List.map (\( state, count ) -> String.fromInt count ++ " " ++ state) states)
+        in
+        [ span
+            [ attribute "data-part" "summary"
+            , attribute "role" "img"
+            , attribute "aria-label" label
+            , Html.Attributes.title label
+            ]
+            [ text (String.join " " (List.map (\( state, count ) -> unitIcon state ++ String.fromInt count) states)) ]
         ]
-        [ text (String.join " " (List.map (\( state, count ) -> unitIcon state ++ String.fromInt count) states)) ]
 
 
 {-| How many units are in each state, as the state's name and count, only the
@@ -3149,15 +3160,28 @@ workSummary units =
         |> List.filter (\( _, count ) -> count > 0)
 
 
-{-| One session under a project: its label, how many asks wait on the owner
-(shown only above zero), then the given unit pieces.
+{-| One session under a project: its label, its status (shown unless empty),
+whether it runs without docket, how many asks wait on the owner (shown only
+above zero), then the given unit pieces.
 -}
-workSession : { label : String, waiting : Int, units : List (Html msg) } -> Html msg
+workSession : { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
 workSession config =
     div [ class "work-session", attribute "data-piece" "work-session" ]
         (div [ class "session-line" ]
             (unitPart "label" config.label
-                :: (if config.waiting == 0 then
+                :: (if config.status == "" then
+                        []
+
+                    else
+                        [ unitPart "status" config.status ]
+                   )
+                ++ (if config.withoutDocket then
+                        [ unitPart "no-docket" "without docket" ]
+
+                    else
+                        []
+                   )
+                ++ (if config.waiting == 0 then
                         []
 
                     else

@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Quote, Session, Status(..), Unit, Waiting, blockedInTerminal, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Notifications, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -11,6 +11,7 @@ type alias Board =
     , home : String
     , prefixes : List String
     , units : List Unit
+    , running : List Running
     , sessions : List Session
     , undo : Maybe String -- the card of the change an undo would take back
     , notifications : Maybe Notifications
@@ -42,6 +43,53 @@ type alias Unit =
     , session : String
     , sessionName : String
     }
+
+
+{-| A session whose process runs. `formerly` holds its former ids; `name`,
+`status` and `waitingFor` are empty when its session file gives none; `docket`
+is "on", "off" or "unknown".
+-}
+type alias Running =
+    { session : String
+    , formerly : List String
+    , name : String
+    , project : String
+    , status : String
+    , waitingFor : String
+    , docket : String
+    }
+
+
+{-| Whether the session waits for the owner in its terminal.
+-}
+waitsInTerminal : Running -> Bool
+waitsInTerminal running =
+    running.status == "waiting"
+
+
+{-| How many wait on the owner in a terminal: the units blocked there, and each
+running session waiting there that has none of those units.
+-}
+blockedCount : Board -> Int
+blockedCount board =
+    let
+        units : List Unit
+        units =
+            blockedInTerminal board
+
+        counted : List String
+        counted =
+            List.map .session units
+
+        hasNoCountedUnit : Running -> Bool
+        hasNoCountedUnit running =
+            not (List.any (\id -> List.member id counted) (running.session :: running.formerly))
+
+        sessions : List Running
+        sessions =
+            List.filter (\r -> waitsInTerminal r && hasNoCountedUnit r) board.running
+    in
+    List.length units + List.length sessions
 
 
 {-| A live unit that is blocked and waiting on the owner.
@@ -144,7 +192,7 @@ type Status
 
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo, notifications and units replace the board's. Its cards replace those with the same id where they
+undo, notifications, units and running sessions replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest. A
 session in the reply also replaces the session's project and what is said of it,
 such as what it waits for. A session the
@@ -229,7 +277,7 @@ upsert key replace new items =
 
 decoder : Decoder Board
 decoder =
-    Decode.map7 Board
+    Decode.map8 Board
         (Decode.field "seq" Decode.int)
         (Decode.oneOf
             [ Decode.field "home" Decode.string
@@ -246,6 +294,11 @@ decoder =
             , Decode.succeed [] -- a board saved before units existed
             ]
         )
+        (Decode.oneOf
+            [ Decode.field "running" (Decode.list runningDecoder)
+            , Decode.succeed [] -- a board saved before running sessions existed
+            ]
+        )
         (Decode.field "sessions" (Decode.list sessionDecoder))
         (Decode.maybe (Decode.field "undo" Decode.string))
         (Decode.maybe (Decode.field "notifications" notificationsDecoder))
@@ -256,6 +309,18 @@ notificationsDecoder =
     Decode.map2 Notifications
         (Decode.field "key" Decode.string)
         (Decode.field "devices" (Decode.list Decode.string))
+
+
+runningDecoder : Decoder Running
+runningDecoder =
+    Decode.map7 Running
+        (Decode.field "session" Decode.string)
+        (Decode.oneOf [ Decode.field "formerly" (Decode.list Decode.string), Decode.succeed [] ])
+        (Decode.field "name" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "status" Decode.string)
+        (optionalString "waitingFor")
+        (Decode.field "docket" Decode.string)
 
 
 unitDecoder : Decoder Unit
@@ -505,6 +570,7 @@ encodeWith cardEncoder board =
          , ( "prefixes", Encode.list Encode.string board.prefixes )
          , ( "sessions", Encode.list (encodeSession cardEncoder) board.sessions )
          , ( "units", Encode.list encodeUnit board.units )
+         , ( "running", Encode.list encodeRunning board.running )
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
@@ -516,6 +582,19 @@ encodeNotifications notifications =
     Encode.object
         [ ( "key", Encode.string notifications.key )
         , ( "devices", Encode.list Encode.string notifications.devices )
+        ]
+
+
+encodeRunning : Running -> Encode.Value
+encodeRunning running =
+    Encode.object
+        [ ( "session", Encode.string running.session )
+        , ( "formerly", Encode.list Encode.string running.formerly )
+        , ( "name", Encode.string running.name )
+        , ( "project", Encode.string running.project )
+        , ( "status", Encode.string running.status )
+        , ( "waitingFor", Encode.string running.waitingFor )
+        , ( "docket", Encode.string running.docket )
         ]
 
 

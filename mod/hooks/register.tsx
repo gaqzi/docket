@@ -198,9 +198,10 @@ async function poll($: EngineInterface) {
   let claimed: { status: number; text: string }
   try {
     const id = await $.session.id()
-    claimed = await post($, `api/sessions/${encodeURIComponent(id)}/claim`)
+    claimed = await post($, `api/sessions/${encodeURIComponent(id)}/claim`, { on: await isOn($) })
   } catch {
-    // The docket is down or restarting; the next tick tries again.
+    // The docket is down or restarting, or the session's id or switch could not
+    // be read; the next tick tries again.
     busy = false
     return
   }

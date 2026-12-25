@@ -651,7 +651,7 @@ sessions invoiceCards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq invoiceCards =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "/home/ba", prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
 
 
 changed : List Board.Card -> Main.Msg
@@ -661,6 +661,7 @@ changed cards =
         , undo = Nothing
         , seq = 2
         , home = "/home/ba"
+        , running = []
         , prefixes = [ "shop" ]
         , units = []
         , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
@@ -677,6 +678,7 @@ undoable cards =
         , undo = Maybe.map .id (List.head cards)
         , seq = 2
         , home = "/home/ba"
+        , running = []
         , prefixes = [ "shop" ]
         , units = []
         , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]

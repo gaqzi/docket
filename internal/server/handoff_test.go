@@ -1741,7 +1741,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 			maps.Copy(session, tt.label)
 			maps.Copy(session, tt.replacement(e))
 			changes := func(sessions ...map[string]any) string {
-				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "prefixes": []any{}})
+				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}})
 			}
 
 			before := e.do("GET", "/api/board?since="+strconv.Itoa(tt.seq-1), "", "")

@@ -385,6 +385,7 @@ linking =
     , undo = Nothing
     , seq = 1
     , home = ""
+    , running = []
     , prefixes = [ "bl", "sh" ]
     , units = []
     , sessions =

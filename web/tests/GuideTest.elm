@@ -552,6 +552,14 @@ suite =
                         , Query.findAll [ piece "work-project", containing [ part "header", attribute (Html.Attributes.attribute "data-blocked" "true") ] ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ piece "work-project", state "folded" ] >> Query.index 0 >> Query.findAll [ piece "work-session" ] >> Query.count (Expect.equal 0)
                         ]
+        , test "the Work sample lists no session last in its project, as the page does" <|
+            \_ ->
+                shown
+                    |> Query.find [ piece "work-project", containing [ part "label", exactText "no session" ] ]
+                    |> Query.findAll [ piece "work-session" ]
+                    |> Query.index -1
+                    |> Query.find [ part "label" ]
+                    |> Query.has [ exactText "no session" ]
         , test "the Work heading is an h3 before Colours" <|
             \_ ->
                 shown

@@ -623,7 +623,7 @@ boardOf seq sessions =
         , ( "sessions", Encode.list sessionJson sessions )
         ]
         |> Decode.decodeValue Board.decoder
-        |> Result.withDefault { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = [] }
+        |> Result.withDefault { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 {-| The session as the board writes it, with what docket adds about it, each
@@ -634,7 +634,7 @@ sessionJson ( session, about ) =
     let
         fields : List ( String, Encode.Value )
         fields =
-            Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ session ] }
+            Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session ] }
                 |> Decode.decodeValue (Decode.field "sessions" (Decode.index 0 (Decode.keyValuePairs Decode.value)))
                 |> Result.withDefault []
 

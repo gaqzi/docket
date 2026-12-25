@@ -735,7 +735,7 @@ stackOfThreeWith status =
         sessions =
             [ Fixtures.session [ { card | status = status }, { card | id = "c2" }, { card | id = "c3" } ] ]
     in
-    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
+    Main.update (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = sessions })) Fixtures.fresh
         |> Tuple.first
         |> Main.view
         |> Query.fromHtml

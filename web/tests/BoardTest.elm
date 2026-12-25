@@ -29,7 +29,7 @@ suite =
                     (\( name, undo, want ) ->
                         test name <|
                             \_ ->
-                                Board.encode { seq = 2, home = "", prefixes = [], units = [], sessions = [], notifications = Nothing, undo = undo }
+                                Board.encode { seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, undo = undo }
                                     |> Decode.decodeValue (Decode.maybe (Decode.field "undo" Decode.string))
                                     |> Expect.equal (Ok want)
                     )
@@ -37,15 +37,68 @@ suite =
                 )
             , test "is the changes reply's after a merge, gone when it has none" <|
                 \_ ->
-                    Board.merge { seq = 3, home = "", prefixes = [], units = [], sessions = [], notifications = Nothing, undo = Nothing }
-                        { seq = 2, home = "", prefixes = [], units = [], sessions = [], notifications = Nothing, undo = Just "c3" }
+                    Board.merge { seq = 3, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, undo = Nothing }
+                        { seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [], notifications = Nothing, undo = Just "c3" }
                         |> .undo
                         |> Expect.equal Nothing
             ]
         , decoderSuite
         , encodeSuite
         , startedSuite
+        , runningSuite
         ]
+
+
+runningSuite : Test
+runningSuite =
+    describe "the running sessions"
+        [ test "are read from the reply, waitingFor and formerly empty when absent" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"sessions":[],"running":[
+                    {"session":"s1","formerly":["s0"],"name":"Fix fonts","project":"shop","status":"waiting","waitingFor":"permission prompt","docket":"off"},
+                    {"session":"s2","name":"","project":"docket","status":"","docket":"unknown"}
+                ]}"""
+                    |> Result.map .running
+                    |> Expect.equal
+                        (Ok
+                            [ fontsSession
+                            , { session = "s2", formerly = [], name = "", project = "docket", status = "", waitingFor = "", docket = "unknown" }
+                            ]
+                        )
+        , describe "are kept by the encoding that is read back"
+            (List.map
+                (\( name, encode ) ->
+                    test name <|
+                        \_ ->
+                            let
+                                board : Board.Board
+                                board =
+                                    runningBoard [ fontsSession, Fixtures.running "s2" ]
+                            in
+                            encode board
+                                |> Decode.decodeValue Board.decoder
+                                |> Expect.equal (Ok board)
+                )
+                [ ( "Board.encode", Board.encode )
+                , ( "Board.encodeByRef", Board.encodeByRef )
+                ]
+            )
+        , test "are the changes reply's after a merge" <|
+            \_ ->
+                Board.merge (runningBoard [ Fixtures.running "s2" ]) (runningBoard [ fontsSession ])
+                    |> .running
+                    |> Expect.equal [ Fixtures.running "s2" ]
+        ]
+
+
+fontsSession : Board.Running
+fontsSession =
+    { session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off" }
+
+
+runningBoard : List Board.Running -> Board.Board
+runningBoard running =
+    { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = [], running = running, sessions = [] }
 
 
 startedSuite : Test
@@ -157,7 +210,7 @@ idle =
 
 startedBoard : List Board.Session -> Board.Board
 startedBoard sessions =
-    { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 decoderSuite : Test
@@ -180,6 +233,7 @@ decoderSuite =
                         , undo = Nothing
                         , seq = 3
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = []
                         , sessions =
@@ -398,6 +452,7 @@ decoderSuite =
                             , undo = Nothing
                             , seq = 2
                             , home = ""
+                            , running = []
                             , prefixes = []
                             , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                             , sessions = []
@@ -412,6 +467,7 @@ decoderSuite =
                             , undo = Nothing
                             , seq = 2
                             , home = ""
+                            , running = []
                             , prefixes = []
                             , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                             , sessions = []
@@ -441,6 +497,7 @@ decoderSuite =
                         , undo = Nothing
                         , seq = 2
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [], session = "", sessionName = "" } ]
                         , sessions = []
@@ -468,6 +525,7 @@ decoderSuite =
                         , undo = Nothing
                         , seq = 2
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = [ { unit = "dk-1", project = "docket", title = "T", standing = "working", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } ]
                         , sessions = []
@@ -479,15 +537,15 @@ decoderSuite =
         , test "decodes a board without units as no units" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 4, home = "", prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
         , test "decodes the notifications of a board that can turn them on" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[],"notifications":{"key":"public-key","devices":["https://push.example/1"]}}"""
-                    |> Expect.equal (Ok { notifications = Just { key = "public-key", devices = [ "https://push.example/1" ] }, undo = Nothing, seq = 4, home = "", prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Just { key = "public-key", devices = [ "https://push.example/1" ] }, undo = Nothing, seq = 4, home = "", running = [], prefixes = [], units = [], sessions = [] })
         , test "decodes an empty board" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":0,"units":[],"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 0, home = "", prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] })
         , test "decodes the statuses answered and sent with their answer" <|
             \_ ->
                 let
@@ -637,6 +695,7 @@ encodeSuite =
                         , undo = Nothing
                         , seq = 7
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = []
                         , sessions =
@@ -681,6 +740,7 @@ encodeSuite =
                                     , undo = Nothing
                                     , seq = 1
                                     , home = ""
+                                    , running = []
                                     , prefixes = []
                                     , units = []
                                     , sessions =
@@ -697,7 +757,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -726,7 +786,7 @@ encodeSuite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -744,6 +804,7 @@ encodeSuite =
                         , undo = Nothing
                         , seq = 2
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
                         , sessions = []
@@ -761,6 +822,7 @@ encodeSuite =
                         , undo = Nothing
                         , seq = 1
                         , home = ""
+                        , running = []
                         , prefixes = []
                         , units = []
                         , sessions =
@@ -807,7 +869,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
@@ -815,15 +877,15 @@ encodeSuite =
                         ]
         , test "writes no follows key for a card that follows none" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.card ] ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.card ] ] }
                     |> Encode.encode 0
                     |> String.contains "\"follows\""
                     |> Expect.equal False
         , test "round trips an empty board" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 0, home = "", prefixes = [], units = [], sessions = [] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 0, home = "", prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 0, home = "", running = [], prefixes = [], units = [], sessions = [] })
         , test "decodes the home folder" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"home":"/home/ba","units":[],"sessions":[]}"""
@@ -831,13 +893,13 @@ encodeSuite =
                     |> Expect.equal (Ok "/home/ba")
         , test "round trips the home folder" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", prefixes = [], units = [], sessions = [] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [] }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", prefixes = [], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "/home/ba", running = [], prefixes = [], units = [], sessions = [] })
         , test "decodes the prefixes of the known projects" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"prefixes":["bl","sh"],"units":[],"sessions":[]}"""
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [ "bl", "sh" ], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] })
         , test "a board saved before prefixes existed has none" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"units":[],"sessions":[]}"""
@@ -845,7 +907,7 @@ encodeSuite =
                     |> Expect.equal (Ok [])
         , test "round trips the prefixes" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [ "bl", "sh" ], units = [], sessions = [] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] }
                     |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [ "bl", "sh" ], units = [], sessions = [] })
+                    |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] })
         ]

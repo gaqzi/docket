@@ -328,7 +328,7 @@ replacedOnC1 =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Model

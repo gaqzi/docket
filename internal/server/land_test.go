@@ -436,7 +436,7 @@ func TestServer_a_changes_reply_carries_a_session_that_began_landing_after_the_s
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
 			sessions := e.shownLandingSessions(tt.shown, "claude-1")
-			e.requireJSON(mustJSONString(map[string]any{"seq": 4, "sessions": sessions, "home": e.home, "units": []any{}, "prefixes": []any{}}), got, 200)
+			e.requireJSON(mustJSONString(map[string]any{"seq": 4, "sessions": sessions, "home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}}), got, 200)
 		})
 	}
 }

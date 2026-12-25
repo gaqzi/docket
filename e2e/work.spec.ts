@@ -1,18 +1,21 @@
 // Browser tests of the Work section, a tree of project, session and unit lines.
-// They alone prove the wiring from records on disk through the server's scan and
-// /api/board to the tree in the page, that real clicks on a unit's title, icon
+// They alone prove the wiring from session files and records on disk through the
+// server's scan and /api/board to the tree in the page, a running session with
+// no unit and its waiting threads included, that real clicks on a unit's title, icon
 // and line button and on a project's header reach their toggles, and the CSS:
 // one-line headers and unit lines, waiting counts that add no height or box
 // style to their lines, the 800 and 600 pixel widths and the mark's colour and
-// bar in both schemes.
+// bar in both schemes, and a session line that wraps on a phone, keeping every
+// part in view.
 // Tested elsewhere: the records' parsing, scan, standings, order, landed filter
 // and listing once are go test (internal/work/scan_test.go,
-// internal/server/work_test.go and status_test.go). The tree's grouping and
+// internal/server/work_test.go and status_test.go), as are running sessions and
+// their claims. The tree's grouping and
 // labels are web/tests/WorkTreeTest.elm; the icons, summary, chevrons, mark and
 // details parts are web/tests/PieceUnitTest.elm; what a standing shows, folding,
 // ask counts and polls are web/tests/MainTest.elm.
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Locator, Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -31,7 +34,7 @@ const unitOf = (page: Page, id: string) =>
   });
 
 // The background of the tree scenarios: a session file for "s-1a2b3c4d5e"
-// named "Docket dispatch", units dk-1 (working) and dk-2 (done) under it, and
+// named "Docket dispatch" and busy, units dk-1 (working) and dk-2 (done) under it, and
 // dk-3 under a session that no longer runs. A stand-in bd on PATH answers the
 // prefix "dk", so each unit's id is a bead link.
 async function startWithTree(): Promise<Server> {
@@ -55,6 +58,7 @@ exit 1
       sessionId: "s-1a2b3c4d5e",
       name: "Docket dispatch",
       cwd,
+      status: "busy",
     }),
   );
   const dead = spawnSync(process.execPath, ["-e", ""]);
@@ -109,6 +113,35 @@ test("the Work section reads project, then session, then units", async ({
 }) => {
   const own = await startWithTree();
   try {
+    // A second running session, with 2 open threads and no unit.
+    const cwd = join(own.dir, "p", "docket");
+    writeFileSync(
+      join(own.sessions, `${process.ppid}.json`),
+      JSON.stringify({
+        pid: process.ppid,
+        sessionId: "s-4d5e6f7a8b",
+        name: "Plan the backlog",
+        cwd,
+        status: "idle",
+      }),
+    );
+    const posted = await page.request.post(`${own.url}/api/asks`, {
+      data: {
+        session: "s-4d5e6f7a8b",
+        project: cwd,
+        source: "story-1",
+        kind: "story",
+        briefing: "the backlog",
+        asks: ["Which first?", "Which next?"].map((question) => ({
+          question,
+          options: ["Yes", "No"],
+          recommendation: "Yes",
+          why: "less to read",
+        })),
+      },
+    });
+    expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+
     await page.goto(`${own.url}/work`);
 
     const projects = page.locator('#work [data-piece="work-project"]');
@@ -118,13 +151,20 @@ test("the Work section reads project, then session, then units", async ({
     await expect(sessions.locator('[data-part="label"]')).toHaveText([
       "Docket dispatch",
       "s-9f8e7d",
+      "Plan the backlog",
     ]);
+    await expect(sessions.nth(0).locator('[data-part="status"]')).toHaveText("busy");
     await expect(
       sessions.nth(0).locator('[data-piece="unit"] [data-part="id"]'),
     ).toHaveText(["dk-2", "dk-1"]);
     await expect(
       sessions.nth(1).locator('[data-piece="unit"] [data-part="id"]'),
     ).toHaveText(["dk-3"]);
+    await expect(sessions.nth(2).locator('[data-part="status"]')).toHaveText("idle");
+    await expect(sessions.nth(2).locator('[data-part="waiting"]')).toHaveText(
+      "2 threads waiting",
+    );
+    await expect(sessions.nth(2).locator('[data-piece="unit"]')).toHaveCount(0);
   } finally {
     own.stop();
   }
@@ -248,6 +288,30 @@ const projectOf = (page: Page, name: string) =>
     }),
   });
 
+// The parts of a session line: all of them, those not wholly inside the line,
+// and those cut short.
+const partsInView = (line: Locator) =>
+  line.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const parts = Array.from(el.querySelectorAll<HTMLElement>("[data-part]"));
+    const names = (of: HTMLElement[]) => of.map((part) => part.dataset.part ?? "");
+    return {
+      parts: names(parts),
+      outside: names(
+        parts.filter((part) => {
+          const r = part.getBoundingClientRect();
+          return !(
+            r.left >= box.left - 0.5 &&
+            r.right <= box.right + 0.5 &&
+            r.top >= box.top - 0.5 &&
+            r.bottom <= box.bottom + 0.5
+          );
+        }),
+      ),
+      cut: names(parts.filter((part) => part.scrollWidth > part.clientWidth)),
+    };
+  });
+
 test("a Work line is one line high and a project at most 800 wide", async ({
   page,
 }) => {
@@ -269,6 +333,24 @@ test("a Work line is one line high and a project at most 800 wide", async ({
     "lg-7": { project: `/p/${long}`, title: "Long", lines: ["standing: paused"] },
   });
   try {
+    // Two waiting sessions in a project of their own, there before the page is
+    // opened so that no rescan is waited for.
+    const cwd = join(own.dir, "p", "phone");
+    const waits = (pid: number, id: string, name: string, waitingFor: string) =>
+      writeFileSync(
+        join(own.sessions, `${pid}.json`),
+        JSON.stringify({
+          pid,
+          sessionId: id,
+          name,
+          cwd,
+          status: "waiting",
+          waitingFor,
+        }),
+      );
+    waits(process.ppid, "s-backlog", "Plan the backlog", "permission prompt");
+    waits(1, "s-fonts", "Fix fonts", "permission prompt");
+
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${own.url}/work`);
     const docket = projectOf(page, "docket");
@@ -405,6 +487,104 @@ test("a Work line is one line high and a project at most 800 wide", async ({
           fontWeight: "700",
           fontSize: lineFontSize,
         });
+      }
+    });
+
+    const lineOf = (label: string) =>
+      projectOf(page, "phone")
+        .locator(".session-line")
+        .filter({ hasText: label });
+    const backlog = lineOf("Plan the backlog");
+    const fonts = lineOf("Fix fonts");
+    const oneLine = (
+      await projectOf(page, "shop").locator(".session-line").boundingBox()
+    )?.height;
+
+    await test.step("a session line on a phone wraps to keep every part in view", async () => {
+      const off = await page.request.post(
+        `${own.url}/api/sessions/s-fonts/claim`,
+        { data: { on: false } },
+      );
+      expect(off.status(), "a claim for a session with no thread").toBe(404);
+      const posted = await page.request.post(`${own.url}/api/asks`, {
+        data: {
+          session: "s-backlog",
+          project: cwd,
+          source: "story-1",
+          kind: "story",
+          briefing: "the backlog",
+          asks: ["Which first?", "Which next?"].map((question) => ({
+            question,
+            options: ["Yes", "No"],
+            recommendation: "Yes",
+            why: "less to read",
+          })),
+        },
+      });
+      expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+      await expect(backlog.locator('[data-part="waiting"]')).toHaveText(
+        "2 threads waiting",
+      );
+      await expect(fonts.locator('[data-part="no-docket"]')).toHaveText(
+        "without docket",
+      );
+
+      for (const line of [backlog, fonts]) {
+        expect(
+          (await line.boundingBox())?.height,
+          "a line whose parts fit should be one line high",
+        ).toBe(oneLine);
+      }
+      for (const width of [390, 375, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+
+        expect(await partsInView(backlog), `Plan the backlog at ${width}`).toEqual({
+          parts: ["label", "status", "waiting"],
+          outside: [],
+          cut: [],
+        });
+        expect(await partsInView(fonts), `Fix fonts at ${width}`).toEqual({
+          parts: ["label", "status", "no-docket"],
+          outside: [],
+          cut: [],
+        });
+        expect(
+          (await projectOf(page, "shop").locator(".session-line").boundingBox())
+            ?.height,
+          `a short line should stay one line high at ${width}`,
+        ).toBe(oneLine);
+      }
+    });
+
+    await test.step("a part longer than a whole line pushes no other part out of view", async () => {
+      const reason = "x".repeat(200);
+      const name = `Fix fonts ${"and every other one ".repeat(10).trim()}`;
+      waits(process.ppid, "s-backlog", "Plan the backlog", reason);
+      waits(1, "s-fonts", name, "permission prompt");
+      await expect(backlog.locator('[data-part="status"]')).toHaveText(
+        `waiting: ${reason}`,
+      );
+      await expect(fonts.locator('[data-part="label"]')).toHaveText(name);
+
+      for (const width of [390, 375, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+
+        expect(await partsInView(backlog), `a long status at ${width}`).toEqual({
+          parts: ["label", "status", "waiting"],
+          outside: [],
+          cut: [],
+        });
+        expect(await partsInView(fonts), `a long name at ${width}`).toEqual({
+          parts: ["label", "status", "no-docket"],
+          outside: [],
+          cut: ["label"],
+        });
+        expect(
+          await fonts
+            .locator('[data-part="label"]')
+            .evaluate((el) => getComputedStyle(el).textOverflow),
+          `a long name should end in an ellipsis at ${width}`,
+        ).toBe("ellipsis");
       }
     });
   } finally {

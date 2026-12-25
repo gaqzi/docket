@@ -3,7 +3,7 @@ module Title exposing (fromBoard)
 import Board exposing (Status(..))
 
 
-{-| The tab's title: the count of asks waiting on the owner (open and parked) and of units that need them in the terminal.
+{-| The tab's title: the count of asks waiting on the owner (open and parked) and of units and sessions that need them in the terminal.
 -}
 fromBoard : Board.Board -> String
 fromBoard board =
@@ -17,7 +17,7 @@ fromBoard board =
 
         blocked : Int
         blocked =
-            List.length (Board.blockedInTerminal board)
+            Board.blockedCount board
     in
     case ( waiting, blocked ) of
         ( 0, 0 ) ->

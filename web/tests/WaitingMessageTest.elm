@@ -53,6 +53,34 @@ scenarios =
             \_ ->
                 Main.requestsFor (modelAfter [ loaded [ waiting "s1" ] ]) (Main.WaitingToggled "s1" True)
                     |> Expect.equal []
+        , test "a session also listed as waiting on Work shows its status there and keeps its flag and message on Threads" <|
+            \_ ->
+                let
+                    listed : Board.Running
+                    listed =
+                        Fixtures.running "s1"
+
+                    board : Board.Board
+                    board =
+                        boardAt 1 [ waiting "s1" ]
+
+                    bothLists : Main.Msg
+                    bothLists =
+                        Main.BoardLoaded Nothing (Ok { board | running = [ { listed | status = "waiting", waitingFor = "permission prompt" } ] })
+                in
+                ( Main.update bothLists onWork |> Tuple.first |> viewing, after [ bothLists ] )
+                    |> Expect.all
+                        [ Tuple.first
+                            >> Query.find [ dataPiece "work-session" ]
+                            >> Query.find [ part "status" ]
+                            >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Tuple.second
+                            >> flagOf "s1"
+                            >> Expect.all
+                                [ Query.find [ part "waiting-for" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                                , Query.find [ part "first-line" ] >> Query.has [ exactText "I'll run the migration now." ]
+                                ]
+                        ]
         ]
 
 
@@ -162,6 +190,13 @@ saved =
 -- helpers
 
 
+{-| The page as fresh, open on the Work tab.
+-}
+onWork : Main.Model
+onWork =
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Nothing, touch = False } |> Tuple.first
+
+
 modelAfter : List Main.Msg -> Main.Model
 modelAfter msgs =
     List.foldl (\msg model -> Main.update msg model |> Tuple.first) Fixtures.fresh msgs
@@ -179,7 +214,7 @@ viewing model =
 
 boardAt : Int -> List Board.Session -> Board.Board
 boardAt seq sessions =
-    { notifications = Nothing, undo = Nothing, seq = seq, home = "", prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Msg
@@ -278,6 +313,11 @@ isClosed flag =
 openAttribute : Selector
 openAttribute =
     attribute (Html.Attributes.attribute "open" "")
+
+
+dataPiece : String -> Selector
+dataPiece name =
+    attribute (Html.Attributes.attribute "data-piece" name)
 
 
 part : String -> Selector

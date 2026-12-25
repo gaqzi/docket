@@ -27,6 +27,7 @@ suite =
         , foldSuite
         , summarySuite
         , sessionSuite
+        , inTerminalSuite
         , lineSuite
         , idSuite
         , iconSuite
@@ -191,6 +192,12 @@ foldSuite =
                         , attribute (Html.Attributes.title "1 ready to land, 1 blocked on you, 2 working")
                         , exactText "✓1 !1 ▶2"
                         ]
+        , test "a project with no units has no summary in its header" <|
+            \_ ->
+                projectWith "docket" [] False 0 []
+                    |> header
+                    |> Query.findAll [ attribute (Html.Attributes.attribute "role" "img") ]
+                    |> Query.count (Expect.equal 0)
         , test "folded sessions are not rendered" <|
             \_ ->
                 projectWith "docket" [] True 0 [ session "Docket dispatch" 0 [] ]
@@ -220,6 +227,26 @@ unmarked name units =
             projectWith "docket" units False 0 []
                 |> header
                 |> Query.has [ attribute (Html.Attributes.attribute "data-blocked" "false") ]
+
+
+inTerminalSuite : Test
+inTerminalSuite =
+    describe "a project with a session waiting in its terminal is marked blocked, its summary counting units only"
+        (List.map
+            (\( title, folded ) ->
+                test title <|
+                    \_ ->
+                        Piece.workProject { name = "docket", units = [ unitIn "working" "" ], folded = folded, waiting = 0, inTerminal = True, onToggle = Toggled, sessions = [] }
+                            |> header
+                            |> Expect.all
+                                [ Query.has [ attribute (Html.Attributes.attribute "data-blocked" "true") ]
+                                , Query.find [ dataPart "summary" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-label" "1 working") ]
+                                ]
+            )
+            [ ( "unfolded", False )
+            , ( "folded", True )
+            ]
+        )
 
 
 sessionSuite : Test
@@ -253,6 +280,22 @@ sessionSuite =
                     |> Query.fromHtml
                     |> Query.find [ dataPart "waiting" ]
                     |> Query.has [ exactText "2 threads waiting" ]
+        , test "a session with a status and without docket says both" <|
+            \_ ->
+                Piece.workSession { label = "Fix fonts", status = "waiting: permission prompt", withoutDocket = True, waiting = 0, units = [] }
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.find [ dataPart "status" ] >> Query.has [ exactText "waiting: permission prompt" ]
+                        , Query.find [ dataPart "no-docket" ] >> Query.has [ exactText "without docket" ]
+                        ]
+        , test "a session with no status and not without docket says neither" <|
+            \_ ->
+                session "Docket dispatch" 0 []
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.hasNot [ dataPart "status" ]
+                        , Query.hasNot [ dataPart "no-docket" ]
+                        ]
         ]
 
 
@@ -544,7 +587,7 @@ closed given =
 
 session : String -> Int -> List (Html.Html Msg) -> Html.Html Msg
 session label waiting units =
-    Piece.workSession { label = label, waiting = waiting, units = units }
+    Piece.workSession { label = label, status = "", withoutDocket = False, waiting = waiting, units = units }
 
 
 project : String -> Html.Html Msg
@@ -554,7 +597,7 @@ project name =
 
 projectWith : String -> List Board.Unit -> Bool -> Int -> List (Html.Html Msg) -> Html.Html Msg
 projectWith name units folded waiting sessions =
-    Piece.workProject { name = name, units = units, folded = folded, waiting = waiting, onToggle = Toggled, sessions = sessions }
+    Piece.workProject { name = name, units = units, folded = folded, waiting = waiting, inTerminal = False, onToggle = Toggled, sessions = sessions }
 
 
 unitIn : String -> String -> Board.Unit

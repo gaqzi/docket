@@ -91,7 +91,7 @@ func TestServer_a_waiting_session_is_flagged_on_the_board_with_its_last_message_
 		`{"kind":"heading","level":1,"inlines":[{"kind":"text","text":"Plan"}]},`+
 		`{"kind":"paragraph","inlines":[{"kind":"text","text":"I'll run the "},{"kind":"strong","inlines":[{"kind":"text","text":"migration"}]},{"kind":"text","text":" now."}]}]}},`+
 		`{"session":"s2","project":"/work/shop","cards":[`+shopCard("c2", "Which disk?", "open", "")+`]}],`+
-		`"home":"","units":[],"prefixes":[]}`, got, 200)
+		`"home":"","units":[],"running":[],"prefixes":[]}`, got, 200)
 }
 
 func TestServer_a_state_that_cannot_be_logged_fails_and_is_logged_when_posted_again(t *testing.T) {
@@ -307,7 +307,7 @@ func TestServer_a_state_of_a_session_that_never_asked_creates_no_session_on_the_
 	claimed := e.claim("s1")
 
 	e.requireJSON(`{}`, posted, 200)
-	e.requireJSON(`{"seq":1,"sessions":[],"home":"","units":[],"prefixes":[]}`, got, 200)
+	e.requireJSON(`{"seq":1,"sessions":[],"home":"","units":[],"running":[],"prefixes":[]}`, got, 200)
 	e.requireRefused(claimed, 404, "unknown session s1")
 }
 

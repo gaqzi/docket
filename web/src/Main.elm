@@ -1121,7 +1121,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], undo = Nothing, notifications = Nothing }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing }
             , backlog = Nothing
             , layout = Layout.empty
             , slots = []
@@ -3074,7 +3074,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && not (tagsDiffer model.boardTag tag) then
                 noteHeldRefusals { held | boardTag = tag }
 
             else
@@ -6257,7 +6257,7 @@ viewBar model =
             Piece.tabs
                 { current = model.screen
                 , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
-                , blocked = List.length (Board.blockedInTerminal (drawnBoard model))
+                , blocked = Board.blockedCount (drawnBoard model)
                 , ready = Maybe.map readyCount model.backlog
                 , onOpen = TabOpened
                 }
@@ -6331,7 +6331,7 @@ countShown sessions =
 
 viewWork : Model -> Html Msg
 viewWork model =
-    if not (List.isEmpty model.board.units) then
+    if not (List.isEmpty model.board.units && List.isEmpty model.board.running) then
         Piece.work { projects = List.map (viewWorkProject model) (WorkTree.build (drawnBoard model)) }
 
     else if model.boardArrived then
@@ -6348,6 +6348,7 @@ viewWorkProject model project =
         , units = List.concatMap .units project.sessions
         , folded = Set.member project.name model.foldedProjects
         , waiting = List.sum (List.map .waiting project.sessions)
+        , inTerminal = List.any .inTerminal project.sessions
         , onToggle = ProjectToggled project.name
         , sessions = List.map (viewWorkSession model project.name) project.sessions
         }
@@ -6357,6 +6358,8 @@ viewWorkSession : Model -> String -> WorkTree.SessionNode -> Html Msg
 viewWorkSession model projectName node =
     Piece.workSession
         { label = node.label
+        , status = node.status
+        , withoutDocket = node.withoutDocket
         , waiting = node.waiting
         , units =
             List.map

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,9 +49,14 @@ func removeHandOff(path string) error {
 	return nil
 }
 
-// readHandOff returns the content of the hand-off file, "" when there is none.
-// A path that is no regular file is an error, and is not opened, as opening a
-// named pipe blocks until it has a writer.
+// errHandOffTooLarge is a hand-off file of more than maxBodyBytes. Its text is
+// the error of the restart.failed line.
+var errHandOffTooLarge = errors.New("the hand-off is larger than 1 MiB")
+
+// readHandOff returns the content of the hand-off file, "" when there is none,
+// and errHandOffTooLarge for one over maxBodyBytes, of which it reads no more
+// than one byte beyond that. A path that is no regular file is an error, and is
+// not opened, as opening a named pipe blocks until it has a writer.
 func readHandOff(path string) (string, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -62,9 +68,20 @@ func readHandOff(path string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("cannot read the hand-off %s: not a regular file but %s", path, info.Mode().Type())
 	}
-	content, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	file, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, maxBodyBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
+	}
+	if len(content) > maxBodyBytes {
+		return "", errHandOffTooLarge
 	}
 	return string(content), nil
 }
@@ -159,6 +176,9 @@ func (s *server) follow(ctx context.Context, l board.Landing) error {
 		return s.restart(ctx, l)
 	}
 	content, err := readHandOff(handOffPath(s.logDir, l.Session))
+	if errors.Is(err, errHandOffTooLarge) {
+		return s.failHandOff(l, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -234,6 +254,23 @@ func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Land
 	return held, held.HandOff != "", nil
 }
 
+// failHandOff records why the hand-off of the landing cannot be taken, which
+// ends the landing, unless it was stopped, is over or has its hand-off by now. A
+// card posted since the land calls it off instead. It takes mu.
+func (s *server) failHandOff(l board.Landing, cause error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, open := s.landingLocked(l.Session)
+	if !open || held.Seq != l.Seq || held.HandOff != "" {
+		return nil
+	}
+	if off, err := s.callOffLocked(l.Session); off || err != nil {
+		return err
+	}
+	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+	return err
+}
+
 // landingLocked returns the session's entry of board.State.Landings, and whether
 // it has one. The caller holds mu.
 func (s *server) landingLocked(session string) (board.Landing, bool) {
@@ -247,8 +284,9 @@ func (s *server) landingLocked(session string) (board.Landing, bool) {
 
 // lookForLastHandOff takes, before the end of the session is recorded, a last
 // look at a landing with no finished hand-off: a card posted since the land
-// calls it off, else a complete hand-off file is recorded. A file that cannot be
-// read is written to stderr and counts as not complete. The caller holds mu.
+// calls it off, else a complete hand-off file is recorded, and one that is too
+// large is recorded as a failed restart. A file that cannot be read is written
+// to stderr and counts as not complete. The caller holds mu.
 func (s *server) lookForLastHandOff(session string) error {
 	l, open := s.landingLocked(session)
 	if !open || l.HandOff != "" {
@@ -258,6 +296,10 @@ func (s *server) lookForLastHandOff(session string) error {
 		return err
 	}
 	content, err := readHandOff(handOffPath(s.logDir, session))
+	if errors.Is(err, errHandOffTooLarge) {
+		_, err = s.record(session, board.ActionRestartFailed, board.RestartFailed{Error: err.Error()})
+		return err
+	}
 	if err != nil {
 		fmt.Fprintf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
 		return nil

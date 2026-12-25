@@ -34,7 +34,8 @@ const (
 	ActionHandOffAskFailed  = "handoff.ask-failed"
 	// ActionRestartOpening is docket about to ask rex for the successor's tab.
 	ActionRestartOpening = "restart.opening"
-	// ActionRestartFailed is docket having failed to open the successor's tab.
+	// ActionRestartFailed is docket having failed to restart the session: its
+	// hand-off cannot be taken, or the successor's tab did not open.
 	ActionRestartFailed = "restart.failed"
 	// ActionClosed is docket having closed the tab of a session: of a replaced
 	// one on its own, or of a landed one when the owner asks.
@@ -129,8 +130,9 @@ type land struct {
 	opening string
 	next    string
 	closed  bool
-	// over says that docket has nothing more to do.
-	over bool
+	// over says that docket has nothing more to do, and failed that this is
+	// because the restart failed.
+	over, failed bool
 }
 
 // label sets the note the board shows of the land, as of the line at seq.
@@ -305,9 +307,10 @@ func (s *State) CloseWindow(id string) (string, error) {
 	return s.starts[sess.tab].Window, nil
 }
 
-// landed reports whether the land is over with nothing to hand over.
+// landed reports whether the land is over with nothing to hand over. A failed
+// restart has not landed, with a hand-off or without one.
 func (l land) landed() bool {
-	return l.over && l.handOff == ""
+	return l.over && !l.failed && l.handOff == ""
 }
 
 // startedSession returns the session, or a Conflict Refusal when docket did not
@@ -427,7 +430,7 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.land.over = true
+			sess.land.over, sess.land.failed = true, true
 			sess.label(s.seq, "restart failed: "+d.Error)
 		}, nil
 	}

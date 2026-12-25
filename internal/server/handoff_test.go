@@ -929,6 +929,56 @@ func TestServer_a_tab_rex_cannot_open_at_the_restart_leaves_the_old_one_and_is_n
 	}
 }
 
+const (
+	tooLarge     = "the hand-off is larger than 1 MiB"
+	tooLargeNote = "restart failed: " + tooLarge
+)
+
+// The hand-off files of 1048577 bytes, one byte over 1 MiB.
+var (
+	tooLargeFile     = strings.Repeat("x", 1_048_560) + "\nEND OF HANDOVER\n"
+	tooLargeHalfFile = strings.Repeat("x", 1_048_577)
+)
+
+func tooLargeLine(session string) loggedLine {
+	return loggedLine{session, "restart.failed", map[string]any{"error": tooLarge}}
+}
+
+func TestServer_a_hand_off_file_over_1_MiB_fails_the_restart_for_good_and_is_not_landed(t *testing.T) {
+	t.Parallel()
+	const notLanded = "claude-1 has not landed"
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"one that ends with the sentinel", tooLargeFile},
+		{"one with no sentinel", tooLargeHalfFile},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.content)
+			calls, lines := e.commands(), len(e.lines())
+
+			e.poll(0)
+			shown, refused := e.marks("claude-1"), e.close("p1:8", "claude-1")
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.poll(10 * time.Minute)
+			e.restarted()
+			e.poll(time.Hour)
+			shownBack, refusedBack := e.marks("claude-1"), e.close("p1:9", "claude-1")
+
+			require.Equal(t, []loggedLine{tooLargeLine("claude-1")}, e.newLines(lines), "the failure alone, logged once")
+			require.Equal(t, calls, e.commands(), "no tab opened, closed or typed into")
+			require.Equal(t, marks{"landNote": tooLargeNote}, shown, "the failure shown, and nothing offered to close")
+			require.Equal(t, marks{"landNote": tooLargeNote}, shownBack, "the same after a docket restart")
+			e.requireNotClosed(notLanded, refused)
+			e.requireNotClosed(notLanded, refusedBack)
+		})
+	}
+}
+
 // fileNotice is the hand-off of a first prompt too long to hold it, the
 // hand-off file's path written F, as shortened writes it.
 const fileNotice = "Your hand-off is in F. Read it and carry on from it."
@@ -982,6 +1032,7 @@ func TestServer_a_first_prompt_over_102400_bytes_names_the_hand_off_file_instead
 		{"102400 bytes with the lead-in before a slash", "go", "/" + strings.Repeat("x", 102_385), "First prompt: <hand-off>"},
 		{"102401 bytes with the lead-in before a slash", "go", "/" + strings.Repeat("x", 102_386), fileNotice},
 		{"102402 bytes in 51211 characters", "/workflow:majordomo go", strings.Repeat("é", 51_191), "/workflow:majordomo " + fileNotice},
+		{"a hand-off file of 1048576 bytes, the largest that restarts", "go", strings.Repeat("x", 1_048_559), fileNotice},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

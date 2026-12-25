@@ -799,6 +799,36 @@ func TestServer_a_poll_under_way_at_an_end_records_the_hand_off_once(t *testing.
 	}
 }
 
+func TestServer_an_end_with_a_hand_off_file_over_1_MiB_fails_the_restart_and_keeps_showing_it(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"one that ends with the sentinel", tooLargeFile},
+		{"one with no sentinel", tooLargeHalfFile},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", tt.content)
+			calls, lines := e.commands(), len(e.lines())
+			want := marks{"ended": true, "landNote": tooLargeNote}
+
+			e.ends("claude-1")
+			shown := e.marks("claude-1")
+			e.restarted()
+			e.poll(10 * time.Minute)
+
+			require.Equal(t, []loggedLine{tooLargeLine("claude-1"), endedLine("claude-1")}, e.newLines(lines), "the failure and the end")
+			require.Equal(t, calls, e.commands(), "no tab opened, closed or typed into")
+			require.Equal(t, want, shown, "the failure shown after the end, and nothing offered to close")
+			require.Equal(t, want, e.marks("claude-1"), "the same after a docket restart")
+		})
+	}
+}
+
 // actionsOf is the actions of the session's lines after the first n.
 func (e *rexEnv) actionsOf(session string, n int) []string {
 	e.t.Helper()

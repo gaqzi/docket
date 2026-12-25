@@ -14,7 +14,8 @@ import (
 	"unicode"
 )
 
-// maxBodyBytes caps the JSON body of a request that carries one.
+// maxBodyBytes caps the JSON body of a request that carries one, and a hand-off
+// file; errHandOffTooLarge, the message logged for a larger one, says 1 MiB.
 const maxBodyBytes = 1 << 20
 
 var sessionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)

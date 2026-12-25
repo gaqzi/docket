@@ -22,7 +22,7 @@ type Removed struct {
 // RemovedAt returns the seq of the line that removed the session, and whether
 // the session is removed: a remove left it no card neither sent nor withdrawn,
 // and it has posted no ask since. A session the board does not hold is removed
-// once a remove forgot its state.
+// once a remove named it.
 func (s *State) RemovedAt(id string) (int, bool) {
 	removed := 0
 	if sess := s.session(id); sess != nil {
@@ -33,6 +33,13 @@ func (s *State) RemovedAt(id string) (int, bool) {
 	return removed, removed > 0
 }
 
+// Removable reports whether a session.removed line of the session has something
+// to remove: the board holds the session, or the state it last said it is in.
+func (s *State) Removable(id string) bool {
+	_, stated := s.states[id]
+	return stated || s.session(id) != nil
+}
+
 // LandStoppedSince reports whether a line after seq stopped the landing of the
 // session: a remove, whether or not that took it off the board, or an end with
 // no finished hand-off.
@@ -41,7 +48,9 @@ func (s *State) LandStoppedSince(id string, seq int) bool {
 	return sess != nil && sess.lastStopped > seq
 }
 
-// planRemoved is plan for a session.removed line.
+// planRemoved is plan for a session.removed line. Of a session the board does
+// not hold it forgets what the session last said and keeps it removed, as a new
+// file may not hold what it removes.
 func (s *State) planRemoved(l log.Line) (func(), error) {
 	var d Removed
 	if err := decode(l, &d); err != nil {
@@ -49,22 +58,17 @@ func (s *State) planRemoved(l log.Line) (func(), error) {
 	}
 	sess := s.session(d.Session)
 	if sess == nil {
-		return s.planRemovedStated(d.Session)
+		return func() { s.removeStated(d.Session) }, nil
 	}
 	named := slices.Clone(d.Cards)
 	return func() { s.remove(sess, named) }, nil
 }
 
-// planRemovedStated is planRemoved for a session the board does not hold, which
-// it knows by the state it holds.
-func (s *State) planRemovedStated(id string) (func(), error) {
-	if _, held := s.states[id]; !held {
-		return nil, refuse(NotFound, "unknown session %s", id)
-	}
-	return func() {
-		delete(s.states, id)
-		s.statedSession(id).removed = s.seq
-	}, nil
+// removeStated removes a session the board does not hold, whether or not it
+// holds a state.
+func (s *State) removeStated(id string) {
+	delete(s.states, id)
+	s.keptStated(id).removed = s.seq
 }
 
 // remove withdraws those of the named cards of the session that are neither

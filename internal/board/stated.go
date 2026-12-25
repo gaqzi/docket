@@ -1,13 +1,16 @@
 package board
 
 // statedSession is what is kept of a session that has said what it is doing,
-// for showing it while the board does not hold it.
+// or that was removed or closed while the board did not hold it, for showing it
+// while the board does not.
 type statedSession struct {
 	id, project string
 	// unflagged is the seq of the last line that took the idle flag of its state
 	// away, removed that of the line that removed it while the board did not
 	// hold it; 0 for none.
 	unflagged, removed int
+	// closed says that its tab was closed while the board did not hold it.
+	closed bool
 }
 
 func (s *State) statedSession(id string) *statedSession {
@@ -19,14 +22,20 @@ func (s *State) statedSession(id string) *statedSession {
 	return nil
 }
 
-// noteStated remembers the session and the project it last said it is in.
-func (s *State) noteStated(id, project string) {
+// keptStated returns what is kept of the session, starting to keep it when
+// nothing is yet.
+func (s *State) keptStated(id string) *statedSession {
 	st := s.statedSession(id)
 	if st == nil {
 		st = &statedSession{id: id}
 		s.stated = append(s.stated, st)
 	}
-	st.project = project
+	return st
+}
+
+// noteStated remembers the session and the project it last said it is in.
+func (s *State) noteStated(id, project string) {
+	s.keptStated(id).project = project
 }
 
 // changeState runs change, which changes what the session last said it is
@@ -49,8 +58,17 @@ func (s *State) idleSince(sess *session, sv SessionView) int64 {
 	return s.states[sess.id].idleFlag()
 }
 
-// statedViews returns, in the order of their first state line, the views picked
-// of the sessions the board does not hold.
+// showsEnded reports whether the session is shown as ended, when it is shown.
+func (s *State) showsEnded(id string) bool {
+	if sess := s.session(id); sess != nil {
+		return sess.ended
+	}
+	st := s.statedSession(id)
+	return s.endedAt[id] > 0 || st != nil && st.closed
+}
+
+// statedViews returns, in the order they were first kept, the views picked of
+// the sessions the board does not hold.
 func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []SessionView {
 	var views []SessionView
 	for _, st := range s.stated {
@@ -69,7 +87,7 @@ func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []Ses
 func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 	since := s.states[st.id].idleFlag()
 	sv := SessionView{Session: st.id, Project: st.project, Cards: []Card{}, IdleSince: since}
-	sv.Ended = since != 0 && s.endedAt[st.id] > 0
+	sv.Ended = since != 0 && s.showsEnded(st.id)
 	return s.withAbout(sv), since != 0 && st.removed == 0
 }
 

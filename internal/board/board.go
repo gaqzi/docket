@@ -262,7 +262,7 @@ type CardDetail struct {
 // nor a LandNote of having landed or of waiting for its hand-off. It is then the
 // time, in unix ms, of the state that began the current run of idle states. A
 // session the board does not hold has only its id, the project it posted and,
-// while flagged, IdleSince, with Ended if it has ever ended.
+// while flagged, IdleSince, with Ended if it has ever ended or been closed.
 type SessionView struct {
 	Session string `json:"session"`
 	// Name is empty for a session never named.

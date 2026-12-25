@@ -43,6 +43,11 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Replay takes any session.closed line, so the board is asked first.
+	if err := s.board.CheckClosing(session); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
 	line, err := s.recordStep(page, board.ActionClosed, board.Closed{Mark: mark, Session: session, Window: window})
 	if err != nil {
 		s.writeFailure(w, err)

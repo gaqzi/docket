@@ -550,9 +550,21 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 		s.tried[step] = true
 		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
 			replaced.CloseError = rexText(err)
-		} else if err := s.recordSessionStep(l.Session, board.ActionClosed, board.Closed{Window: l.Started.Window}); err != nil {
+		} else if err := s.recordOwnClose(l); err != nil {
 			return err
 		}
 	}
 	return s.recordSessionStep(l.Session, board.ActionReplaced, replaced)
+}
+
+// recordOwnClose records that docket closed the tab of the landing's session,
+// unless board.State.CheckClosing refuses it. It takes mu.
+func (s *server) recordOwnClose(l board.Landing) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.board.CheckClosing(l.Session); err != nil {
+		return err
+	}
+	_, err := s.recordStep(l.Session, board.ActionClosed, board.Closed{Window: l.Started.Window})
+	return err
 }

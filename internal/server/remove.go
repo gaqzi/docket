@@ -48,6 +48,11 @@ func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 		writeDone(w, seq)
 		return
 	}
+	// Replay takes a removal of an unknown session, so it is refused here.
+	if !s.board.Removable(session) {
+		writeError(w, http.StatusNotFound, "unknown session "+session)
+		return
+	}
 	line, err := s.record(page, board.ActionRemoved, board.Removed{Mark: mark, Session: session, Cards: req.Cards})
 	if err != nil {
 		s.writeFailure(w, err)

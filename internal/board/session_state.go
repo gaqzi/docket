@@ -2,6 +2,7 @@ package board
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"time"
 
@@ -65,8 +66,15 @@ type SessionStateLine struct {
 
 type heldState struct {
 	state SessionState
-	// changed is the seq of the line that last changed the state.
-	changed int
+	// changed is the seq of the line that last changed the state, messageSeq and
+	// promptSeq those of the lines that hold its message and its prompt, which a
+	// sameMessage or a samePrompt line does not.
+	changed, messageSeq, promptSeq int
+	// stateSeq is that of the state line, and idleRows those a replay needs to
+	// begin the current run of idle states as it began, the lines they keep a
+	// message or a prompt from aside; none when the state is not idle.
+	stateSeq int
+	idleRows []int
 	// idleSince is the time, in unix ms, of the state line that began the
 	// current run of idle states, 0 when the state is not idle. off says that
 	// docket was turned off in the session since the state.
@@ -155,14 +163,19 @@ func (s *State) planSessionState(l log.Line) (func(), error) {
 		return nil, refuse(NotFound, "session %s holds no message for samePrompt to keep", l.Session)
 	}
 	return func() {
-		state := d.SessionState
+		state, messageSeq, promptSeq := d.SessionState, s.seq, s.seq
 		if d.SamePrompt {
-			state.LastPrompt = held.LastPrompt
+			state.LastPrompt, promptSeq = held.LastPrompt, s.states[l.Session].promptSeq
 		}
 		if d.SameMessage {
-			state.LastMessage = held.LastMessage
+			state.LastMessage, messageSeq = held.LastMessage, s.states[l.Session].messageSeq
 		}
-		next := &heldState{state: state, changed: s.seq, idleSince: idleRunStart(s.states[l.Session], state.Status, l.At)}
+		previous := s.states[l.Session]
+		next := &heldState{state: state, changed: s.seq, messageSeq: messageSeq, promptSeq: promptSeq, stateSeq: s.seq,
+			idleSince: idleRunStart(previous, state.Status, l.At)}
+		if state.Status == statusIdle {
+			next.idleRows = idleRunRows(previous, d.SameMessage || d.SamePrompt, s.seq)
+		}
 		s.noteStated(l.Session, state.Project)
 		s.changeState(l.Session, func() { s.states[l.Session] = next })
 	}, nil
@@ -178,6 +191,27 @@ func idleRunStart(previous *heldState, status string, at time.Time) int64 {
 		return since
 	}
 	return at.UnixMilli()
+}
+
+// idleRunRows returns the idleRows of an idle state said by the line at seq,
+// following previous, nil for a session that holds no state. A run begun by a
+// line that keeps a message or a prompt also takes the line that changed the
+// state before the run, without which the run would reach back to the line kept
+// from.
+func idleRunRows(previous *heldState, keeps bool, seq int) []int {
+	switch {
+	case previous.idleFlag() != 0:
+		return previous.idleRows
+	case keeps:
+		return []int{previous.changed, seq}
+	}
+	return []int{seq}
+}
+
+// needs reports whether a replay needs the line at seq to hold the state as it
+// is, the lines that the needed ones keep a message or a prompt from aside.
+func (h *heldState) needs(seq int) bool {
+	return seq == h.stateSeq || seq == h.changed || slices.Contains(h.idleRows, seq)
 }
 
 // idleFlag returns since when a session with nothing else to show for itself is

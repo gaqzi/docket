@@ -490,22 +490,37 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 	}, nil
 }
 
-// planClosed is plan for a session.closed line.
+// CheckClosing returns a Conflict Refusal unless a session.closed line of the
+// session would close it: for one docket did not start, and for one that is not
+// landing. Replay takes such a line all the same, so it is to be asked before
+// one is logged.
+func (s *State) CheckClosing(id string) error {
+	sess, err := s.startedSession(id)
+	if err != nil {
+		return err
+	}
+	if sess.land.typed == 0 {
+		return refuse(Conflict, "session %s is not landing", id)
+	}
+	return nil
+}
+
+// planClosed is plan for a session.closed line. It asks for no tab and no typed
+// land, and of a session not on the board it forgets what the session last said
+// and keeps that it was closed, as a new file may not hold what it closes.
 func (s *State) planClosed(l log.Line) (func(), error) {
 	var d Closed
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
 	id := cmp.Or(d.Session, l.Session)
-	sess, err := s.startedSession(id)
-	if err != nil {
-		return nil, err
-	}
-	if sess.land.typed == 0 {
-		return nil, refuse(Conflict, "session %s is not landing", id)
-	}
 	return func() {
-		delete(s.states, id)
+		s.changeState(id, func() { delete(s.states, id) })
+		sess := s.session(id)
+		if sess == nil {
+			s.keptStated(id).closed = true
+			return
+		}
 		sess.land.closed = true
 		sess.end(s.seq)
 	}, nil

@@ -13,8 +13,11 @@ type listenCall struct{ network, address string }
 // standInListen stands in for net.Listen, so that docket can be asked for a
 // numbered port, or an address the machine does not have, with neither opened:
 // it listens on a loopback port the system picks and reports the address asked
-// for. It opens nothing for the address failing, which gets failure.
+// for. A host in names is listened on as its address there, as net.Listen does
+// with the address a name resolves to. It opens nothing for the address
+// failing, which gets failure.
 type standInListen struct {
+	names   map[string]netip.Addr
 	failing string
 	failure error
 
@@ -31,7 +34,14 @@ func (s *standInListen) listen(network, address string) (net.Listener, error) {
 	if address == s.failing {
 		return nil, s.failure
 	}
-	asked, err := netip.ParseAddrPort(address)
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	if addr, ok := s.names[host]; ok {
+		host = addr.String()
+	}
+	asked, err := netip.ParseAddrPort(net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +70,7 @@ func (s *standInListen) realAddress(address string) string {
 	return s.real[address]
 }
 
-// closedAddresses is the asked address of each listener closed so far.
+// closedAddresses is what Addr gives for each listener closed so far.
 func (s *standInListen) closedAddresses() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

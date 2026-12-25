@@ -406,6 +406,17 @@ func TestRun_allows_the_magicdns_name_its_first_label_and_a_host_flag_name_as_ho
 	require.Equal(t, want, got, "expected this status of each Host")
 }
 
+func TestRun_allows_a_listen_name_as_host_on_the_listen_port(t *testing.T) {
+	t.Parallel()
+	stand := &standInListen{names: map[string]netip.Addr{"orderly.invalid": netip.MustParseAddr("192.168.1.5")}}
+	r := startThrough(t, stand.listen, filepath.Join(t.TempDir(), "log.jsonl"), loopbackOnly, noNames, "-listen", "orderly.invalid", "-port", "5123")
+	r.waitForLines(t, 1)
+
+	got := status(t, stand.realAddress("orderly.invalid:5123"), "orderly.invalid:5123")
+
+	require.Equal(t, http.StatusOK, got, "expected 200 for the -listen name as Host")
+}
+
 // startAskingFor starts docket on port of every address of a machine with a
 // MagicDNS name, through a stand-in that does not open that port, waits until
 // it serves and returns where it really listens.

@@ -37,7 +37,9 @@
         in
         {
           # Every tool the scripts and tests call, named even when stdenv
-          # already provides it. The Elm tools and Playwright with its
+          # already provides it, plus the GNU tools and util-linux it shares
+          # with bjornstack's dev shell, so scripts and tests behave the same
+          # on Linux and the Mac. The Elm tools and Playwright with its
           # Chromium come from npm (package-lock.json). Not here, installed
           # system-wide: git, bd, dolt and claude (see README, Development
           # setup).
@@ -55,6 +57,8 @@
               pkgs.gnugrep
               pkgs.findutils
               pkgs.diffutils
+              pkgs.gnutar
+              pkgs.util-linux
             ];
             # script/bootstrap re-runs itself through nix develop until it sees
             # this; without it, bootstrap never stops.

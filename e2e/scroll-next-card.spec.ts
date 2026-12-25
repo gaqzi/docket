@@ -470,7 +470,10 @@ test("the page goes to the card docket moves the owner to", async ({
     await expect(place(page, "c1")).toHaveAttribute("data-place", "focused");
     await expect.poll(() => whollyInView(page, "c1")).toBe(true);
     const to = await restingY(page);
-    expect(between(await seenScrolls(page), from, to)).not.toEqual([]);
+    // A plain jump can record one position between, as scroll anchoring moves
+    // the page; a glide records many.
+    const passed = between(await seenScrolls(page), from, to).map((s) => s.y);
+    expect(new Set(passed).size, `positions passed: ${passed}`).toBeGreaterThan(1);
   });
 
   await test.step("the owner's own move with j goes straight there", async () => {

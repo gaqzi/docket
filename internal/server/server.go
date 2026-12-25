@@ -847,18 +847,20 @@ func (s *server) trustProjects() {
 }
 
 type askRequest struct {
-	Session  string `json:"session"`
-	Project  string `json:"project"`
-	Source   string `json:"source"`
-	Briefing string `json:"briefing"`
-	Kind     string `json:"kind"`
-	Asks     []struct {
-		Question       string         `json:"question"`
-		Options        []string       `json:"options"`
-		Recommendation string         `json:"recommendation"`
-		Why            string         `json:"why"`
-		Details        []board.Detail `json:"details"`
-	} `json:"asks"`
+	Session  string     `json:"session"`
+	Project  string     `json:"project"`
+	Source   string     `json:"source"`
+	Briefing string     `json:"briefing"`
+	Kind     string     `json:"kind"`
+	Asks     []askEntry `json:"asks"`
+}
+
+type askEntry struct {
+	Question       string         `json:"question"`
+	Options        []string       `json:"options"`
+	Recommendation string         `json:"recommendation"`
+	Why            string         `json:"why"`
+	Details        []board.Detail `json:"details"`
 }
 
 // firstViolation returns the text of the first rule the call breaks, or "".
@@ -962,12 +964,8 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	ids := s.board.NextCardIDs(len(req.Asks))
-	posted := board.Posted{Mark: board.PostedMarkOf(id), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing}
-	for i, a := range req.Asks {
-		posted.Asks = append(posted.Asks, board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
-			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details})
-	}
+	asks := s.numberedAsks(req.Asks)
+	posted := board.Posted{Mark: board.PostedMarkOf(id), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, board.ActionPosted, posted)
 	if err != nil {
 		s.writeFailure(w, err)
@@ -983,6 +981,18 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	}
 	// The sends outlive the request.
 	s.notify(r.Context(), req.Session, message, s.notifiable())
+}
+
+// numberedAsks returns the entries of a call as the asks to log, under the next
+// card ids. The caller holds s.mu.
+func (s *server) numberedAsks(entries []askEntry) []board.Ask {
+	ids := s.board.NextCardIDs(len(entries))
+	asks := make([]board.Ask, len(entries))
+	for i, a := range entries {
+		asks[i] = board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
+			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details}
+	}
+	return asks
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {

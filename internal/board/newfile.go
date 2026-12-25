@@ -379,14 +379,17 @@ func (n *naming) seedCalls() {
 			continue
 		}
 		if i := slices.IndexFunc(sess.cards, func(e *entry) bool { return e.posted > sess.land.requested }); i >= 0 {
-			n.calls[sess.cards[i].posted] = true
+			n.needCall(sess.cards[i].posted)
 		}
 	}
 }
 
+// needCall marks the call whose asks.posted line has the seq.
+func (n *naming) needCall(posted int) { n.calls[posted] = true }
+
 func (n *naming) needCalls(cards []*entry) {
 	for _, e := range cards {
-		n.calls[e.posted] = true
+		n.needCall(e.posted)
 	}
 }
 
@@ -421,7 +424,7 @@ func (n *naming) name(r log.Row) {
 		n.onBoard[r.Session] = true
 	case ActionWithdrawn:
 		for _, id := range d.Cards {
-			n.calls[n.state.cards[id].posted] = true
+			n.needCall(n.state.cards[id].posted)
 		}
 	case ActionRemoved:
 		n.needCallsOpenAt(d.about, r.Seq)
@@ -450,7 +453,7 @@ func (n *naming) needCallsOpenAt(id string, seq int) {
 	}
 	for _, e := range sess.cards {
 		if e.posted < seq && e.changed > seq {
-			n.calls[e.posted] = true
+			n.needCall(e.posted)
 		}
 	}
 }
@@ -459,7 +462,7 @@ func (n *naming) needCallsOpenAt(id string, seq int) {
 // row sets, or it puts the session on the board for a row that marks it.
 func (n *naming) needLastCall(sess *session) {
 	if len(sess.cards) > 0 {
-		n.calls[sess.cards[len(sess.cards)-1].posted] = true
+		n.needCall(sess.cards[len(sess.cards)-1].posted)
 	}
 }
 

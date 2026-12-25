@@ -909,14 +909,13 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 	}
 	var cards []*entry
 	for _, id := range ids {
-		e, ok := s.cards[id]
+		e, err := s.ownCard(session, id)
+		if err != nil {
+			return nil, err
+		}
 		switch {
-		case !ok:
-			return nil, s.notHeld(id)
 		case slices.Contains(cards, e):
 			return nil, refuse(Invalid, "thread %s is named twice", id)
-		case e.session.id != session:
-			return nil, refuse(Conflict, "thread %s was posted by another session", id)
 		case e.card.Status == "sent":
 			return nil, refuse(Conflict, "thread %s was already answered: %s", id, sentAnswer(e.card))
 		case e.card.Status == "withdrawn":
@@ -925,6 +924,19 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		cards = append(cards, e)
 	}
 	return cards, nil
+}
+
+// ownCard returns the card, or the refusal for one that is unknown or another
+// session's.
+func (s *State) ownCard(session, id string) (*entry, error) {
+	e, ok := s.cards[id]
+	switch {
+	case !ok:
+		return nil, s.notHeld(id)
+	case e.session.id != session:
+		return nil, refuse(Conflict, "thread %s was posted by another session", id)
+	}
+	return e, nil
 }
 
 // unsentCard returns the card, or the refusal for one that is unknown, sent or

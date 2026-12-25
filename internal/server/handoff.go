@@ -142,8 +142,8 @@ func (s *Server) Watch(ctx context.Context) {
 
 // Poll takes the steps that are now due for each land docket has typed, and
 // returns when they are taken. A failure is written to the server's stderr.
-func (s *Server) Poll() {
-	s.server.poll(context.Background())
+func (s *Server) Poll(ctx context.Context) {
+	s.server.poll(ctx)
 }
 
 func (s *server) poll(ctx context.Context) {

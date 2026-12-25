@@ -12,6 +12,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,10 +20,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/testsetup"
 )
 
 const (
@@ -86,7 +91,7 @@ func (e *rexEnv) typedAt(session string) time.Time {
 		e.t.Fatal(err)
 	}
 	var at time.Time
-	for _, text := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+	for text := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var l struct {
 			At      time.Time `json:"at"`
 			Session string    `json:"session"`
@@ -127,7 +132,7 @@ func (e *rexEnv) poll(after time.Duration) {
 func (e *rexEnv) pollAfterLandOf(session string, after time.Duration) {
 	e.t.Helper()
 	defer e.clockAt(session, after)()
-	e.docket.Poll()
+	e.docket.Poll(e.t.Context())
 }
 
 // pollAt is one poll of the hand-off files, past the start's grace, with the
@@ -137,7 +142,7 @@ func (e *rexEnv) pollAt(at time.Time) {
 	e.clock.advance(pastStartGrace)
 	e.clock.hold(at)
 	defer e.clock.hold(time.Time{})
-	e.docket.Poll()
+	e.docket.Poll(e.t.Context())
 }
 
 // label is what the board says of the session's landing: "landing" and
@@ -237,9 +242,7 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 	e.poll(10 * time.Minute)
 	e.poll(time.Hour)
 
-	if token == old.Token {
-		t.Fatalf("expected a token of its own, got the old one %s", token)
-	}
+	require.NotEqual(t, old.Token, token, "expected a token of its own")
 	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", restartPrompt), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
@@ -490,7 +493,7 @@ func TestServer_a_land_removes_the_hand_off_file_left_by_an_earlier_one(t *testi
 	e.poll(0)
 
 	_, err := os.Stat(handOffPath(logDir, "claude-1"))
-	require.Equal(t, true, os.IsNotExist(err), "the old file removed")
+	require.True(t, os.IsNotExist(err), "the old file removed")
 	require.Equal(t, calls, e.commands(), "no rex call")
 	require.Equal(t, lines, e.logged(), "nothing logged")
 }
@@ -615,6 +618,16 @@ func TestServer_a_session_whose_landing_was_called_off_can_land_again(t *testing
 	}
 }
 
+// askedAgain is the rex calls and the log lines of a poll that types the request
+// for claude-1's hand-off, or of one that does not.
+func askedAgain(typed bool, logDir string) ([][]string, []loggedLine) {
+	if !typed {
+		return [][]string{}, []loggedLine{}
+	}
+	return typingCalls("block:b1", askAgainMessage(logDir, "claude-1")),
+		[]loggedLine{{"claude-1", "handoff.asked-again", map[string]any{}}}
+}
+
 func TestServer_docket_asks_for_the_hand_off_once_ten_minutes_after_the_land(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -635,11 +648,7 @@ func TestServer_docket_asks_for_the_hand_off_once_ten_minutes_after_the_land(t *
 			e, logDir := landedEnv(t)
 			tt.between(e)
 			calls, lines := len(e.rexCalls()), len(e.lines())
-			wantCalls, wantLines := [][]string{}, []loggedLine{}
-			if tt.typed {
-				wantCalls = typingCalls("block:b1", askAgainMessage(logDir, "claude-1"))
-				wantLines = []loggedLine{{"claude-1", "handoff.asked-again", map[string]any{}}}
-			}
+			wantCalls, wantLines := askedAgain(tt.typed, logDir)
 
 			e.poll(tt.after)
 
@@ -721,7 +730,7 @@ func TestServer_a_request_for_the_hand_off_that_rex_cannot_type_shows_the_failur
 			require.Equal(t, tt.calls, e.newCommands(calls), "tried once")
 			require.Equal(t, []loggedLine{{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}}, e.newLines(lines), "the failure logged")
 			require.Equal(t, note(askFailed), e.label("claude-1"), "the failure shown")
-			require.Equal(t, true, strings.Contains(stderr.String(), "Error: no server"), "rex's error on stderr, got "+stderr.String())
+			require.Contains(t, stderr.String(), "Error: no server", "rex's error on stderr")
 		})
 	}
 }
@@ -844,12 +853,12 @@ func TestServer_an_overdue_request_for_the_hand_off_is_typed_once_10_seconds_aft
 	e.startedOverdue()
 
 	e.clock.advance(10*time.Second - time.Millisecond)
-	e.docket.Poll()
+	e.docket.Poll(t.Context())
 	early := e.rexCallsAfter(calls)
 	e.clock.advance(time.Millisecond)
-	e.docket.Poll()
+	e.docket.Poll(t.Context())
 	e.clock.advance(time.Hour)
-	e.docket.Poll()
+	e.docket.Poll(t.Context())
 
 	require.Equal(t, [][]string{}, early, "nothing typed within 10 seconds of the start")
 	require.Equal(t, typingCalls("block:b1", askAgainMessage(logDir, "claude-1")), e.rexCallsAfter(calls), "typed once after them")
@@ -863,10 +872,10 @@ func TestServer_a_waiting_state_posted_just_after_docket_starts_holds_back_an_ov
 	e.startedOverdue()
 
 	e.clock.advance(time.Second)
-	e.docket.Poll()
+	e.docket.Poll(t.Context())
 	e.requireOK(e.state("claude-1", prompted))
 	e.clock.advance(9 * time.Second)
-	e.docket.Poll()
+	e.docket.Poll(t.Context())
 
 	require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "nothing typed")
 }
@@ -876,19 +885,21 @@ func TestServer_a_waiting_state_posted_just_after_docket_starts_holds_back_an_ov
 func (e *rexEnv) pollInBackground(after time.Duration) (wait func()) {
 	e.t.Helper()
 	release := e.clockAt("claude-1", after)
-	h := e.docket
+	h, ctx := e.docket, e.t.Context()
 	done := make(chan struct{})
-	go func() {
+	var group sync.WaitGroup
+	group.Go(func() {
 		defer close(done)
 		defer release()
-		h.Poll()
-	}()
+		h.Poll(ctx)
+	})
 	return func() {
 		e.t.Helper()
 		select {
 		case <-done:
+			group.Wait()
 		case <-time.After(15 * time.Second):
-			e.t.Fatal("expected the poll to return")
+			require.FailNow(e.t, "expected the poll to return")
 		}
 	}
 }
@@ -1116,13 +1127,10 @@ func TestServer_a_first_prompt_over_102400_bytes_names_the_hand_off_file_instead
 func TestServer_the_hand_off_file_of_a_relative_log_folder_is_named_in_full(t *testing.T) {
 	t.Parallel()
 	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "expected the working folder")
 	e, logDir := landedEnv(t, func(s *rexSetup) {
-		if s.logDir, err = filepath.Rel(wd, s.logDir); err != nil {
-			t.Fatal(err)
-		}
+		s.logDir, err = filepath.Rel(wd, s.logDir)
+		require.NoError(t, err, "expected the log's folder relative to the working one")
 	})
 	e.writeHandOff(logDir, "claude-1", overLimit+"\nEND OF HANDOVER\n")
 
@@ -1170,11 +1178,16 @@ func TestServer_a_restart_queued_behind_a_start_has_its_whole_time_limit_for_rex
 	e, logDir := landedEnv(t, func(s *rexSetup) { s.rex.Limit = limit })
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	appends := 0
+	var held atomic.Bool
+	release := make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	defer free()
 	e.log.onAppend = func() {
 		// The second line is the start's, written while it holds back other
 		// starts. Keeping it there outlasts the limit of whatever waits.
 		if appends++; appends == 2 {
-			time.Sleep(limit + 500*time.Millisecond)
+			held.Store(true)
+			<-release
 		}
 	}
 	e.standIn("hold", "")
@@ -1184,9 +1197,12 @@ func TestServer_a_restart_queued_behind_a_start_has_its_whole_time_limit_for_rex
 	wait := e.pollInBackground(0)
 	e.awaitAction("handoff.complete")
 	// Time for the poll to reach the wait for the start.
-	time.Sleep(200 * time.Millisecond)
+	e.neverAskRexPast(rexCalls+2, 200*time.Millisecond)
 
 	e.removeStandIn("hold")
+	require.Eventually(t, held.Load, 10*time.Second, 10*time.Millisecond, "expected the start to write its line")
+	e.neverAskRexPast(rexCalls+2, limit+500*time.Millisecond)
+	free()
 	got := e.received(start)
 	wait()
 
@@ -1204,13 +1220,15 @@ func (e *rexEnv) awaitAction(action string) {
 // awaitLine returns once a line of the session and action is logged.
 func (e *rexEnv) awaitLine(session, action string) {
 	e.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !slices.ContainsFunc(e.lines(), func(l loggedLine) bool { return l.Session == session && l.Action == action }) {
-		if time.Now().After(deadline) {
-			e.t.Fatalf("expected a %s line of %s, got %q", action, session, e.actions())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var seen testsetup.LastSeen
+	require.Eventually(e.t, func() bool {
+		raw, err := os.ReadFile(e.path)
+		seen.Set("%s (%v)", raw, err)
+		return slices.ContainsFunc(strings.Split(string(raw), "\n"), func(text string) bool {
+			var l logged
+			return json.Unmarshal([]byte(text), &l) == nil && l.Session == session && l.Action == action
+		})
+	}, 10*time.Second, 10*time.Millisecond, "expected a %s line of %s, got %v", action, session, &seen)
 }
 
 func TestServer_a_card_posted_during_the_restart_calls_the_landing_off_and_keeps_the_old_tab(t *testing.T) {
@@ -1532,7 +1550,7 @@ func TestServer_a_report_from_the_new_tab_sent_while_a_resumed_restart_looks_for
 
 	report := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-2/started", mustJSONString(map[string]string{"tab": token})))
 	// Time for a server that does not make the report wait to answer it.
-	time.Sleep(500 * time.Millisecond)
+	require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer while the windows are listed")
 	e.removeStandIn("hold-window-ls")
 	got := e.received(report)
 	wait()
@@ -1714,17 +1732,19 @@ func (e *rexEnv) watch() (stop func()) {
 	ctx, cancel := context.WithCancel(e.t.Context())
 	h := e.docket
 	done := make(chan struct{})
-	go func() {
+	var group sync.WaitGroup
+	group.Go(func() {
 		defer close(done)
 		h.Watch(ctx)
-	}()
+	})
 	return func() {
 		e.t.Helper()
 		cancel()
 		select {
 		case <-done:
+			group.Wait()
 		case <-time.After(5 * time.Second):
-			e.t.Fatal("expected Watch to return once its context ended")
+			require.FailNow(e.t, "expected Watch to return once its context ended")
 		}
 	}
 }
@@ -1795,15 +1815,25 @@ func TestServer_a_report_from_a_tab_asked_for_before_a_docket_restart_waits_unti
 
 			report := e.report(token)
 			// Time for a server that does not make the report wait to answer it.
-			time.Sleep(500 * time.Millisecond)
-			early := len(report)
+			require.Never(t, func() bool { return len(report) > 0 }, 500*time.Millisecond, 10*time.Millisecond, "expected no answer before the tab is logged")
 			e.allowWindowList()
 			e.poll(2 * time.Minute)
 			got := e.received(report)
 
-			require.Equal(t, 0, early, "no answer before the tab is logged")
 			e.requireJSON(`{}`, got, 200)
 		})
+	}
+}
+
+// endedWithin is how the request ended, with a reply or without one.
+func (e *rexEnv) endedWithin(replies <-chan sentReply, limit time.Duration) sentReply {
+	e.t.Helper()
+	select {
+	case got := <-replies:
+		return got
+	case <-time.After(limit):
+		require.FailNow(e.t, fmt.Sprintf("expected the request to end within %v", limit))
+		return sentReply{}
 	}
 }
 
@@ -1817,18 +1847,13 @@ func TestServer_a_report_still_waiting_after_the_rex_time_limit_gets_no_response
 	token := e.openingToken()
 
 	sent := time.Now()
-	var first sentReply
-	select {
-	case first = <-e.report(token):
-	case <-time.After(limit + 5*time.Second):
-		t.Fatal("expected the waiting report to end after the rex time limit")
-	}
+	first := e.endedWithin(e.report(token), limit+5*time.Second)
 	waited := time.Since(sent)
 	e.poll(time.Minute)
 	again := e.received(e.report(token))
 
-	require.Equal(t, true, first.err != nil, "no response, got "+strconv.Itoa(first.reply.status)+" "+first.reply.body)
-	require.Equal(t, true, waited >= limit, "held for the time limit, waited "+waited.String())
+	require.Error(t, first.err, "no response, got "+strconv.Itoa(first.reply.status)+" "+first.reply.body)
+	require.GreaterOrEqual(t, waited, limit, "held for the time limit, waited "+waited.String())
 	e.requireJSON(`{}`, again, 200)
 }
 
@@ -1870,11 +1895,29 @@ func TestServer_a_report_from_a_tab_whose_restart_ended_without_it_is_refused(t 
 // awaitCalls returns once rex has been called n times.
 func (e *rexEnv) awaitCalls(n int) {
 	e.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for len(e.rexCalls()) < n {
-		if time.Now().After(deadline) {
-			e.t.Fatalf("expected %d rex calls, got %q", n, e.commands())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var seen testsetup.LastSeen
+	require.Eventually(e.t, func() bool {
+		got, err := e.rexCallCount()
+		seen.Set("%d (%v)", got, err)
+		return got >= n
+	}, 5*time.Second, 10*time.Millisecond, "expected %d rex calls, got %v", n, &seen)
+}
+
+// neverAskRexPast fails once rex has been called more than n times within the
+// time given.
+func (e *rexEnv) neverAskRexPast(n int, window time.Duration) {
+	e.t.Helper()
+	var seen testsetup.LastSeen
+	require.Never(e.t, func() bool {
+		got, err := e.rexCallCount()
+		seen.Set("%d (%v)", got, err)
+		return got > n
+	}, window, 10*time.Millisecond, "expected no more than %d rex calls, got %v", n, &seen)
+}
+
+// rexCallCount is how many calls the stand-in has recorded. It asserts nothing,
+// so that a wait's condition can call it.
+func (e *rexEnv) rexCallCount() (int, error) {
+	raw, err := os.ReadFile(filepath.Join(e.rex, "calls"))
+	return strings.Count(string(raw), "\x1e"), err
 }

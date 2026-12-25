@@ -18,8 +18,9 @@
 # files), the Elm compile (web/app.js, which the Go server embeds), lint
 # (script/lint), go vet, go test, elm-test, the mod's tests, the node
 # tests (e2e/*.test.ts and script/lib/*.test.ts), and the browser test. Every
-# selected check runs even if an earlier one failed. A fresh worktree has no
-# node_modules: script/test runs script/bootstrap first, and exits 2
+# selected check runs even if an earlier one failed. Without an executable
+# node_modules/.bin/elm, as in a fresh worktree or one whose node_modules holds
+# only a test cache, script/test runs script/bootstrap first, and exits 2
 # without running the checks if that fails. No GIT_* variable from the
 # caller's environment reaches a check: they are all unset up front.
 # Enters docket's nix dev shell itself when run outside it.
@@ -84,7 +85,7 @@ mkdir -p "$logdir" 2>/dev/null &&
 }
 echo "script/test: full output in $log"
 
-if [ ! -d node_modules ]; then
+if [ ! -x node_modules/.bin/elm ]; then
 	echo "script/test: node_modules is missing; running script/bootstrap"
 	echo "== bootstrap" >>"$log"
 	script/bootstrap >>"$log" 2>&1 || {

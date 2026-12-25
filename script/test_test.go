@@ -21,7 +21,9 @@
 // names go test as failed; one test covers a summary that prints nothing. The
 // time comes from a stub date, and every other run's go test takes 1.0 s. The
 // file also proves that its own write helper waits for writers (dk-5lb.42),
-// which is not about script/test.
+// which is not about script/test. dk-06b has no black-box budget of its own: its
+// two cases, a node_modules holding only a test cache and an elm that is not
+// executable, are rows beside the fresh worktree.
 
 package script_test
 
@@ -377,25 +379,59 @@ func nodeModulesStatus(t *testing.T, root string) []string {
 	return lines
 }
 
-func TestScriptTest_BootstrapsAFreshWorktreeThenRunsTheChecks(t *testing.T) {
+// The bootstrap stub empties node_modules before it installs, as npm ci does.
+func TestScriptTest_BootstrapsThenRunsTheChecks(t *testing.T) {
 	t.Parallel()
-	root, log, env := newRepo(t, "#!/bin/sh\n"+stub[len("#!/bin/sh\n"):]+
-		"env | grep '^GIT_' >> \"$SEEN\"\n"+
-		"mkdir -p node_modules/.bin\n"+
-		"for n in elm elm-test; do cp script/fmt node_modules/.bin/$n; done\n"+
-		"cp script/playwright-stub node_modules/.bin/playwright\n")
-	writeFile(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
-	seen := filepath.Join(t.TempDir(), "seen")
-	env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, root string)
+	}{
+		{
+			name:  "in a fresh worktree",
+			setup: func(*testing.T, string) {},
+		},
+		{
+			name: "when node_modules holds only a test cache",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, "node_modules", ".vitest-cache", "results.json"), "{}\n")
+			},
+		},
+		{
+			name: "when node_modules/.bin/elm is not executable",
+			setup: func(t *testing.T, root string) {
+				t.Helper()
+				elm := filepath.Join(root, "node_modules", ".bin", "elm")
+				installTools(t, root)
+				require.NoError(t, os.Chmod(elm, 0o644), "setup: make %s not executable", elm)
+			},
+		},
+	}
 
-	out, code := runTest(t, root, env)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root, log, env := newRepo(t, "#!/bin/sh\n"+stub[len("#!/bin/sh\n"):]+
+				"env | grep '^GIT_' >> \"$SEEN\"\n"+
+				"rm -rf node_modules\n"+
+				"mkdir -p node_modules/.bin\n"+
+				"for n in elm elm-test; do cp script/fmt node_modules/.bin/$n; done\n"+
+				"cp script/playwright-stub node_modules/.bin/playwright\n")
+			writeFile(t, filepath.Join(root, "script", "playwright-stub"), playwrightStub)
+			tt.setup(t, root)
+			seen := filepath.Join(t.TempDir(), "seen")
+			env = append(env, "GIT_DIR="+filepath.Join(root, ".git"), "SEEN="+seen)
 
-	require.Equal(t, 0, code, "expected script/test to exit 0 after bootstrapping; output:\n%s", out)
-	want := append([]string{"bootstrap"}, checksAfterBootstrap...)
-	require.Equal(t, want, calls(t, log), "expected bootstrap first, then every check")
-	b, err := os.ReadFile(seen)
-	require.NoError(t, err, "expected to read what bootstrap saw")
-	require.Empty(t, string(b), "expected no GIT_* variable in bootstrap's environment")
+			out, code := runTest(t, root, env)
+
+			require.Equal(t, 0, code, "expected script/test to exit 0 after bootstrapping; output:\n%s", out)
+			want := append([]string{"bootstrap"}, checksAfterBootstrap...)
+			require.Equal(t, want, calls(t, log), "expected bootstrap first, then every check")
+			b, err := os.ReadFile(seen)
+			require.NoError(t, err, "expected to read what bootstrap saw")
+			require.Empty(t, string(b), "expected no GIT_* variable in bootstrap's environment")
+		})
+	}
 }
 
 func TestScriptTest_LeavesAnExistingNodeModulesAlone(t *testing.T) {

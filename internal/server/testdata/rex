@@ -1,9 +1,6 @@
 #!/bin/sh
-# The stand-in rex of start_test.go, land_test.go, handoff_test.go,
-# close_session_test.go, remove_test.go and ended_test.go, of
-# cmd/docket/run_test.go, and of e2e/start-session.spec.ts,
-# e2e/close-session.spec.ts and e2e/session-mark.spec.ts. Tests run it through a
-# symlink in a
+# The stand-in rex of the server tests that use startRex, of
+# cmd/docket/run_test.go and of the e2e specs. Tests run it through a symlink in a
 # directory of their own, which is where it reads and writes.
 d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"

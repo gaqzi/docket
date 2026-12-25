@@ -9,6 +9,11 @@ import (
 // doing.
 const ActionSessionState = "session.state"
 
+// ActionDocketOff is the action of the line that says docket was turned off in a
+// session. OffSinceLand holds from it until the session's next land.requested
+// line.
+const ActionDocketOff = "session.docket-off"
+
 // The statuses a session.state line can carry.
 const (
 	statusBusy    = "busy"
@@ -67,6 +72,22 @@ func (s *State) SessionState(id string) (SessionState, bool) {
 func (s *State) IsWaiting(id string) bool {
 	state, ok := s.SessionState(id)
 	return ok && state.Status == statusWaiting
+}
+
+// OffSinceLand reports whether docket was turned off in the session since it
+// last asked to land.
+func (s *State) OffSinceLand(id string) bool {
+	return s.offSinceLand[id]
+}
+
+// planDocketOff is planAction for a session.docket-off line. It keeps what the
+// session last said it is doing.
+func (s *State) planDocketOff(l log.Line) (func(), error) {
+	var d map[string]any
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.offSinceLand[l.Session] = true }, nil
 }
 
 // planSessionState is planAction for a session.state line.

@@ -118,7 +118,9 @@ function serve(
     const method = e.init?.method ?? 'GET'
     const body = typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined
     const headers = e.init?.headers as Record<string, string> | undefined
-    seen.push({ method, url: e.url, body, change: headers?.['Docket-Change'], timeoutMs: e.init?.timeoutMs })
+    // Only the off post's content type is recorded: it has no body to show it.
+    const type = e.url.endsWith('/off') ? { type: headers?.['content-type'] } : {}
+    seen.push({ method, url: e.url, body, change: headers?.['Docket-Change'], timeoutMs: e.init?.timeoutMs, ...type })
     const forced = fetching(e.url, e.init?.timeoutMs)
     if (forced !== undefined) return forced
     switch (`${method} ${e.url.slice(base.length)}`) {
@@ -134,7 +136,11 @@ function serve(
       case 'POST api/sessions/s1/land':
         return reply(200, {})
       case 'POST api/sessions/s1/ended':
+      case 'POST api/sessions/s1/off':
+      case 'POST api/sessions/s2/off':
         return reply(200, {})
+      case 'POST api/sessions/s2/claim':
+        return reply(204)
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
         if (failure === 'throw') throw new Error('connection refused')
@@ -820,18 +826,20 @@ test('a new session does not offer the ask tool', async ($, on) => {
 })
 
 test('turning the docket on offers the tool and submits the prompt as the user', async ($, on) => {
-  const { prompts, clock, invalidated, writes } = await session($, on)
+  const seen: Request[] = []
+  const { prompts, clock, invalidated, writes } = await session($, on, docket(), seen)
   writes.splice(0)
 
   const text = await run($, 'on')
   await clock.settle()
 
-  expect({ text, offer: await offered($), prompts, invalidated, writes }).toEqual({
+  expect({ text, offer: await offered($), prompts, invalidated, writes, seen }).toEqual({
     text: IS_ON,
     offer: OFFERED,
     prompts: [{ text: ON_PROMPT, asUser: true }],
     invalidated: [TOOL_OFFER],
     writes: [{ key: 'on', value: true, lasts: 'transcript' }],
+    seen: [],
   })
 })
 
@@ -910,8 +918,9 @@ const noChange = [
 ]
 
 for (const { state, args, message } of noChange) {
-  test(`/docket ${args} with the docket ${state} shows the line and submits no prompt`, async ($, on) => {
-    const { prompts, clock, invalidated } = await session($, on)
+  test(`/docket ${args} with the docket ${state} shows the line, submits no prompt and posts nothing`, async ($, on) => {
+    const seen: Request[] = []
+    const { prompts, clock, invalidated } = await session($, on, docket(), seen)
     if (state === 'on') await run($, 'on')
     await clock.settle()
     prompts.splice(0)
@@ -920,7 +929,7 @@ for (const { state, args, message } of noChange) {
     const text = await run($, args)
     await clock.settle()
 
-    expect({ text, prompts, invalidated }).toEqual({ text: message, prompts: [], invalidated: [] })
+    expect({ text, prompts, invalidated, seen }).toEqual({ text: message, prompts: [], invalidated: [], seen: [] })
   })
 }
 // The session's state: what the engine says the session is doing, and the last
@@ -1090,19 +1099,22 @@ for (const { name, one, result } of slow) {
   })
 }
 
+// The requests of one kind: a tick of the clock also makes claims.
+const statesOf = (seen: Request[]) => sent(seen.filter(one => one.url.endsWith('/state')))
+
 // The first turn's post fails, at the request or at the session lookup before
 // it; `answered` and `lookedUp` say what the first of each does.
 const failedPosts = [
   {
-    name: 'a state post that gets no answer is dropped, and the next one carries the whole state',
+    name: 'a state post that gets no answer is sent again once, and the next one carries the whole state',
     answered: () => {
       throw new Error('connection refused')
     },
     lookedUp: () => undefined,
-    posts: [idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
+    posts: [idle(MESSAGE), idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
   },
   {
-    name: 'a state post answered 500 is dropped, and the next one carries the whole state',
+    name: 'a state post answered 500 is not sent again, and the next one carries the whole state',
     answered: () => reply(500, { error: 'broken' }),
     lookedUp: () => undefined,
     posts: [idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })],
@@ -1135,12 +1147,13 @@ for (const { name, answered, lookedUp, posts } of failedPosts) {
     await clock.settle()
     await send($, turnEnds(MESSAGE))
     await clock.settle()
+    await clock.advance(POLL_MS)
+    await clock.advance(POLL_MS)
 
     await send($, WAITING)
     await clock.settle()
 
-    // A retry, or a wait for one, would show among the requests.
-    expect(sent(seen)).toEqual(posts)
+    expect(statesOf(seen)).toEqual(posts)
   })
 }
 
@@ -1549,29 +1562,636 @@ for (const { name, input, bound, waits, posts } of answeredEnds) {
   })
 }
 
-test('an ended post that gets no answer is not sent again, and the end is still passed on', async ($, on) => {
-  const seen: Request[] = []
-  const held = conversation()
-  const passed = ending(on, held, {})
-  const fetching = () => {
-    throw new Error('connection refused')
+// A state the docket has not answered is sent again until it is, or a newer one
+// takes its place.
+
+// A docket that answers nothing, claims included, while it is down.
+const outage = () => {
+  const server = {
+    isDown: false,
+    fetching: () => {
+      if (server.isDown) throw new Error('connection refused')
+
+      return undefined
+    },
   }
-  const { clock } = await session($, on, docket(), seen, fetching, undefined, held)
+
+  return server
+}
+
+// A request the docket leaves open until the test says it timed out.
+const held = () => {
+  let timeOut = () => {}
+  const pending = new Promise<never>((_, reject) => {
+    timeOut = () => reject(new Error('timed out'))
+  })
+  // A test can time out a request the mod never made.
+  pending.catch(() => {})
+
+  return { pending, timeOut: () => timeOut() }
+}
+
+const elapsed = () => new Promise(passed => setTimeout(passed, 50))
+
+test('a state the docket does not answer is sent again every 3 s until it does, and then no more', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const server = outage()
+  const { clock } = await session($, on, docket(), seen, server.fetching)
   await run($, 'on')
   await clock.settle()
-  seen.splice(0)
-  const input = endOf('prompt_input_exit')
+  const counts: number[] = []
+  const tick = async () => {
+    await clock.advance(POLL_MS)
+    await clock.settle()
+    counts.push(statesOf(seen).length)
+  }
 
-  const got = await $.session.end(input)
+  server.isDown = true
+  await send($, WAITING)
+  await clock.settle()
+  await tick()
+  await tick()
+  server.isDown = false
+  await tick()
+  await tick()
+
+  expect({ counts, posted: statesOf(seen) }).toEqual({
+    counts: [2, 3, 4, 4],
+    posted: Array.from({ length: 4 }, () => statePost(waiting)),
+  })
+})
+
+const newer = [
+  {
+    name: 'a newer state that gets no answer either is the only one sent again',
+    isStillDown: true,
+    isLookupFailing: false,
+    posted: [statePost({ status: 'busy' }), statePost(waiting), statePost(waiting)],
+  },
+  {
+    name: 'a newer state answered at once leaves the older one never sent again',
+    isStillDown: false,
+    isLookupFailing: false,
+    posted: [statePost({ status: 'busy' }), statePost(waiting)],
+  },
+  {
+    name: 'a newer state that could not be read leaves the older one never sent again',
+    isStillDown: false,
+    isLookupFailing: true,
+    posted: [statePost({ status: 'busy' })],
+  },
+]
+
+for (const { name, isStillDown, isLookupFailing, posted } of newer) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const server = outage()
+    let isFailing = false
+    const { clock } = await session($, on, docket(), seen, server.fetching, () => {
+      if (isFailing) throw new Error('no session')
+    })
+    await run($, 'on')
+    await clock.settle()
+    server.isDown = true
+    await send($, BUSY)
+    await clock.settle()
+
+    server.isDown = isStillDown
+    isFailing = isLookupFailing
+    await send($, WAITING)
+    await clock.settle()
+    isFailing = false
+    server.isDown = false
+    await clock.advance(POLL_MS)
+    await clock.advance(POLL_MS)
+
+    expect(statesOf(seen)).toEqual(posted)
+  })
+}
+
+test('a state told while an older one is being sent again goes out after it, and the older one is not sent again', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const resend = held()
+  let attempts = 0
+  const { clock } = await session($, on, docket(), seen, url => {
+    if (!url.endsWith('/state')) return undefined
+    attempts += 1
+    if (attempts === 1) throw new Error('connection refused')
+
+    return attempts === 2 ? resend.pending : undefined
+  })
+  await run($, 'on')
+  await clock.settle()
+  await send($, BUSY)
   await clock.settle()
 
-  // A retry, or a wait for one, would show among the requests.
-  expect({ got, passed, ...byKind(seen) }).toEqual({
-    got: { sessionId: 's1' },
-    passed: [input],
-    states: [],
-    others: [endedPost],
+  const ticked = clock.advance(POLL_MS)
+  await elapsed()
+  await send($, WAITING)
+  await elapsed()
+  const whileOpen = statesOf(seen)
+  resend.timeOut()
+  await ticked
+  await elapsed()
+  await clock.advance(POLL_MS)
+
+  const busy = statePost({ status: 'busy' })
+  expect({ whileOpen, posted: statesOf(seen) }).toEqual({
+    whileOpen: [busy, busy],
+    posted: [busy, busy, statePost(waiting)],
   })
+})
+
+// The off post tells the docket the session's docket was turned off. It is not a
+// state: it has a JSON content type and no body.
+const offPost = { method: 'POST', url: `${BASE}api/sessions/s1/off`, body: undefined }
+
+const butClaims = (seen: Request[]) =>
+  seen
+    .filter(one => !one.url.endsWith('/claim'))
+    .map(({ method, url, body, ...rest }) => ({ method, url, body, ...('type' in rest && { type: rest.type }) }))
+
+const offSent = { ...offPost, type: 'application/json' }
+
+test('each /docket off that turns the docket off posts to the session\'s off, once', async ($, on) => {
+  const seen: Request[] = []
+  const { clock } = await session($, on, docket(), seen)
+
+  for (const args of ['on', 'off', 'off', 'on', 'off']) {
+    await run($, args)
+    await clock.settle()
+  }
+
+  expect(butClaims(seen)).toEqual([offSent, offSent])
+})
+
+test('the off post goes out after the state posts already queued', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const first = held()
+  let states = 0
+  const { clock } = await session($, on, docket(), seen, url =>
+    url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
+  )
+  await run($, 'on')
+  await clock.settle()
+  await send($, BUSY)
+  await elapsed()
+  await send($, WAITING)
+  await elapsed()
+
+  const turnedOff = run($, 'off')
+  await elapsed()
+  const whileOpen = butClaims(seen)
+  first.timeOut()
+  await turnedOff
+  await received(seen, 3)
+
+  const busy = statePost({ status: 'busy' })
+  expect({ whileOpen, posted: butClaims(seen) }).toEqual({
+    whileOpen: [busy],
+    posted: [busy, statePost(waiting), offSent],
+  })
+})
+
+// An off post the docket has not answered is sent again until it is, or the
+// docket is turned on again in its session.
+
+const offsOf = (seen: Request[]) => butClaims(seen).filter(one => one.url.endsWith('/off'))
+
+const offAnswers = [
+  { name: 'an off post the docket does not answer is sent again every 3 s until it does, and then no more', status: 200 },
+  { name: 'an off post sent again and answered 500 is not sent any more', status: 500 },
+]
+
+for (const { name, status } of offAnswers) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    let isDown = false
+    const { clock } = await session($, on, docket(), seen, url => {
+      if (isDown) throw new Error('connection refused')
+
+      return url.endsWith('/off') ? reply(status, {}) : undefined
+    })
+    await run($, 'on')
+    await clock.settle()
+    const counts: number[] = []
+    const tick = async () => {
+      await clock.advance(POLL_MS)
+      await clock.settle()
+      counts.push(offsOf(seen).length)
+    }
+
+    isDown = true
+    await run($, 'off')
+    await clock.settle()
+    await tick()
+    await tick()
+    isDown = false
+    await tick()
+    await tick()
+
+    expect({ counts, posted: butClaims(seen) }).toEqual({
+      counts: [2, 3, 4, 4],
+      posted: [offSent, offSent, offSent, offSent],
+    })
+  })
+}
+
+// `isOpen` leaves the off post open until the docket is on again.
+const onAgain = [
+  { name: 'an off post that got no answer is not sent again once the docket is on again, and later states are posted', isOpen: false },
+  { name: 'an off post that gets no answer only after the docket is on again is not sent again', isOpen: true },
+]
+
+for (const { name, isOpen } of onAgain) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const open = held()
+    let offs = 0
+    const { clock } = await session($, on, docket(), seen, url => {
+      if (!url.endsWith('/off') || offs++ > 0) return undefined
+      if (isOpen) return open.pending
+      throw new Error('connection refused')
+    })
+    await run($, 'on')
+    await clock.settle()
+
+    await run($, 'off')
+    await elapsed()
+    await run($, 'on')
+    await clock.settle()
+    open.timeOut()
+    await elapsed()
+    await clock.advance(POLL_MS)
+    await clock.advance(POLL_MS)
+    await send($, WAITING)
+    await clock.settle()
+
+    expect(butClaims(seen)).toEqual([offSent, statePost(waiting)])
+  })
+}
+
+test('an off post still waiting behind a state post is sent, though the docket is on again before it goes out', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const first = held()
+  let states = 0
+  const { clock } = await session($, on, docket(), seen, url =>
+    url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
+  )
+  await run($, 'on')
+  await clock.settle()
+  await send($, BUSY)
+  await elapsed()
+
+  await run($, 'off')
+  await run($, 'on')
+  await clock.settle()
+  first.timeOut()
+  await elapsed()
+  await clock.advance(POLL_MS)
+  await clock.advance(POLL_MS)
+
+  expect(offsOf(seen)).toEqual([offSent])
+})
+
+// The engine's switch stands for one brought back by a rewind: states are
+// posted again while the off post is still owed.
+test('an off post due to be sent again behind an open state post is not sent once the docket is turned on', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const open = held()
+  let offs = 0
+  let states = 0
+  const kept = conversation()
+  const fetching = (url: string) => {
+    if (url.endsWith('/off') && offs++ === 0) throw new Error('connection refused')
+
+    return url.endsWith('/state') && states++ === 0 ? open.pending : undefined
+  }
+  const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+  await run($, 'on')
+  await clock.settle()
+  await run($, 'off')
+  await clock.settle()
+  kept.isOn = true
+  await send($, BUSY)
+  await elapsed()
+
+  const ticked = clock.advance(POLL_MS)
+  await elapsed()
+  const whileOpen = butClaims(seen)
+  kept.isOn = undefined
+  await run($, 'on')
+  open.timeOut()
+  await ticked
+  await elapsed()
+  await clock.advance(POLL_MS)
+
+  expect({ whileOpen, offs: offsOf(seen) }).toEqual({
+    whileOpen: [offSent, statePost({ status: 'busy' })],
+    offs: [offSent],
+  })
+})
+
+// A tick is shorter than a post's timeout, so ticks pass while a post is open.
+test('an off post still open through two ticks is not queued again, and is sent once more at the tick after it fails', async ($, on) => {
+  const seen: Request[] = []
+  const open = held()
+  const { clock } = await session($, on, docket(), seen, url => (url.endsWith('/off') ? open.pending : undefined))
+  await run($, 'on')
+  await clock.settle()
+  await run($, 'off')
+  await elapsed()
+
+  const firstTick = clock.advance(POLL_MS)
+  await elapsed()
+  const secondTick = clock.advance(POLL_MS)
+  await elapsed()
+  open.timeOut()
+  await Promise.all([firstTick, secondTick])
+  await elapsed()
+  const onceFailed = offsOf(seen)
+  await clock.advance(POLL_MS)
+  await elapsed()
+
+  expect({ onceFailed, afterNextTick: offsOf(seen) }).toEqual({
+    onceFailed: [offSent],
+    afterNextTick: [offSent, offSent],
+  })
+})
+
+// The second off post waits behind the first. Turning the docket on dropped the
+// first, so its answer must not count for the second.
+test('after off, on and off again, the answer to the first off post does not stop the second from being sent again', async ($, on) => {
+  const seen: Request[] = []
+  let answerFirst = () => {}
+  const first = new Promise<ReturnType<typeof reply>>(resolve => {
+    answerFirst = () => resolve(reply(200, {}))
+  })
+  let offs = 0
+  const { clock } = await session($, on, docket(), seen, url => {
+    if (!url.endsWith('/off')) return undefined
+    offs += 1
+    if (offs === 2) throw new Error('connection refused')
+
+    return offs === 1 ? first : undefined
+  })
+  await run($, 'on')
+  await clock.settle()
+  await run($, 'off')
+  await elapsed()
+  await run($, 'on')
+  await run($, 'off')
+  await elapsed()
+
+  answerFirst()
+  await elapsed()
+  await clock.advance(POLL_MS)
+  await clock.settle()
+  await clock.advance(POLL_MS)
+  await clock.settle()
+
+  expect(offsOf(seen)).toEqual([offSent, offSent, offSent])
+})
+
+const newOffSent = { ...offSent, url: `${BASE}api/sessions/s2/off` }
+
+const owedAcrossSwaps = [
+  {
+    name: 'after a clear, turning the docket on in the new session does not stop the off post owed to the old one',
+    then: ['on'],
+    newOffs: [],
+  },
+  {
+    name: 'after a clear, an off post owed by the old session and one owed by the new are each sent until answered',
+    then: ['on', 'off'],
+    newOffs: [newOffSent, newOffSent],
+  },
+]
+
+for (const { name, then, newOffs } of owedAcrossSwaps) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const server = outage()
+    const kept = conversation()
+    ending(on, kept, { id: 's2' })
+    const { clock } = await session($, on, docket(), seen, server.fetching, undefined, kept)
+    await run($, 'on')
+    await clock.settle()
+    server.isDown = true
+    await run($, 'off')
+    await clock.settle()
+    await $.session.end(endOf('clear'))
+    await clock.settle()
+
+    for (const args of then) {
+      await run($, args)
+      await clock.settle()
+    }
+    server.isDown = false
+    await clock.advance(POLL_MS)
+    await clock.settle()
+    await clock.advance(POLL_MS)
+    await clock.settle()
+
+    const offs = offsOf(seen)
+    expect({
+      old: offs.filter(one => one.url === offSent.url),
+      new: offs.filter(one => one.url === newOffSent.url),
+    }).toEqual({ old: [offSent, offSent], new: newOffs })
+  })
+}
+
+// A swap leaves the process running, so an ended post that got no answer is
+// made up for by the off post of the session that ended.
+const endedSent = { method: 'POST', url: ENDED_URL, body: undefined }
+const noAnswer = () => {
+  throw new Error('connection refused')
+}
+
+const lostEnds = [
+  {
+    name: 'after a clear whose ended post got no answer, the old session\'s off is posted from the next tick until answered',
+    input: endOf('clear'),
+    ended: noAnswer,
+    counts: [0, 1, 2, 2],
+    offs: [offSent, offSent],
+  },
+  {
+    name: 'after a resume whose ended post got no answer, the old session\'s off is posted from the next tick until answered',
+    input: endOf('resume'),
+    ended: noAnswer,
+    counts: [0, 1, 2, 2],
+    offs: [offSent, offSent],
+  },
+  {
+    name: 'after a clear whose ended post was answered 500, no off is posted',
+    input: endOf('clear'),
+    ended: () => reply(500, { error: 'broken' }),
+    counts: [0, 0, 0, 0],
+    offs: [],
+  },
+  {
+    name: 'after the person leaves and the ended post gets no answer, neither it nor an off is posted again',
+    input: endOf('prompt_input_exit'),
+    ended: noAnswer,
+    counts: [0, 0, 0, 0],
+    offs: [],
+  },
+]
+
+for (const { name, input, ended, counts, offs } of lostEnds) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const kept = conversation()
+    const passed = ending(on, kept, { id: 's2' })
+    let offAttempts = 0
+    const fetching = (url: string) => {
+      if (url.endsWith('/off') && offAttempts++ === 0) return noAnswer()
+
+      return url.endsWith('/ended') ? ended() : undefined
+    }
+    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    await run($, 'on')
+    await clock.settle()
+    seen.splice(0)
+
+    const got = await $.session.end(input)
+    await elapsed()
+    const counted = [offsOf(seen).length]
+    for (let tick = 0; tick < 3; tick += 1) {
+      await clock.advance(POLL_MS)
+      await clock.settle()
+      counted.push(offsOf(seen).length)
+    }
+
+    expect({ got, passed, counted, posted: butClaims(seen).filter(one => !one.url.endsWith('/state')) }).toEqual({
+      got: { sessionId: 's1' },
+      passed: [input],
+      counted: counts,
+      posted: [endedSent, ...offs],
+    })
+  })
+}
+
+// What turns the docket off, or ends the session, while a state waits for an
+// answer. `isOpen` leaves the state's post open until after that.
+const busyPost = statePost({ status: 'busy' })
+const leftBusy = statePost({ status: 'idle' })
+const stops: Array<{
+  name: string
+  isOpen: boolean
+  stop: ($: Mod, conversation: Conversation) => unknown
+  states: unknown[]
+  others: unknown[]
+}> = [
+  {
+    name: 'after /docket off a state that got no answer is not sent again',
+    isOpen: false,
+    stop: $ => run($, 'off'),
+    states: [busyPost],
+    others: [offSent, offSent],
+  },
+  {
+    name: 'a state whose post gets no answer only after /docket off is not sent again',
+    isOpen: true,
+    stop: $ => run($, 'off'),
+    states: [busyPost],
+    others: [offSent, offSent],
+  },
+  {
+    name: 'a state that got no answer is not sent again once the engine holds the docket off',
+    isOpen: false,
+    stop: (_, conversation) => {
+      conversation.isOn = false
+    },
+    states: [busyPost],
+    others: [],
+  },
+  {
+    name: 'after the person leaves the session, a state that got no answer is not sent again',
+    isOpen: false,
+    stop: $ => $.session.end(endOf('prompt_input_exit')),
+    states: [busyPost],
+    others: [endedSent],
+  },
+  {
+    name: 'after a clear, neither the old state nor the idle one that got no answer is sent again',
+    isOpen: false,
+    stop: $ => $.session.end(endOf('clear')),
+    states: [busyPost, leftBusy],
+    others: [endedSent, offSent],
+  },
+  {
+    name: 'a state whose post gets no answer only after a resume is not sent again, nor is the idle one',
+    isOpen: true,
+    stop: $ => $.session.end(endOf('resume')),
+    states: [busyPost, leftBusy],
+    others: [endedSent, offSent],
+  },
+]
+
+for (const { name, isOpen, stop, states, others } of stops) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const server = outage()
+    const open = held()
+    let posts = 0
+    const kept = conversation()
+    ending(on, kept, {})
+    const fetching = (url: string) =>
+      isOpen && url.endsWith('/state') && posts++ === 0 ? open.pending : server.fetching()
+    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    await run($, 'on')
+    await clock.settle()
+    server.isDown = true
+    await send($, BUSY)
+    await elapsed()
+
+    await stop($, kept)
+    await elapsed()
+    open.timeOut()
+    await elapsed()
+    server.isDown = false
+    await clock.advance(POLL_MS)
+    await clock.advance(POLL_MS)
+
+    expect({ states: statesOf(seen), others: butClaims(seen).filter(one => !one.url.endsWith('/state')) }).toEqual({
+      states,
+      others,
+    })
+  })
+}
+
+test('after a swap, a state of the new session that gets no answer is sent again', async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const server = outage()
+  const kept = conversation()
+  ending(on, kept, { id: 's2' })
+  const { clock } = await session($, on, docket(), seen, server.fetching, undefined, kept)
+  await run($, 'on')
+  await clock.settle()
+  await $.session.end(endOf('clear'))
+  await clock.settle()
+  seen.splice(0)
+
+  server.isDown = true
+  await send($, WAITING)
+  await clock.settle()
+  server.isDown = false
+  await clock.advance(POLL_MS)
+
+  expect(statesOf(seen)).toEqual([statePost(waiting, 's2'), statePost(waiting, 's2')])
 })
 
 // Start-on: a session docket launched turns the docket on as its first turn,

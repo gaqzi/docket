@@ -186,6 +186,9 @@ type server struct {
 	// since: called off, removed or ended; guarded by mu.
 	landings map[string]bool
 
+	// started is the mark of when New was called.
+	started clock.Mark
+
 	// pollMu lets one poll run at a time and guards tried and heldEnter; it is
 	// taken before startMu.
 	pollMu sync.Mutex
@@ -291,6 +294,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		rex:          rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
 		opening:      map[string]chan struct{}{},
 		logDir:       logDir,
+		started:      clk.Start(),
 		landings:     map[string]bool{},
 		doneUnlogged: map[string]int{},
 		tried:        map[landStep]bool{},
@@ -360,6 +364,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
 	mux.HandleFunc("POST /api/sessions/{session}/state", s.postState)
+	mux.HandleFunc("POST /api/sessions/{session}/off", s.postOff)
 	mux.HandleFunc("POST /api/notifications", s.postNotifications)
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)

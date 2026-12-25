@@ -8,6 +8,9 @@ import type { EngineInterface, Register, SessionState } from 'claude-code'
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
 const LAND = 'mcp__docket__land'
+// How often answers are claimed and an unanswered state or off post is sent
+// again. Docket holds its reminder longer than this after its start:
+// reminderGrace in internal/server/handoff.go.
 const POLL_MS = 3000
 const RETRIES = 3
 const RETRY_WAIT_SECONDS = 5
@@ -206,7 +209,12 @@ async function poll($: EngineInterface) {
 }
 
 function watch($: EngineInterface) {
-  if (timer === undefined) timer = $.clock.every(POLL_MS, () => void poll($))
+  if (timer !== undefined) return
+  timer = $.clock.every(POLL_MS, () => {
+    void poll($)
+    resend($)
+    resendOffs($)
+  })
 }
 
 async function isOn($: EngineInterface): Promise<boolean> {
@@ -218,6 +226,14 @@ let state: SessionState = { status: 'idle' }
 let long: { session: string; mark: string; text: string } | undefined
 let written: Promise<unknown> = Promise.resolve()
 let reported: Promise<void> = Promise.resolve()
+// The newest state the docket has not answered, kept to be sent again.
+let unanswered: Awaited<ReturnType<typeof gather>>
+// Counts the drops, so that a post queued before one is not kept after it.
+let drops = 0
+// The off posts the docket has not answered, by session. One is open while it
+// waits on `reported` or for its answer.
+type OffPost = { isOpen: boolean }
+const unansweredOffs = new Map<string, OffPost>()
 
 // Keeps the answer with the transcript, so it follows the conversation through
 // a clear, a resume or a rewind.
@@ -263,36 +279,100 @@ function messageOf(kept: string | { long: string } | undefined, held: typeof lon
 // making the caller wait for the post, one post after the other so they arrive
 // in the order of the events. Resolves once what the post says has been read.
 function report($: EngineInterface, current: SessionState = { status: state.status, waitingFor: state.waitingFor }) {
-  // A failed lookup drops this post, as a failed post is dropped.
+  // A failed lookup drops this state; a post that gets no answer is kept for
+  // resend.
   const gathered = written.then(() => gather($, current)).catch(() => undefined)
-  reported = reported.then(async () => postState($, await gathered))
+  const queuedAt = drops
+  reported = reported.then(async () => postState($, await gathered, queuedAt))
 
   return gathered
 }
 
-async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof gather>>) {
+async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof gather>>, queuedAt: number) {
+  // Even a state that could not be read replaces the older one.
+  unanswered = undefined
   if (gathered === undefined) return
   try {
     await post($, `api/sessions/${encodeURIComponent(gathered.id)}/state`, gathered.body)
   } catch {
-    // Dropped without a retry: the next post carries the whole state.
+    if (queuedAt === drops) unanswered = gathered
   }
 }
 
-// Tells docket the session ended. Sent once: the end leaves no time to retry.
-async function postEnded($: EngineInterface, session: string) {
+function dropUnanswered() {
+  drops += 1
+  unanswered = undefined
+}
+
+// Queues the unanswered state again. A post clears `unanswered` once it has
+// begun, so an open resend is not queued a second time. One waiting behind an
+// open off post may be queued more than once; the extra ones send nothing once
+// the docket has answered.
+function resend($: EngineInterface) {
+  if (unanswered === undefined) return
+  const queuedAt = drops
+  reported = reported.then(async () => {
+    try {
+      if (await isOn($)) await postState($, unanswered, queuedAt)
+      else dropUnanswered()
+    } catch {
+      // The switch could not be read; the next tick tries again.
+    }
+  })
+}
+
+// Tells docket the docket was turned off, after the states already queued.
+async function reportOff($: EngineInterface) {
+  dropUnanswered()
+  const session = await $.session.id()
+  const off = { isOpen: true }
+  unansweredOffs.set(session, off)
+  reported = reported.then(() => postOff($, session, off))
+}
+
+// Queues each unanswered off post that is not open again. One dropped or
+// replaced while it waits is not sent.
+function resendOffs($: EngineInterface) {
+  for (const [session, off] of unansweredOffs) {
+    if (off.isOpen) continue
+    off.isOpen = true
+    reported = reported.then(async () => {
+      if (unansweredOffs.get(session) === off) await postOff($, session, off)
+    })
+  }
+}
+
+async function postOff($: EngineInterface, session: string, off: OffPost) {
+  try {
+    await post($, `api/sessions/${encodeURIComponent(session)}/off`)
+    if (unansweredOffs.get(session) === off) unansweredOffs.delete(session)
+  } catch {
+    // No answer: the next tick queues it again.
+    off.isOpen = false
+  }
+}
+
+// Tells docket the session ended, and returns whether it answered. Sent once:
+// the end leaves no time to retry.
+async function postEnded($: EngineInterface, session: string): Promise<boolean> {
   try {
     await post($, `api/sessions/${encodeURIComponent(session)}/ended`, undefined, undefined, END_TIMEOUT_MS)
+    return true
   } catch {
-    // Dropped: the session ends without its mark on the page.
+    return false
   }
 }
 
-// Turns the docket on or off; turning it on submits ON_PROMPT, deferred.
+// Turns the docket on or off; turning it on submits ON_PROMPT, deferred, and
+// turning it off tells docket. Turning it on stops this session's off post from
+// being sent again.
 async function turnDocket($: EngineInterface, on: boolean) {
   await $.state.set(SWITCH, on, { lasts: 'transcript' })
   await $.ui.invalidate('tool.offer')
-  if (on) $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+  if (on) {
+    if (unansweredOffs.size > 0) unansweredOffs.delete(await $.session.id())
+    $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+  } else await reportOff($)
 }
 
 type Launch = { startOn: string | undefined; firstPrompt: string | undefined; tab: string | undefined }
@@ -455,9 +535,16 @@ export const register: Register = on => {
     // A swapped conversation gets no more events under its id, so it is told
     // idle now, read before the swap changes the id and what is kept.
     const isSwap = e.reason === 'clear' || e.reason === 'resume'
-    if (isSwap) await report($, { status: 'idle' })
+    const toldIdle = isSwap ? report($, { status: 'idle' }) : undefined
+    // No state of the ended conversation is sent again, that idle one included.
+    dropUnanswered()
+    await toldIdle
     if (await isOn($)) {
-      const ended = postEnded($, e.sessionId)
+      const ended = postEnded($, e.sessionId).then(isAnswered => {
+        // A swap leaves the process running, so it can send the off post, from
+        // the next tick, in place of an ended post that got no answer.
+        if (!isAnswered && isSwap) unansweredOffs.set(e.sessionId, { isOpen: false })
+      })
       // A swap does not wait for the docket: the process goes on.
       if (!isSwap) await ended
     }

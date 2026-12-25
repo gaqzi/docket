@@ -357,7 +357,10 @@ func (s *State) planLand(l log.Line) (func(), error) {
 	}
 	switch l.Action {
 	case ActionLandRequested:
-		return func() { sess.land.requested = s.seq }, nil
+		return func() {
+			sess.land.requested = s.seq
+			delete(s.offSinceLand, l.Session)
+		}, nil
 	case ActionLandTyped:
 		return func() {
 			// A stop since the request came while the land was still being typed.

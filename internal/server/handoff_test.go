@@ -15,6 +15,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,10 +105,14 @@ func (e *rexEnv) typedAt(session string) time.Time {
 	return at
 }
 
-// clockAt holds the server's clock at after the land of the session was typed,
+// pastStartGrace is longer than docket types no reminder for after its start.
+const pastStartGrace = 10 * time.Second
+
+// clockAt holds the server's clock, past its start's grace, at after the land of the session was typed,
 // until the returned func is called.
 func (e *rexEnv) clockAt(session string, after time.Duration) (release func()) {
 	e.t.Helper()
+	e.clock.advance(pastStartGrace)
 	e.clock.hold(e.typedAt(session).Add(after))
 	return func() { e.clock.hold(time.Time{}) }
 }
@@ -125,9 +130,11 @@ func (e *rexEnv) pollAfterLandOf(session string, after time.Duration) {
 	e.docket.Poll()
 }
 
-// pollAt is one poll of the hand-off files with the server's clock held at at.
+// pollAt is one poll of the hand-off files, past the start's grace, with the
+// server's clock held at at.
 func (e *rexEnv) pollAt(at time.Time) {
 	e.t.Helper()
+	e.clock.advance(pastStartGrace)
 	e.clock.hold(at)
 	defer e.clock.hold(time.Time{})
 	e.docket.Poll()
@@ -814,6 +821,54 @@ func TestServer_a_hand_off_completed_while_the_session_waits_restarts_it_and_typ
 	e.poll(12 * time.Minute)
 
 	require.Equal(t, restartCommands, e.newCommands(calls), "the restart alone")
+}
+
+// startedOverdue stops docket, dates every line of its log long ago, so that a
+// request for a hand-off is overdue, and starts it again.
+func (e *rexEnv) startedOverdue() {
+	e.t.Helper()
+	e.srv.Close()
+	raw, err := os.ReadFile(e.path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	aged := regexp.MustCompile(`"at":"[^"]*"`).ReplaceAllString(string(raw), `"at":"2026-01-01T00:00:00Z"`)
+	writeFile(e.t, e.path, aged)
+	e.serve()
+}
+
+func TestServer_an_overdue_request_for_the_hand_off_is_typed_once_10_seconds_after_docket_starts(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	calls, lines := len(e.rexCalls()), len(e.lines())
+	e.startedOverdue()
+
+	e.clock.advance(10*time.Second - time.Millisecond)
+	e.docket.Poll()
+	early := e.rexCallsAfter(calls)
+	e.clock.advance(time.Millisecond)
+	e.docket.Poll()
+	e.clock.advance(time.Hour)
+	e.docket.Poll()
+
+	require.Equal(t, [][]string{}, early, "nothing typed within 10 seconds of the start")
+	require.Equal(t, typingCalls("block:b1", askAgainMessage(logDir, "claude-1")), e.rexCallsAfter(calls), "typed once after them")
+	require.Equal(t, []string{"handoff.asked-again"}, e.newActions(lines), "logged when typed")
+}
+
+func TestServer_a_waiting_state_posted_just_after_docket_starts_holds_back_an_overdue_request(t *testing.T) {
+	t.Parallel()
+	e, _ := landedEnv(t)
+	calls := len(e.rexCalls())
+	e.startedOverdue()
+
+	e.clock.advance(time.Second)
+	e.docket.Poll()
+	e.requireOK(e.state("claude-1", prompted))
+	e.clock.advance(9 * time.Second)
+	e.docket.Poll()
+
+	require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "nothing typed")
 }
 
 // pollInBackground is poll on its own goroutine. The returned func waits for it

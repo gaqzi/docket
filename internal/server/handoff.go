@@ -21,6 +21,11 @@ const (
 	pollInterval = 2 * time.Second
 	// askAgainAfter is how long after a land docket asks for a missing hand-off.
 	askAgainAfter = 10 * time.Minute
+	// reminderGrace is how long after its start docket types no reminder, so
+	// that a session that began to wait, or turned docket off, while docket was
+	// down can say so. It must be longer than the interval the mod sends a state
+	// or off post again at: POLL_MS in mod/hooks/register.tsx.
+	reminderGrace = 10 * time.Second
 	// maxPromptBytes is the longest first prompt that holds a hand-off: rex is
 	// given it as one argument, and Linux takes at most 128 KiB in one.
 	maxPromptBytes = 102_400
@@ -186,10 +191,16 @@ func (s *server) follow(ctx context.Context, l board.Landing) error {
 	switch {
 	case complete:
 		return s.takeHandOff(ctx, l, handOff)
-	case !l.Asked && !s.clock.Now().Before(l.TypedAt.Add(askAgainAfter)):
+	case s.reminderDue(l):
 		return s.askAgain(ctx, l)
 	}
 	return nil
+}
+
+// reminderDue reports whether the landing is now to be asked for its missing
+// hand-off.
+func (s *server) reminderDue(l board.Landing) bool {
+	return !l.Asked && !s.clock.Now().Before(l.TypedAt.Add(askAgainAfter)) && s.clock.Since(s.started) >= reminderGrace
 }
 
 // mayHaveUnloggedTab says that rex was asked for the successor's tab by a
@@ -313,10 +324,11 @@ func (s *server) lookForLastHandOff(session string) error {
 }
 
 // askAgain asks the session's tab for the hand-off, once, and records how that
-// went. It does nothing while the session waits.
+// went. It does nothing while the session waits, or when docket was turned off in
+// the session since it last asked to land.
 func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	step := landStep{session: l.Session, land: l.Seq, step: "ask"}
-	if s.tried[step] || s.isWaiting(l.Session) {
+	if s.tried[step] || s.holdBack(l.Session) != nil {
 		return nil
 	}
 	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")

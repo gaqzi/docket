@@ -34,6 +34,24 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, session, board.ActionSessionState, stateLine(held, state))
 }
 
+// postOff logs that docket is off in a session, known or not. It reads no body.
+func (s *server) postOff(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
+	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
+	if err := s.recordSession(session, board.ActionDocketOff, struct{}{}); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
 // firstStateViolation returns the text of the first rule the posted state or
 // its session breaks, or "". The status is left to the board.
 func firstStateViolation(session string, state board.SessionState) string {

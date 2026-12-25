@@ -24,22 +24,24 @@ func landMessage(logDir, session string) string {
 // errWaiting is why docket types nothing into a session waiting on the owner.
 var errWaiting = errors.New("the session is waiting on the owner")
 
+// errDocketOff is why docket types nothing into a session when docket was turned
+// off in the session since it last asked to land. It is an errWaiting, as docket
+// cannot go by what such a session last said.
+var errDocketOff = fmt.Errorf("docket was turned off in the session since it last asked to land, so docket cannot tell whether %w", errWaiting)
+
 // errStopped is why docket goes no further with a landing stopped meanwhile.
 var errStopped = errors.New("the session was removed or has ended")
 
 // typeIntoSession types line into the session's block, for a step begun at seq
 // since. It fails with errStopped when the landing was stopped after that, and
-// with errWaiting when it is waiting, in either case without pressing Enter;
-// pasted says that the line was pasted before that. It takes mu.
+// as holdBack does, in either case without pressing Enter; pasted says that the
+// line was pasted before that. It takes mu.
 func (s *server) typeIntoSession(ctx context.Context, session string, since int, block, line string) (pasted bool, err error) {
 	mayType := func() error {
 		if s.landStoppedSince(session, since) {
 			return errStopped
 		}
-		if s.isWaiting(session) {
-			return errWaiting
-		}
-		return nil
+		return s.holdBack(session)
 	}
 	if err := mayType(); err != nil {
 		return false, err
@@ -51,11 +53,19 @@ func (s *server) typeIntoSession(ctx context.Context, session string, since int,
 	return pasted, err
 }
 
-// isWaiting reports whether the session waits on the owner. It takes mu.
-func (s *server) isWaiting(session string) bool {
+// holdBack is errDocketOff when docket was turned off in the session since it
+// last asked to land, errWaiting for a session that waits on the owner, else
+// nil. It takes mu.
+func (s *server) holdBack(session string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.board.IsWaiting(session)
+	if s.board.OffSinceLand(session) {
+		return errDocketOff
+	}
+	if s.board.IsWaiting(session) {
+		return errWaiting
+	}
+	return nil
 }
 
 // postLand types "land the plane" into the tab of the session. A refusal and a

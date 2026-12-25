@@ -332,6 +332,9 @@ type State struct {
 	// states is what each session last said it is doing, whether or not it has
 	// asked anything.
 	states map[string]*heldState
+	// offSinceLand holds each session docket was turned off in that has not asked
+	// to land since.
+	offSinceLand map[string]bool
 	// signingKey and devices are what the notifications lines leave.
 	signingKey string
 	devices    []Device
@@ -341,7 +344,7 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, starts: map[string]Started{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, offSinceLand: map[string]bool{}, starts: map[string]Started{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -721,6 +724,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planNotification(l)
 	case ActionSessionState:
 		return s.planSessionState(l)
+	case ActionDocketOff:
+		return s.planDocketOff(l)
 	case ActionStarted:
 		return s.planStarted(l)
 	case ActionLinked:

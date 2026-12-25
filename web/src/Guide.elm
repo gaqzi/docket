@@ -140,6 +140,7 @@ sampleCard =
     , status = Board.Open
     , answer = ""
     , kind = ""
+    , follows = Nothing
     }
 
 

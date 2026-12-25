@@ -185,3 +185,67 @@ func TestNextFile_names_all_it_takes_to_hand_out_an_answer_not_picked_up(t *test
 		})
 	}
 }
+
+// cardsOf returns the cards of the state with the ids, each with its quote.
+func cardsOf(t *testing.T, s *board.State, ids []string) []board.Card {
+	t.Helper()
+	cards := make([]board.Card, len(ids))
+	for i, id := range ids {
+		card, ok := s.Card(id)
+		require.True(t, ok, "expected the state to hold %s", id)
+		cards[i] = card
+	}
+	return cards
+}
+
+// A follow-up line that holds only the id of the card it follows cannot be
+// replayed without that card's call; one that holds the quote can.
+func TestNextFile_names_the_calls_of_the_cards_a_needed_follow_up_quotes_by_id_alone(t *testing.T) {
+	t.Parallel()
+	quoted := followUp(5, "c2", "Which host?", "c1")
+	quoted.Data = []byte(strings.Replace(string(quoted.Data), `"follows":"c1"`, `"follows":"c1","quoted":{"question":"Which port?","answer":"8080"}`, 1))
+	twoFollowUps := line(3, "s1", "asks.posted", `{"format":"kind-follows","kind":"story","project":"/work/shop","source":"story-1","briefing":"`+briefing+`","asks":[`+
+		strings.TrimSuffix(ask("c3", "Which host?"), "}")+`,"follows":"c1"},`+
+		strings.TrimSuffix(ask("c4", "Which disk?"), "}")+`,"follows":"c2"}]}`)
+	cases := []struct {
+		name  string
+		lines []log.Line
+		cards []string
+		apply []int
+	}{
+		{"the followed card withdrawn", []log.Line{
+			asked(1, "s1", "c1"), followUp(2, "c2", "Which host?", "c1"), withdrawn(3, "s1", `["c1"]`),
+			answered(4, "c2", "9090"), sent(5, "s1", "b1"),
+		}, []string{"c2"}, []int{1, 2, 3, 4, 5}},
+		{"the followed card sent and picked up", []log.Line{
+			asked(1, "s1", "c1"), followUp(2, "c2", "Which host?", "c1"),
+			answered(3, "c1", "8080"), sent(4, "s1", "b1"), claimed(5, "s1", "b1"),
+			answered(6, "c2", "9090"), sent(7, "s1", "b2"),
+		}, []string{"c2"}, []int{1, 2, 3, 4, 5, 6, 7}},
+		{"a chain of three", []log.Line{
+			asked(1, "s1", "c1"), followUp(2, "c2", "Which host?", "c1"), followUp(3, "c3", "Which disk?", "c2"),
+			answered(4, "c1", "8080"), sent(5, "s1", "b1"), claimed(6, "s1", "b1"),
+			answered(7, "c2", "9090"), sent(8, "s1", "b2"), claimed(9, "s1", "b2"),
+			answered(10, "c3", "8080"), sent(11, "s1", "b3"),
+		}, []string{"c3"}, []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
+		{"one call that follows two cards", []log.Line{
+			asked(1, "s1", "c1"), asked(2, "s1", "c2"), twoFollowUps,
+			withdrawn(4, "s1", `["c1"]`), withdrawn(5, "s1", `["c2"]`),
+			answered(6, "c3", "9090"), answered(7, "c4", "8080"), sent(8, "s1", "b1"),
+		}, []string{"c3", "c4"}, []int{1, 2, 3, 4, 5, 6, 7, 8}},
+		{"a line that holds the quote", []log.Line{
+			asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1"), claimed(4, "s1", "b1"),
+			quoted, answered(6, "c2", "9090"), sent(7, "s1", "b2"),
+		}, []string{"c2"}, []int{5, 6, 7}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, whole, replayed := nextFile(t, board.Closing{Name: closingName, Lines: c.lines}, outside{})
+
+			want := cardsOf(t, whole, c.cards)
+			cards := cardsOf(t, replayed, c.cards)
+			require.Equal(t, rowsOf(closingName, c.apply), got.Apply, "expected the rows to apply")
+			require.Equal(t, want, cards, "expected each card and its quote as the whole file shows them")
+		})
+	}
+}

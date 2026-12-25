@@ -116,6 +116,7 @@ cardIn status =
     , status = status
     , answer = ""
     , kind = ""
+    , follows = Nothing
     }
 
 

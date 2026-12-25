@@ -1227,7 +1227,8 @@ sentence unsent =
 {-| The marks of the cards that have a change or a refusal on them, by card id.
 The newest change of a card wins; a card that left the board keeps its state. A
 card a landed Send took shows as sent, and one a landed Remove named as
-withdrawn.
+withdrawn. A card that follows one of the cards drawn otherwise than held
+quotes it as drawn, and is marked for that.
 -}
 marks : List Card -> Queue -> Dict String Mark
 marks cards (Queue queue) =
@@ -1280,6 +1281,28 @@ marks cards (Queue queue) =
             else
                 shown
 
+        held : Dict String Card
+        held =
+            Dict.fromList (List.map (\card -> ( card.id, card )) cards)
+
+        requoted : Card -> Maybe Board.Quote
+        requoted card =
+            card.follows
+                |> Maybe.andThen (\quote -> Dict.get quote.card held)
+                |> Maybe.andThen
+                    (\followed ->
+                        let
+                            now : Card
+                            now =
+                                drawn followed
+                        in
+                        if now == followed then
+                            Nothing
+
+                        else
+                            Just (quoteOf now)
+                    )
+
         markOf : Card -> Maybe ( String, Mark )
         markOf card =
             let
@@ -1287,16 +1310,30 @@ marks cards (Queue queue) =
                 sendingCard =
                     Dict.get card.id unsent == Just True
 
+                quote : Maybe Board.Quote
+                quote =
+                    requoted card
+
+                shownCard : Card
+                shownCard =
+                    drawn card
+
                 mark : Mark
                 mark =
-                    { card = drawn card
+                    { card =
+                        case quote of
+                            Just _ ->
+                                { shownCard | follows = quote }
+
+                            Nothing ->
+                                shownCard
                     , unsent = Dict.member card.id unsent
                     , sending = sendingCard
                     , locked = sendingCard && not queue.paused
                     , refused = Dict.get card.id queue.refusals
                     }
             in
-            if Dict.member card.id shows || List.member card.id sent || List.member card.id removed || mark.unsent || mark.refused /= Nothing then
+            if Dict.member card.id shows || List.member card.id sent || List.member card.id removed || mark.unsent || mark.refused /= Nothing || quote /= Nothing then
                 Just ( card.id, mark )
 
             else
@@ -1307,6 +1344,21 @@ marks cards (Queue queue) =
 
     else
         Dict.fromList (List.filterMap markOf cards)
+
+
+{-| What a follow-up quotes of the card.
+-}
+quoteOf : Card -> Board.Quote
+quoteOf card =
+    { card = card.id
+    , question = card.question
+    , answer =
+        if card.status == Answered || card.status == Sent then
+            card.answer
+
+        else
+            ""
+    }
 
 
 laidOver : Card -> Shown -> Card

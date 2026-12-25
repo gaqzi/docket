@@ -246,11 +246,37 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            (viewHeading config.answer place config.card.kind (textLinks config config.card.question)
+            (viewFollows config.card.follows
+                ++ viewHeading config.answer place config.card.kind (textLinks config config.card.question)
                 :: viewContent drawn locked { config | place = place }
                 ++ marks
             )
         ]
+
+
+{-| The earlier ask a card continues, as plain text above its own question.
+-}
+viewFollows : Maybe Board.Quote -> List (Html msg)
+viewFollows follows =
+    case follows of
+        Nothing ->
+            []
+
+        Just quote ->
+            [ div [ attribute "data-part" "follows", class "follows" ]
+                (div [ attribute "data-part" "follows-question" ] [ text quote.question ]
+                    :: viewFollowsAnswer quote.answer
+                )
+            ]
+
+
+viewFollowsAnswer : String -> List (Html msg)
+viewFollowsAnswer answer =
+    if answer == "" then
+        []
+
+    else
+        [ div [ attribute "data-part" "follows-answer" ] [ text answer ] ]
 
 
 viewContent : Drawn -> Bool -> CardConfig msg -> List (Html msg)

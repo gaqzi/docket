@@ -33,10 +33,13 @@ const (
 
 // The Mark.Format values of an asks.posted line: formatKind says the line
 // carries the kind of work its asks come from, formatKindChange that it carries
-// a change id too.
+// a change id too. The follows formats say the same, and that an ask of the line
+// follows an earlier card.
 const (
-	formatKind       = "kind"
-	formatKindChange = "kind-change"
+	formatKind              = "kind"
+	formatKindChange        = "kind-change"
+	formatKindFollows       = "kind-follows"
+	formatKindChangeFollows = "kind-change-follows"
 )
 
 // The Mark.Format values of a report.filed line: formatPageCommit says the line
@@ -49,8 +52,9 @@ const (
 
 // Posted is the data of an asks.posted line. A line of the kind format has
 // Format set to formatKind and a Kind; one of the kind-change format has Format
-// set to formatKindChange, a Kind and a Change; a line from before these formats
-// has none of them.
+// set to formatKindChange, a Kind and a Change; one of the kind-follows or
+// kind-change-follows format has the same as these and an ask with Follows; a
+// line from before these formats has none of them.
 type Posted struct {
 	Mark
 
@@ -79,6 +83,10 @@ type Ask struct {
 	Recommendation string   `json:"recommendation"`
 	Why            string   `json:"why"`
 	Details        []Detail `json:"details"`
+	// Follows is the id of the session's earlier card this ask continues, ""
+	// for none. Quoted is set when that card was already sent or withdrawn.
+	Follows string `json:"follows,omitempty"`
+	Quoted  *Quote `json:"quoted,omitempty"`
 }
 
 // formatChange is the Mark.Format of a line that carries a change id.
@@ -99,13 +107,25 @@ func MarkOf(id string) Mark {
 	return Mark{Change: id, Format: formatChange}
 }
 
-// PostedMarkOf returns the Format and Change of the asks.posted line for the
-// change id. For "", asks sent with no id, that is formatKind and no Change.
-func PostedMarkOf(id string) Mark {
-	if id == "" {
+// PostedMarkOf returns the Format and Change of the asks.posted line of the
+// asks for the change id. For "", asks sent with no id, the format is formatKind
+// and there is no Change; else it is formatKindChange. When one of the asks
+// follows a card, it is the follows format of either.
+func PostedMarkOf(id string, asks []Ask) Mark {
+	follows := anyFollows(asks)
+	switch {
+	case id == "" && follows:
+		return Mark{Format: formatKindFollows}
+	case id == "":
 		return Mark{Format: formatKind}
+	case follows:
+		return Mark{Change: id, Format: formatKindChangeFollows}
 	}
 	return Mark{Change: id, Format: formatKindChange}
+}
+
+func anyFollows(asks []Ask) bool {
+	return slices.ContainsFunc(asks, func(a Ask) bool { return a.Follows != "" })
 }
 
 // FiledMarkOf returns the Format and Change of the report.filed line for the
@@ -220,7 +240,8 @@ func refuse(kind Kind, format string, args ...any) error {
 
 // Card is one ask as the page shows it. Status is "open", "answered", "later",
 // "sent" or "withdrawn"; Answer is empty unless the card is answered or sent.
-// Kind is empty for a card from a line written before asks had a kind.
+// Kind is empty for a card from a line written before asks had a kind. Follows
+// is nil for a card that follows none.
 type Card struct {
 	ID             string           `json:"id"`
 	Source         string           `json:"source"`
@@ -235,6 +256,7 @@ type Card struct {
 	Details        []CardDetail     `json:"details"`
 	Status         string           `json:"status"`
 	Answer         string           `json:"answer"`
+	Follows        *CardQuote       `json:"follows,omitempty"`
 }
 
 // CardDetail is a Detail as the page shows it: its body also parsed as
@@ -306,6 +328,9 @@ type entry struct {
 	// changed is the seq of the last line that changed the card, posted that of
 	// the line that added it.
 	changed, posted int
+	// follows is the card this one quotes as it now stands, nil when it follows
+	// none or card.Follows holds the quote its line logged.
+	follows *entry
 }
 
 // change is a card's status and answer from before a pick or a park, kept so
@@ -517,10 +542,10 @@ func (s *State) Shown() View {
 	return v
 }
 
-// ChangedSince returns the cards changed by a line after seq, whatever their
-// status, under their sessions; a session with none is left out unless its
-// state changed, it was linked, or what is shown of its land, its end or its
-// replacement changed after seq.
+// ChangedSince returns the cards changed by a line after seq, or quoting a card
+// so changed, whatever their status, under their sessions; a session with none
+// is left out unless its state changed, it was linked, or what is shown of its
+// land, its end or its replacement changed after seq.
 // A removed session is listed, marked Removed and with no cards, only when it
 // was removed after seq. A session the board does not hold is also listed, after
 // the others: flagged as idle when its state changed after seq, and without
@@ -534,7 +559,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || s.nameChangedAfter(sess.id, seq) || sess.changed > seq {
+		if sv := sess.view(func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || s.nameChangedAfter(sess.id, seq) || sess.changed > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -593,6 +618,7 @@ func (e *entry) cardCopy() Card {
 	c := e.card
 	c.Options = slices.Clone(c.Options)
 	c.Details = append([]CardDetail{}, c.Details...)
+	c.Follows = e.quote()
 	return c
 }
 
@@ -703,8 +729,12 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		if err != nil {
 			return nil, err
 		}
+		followed, err := s.followedCards(l.Session, d.Asks)
+		if err != nil {
+			return nil, err
+		}
 		docs := s.texts.Render(cardtext.Line{Session: l.Session, Action: l.Action, Data: string(l.Data)}, postedTexts(d))
-		return func() { s.post(l.Session, d, docs) }, nil
+		return func() { s.post(l.Session, d, docs, followed) }, nil
 	case ActionAnswered:
 		var d Answered
 		if err := decode(l, &d); err != nil {
@@ -852,14 +882,16 @@ func readPostedMark(l log.Line) (Mark, error) {
 }
 
 // readPosted returns the data of an asks.posted line, refusing a format it does
-// not know, a line of the kind or kind-change format that has no kind and a line
-// of the kind-change format that has no change.
+// not know, a line of a known format that has no kind, one of a kind-change
+// format that has no change and one of a follows format with no ask that
+// follows.
 func readPosted(l log.Line) (Posted, error) {
 	var keys map[string]json.RawMessage
 	if err := decode(l, &keys); err != nil {
 		return Posted{}, err
 	}
-	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatKind) && string(format) != strconv.Quote(formatKindChange) {
+	known := []string{strconv.Quote(formatKind), strconv.Quote(formatKindChange), strconv.Quote(formatKindFollows), strconv.Quote(formatKindChangeFollows)}
+	if format, present := keys["format"]; present && !slices.Contains(known, string(format)) {
 		return Posted{}, refuse(Invalid, "unknown %s format %s", l.Action, format)
 	}
 	var d Posted
@@ -869,8 +901,11 @@ func readPosted(l log.Line) (Posted, error) {
 	if d.Format != "" && d.Kind == "" {
 		return Posted{}, refuse(Invalid, "data of %s has the format %q and no kind", l.Action, d.Format)
 	}
-	if d.Format == formatKindChange && d.Change == "" {
+	if (d.Format == formatKindChange || d.Format == formatKindChangeFollows) && d.Change == "" {
 		return Posted{}, refuse(Invalid, "data of %s has the format %q and no change", l.Action, d.Format)
+	}
+	if (d.Format == formatKindFollows || d.Format == formatKindChangeFollows) && !anyFollows(d.Asks) {
+		return Posted{}, refuse(Invalid, "data of %s has the format %q and no follows", l.Action, d.Format)
 	}
 	return d, nil
 }
@@ -983,8 +1018,9 @@ func postedBriefing(d Posted) string {
 	return d.Briefing
 }
 
-// post adds the cards of the call, with the trees rendered beforehand.
-func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
+// post adds the cards of the call, with the trees rendered and the cards they
+// follow found beforehand.
+func (s *State) post(sessionID string, d Posted, docs cardtext.Docs, followed []*entry) {
 	sess := s.session(sessionID)
 	if sess == nil {
 		sess = &session{id: sessionID, project: d.Project}
@@ -998,9 +1034,9 @@ func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
 		for j, det := range a.Details {
 			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Asks[i].Details[j], Option: det.Option})
 		}
-		e := &entry{session: sess, changed: s.seq, posted: s.seq, card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.Briefing,
+		e := &entry{session: sess, changed: s.seq, posted: s.seq, follows: followed[i], card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.Briefing,
 			Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Asks[i].Why,
-			Details: details, Status: "open"}}
+			Details: details, Status: "open", Follows: loggedQuote(a)}}
 		sess.cards = append(sess.cards, e)
 		s.cards[a.ID] = e
 		s.lastCard++

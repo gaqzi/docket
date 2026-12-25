@@ -69,8 +69,13 @@ func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t
 // kindLine is an asks.posted line of one card; fields are the members of its
 // data that say its format and kind.
 func kindLine(seq, card, fields string) string {
+	return askLine(seq, card, fields, "")
+}
+
+// askLine is kindLine with extra members on its ask.
+func askLine(seq, card, fields, extra string) string {
 	return `{"seq":` + seq + `,"at":"2026-12-17T10:00:00Z","session":"s1","action":"asks.posted","data":{` + fields + `,"project":"/work/shop","source":"story-1","briefing":"b","asks":[` +
-		`{"id":"` + card + `","question":"q","options":["8080","9090"],"recommendation":"r","why":"w","details":[]}]}}` + "\n"
+		`{"id":"` + card + `","question":"q","options":["8080","9090"],"recommendation":"r","why":"w","details":[]` + extra + `}]}}` + "\n"
 }
 
 func TestServer_starts_on_a_log_of_asks_from_before_and_after_kinds(t *testing.T) {
@@ -121,19 +126,26 @@ func TestServer_New_refuses_an_asks_posted_line_of_an_unknown_format_naming_the_
 
 func TestServer_New_refuses_an_asks_posted_line_that_lacks_what_its_format_says_naming_the_line(t *testing.T) {
 	t.Parallel()
+	const follows = `,"follows":"c1"`
 	cases := []struct {
 		name    string
 		fields  string
+		extra   string
 		missing string
 	}{
-		{"the kind format with no kind", `"format":"kind"`, "no kind"},
-		{"the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "no kind"},
-		{"the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "no change"},
+		{"the kind format with no kind", `"format":"kind"`, "", "no kind"},
+		{"the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "", "no kind"},
+		{"the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "", "no change"},
+		{"the kind-follows format with no kind", `"format":"kind-follows"`, follows, "no kind"},
+		{"the kind-change-follows format with no kind", `"format":"kind-change-follows","change":"k1"`, follows, "no kind"},
+		{"the kind-change-follows format with no change", `"format":"kind-change-follows","kind":"bug"`, follows, "no change"},
+		{"the kind-follows format with no ask that follows", `"format":"kind-follows","kind":"bug"`, "", "no follows"},
+		{"the kind-change-follows format with no ask that follows", `"format":"kind-change-follows","kind":"bug","change":"k1"`, "", "no follows"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			lines := postedLine + kindLine("2", "c3", `"format":"kind","kind":"bug"`) + kindLine("3", "c4", c.fields)
+			lines := postedLine + kindLine("2", "c3", `"format":"kind","kind":"bug"`) + askLine("3", "c4", c.fields, c.extra)
 
 			err := refusedStart(t, lines)
 

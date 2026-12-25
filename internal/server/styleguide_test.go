@@ -305,7 +305,7 @@ func declaredFor(css, selector, property string) []string {
 	return out
 }
 
-func TestServer_the_stylesheet_paints_the_suggested_label_and_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
+func TestServer_the_stylesheet_paints_the_suggested_label_the_quoted_answer_and_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	tests := []struct {
@@ -314,6 +314,10 @@ func TestServer_the_stylesheet_paints_the_suggested_label_and_the_focused_start_
 		{`.why[data-part="suggestion"] > strong:first-child`, "color", "var(--ink)"},
 		{`.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
 		{`.card[data-place="start here"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
+		{`[data-part="follows-answer"]`, "color", "var(--ink)"},
+		{`.card[data-state="parked"] [data-part="follows-answer"]`, "color", "var(--parked-ink)"},
+		{`.card[data-place="focused"] [data-part="follows-answer"]`, "color", "var(--focused-ink)"},
+		{`.card[data-place="start here"] [data-part="follows-answer"]`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "background", "var(--focused-ground)"},
 		{`.card[data-place="focused"]`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "outline", "2px solid var(--focused-line)"},
@@ -338,6 +342,36 @@ func TestServer_the_stylesheet_paints_the_suggested_label_and_the_focused_start_
 			require.Equal(t, []string{tt.want}, got, "expected "+tt.selector+" sets "+tt.property)
 		})
 	}
+}
+
+func TestServer_the_stylesheet_wraps_a_quoted_ask_and_keeps_its_line_breaks(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+	tests := []struct {
+		selector, property, want string
+	}{
+		{`[data-part="follows-question"]`, "white-space", "pre-wrap"},
+		{`[data-part="follows-question"]`, "overflow-wrap", "anywhere"},
+		{`[data-part="follows-answer"]`, "white-space", "pre-wrap"},
+		{`[data-part="follows-answer"]`, "overflow-wrap", "anywhere"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.selector+" "+tt.property, func(t *testing.T) {
+			got := declaredFor(css.body, tt.selector, tt.property)
+
+			require.Equal(t, []string{tt.want}, got, "expected "+tt.selector+" sets "+tt.property)
+		})
+	}
+}
+
+func TestServer_the_stylesheet_draws_a_quoted_answer_in_regular_weight(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+
+	got := declaredFor(css.body, `[data-part="follows-answer"]`, "font-weight")
+
+	require.Empty(t, got, "expected no font-weight on the quoted answer")
 }
 
 // The browser tests run one that supports field-sizing, so only the text of the

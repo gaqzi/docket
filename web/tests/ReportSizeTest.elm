@@ -661,11 +661,14 @@ referenceForm =
     describe "the reference form of a report's page"
         [ describe "names a card of a board with an ETag by id and status, with its answer while docket may not hold it"
             (List.map referenceRow
-                [ { name = "an open card, with its blank answer", status = Open, answer = "", want = reference "c1" "open" (Just "") }
-                , { name = "a parked card, with its answer", status = Later, answer = "maybe", want = reference "c1" "later" (Just "maybe") }
-                , { name = "an answered card, with the page's answer", status = Answered, answer = "8080", want = reference "c1" "answered" (Just "8080") }
-                , { name = "a sent card, without its answer", status = Sent, answer = "db1", want = reference "c1" "sent" Nothing }
-                , { name = "a withdrawn card, without its answer", status = Withdrawn, answer = "", want = reference "c1" "withdrawn" Nothing }
+                [ { name = "an open card, with its blank answer", status = Open, answer = "", quoted = Nothing, want = reference "c1" "open" (Just "") }
+                , { name = "a parked card, with its answer", status = Later, answer = "maybe", quoted = Nothing, want = reference "c1" "later" (Just "maybe") }
+                , { name = "an answered card, with the page's answer", status = Answered, answer = "8080", quoted = Nothing, want = reference "c1" "answered" (Just "8080") }
+                , { name = "a sent card, without its answer", status = Sent, answer = "db1", quoted = Nothing, want = reference "c1" "sent" Nothing }
+                , { name = "a withdrawn card, without its answer", status = Withdrawn, answer = "", quoted = Nothing, want = reference "c1" "withdrawn" Nothing }
+                , { name = "an open card quoting an unanswered one, with the quote's blank answer", status = Open, answer = "", quoted = Just "", want = reference "c1" "open" (Just "") |> followsAnswer "" }
+                , { name = "a sent card quoting an answer, with the quote's answer", status = Sent, answer = "db1", quoted = Just "localhost", want = reference "c1" "sent" Nothing |> followsAnswer "localhost" }
+                , { name = "a withdrawn card quoting an answer, with the quote's answer", status = Withdrawn, answer = "", quoted = Just "localhost", want = reference "c1" "withdrawn" Nothing |> followsAnswer "localhost" }
                 ]
             )
         , test "replaces the cards of the model's board and of each board message, adds the model's boardTag and leaves the rest as the whole form has it" <|
@@ -889,6 +892,7 @@ type alias ReferenceRow =
     { name : String
     , status : Status
     , answer : String
+    , quoted : Maybe String
     , want : Json
     }
 
@@ -901,8 +905,12 @@ referenceRow row =
                 card : Board.Card
                 card =
                     Fixtures.card
+
+                follows : Maybe Board.Quote
+                follows =
+                    Maybe.map (\answer -> { card = "c9", question = "Which host?", answer = answer }) row.quoted
             in
-            forms (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
+            forms (applied [ Main.BoardLoaded (Just firstTag) (Ok (boardOf 1 [ { card | status = row.status, answer = row.answer, follows = follows } ])), Main.ReportOpened, Main.ReportTyped "see c1" ])
                 |> Result.map (.reference >> getAt [ "model", "board", "sessions", "0", "cards" ])
                 |> Expect.equal (Ok (Just (JArray [ row.want ])))
 
@@ -1142,6 +1150,13 @@ reference id status answer =
                 ++ (answer |> Maybe.map (\a -> [ ( "answer", JString a ) ]) |> Maybe.withDefault [])
             )
         )
+
+
+{-| The reference of a card with a quote, which holds the quote's answer alone.
+-}
+followsAnswer : String -> Json -> Json
+followsAnswer answer =
+    setAt [ "follows" ] (JObject (Dict.singleton "answer" (JString answer)))
 
 
 getAt : List String -> Json -> Maybe Json

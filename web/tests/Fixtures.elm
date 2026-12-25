@@ -62,6 +62,7 @@ card =
     , status = Open
     , answer = ""
     , kind = ""
+    , follows = Nothing
     }
 
 

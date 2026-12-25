@@ -9,6 +9,7 @@ package server_test
 import (
 	"io"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -77,6 +78,55 @@ func TestServer_a_report_sent_by_reference_is_stored_with_the_cards_docket_holds
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with each reference stored as docket's card under the reference's status and answer, no boardTag, and all else as sent")
+}
+
+// quoting is the card JSON of a card that follows c1, quoting the answer.
+func quoting(card, answer string) string {
+	return strings.TrimSuffix(card, "}") + `,"follows":{"card":"c1","question":"Which port?","answer":"` + answer + `"}}`
+}
+
+func TestServer_a_report_sent_by_reference_is_stored_with_each_quote_as_its_page_held_it(t *testing.T) {
+	t.Parallel()
+	answered := answerRequest("c1", "8080")
+	tests := []struct {
+		name         string
+		since        []request
+		modelQuote   string
+		loadedQuote  string
+		modelAnswer  string
+		loadedAnswer string
+	}{
+		{"c1 answered after the recorded board was loaded", []request{answered},
+			`,"follows":{"answer":"8080"}`, `,"follows":{"answer":""}`, "8080", ""},
+		{"c1 withdrawn after the page quoted its answer", []request{answered, withdrawRequest(`{"cards":["c1"]}`)},
+			`,"follows":{"answer":"8080"}`, `,"follows":{"answer":"8080"}`, "8080", "8080"},
+		{"references with no follows, as an older page sends them", []request{answered},
+			"", "", "8080", "8080"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := withPortAsked(t)
+			e.postCall(okCall(okAsk("Which host?").with(following("c1"))))
+			tag := e.getBoard("", "").etag
+			e.given(tt.since...)
+			// c1 follows none, so the follows on its reference has nothing to change.
+			first := `{"cardRef":"c1","status":"open","answer":"","follows":{"answer":"3000"}}`
+			sent := modelPage(t, tag,
+				boardOf(2, first, `{"cardRef":"c2","status":"open","answer":""`+tt.modelQuote+`}`),
+				taggedMessage(t, "BoardLoaded", tag, boardOf(2, first, `{"cardRef":"c2","status":"sent"`+tt.loadedQuote+`}`)))
+
+			got := e.fileReport(text("look"), page(sent))
+
+			e.requireJSON(`{"id":"r1"}`, got, 200)
+			port := shopCard("c1", "Which port?", "open", "")
+			want := `{"model":{"page":"p1","board":` + boardOf(2, port, quoting(shopCard("c2", "Which host?", "open", ""), tt.modelAnswer)) + `},` +
+				`"restoreFrom":"model","messages":[` +
+				taggedMessage(t, "BoardLoaded", tag, boardOf(2, port, quoting(shopCard("c2", "Which host?", "sent", ""), tt.loadedAnswer))) +
+				`],"scroll":{"x":0,"y":0}}`
+			require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with each c2 quoting c1's answer as its reference gives it")
+		})
+	}
 }
 
 func TestServer_a_report_of_a_board_with_no_cards_is_stored_without_its_boardTag(t *testing.T) {

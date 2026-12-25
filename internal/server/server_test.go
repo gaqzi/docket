@@ -252,6 +252,7 @@ type ask struct {
 	Recommendation string   `json:"recommendation"`
 	Why            string   `json:"why"`
 	Details        []detail `json:"details"`
+	Follows        string   `json:"follows,omitempty"`
 }
 
 type call struct {

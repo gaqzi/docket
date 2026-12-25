@@ -22,6 +22,13 @@ type cardRef struct {
 	Ref    *string `json:"cardRef"`
 	Status string  `json:"status"`
 	Answer string  `json:"answer"`
+	// Follows is nil when the reference gives nothing of a quote.
+	Follows *quoteRef `json:"follows"`
+}
+
+// quoteRef is what a card reference gives of the card's quote.
+type quoteRef struct {
+	Answer string `json:"answer"`
 }
 
 // resolvePage returns the page with each card reference, in the model's board
@@ -171,7 +178,9 @@ func decodeCardRef(sent json.RawMessage, fields jsonObject) (cardRef, error) {
 }
 
 // heldCard encodes the card the reference names under the reference's status
-// and answer; a sent or withdrawn card keeps its own answer.
+// and answer; a sent or withdrawn card keeps its own answer. The quote of a
+// card that has one takes the answer the reference gives for it, whatever the
+// status.
 func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 	card, ok := held.Card(*ref.Ref)
 	if !ok {
@@ -180,6 +189,9 @@ func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 	card.Status = ref.Status
 	if ref.Status != "sent" && ref.Status != "withdrawn" {
 		card.Answer = ref.Answer
+	}
+	if card.Follows != nil && ref.Follows != nil {
+		card.Follows.Answer = ref.Follows.Answer
 	}
 	encoded, err := json.Marshal(card)
 	if err != nil {

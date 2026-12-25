@@ -180,6 +180,48 @@ body {
   font-size: 14px;
 }
 
+/* The earlier ask a card continues: small, muted and ruled off at the side,
+   so that it does not read as this card's question. */
+.follows {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--rule);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+[data-part="follows-question"],
+[data-part="follows-answer"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* In full ink, so that the answer reads apart from the muted question above
+   it. */
+[data-part="follows-answer"] {
+  margin-top: 2px;
+  color: var(--ink);
+}
+
+/* The quoted question takes the muted colour of the ground it is on, and the
+   answer that ground's full ink. The focused rules follow the parked ones, so
+   that they win on a parked card in focus, which sits on the focused ground. */
+.card[data-state="parked"] .follows,
+.card[data-state="parked"] [data-part="follows-answer"] {
+  color: var(--parked-ink);
+}
+
+.card[data-place="focused"] .follows,
+.card[data-place="start here"] .follows {
+  color: var(--focused-muted);
+  border-color: var(--focused-muted);
+}
+
+.card[data-place="focused"] [data-part="follows-answer"],
+.card[data-place="start here"] [data-part="follows-answer"] {
+  color: var(--focused-ink);
+}
+
 /* The labelled recommendation, not a bold word of the why after it. */
 .why[data-part="suggestion"] > strong:first-child {
   color: var(--ink);

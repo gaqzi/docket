@@ -214,7 +214,7 @@ test('an ask call posts the asks with the session and project and returns the ca
   })
 })
 
-test('an ask call posts a detail with its option, and one without', async ($, on) => {
+test("an ask call posts an ask's follows, and its details with an option and without", async ($, on) => {
   const seen: Request[] = []
   serve(on, docket(), seen)
   mock.clock(on)
@@ -223,10 +223,10 @@ test('an ask call posts a detail with its option, and one without', async ($, on
     { title: 'Ports in use', body: '8080 is free on the dev box.' },
   ]
 
-  await $.tool.call(call({ asks: [{ ...ASK, details }] }))
+  await $.tool.call(call({ asks: [{ ...ASK, details, follows: 'c1' }] }))
 
-  const posted = seen.find(one => one.url === `${BASE}api/asks`)?.body as { asks: Array<{ details: unknown }> }
-  expect(posted.asks[0].details).toEqual(details)
+  const posted = seen.find(one => one.url === `${BASE}api/asks`)?.body as { asks: unknown }
+  expect(posted.asks).toEqual([{ ...ASK, details, follows: 'c1' }])
 })
 
 test('an ask call of two asks returns every card id', async ($, on) => {
@@ -272,6 +272,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
                 options: { type: 'array', items: text, minItems: 2, maxItems: 9 },
                 recommendation: text,
                 why: text,
+                follows: text,
                 details: {
                   type: 'array',
                   maxItems: 8,
@@ -327,7 +328,8 @@ test('the ask tool is registered with its description', async ($, on) => {
       'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. ' +
       'kind: the kind of work these asks come from: security (security findings or issues stemming from a security review), bug (things not working as expected), review (issues raised from a review) or story (things that have to do with story definition). ' +
       'Use one of these when it fits; otherwise a short tag of your own, such as dependency. ' +
-      'Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body, and optionally the option it explains, written exactly as listed in options.',
+      'Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body, and optionally the option it explains, written exactly as listed in options. ' +
+      'follows: the id of your earlier thread this one continues, when there is one.',
   )
 })
 

@@ -2,6 +2,7 @@ module BoardTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
+import Fixtures
 import Json.Decode as Decode
 import Json.Encode as Encode
 import RichText
@@ -198,6 +199,7 @@ decoderSuite =
                                       , status = Open
                                       , answer = ""
                                       , kind = "bug"
+                                      , follows = Nothing
                                       }
                                     ]
                               , waiting = Nothing
@@ -218,6 +220,26 @@ decoderSuite =
                 in
                 Decode.decodeString Board.decoder json
                     |> Expect.equal (Ok want)
+        , test "decodes what a card follows, a blank id for a quote saved without one, and Nothing when the key is absent" <|
+            \_ ->
+                let
+                    json : String
+                    json =
+                        """
+                        {"seq":1,"sessions":[{"session":"s1","project":"p","cards":[
+                          {"id":"c2","source":"a","briefing":"b","question":"Q","options":["x"],"recommendation":"x","why":"w","details":[],"status":"open","answer":"","follows":{"card":"c1","question":"Which host?","answer":"localhost"}},
+                          {"id":"c3","source":"a","briefing":"b","question":"Q","options":["x"],"recommendation":"x","why":"w","details":[],"status":"open","answer":""},
+                          {"id":"c4","source":"a","briefing":"b","question":"Q","options":["x"],"recommendation":"x","why":"w","details":[],"status":"open","answer":"","follows":{"question":"Which port?","answer":""}}
+                        ]}]}
+                        """
+                in
+                Decode.decodeString Board.decoder json
+                    |> Result.map (.sessions >> List.concatMap .cards >> List.map .follows)
+                    |> Expect.equal (Ok [ Just { card = "c1", question = "Which host?", answer = "localhost" }, Nothing, Just { card = "", question = "Which port?", answer = "" } ])
+        , test "a quote that is present but unreadable fails the board and is never dropped" <|
+            \_ ->
+                Decode.decodeString Board.decoder (cardBoard "\"briefing\":\"b\",\"why\":\"w\",\"follows\":{\"card\":\"c1\",\"answer\":\"localhost\"}," plainDetail)
+                    |> Expect.err
         , test "a card saved before kinds existed has a blank one" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":1,"sessions":[{"session":"s1","project":"p","cards":[{"id":"c1","source":"a","question":"Q","options":["x"],"briefing":"b","recommendation":"x","why":"w","details":[],"status":"open","answer":""}]}]}"""
@@ -606,6 +628,7 @@ encodeSuite =
                         , status = Open
                         , answer = ""
                         , kind = "security"
+                        , follows = Nothing
                         }
 
                     board : Board.Board
@@ -621,8 +644,8 @@ encodeSuite =
                               , project = "/work/p"
                               , cards =
                                     [ c
-                                    , { c | id = "c2", status = Later }
-                                    , { c | id = "c3", status = Answered, answer = "9090" }
+                                    , { c | id = "c2", status = Later, follows = Just { card = "c1", question = "Which host?", answer = "" } }
+                                    , { c | id = "c3", status = Answered, answer = "9090", follows = Just { card = "", question = "Which host?\nAnd why?", answer = "localhost\nIt is near." } }
                                     , { c | id = "c4", status = Sent, answer = "x", details = [] }
                                     , { c | id = "c5", status = Withdrawn }
                                     ]
@@ -674,7 +697,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -698,6 +721,7 @@ encodeSuite =
                         , status = Open
                         , answer = ""
                         , kind = ""
+                        , follows = Nothing
                         }
 
                     board : Board.Board
@@ -759,6 +783,7 @@ encodeSuite =
                                       , status = Open
                                       , answer = ""
                                       , kind = ""
+                                      , follows = Nothing
                                       }
                                     ]
                               , waiting = Nothing
@@ -782,12 +807,18 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
                         , String.split "\"option\"" >> List.length >> Expect.equal 2
                         ]
+        , test "writes no follows key for a card that follows none" <|
+            \_ ->
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", prefixes = [], units = [], sessions = [ Fixtures.session [ Fixtures.card ] ] }
+                    |> Encode.encode 0
+                    |> String.contains "\"follows\""
+                    |> Expect.equal False
         , test "round trips an empty board" <|
             \_ ->
                 Board.encode { notifications = Nothing, undo = Nothing, seq = 0, home = "", prefixes = [], units = [], sessions = [] }

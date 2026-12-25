@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), Unit, Waiting, blockedInTerminal, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
+module Board exposing (Board, Card, Detail, Notifications, Quote, Session, Status(..), Unit, Waiting, blockedInTerminal, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -112,6 +112,18 @@ type alias Card =
     , status : Status
     , answer : String
     , kind : String
+    , follows : Maybe Quote -- the earlier ask this card continues
+    }
+
+
+{-| The question and answer of an earlier ask, as plain text; the answer is
+empty while there is none. card is that ask's id, empty on a board saved
+without it.
+-}
+type alias Quote =
+    { card : String
+    , question : String
+    , answer : String
     }
 
 
@@ -375,6 +387,32 @@ cardWith briefing why =
         |> andMap (Decode.field "answer" Decode.string)
         -- "" on a board saved before kinds existed
         |> andMap (optionalString "kind")
+        |> andMap followsFieldDecoder
+
+
+{-| Nothing when the field is absent. A quote that is present but unreadable
+fails.
+-}
+followsFieldDecoder : Decoder (Maybe Quote)
+followsFieldDecoder =
+    Decode.maybe (Decode.field "follows" Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed Nothing
+
+                    Just _ ->
+                        Decode.map Just (Decode.field "follows" quoteDecoder)
+            )
+
+
+quoteDecoder : Decoder Quote
+quoteDecoder =
+    Decode.map3 Quote
+        (optionalString "card")
+        (Decode.field "question" Decode.string)
+        (Decode.field "answer" Decode.string)
 
 
 {-| The tree under a field, or the tree of the raw text when the field is
@@ -450,8 +488,9 @@ encode =
     encodeWith encodeCard
 
 
-{-| The board as encode writes it, but with each card named by its id, status
-and, while docket may not hold it, answer. Docket fills the cards back in.
+{-| The board as encode writes it, but with each card named by its id, status,
+while docket may not hold it, answer and, when it has a quote, the quote's
+answer. Docket fills the cards back in.
 -}
 encodeByRef : Board -> Encode.Value
 encodeByRef =
@@ -559,19 +598,30 @@ encodeWaiting waiting =
 encodeCard : Card -> Encode.Value
 encodeCard card =
     Encode.object
-        [ ( "id", Encode.string card.id )
-        , ( "source", Encode.string card.source )
-        , ( "briefing", Encode.string card.briefing )
-        , ( "briefingDoc", RichText.encode card.briefingDoc )
-        , ( "question", Encode.string card.question )
-        , ( "options", Encode.list Encode.string card.options )
-        , ( "recommendation", Encode.string card.recommendation )
-        , ( "why", Encode.string card.why )
-        , ( "whyDoc", RichText.encode card.whyDoc )
-        , ( "details", Encode.list encodeDetail card.details )
-        , ( "status", encodeStatus card.status )
-        , ( "answer", Encode.string card.answer )
-        , ( "kind", Encode.string card.kind )
+        ([ ( "id", Encode.string card.id )
+         , ( "source", Encode.string card.source )
+         , ( "briefing", Encode.string card.briefing )
+         , ( "briefingDoc", RichText.encode card.briefingDoc )
+         , ( "question", Encode.string card.question )
+         , ( "options", Encode.list Encode.string card.options )
+         , ( "recommendation", Encode.string card.recommendation )
+         , ( "why", Encode.string card.why )
+         , ( "whyDoc", RichText.encode card.whyDoc )
+         , ( "details", Encode.list encodeDetail card.details )
+         , ( "status", encodeStatus card.status )
+         , ( "answer", Encode.string card.answer )
+         , ( "kind", Encode.string card.kind )
+         ]
+            ++ (card.follows |> Maybe.map (\quote -> [ ( "follows", encodeQuote quote ) ]) |> Maybe.withDefault [])
+        )
+
+
+encodeQuote : Quote -> Encode.Value
+encodeQuote quote =
+    Encode.object
+        [ ( "card", Encode.string quote.card )
+        , ( "question", Encode.string quote.question )
+        , ( "answer", Encode.string quote.answer )
         ]
 
 
@@ -589,12 +639,19 @@ encodeCardRef card =
 
                 _ ->
                     [ ( "answer", Encode.string card.answer ) ]
+
+        follows : List ( String, Encode.Value )
+        follows =
+            card.follows
+                |> Maybe.map (\quote -> [ ( "follows", Encode.object [ ( "answer", Encode.string quote.answer ) ] ) ])
+                |> Maybe.withDefault []
     in
     Encode.object
         ([ ( "cardRef", Encode.string card.id )
          , ( "status", encodeStatus card.status )
          ]
             ++ answer
+            ++ follows
         )
 
 

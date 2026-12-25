@@ -861,6 +861,7 @@ type askEntry struct {
 	Recommendation string         `json:"recommendation"`
 	Why            string         `json:"why"`
 	Details        []board.Detail `json:"details"`
+	Follows        string         `json:"follows"`
 }
 
 // firstViolation returns the text of the first rule the call breaks, or "".
@@ -964,8 +965,12 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, id) {
 		return
 	}
-	asks := s.numberedAsks(req.Asks)
-	posted := board.Posted{Mark: board.PostedMarkOf(id), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
+	asks, err := s.numberedAsks(req.Session, req.Asks)
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	posted := board.Posted{Mark: board.PostedMarkOf(id, asks), Project: req.Project, Source: req.Source, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, board.ActionPosted, posted)
 	if err != nil {
 		s.writeFailure(w, err)
@@ -983,16 +988,26 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.notify(r.Context(), req.Session, message, s.notifiable())
 }
 
-// numberedAsks returns the entries of a call as the asks to log, under the next
-// card ids. The caller holds s.mu.
-func (s *server) numberedAsks(entries []askEntry) []board.Ask {
+// numberedAsks returns the entries of the session's call as the asks to log,
+// under the next card ids, each follow-up with the quote its line holds. It
+// refuses one that follows a card the session cannot name. The caller holds
+// s.mu.
+func (s *server) numberedAsks(session string, entries []askEntry) ([]board.Ask, error) {
 	ids := s.board.NextCardIDs(len(entries))
 	asks := make([]board.Ask, len(entries))
 	for i, a := range entries {
 		asks[i] = board.Ask{ID: ids[i], Question: a.Question, Options: a.Options,
-			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details}
+			Recommendation: a.Recommendation, Why: a.Why, Details: a.Details, Follows: a.Follows}
+		if a.Follows == "" {
+			continue
+		}
+		quoted, err := s.board.FinalQuote(session, a.Follows)
+		if err != nil {
+			return nil, fmt.Errorf("cannot follow thread %s for session %s: %w", a.Follows, session, err)
+		}
+		asks[i].Quoted = quoted
 	}
-	return asks
+	return asks, nil
 }
 
 func (s *server) postAnswer(w http.ResponseWriter, r *http.Request) {

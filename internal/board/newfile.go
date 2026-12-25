@@ -256,6 +256,9 @@ type naming struct {
 	// closedAt and firstLinked are the seqs of each session's last
 	// session.closed row and of its first session.linked row.
 	closedAt, firstLinked map[string]int
+	// followed holds, by the seq of an asks.posted line, the seqs of the lines
+	// that posted the cards its asks follow by id alone.
+	followed map[int][]int
 	// calls holds the seqs of the asks.posted lines needed, applied those of the
 	// rows named, and onBoard the sessions a named call puts on the board.
 	calls, applied map[int]bool
@@ -274,7 +277,7 @@ func newNaming(closing string, rows []log.Row, o Outside) (*naming, error) {
 		linkedTabs: map[string]bool{}, tabsNeeded: map[string]bool{}, inUse: map[string]bool{},
 		closedAt: map[string]int{}, firstLinked: map[string]int{},
 		calls: map[int]bool{}, applied: map[int]bool{}, onBoard: map[string]bool{},
-		keptFrom: map[int]bool{}, hasNamedRow: map[string]bool{}}
+		followed: map[int][]int{}, keptFrom: map[int]bool{}, hasNamedRow: map[string]bool{}}
 	// Only the facts matter here, and the server waits while they are read.
 	n.state.texts = cardtext.New(func(string) []richtext.Block { return nil })
 	linked := map[string][]string{}
@@ -300,6 +303,9 @@ func newNaming(closing string, rows []log.Row, o Outside) (*naming, error) {
 		}
 	}
 	for _, e := range n.state.cards {
+		if e.follows != nil {
+			n.followed[e.posted] = append(n.followed[e.posted], e.follows.posted)
+		}
 		if !e.outstanding() {
 			n.settled[e.changed] = append(n.settled[e.changed], e)
 		}
@@ -384,8 +390,18 @@ func (n *naming) seedCalls() {
 	}
 }
 
-// needCall marks the call whose asks.posted line has the seq.
-func (n *naming) needCall(posted int) { n.calls[posted] = true }
+// needCall marks the call whose asks.posted line has the seq, and the calls a
+// replay of that line looks cards up in: those of the cards its asks follow by
+// id alone, through a chain of any length.
+func (n *naming) needCall(posted int) {
+	if n.calls[posted] {
+		return
+	}
+	n.calls[posted] = true
+	for _, earlier := range n.followed[posted] {
+		n.needCall(earlier)
+	}
+}
 
 func (n *naming) needCalls(cards []*entry) {
 	for _, e := range cards {

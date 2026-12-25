@@ -145,6 +145,38 @@ suite =
                             >> Query.find [ dataPart "refused" ]
                             >> Query.has [ Selector.exactText "Not applied: thread c1 was withdrawn" ]
                         ]
+        , describe "a follow-up quotes the card it follows as the page draws that card, and keeps its own mark"
+            (List.map
+                (\{ name, cards, msgs, quoted } ->
+                    test name <|
+                        \_ ->
+                            loadedWith Nothing cards
+                                |> apply msgs
+                                |> Expect.all [ quoteReads quoted, cardShows "c2" "open" 0 ]
+                )
+                [ { name = "a pick not yet taken is quoted", cards = [ open "c1", follower "c1" "" ], msgs = [ pick "c1" ], quoted = "8080" }
+                , { name = "a typed answer not yet taken is quoted", cards = [ open "c1", follower "c1" "" ], msgs = [ Main.TypedChanged "c1" "keep it", Main.TypedUsed "c1" ], quoted = "keep it" }
+                , { name = "a pick docket took is quoted before the board shows it", cards = [ open "c1", follower "c1" "" ], msgs = [ pick "c1", landed 1 2 ], quoted = "8080" }
+                , { name = "a card shown as sent before the board shows it keeps its answer quoted", cards = [ open "c1", follower "c1" "" ], msgs = [ pick "c1", send, landed 1 2, landed 2 3 ], quoted = "8080" }
+                , { name = "a changed answer not yet taken replaces the quoted one", cards = [ answered "c1" "9090", follower "c1" "9090" ], msgs = [ pick "c1" ], quoted = "8080" }
+                , { name = "a card set aside loses the quoted answer", cards = [ answered "c1" "8080", follower "c1" "8080" ], msgs = [ Main.LaterPressed "c1" ], quoted = "" }
+                , { name = "a pick being undone loses the quoted answer"
+                  , cards = [ open "c1", follower "c1" "" ]
+                  , msgs = [ pick "c1", landed 1 2, Main.BoardChanged Nothing (boardOf 2 (Just "c1") [ answered "c1" "8080", follower "c1" "8080" ]), Main.UndoKeyed ]
+                  , quoted = ""
+                  }
+                , { name = "a quote saved without its card's id stays as served", cards = [ open "c1", follower "" "" ], msgs = [ pick "c1" ], quoted = "" }
+                , { name = "a card the board no longer holds leaves the quote as served", cards = [ open "c1", follower "c1" "" ], msgs = [ pick "c1", whole 2 [ follower "c1" "9090" ] ], quoted = "9090" }
+                ]
+            )
+        , test "a follow-up's quote goes back when the change of the card it follows is refused" <|
+            \_ ->
+                loadedWith Nothing [ open "c1", follower "c1" "" ]
+                    |> apply [ pick "c1" ]
+                    |> Expect.all
+                        [ quoteReads "8080"
+                        , apply [ refused 1 "thread c1 was withdrawn" ] >> quoteReads ""
+                        ]
         , describe "a refusal's mark on its card"
             (List.map
                 (\{ name, msgs, want } ->
@@ -1422,6 +1454,35 @@ answered cardId value =
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
     { seq = seq, home = "", prefixes = [], units = [], notifications = Nothing, undo = undo, sessions = [ Fixtures.session cards ] }
+
+
+{-| The open c2, which follows the card of that id: the board serves its quote
+with this answer.
+-}
+follower : String -> String -> Board.Card
+follower followed value =
+    let
+        card : Board.Card
+        card =
+            open "c2"
+    in
+    { card | follows = Just { card = followed, question = "Which port?", answer = value } }
+
+
+{-| c2 quotes the question and this answer; "" for the question alone.
+-}
+quoteReads : String -> Main.Model -> Expect.Expectation
+quoteReads value =
+    viewOf
+        >> Query.find [ Selector.id "card-c2" ]
+        >> Expect.all
+            [ Query.find [ dataPart "follows-question" ] >> Query.has [ Selector.exactText "Which port?" ]
+            , if value == "" then
+                Query.findAll [ dataPart "follows-answer" ] >> Query.count (Expect.equal 0)
+
+              else
+                Query.find [ dataPart "follows-answer" ] >> Query.has [ Selector.exactText value ]
+            ]
 
 
 loadedWith : Maybe String -> List Board.Card -> Main.Model

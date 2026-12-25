@@ -12,6 +12,7 @@
 // no readable counts and durations: the run's and every test result's.
 
 import { readFileSync } from "node:fs";
+import { seconds } from "./seconds.ts";
 
 const budgetSeconds = 30;
 const failingSeconds = 45;
@@ -85,11 +86,6 @@ function slowest(tests: Test[]): string {
     .slice(0, slowestNamed)
     .map((test) => `${test.file}:${test.line} ${seconds(test.ms)} s`)
     .join(", ");
-}
-
-// seconds rounds ms to the nearest 0.1 s, a half upwards.
-function seconds(ms: number): string {
-  return (Math.round(ms / 100) / 10).toFixed(1);
 }
 
 function noResults(problem: string): Summary {

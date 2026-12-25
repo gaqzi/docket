@@ -335,6 +335,9 @@ type State struct {
 	// offSinceLand holds each session docket was turned off in that has not asked
 	// to land since.
 	offSinceLand map[string]bool
+	// endedAt holds the seq of each session's last session.ended line, also for a
+	// session not on the board.
+	endedAt map[string]int
 	// signingKey and devices are what the notifications lines leave.
 	signingKey string
 	devices    []Device
@@ -344,7 +347,7 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, offSinceLand: map[string]bool{}, starts: map[string]Started{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, offSinceLand: map[string]bool{}, endedAt: map[string]int{}, starts: map[string]Started{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.

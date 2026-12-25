@@ -124,20 +124,23 @@ async function post(
 // Posts until the docket answers, with any status, or the retries are spent, so
 // a call made while the server restarts goes through. Every attempt carries the
 // same change id, which lets the server apply it once. The waits run `sleep`:
-// $.clock waits would count against the hook's own time.
+// $.clock waits would count against the hook's own time. After a wait, a caller
+// that now gives up gets the last failure and nothing more is sent.
 async function postUntilAnswered(
   $: EngineInterface,
   path: string,
   body: unknown,
   change: string,
   timeoutMs = POST_TIMEOUT_MS,
+  givesUp?: () => boolean,
 ): Promise<{ status: number; text: string }> {
   for (let retry = 0; retry < RETRIES; retry++) {
     try {
       return await post($, path, body, change, timeoutMs)
-    } catch {
+    } catch (err) {
       // No answer: the request failed or timed out.
       await $.process.run(['sleep', String(RETRY_WAIT_SECONDS)])
+      if (givesUp?.()) throw err
     }
   }
 
@@ -234,6 +237,8 @@ let drops = 0
 // waits on `reported` or for its answer.
 type OffPost = { isOpen: boolean }
 const unansweredOffs = new Map<string, OffPost>()
+// The sessions that have ended in this process.
+const endedSessions = new Set<string>()
 
 // Keeps the answer with the transcript, so it follows the conversation through
 // a clear, a resume or a rewind.
@@ -412,9 +417,11 @@ async function postStartedTab($: EngineInterface, tab: string | undefined) {
   try {
     const id = await $.session.id()
     const path = `api/sessions/${encodeURIComponent(id)}/started`
-    await postUntilAnswered($, path, { tab }, crypto.randomUUID(), TAB_TIMEOUT_MS)
+    // An ended session is no longer in the tab, so it is not sent again.
+    await postUntilAnswered($, path, { tab }, crypto.randomUUID(), TAB_TIMEOUT_MS, () => endedSessions.has(id))
   } catch {
-    // The docket stayed down through the retries; the session runs without it.
+    // The docket did not answer before the retries were spent or the session
+    // ended.
   }
 }
 
@@ -532,6 +539,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     // An unloaded mod leaves the session running.
     if (e.reason === 'unload') return next(e)
+    endedSessions.add(e.sessionId)
     // A swapped conversation gets no more events under its id, so it is told
     // idle now, read before the swap changes the id and what is kept.
     const isSwap = e.reason === 'clear' || e.reason === 'resume'

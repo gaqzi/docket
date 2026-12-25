@@ -255,7 +255,8 @@ func newToken() string {
 
 // postStarted links the Claude session id to the tab it runs in. A report that
 // arrives while the tab's start is running or pending waits as awaitOpening
-// does.
+// does. A session that ends during the wait is not linked, and its report is
+// still answered 200.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -271,16 +272,25 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, v)
 		return
 	}
+	arrived := s.seqNow()
 	s.awaitOpening(req.Tab)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.board.IsLinked(session, req.Tab) {
+	if !s.board.EndedSince(session, arrived) && !s.board.IsLinked(session, req.Tab) {
 		if _, err := s.record(session, board.ActionLinked, req); err != nil {
 			s.writeFailure(w, err)
 			return
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
+// seqNow returns the seq of the board's last line. It takes mu, and so waits for
+// a line being appended.
+func (s *server) seqNow() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.Seq()
 }
 
 // postEnded logs that the Claude session id has ended, which stops a landing

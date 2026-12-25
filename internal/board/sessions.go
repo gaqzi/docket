@@ -158,11 +158,17 @@ type Linked struct {
 	Tab string `json:"tab"`
 }
 
-// IsLinked reports whether the session has already reported in from the tab. No
-// session has reported in from the empty tab.
+// IsLinked reports whether the session has reported in from the tab and has not
+// ended since. No session has reported in from the empty tab.
 func (s *State) IsLinked(id, tab string) bool {
 	sess := s.session(id)
-	return sess != nil && tab != "" && sess.tab == tab
+	return sess != nil && tab != "" && sess.tab == tab && !s.EndedSince(id, sess.linked)
+}
+
+// EndedSince reports whether a session.ended line of the session was applied
+// after the line at seq, also for a session not on the board.
+func (s *State) EndedSince(id string, seq int) bool {
+	return s.endedAt[id] > seq
 }
 
 // planStarted is plan for a session.started line.
@@ -230,7 +236,8 @@ func (s *State) replacedBy(sess *session) string {
 
 // planEnded is plan for a session.ended line. It stops a land not yet logged as
 // typed and a landing with no finished hand-off, and forgets what the session
-// last said it is doing. A session not on the board stays off it.
+// last said it is doing. A session not on the board stays off it, but its end
+// is kept for EndedSince.
 func (s *State) planEnded(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := decode(l, &d); err != nil {
@@ -238,6 +245,7 @@ func (s *State) planEnded(l log.Line) (func(), error) {
 	}
 	return func() {
 		delete(s.states, l.Session)
+		s.endedAt[l.Session] = s.seq
 		sess := s.session(l.Session)
 		if sess == nil {
 			return
@@ -271,12 +279,16 @@ func (s *session) stopLand(seq int, note string) {
 // LandWindow returns the window docket opened for the session, to type "land
 // the plane" into; underWay says that a land of the session is running. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
-// not start, one already landing or under way, and one with cards neither sent
-// nor withdrawn.
+// not start or that has ended since it last reported in, one already landing or
+// under way, and one with cards neither sent nor withdrawn.
 func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	sess, err := s.startedSession(id)
 	if err != nil {
 		return "", err
+	}
+	// Its tab may run another session by now.
+	if s.EndedSince(id, sess.linked) {
+		return "", refuseNotStarted()
 	}
 	if underWay || sess.land.typed > 0 {
 		return "", refuse(Conflict, "Already landing.")
@@ -318,9 +330,14 @@ func (l land) landed() bool {
 func (s *State) startedSession(id string) (*session, error) {
 	sess := s.session(id)
 	if sess == nil || sess.tab == "" {
-		return nil, refuse(Conflict, "Docket did not start this session, so it cannot land it.")
+		return nil, refuseNotStarted()
 	}
 	return sess, nil
+}
+
+// refuseNotStarted is the Conflict Refusal of a session docket has no tab of.
+func refuseNotStarted() error {
+	return refuse(Conflict, "Docket did not start this session, so it cannot land it.")
 }
 
 // outstanding reports whether the card is neither sent nor withdrawn.

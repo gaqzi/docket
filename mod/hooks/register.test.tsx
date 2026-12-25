@@ -85,6 +85,7 @@ function serve(
   lookingUp: () => Promise<void> | void = () => undefined,
   sessionId: () => string = () => 's1',
   setting: (name: string, value: string | undefined) => SetReply | undefined = () => undefined,
+  sleeping: () => Promise<void> | void = () => undefined,
 ) {
   const variables = { ...env }
   on('env.get', (_, e) => ({ value: variables[e.name] }))
@@ -107,6 +108,7 @@ function serve(
     return { value: '/work/shop' }
   })
   on('process.run', async (_, e) => {
+    await sleeping()
     await new Promise(ended => setTimeout(ended, 0))
     seen.push({ ...SLEPT, url: e.argv.join(' ') })
 
@@ -753,6 +755,7 @@ type Wire = {
   base?: string
   fetching?: Parameters<typeof serve>[5]
   setting?: Parameters<typeof serve>[8]
+  sleeping?: Parameters<typeof serve>[9]
 }
 
 // A session with the mod loaded, started, and the docket answering claims.
@@ -777,6 +780,7 @@ async function session(
     lookingUp,
     held && (() => held.id),
     launch.setting,
+    launch.sleeping,
   )
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -2741,6 +2745,86 @@ for (const { how, fetching, posted } of lostPosts) {
       posted: attemptsOfOne(posted, seen),
       started: [ON_TURN],
       offer: OFFERED,
+    })
+  })
+}
+
+// A session that has ended is in its tab no more, so its started post is not
+// sent again. An unloaded mod leaves the session running.
+const endsDuringRetry: Array<{
+  name: string
+  args: 'on' | 'off'
+  input: ReturnType<typeof endOf>
+  bound: Partial<Conversation>
+  posted: Request[]
+}> = [
+  {
+    name: 'a started post waiting for its retry is not sent again once the session is cleared',
+    args: 'on',
+    input: endOf('clear'),
+    bound: { id: 's2' },
+    posted: [lost, SLEPT],
+  },
+  {
+    name: 'a started post waiting for its retry is not sent again once the session is left by a resume',
+    args: 'on',
+    input: endOf('resume'),
+    bound: { id: 's2' },
+    posted: [lost, SLEPT],
+  },
+  {
+    name: 'a started post waiting for its retry is not sent again once the person leaves the session',
+    args: 'on',
+    input: endOf('prompt_input_exit'),
+    bound: {},
+    posted: [lost, SLEPT],
+  },
+  {
+    name: 'a started post waiting for its retry is not sent again after a clear with the docket off',
+    args: 'off',
+    input: endOf('clear'),
+    bound: { id: 's2' },
+    posted: [lost, SLEPT],
+  },
+  {
+    name: 'a started post waiting for its retry is still sent after the mod is unloaded, as the session goes on',
+    args: 'on',
+    input: endOf('unload'),
+    bound: {},
+    posted: [lost, SLEPT, lost],
+  },
+]
+
+for (const { name, args, input, bound, posted } of endsDuringRetry) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    const kept = conversation()
+    ending(on, kept, bound)
+    let wake = () => {}
+    const asleep = new Promise<void>(woken => {
+      wake = woken
+    })
+    const first = silent(1)
+    const fetching = (url: string) => (url.endsWith('/started') ? first() : undefined)
+    const attempts = () => seen.filter(one => one.method === 'RUN' || one.url.endsWith('/started'))
+    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept, {
+      env: { DOCKET_TAB: TAB },
+      sleeping: () => asleep,
+    })
+    await clock.settle()
+    await run($, args)
+    await clock.settle()
+    await elapsed()
+    const atEnd = attempts()
+
+    await $.session.end(input)
+    await elapsed()
+    wake()
+    await elapsed()
+
+    expect({ atEnd, posted: attempts() }).toEqual({
+      atEnd: attemptsOfOne([lost], atEnd),
+      posted: attemptsOfOne(posted, atEnd),
     })
   })
 }

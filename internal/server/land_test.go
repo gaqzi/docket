@@ -244,6 +244,79 @@ func TestServer_refuses_a_land(t *testing.T) {
 	}
 }
 
+// The case that matters: the session ended in its tab, another one runs there
+// now, and the ended one, resumed elsewhere, asks to land.
+func TestServer_refuses_a_land_of_a_session_that_ended_since_it_last_reported_in(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// given takes claude-1, linked in the tab and then ended, to the state of
+		// the case.
+		given func(e *rexEnv, tab string)
+	}{
+		{"at once", func(*rexEnv, string) {}},
+		{"after another session reported in from the tab", func(e *rexEnv, tab string) { e.requireOK(e.reportIn("claude-2", tab)) }},
+		{"after an ask", func(e *rexEnv, _ string) {
+			e.asks("claude-1", "Which port?")
+			e.requireOK(e.withdraw("claude-1", `["c1"]`))
+		}},
+		{"after a docket restart", func(e *rexEnv, _ string) { e.restarted() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _ := startLand(t)
+			start := e.linked("claude-1")
+			e.ends("claude-1")
+			tt.given(e, start.Token)
+			calls, lines := e.commands(), e.logged()
+
+			got := e.land("claude-1")
+
+			e.requireNotLanded(notStarted, got)
+			require.Equal(t, calls, e.commands(), "no rex call")
+			require.Equal(t, lines, e.logged(), "nothing logged")
+		})
+	}
+}
+
+func TestServer_an_ended_session_that_reports_in_again_from_its_tab_can_land(t *testing.T) {
+	t.Parallel()
+	stays := func(*rexEnv) {}
+	tests := []struct {
+		name string
+		// before runs between the end and the report, after between the report and
+		// the land.
+		before func(e *rexEnv)
+		after  func(e *rexEnv)
+	}{
+		{"at once", stays, stays},
+		{"after a docket restart", (*rexEnv).restarted, stays},
+		{"with a docket restart before the land", stays, (*rexEnv).restarted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _ := startLand(t)
+			start := e.linked("claude-1")
+			e.ends("claude-1")
+			tt.before(e)
+			lines := len(e.lines())
+
+			e.requireOK(e.reportIn("claude-1", start.Token))
+			e.requireOK(e.reportIn("claude-1", start.Token))
+			logged := e.newLines(lines)
+			tt.after(e)
+			calls := len(e.commands())
+			got := e.land("claude-1")
+
+			require.Equal(t, []loggedLine{{"claude-1", "session.linked", map[string]any{"tab": start.Token}}}, logged, "linked again, once")
+			e.requireJSON(`{}`, got, 200)
+			require.Equal(t, typingCommands, e.newCommands(calls), "the land message typed")
+		})
+	}
+}
+
 // typed is the rex commands that type into a tab.
 func typed(commands []string) []string {
 	var typed []string

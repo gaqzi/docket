@@ -14,6 +14,7 @@ package server_test
 
 import (
 	"maps"
+	"net/http/httptrace"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -233,8 +234,9 @@ func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before
 			e.asks("claude-1", "Which port?")
 			e.ends("claude-1")
 		}, endedBeside(calledOff)},
-		{"ends, then lands again and docket asks for the hand-off", func(e *rexEnv, _ string) {
+		{"ends, reports in again, lands and docket asks for the hand-off", func(e *rexEnv, _ string) {
 			e.ends("claude-1")
+			e.reportsBack("claude-1")
 			e.landed("claude-1")
 			e.poll(10 * time.Minute)
 		}, ended},
@@ -447,10 +449,24 @@ func TestServer_a_replaced_session_keeps_its_answered_card_on_its_stack(t *testi
 	require.Equal(t, shown, e.stacks("/api/board"), "the card after a docket restart")
 }
 
-// landsAgain has claude-1, back with its card c1, land once more and hand off.
+// reportsBack has the session report in once more from the tab it last linked.
+func (e *rexEnv) reportsBack(session string) {
+	e.t.Helper()
+	tab := ""
+	for _, l := range e.lines() {
+		if l.Session == session && l.Action == "session.linked" {
+			tab, _ = l.Data["tab"].(string)
+		}
+	}
+	e.requireOK(e.reportIn(session, tab))
+}
+
+// landsAgain has claude-1, ended and back with its card c1, report in from its
+// tab, land once more and hand off.
 func (e *rexEnv) landsAgain(logDir string) {
 	e.t.Helper()
 	e.requireOK(e.withdraw("claude-1", `["c1"]`))
+	e.reportsBack("claude-1")
 	e.landed("claude-1")
 	e.writeHandOff(logDir, "claude-1", handOffFile)
 	e.poll(0)
@@ -619,6 +635,7 @@ func TestServer_an_end_during_a_land_after_a_called_off_one_starts_no_land(t *te
 			require.Equal(t, marks{"ended": true, "landNote": calledOff}, atEnd, "ended, not landing")
 			require.Equal(t, marks{"landNote": calledOff}, back, "back and not landing")
 			e.requireOK(e.withdraw("claude-1", `["c2"]`))
+			e.reportsBack("claude-1")
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.poll(0)
@@ -1000,4 +1017,65 @@ func TestServer_a_waiting_state_posted_after_the_end_is_flagged(t *testing.T) {
 
 	require.Equal(t, any(promptedFlag), e.waitingOf("s2"), "the new flag")
 	require.Equal(t, endedMark, e.marks("s2"), "still ended")
+}
+
+func TestServer_a_report_held_when_the_end_of_its_session_is_posted_does_not_undo_it(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// given runs while the report is held, before the end.
+		given func(e *rexEnv)
+	}{
+		{"a session the board does not know", func(*rexEnv) {}},
+		{"a session on the board", func(e *rexEnv) {
+			e.asks("claude-1", "Which port?")
+			e.requireOK(e.withdraw("claude-1", `["c1"]`))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := startRex(t)
+			e.standIn("hold", "")
+			start := e.inBackground(t.Context(), okStart())
+			e.awaitCommand("window new")
+			report := e.heldReport("claude-1", e.rexCalls()[1][4])
+			tt.given(e)
+
+			e.ends("claude-1")
+			early := len(report)
+			e.removeStandIn("hold")
+			got := e.received(report)
+			e.received(start)
+			calls, lines := e.rexCalls(), e.logged()
+			land := e.land("claude-1")
+
+			require.Equal(t, 0, early, "the report still held when the end is answered")
+			e.requireJSON(`{}`, got, 200)
+			require.Equal(t, []logged{}, e.env.lines("session.linked"), "no link logged")
+			e.requireNotLanded(notStarted, land)
+			require.Equal(t, calls, e.rexCalls(), "nothing typed")
+			require.Equal(t, lines, e.logged(), "nothing logged by the land")
+		})
+	}
+}
+
+// heldReport is reportIn on its own goroutine, for a tab whose start is held. It
+// returns once the server has the post and is reading it.
+func (e *rexEnv) heldReport(session, tab string) <-chan sentReply {
+	e.t.Helper()
+	// The server answers 100 Continue when its handler first reads the body.
+	reading := make(chan struct{})
+	ctx := httptrace.WithClientTrace(e.t.Context(), &httptrace.ClientTrace{Got100Continue: func() { close(reading) }})
+	r := pageRequest("/api/sessions/"+session+"/started", mustJSONString(map[string]string{"tab": tab}))
+	r.headers["Expect"] = "100-continue"
+	report := e.inBackground(ctx, r)
+	select {
+	case <-reading:
+	case <-time.After(5 * time.Second):
+		e.t.Fatal("expected the server to read the report")
+	}
+	// Time for the server to go from reading the report to holding it.
+	time.Sleep(500 * time.Millisecond)
+	return report
 }

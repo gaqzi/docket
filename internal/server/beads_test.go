@@ -191,7 +191,7 @@ func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit t
 // serveBead starts a server on the log and the stand-in bd under root.
 func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time.Duration, wrap ...func(http.Handler) http.Handler) *beadEnv {
 	t.Helper()
-	l, err := log.Open(filepath.Join(root, "log.jsonl"))
+	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)

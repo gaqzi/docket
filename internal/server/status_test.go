@@ -34,7 +34,7 @@ func startOnLog(t *testing.T, logPath, sessions string) (*httptest.Server, *log.
 // startOnLogClocked is startOnLog for a test that moves the server's clock.
 func startOnLogClocked(t *testing.T, clk *testClock, logPath, sessions string) (*httptest.Server, *log.Log) {
 	t.Helper()
-	l, err := log.Open(logPath)
+	l, err := log.Open(logPath, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(l, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient,
@@ -193,7 +193,7 @@ func TestBoard_lists_a_stopped_unit_of_a_remembered_project_after_a_restart_with
 	writeRecord(t, filepath.Join(project, ".dispatch/dk-9-x/work-status/dk-9"),
 		"version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-dead\nsession pid: "+dead+"\n")
 	logPath := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(logPath)
+	l, err := log.Open(logPath, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	_, err = l.Append("s-dead", "status", map[string]string{"unit": "dk-9", "project": project, "standing": "working", "state": "running"})
 	require.NoError(t, err, "setup: log the earlier status line")

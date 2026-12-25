@@ -89,7 +89,7 @@ func refusedStart(t *testing.T, lines string) error {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, lines)
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
 	return err

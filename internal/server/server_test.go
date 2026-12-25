@@ -97,7 +97,7 @@ func startAllowing(t *testing.T, path string, extra ...string) *env {
 // startWithStderr starts a server whose stderr lines go to stderr.
 func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...string) *env {
 	t.Helper()
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
@@ -663,7 +663,7 @@ func TestServer_refuses_invalid_input_with_400_and_an_error(t *testing.T) {
 }
 
 func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"))
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, http.DefaultClient)
@@ -675,7 +675,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"card.exploded","data":{}}` + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(line), 0o600), "expected the log to be written")
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
@@ -1154,7 +1154,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "tarball"))
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
@@ -1209,7 +1209,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+oldLine(2, "r2", "older"))
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient, server.WithBuild(reportBuild))
@@ -1239,7 +1239,7 @@ func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.
 
 func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *testing.T) {
 	dir := t.TempDir()
-	l, err := log.Open(filepath.Join(dir, "log.jsonl"))
+	l, err := log.Open(filepath.Join(dir, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, http.DefaultClient,
@@ -2188,7 +2188,7 @@ const promptly = 10 * time.Second
 // instead of hanging it.
 func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	t.Helper()
-	l, err := log.Open(path)
+	l, err := log.Open(path, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")

@@ -159,7 +159,9 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err != nil {
 		return err
 	}
-	l, err := log.Open(*logPath)
+	l, err := log.Open(*logPath, func(line, size int) {
+		_, _ = fmt.Fprintf(stderr, "log line %d was cut off: dropped its %d bytes\n", line, size) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	})
 	if err != nil {
 		closeAll(listeners)
 		return err
@@ -195,6 +197,12 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err != nil {
 		closeAll(listeners)
 		return err
+	}
+	// Only now, so that a log docket refuses is left as it was.
+	if err := l.Mend(); err != nil {
+		handler.Close()
+		closeAll(listeners)
+		return fmt.Errorf("cannot mend the log %s: %w", *logPath, err)
 	}
 	for _, ln := range listeners {
 		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)

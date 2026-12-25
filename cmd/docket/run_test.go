@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
@@ -746,4 +747,72 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 	require.Equal(t, want, lines, "expected both start-up lines to be written")
 	require.Equal(t, http.StatusOK, res.StatusCode, "expected status 200 from /api/board")
 	require.NoError(t, stopErr, "expected nil on cancel")
+}
+
+// startOnLog starts docket on a free loopback port with logFile as its log.
+func startOnLog(t *testing.T, logFile string, flags ...string) *running {
+	t.Helper()
+	args := append([]string{"-port", "0", "-log", logFile, "-sessions", t.TempDir()}, flags...)
+	stderr := &syncBuffer{}
+	return launch(t, stderr, func(ctx context.Context) error {
+		return run(ctx, args, loopbackOnly, noNames, stderr)
+	})
+}
+
+// logHolding writes content as a log file and returns its path.
+func logHolding(t *testing.T, content string) string {
+	t.Helper()
+	logFile := filepath.Join(t.TempDir(), "log.jsonl")
+	require.NoError(t, os.WriteFile(logFile, []byte(content), 0o600), "expected to write the log")
+	return logFile
+}
+
+// cutOffLine is the first 40 bytes of a line whose write was cut off.
+const cutOffLine = `{"seq":2,"at":"2026-12-17T10:00:00Z","se`
+
+func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *testing.T) {
+	whole := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"session.state","data":{"status":"idle"}}` + "\n"
+	tests := []struct {
+		name      string
+		flags     []string
+		wantAdded string
+	}{
+		{name: "with no name that notifies", flags: nil, wantAdded: `^$`},
+		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, wantAdded: `^\{"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logFile := logHolding(t, whole+cutOffLine)
+			r := startOnLog(t, logFile, tt.flags...)
+
+			port := r.waitForPort(t)
+			lines := r.stderr.lines()
+			err := r.stop(t)
+
+			want := []string{
+				"log line 2 was cut off: dropped its 40 bytes",
+				"docket on http://127.0.0.1:" + port + "/",
+			}
+			require.Equal(t, want, lines, "expected these start-up lines")
+			kept, readErr := os.ReadFile(logFile)
+			require.NoError(t, readErr, "expected to read the log")
+			require.True(t, strings.HasPrefix(string(kept), whole), "expected the whole line kept, got %q", kept)
+			require.Regexp(t, tt.wantAdded, strings.TrimPrefix(string(kept), whole), "expected this after the whole line")
+			require.NoError(t, err, "expected nil on cancel")
+		})
+	}
+}
+
+func TestRun_on_a_line_the_board_refuses_leaves_a_cut_off_last_line_in_place(t *testing.T) {
+	refused := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1","format":"later"}}` + "\n"
+	logFile := logHolding(t, refused+cutOffLine)
+	r := startOnLog(t, logFile)
+
+	err := finish(t, r)
+
+	require.Error(t, err, "expected run to refuse the unknown format")
+	require.Regexp(t, `^cannot read log line 1: .*unknown format "later"`, err.Error(), "expected the error to name line 1 and its format")
+	kept, readErr := os.ReadFile(logFile)
+	require.NoError(t, readErr, "expected to read the log")
+	require.Equal(t, refused+cutOffLine, string(kept), "expected the log as it was")
 }

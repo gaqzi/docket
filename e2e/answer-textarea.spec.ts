@@ -171,29 +171,8 @@ test("the field widens as the owner types", async ({ page, browser, request }) =
       });
       expect(second.status(), "POST /api/asks for board S's second card should succeed").toBe(200);
 
-      const small = await timedPage(browser, server.url, "c1");
-      const big = await timedPage(browser, full.url, shown);
-      await expect(big.locator('[data-part="file-link"]').first(), "board F's text should be linked").toBeVisible();
-      for (const p of [small, big]) {
-        const cdp = await p.context().newCDPSession(p);
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-        await p.keyboard.type("warm up", { delay: 30 });
-        await p.evaluate(() => ((window as any).__lat = []));
-      }
-
-      for (let i = 0; i < 200; i++) {
-        await (i % 2 === 0 ? small : big).keyboard.press("x");
-        await small.waitForTimeout(30);
-      }
-
-      const s = await keyTimes(small);
-      const f = await keyTimes(big);
-      expect([s.length, f.length], "each page should time its 100 keys").toEqual([100, 100]);
-      await expect(field(small, "c1"), "board S's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
-      await expect(field(big, shown), "board F's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
-      expect(median(f), `median keydown to next frame on board F (${median(f).toFixed(1)} ms) vs board S (${median(s).toFixed(1)} ms)`).toBeLessThanOrEqual(2 * median(s));
-      await small.context().close();
-      await big.context().close();
+      const { small, full: onFull } = await timedKeys(browser, server.url, full.url, shown);
+      expect(onFull, `median keydown to next frame on board F (${onFull.toFixed(1)} ms) vs board S (${small.toFixed(1)} ms)`).toBeLessThanOrEqual(2 * small);
     });
 
     await test.step("a new ask on a full board does not stall typing", async () => {
@@ -402,6 +381,34 @@ async function timedPage(browser: Browser, url: string, card: string): Promise<P
 
 const keyTimes = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).__lat);
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
+
+// Types into a fresh page of each board by turns, and returns each board's
+// median time from keydown to the next frame.
+async function timedKeys(browser: Browser, smallUrl: string, fullUrl: string, shown: string): Promise<{ small: number; full: number }> {
+  const small = await timedPage(browser, smallUrl, "c1");
+  const big = await timedPage(browser, fullUrl, shown);
+  await expect(big.locator('[data-part="file-link"]').first(), "board F's text should be linked").toBeVisible();
+  for (const p of [small, big]) {
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await p.keyboard.type("warm up", { delay: 30 });
+    await p.evaluate(() => ((window as any).__lat = []));
+  }
+
+  for (let i = 0; i < 200; i++) {
+    await (i % 2 === 0 ? small : big).keyboard.press("x");
+    await small.waitForTimeout(30);
+  }
+
+  const s = await keyTimes(small);
+  const f = await keyTimes(big);
+  expect([s.length, f.length], "each page should time its 100 keys").toEqual([100, 100]);
+  await expect(field(small, "c1"), "board S's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
+  await expect(field(big, shown), "board F's answer field should hold every key typed").toHaveValue("warm up" + "x".repeat(100));
+  await small.context().close();
+  await big.context().close();
+  return { small: median(s), full: median(f) };
+}
 
 type Watch = { response?: number; shown?: number; tasks: { start: number; duration: number }[] };
 

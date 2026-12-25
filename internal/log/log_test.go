@@ -202,7 +202,7 @@ func TestLog_Mend_leaves_only_whole_lines_and_the_next_line_follows_them(t *test
 		{name: "a cut-off last line is dropped and reported", content: threeLines + cutOff, wantDropped: []droppedCall{{line: 4, size: 40}}, wantMended: threeLines, wantNext: line4},
 		{name: "a cut-off only line is dropped and reported", content: logLine(1)[:40], wantDropped: []droppedCall{{line: 1, size: 40}}, wantMended: "", wantNext: line1},
 		{name: "a whole last line gets its newline", content: unterminated, wantDropped: nil, wantMended: threeLines, wantNext: line4},
-		{name: "a whole log is left as it is", content: threeLines, wantDropped: nil, wantMended: threeLines, wantNext: line4},
+		{name: "a file of whole lines is left as it is", content: threeLines, wantDropped: nil, wantMended: threeLines, wantNext: line4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -314,18 +314,27 @@ func TestLog_does_not_roll_back_a_failed_write_in_a_file_another_writer_changed(
 	}{
 		{
 			name: "a line followed by another writer's", content: threeLines, write: appendLine4,
-			meanwhile: func(t *testing.T, path string) { otherWrites(t, path, logLine(5)+"\n") },
-			want:      threeLines + line4 + logLine(5) + "\n",
+			meanwhile: func(t *testing.T, path string) {
+				t.Helper()
+				otherWrites(t, path, logLine(5)+"\n")
+			},
+			want: threeLines + line4 + logLine(5) + "\n",
 		},
 		{
 			name: "a line replaced by fewer bytes", content: threeLines, write: appendLine4,
-			meanwhile: func(t *testing.T, path string) { otherLeaves(t, path, threeLines+cutOff) },
-			want:      threeLines + cutOff,
+			meanwhile: func(t *testing.T, path string) {
+				t.Helper()
+				otherLeaves(t, path, threeLines+cutOff)
+			},
+			want: threeLines + cutOff,
 		},
 		{
 			name: "a newline followed by another writer's line", content: unterminated, write: mend,
-			meanwhile: func(t *testing.T, path string) { otherWrites(t, path, logLine(4)+"\n") },
-			want:      threeLines + logLine(4) + "\n",
+			meanwhile: func(t *testing.T, path string) {
+				t.Helper()
+				otherWrites(t, path, logLine(4)+"\n")
+			},
+			want: threeLines + logLine(4) + "\n",
 		},
 	}
 	for _, tt := range tests {

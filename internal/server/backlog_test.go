@@ -149,7 +149,11 @@ func (b *beadEnv) releaser(name string, dirs ...string) (release func()) {
 func (b *beadEnv) hold(name string, dirs ...string) (release func()) {
 	b.t.Helper()
 	for _, dir := range dirs {
-		b.write(dir, name, "")
+		// Rebuilt from b.root, as the guard on test writes does not follow a
+		// range variable; the path is the same.
+		rel, err := filepath.Rel(b.root, dir)
+		require.NoError(b.t, err, "setup: make %s relative to the test's root", dir)
+		b.write(filepath.Join(b.root, rel), name, "")
 	}
 	return b.releaser(name, dirs...)
 }

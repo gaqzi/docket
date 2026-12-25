@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func TestWriteScript_writes_a_script_that_can_be_run(t *testing.T) {
 // the helper is called on the test's goroutine.
 type recordingTB struct {
 	testing.TB
+
 	errors []string
 	failed bool
 }
@@ -104,10 +106,12 @@ func TestWriteScript_holds_the_fork_lock_from_before_the_open_until_it_has_writt
 	path := filepath.Join(t.TempDir(), "stand-in")
 	require.NoError(t, syscall.Mkfifo(path, 0o600), "setup: make the named pipe")
 	watched := make(chan seenWriting, 1)
-	go watchWriting(path, watched)
+	var watching sync.WaitGroup
+	watching.Go(func() { watchWriting(path, watched) })
 
 	testsetup.WriteScript(t, path, script)
 
+	watching.Wait()
 	seen := <-watched
 	require.True(t, seen.heldBeforeOpen, "expected the fork lock to be held before the file is open")
 	require.NoError(t, seen.err, "expected to read the script from the pipe")

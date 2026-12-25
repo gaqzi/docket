@@ -150,9 +150,15 @@ func TestServe_on_a_failing_listener_tells_that_it_is_stopping_while_the_others_
 // requireClosed requires ch to be closed within 5s.
 func requireClosed(t *testing.T, ch <-chan struct{}, message string) {
 	t.Helper()
+	requireClosedWithin(t, ch, 5*time.Second, message)
+}
+
+// requireClosedWithin requires ch to be closed within limit.
+func requireClosedWithin(t *testing.T, ch <-chan struct{}, limit time.Duration, message string) {
+	t.Helper()
 	select {
 	case <-ch:
-	case <-time.After(5 * time.Second):
+	case <-time.After(limit):
 		require.FailNow(t, message)
 	}
 }
@@ -301,11 +307,7 @@ func TestServe_on_cancel_tells_that_it_is_stopping_before_it_cuts_a_request_stil
 
 	cancelled := clock.System{}.Start()
 	s.r.cancel()
-	select {
-	case <-s.r.returned:
-	case <-time.After(8 * time.Second):
-		require.FailNow(t, "expected serve to return although the request never ends")
-	}
+	requireClosedWithin(t, s.r.returned, 8*time.Second, "expected serve to return although the request never ends")
 	took := clock.System{}.Since(cancelled)
 	require.NoError(t, s.conn.SetReadDeadline(time.Now().Add(5*time.Second)), "expected to set a read deadline")
 	_, readErr := s.conn.Read(make([]byte, 1))

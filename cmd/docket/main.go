@@ -264,9 +264,9 @@ func closeAll(listeners []net.Listener) {
 // serve serves handler on each listener until one fails, which returns its
 // error, or ctx is cancelled, which returns nil. On a cancel it first stops
 // accepting and waits up to stopLimit for the requests in flight. Either way it
-// then calls stopping, closes the server and returns once no listener is served
-// any more. What handler still does in the background is left to the caller to
-// end.
+// then calls stopping, closes the server unless it has already shut down
+// cleanly, and returns once no listener is served any more. What handler still
+// does in the background is left to the caller to end.
 func serve(ctx context.Context, listeners []net.Listener, handler http.Handler, stopping func()) error {
 	silent := &newConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{Handler: handler, ConnState: silent.track}
@@ -278,28 +278,32 @@ func serve(ctx context.Context, listeners []net.Listener, handler http.Handler, 
 		serving.Go(func() { failed <- srv.Serve(ln) })
 	}
 	var err error
+	finished := false
 	select {
 	case err = <-failed:
 	case <-ctx.Done():
-		finishRequests(context.WithoutCancel(ctx), srv, silent)
+		finished = finishRequests(context.WithoutCancel(ctx), srv, silent)
 	}
 	// Told first, as closing the connections wakes the requests still running.
 	stopping()
-	_ = srv.Close()
+	if !finished {
+		_ = srv.Close()
+	}
 	serving.Wait()
 	return err
 }
 
 // finishRequests stops srv accepting and returns once the requests in flight
-// are answered, or after stopLimit.
-func finishRequests(ctx context.Context, srv *http.Server, silent *newConns) {
+// are answered, or after stopLimit. It reports whether srv shut down cleanly,
+// which leaves nothing to close.
+func finishRequests(ctx context.Context, srv *http.Server, silent *newConns) bool {
 	ctx, cancel := context.WithTimeout(ctx, stopLimit)
 	defer cancel()
 	// Shutdown alone waits 5s for a connection that has sent nothing.
 	closing := time.AfterFunc(silentLimit, silent.close)
 	defer closing.Stop()
 	// What it fails with leaves nothing to do but close the server.
-	_ = srv.Shutdown(ctx)
+	return srv.Shutdown(ctx) == nil
 }
 
 // newConns are a server's connections that have no request yet.

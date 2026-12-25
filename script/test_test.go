@@ -398,7 +398,7 @@ func TestScriptTest_BootstrapsThenRunsTheChecks(t *testing.T) {
 			},
 		},
 		{
-			name: "when node_modules/.bin/elm is not executable",
+			name: "when the installed elm is not executable",
 			setup: func(t *testing.T, root string) {
 				t.Helper()
 				elm := filepath.Join(root, "node_modules", ".bin", "elm")

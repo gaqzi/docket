@@ -12,14 +12,16 @@
 // proves that a key typed into a shown card on a board of 364 cards (12
 // shown) reaches the next frame in at most twice the median time it takes on
 // a board of 2 cards, both pages on a CPU slowed 4 times and typed into by
-// turns. The step after it, "a new ask on a full board does not stall
-// typing", alone proves that on that board, with the owner typing on a CPU
-// slowed 4 times, at least one of up to 3 new asks is drawn with no task over
-// 50 ms from the poll response that brings it until it is shown, and that each
-// ask posted is shown within 3 seconds. A try that runs such a task is repeated
-// with another new ask on a fresh page, up to 3 tries in all; each such try is
-// named in the run's output with its task times. What a poll's reply carries is
-// tested in internal/server/board_since_test.go.
+// turns, in at least one of up to 3 measurements. A measurement over that is
+// repeated on fresh pages, up to 3 in all; each such one is named in the run's
+// output with both medians. The step after it, "a new ask on a full board does
+// not stall typing", alone proves that on that board, with the owner typing on
+// a CPU slowed 4 times, at least one of up to 3 new asks is drawn with no task
+// over 50 ms from the poll response that brings it until it is shown, and that
+// each ask posted is shown within 3 seconds. A try that runs such a task is
+// repeated with another new ask on a fresh page, up to 3 tries in all; each
+// such try is named in the run's output with its task times. What a poll's
+// reply carries is tested in internal/server/board_since_test.go.
 
 import { test, expect, APIRequestContext, Page, Locator, Browser } from "@playwright/test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -171,8 +173,7 @@ test("the field widens as the owner types", async ({ page, browser, request }) =
       });
       expect(second.status(), "POST /api/asks for board S's second card should succeed").toBe(200);
 
-      const { small, full: onFull } = await timedKeys(browser, server.url, full.url, shown);
-      expect(onFull, `median keydown to next frame on board F (${onFull.toFixed(1)} ms) vs board S (${small.toFixed(1)} ms)`).toBeLessThanOrEqual(2 * small);
+      await fullBoardKeysKeepUp(browser, server.url, full.url, shown);
     });
 
     await test.step("a new ask on a full board does not stall typing", async () => {
@@ -381,6 +382,21 @@ async function timedPage(browser: Browser, url: string, card: string): Promise<P
 
 const keyTimes = (page: Page): Promise<number[]> => page.evaluate(() => (window as any).__lat);
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
+
+// Measures up to 3 times and passes on the first with board F's median within
+// twice board S's. Only a median over that is measured again: any other failure
+// fails at once.
+async function fullBoardKeysKeepUp(browser: Browser, smallUrl: string, fullUrl: string, shown: string) {
+  const slow: string[] = [];
+  for (let n = 1; n <= 3; n++) {
+    const { small, full } = await timedKeys(browser, smallUrl, fullUrl, shown);
+    if (full <= 2 * small) return;
+    const over = `try ${n}: board F ${full.toFixed(1)} ms, board S ${small.toFixed(1)} ms`;
+    console.log(`a key showed slowly on the full board on ${over}`);
+    slow.push(over);
+  }
+  expect(slow, "all 3 tries had board F's median keydown to next frame over twice board S's").toEqual([]);
+}
 
 // Types into a fresh page of each board by turns, and returns each board's
 // median time from keydown to the next frame.

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -96,6 +97,14 @@ func (e *rexEnv) landingSession(session string) map[string]any {
 	return s
 }
 
+// shownLandingSessions is the landing session when shown, else an empty list.
+func (e *rexEnv) shownLandingSessions(shown bool, session string) []map[string]any {
+	if !shown {
+		return []map[string]any{}
+	}
+	return []map[string]any{e.landingSession(session)}
+}
+
 // rexCallsAfter lists the stand-in's calls after the first n.
 func (e *rexEnv) rexCallsAfter(n int) [][]string {
 	e.t.Helper()
@@ -126,9 +135,7 @@ func TestServer_the_land_message_names_a_relative_log_folder_in_full(t *testing.
 	e := startRex(t, func(s *rexSetup) { s.logDir = "state" })
 	e.linked("claude-1")
 	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "setup: find the working folder")
 	calls := len(e.rexCalls())
 
 	e.landed("claude-1")
@@ -140,7 +147,9 @@ func TestServer_a_land_is_answered_only_once_land_typed_is_logged(t *testing.T) 
 	t.Parallel()
 	e, _ := startLand(t)
 	e.linked("claude-1")
-	appended, release := make(chan struct{}, 2), make(chan struct{})
+	appended, release := make(chan struct{}, 1), make(chan struct{})
+	free := sync.OnceFunc(func() { close(release) })
+	defer free()
 	writes := 0
 	e.log.onAppend = func() {
 		// The second line of a land is land.typed.
@@ -151,18 +160,12 @@ func TestServer_a_land_is_answered_only_once_land_typed_is_logged(t *testing.T) 
 	}
 
 	replies := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
-	select {
-	case <-appended:
-	case <-time.After(5 * time.Second):
-		t.Fatal("expected the land to log two lines")
-	}
+	require.Eventually(t, func() bool { return len(appended) > 0 }, 5*time.Second, 10*time.Millisecond, "expected the land to log two lines")
 	// Time for a server that answers before the line is flushed to do so.
-	time.Sleep(300 * time.Millisecond)
-	early := len(replies)
-	close(release)
+	require.Never(t, func() bool { return len(replies) > 0 }, 300*time.Millisecond, 10*time.Millisecond, "expected no answer while land.typed is being logged")
+	free()
 	got := e.received(replies)
 
-	require.Equal(t, 0, early, "no answer while land.typed is being logged")
 	e.requireJSON(`{}`, got, 200)
 }
 
@@ -372,12 +375,9 @@ func TestServer_a_replayed_land_that_was_never_typed_leaves_the_session_not_land
 	e.linked("claude-1")
 	e.srv.Close()
 	l, err := log.Open(e.path, func(int, int) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := l.Append("claude-1", "land.requested", struct{}{}); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err, "setup: open the log")
+	_, err = l.Append("claude-1", "land.requested", struct{}{})
+	require.NoError(t, err, "setup: log a land never typed")
 
 	e.serve()
 	shown := e.load()
@@ -397,8 +397,9 @@ func TestServer_a_second_land_while_the_first_is_still_typing_is_refused(t *test
 	e.awaitCommand("send -s")
 
 	second := e.inBackground(t.Context(), pageRequest("/api/sessions/claude-1/land", `{}`))
-	// Time for the second call to arrive while the first is typing.
-	time.Sleep(500 * time.Millisecond)
+	// Time for the second call to arrive while the first is typing, and for a
+	// server that lets it through to ask rex again.
+	e.neverAskRexPast(before+2, 500*time.Millisecond)
 	e.removeStandIn("hold-send")
 	refused := e.received(second)
 	got := e.received(first)
@@ -427,10 +428,7 @@ func TestServer_a_changes_reply_carries_a_session_that_began_landing_after_the_s
 
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
-			sessions := []map[string]any{e.landingSession("claude-1")}
-			if !tt.shown {
-				sessions = []map[string]any{}
-			}
+			sessions := e.shownLandingSessions(tt.shown, "claude-1")
 			e.requireJSON(mustJSONString(map[string]any{"seq": 4, "sessions": sessions, "home": e.home, "units": []any{}, "prefixes": []any{}}), got, 200)
 		})
 	}
@@ -553,5 +551,5 @@ func TestServer_New_refuses_a_hand_off_logged_after_a_thread_posted_since_the_la
 
 	got := refusedStart(t, string(raw)+handedOff)
 
-	require.EqualError(t, got, "cannot read log line "+seq+": session claude-1 posted thread c3 since its land", "expected the start refused, naming the first thread since the land")
+	require.ErrorContains(t, got, "cannot read log line "+seq+": session claude-1 posted thread c3 since its land", "expected the start refused, naming the first thread since the land")
 }

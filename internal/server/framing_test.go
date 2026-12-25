@@ -30,16 +30,12 @@ func TestServer_no_response_may_be_shown_in_a_frame(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.srv.URL+c.path, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err, "setup: make the request GET "+c.path)
 			req.Host = c.host
 
 			res, err := e.srv.Client().Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer res.Body.Close()
+			require.NoError(t, err, "expected GET "+c.path+" to be answered")
+			defer func() { _ = res.Body.Close() }()
 
 			want := framing{status: c.status, contentPolicy: "frame-ancestors 'none'", frameOptions: "DENY"}
 			got := framing{status: res.StatusCode, contentPolicy: res.Header.Get("Content-Security-Policy"), frameOptions: res.Header.Get("X-Frame-Options")}

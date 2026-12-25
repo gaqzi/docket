@@ -12,18 +12,6 @@ import (
 	"time"
 )
 
-// Recorder takes one observation per served request and per work-status scan.
-type Recorder interface {
-	// ObserveRequest records that a request matching the route pattern was
-	// answered with the status code after the duration.
-	ObserveRequest(route string, code int, d time.Duration)
-	// ObserveScan records that a work-status scan took the duration and read
-	// the session files, work-status directories and records.
-	ObserveScan(d time.Duration, sessionFiles, dirs, records int)
-	// ObserveLinesWithoutColon adds n to the count of record lines with no colon.
-	ObserveLinesWithoutColon(n int)
-}
-
 var bucketBounds = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 type series struct {

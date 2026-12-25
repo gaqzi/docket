@@ -55,6 +55,19 @@ type Clock interface {
 	Since(m clock.Mark) time.Duration
 }
 
+// recorder takes one observation per served request and per work-status scan;
+// *metrics.Prometheus satisfies it.
+type recorder interface {
+	// ObserveRequest records that a request matching the route pattern was
+	// answered with the status code after the duration.
+	ObserveRequest(route string, code int, d time.Duration)
+	// ObserveScan records that a work-status scan took the duration and read
+	// the session files, work-status directories and records.
+	ObserveScan(d time.Duration, sessionFiles, dirs, records int)
+	// ObserveLinesWithoutColon adds n to the count of record lines with no colon.
+	ObserveLinesWithoutColon(n int)
+}
+
 // Bd is the bd program, which reads a bead and a project's issue prefix.
 type Bd struct {
 	Path string
@@ -80,7 +93,7 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
-	scans      metrics.Recorder
+	scans      recorder
 	// stderr is where requests write; stopping silences it.
 	stderr io.Writer
 	// backgroundStderr is where the background work writes, stopping or not.
@@ -239,7 +252,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 // timeRequests serves each request with next and records its route pattern,
 // status code and duration; a request no route matched is recorded as
 // "unmatched".
-func timeRequests(clk Clock, rec metrics.Recorder, next http.Handler) http.Handler {
+func timeRequests(clk Clock, rec recorder, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := clk.Start()
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}

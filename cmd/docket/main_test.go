@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -213,7 +214,10 @@ func TestDocket_exits_2_for_a_usage_error_and_1_for_an_address_it_cannot_listen_
 			args:     []string{"-listen", "203.0.113.9", "-log", logFile},
 			wantExit: 1,
 			wantErr:  "cannot listen on 203.0.113.9:4747: ",
-			matches:  strings.Contains,
+			matches: func(got, want string) bool {
+				reason, found := strings.CutPrefix(got, want)
+				return found && strings.Contains(reason, syscall.EADDRNOTAVAIL.Error())
+			},
 		},
 	}
 	for _, tt := range tests {

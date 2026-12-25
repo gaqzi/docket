@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"docket/internal/clock"
+	"docket/internal/cmdline"
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/server"
@@ -127,47 +127,26 @@ func machineInterfaces() ([]listen.Interface, error) {
 // run serves until ctx is cancelled, which returns nil. With -h it prints the
 // usage to stderr and returns nil without serving.
 func run(ctx context.Context, args []string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, stderr io.Writer) error {
-	flags := flag.NewFlagSet("docket", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	port := flags.Int("port", 4747, "port to listen on")
-	tailnet := flags.Bool("tailnet", false, "also listen on the Tailscale addresses")
-	logPath := flags.String("log", defaultLogPath(), "session log file")
-	sessionsDir := flags.String("sessions", defaultSessionsDir(), "folder of Claude Code session files")
-	rexProgram := flags.String("rex", "rex", "rex program that opens the tab of a started session")
-	workspace := flags.String("workspace", defaultWorkspace(), "folder of the projects a session can be started in")
-	var hosts, names []string
-	var bad *usageError
-	hostFlag := func(name string, into *[]string, usage string) {
-		flags.Func(name, usage, func(host string) error {
-			if _, _, err := net.SplitHostPort(host); err == nil {
-				bad = &usageError{"-" + name + " takes a host without a port: " + host}
-				return bad
-			}
-			*into = append(*into, host)
-			return nil
-		})
-	}
-	hostFlag("listen", &hosts, "host to listen on instead of the default 127.0.0.1, without a port; may be repeated")
-	hostFlag("host", &names, "extra host name to accept as Host and to notify at, without a port; -tailnet covers docket's own .ts.net name; may be repeated")
-	if err := flags.Parse(args); err != nil {
-		if bad != nil {
-			return *bad
-		}
-		if errors.Is(err, flag.ErrHelp) {
-			flags.SetOutput(stderr)
-			flags.Usage()
-			return nil
-		}
+	settings, err := cmdline.Parse(args, cmdline.Defaults{
+		LogPath:     defaultLogPath(),
+		SessionsDir: defaultSessionsDir(),
+		Workspace:   defaultWorkspace(),
+	})
+	if err != nil {
 		return usageError{err.Error()}
 	}
-	if err := os.MkdirAll(filepath.Dir(*logPath), 0o700); err != nil {
+	if settings.Usage != "" {
+		_, _ = fmt.Fprint(stderr, settings.Usage) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(settings.LogPath), 0o700); err != nil {
 		return fmt.Errorf("cannot create the log directory: %w", err)
 	}
 	ifaces, err := interfaces()
 	if err != nil {
 		return err
 	}
-	addrs, warning := listen.Addresses(ifaces, hosts, *tailnet, *port)
+	addrs, warning := listen.Addresses(ifaces, settings.Hosts, settings.Tailnet, settings.Port)
 	if warning != "" {
 		_, _ = fmt.Fprintln(stderr, warning) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
@@ -175,7 +154,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err != nil {
 		return err
 	}
-	l, err := log.Open(*logPath, func(line, size int) {
+	l, err := log.Open(settings.LogPath, func(line, size int) {
 		_, _ = fmt.Fprintf(stderr, "log line %d was cut off: dropped its %d bytes\n", line, size) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	})
 	if err != nil {
@@ -187,31 +166,31 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		bound[i] = ln.Addr().String()
 	}
 	// The requested addresses too: a -listen name is what a browser sends as Host.
-	own := listen.Hosts(bound, ifaces, lookup, names)
-	addresses := slices.Concat(own, listen.Hosts(addrs, ifaces, lookup, names))
+	own := listen.Hosts(bound, ifaces, lookup, settings.Names)
+	addresses := slices.Concat(own, listen.Hosts(addrs, ifaces, lookup, settings.Names))
 	var httpsHosts []string
-	notifyAt := names
-	if *tailnet {
+	notifyAt := settings.Names
+	if settings.Tailnet {
 		httpsHosts = listen.HTTPSHosts(bound, ifaces, lookup)
 		notifyAt = append(notifyAt, listen.TSNetNames(own)...)
 	}
 	handler, err := server.New(l,
 		clock.System{},
 		listen.URL(ifaces, listeners[0].Addr().String()),
-		filepath.Join(filepath.Dir(*logPath), "reports"),
+		filepath.Join(filepath.Dir(settings.LogPath), "reports"),
 		server.Bd{Path: "bd", Limit: programLimit},
 		server.Git{Path: "git", Limit: programLimit},
-		server.Rex{Path: *rexProgram, Limit: rexLimit},
+		server.Rex{Path: settings.RexProgram, Limit: rexLimit},
 		http.DefaultClient,
 		server.WithBuild(server.BuildLabel(debug.ReadBuildInfo())),
 		server.WithAddresses(addresses),
 		server.WithHosts(notifyAt),
 		server.WithHTTPSHosts(httpsHosts),
-		server.WithSessionsDir(*sessionsDir),
+		server.WithSessionsDir(settings.SessionsDir),
 		server.WithStderr(stderr),
 		server.WithHome(os.Getenv("HOME")),
-		server.WithWorkspace(*workspace),
-		server.WithLogDir(filepath.Dir(*logPath)),
+		server.WithWorkspace(settings.Workspace),
+		server.WithLogDir(filepath.Dir(settings.LogPath)),
 		server.WithDailyLog(time.Local),
 	)
 	if err != nil {
@@ -222,7 +201,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err := l.Mend(); err != nil {
 		handler.Close()
 		closeAll(listeners)
-		return fmt.Errorf("cannot mend the log %s: %w", *logPath, err)
+		return fmt.Errorf("cannot mend the log %s: %w", settings.LogPath, err)
 	}
 	for _, ln := range listeners {
 		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)

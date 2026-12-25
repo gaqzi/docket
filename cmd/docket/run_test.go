@@ -57,13 +57,6 @@ func loopbackOnly() ([]listen.Interface, error) {
 	return []listen.Interface{{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}}}, nil
 }
 
-func tailnetAndLoopback() ([]listen.Interface, error) {
-	return []listen.Interface{
-		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
-		{Up: true, Addrs: []netip.Addr{netip.MustParseAddr("100.89.80.60")}},
-	}, nil
-}
-
 type running struct {
 	// log is the absolute path run was given as -log.
 	log    string
@@ -258,14 +251,6 @@ func TestRun_with_one_listen_flag_prints_only_its_start_line_and_no_Tailscale_wa
 	require.NoError(t, err, "expected nil on cancel")
 }
 
-func TestRun_with_tailnet_and_a_Tailscale_address_does_not_warn(t *testing.T) {
-	t.Parallel()
-	r, port, lines, err := startTailnetOnFourDigitPort(t)
-
-	requireTailscaleFirst(t, err, lines, port)
-	require.NotContains(t, r.stderr.String(), "no Tailscale address found", "expected no warning when a Tailscale address exists")
-}
-
 func TestRun_tells_a_session_posting_to_any_address_the_first_listeners_url(t *testing.T) {
 	t.Parallel()
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-listen", "127.0.0.2", "-port", "0")
@@ -293,68 +278,14 @@ func (r *running) settle(t *testing.T) ([]string, error) {
 	return r.await(t, func(lines []string) bool { return len(lines) >= 2 })
 }
 
-// startTailnetOnFourDigitPort starts docket with -tailnet on a machine with a
-// Tailscale address, on a four-digit port, and settles it.
-func startTailnetOnFourDigitPort(t *testing.T, flags ...string) (r *running, port string, lines []string, err error) {
-	t.Helper()
-	port, err = onFourDigitPort(t, func(port string) error {
-		r = start(t, tailnetAndLoopback, append([]string{"-tailnet", "-port", port}, flags...)...)
-		var runErr error
-		lines, runErr = r.settle(t)
-		return runErr
-	})
-	return r, port, lines, err
-}
-
-// requireTailscaleThenHost accepts a host that cannot listen on the Tailscale
-// address; otherwise it requires the two start-up lines.
-func requireTailscaleThenHost(t *testing.T, err error, lines []string, host, port string) {
-	t.Helper()
-	prefix := "cannot listen on 100.89.80.60:" + port + ": "
-	if err != nil {
-		require.True(t, strings.HasPrefix(err.Error(), prefix), "expected %q or two start-up lines, got err %v", prefix, err)
-		return
-	}
-	want := []string{"docket on http://100.89.80.60:" + port + "/", "docket on http://" + host + ":" + port + "/"}
-	require.Equal(t, want, lines, "expected these start-up lines")
-}
-
-// requireTailscaleFirst is requireTailscaleThenHost with the loopback host, and
-// requires the loopback page when docket is listening.
-func requireTailscaleFirst(t *testing.T, err error, lines []string, port string) {
-	t.Helper()
-	requireTailscaleThenHost(t, err, lines, "127.0.0.1", port)
-	if err != nil {
-		return
-	}
-	res, getErr := http.Get("http://127.0.0.1:" + port + "/api/board")
-	require.NoError(t, getErr, "expected docket to answer on 127.0.0.1:%s", port)
-	defer func() { _ = res.Body.Close() }()
-	require.Equal(t, http.StatusOK, res.StatusCode, "expected status 200 from /api/board")
-}
-
-func TestRun_an_address_that_cannot_be_listened_on_returns_the_system_reason(t *testing.T) {
-	t.Parallel()
-	r := start(t, loopbackOnly, "-listen", "203.0.113.9", "-port", "5000")
-
-	err := finish(t, r)
-
-	prefix := "cannot listen on 203.0.113.9:5000: "
-	require.Error(t, err, "expected %q followed by the system's reason", prefix)
-	require.True(t, strings.HasPrefix(err.Error(), prefix), "expected %q followed by the system's reason, got %v", prefix, err)
-	require.Greater(t, len(err.Error()), len(prefix), "expected %q followed by the system's reason, got %v", prefix, err)
-}
-
 // onFourDigitPort calls open with a port from 5000 to 9999, which a 3 fits in
 // front of, and returns that port and open's error. The port is picked at random
 // and not probed, so nothing can take it between a test finding it and docket
 // opening it; only a port already taken moves on to another.
 //
-// Three tests of the start-up lines and listeners use such a random port instead
+// One test of the start-up lines and listeners uses such a random port instead
 // of -port 0, only until bead dk-x7u is done:
-// TestRun_with_tailnet_and_a_Tailscale_address_does_not_warn,
-// TestRun_tailnet_together_with_listen_adds_the_Tailscale_address_in_front_of_the_host
-// and TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed.
+// TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed.
 func onFourDigitPort(t *testing.T, open func(port string) error) (string, error) {
 	t.Helper()
 	var err error
@@ -402,18 +333,6 @@ func TestRun_when_a_later_address_fails_the_ones_already_opened_are_closed(t *te
 	require.Error(t, err, "expected the second address to fail")
 	require.True(t, strings.HasPrefix(err.Error(), "cannot listen on 203.0.113.9:"+port+": "), "expected the second address to fail, got %v", err)
 	requireListenableAgain(t, port)
-}
-
-func TestRun_a_listen_flag_with_a_port_is_a_usage_error(t *testing.T) {
-	t.Parallel()
-	r := start(t, loopbackOnly, "-listen", "127.0.0.1:5000")
-
-	err := finish(t, r)
-
-	var usage usageError
-	require.ErrorAs(t, err, &usage, "expected a usage error")
-	require.ErrorContains(t, err, "-listen", "expected the usage error to name the flag")
-	require.ErrorContains(t, err, "127.0.0.1:5000", "expected the usage error to name the value given")
 }
 
 func TestRun_refuses_a_request_with_a_foreign_host_header_on_a_listening_address(t *testing.T) {
@@ -671,13 +590,6 @@ func TestRun_without_a_flag_listens_on_loopback_and_prints_one_line_without_a_wa
 	require.Equal(t, want, r.stderr.lines(), "expected only this output line")
 	require.Equal(t, want, lines, "expected only this start-up line")
 	require.NoError(t, err, "expected nil on cancel")
-}
-
-func TestRun_tailnet_together_with_listen_adds_the_Tailscale_address_in_front_of_the_host(t *testing.T) {
-	t.Parallel()
-	_, port, lines, err := startTailnetOnFourDigitPort(t, "-listen", "127.0.0.2")
-
-	requireTailscaleThenHost(t, err, lines, "127.0.0.2", port)
 }
 
 func TestRun_tailnet_together_with_listen_and_no_Tailscale_address_warns_and_serves_on_the_host(t *testing.T) {

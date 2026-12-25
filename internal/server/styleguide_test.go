@@ -253,7 +253,7 @@ func parkedInkSelectors(css string) []string {
 		if m == nil || strings.TrimSpace(m[1]) != "var(--parked-ink)" {
 			continue
 		}
-		for _, sel := range strings.Split(rule[1], ",") {
+		for sel := range strings.SplitSeq(rule[1], ",") {
 			out = append(out, strings.Join(strings.Fields(sel), " "))
 		}
 	}
@@ -296,7 +296,7 @@ func declaredFor(css, selector, property string) []string {
 		if m == nil {
 			continue
 		}
-		for _, sel := range strings.Split(rule[1], ",") {
+		for sel := range strings.SplitSeq(rule[1], ",") {
 			if strings.Join(strings.Fields(sel), " ") == selector {
 				out = append(out, strings.TrimSpace(m[1]))
 			}

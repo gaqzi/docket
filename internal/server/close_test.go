@@ -9,6 +9,7 @@ package server_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,15 +82,17 @@ func pidsIn(path string) ([]int, error) {
 // killAll kills what is left of the processes whose ids the files hold.
 func killAll(t *testing.T, paths ...string) {
 	t.Helper()
+	var errs []error
 	for _, path := range paths {
 		pids, err := pidsIn(path)
 		if err != nil {
-			t.Errorf("expected to read the process ids in %s: %v", path, err)
+			errs = append(errs, fmt.Errorf("read the process ids in %s: %w", path, err))
 		}
 		for _, pid := range pids {
-			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed
+			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed (agreed cleanup-failure-dropped)
 		}
 	}
+	require.NoError(t, errors.Join(errs...), "cleanup: expected to read every process id")
 }
 
 type hungEnv struct {

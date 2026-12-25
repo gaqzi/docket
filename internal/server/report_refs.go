@@ -43,7 +43,7 @@ func resolvePage(held *board.State, page pageParts) (pageParts, error) {
 
 func resolveModel(held *board.State, raw json.RawMessage) (json.RawMessage, error) {
 	var model jsonObject
-	if json.Unmarshal(raw, &model) != nil || model == nil {
+	if !decodes(raw, &model) || model == nil {
 		return raw, nil
 	}
 	tag := stringOf(model["boardTag"])
@@ -75,7 +75,7 @@ func resolveMessages(held *board.State, raw json.RawMessage) (json.RawMessage, e
 
 func resolveMessage(held *board.State, raw json.RawMessage) (json.RawMessage, error) {
 	var message jsonObject
-	if json.Unmarshal(raw, &message) != nil {
+	if !decodes(raw, &message) {
 		return raw, nil
 	}
 	kind := stringOf(message["type"])
@@ -96,18 +96,18 @@ func resolveMessage(held *board.State, raw json.RawMessage) (json.RawMessage, er
 func resolveBoard(held *board.State, raw json.RawMessage, tag string) (json.RawMessage, error) {
 	var view jsonObject
 	var sessions []jsonObject
-	if json.Unmarshal(raw, &view) != nil || json.Unmarshal(view["sessions"], &sessions) != nil {
+	if !decodes(raw, &view) || !decodes(view["sessions"], &sessions) {
 		return raw, nil
 	}
 	named := false
 	for _, session := range sessions {
 		var cards []json.RawMessage
-		if json.Unmarshal(session["cards"], &cards) != nil {
+		if !decodes(session["cards"], &cards) {
 			continue
 		}
 		for i, sent := range cards {
 			var fields jsonObject
-			if json.Unmarshal(sent, &fields) != nil {
+			if !decodes(sent, &fields) {
 				continue
 			}
 			if _, isRef := fields["cardRef"]; !isRef {
@@ -191,8 +191,13 @@ func heldCard(held *board.State, ref cardRef) (json.RawMessage, error) {
 // stringOf is the JSON string raw holds, "" when it holds none.
 func stringOf(raw json.RawMessage) string {
 	var s string
-	if json.Unmarshal(raw, &s) != nil {
+	if !decodes(raw, &s) {
 		return ""
 	}
 	return s
+}
+
+// decodes reports whether raw decodes into the value into points at.
+func decodes(raw json.RawMessage, into any) bool {
+	return json.Unmarshal(raw, into) == nil
 }

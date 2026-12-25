@@ -186,9 +186,34 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		set.stderr = io.Discard
 	}
 	owner := newBackground()
-	s := &server{background: owner, backgroundStderr: set.stderr, reported: map[[sha256.Size]byte]bool{}, scans: prom, url: pageURL, clock: clk, log: sessionLog, board: board.New(), reportsDir: reportsDir, build: set.build, sessionsDir: set.sessionsDir, home: set.home, prefixes: newPrefixBook(bd, owner), shows: make(chan struct{}, maxBdRuns), reads: make(chan struct{}, maxFileReads), colours: richtext.NewColourer(), git: git.Path, gitTimeout: git.Limit,
-		logged: map[[2]string]work.Standing{}, trusted: map[string]bool{},
-		hosts: map[string]bool{}, push: pushClient}
+	s := &server{
+		url:              pageURL,
+		clock:            clk,
+		reportsDir:       reportsDir,
+		build:            set.build,
+		log:              sessionLog,
+		board:            board.New(),
+		scans:            prom,
+		backgroundStderr: set.stderr,
+		reported:         map[[sha256.Size]byte]bool{},
+		background:       owner,
+		prefixes:         newPrefixBook(bd, owner),
+		// One place for each bd show that may run at once, so that requests
+		// cannot pile up processes. With none free the request is answered 503.
+		shows: make(chan struct{}, maxBdRuns),
+		// One place for each file that may be read at once, so that requests
+		// cannot pile up reads. With none free the request is answered 503.
+		reads:       make(chan struct{}, maxFileReads),
+		colours:     richtext.NewColourer(),
+		git:         git.Path,
+		gitTimeout:  git.Limit,
+		sessionsDir: set.sessionsDir,
+		home:        set.home,
+		logged:      map[[2]string]work.Standing{},
+		trusted:     map[string]bool{},
+		hosts:       map[string]bool{},
+		push:        pushClient,
+	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	for _, host := range set.hosts {
@@ -196,12 +221,12 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	for i, line := range sessionLog.Lines() {
 		if err := s.board.Apply(line); err != nil {
-			return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
+			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
 		if line.Action == board.ActionStatus {
 			var st work.Standing
 			if err := json.Unmarshal(line.Data, &st); err != nil {
-				return nil, fmt.Errorf("cannot read log line %d: %v", i+1, err)
+				return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 			}
 			s.logged[[2]string{st.Project, st.Unit}] = st
 			if work.HasRecord(st.Project, st.Unit) {
@@ -268,6 +293,7 @@ func timeRequests(clk Clock, rec recorder, next http.Handler) http.Handler {
 // statusWriter remembers the first status code written.
 type statusWriter struct {
 	http.ResponseWriter
+
 	code    int
 	written bool
 }
@@ -300,7 +326,7 @@ func serveBoardShell(w http.ResponseWriter, r *http.Request) {
 	report := []byte("null")
 	if id := r.URL.Query().Get("report"); id != "" {
 		// json.Marshal escapes <, > and &, so the value cannot close the script.
-		report, _ = json.Marshal(id)
+		report, _ = json.Marshal(id) //nolint:errcheck // a string always encodes
 	}
 	writeShell(w, pageshell.BoardHead, report, "board")
 }
@@ -321,7 +347,7 @@ func writeShell(w http.ResponseWriter, head string, report []byte, view string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, currentPageBuild, view)
+	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, currentPageBuild, view) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 // newPageID returns a random UUIDv4. The page cannot mint its own: browsers
@@ -339,36 +365,37 @@ func serveApp(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	// A reload after a newer build must not take a cached copy.
 	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(web.App)
+	_, _ = w.Write(web.App) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	// A reload after a newer build must not take a cached copy.
 	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(web.Style)
+	_, _ = w.Write(web.Style) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 func serveManifest(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
-	_, _ = w.Write(web.Manifest)
+	_, _ = w.Write(web.Manifest) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 func serveServiceWorker(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	_, _ = w.Write(web.ServiceWorker)
+	_, _ = w.Write(web.ServiceWorker) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 func servePNG(image []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(image)
+		_, _ = w.Write(image) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 }
 
 // boardReply is the body of GET /api/board.
 type boardReply struct {
 	board.View
+
 	Units    []work.Unit `json:"units"`
 	Prefixes []string    `json:"prefixes"`
 	Home     string      `json:"home"`
@@ -392,7 +419,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	body, lineID, reports, err := s.boardBody(r.Context(), since, match, named)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
-		_, _ = io.WriteString(s.stderr, report)
+		_, _ = io.WriteString(s.stderr, report) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	if err != nil {
 		s.writeFailure(w, err)
@@ -417,7 +444,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write(buf.Bytes()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
 // sinceSeq returns the seq the query's since names, nil when it has none.
@@ -459,7 +486,7 @@ func fromOtherLog(values []string, lineID string) bool {
 func entityTags(values []string) []string {
 	var tags []string
 	for _, value := range values {
-		for _, candidate := range strings.Split(value, ",") {
+		for candidate := range strings.SplitSeq(value, ",") {
 			if tag := strings.TrimPrefix(strings.TrimSpace(candidate), "W/"); tag != "" {
 				tags = append(tags, tag)
 			}
@@ -610,7 +637,7 @@ func (s *server) logStatuses() {
 			continue
 		}
 		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
-			fmt.Fprintf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
+			_, _ = fmt.Fprintf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 			continue
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing
@@ -759,7 +786,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
-		fmt.Fprintf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		return
 	}
 	// The sends outlive the request.
@@ -1046,15 +1073,13 @@ func (s *server) writeFailure(w http.ResponseWriter, err error) {
 			return
 		}
 	}
-	var refusal *board.RefusalError
-	if errors.As(err, &refusal) {
+	if refusal, ok := errors.AsType[*board.RefusalError](err); ok {
 		status := map[board.Kind]int{board.Invalid: http.StatusBadRequest, board.NotFound: http.StatusNotFound, board.Conflict: http.StatusConflict}[refusal.Kind]
 		writeError(w, status, refusal.Text)
 		return
 	}
-	var public *publicError
-	if errors.As(err, &public) {
-		fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause)
+	if public, ok := errors.AsType[*publicError](err); ok {
+		_, _ = fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		writeError(w, http.StatusInternalServerError, public.text)
 		return
 	}
@@ -1078,5 +1103,5 @@ func writeError(w http.ResponseWriter, status int, text string) {
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(w).Encode(body) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }

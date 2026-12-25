@@ -321,7 +321,7 @@ func (e *env) logged() []logged {
 		return nil
 	}
 	var lines []logged
-	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
 		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
@@ -373,7 +373,7 @@ func (e *env) wireLines() []wireLine {
 	raw, err := os.ReadFile(e.path)
 	require.NoError(e.t, err, "expected the log to be readable")
 	var lines []wireLine
-	for _, l := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w wireLine
 		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		at, err := time.Parse(time.RFC3339, w.At)

@@ -22,7 +22,7 @@
   trigger: a unit goes missing from the page because its folder could not be read
   review-by: 2027-06-23
 - deviation: cleanup-failure-dropped
-  packages: cmd/docket, cmd/reports
+  packages: internal/server, cmd/docket, cmd/reports
   why: a failure to remove a temporary folder, or to kill or wait for a process that may be gone, is ignored, because the work it follows is already done
   trigger: a left-over folder or process is found to cause a fault
   review-by: 2027-06-23

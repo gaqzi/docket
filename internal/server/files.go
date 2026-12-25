@@ -95,8 +95,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	_, err := s.record(page, board.ActionFileOpened, fileOpened{Session: session, Project: project, Path: path, Status: answer.status, GitError: answer.gitError})
 	s.mu.Unlock()
-	var unwritten *logWriteError
-	if errors.As(err, &unwritten) {
+	if _, ok := errors.AsType[*logWriteError](err); ok {
 		err = &publicError{text: "cannot write the log", cause: err}
 	}
 	if err != nil {
@@ -117,7 +116,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	// A reader that stops reading must not hold the connection for good.
 	deadline := s.clock.Now().Add(fileWriteTimeout)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		fmt.Fprintf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	send()
 }
@@ -218,7 +217,7 @@ func (s *server) gitFailure(err error, dir string) fileAnswer {
 	answer := deny(http.StatusBadGateway, "git could not list the files in %s", dir)
 	answer.gitError = firstLine(failed.stderr)
 	if answer.gitError == "" {
-		fmt.Fprintf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause)
+		_, _ = fmt.Fprintf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	return answer
 }

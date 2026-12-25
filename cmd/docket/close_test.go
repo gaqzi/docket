@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *
 		return err == nil
 	}, 3*time.Second, 10*time.Millisecond, "expected the board request to start bd")
 	t.Cleanup(func() {
-		_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed
+		_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process has ended already unless the test failed (agreed cleanup-failure-dropped)
 	})
 
 	stopping := clock.System{}.Start()
@@ -58,20 +59,22 @@ func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *
 // killPids kills what is left of the processes whose ids the files hold.
 func killPids(t *testing.T, paths ...string) {
 	t.Helper()
+	var errs []error
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("expected to read the process ids in %s: %v", path, err)
+			errs = append(errs, fmt.Errorf("read the process ids in %s: %w", path, err))
 		}
 		for field := range strings.FieldsSeq(string(raw)) {
 			pid, err := strconv.Atoi(field)
 			if err != nil {
-				t.Errorf("expected a process id in %s: %v", path, err)
+				errs = append(errs, fmt.Errorf("a process id in %s: %w", path, err))
 				continue
 			}
-			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process may have ended already
+			_ = syscall.Kill(pid, syscall.SIGKILL) //nolint:errcheck // the process may have ended already (agreed cleanup-failure-dropped)
 		}
 	}
+	require.NoError(t, errors.Join(errs...), "cleanup: expected to read every process id")
 }
 
 // awaitText waits until the file holds something.

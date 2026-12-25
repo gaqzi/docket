@@ -98,7 +98,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	defer func() { _ = os.RemoveAll(up.staging) }() // a no-op once renamed
+	defer func() { _ = os.RemoveAll(up.staging) }() //nolint:errcheck // a no-op once renamed, and a folder left behind harms no report (agreed cleanup-failure-dropped)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Another copy may have been filed while this one was uploading.
@@ -138,7 +138,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	line, err := s.record(page, board.ActionReportFiled, filed)
 	if err != nil {
 		if removeErr := os.RemoveAll(folder); removeErr != nil {
-			fmt.Fprintln(s.stderr, removeErr)
+			_, _ = fmt.Fprintln(s.stderr, removeErr) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		}
 		s.writeFailure(w, err)
 		return
@@ -146,7 +146,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	// The report is filed, so a failure here is reported on stderr and not
 	// answered with a 500.
 	if err := os.WriteFile(filepath.Join(folder, seqName), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
-		fmt.Fprintf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	s.writeChangeReply(w, line)
 }
@@ -164,7 +164,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	if err := os.Rename(folder, aside); err != nil {
 		return &publicError{text: "cannot move aside the existing folder of report " + id, cause: err}
 	}
-	fmt.Fprintf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside)
+	_, _ = fmt.Fprintf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	return nil
 }
 
@@ -197,7 +197,7 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 	up.staging = staging
 	defer func() {
 		if err != nil {
-			_ = os.RemoveAll(staging)
+			_ = os.RemoveAll(staging) //nolint:errcheck // the upload has already failed (agreed cleanup-failure-dropped)
 		}
 	}()
 	var pageRaw []byte

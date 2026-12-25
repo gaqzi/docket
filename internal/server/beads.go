@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -86,9 +87,7 @@ func (b *prefixBook) byProject() map[string]string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	out := make(map[string]string, len(b.prefixes))
-	for p, prefix := range b.prefixes {
-		out[p] = prefix
-	}
+	maps.Copy(out, b.prefixes)
 	return out
 }
 
@@ -146,7 +145,7 @@ func isIDTail(s string) bool {
 	if dotted == "" {
 		return !strings.Contains(s, ".")
 	}
-	for _, part := range strings.Split(dotted, ".") {
+	for part := range strings.SplitSeq(dotted, ".") {
 		if part == "" || strings.Trim(part, "0123456789") != "" {
 			return false
 		}
@@ -209,18 +208,16 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	args := []string{"show", "--json", "--", id}
 	out, err := runBd(ctx, s.prefixes.bd, project, args...)
-	var failed *bdError
-	if errors.As(err, &failed) {
+	if failed, ok := errors.AsType[*bdError](err); ok {
 		if strings.Contains(failed.stderr, "not found") {
 			notFound()
 			return
 		}
 		message := firstLine(failed.stderr)
 		if message == "" {
-			fmt.Fprintf(s.stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause)
+			_, _ = fmt.Fprintf(s.stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 			reason := "bd could not be started"
-			var exited *exec.ExitError
-			if errors.As(failed.cause, &exited) {
+			if exited, ok := errors.AsType[*exec.ExitError](failed.cause); ok {
 				reason = exited.Error()
 			}
 			message = fmt.Sprintf("bd %s failed: %s", strings.Join(args, " "), reason)

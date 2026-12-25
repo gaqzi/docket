@@ -118,8 +118,7 @@ func isJSON(r *http.Request) bool {
 // writeBodyError answers a body that could not be decoded: 413 when it was
 // over the cap, else 400.
 func writeBodyError(w http.ResponseWriter, err error) {
-	var tooBig *http.MaxBytesError
-	if errors.As(err, &tooBig) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("body is over %d bytes", maxBodyBytes))
 		return
 	}

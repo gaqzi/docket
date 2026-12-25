@@ -155,7 +155,7 @@ func (s *server) postNotifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyChange(w, page, board.ActionNotifyOn, board.TurnedOn{Mark: mark,
-		Device: board.Device{Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth}})
+		Host: host, Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth})
 }
 
 // askMessage is the message that tells of one call of asks.
@@ -202,7 +202,7 @@ func (s *server) send(ctx context.Context, session string, message []byte, d boa
 	}
 	// Only Close cancels a send, and docket prints nothing more as it stops.
 	if err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintf(s.backgroundStderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error())
+		_, _ = fmt.Fprintf(s.backgroundStderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 }
 

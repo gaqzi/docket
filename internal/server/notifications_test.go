@@ -414,7 +414,7 @@ func signedClaims(t *testing.T, m pushed, key string) claims {
 	t.Helper()
 	params, ok := strings.CutPrefix(m.header.Get("Authorization"), "vapid ")
 	values := map[string]string{}
-	for _, part := range strings.Split(params, ",") {
+	for part := range strings.SplitSeq(params, ",") {
 		name, value, _ := strings.Cut(strings.TrimSpace(part), "=")
 		values[name] = value
 	}

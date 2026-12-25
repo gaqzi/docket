@@ -1,0 +1,79 @@
+package log_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"docket/internal/log"
+
+	"github.com/stretchr/testify/require"
+)
+
+// logFolder is a folder that holds an empty file of each name, and returns it.
+func logFolder(t *testing.T, names ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range names {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600), "setup: write %s", name)
+	}
+	return dir
+}
+
+func TestClosedFiles_returns_the_closed_files_beside_the_log_by_day_then_number(t *testing.T) {
+	t.Parallel()
+	dir := logFolder(t,
+		"log.jsonl", "log.jsonl.new", "docket-2026-03-07.jsonl",
+		"log-2026-03-10-10.jsonl", "log-2026-03-10-2.jsonl", "log-2026-03-10.jsonl",
+		"log-2026-03-11.jsonl", "log-2026-03-09.jsonl",
+	)
+	path := filepath.Join(dir, "log.jsonl")
+	// A crash leaves the log under a dated name too.
+	require.NoError(t, os.Link(path, filepath.Join(dir, "log-2026-03-12.jsonl")), "setup: link the log")
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "log-2026-03-08.jsonl"), 0o700), "setup: make a folder of a closed name")
+
+	got, err := log.ClosedFiles(path)
+
+	require.NoError(t, err, "expected ClosedFiles to read the folder")
+	require.Equal(t, []string{
+		filepath.Join(dir, "log-2026-03-09.jsonl"),
+		filepath.Join(dir, "log-2026-03-10.jsonl"),
+		filepath.Join(dir, "log-2026-03-10-2.jsonl"),
+		filepath.Join(dir, "log-2026-03-10-10.jsonl"),
+		filepath.Join(dir, "log-2026-03-11.jsonl"),
+	}, got, "expected the closed files of log.jsonl")
+}
+
+func TestClosedFiles_fails_when_it_cannot_look(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// path returns the log to ask about.
+		path func(t *testing.T) string
+	}{
+		{"at the log, which is missing", func(t *testing.T) string {
+			t.Helper()
+			return filepath.Join(logFolder(t, "log-2026-03-10.jsonl"), "log.jsonl")
+		}},
+		{"at its folder, which cannot be listed", func(t *testing.T) string {
+			t.Helper()
+			if os.Geteuid() == 0 {
+				t.Skip("root lists every folder")
+			}
+			dir := logFolder(t, "log.jsonl")
+			require.NoError(t, os.Chmod(dir, 0o100), "setup: forbid listing the folder")
+			t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700), "cleanup: allow listing the folder") })
+			return filepath.Join(dir, "log.jsonl")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := tt.path(t)
+
+			_, err := log.ClosedFiles(path)
+
+			require.Error(t, err, "expected ClosedFiles(%s) to fail", path)
+		})
+	}
+}

@@ -1,7 +1,8 @@
-// Command reports lists the reports filed to the docket log that the owner has
-// not reviewed, each with its text, its files and the actions before it, and
-// records the outcome of a review. It opens the log read-only and writes
-// nothing but a reviewed file, and only under done.
+// Command reports lists the reports filed to the docket log, and to the closed
+// files beside it, that the owner has not reviewed, each with its text, its
+// files and the actions before it, and records the outcome of a review. It
+// opens the log files read-only and writes nothing but a reviewed file, and only
+// under done.
 package main
 
 import (
@@ -21,6 +22,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"docket/internal/log"
 )
 
 const (
@@ -50,7 +53,7 @@ type filed struct {
 	Text       string `json:"text"`
 }
 
-// report is a filed report with its position in the log.
+// report is a filed report with its position in its log file.
 type report struct {
 	filed
 
@@ -58,6 +61,12 @@ type report struct {
 	index int
 	// reviewHidden is set when an attachment is named like the review record.
 	reviewHidden bool
+}
+
+// logFile is the lines of one log file and the reports filed in it.
+type logFile struct {
+	entries []entry
+	reports []report
 }
 
 // usageError is a mistake in the command line, which exits with status 2.
@@ -117,52 +126,63 @@ func escape(s string) string {
 	return s
 }
 
+// listing writes the reports of every log file, in the order they were filed:
+// those not reviewed, each with the actions before it in its own file, or with
+// all one line for every report.
 func listing(logPath string, all bool, stdout io.Writer) error {
-	entries, err := readLog(logPath)
+	files, err := readLogs(logPath)
 	if err != nil {
 		return err
-	}
-	reports, err := reportsIn(entries)
-	if err != nil {
-		return fmt.Errorf("read log %s: %w", logPath, err)
 	}
 	absLog, err := filepath.Abs(logPath)
 	if err != nil {
 		return fmt.Errorf("resolve log path %q: %w", logPath, err)
 	}
 	folder := reportsFolder(absLog)
-	for _, r := range reports {
-		outcome, err := readOutcome(folder, r)
-		if err != nil {
-			return err
+	for _, file := range files {
+		for _, r := range file.reports {
+			if err := list(stdout, folder, r, file.entries, all); err != nil {
+				return err
+			}
 		}
-		if all {
-			_, _ = fmt.Fprintln(stdout, summaryLine(r, outcome)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
-			continue
-		}
-		if outcome != unreviewed {
-			continue
-		}
-		files, err := listFiles(folder, r)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprint(stdout, block(r, files, entries)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 	return nil
 }
 
+// list writes the listing of one report of the file with the entries: its
+// summary line with all, and otherwise its block, or nothing once reviewed.
+func list(stdout io.Writer, folder string, r report, entries []entry, all bool) error {
+	outcome, err := readOutcome(folder, r)
+	if err != nil {
+		return err
+	}
+	if all {
+		_, _ = fmt.Fprintln(stdout, summaryLine(r, outcome)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		return nil
+	}
+	if outcome != unreviewed {
+		return nil
+	}
+	files, err := listFiles(folder, r)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprint(stdout, block(r, files, entries)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	return nil
+}
+
+// done records the outcome of the report with the id, filed in any log file.
 func done(logPath, id, outcome string) error {
 	if err := checkOutcome(outcome); err != nil {
 		return err
 	}
-	entries, err := readLog(logPath)
+	files, err := readLogs(logPath)
 	if err != nil {
 		return err
 	}
-	reports, err := reportsIn(entries)
-	if err != nil {
-		return fmt.Errorf("read log %s: %w", logPath, err)
+	var reports []report
+	for _, file := range files {
+		reports = append(reports, file.reports...)
 	}
 	if !slices.ContainsFunc(reports, func(r report) bool { return r.ID == id }) {
 		return fmt.Errorf("no report %s", id)
@@ -260,7 +280,8 @@ func block(r report, files []string, entries []entry) string {
 
 // actionLine is "<seq> <at> <action> <session> <data>", the data of a report.filed
 // line without the page snapshot, cut to dataLimit bytes. The data of the line
-// that holds the private key is left out.
+// that holds the private key is left out, and of a line about a device only the
+// host is shown.
 func actionLine(e entry) string {
 	data := compactData(e)
 	return fmt.Sprintf("%d %s %s %s %s", e.Seq, escape(e.At), escape(e.Action), escape(e.Session), escape(cut(data, dataLimit)))
@@ -269,10 +290,15 @@ func actionLine(e entry) string {
 // compactData is the entry's data as compact JSON, and, for a
 // report.filed entry, without the page snapshot. Data that is
 // not an object is returned compacted as it is. The data of a
-// notifications.keys entry is replaced by a note.
+// notifications.keys entry is replaced by a note, and that of a
+// notifications.on, notifications.off or notifications.forgotten entry by a
+// note of its host.
 func compactData(e entry) string {
-	if e.Action == "notifications.keys" {
+	switch e.Action {
+	case "notifications.keys":
 		return "(keys left out)"
+	case "notifications.on", "notifications.off", "notifications.forgotten":
+		return hostOnly(e.Data)
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, e.Data); err != nil {
@@ -286,6 +312,18 @@ func compactData(e entry) string {
 		return compact.String()
 	}
 	return kept
+}
+
+// hostOnly is a note of the host in the data of an entry about a device, or,
+// when it has no readable host, that the device is left out.
+func hostOnly(data json.RawMessage) string {
+	var device struct {
+		Host string `json:"host"`
+	}
+	if err := json.Unmarshal(data, &device); err != nil || device.Host == "" {
+		return "(device left out)"
+	}
+	return "(host " + device.Host + ")"
 }
 
 // withoutSnapshot rebuilds a JSON object without the page snapshot keys (model,
@@ -365,7 +403,44 @@ func reportsIn(entries []entry) ([]report, error) {
 	return reports, nil
 }
 
-// readLog reads every line of the log, opening it read-only.
+// readLogs reads the closed files beside the log and then the log, and returns
+// them in that order. It reads the log before it lists the closed files, so
+// that a new file started meanwhile can list a report twice but never leaves
+// one out.
+func readLogs(logPath string) ([]logFile, error) {
+	current, err := readLogFile(logPath)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := log.ClosedFiles(logPath)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]logFile, 0, len(paths)+1)
+	for _, path := range paths {
+		closed, err := readLogFile(path)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, closed)
+	}
+	return append(files, current), nil
+}
+
+// readLogFile reads one log file and picks out its reports.
+func readLogFile(path string) (logFile, error) {
+	entries, err := readLog(path)
+	if err != nil {
+		return logFile{}, err
+	}
+	reports, err := reportsIn(entries)
+	if err != nil {
+		return logFile{}, fmt.Errorf("read log %s: %w", path, err)
+	}
+	return logFile{entries: entries, reports: reports}, nil
+}
+
+// readLog reads every line of one log file, opening it read-only.
 func readLog(path string) ([]entry, error) {
 	f, err := os.Open(path)
 	if err != nil {

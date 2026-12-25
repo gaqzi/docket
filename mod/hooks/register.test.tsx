@@ -1414,17 +1414,13 @@ const leftIdle = statePost({ status: 'idle', lastMessage: MESSAGE })
 // engine gives session.end.
 const ENDED_URL = `${BASE}api/sessions/s1/ended`
 const endedPost = { method: 'POST', url: ENDED_URL, body: undefined, timeoutMs: 1000 }
+const endedSent = { method: 'POST', url: ENDED_URL, body: undefined }
 
-// Every request with its limit, the state posts apart from the rest: the two
-// kinds go out in no promised order.
-function byKind(seen: Request[]) {
-  const all = seen.map(({ method, url, body, timeoutMs }) => ({ method, url, body, timeoutMs }))
-
-  return {
-    states: sent(seen.filter(one => one.url.endsWith('/state'))),
-    others: all.filter(one => !one.url.endsWith('/state')),
-  }
-}
+// Every request but the state posts, with its limit.
+const besidesStates = (seen: Request[]) =>
+  seen
+    .filter(one => !one.url.endsWith('/state'))
+    .map(({ method, url, body, timeoutMs }) => ({ method, url, body, timeoutMs }))
 
 const swaps = [
   {
@@ -1436,6 +1432,7 @@ const swaps = [
       idle(MESSAGE),
       statePost({ ...DIALOG, lastMessage: MESSAGE }),
       leftIdle,
+      endedSent,
       statePost({ ...waiting, lastMessage: OTHER }, 's2'),
     ],
   },
@@ -1448,6 +1445,7 @@ const swaps = [
       idle(MESSAGE),
       statePost({ status: 'busy', lastMessage: MESSAGE }),
       leftIdle,
+      endedSent,
       statePost(waiting, 's2'),
     ],
   },
@@ -1456,7 +1454,7 @@ const swaps = [
     before: [turnEnds(MESSAGE), stateIs(DIALOG)],
     input: endOf('resume'),
     bound: { id: 's2', kept: OTHER, isOn: false },
-    posted: [idle(MESSAGE), statePost({ ...DIALOG, lastMessage: MESSAGE }), leftIdle],
+    posted: [idle(MESSAGE), statePost({ ...DIALOG, lastMessage: MESSAGE }), leftIdle, endedSent],
   },
 ]
 
@@ -1479,12 +1477,7 @@ for (const { name, before, input, bound, posted } of swaps) {
     await send($, WAITING)
     await clock.settle()
 
-    expect({ got, passed, ...byKind(seen) }).toEqual({
-      got: { sessionId: 's1' },
-      passed: [input],
-      states: posted,
-      others: [endedPost],
-    })
+    expect({ got, passed, posted: sent(seen) }).toEqual({ got: { sessionId: 's1' }, passed: [input], posted })
   })
 }
 
@@ -1558,7 +1551,7 @@ for (const { name, input, bound, waits, posts } of answeredEnds) {
     await clock.settle()
     await received(asked, posts)
 
-    expect({ got, wasAnswered, others: byKind(seen).others }).toEqual({
+    expect({ got, wasAnswered, others: besidesStates(seen) }).toEqual({
       got: { sessionId: 's1' },
       wasAnswered: waits,
       others: [endedPost],
@@ -1583,16 +1576,19 @@ const outage = () => {
   return server
 }
 
-// A request the docket leaves open until the test says it timed out.
+// A request the docket leaves open until the test answers it or says it timed
+// out.
 const held = () => {
+  let answer = () => {}
   let timeOut = () => {}
-  const pending = new Promise<never>((_, reject) => {
+  const pending = new Promise<ReturnType<typeof reply>>((resolve, reject) => {
+    answer = () => resolve(reply(200, {}))
     timeOut = () => reject(new Error('timed out'))
   })
   // A test can time out a request the mod never made.
   pending.catch(() => {})
 
-  return { pending, timeOut: () => timeOut() }
+  return { pending, answer: () => answer(), timeOut: () => timeOut() }
 }
 
 const elapsed = () => new Promise(passed => setTimeout(passed, 50))
@@ -2015,7 +2011,6 @@ for (const { name, then, newOffs } of owedAcrossSwaps) {
 
 // A swap leaves the process running, so an ended post that got no answer is
 // made up for by the off post of the session that ended.
-const endedSent = { method: 'POST', url: ENDED_URL, body: undefined }
 const noAnswer = () => {
   throw new Error('connection refused')
 }
@@ -2172,6 +2167,63 @@ for (const { name, isOpen, stop, states, others } of stops) {
     expect({ states: statesOf(seen), others: butClaims(seen).filter(one => !one.url.endsWith('/state')) }).toEqual({
       states,
       others,
+    })
+  })
+}
+
+// The docket takes an ended session's state away, so a state post that lands
+// after the ended one would bring it back.
+const openAtSwaps: Array<{
+  name: string
+  input: ReturnType<typeof endOf>
+  openPost: number
+  close: (open: ReturnType<typeof held>) => void
+  whileOpen: unknown[]
+}> = [
+  {
+    name: 'a clear while an earlier state post is open posts ended only after that one and the idle one are answered',
+    input: endOf('clear'),
+    openPost: 0,
+    close: open => open.answer(),
+    whileOpen: [busyPost],
+  },
+  {
+    name: 'a resume whose idle post is open posts ended only after that post has failed',
+    input: endOf('resume'),
+    openPost: 1,
+    close: open => open.timeOut(),
+    whileOpen: [busyPost, leftBusy],
+  },
+]
+
+for (const { name, input, openPost, close, whileOpen } of openAtSwaps) {
+  test(name, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const open = held()
+    let posts = 0
+    const kept = conversation()
+    ending(on, kept, { id: 's2' })
+    const fetching = (url: string) => (url.endsWith('/state') && posts++ === openPost ? open.pending : undefined)
+    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    await run($, 'on')
+    await clock.settle()
+    await send($, BUSY)
+    await elapsed()
+
+    let hasReturned = false
+    const ended = $.session.end(input).then(() => {
+      hasReturned = true
+    })
+    await elapsed()
+    const before = { hasReturned, posted: sent(seen) }
+    close(open)
+    await ended
+    await elapsed()
+
+    expect({ before, posted: sent(seen) }).toEqual({
+      before: { hasReturned: true, posted: whileOpen },
+      posted: [busyPost, leftBusy, endedSent],
     })
   })
 }

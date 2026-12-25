@@ -6375,7 +6375,7 @@ shownProjects model =
 
 
 {-| A stack with the cards the page draws; Nothing when the board holds none of
-them in a session docket did not start.
+them in a session docket did not start and that is not flagged idle.
 -}
 shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
 shownStack model project ( id, groups ) =
@@ -6385,8 +6385,9 @@ shownStack model project ( id, groups ) =
         |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
         |> Maybe.andThen
             (\( s, shown ) ->
-                -- A session docket started keeps its stack with no card.
-                if List.isEmpty shown && s.firstPrompt == Nothing then
+                -- A session docket started, or one flagged idle, keeps its
+                -- stack with no card.
+                if List.isEmpty shown && s.firstPrompt == Nothing && s.idleSince == Nothing then
                     Nothing
 
                 else
@@ -6544,6 +6545,7 @@ viewSession model session sources slots =
         |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
         |> Maybe.withDefault Piece.removableStack
     )
+        (Maybe.map (\since -> "idle since " ++ Connection.timeOfDay model.connection since) session.idleSince)
         (markOf model session)
         (removeOf model session)
         { session = session.session
@@ -6573,7 +6575,7 @@ viewSession model session sources slots =
         , project = session.project
         , onFile = FileOpened session.session
 
-        -- A stack with no card is not flagged.
+        -- A stack with no card does not show what its session waits for.
         , waiting =
             if List.isEmpty shown then
                 Nothing

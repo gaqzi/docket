@@ -235,13 +235,20 @@ type CardDetail struct {
 // from the successor's tab, else that tab's token. A replaced session is not
 // marked Ended and, once it has ended, shows neither Landing nor LandNote; any
 // other ended session shows no Landing, and no LandNote of having landed or of
-// waiting for its hand-off.
+// waiting for its hand-off. IdleSince is 0 unless the session is flagged: it
+// last said it is idle, docket has not been turned off in it since, each of its
+// cards is sent or withdrawn, it is not replaced, and it shows neither Landing
+// nor a LandNote of having landed or of waiting for its hand-off. It is then the
+// time, in unix ms, of the state that began the current run of idle states. A
+// session the board does not hold has only its id, the project it posted and,
+// while flagged, IdleSince, with Ended if it has ever ended.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
 	Cards   []Card `json:"cards"`
 	// Waiting is nil unless the session is waiting.
 	Waiting     *Waiting `json:"waiting,omitempty"`
+	IdleSince   int64    `json:"idleSince,omitempty"`
 	FirstPrompt string   `json:"firstPrompt,omitempty"`
 	Landing     bool     `json:"landing,omitempty"`
 	LandNote    string   `json:"landNote,omitempty"`
@@ -332,6 +339,9 @@ type State struct {
 	// states is what each session last said it is doing, whether or not it has
 	// asked anything.
 	states map[string]*heldState
+	// stated holds each session that has said what it is doing, in the order of
+	// its first state line.
+	stated []*statedSession
 	// offSinceLand holds each session docket was turned off in that has not asked
 	// to land since.
 	offSinceLand map[string]bool
@@ -452,19 +462,18 @@ func lineID(l log.Line) string {
 }
 
 // Shown returns the board as the page first loads it: every session not removed,
-// each with its cards that are neither sent nor withdrawn. Its lists are never
-// nil.
+// each with its cards that are neither sent nor withdrawn, then, in the order of
+// their first state line, each session the board does not hold that is flagged
+// as idle. Its lists are never nil.
 func (s *State) Shown() View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
 		if sess.removed > 0 {
 			continue
 		}
-		sv := sess.view((*entry).outstanding)
-		sv.Waiting = s.waiting(sess.id)
-		sv.ReplacedBy = s.replacedBy(sess)
-		v.Sessions = append(v.Sessions, sv)
+		v.Sessions = append(v.Sessions, s.withMarks(sess, sess.view((*entry).outstanding)))
 	}
+	v.Sessions = append(v.Sessions, s.statedViews(s.shownStated)...)
 	return v
 }
 
@@ -473,7 +482,9 @@ func (s *State) Shown() View {
 // state changed, it was linked, or what is shown of its land, its end or its
 // replacement changed after seq.
 // A removed session is listed, marked Removed and with no cards, only when it
-// was removed after seq. Its lists are never nil.
+// was removed after seq. A session the board does not hold is also listed, after
+// the others: flagged as idle when its state changed after seq, and without
+// IdleSince when its flag went after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
@@ -484,12 +495,19 @@ func (s *State) ChangedSince(seq int) View {
 			continue
 		}
 		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.changed > seq {
-			sv.Waiting = s.waiting(sess.id)
-			sv.ReplacedBy = s.replacedBy(sess)
-			v.Sessions = append(v.Sessions, sv)
+			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
+	v.Sessions = append(v.Sessions, s.statedViews(func(st *statedSession) (SessionView, bool) { return s.changedStated(st, seq) })...)
 	return v
+}
+
+// withMarks is the view of the session with what the state adds to it.
+func (s *State) withMarks(sess *session, sv SessionView) SessionView {
+	sv.Waiting = s.waiting(sess.id)
+	sv.ReplacedBy = s.replacedBy(sess)
+	sv.IdleSince = s.idleSince(sess, sv)
+	return sv
 }
 
 // Projects returns the project directory of each session, in board order.

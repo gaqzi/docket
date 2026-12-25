@@ -1,4 +1,4 @@
-module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, replyTimed, success, zoneOffset)
+module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, replyTimed, success, timeOfDay, zoneOffset)
 
 {-| Whether the board polls get through, and what the page says when they do
 not. Every function here is pure.
@@ -99,20 +99,20 @@ line (State state) =
             since : String
             since =
                 state.repliedAt
-                    |> Maybe.map (\time -> " since " ++ localTime state.offset time)
+                    |> Maybe.map (\time -> " since " ++ timeOfDay (State state) time)
                     |> Maybe.withDefault ""
         in
         Just ("No connection" ++ since ++ ": the board may be out of date.")
 
 
-{-| HH:MM in the zone that is offset minutes ahead of UTC.
+{-| HH:MM in the page's zone.
 -}
-localTime : Int -> Time.Posix -> String
-localTime offset time =
+timeOfDay : State -> Time.Posix -> String
+timeOfDay (State state) time =
     let
         local : Time.Posix
         local =
-            Time.millisToPosix (Time.posixToMillis time + offset * 60000)
+            Time.millisToPosix (Time.posixToMillis time + state.offset * 60000)
 
         twoDigits : Int -> String
         twoDigits n =

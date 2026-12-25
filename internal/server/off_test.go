@@ -51,7 +51,8 @@ func TestServer_docket_off_holds_the_reminder_after_a_lost_end_and_after_a_later
 	e.poll(3 * time.Hour)
 
 	require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "nothing typed for the rest of the landing")
-	require.Equal(t, []loggedLine{docketOffLine("claude-1")}, e.newLines(lines), "the off post alone, not the state equal to the one before it")
+	stateAfterOff := loggedLine{"claude-1", "session.state", map[string]any{"status": "idle", "project": "/work/shop"}}
+	require.Equal(t, []loggedLine{docketOffLine("claude-1"), stateAfterOff}, e.newLines(lines), "the off post, then the state though it equals the one before the off")
 	require.Equal(t, landingLabel, e.label("claude-1"), "still shown landing")
 }
 

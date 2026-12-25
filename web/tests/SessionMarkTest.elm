@@ -268,7 +268,7 @@ stackParts session =
 
 startedByDocket : String -> List Board.Card -> Board.Session
 startedByDocket name cards =
-    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing }
 
 
 other : String -> List Board.Card -> Board.Session

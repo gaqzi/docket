@@ -152,6 +152,12 @@ func TestServer_logs_a_state_only_when_its_status_waitingFor_or_lastMessage_chan
 		e.state("s1", busy)
 		return e
 	}
+	off := func(session string) func(e *env) *env {
+		return func(e *env) *env {
+			e.requireJSON(`{}`, e.exec(docketOffRequest(session)), 200)
+			return e
+		}
+	}
 	tests := []struct {
 		name    string
 		between func(e *env) *env
@@ -167,6 +173,13 @@ func TestServer_logs_a_state_only_when_its_status_waitingFor_or_lastMessage_chan
 		{"the same state after an unchanged message", markedBusy, busy, 2},
 		{"the same state after an unchanged message and a restart", func(e *env) *env { return markedBusy(e).restart() }, busy, 2},
 		{"the same state with a sameMessage sent by the client", keep, strings.Replace(migrating, `"project"`, `"sameMessage":true,"project"`, 1), 1},
+		{"the same state after docket was turned off", off("s1"), migrating, 2},
+		{"the same state after docket was turned off and a restart", func(e *env) *env { return off("s1")(e).restart() }, migrating, 2},
+		{"the same state posted twice after docket was turned off", func(e *env) *env {
+			off("s1")(e).state("s1", migrating)
+			return e
+		}, migrating, 2},
+		{"the same state after docket was turned off in another session", off("s2"), migrating, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

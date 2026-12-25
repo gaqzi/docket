@@ -684,6 +684,7 @@ linking =
           , removed = False
           , ended = False
           , replacedBy = Nothing
+          , idleSince = Nothing
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -696,6 +697,7 @@ linking =
           , removed = False
           , ended = False
           , replacedBy = Nothing
+          , idleSince = Nothing
           }
         ]
     }
@@ -721,6 +723,7 @@ absoluteBoard =
           , removed = False
           , ended = False
           , replacedBy = Nothing
+          , idleSince = Nothing
           }
         ]
     }

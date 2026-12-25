@@ -223,6 +223,10 @@ func (s *State) link(sessionID string, start Started) {
 	sess := s.session(sessionID)
 	if sess == nil {
 		sess = &session{id: sessionID, project: start.Dir}
+		// One removed before the board held it stays removed until it asks.
+		if st := s.statedSession(sessionID); st != nil {
+			sess.removed = st.removed
+		}
 		s.sessions = append(s.sessions, sess)
 	}
 	sess.tab, sess.firstPrompt = start.Token, start.Prompt
@@ -259,7 +263,7 @@ func (s *State) planEnded(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		delete(s.states, l.Session)
+		s.changeState(l.Session, func() { delete(s.states, l.Session) })
 		s.endedAt[l.Session] = s.seq
 		sess := s.session(l.Session)
 		if sess == nil {

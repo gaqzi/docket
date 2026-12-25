@@ -649,13 +649,13 @@ sendingLabel count =
         "Sending " ++ String.fromInt count ++ " answers…"
 
 
-{-| One session's stack: its header, the flag when it is waiting, each source
+{-| One session's stack: its header, the flag when it is waiting or idle, each source
 with its line, the folded rest of its briefing and its cards, and its send
 button.
 -}
 stack : StackConfig msg -> Html msg
 stack =
-    stackUnder [] Nothing []
+    stackUnder [] Nothing Nothing []
 
 
 {-| What a stack says of a session that is over: that it ended, or what
@@ -668,11 +668,12 @@ type Mark msg
 
 
 {-| A stack with its mark, when it has one, ahead of its sources and, under its
-send button, the button that asks to remove it.
+send button, the button that asks to remove it. `idle` holds the words of an
+idle session's flag, which stands where a waiting session's does.
 -}
-removableStack : Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-removableStack mark remove config =
-    stackUnder [] mark [ ( "remove", viewRemove config.session remove ) ] config
+removableStack : Maybe String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+removableStack idle mark remove config =
+    stackUnder [] idle mark [ ( "remove", viewRemove config.session remove ) ] config
 
 
 {-| What a stack shows of removing it: whether it asks, and the messages of the
@@ -691,11 +692,11 @@ the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. Below the prompt stand the button that closes the session's tab,
 when `close.onClose` holds its message, the mark of a close not yet sent and why
-the last one was not applied. Its mark and what is under its send button are
-as removableStack has them.
+the last one was not applied. Its idle flag, its mark and what is under its send
+button are as removableStack has them.
 -}
-startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote close mark remove config =
+startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Maybe String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote close idle mark remove config =
     let
         label : Maybe String
         label =
@@ -720,6 +721,7 @@ startedStack firstPrompt landing landNote close mark remove config =
                 )
           )
         ]
+        idle
         mark
         [ ( "remove", viewRemove config.session remove ) ]
         config
@@ -760,8 +762,8 @@ type alias StackConfig msg =
     }
 
 
-stackUnder : List ( String, Html msg ) -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
-stackUnder heading mark foot config =
+stackUnder : List ( String, Html msg ) -> Maybe String -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading idle mark foot config =
     -- Keyed, and a source that left or a flag or mark not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
@@ -782,7 +784,7 @@ stackUnder heading mark foot config =
             ]
          )
             :: heading
-            ++ viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
+            ++ viewFlag idle config
             :: ( "mark", viewMark mark )
             :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
@@ -850,12 +852,22 @@ removedLine removal =
         )
 
 
-{-| The flag of a waiting session under its key in the stack; an empty node when
-it is not waiting.
+{-| The flag of a waiting or an idle session under the "waiting" key in the stack,
+as a session is never both; an empty node when it is neither.
 -}
-viewWaiting : Links msg -> (Bool -> msg) -> Bool -> Maybe Board.Waiting -> ( String, Html msg )
-viewWaiting links onToggle open held =
-    ( "waiting", Maybe.withDefault (text "") (Maybe.map (lazyWaiting links onToggle open) held) )
+viewFlag : Maybe String -> StackConfig msg -> ( String, Html msg )
+viewFlag idle config =
+    ( "waiting"
+    , case ( config.waiting, idle ) of
+        ( Just waiting, _ ) ->
+            lazyWaiting (linksOf config) config.onToggleWaiting config.waitingOpen waiting
+
+        ( Nothing, Just label ) ->
+            div [ attribute "data-part" "idle" ] [ text label ]
+
+        ( Nothing, Nothing ) ->
+            text ""
+    )
 
 
 {-| The flag, drawn lazily like `lazyRichText`.

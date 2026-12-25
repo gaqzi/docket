@@ -1,6 +1,8 @@
 package board
 
 import (
+	"time"
+
 	"docket/internal/log"
 	"docket/internal/richtext"
 )
@@ -51,8 +53,13 @@ type SessionStateLine struct {
 
 type heldState struct {
 	state SessionState
-	// changed is the seq of the line that left the state.
+	// changed is the seq of the line that last changed the state.
 	changed int
+	// idleSince is the time, in unix ms, of the state line that began the
+	// current run of idle states, 0 when the state is not idle. off says that
+	// docket was turned off in the session since the state.
+	idleSince int64
+	off       bool
 	// messageDoc is the last message rendered, nil until a view first needs it,
 	// so that replaying a log renders none.
 	messageDoc []richtext.Block
@@ -74,6 +81,13 @@ func (s *State) IsWaiting(id string) bool {
 	return ok && state.Status == statusWaiting
 }
 
+// StateOff reports whether docket was turned off in the session since its last
+// session.state line.
+func (s *State) StateOff(id string) bool {
+	held, ok := s.states[id]
+	return ok && held.off
+}
+
 // OffSinceLand reports whether docket was turned off in the session since it
 // last asked to land.
 func (s *State) OffSinceLand(id string) bool {
@@ -81,13 +95,20 @@ func (s *State) OffSinceLand(id string) bool {
 }
 
 // planDocketOff is planAction for a session.docket-off line. It keeps what the
-// session last said it is doing.
+// session last said it is doing, marked as from before docket was turned off.
 func (s *State) planDocketOff(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
-	return func() { s.offSinceLand[l.Session] = true }, nil
+	return func() {
+		s.offSinceLand[l.Session] = true
+		s.changeState(l.Session, func() {
+			if held, ok := s.states[l.Session]; ok {
+				held.off, held.changed = true, s.seq
+			}
+		})
+	}, nil
 }
 
 // planSessionState is planAction for a session.state line.
@@ -110,8 +131,31 @@ func (s *State) planSessionState(l log.Line) (func(), error) {
 		if d.SameMessage {
 			state.LastMessage = held.LastMessage
 		}
-		s.states[l.Session] = &heldState{state: state, changed: s.seq}
+		next := &heldState{state: state, changed: s.seq, idleSince: idleRunStart(s.states[l.Session], state.Status, l.At)}
+		s.noteStated(l.Session, state.Project)
+		s.changeState(l.Session, func() { s.states[l.Session] = next })
 	}, nil
+}
+
+// idleRunStart returns the idleSince of a state of the status, said at the
+// time, that follows previous, nil for a session that holds no state.
+func idleRunStart(previous *heldState, status string, at time.Time) int64 {
+	if status != statusIdle {
+		return 0
+	}
+	if since := previous.idleFlag(); since != 0 {
+		return since
+	}
+	return at.UnixMilli()
+}
+
+// idleFlag returns since when a session with nothing else to show for itself is
+// flagged as idle, 0 when its state flags nothing. The state may be nil.
+func (h *heldState) idleFlag() int64 {
+	if h == nil || h.off {
+		return 0
+	}
+	return h.idleSince
 }
 
 // stateChangedAfter reports whether a line after seq left the session's state.

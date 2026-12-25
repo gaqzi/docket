@@ -317,6 +317,7 @@ linking =
           , removed = False
           , ended = False
           , replacedBy = Nothing
+          , idleSince = Nothing
           }
         ]
     }

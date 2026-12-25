@@ -3,6 +3,7 @@ module Board exposing (Board, Card, Detail, Notifications, Session, Status(..), 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import RichText
+import Time
 
 
 type alias Board =
@@ -81,6 +82,7 @@ type alias Session =
     , removed : Bool -- a changes reply's word that the session was removed
     , ended : Bool -- the session ended or docket closed it
     , replacedBy : Maybe String -- the session, or else the tab, that replaced it
+    , idleSince : Maybe Time.Posix -- set when it went idle with nothing on the docket
     }
 
 
@@ -129,7 +131,8 @@ type Status
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
 undo, notifications and units replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest. A
-session in the reply also replaces what that session waits for. A session the
+session in the reply also replaces the session's project and what is said of it,
+such as what it waits for. A session the
 reply says was removed is dropped, and not added when the board has none.
 
 What did not change stays the very same value, equal prefixes included: the
@@ -165,7 +168,8 @@ mergeSession changed sessions =
         upsert .session
             (\old ->
                 { old
-                    | cards = List.foldl mergeCard old.cards changed.cards
+                    | project = changed.project
+                    , cards = List.foldl mergeCard old.cards changed.cards
                     , waiting = keepEqual old.waiting changed.waiting
                     , firstPrompt = changed.firstPrompt
                     , landing = changed.landing
@@ -173,6 +177,7 @@ mergeSession changed sessions =
                     , closable = changed.closable
                     , ended = changed.ended
                     , replacedBy = changed.replacedBy
+                    , idleSince = changed.idleSince
                 }
             )
             changed
@@ -279,6 +284,7 @@ sessionDecoder =
         |> andMap (Decode.oneOf [ Decode.field "removed" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "ended" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.maybe (Decode.field "replacedBy" Decode.string))
+        |> andMap (Decode.maybe (Decode.field "idleSince" (Decode.map Time.millisToPosix Decode.int)))
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -504,6 +510,7 @@ encodeSession cardEncoder session =
                     []
                )
             ++ (session.replacedBy |> Maybe.map (\successor -> [ ( "replacedBy", Encode.string successor ) ]) |> Maybe.withDefault [])
+            ++ (session.idleSince |> Maybe.map (\since -> [ ( "idleSince", Encode.int (Time.posixToMillis since) ) ]) |> Maybe.withDefault [])
         )
 
 

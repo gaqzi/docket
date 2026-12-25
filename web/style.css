@@ -429,7 +429,8 @@ body {
   line-height: 1.15;
 }
 
-[data-piece="stack"] > [data-part="waiting"] {
+[data-piece="stack"] > [data-part="waiting"],
+[data-piece="stack"] > [data-part="idle"] {
   margin: 12px 0;
   padding: 8px 12px;
   border-left: 4px solid var(--error-ink);
@@ -438,7 +439,8 @@ body {
   overflow-wrap: anywhere;
 }
 
-[data-part="waiting-for"] {
+[data-part="waiting-for"],
+[data-piece="stack"] > [data-part="idle"] {
   font-weight: 700;
   color: var(--error-ink);
 }

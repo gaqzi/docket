@@ -451,8 +451,9 @@ func TestServer_refuses_to_remove_a_session_it_does_not_know(t *testing.T) {
 		given func(e *rexEnv)
 	}{
 		{"never heard of", func(*rexEnv) {}},
-		{"it has only said what it is doing", func(e *rexEnv) {
+		{"its only state was forgotten at its end", func(e *rexEnv) {
 			e.requireOK(e.state("s9", stateBody("/work/shop", "permission prompt", "")))
+			e.ends("s9")
 		}},
 	}
 	for _, tt := range tests {

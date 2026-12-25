@@ -548,13 +548,19 @@ export const register: Register = on => {
     dropUnanswered()
     await toldIdle
     if (await isOn($)) {
-      const ended = postEnded($, e.sessionId).then(isAnswered => {
-        // A swap leaves the process running, so it can send the off post, from
-        // the next tick, in place of an ended post that got no answer.
-        if (!isAnswered && isSwap) unansweredOffs.set(e.sessionId, { isOpen: false })
-      })
-      // A swap does not wait for the docket: the process goes on.
-      if (!isSwap) await ended
+      if (isSwap) {
+        // Queued behind the states, which would undo the end if they arrived
+        // after it. Not awaited: the process goes on.
+        reported = reported.then(async () => {
+          // The process keeps running, so an off post, sent from the next tick,
+          // can stand in for an ended post that got no answer.
+          if (!(await postEnded($, e.sessionId))) unansweredOffs.set(e.sessionId, { isOpen: false })
+        })
+      } else {
+        // Not queued, as waiting for the states would eat into the 1.5 s the
+        // engine gives session.end, so one still in flight can arrive after the end.
+        await postEnded($, e.sessionId)
+      }
     }
 
     return next(e)

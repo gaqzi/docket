@@ -329,6 +329,7 @@ sessions =
       , removed = False
       , ended = False
       , replacedBy = Nothing
+      , idleSince = Nothing
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -344,6 +345,7 @@ sessions =
       , removed = False
       , ended = False
       , replacedBy = Nothing
+      , idleSince = Nothing
       }
     ]
 

@@ -24,9 +24,20 @@
 // leaving, another waitingFor text, a session with no card, which message is
 // sent, a one-line message and folding again at the next wait, are go test,
 // elm-test and mod tests (decision dk-gzc).
+//
+// The two idle steps alone prove that an idle state posted to the server
+// reaches a real browser at a poll: a session with an open card is not flagged,
+// and one with no cards gets a stack in its project's lane, flagged with the
+// time of its logged state line in the page's zone, which is held away from
+// UTC. The other cases of the flag are go test and elm-test.
 
 import { test, expect, Locator, Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
+
+// A zone off UTC by hours and minutes, with no daylight saving.
+const zone = "Asia/Kolkata";
+test.use({ timezoneId: zone });
 
 let server: Server;
 
@@ -292,5 +303,55 @@ test("the page's poll shows a new ask under its session without a reload", async
     await drawn(page, () => expect(items.first()).toBeVisible(notYet));
     await expect(items.last()).toBeVisible();
     expect(await flagStyle(waiting), "the opened flag's style").toEqual(boxed);
+  });
+
+  await test.step("a session that goes idle with a card open is not flagged", async () => {
+    const stateSet = await request.post(`${server.url}/api/sessions/s2/state`, {
+      data: { status: "idle", project: "/work/blog" },
+    });
+    expect(stateSet.status(), "POST /api/sessions/s2/state should succeed").toBe(200);
+    await page.clock.runFor(1500);
+
+    const stack = blog.locator('[data-piece="stack"]', {
+      has: page.locator('[data-part="session"]', { hasText: /^s2$/ }),
+    });
+    // The waiting flag leaving shows that the page has drawn the idle state.
+    await drawn(page, () =>
+      expect(stack.locator('[data-part="waiting"]')).toHaveCount(0, notYet),
+    );
+    await expect(stack.locator("#card-c2")).toBeVisible();
+    await expect(stack.locator('[data-part="idle"]')).toHaveCount(0);
+  });
+
+  await test.step("a session that goes idle with no cards is flagged in its project's lane with the time it went idle", async () => {
+    const stateSet = await request.post(`${server.url}/api/sessions/s4/state`, {
+      data: { status: "idle", project: "/work/blog" },
+    });
+    expect(stateSet.status(), "POST /api/sessions/s4/state should succeed").toBe(200);
+    // The log stamps the system clock, not the page's held one, so the time
+    // expected is read from the line.
+    const line = readFileSync(server.log, "utf8")
+      .split("\n")
+      .filter((text) => text !== "")
+      .map((text) => JSON.parse(text))
+      .find((entry) => entry.session === "s4" && entry.action === "session.state");
+    const idleSince = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date(line.at));
+    await page.clock.runFor(1500);
+
+    const stack = blog.locator('[data-piece="stack"]', {
+      has: page.locator('[data-part="session"]', { hasText: /^s4$/ }),
+    });
+    await drawn(page, () =>
+      expect(stack.locator('[data-part="idle"]')).toHaveText(
+        `idle since ${idleSince}`,
+        notYet,
+      ),
+    );
+    await expect(stack.locator('[data-piece="card"]')).toHaveCount(0);
   });
 });

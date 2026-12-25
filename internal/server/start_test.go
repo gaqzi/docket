@@ -83,6 +83,8 @@ type rexSetup struct {
 	rex       server.Rex
 	logDir    string
 	stderr    io.Writer
+	// logNow dates the log's lines, nil for the system's time.
+	logNow func() time.Time
 }
 
 // startRex starts a server whose rex is the stand-in, after change has altered
@@ -122,7 +124,7 @@ func linkStandInRex(t *testing.T, dir string) {
 // serve starts a server on the env's log with its setup.
 func (e *rexEnv) serve() {
 	e.t.Helper()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := openLog(e.path, e.setup.logNow)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -146,6 +148,21 @@ func (e *rexEnv) serve() {
 	e.stop, e.stopping = sync.OnceFunc(h.Close), h.Stopping
 	e.t.Cleanup(e.stop)
 	e.t.Cleanup(e.srv.Close)
+}
+
+func openLog(path string, now func() time.Time) (*log.Log, error) {
+	if now == nil {
+		return log.Open(path, func(int, int) {})
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return nil, err
+	}
+	return log.New(file, raw, now, func(int, int) {})
 }
 
 func (e *rexEnv) restarted() {

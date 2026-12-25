@@ -53,7 +53,7 @@ func main() {
 	// Not cancelled with ctx: a Ctrl-C during the lookup at start is acted on
 	// when the lookup ends.
 	lookup := magicDNSNames(context.WithoutCancel(ctx))
-	err := run(ctx, os.Args[1:], machineInterfaces, lookup, os.Stderr)
+	err := run(ctx, os.Args[1:], machineInterfaces, lookup, net.Listen, os.Stderr)
 	if err == nil {
 		return
 	}
@@ -125,8 +125,9 @@ func machineInterfaces() ([]listen.Interface, error) {
 }
 
 // run serves until ctx is cancelled, which returns nil. With -h it prints the
-// usage to stderr and returns nil without serving.
-func run(ctx context.Context, args []string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, stderr io.Writer) error {
+// usage to stderr and returns nil without serving. It opens its listeners with
+// open, which is net.Listen or a test's stand-in for it.
+func run(ctx context.Context, args []string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, open listenFunc, stderr io.Writer) error {
 	settings, err := cmdline.Parse(args, cmdline.Defaults{
 		LogPath:     defaultLogPath(),
 		SessionsDir: defaultSessionsDir(),
@@ -150,7 +151,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if warning != "" {
 		_, _ = fmt.Fprintln(stderr, warning) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
-	listeners, err := listenOn(addrs)
+	listeners, err := listenOn(open, addrs)
 	if err != nil {
 		return err
 	}
@@ -213,10 +214,13 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	return err
 }
 
-func listenOn(addrs []string) ([]net.Listener, error) {
+// listenFunc opens a listener as net.Listen does.
+type listenFunc func(network, address string) (net.Listener, error)
+
+func listenOn(open listenFunc, addrs []string) ([]net.Listener, error) {
 	var listeners []net.Listener
 	for _, addr := range addrs {
-		ln, err := net.Listen(networkOf(addr), addr)
+		ln, err := open(networkOf(addr), addr)
 		if err != nil {
 			closeAll(listeners)
 			return nil, fmt.Errorf("cannot listen on %s: %w", addr, err)

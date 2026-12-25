@@ -87,7 +87,7 @@ func startNamedOn(t *testing.T, log string, interfaces func() ([]listen.Interfac
 	stderr := &syncBuffer{}
 	args = append(args, "-log", log)
 	r := launch(t, stderr, func(ctx context.Context) error {
-		return run(ctx, args, interfaces, lookup, stderr)
+		return run(ctx, args, interfaces, lookup, net.Listen, stderr)
 	})
 	r.log = log
 	return r
@@ -665,7 +665,7 @@ func TestRun_serves_although_every_write_of_a_start_up_line_fails(t *testing.T) 
 	stderr := &failingStderr{}
 	args := []string{"-tailnet", "-port", "0", "-log", filepath.Join(t.TempDir(), "log.jsonl")}
 	r := launch(t, &stderr.written, func(ctx context.Context) error {
-		return run(ctx, args, loopbackOnly, noNames, stderr)
+		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)
 	})
 	lines, runErr := r.settle(t)
 	require.NoError(t, runErr, "expected run to serve on although stderr fails")
@@ -698,7 +698,7 @@ func startOnLog(t *testing.T, logFile string, flags ...string) *running {
 	args := append([]string{"-port", "0", "-log", logFile, "-sessions", t.TempDir()}, flags...)
 	stderr := &syncBuffer{}
 	return launch(t, stderr, func(ctx context.Context) error {
-		return run(ctx, args, loopbackOnly, noNames, stderr)
+		return run(ctx, args, loopbackOnly, noNames, net.Listen, stderr)
 	})
 }
 

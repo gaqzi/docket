@@ -92,7 +92,7 @@ func TestFiles_a_go_file_is_answered_with_its_tokens_as_classes_and_UTF_16_lengt
 
 	got := f.openAccepting("s1", "web/cart.go", "gzip")
 
-	require.Equal(t, "gzip", got.encoding, "the reply compressed")
+	require.Equal(t, "gzip", got.encoding, "expected the reply compressed")
 	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, crlfCartText)+`,
 		"tokens":[["kn",7],["w",1],["nx",4],["w",4],["c1",11],["w",2]]}`,
 		reply{status: got.status, body: got.body}, 200)
@@ -135,7 +135,7 @@ func TestFiles_a_text_reply_is_gzipped_only_for_a_request_that_accepts_gzip(t *t
 
 			got := f.openAccepting("s1", "web/cart.txt", tt.accept)
 
-			require.Equal(t, tt.want, got.encoding, "the Content-Encoding")
+			require.Equal(t, tt.want, got.encoding, "expected the Content-Encoding")
 			f.requireJSON(`{"path":"web/cart.txt","kind":"text","text":`+jsonString(t, cartText)+`}`, reply{status: got.status, body: got.body}, 200)
 		})
 	}
@@ -180,7 +180,7 @@ func TestFiles_a_coloured_reply_of_16_KiB_keeps_its_tokens(t *testing.T) {
 		Tokens []json.RawMessage `json:"tokens"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON reply")
-	require.Equal(t, []any{16384, true}, []any{len(got.body), len(body.Tokens) > 0}, "a reply of 16384 bytes, with tokens")
+	require.Equal(t, []any{16384, true}, []any{len(got.body), len(body.Tokens) > 0}, "expected a reply of 16384 bytes, with tokens")
 }
 
 func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testing.T) {
@@ -356,5 +356,5 @@ func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *tes
 
 	got := f.readColouredSlowly("s1", "web/total.go", text, 8_000)
 
-	require.Equal(t, []any{text, true}, []any{got.Text, len(got.Tokens) > 0}, "the whole text, with tokens")
+	require.Equal(t, []any{true, true}, []any{got.Text == text, len(got.Tokens) > 0}, "expected the whole text, with tokens")
 }

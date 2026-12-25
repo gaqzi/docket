@@ -1331,7 +1331,8 @@ func TestServer_accepts_a_report_of_files_that_are_exactly_32_MiB_and_one_with_a
 	got := e.fileReport(text(""), page(pageJSON), file("a.bin", strings.Repeat("a", 20<<20)), file("b.bin", strings.Repeat("b", 12<<20)))
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
-	require.Len(t, e.readFile(filepath.Join(e.reports, "r1", "b.bin")), 12<<20, "expected the second attachment stored whole")
+	stored := len(e.readFile(filepath.Join(e.reports, "r1", "b.bin")))
+	require.Equal(t, 12<<20, stored, "expected the second attachment stored whole")
 }
 
 func TestServer_the_shell_passes_the_report_query_value_to_the_page(t *testing.T) {

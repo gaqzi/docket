@@ -231,6 +231,8 @@ func filesURL(session, path string) string {
 
 // openLater reads the file on another goroutine and gives its status.
 func (f *fileEnv) openLater(session, path string) <-chan int {
+	f.t.Helper()
+
 	status := make(chan int, 1)
 	req, err := http.NewRequest("GET", f.srv.URL+filesURL(session, path), nil)
 	require.NoError(f.t, err, "expected the request to be made")
@@ -249,6 +251,8 @@ func (f *fileEnv) openLater(session, path string) <-chan int {
 
 // openSeveral reads the file n times at once, as openLater does.
 func (f *fileEnv) openSeveral(n int, session, path string) []<-chan int {
+	f.t.Helper()
+
 	var reads []<-chan int
 	for range n {
 		reads = append(reads, f.openLater(session, path))
@@ -713,7 +717,8 @@ func TestFiles_a_file_of_exactly_the_cap_is_shown(t *testing.T) {
 	got := f.open("s1", "logs/full.log")
 
 	body := f.requireShown(got)
-	require.Len(t, body.Text, 1048576, "expected the whole file's text")
+	size := len(body.Text)
+	require.Equal(t, 1048576, size, "expected the whole file's text")
 }
 
 func TestFiles_a_worktree_file_is_asked_of_the_worktrees_git_with_the_path_below_it(t *testing.T) {

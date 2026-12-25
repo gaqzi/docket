@@ -14,6 +14,7 @@ const ActionRemoved = "session.removed"
 // every card of the session; an empty one names none.
 type Removed struct {
 	Mark
+
 	Session string   `json:"session"`
 	Cards   []string `json:"cards,omitzero"`
 }

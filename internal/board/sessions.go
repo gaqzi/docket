@@ -85,6 +85,7 @@ type RestartFailed struct {
 // docket made on its own is logged under the session and leaves Session empty.
 type Closed struct {
 	Mark
+
 	Session string `json:"session,omitempty"`
 	Window  string `json:"window"`
 }
@@ -144,6 +145,7 @@ func (s *session) label(seq int, note string) {
 // tab, the project by name and directory, and how claude was run in it.
 type Started struct {
 	Mark
+
 	Token   string `json:"token"`
 	Window  string `json:"window"`
 	Project string `json:"project"`

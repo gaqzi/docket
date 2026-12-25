@@ -83,6 +83,9 @@ type alias Session =
     , ended : Bool -- the session ended or docket closed it
     , replacedBy : Maybe String -- the session, or else the tab, that replaced it
     , idleSince : Maybe Time.Posix -- set when it went idle with nothing on the docket
+    , name : Maybe String -- the session's name; its id stands for none
+    , lastPrompt : Maybe String -- the owner's last message, sent while idle
+    , lastMessageDoc : RichText.Doc -- its last response, sent while idle; [] for none
     }
 
 
@@ -178,6 +181,9 @@ mergeSession changed sessions =
                     , ended = changed.ended
                     , replacedBy = changed.replacedBy
                     , idleSince = changed.idleSince
+                    , name = changed.name
+                    , lastPrompt = changed.lastPrompt
+                    , lastMessageDoc = keepEqual old.lastMessageDoc changed.lastMessageDoc
                 }
             )
             changed
@@ -285,6 +291,25 @@ sessionDecoder =
         |> andMap (Decode.oneOf [ Decode.field "ended" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.maybe (Decode.field "replacedBy" Decode.string))
         |> andMap (Decode.maybe (Decode.field "idleSince" (Decode.map Time.millisToPosix Decode.int)))
+        |> andMap (Decode.maybe (Decode.field "name" Decode.string))
+        |> andMap (Decode.maybe (Decode.field "lastPrompt" Decode.string))
+        |> andMap lastMessageDocDecoder
+
+
+{-| [] when the field is absent. A tree that is present but unreadable fails.
+-}
+lastMessageDocDecoder : Decoder RichText.Doc
+lastMessageDocDecoder =
+    Decode.maybe (Decode.field "lastMessageDoc" Decode.value)
+        |> Decode.andThen
+            (\present ->
+                case present of
+                    Nothing ->
+                        Decode.succeed []
+
+                    Just _ ->
+                        Decode.field "lastMessageDoc" RichText.decoder
+            )
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -511,6 +536,14 @@ encodeSession cardEncoder session =
                )
             ++ (session.replacedBy |> Maybe.map (\successor -> [ ( "replacedBy", Encode.string successor ) ]) |> Maybe.withDefault [])
             ++ (session.idleSince |> Maybe.map (\since -> [ ( "idleSince", Encode.int (Time.posixToMillis since) ) ]) |> Maybe.withDefault [])
+            ++ (session.name |> Maybe.map (\name -> [ ( "name", Encode.string name ) ]) |> Maybe.withDefault [])
+            ++ (session.lastPrompt |> Maybe.map (\prompt -> [ ( "lastPrompt", Encode.string prompt ) ]) |> Maybe.withDefault [])
+            ++ (if List.isEmpty session.lastMessageDoc then
+                    []
+
+                else
+                    [ ( "lastMessageDoc", RichText.encode session.lastMessageDoc ) ]
+               )
         )
 
 

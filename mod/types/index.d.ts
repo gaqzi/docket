@@ -11,7 +11,14 @@ declare module 'claude-code' {
   // none.
   // lastMessage: the last answer of its main turns, or the mark of one too long
   // to keep.
+  // lastPrompt: the owner's last message to the session, cut when long.
   interface PluginState {
-    docket: { on: boolean; started: boolean; firstPrompt: string; lastMessage: string | { long: string } }
+    docket: {
+      on: boolean
+      started: boolean
+      firstPrompt: string
+      lastMessage: string | { long: string }
+      lastPrompt: string
+    }
   }
 }

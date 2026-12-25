@@ -337,7 +337,7 @@ board =
     , home = ""
     , prefixes = []
     , units = []
-    , sessions = [ { session = "s1", project = "/work/shop", cards = [ Fixtures.card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing } ]
+    , sessions = [ { session = "s1", project = "/work/shop", cards = [ Fixtures.card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
     }
 
 

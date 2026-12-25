@@ -27,12 +27,16 @@
 //
 // The two idle steps alone prove that an idle state posted to the server
 // reaches a real browser at a poll: a session with an open card is not flagged,
-// and one with no cards gets a stack in its project's lane, flagged with the
-// time of its logged state line in the page's zone, which is held away from
-// UTC. The other cases of the flag are go test and elm-test.
+// and one with no cards gets a stack in its project's lane, headed by the name
+// in its session file, flagged with the day and time of its logged state line
+// in the page's zone, which is held away from UTC, and showing the owner's last
+// message and the session's last response, the message folded to its first line
+// and opened by a press. The other cases of the flag, the name, the messages
+// and the fold are go test, elm-test and mod tests.
 
 import { test, expect, Locator, Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { Server, startServer } from "./server";
 
 // A zone off UTC by hours and minutes, with no daylight saving.
@@ -324,8 +328,17 @@ test("the page's poll shows a new ask under its session without a reload", async
   });
 
   await test.step("a session that goes idle with no cards is flagged in its project's lane with the time it went idle", async () => {
+    writeFileSync(
+      join(server.sessions, `${process.pid}.json`),
+      JSON.stringify({ pid: process.pid, sessionId: "s4", name: "Fix fonts", cwd: "/work/blog" }),
+    );
     const stateSet = await request.post(`${server.url}/api/sessions/s4/state`, {
-      data: { status: "idle", project: "/work/blog" },
+      data: {
+        status: "idle",
+        project: "/work/blog",
+        lastPrompt: "Make the headings smaller\nAnd the footer.",
+        lastMessage: "Done: the headings are **20 px** now.",
+      },
     });
     expect(stateSet.status(), "POST /api/sessions/s4/state should succeed").toBe(200);
     // The log stamps the system clock, not the page's held one, so the time
@@ -335,23 +348,51 @@ test("the page's poll shows a new ask under its session without a reload", async
       .filter((text) => text !== "")
       .map((text) => JSON.parse(text))
       .find((entry) => entry.session === "s4" && entry.action === "session.state");
-    const idleSince = new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date(line.at));
+    // The page's held clock is in 2030, so the line's day is neither its today
+    // nor its yesterday.
+    const inZone = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(new Date(line.at));
+    const idleSince = [
+      inZone({ day: "numeric" }),
+      inZone({ month: "short" }),
+      inZone({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    ].join(" ");
     await page.clock.runFor(1500);
 
     const stack = blog.locator('[data-piece="stack"]', {
-      has: page.locator('[data-part="session"]', { hasText: /^s4$/ }),
+      has: page.locator('[data-part="session"]', { hasText: /^Fix fonts$/ }),
     });
+    const about = stack.locator(
+      ["session", "idle", "last-prompt", "last-response"]
+        .map((part) => `[data-part="${part}"]`)
+        .join(", "),
+    );
     await drawn(page, () =>
-      expect(stack.locator('[data-part="idle"]')).toHaveText(
-        `idle since ${idleSince}`,
-        notYet,
+      expect(about).toHaveText(
+        [
+          "Fix fonts",
+          `idle since ${idleSince}`,
+          "You: Make the headings smaller",
+          "Session: Done: the headings are 20 px now.",
+        ],
+        { useInnerText: true, ...notYet },
       ),
     );
+    const prompt = stack.locator('[data-part="last-prompt"]');
+    await expect(stack.locator('[data-part="last-response"] strong')).toHaveText("20 px");
+
+    await prompt.locator("summary").click();
+
+    await drawn(page, () =>
+      expect(prompt).toHaveText("You: Make the headings smaller And the footer.", {
+        useInnerText: true,
+        ...notYet,
+      }),
+    );
+    expect(
+      await prompt.locator('[data-part="rest"]').innerText(),
+      "the opened message should keep its line break",
+    ).toBe("Make the headings smaller\nAnd the footer.");
     await expect(stack.locator('[data-piece="card"]')).toHaveCount(0);
   });
 });

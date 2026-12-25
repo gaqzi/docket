@@ -685,6 +685,9 @@ linking =
           , ended = False
           , replacedBy = Nothing
           , idleSince = Nothing
+          , name = Nothing
+          , lastPrompt = Nothing
+          , lastMessageDoc = []
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -698,6 +701,9 @@ linking =
           , ended = False
           , replacedBy = Nothing
           , idleSince = Nothing
+          , name = Nothing
+          , lastPrompt = Nothing
+          , lastMessageDoc = []
           }
         ]
     }
@@ -724,6 +730,9 @@ absoluteBoard =
           , ended = False
           , replacedBy = Nothing
           , idleSince = Nothing
+          , name = Nothing
+          , lastPrompt = Nothing
+          , lastMessageDoc = []
           }
         ]
     }

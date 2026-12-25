@@ -70,6 +70,7 @@ type alias Model =
     , titleAwaited : Maybe String
     , openBriefings : Set ( String, String )
     , openWaiting : Set String
+    , openMessages : Set ( String, String ) -- an idle session and the part of its message
     , beadHover : Maybe BeadHover
     , file : Maybe FilePanel
     , scrollPending : Bool
@@ -209,6 +210,7 @@ type Msg
     | DetailToggled String String Bool
     | BriefingToggled String String Bool
     | WaitingToggled String Bool
+    | LastMessageToggled String String Bool
     | UnitToggled String String
     | ProjectToggled String
     | CardFocused String
@@ -1149,6 +1151,7 @@ init flags =
             , titleAwaited = Nothing
             , openBriefings = Set.empty
             , openWaiting = Set.empty
+            , openMessages = Set.empty
             , beadHover = Nothing
             , file = Nothing
             , scrollPending = False
@@ -2264,7 +2267,7 @@ showBoard tag board model =
         sync =
             Sync.boardShown board model.sync
     in
-    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting, removing = stillHeld board model.removing })))
+    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillHeld board model.removing })))
 
 
 {-| The project and session of each stack the queue shows as removed.
@@ -2336,6 +2339,21 @@ stillWaiting board openWaiting =
         |> List.map .session
         |> Set.fromList
         |> Set.intersect openWaiting
+
+
+{-| The open messages of the sessions that the board shows still idle, so that
+the messages of a later idle time start folded.
+-}
+stillIdle : Board -> Set ( String, String ) -> Set ( String, String )
+stillIdle board openMessages =
+    let
+        idle : List String
+        idle =
+            board.sessions
+                |> List.filter (\session -> session.idleSince /= Nothing)
+                |> List.map .session
+    in
+    Set.filter (\( session, _ ) -> List.member session idle) openMessages
 
 
 {-| Places the refusals of stored changes on the board the page holds, and says
@@ -2632,6 +2650,13 @@ step msg model =
 
             else
                 ( { model | openWaiting = Set.remove session model.openWaiting }, Cmd.none )
+
+        LastMessageToggled session part isOpen ->
+            if isOpen then
+                ( { model | openMessages = Set.insert ( session, part ) model.openMessages }, Cmd.none )
+
+            else
+                ( { model | openMessages = Set.remove ( session, part ) model.openMessages }, Cmd.none )
 
         ProjectToggled project ->
             if Set.member project model.foldedProjects then
@@ -3518,6 +3543,7 @@ removeChange model session =
             (\s ->
                 Sync.removeStack model.page
                     { session = session
+                    , name = headingOf s
                     , project = s.project
                     , cards = s.cards |> List.filter (not << isGone) |> List.map .id
                     }
@@ -4037,6 +4063,7 @@ encodeModelWithBoard board model =
             ++ encodeOpenUnits model.openUnits
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeOpenWaiting model.openWaiting
+            ++ encodeOpenMessages model.openMessages
             ++ encodeFoldedProjects model.foldedProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
@@ -4266,6 +4293,23 @@ encodeOpenWaiting openWaiting =
 
     else
         [ ( "openWaiting", Encode.set Encode.string openWaiting ) ]
+
+
+{-| The open messages of idle sessions; nothing when none is, as a page saved
+before them.
+-}
+encodeOpenMessages : Set ( String, String ) -> List ( String, Encode.Value )
+encodeOpenMessages openMessages =
+    if Set.isEmpty openMessages then
+        []
+
+    else
+        [ ( "openMessages"
+          , Encode.set
+                (\( session, part ) -> Encode.object [ ( "session", Encode.string session ), ( "part", Encode.string part ) ])
+                openMessages
+          )
+        ]
 
 
 {-| How the shown cards were drawn when the press began; nothing outside a press,
@@ -4569,6 +4613,9 @@ encodeMsg msg =
 
         WaitingToggled session isOpen ->
             tagged "WaitingToggled" [ ( "session", Encode.string session ), ( "open", Encode.bool isOpen ) ]
+
+        LastMessageToggled session part isOpen ->
+            tagged "LastMessageToggled" [ ( "session", Encode.string session ), ( "part", Encode.string part ), ( "open", Encode.bool isOpen ) ]
 
         ProjectToggled project ->
             tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
@@ -4988,6 +5035,9 @@ msgDecoder =
                     "BriefingToggled" ->
                         Decode.map3 BriefingToggled (Decode.field "session" Decode.string) (Decode.field "source" Decode.string) (Decode.field "open" Decode.bool)
 
+                    "LastMessageToggled" ->
+                        Decode.map3 LastMessageToggled (Decode.field "session" Decode.string) (Decode.field "part" Decode.string) (Decode.field "open" Decode.bool)
+
                     "ProjectToggled" ->
                         Decode.map ProjectToggled (Decode.field "project" Decode.string)
 
@@ -5250,7 +5300,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -5286,6 +5336,7 @@ modelDecoder =
                         , titleAwaited = Nothing
                         , openBriefings = openBriefings
                         , openWaiting = openWaiting
+                        , openMessages = openMessages
                         , beadHover = beadHover
                         , file = file
                         , scrollPending = scrollPending
@@ -5362,6 +5413,15 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
         |> andMap (Decode.oneOf [ Decode.field "removing" (Decode.map Just Decode.string), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
+        |> andMap
+            (Decode.oneOf
+                [ Decode.field "openMessages"
+                    (Decode.map Set.fromList
+                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "part" Decode.string)))
+                    )
+                , Decode.succeed Set.empty
+                ]
+            )
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -6705,7 +6765,7 @@ viewEntry model entry slots =
             viewSession model session sources slots
 
         Gone removal ->
-            Piece.removedLine { name = removal.session, unsent = removal.unsent, refused = removal.refused }
+            Piece.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
 
 
 {-| The path with the home folder it is under written as ~. A home folder of ""
@@ -6777,7 +6837,7 @@ viewSession model session sources slots =
         |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
         |> Maybe.withDefault Piece.removableStack
     )
-        (Maybe.map (\since -> "idle since " ++ Connection.timeOfDay model.connection since) session.idleSince)
+        (aboutOf model session)
         (markOf model session)
         (removeOf model session)
         { session = session.session
@@ -6819,6 +6879,52 @@ viewSession model session sources slots =
         }
 
 
+{-| What the session's stack calls it: its name, else its id.
+-}
+headingOf : Session -> String
+headingOf session =
+    Maybe.withDefault session.session session.name
+
+
+{-| The heading of the session with that id; the id itself when the board does
+not hold it or the page shows it removed.
+-}
+calledBy : Model -> String -> String
+calledBy model id =
+    if removalOf model id /= Nothing then
+        id
+
+    else
+        model.board.sessions
+            |> List.filter (\s -> s.session == id)
+            |> List.head
+            |> Maybe.map headingOf
+            |> Maybe.withDefault id
+
+
+aboutOf : Model -> Session -> Piece.About Msg
+aboutOf model session =
+    let
+        isOpen : String -> Bool
+        isOpen part =
+            Set.member ( session.session, part ) model.openMessages
+
+        flag : Time.Posix -> Piece.Idle Msg
+        flag since =
+            { words = "idle since " ++ Connection.timeSince model.connection since
+            , lastPrompt = session.lastPrompt
+            , promptOpen = isOpen "last-prompt"
+            , onTogglePrompt = LastMessageToggled session.session "last-prompt"
+            , response = session.lastMessageDoc
+            , responseOpen = isOpen "last-response"
+            , onToggleResponse = LastMessageToggled session.session "last-response"
+            }
+    in
+    { name = headingOf session
+    , idle = Maybe.map flag session.idleSince
+    }
+
+
 {-| The mark of a session that was replaced or, failing that, ended. Its
 successor can be followed to when the page draws a stack for it.
 -}
@@ -6828,7 +6934,7 @@ markOf model session =
         Just successor ->
             Just
                 (Piece.ReplacedBy
-                    { successor = successor
+                    { successor = calledBy model successor
                     , follow =
                         if hasStack model successor then
                             Just (SuccessorPressed successor)

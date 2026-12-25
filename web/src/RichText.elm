@@ -1,4 +1,4 @@
-module RichText exposing (Align(..), Block(..), Doc, Inline(..), Item, LinkKind(..), Token, decoder, encode, firstLine, fromText)
+module RichText exposing (Align(..), Block(..), Doc, Inline(..), Item, LinkKind(..), Token, decoder, encode, firstLine, fromText, shorten)
 
 {-| The tree the server renders a card's text into, and the page draws.
 -}
@@ -284,6 +284,101 @@ walkToNewline passed tokens =
 
                 _ ->
                     walkToNewline (token.text :: passed) following
+
+
+{-| The inlines cut after so many characters of visible text, "…" following;
+Nothing when they hold no more than that.
+-}
+shorten : Int -> List Inline -> Maybe (List Inline)
+shorten limit inlines =
+    if visibleLength inlines <= limit then
+        Nothing
+
+    else
+        Just (takeCharacters limit inlines ++ [ Text "…" ])
+
+
+visibleLength : List Inline -> Int
+visibleLength inlines =
+    List.sum (List.map inlineLength inlines)
+
+
+inlineLength : Inline -> Int
+inlineLength inline =
+    case inline of
+        Text text ->
+            List.length (String.toList text)
+
+        Code text ->
+            List.length (String.toList text)
+
+        Emphasis children ->
+            visibleLength children
+
+        Strong children ->
+            visibleLength children
+
+        Strike children ->
+            visibleLength children
+
+        Link _ _ children ->
+            visibleLength children
+
+        Break ->
+            0
+
+
+takeCharacters : Int -> List Inline -> List Inline
+takeCharacters count inlines =
+    walkCharacters count [] inlines
+
+
+{-| takeCharacters with the inlines already taken, last first. It calls itself
+in tail position, so a long first line does not exhaust the stack.
+-}
+walkCharacters : Int -> List Inline -> List Inline -> List Inline
+walkCharacters count taken inlines =
+    case inlines of
+        [] ->
+            List.reverse taken
+
+        inline :: following ->
+            if count <= 0 then
+                List.reverse taken
+
+            else
+                walkCharacters (count - inlineLength inline) (takeFromInline count inline :: taken) following
+
+
+takeFromInline : Int -> Inline -> Inline
+takeFromInline count inline =
+    let
+        -- By code point, so that no surrogate pair is cut in two.
+        start : String -> String
+        start =
+            String.toList >> List.take count >> String.fromList
+    in
+    case inline of
+        Text text ->
+            Text (start text)
+
+        Code text ->
+            Code (start text)
+
+        Emphasis children ->
+            Emphasis (takeCharacters count children)
+
+        Strong children ->
+            Strong (takeCharacters count children)
+
+        Strike children ->
+            Strike (takeCharacters count children)
+
+        Link kind target children ->
+            Link kind target (takeCharacters count children)
+
+        Break ->
+            Break
 
 
 isBlank : List Inline -> Bool

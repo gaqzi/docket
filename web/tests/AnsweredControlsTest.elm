@@ -626,7 +626,7 @@ sessions invoiceCards =
         c5 =
             open "c5"
     in
-    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing }
+    [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = invoiceCards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
       , cards =
@@ -642,6 +642,9 @@ sessions invoiceCards =
       , ended = False
       , replacedBy = Nothing
       , idleSince = Nothing
+      , name = Nothing
+      , lastPrompt = Nothing
+      , lastMessageDoc = []
       }
     ]
 
@@ -660,7 +663,7 @@ changed cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
         }
 
 
@@ -676,7 +679,7 @@ undoable cards =
         , home = "/home/ba"
         , prefixes = [ "shop" ]
         , units = []
-        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing } ]
+        , sessions = [ { session = "invoice-flow", project = "/home/ba/workspace/shop", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
         }
 
 

@@ -1,4 +1,4 @@
-import type { EventResult, SessionState } from 'claude-code'
+import type { EventResult, PromptSubmitInput, SessionState } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import * as rules from './register'
 
@@ -162,12 +162,28 @@ function serve(
 // command it runs.
 type Started = { text: string; asUser: unknown } | { command: string; args: string }
 
-// Records each prompt the mod submits to the session.
+// A prompt with this text is refused entry beneath the mod.
+const DROPPED = 'Deploy it now'
+
+// A plugin hooked beneath the mod rewrites these prompts on their way in.
+const TOKEN_PROMPT = 'Log in with tok-4f9a'
+const MASKED_PROMPT = 'Log in with [masked]'
+const BARE_TOKEN = 'tok-4f9a'
+const PICTURE_AND_TOKEN = '[Image #1] tok-4f9a'
+const REWRITTEN = new Map([
+  [TOKEN_PROMPT, MASKED_PROMPT],
+  [BARE_TOKEN, ''],
+  [PICTURE_AND_TOKEN, '[Image #1] '],
+])
+
+// Records each prompt that enters the session, as it entered.
 function prompting(on: Parameters<Parameters<typeof test>[1]>[1], prompts: Started[] = []) {
   on('prompt.submit', (_, e): EventResult<'prompt.submit'> => {
-    prompts.push({ text: `${e.text}`, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
+    if (e.text === DROPPED) return { drop: 'not now' }
+    const entered = REWRITTEN.get(`${e.text}`) ?? `${e.text}`
+    prompts.push({ text: entered, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
 
-    return { text: e.text }
+    return { text: entered }
   })
 
   return prompts
@@ -721,12 +737,13 @@ const USAGE = 'Usage: /docket [on|off]'
 type Hooked = Parameters<Parameters<typeof test>[1]>[1]
 type Mod = Parameters<Parameters<typeof test>[1]>[0]
 
-// The engine's side of one conversation: its session id, and the value it keeps
-// for the mod's last message. The engine restores, rewinds or drops that value;
-// the test's own host never does, so a test that needs it sets `kept` itself.
+// The engine's side of one conversation: its session id, and the values it keeps
+// for the mod's last message (`kept`) and the owner's (`keptPrompt`). The engine
+// restores, rewinds or drops those; the test's own host never does, so a test
+// that needs it sets them itself.
 // A write lands once `landing` resolves. `isOn`, when set, is the switch the
 // engine holds in place of the one the mod wrote.
-type Conversation = { id: string; kept: unknown; isOn?: boolean; landing: Promise<void> }
+type Conversation = { id: string; kept: unknown; keptPrompt?: unknown; isOn?: boolean; landing: Promise<void> }
 
 const conversation = (overrides: Partial<Conversation> = {}): Conversation => ({
   id: 's1',
@@ -783,6 +800,12 @@ async function session(
   const writes: unknown[] = []
   on('state.set', async (_, e, next) => {
     writes.push({ key: e.key, value: e.value, lasts: e.lasts })
+    if (held !== undefined && `${e.key}` === 'lastPrompt') {
+      await held.landing
+      held.keptPrompt = e.value
+
+      return { value: { isSet: true, version: 1 } }
+    }
     if (held === undefined || `${e.key}` !== 'lastMessage') return next(e)
     await held.landing
     held.kept = e.value
@@ -791,6 +814,8 @@ async function session(
   })
   on('state.get', (_, e, next) => {
     if (held?.isOn !== undefined && `${e.key}` === 'on') return { value: { value: held.isOn, version: 1 } }
+
+    if (held !== undefined && `${e.key}` === 'lastPrompt') return { value: { value: held.keptPrompt, version: 1 } }
 
     return held === undefined || `${e.key}` !== 'lastMessage' ? next(e) : { value: { value: held.kept, version: 1 } }
   })
@@ -942,13 +967,22 @@ const turnEnds = (answer: string, agentId?: string) => ({
   },
 })
 
-type Happening = ReturnType<typeof stateIs> | ReturnType<typeof turnEnds>
+// A prompt reaching the session, by default one the owner typed in its terminal.
+const typed = (text: string, over: Partial<PromptSubmitInput> = {}) => ({
+  event: 'prompt.submit' as const,
+  input: { text, origin: { kind: 'composer' as const }, ...over },
+})
+
+type Happening = ReturnType<typeof stateIs> | ReturnType<typeof turnEnds> | ReturnType<typeof typed>
 
 const BUSY = stateIs({ status: 'busy' })
 const WAITING = stateIs({ status: 'waiting', waitingFor: 'permission prompt' })
 
-const send = ($: Mod, one: Happening) =>
-  one.event === 'session.state' ? $.session.state(one.input) : $.turn.complete(one.input)
+const send = ($: Mod, one: Happening) => {
+  if (one.event === 'prompt.submit') return $.prompt.submit(one.input)
+
+  return one.event === 'session.state' ? $.session.state(one.input) : $.turn.complete(one.input)
+}
 
 // Stands in for the engine's own end of the two events, recording what the mod
 // passed on to it.
@@ -978,6 +1012,11 @@ const sent = (seen: Request[]) => seen.map(({ method, url, body }) => ({ method,
 
 const idle = (lastMessage: string) => statePost({ status: 'idle', lastMessage })
 const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
+
+// The owner's last message: what they last wrote to the session, posted as
+// lastPrompt beside the last message.
+const PROMPT = 'Make the headings smaller'
+const NEXT_PROMPT = 'Now the footer'
 
 const reports = [
   {
@@ -1043,10 +1082,11 @@ for (const { name, events, posts } of reports) {
   })
 }
 
-test('with the docket off no state is posted, and the last message is still there once it is on', async ($, on) => {
+test('with the docket off no state is posted, and both last messages are still there once it is on', async ($, on) => {
   engine(on)
   const seen: Request[] = []
   const { clock } = await session($, on, docket(), seen)
+  await send($, typed(PROMPT))
   await send($, turnEnds(MESSAGE))
   await send($, BUSY)
   await clock.settle()
@@ -1056,12 +1096,13 @@ test('with the docket off no state is posted, and the last message is still ther
   await send($, WAITING)
   await clock.settle()
 
-  expect(sent(seen)).toEqual([statePost({ ...waiting, lastMessage: MESSAGE })])
+  expect(sent(seen)).toEqual([statePost({ ...waiting, lastMessage: MESSAGE, lastPrompt: PROMPT })])
 })
 
 const slow = [
   { name: 'a state change does not wait for the docket to answer', one: WAITING, result: { status: 'waiting' } },
   { name: "a turn's end does not wait for the docket to answer", one: turnEnds(MESSAGE), result: { text: MESSAGE } },
+  { name: "a typed prompt's submit does not wait for the docket to answer", one: typed(PROMPT), result: { text: PROMPT } },
 ]
 
 for (const { name, one, result } of slow) {
@@ -1168,6 +1209,140 @@ test('state posts go out in the order of the events, though the first is slower 
   await received(seen, 2)
 
   expect(sent(seen)).toEqual([statePost({ status: 'busy' }), statePost(waiting)])
+})
+
+test("each new message of the owner is posted at once with the last response, and a subagent's turn changes neither", async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const { clock } = await session($, on, docket(), seen)
+  await run($, 'on')
+  await clock.settle()
+
+  for (const one of [typed(PROMPT), turnEnds(MESSAGE), turnEnds('found 3 files', 'a1'), WAITING]) {
+    await send($, one)
+    await clock.settle()
+  }
+
+  expect(sent(seen)).toEqual([
+    statePost({ status: 'idle', lastPrompt: PROMPT }),
+    statePost({ status: 'idle', lastPrompt: PROMPT, lastMessage: MESSAGE }),
+    statePost({ ...waiting, lastPrompt: PROMPT, lastMessage: MESSAGE }),
+  ])
+})
+
+const reaching = [
+  { what: 'a prompt the owner types', one: typed(NEXT_PROMPT), last: NEXT_PROMPT },
+  { what: 'a prompt the owner sends through Remote Control', one: typed(NEXT_PROMPT, { origin: { kind: 'bridge' } }), last: NEXT_PROMPT },
+  {
+    what: 'a command the owner types',
+    one: typed('/review the footer', { command: { name: 'review', args: 'the footer' } }),
+    last: '/review the footer',
+  },
+  { what: 'the /docket command', one: typed('/docket off', { command: { name: 'docket', args: 'off' } }), last: PROMPT },
+  {
+    what: "docket's submitted answers",
+    one: typed('c3: a', { origin: { kind: 'plugin', name: 'docket', asUser: true } }),
+    last: PROMPT,
+  },
+  {
+    what: "a background task's notification",
+    one: typed('The build finished.', { origin: { kind: 'task-notification' } }),
+    last: PROMPT,
+  },
+  { what: "another Claude session's message", one: typed(NEXT_PROMPT, { origin: { kind: 'peer' } }), last: PROMPT },
+  { what: 'a scheduled prompt', one: typed('Check the deploy', { origin: { kind: 'scheduled-trigger' } }), last: PROMPT },
+  { what: "an SDK host's prompt", one: typed(NEXT_PROMPT, { origin: { kind: 'sdk' } }), last: PROMPT },
+  { what: 'a prompt the owner does not see as typed', one: typed(NEXT_PROMPT, { isMeta: true }), last: PROMPT },
+  // A picture's place in the text is taken by its placeholder.
+  { what: 'a picture with no words', one: typed('[Image #1]', { attachments: [{ type: 'image' }] }), last: PROMPT },
+  {
+    what: 'two pictures with only spaces and line breaks around them',
+    one: typed(' [Image #1] [Image #2]\n', { attachments: [{ type: 'image' }, { type: 'image' }] }),
+    last: PROMPT,
+  },
+  {
+    what: 'a picture with words',
+    one: typed('[Image #1] Now the footer', { attachments: [{ type: 'image' }] }),
+    last: '[Image #1] Now the footer',
+  },
+  { what: 'typed words like a placeholder, with no picture', one: typed('[Image #1]'), last: '[Image #1]' },
+  { what: 'a typed prompt that does not enter the session', one: typed(DROPPED), last: PROMPT },
+  { what: 'a typed prompt that is rewritten on its way in', one: typed(TOKEN_PROMPT), last: MASKED_PROMPT },
+  { what: 'a typed prompt that is rewritten to nothing on its way in', one: typed(BARE_TOKEN), last: PROMPT },
+  {
+    what: 'a picture whose words are removed on its way in',
+    one: typed(PICTURE_AND_TOKEN, { attachments: [{ type: 'image' }] }),
+    last: PROMPT,
+  },
+]
+
+for (const { what, one, last } of reaching) {
+  test(`after ${what}, the owner's last message is "${last}"`, async ($, on) => {
+    const seen: Request[] = []
+    engine(on)
+    const { clock } = await session($, on, docket(), seen)
+    await run($, 'on')
+    await clock.settle()
+    await send($, typed(PROMPT))
+    await clock.settle()
+    await send($, one)
+    await clock.settle()
+    seen.splice(0)
+
+    await send($, WAITING)
+    await clock.settle()
+
+    expect(sent(seen)).toEqual([statePost({ ...waiting, lastPrompt: last })])
+  })
+}
+
+// The mod keeps and posts the first 10,000 characters of an owner's message,
+// counted as Unicode code points, then "…" when there were more. The emoji is
+// one character of two UTF-16 units.
+const BEFORE_CUT = `${'a'.repeat(9_999)}\u{1F600}`
+const cuts = [
+  {
+    name: "an owner's message of 10,000 characters, one of them an emoji, is kept and posted as it is",
+    prompt: BEFORE_CUT,
+    held: BEFORE_CUT,
+  },
+  {
+    name: "an owner's message of 10,001 characters is cut to its first 10,000, a last emoji whole, and an ellipsis",
+    prompt: `${BEFORE_CUT}b`,
+    held: `${BEFORE_CUT}…`,
+  },
+]
+
+for (const { name, prompt, held } of cuts) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    const { clock, writes } = await session($, on, docket(), seen)
+    await run($, 'on')
+    await clock.settle()
+    writes.splice(0)
+
+    await send($, typed(prompt))
+    await clock.settle()
+
+    expect({ writes, posted: sent(seen) }).toEqual({
+      writes: [{ key: 'lastPrompt', value: held, lasts: 'transcript' }],
+      posted: [statePost({ status: 'idle', lastPrompt: held })],
+    })
+  })
+}
+
+test("a wait in a resumed conversation posts the owner's message, though the mod saw no prompt of it", async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  const held = conversation({ keptPrompt: PROMPT })
+  const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+  await run($, 'on')
+  await clock.settle()
+
+  await send($, WAITING)
+  await clock.settle()
+
+  expect(sent(seen)).toEqual([statePost({ ...waiting, lastPrompt: PROMPT })])
 })
 
 // The last message is the conversation's, not the process's: the mod writes it
@@ -1316,6 +1491,41 @@ test('a wait told before the answer is written still posts after the turn, with 
   expect(sent(seen)).toEqual([idle(MESSAGE), statePost({ ...waiting, lastMessage: MESSAGE })])
 })
 
+test("a wait told before the owner's message is written posts after it, with that message, and the submit waits", async ($, on) => {
+  engine(on)
+  const seen: Request[] = []
+  let land = () => {}
+  const landing = new Promise<void>(landed => {
+    land = landed
+  })
+  const held = conversation({ keptPrompt: PROMPT, landing })
+  const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+  await run($, 'on')
+  await clock.settle()
+  writes.splice(0)
+  let isSubmitted = false
+  const submit = send($, typed(NEXT_PROMPT)).then(() => {
+    isSubmitted = true
+  })
+  await received(writes, 1)
+
+  await send($, WAITING)
+  await clock.settle()
+  await new Promise(waited => setTimeout(waited, 100))
+  const submittedBeforeTheWrite = isSubmitted
+  land()
+  await submit
+  await received(seen, 2)
+
+  expect({ submittedBeforeTheWrite, posted: sent(seen) }).toEqual({
+    submittedBeforeTheWrite: false,
+    posted: [
+      statePost({ status: 'idle', lastPrompt: NEXT_PROMPT }),
+      statePost({ ...waiting, lastPrompt: NEXT_PROMPT }),
+    ],
+  })
+})
+
 // The engine adds a kept value to the transcript once per turn, so the write
 // has to land before the turn ends.
 test("a turn's end waits for a slow write of its answer to land", async ($, on) => {
@@ -1423,13 +1633,14 @@ const swaps = [
   },
   {
     name: 'a session cleared while busy is posted idle last, and the next state is the new one',
-    before: [turnEnds(MESSAGE), BUSY],
+    before: [turnEnds(MESSAGE), typed(PROMPT), BUSY],
     input: endOf('clear'),
-    bound: { id: 's2', kept: undefined },
+    bound: { id: 's2', kept: undefined, keptPrompt: undefined },
     posted: [
       idle(MESSAGE),
-      statePost({ status: 'busy', lastMessage: MESSAGE }),
-      leftIdle,
+      statePost({ status: 'idle', lastMessage: MESSAGE, lastPrompt: PROMPT }),
+      statePost({ status: 'busy', lastMessage: MESSAGE, lastPrompt: PROMPT }),
+      statePost({ status: 'idle', lastMessage: MESSAGE, lastPrompt: PROMPT }),
       endedSent,
       statePost(waiting, 's2'),
     ],
@@ -2356,8 +2567,35 @@ test('a docket-launched session keeps with its transcript that it has started, a
     { key: 'firstPrompt', value: FIRST_PROMPT, lasts: 'transcript' },
     { key: 'on', value: true, lasts: 'transcript' },
     { key: 'firstPrompt', value: '', lasts: 'transcript' },
+    { key: 'lastPrompt', value: FIRST_PROMPT, lasts: 'transcript' },
   ])
 })
+
+// What docket's first prompt leaves as the owner's last message.
+const firstPrompts = [
+  { when: 'a slash command that runs', prompt: FIRST_PROMPT, posted: { lastPrompt: FIRST_PROMPT }, kept: [FIRST_PROMPT] },
+  { when: 'words that are submitted', prompt: 'fix the flaky test', posted: { lastPrompt: 'fix the flaky test' }, kept: ['fix the flaky test'] },
+  { when: 'words submitted after a lead-in', prompt: '/ nosuch', posted: { lastPrompt: '/ nosuch' }, kept: ['/ nosuch'] },
+  { when: 'longer than 10,000 characters', prompt: 'a'.repeat(10_001), posted: { lastPrompt: `${'a'.repeat(10_000)}…` }, kept: [`${'a'.repeat(10_000)}…`] },
+  { when: 'a command that could not be started', prompt: '/broken fix it', posted: {}, kept: [] },
+  { when: 'words that do not enter the session', prompt: DROPPED, posted: {}, kept: [] },
+]
+
+for (const { when, prompt, posted, kept } of firstPrompts) {
+  test(`the state posted after a first prompt that is ${when} has the owner's message ${'lastPrompt' in posted ? 'as they wrote it' : 'absent'}`, async ($, on) => {
+    toasting(on)
+    const seen: Request[] = []
+    const { complete, writes } = await launched($, on, launchEnv({ DOCKET_FIRST_PROMPT: prompt }), { seen })
+
+    await complete()
+
+    const prompts = (writes as Array<{ key: string; value: unknown }>).filter(one => one.key === 'lastPrompt')
+    expect({ posted: statesOf(seen).at(-1), kept: prompts.map(one => one.value) }).toEqual({
+      posted: statePost({ status: 'idle', lastMessage: turnEnd.answer, ...posted }),
+      kept,
+    })
+  })
+}
 
 test('when a command fails for another reason than not existing, nothing is submitted and a toast gives the failure and the first prompt', async ($, on) => {
   const toasts = toasting(on)

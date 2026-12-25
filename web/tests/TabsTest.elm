@@ -943,7 +943,7 @@ boardOf stacks =
     { board
         | sessions =
             List.indexedMap
-                (\place cards -> { session = "s" ++ String.fromInt (place + 1), project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing })
+                (\place cards -> { session = "s" ++ String.fromInt (place + 1), project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] })
                 stacks
     }
 

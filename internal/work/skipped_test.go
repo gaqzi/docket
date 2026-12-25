@@ -208,7 +208,7 @@ func TestScan_skips_a_folder_it_cannot_read_and_lists_the_rest(t *testing.T) {
 			})
 			makeUnreadable(t, filepath.Join(cwd, c.locked))
 
-			located, stats := work.ScanLocated(sessions)
+			located, stats, _ := work.ScanLocated(sessions)
 
 			require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the record outside the unreadable folder")
 			require.Equal(t, work.ScanStats{SessionFiles: 1, Dirs: 1, Records: 1}, stats, "expected only what was read to be counted")
@@ -235,7 +235,7 @@ func TestScan_skips_a_record_it_cannot_read_and_lists_the_rest(t *testing.T) {
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	makeUnreadable(t, locked)
 
-	located, stats := work.ScanLocated(sessions)
+	located, stats, _ := work.ScanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the readable record")
 	require.Equal(t, 1, stats.Records, "expected only the readable record to be counted")
@@ -250,7 +250,7 @@ func TestScan_skips_a_session_file_it_cannot_read_and_goes_on_to_the_next(t *tes
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	makeUnreadable(t, locked)
 
-	located, stats := work.ScanLocated(sessions)
+	located, stats, _ := work.ScanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the unit of the readable session")
 	require.Equal(t, 1, stats.SessionFiles, "expected only the readable session file to be counted")

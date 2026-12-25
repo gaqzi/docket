@@ -330,6 +330,9 @@ sessions =
       , ended = False
       , replacedBy = Nothing
       , idleSince = Nothing
+      , name = Nothing
+      , lastPrompt = Nothing
+      , lastMessageDoc = []
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -346,6 +349,9 @@ sessions =
       , ended = False
       , replacedBy = Nothing
       , idleSince = Nothing
+      , name = Nothing
+      , lastPrompt = Nothing
+      , lastMessageDoc = []
       }
     ]
 

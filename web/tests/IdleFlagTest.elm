@@ -86,24 +86,44 @@ showing parts stack =
         stack
 
 
+{-| Days are counted from 25 December 2026. An offset is what the page reads of
+its clock, so a zone behind UTC may read as most of a day ahead, and one ahead
+as most of a day behind.
+-}
 zoned : Test
 zoned =
-    describe "reads the time in the page's zone, as HH:MM"
+    describe "reads the time in the page's zone, with the day when that is not the day of the last reply"
         (List.map
-            (\( name, ( offset, since ), want ) ->
-                test name <|
+            (\row ->
+                test row.name <|
                     \_ ->
                         let
                             base : Board.Session
                             base =
                                 Fixtures.session []
                         in
-                        apply [ Main.ClockRead offset ] (loaded [ { base | idleSince = Just since } ])
+                        apply
+                            (Main.ClockRead row.offset
+                                :: Main.BoardLoaded Nothing (Ok (boardOf 1 [ { base | idleSince = Just row.since } ]))
+                                :: (row.replied |> Maybe.map (Main.ReplyTimed >> List.singleton) |> Maybe.withDefault [])
+                            )
+                            Fixtures.fresh
                             |> stackOf "s1"
-                            |> showing [ flag want ]
+                            |> showing [ flag row.want ]
             )
-            [ ( "a zone ahead of UTC, on the next day there, padded", ( 60, at 23 5 ), "00:05" )
-            , ( "a zone behind UTC, on the day before there", ( -300, at 2 7 ), "21:07" )
+            [ { name = "the same day, from its first minute to its last", offset = 0, since = at 0 0, replied = Just (at 23 59), want = "00:00" }
+            , { name = "the day before, a minute ago", offset = 0, since = on -1 23 59, replied = Just (at 0 0), want = "yesterday 23:59" }
+            , { name = "the day before, nearly two days ago", offset = 0, since = on -1 0 0, replied = Just (at 23 59), want = "yesterday 00:00" }
+            , { name = "two days back", offset = 0, since = on -2 23 59, replied = Just (at 0 0), want = "23 Dec 23:59" }
+            , { name = "a day of one digit", offset = 0, since = on -22 9 5, replied = Just (at 19 44), want = "3 Dec 09:05" }
+            , { name = "the day before across the new year", offset = 0, since = on 6 21 17, replied = Just (on 7 19 44), want = "yesterday 21:17" }
+            , { name = "the same date a year before", offset = 0, since = on -365 10 42, replied = Just (at 19 44), want = "25 Dec 10:42" }
+            , { name = "a zone ahead of UTC, where both times are on the 25th", offset = 120, since = on -1 23 30, replied = Just (at 8 0), want = "01:30" }
+            , { name = "a zone ahead of UTC read as behind, two days back there", offset = -1320, since = on -3 23 30, replied = Just (at 8 0), want = "23 Dec 01:30" }
+            , { name = "a zone behind UTC, where the idle time is the day before", offset = -300, since = at 2 0, replied = Just (at 15 0), want = "yesterday 21:00" }
+            , { name = "a zone behind UTC read as ahead, three days back there", offset = 1140, since = on -2 2 0, replied = Just (at 15 0), want = "22 Dec 21:00" }
+            , { name = "a zone ahead of UTC, on the next day there, padded", offset = 60, since = at 23 5, replied = Just (at 23 30), want = "00:05" }
+            , { name = "with the date until a reply is timed, on the same day", offset = 0, since = at 10 42, replied = Nothing, want = "25 Dec 10:42" }
             ]
         )
 
@@ -268,8 +288,15 @@ card status cardId =
 {-| That time of 2026-12-25, UTC.
 -}
 at : Int -> Int -> Time.Posix
-at hour minute =
-    Time.millisToPosix (1798156800000 + (hour * 60 + minute) * 60000)
+at =
+    on 0
+
+
+{-| That time, UTC, so many days after 2026-12-25.
+-}
+on : Int -> Int -> Int -> Time.Posix
+on day hour minute =
+    Time.millisToPosix (1798156800000 + ((day * 24 + hour) * 60 + minute) * 60000)
 
 
 boardOf : Int -> List Board.Session -> Board.Board
@@ -281,11 +308,12 @@ boardOf seq sessions =
 -- THE PAGE
 
 
-{-| The page in a zone at UTC, showing these sessions.
+{-| The page in a zone at UTC, showing these sessions, last replied to at 19:44
+on 25 December.
 -}
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.ClockRead 0, Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)) ] Fixtures.fresh
+    apply [ Main.ClockRead 0, Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)), Main.ReplyTimed (at 19 44) ] Fixtures.fresh
 
 
 apply : List Main.Msg -> Main.Model -> Main.Model

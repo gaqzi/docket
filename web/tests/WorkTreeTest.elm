@@ -141,7 +141,7 @@ unitIn project session id =
 
 sessionWith : String -> List Board.Card -> Board.Session
 sessionWith id cards =
-    { session = id, project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing }
+    { session = id, project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
 
 
 cardWith : String -> Board.Status -> Board.Card

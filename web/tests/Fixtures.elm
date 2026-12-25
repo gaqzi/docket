@@ -72,14 +72,14 @@ cardWithDetail =
 
 session : List Board.Card -> Board.Session
 session cards =
-    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing }
+    { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
 
 
 {-| A session docket started in /work/docket, landed, whose tab can be closed.
 -}
 closable : String -> List Board.Card -> Board.Session
 closable name cards =
-    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Just "landed", closable = True, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing }
+    { session = name, project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Just "landed", closable = True, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
 
 
 board : Board.Board

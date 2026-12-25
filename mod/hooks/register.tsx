@@ -1,4 +1,4 @@
-import type { EngineInterface, Register, SessionState } from 'claude-code'
+import type { EngineInterface, PromptSubmitInput, Register, SessionState } from 'claude-code'
 
 // The adapter between a session and the docket server: the ask tool posts
 // the asks there and returns at once; a timer claims the answers the owner
@@ -31,6 +31,10 @@ const SWITCH = { plugin: 'docket', key: 'on' } as const
 const LAST_MESSAGE = { plugin: 'docket', key: 'lastMessage' } as const
 // The engine refuses to keep a value of about 99,900 characters of JSON or more.
 const KEPT_MAX = 99_500
+const LAST_PROMPT = { plugin: 'docket', key: 'lastPrompt' } as const
+// The owner's last message is cut to this many Unicode code points, which is
+// always short enough to keep.
+const PROMPT_MAX = 10_000
 // In $.state so that a plugin reload, which reloads the module, keeps them, and
 // written to last with the transcript so that a resume brings them back.
 const STARTED = { plugin: 'docket', key: 'started' } as const
@@ -267,16 +271,51 @@ function remember($: EngineInterface, answer: string) {
   return holdReportsFor(keep($, answer))
 }
 
+function cutPrompt(prompt: string): string {
+  const codePoints = Array.from(prompt)
+  if (codePoints.length <= PROMPT_MAX) return prompt
+
+  return `${codePoints.slice(0, PROMPT_MAX).join('')}…`
+}
+
+// Keeps the owner's message with the transcript, starting the write at once.
+function rememberPrompt($: EngineInterface, prompt: string) {
+  return holdReportsFor($.state.set(LAST_PROMPT, cutPrompt(prompt), { lasts: 'transcript' }))
+}
+
+// Whether a prompt's text holds words of its own. A picture sent with it stands
+// in the text as a placeholder, such as "[Image #1]".
+function hasWords(text: string, attachments: PromptSubmitInput['attachments']): boolean {
+  if (!attachments?.length) return text !== ''
+
+  return text.replace(/\[Image #\d+\]/g, '').trim() !== ''
+}
+
+// Whether a prompt is one the owner wrote to the session. Docket's own submits
+// come from a plugin, so they are not. `entered` is the prompt's text as it
+// entered the session, which a plugin hooked beneath may have rewritten.
+function isOwnersMessage(e: PromptSubmitInput, entered: string): boolean {
+  const isFromOwner = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
+
+  return isFromOwner && !e.isMeta && e.command?.name !== 'docket' && hasWords(entered, e.attachments)
+}
+
 // What a post says of the session, or nothing while the docket is off.
 async function gather($: EngineInterface, current: SessionState) {
   // Read before any wait, so that a later turn's write does not replace it.
   const held = long
-  const [isDocketOn, kept] = await Promise.all([isOn($), $.state.get(LAST_MESSAGE)])
+  const [isDocketOn, kept, prompt] = await Promise.all([
+    isOn($),
+    $.state.get(LAST_MESSAGE),
+    $.state.get(LAST_PROMPT),
+  ])
   if (!isDocketOn) return
   const id = await $.session.id()
   const project = await $.session.root()
 
-  return { id, body: { ...current, lastMessage: messageOf(kept.value, held, id), project } }
+  const lastMessage = messageOf(kept.value, held, id)
+
+  return { id, body: { ...current, lastMessage, lastPrompt: prompt.value, project } }
 }
 
 function messageOf(kept: string | { long: string } | undefined, held: typeof long, session: string) {
@@ -457,35 +496,40 @@ export function leadInFor(prompt: string, failure: unknown): string | undefined 
 
 // Runs a slash command, or submits anything else as the owner's words. Leading
 // whitespace is ignored in telling which. A prompt that begins with a slash but
-// names no command goes in whole after a lead-in.
-async function runOrSubmit($: EngineInterface, prompt: string) {
-  const submit = (words: string) => $.prompt.submit({ text: words, asUser: true })
-  if (!prompt.trimStart().startsWith('/')) {
-    await submit(prompt)
-    return
-  }
+// names no command goes in whole after a lead-in. Resolves false when the
+// submit was dropped.
+async function runOrSubmit($: EngineInterface, prompt: string): Promise<boolean> {
+  const submit = async (words: string) => (await $.prompt.submit({ text: words, asUser: true }))?.drop === undefined
+  if (!prompt.trimStart().startsWith('/')) return submit(prompt)
   const slash = slashCommand(prompt)
-  if (slash === undefined) {
-    await submit(withLeadIn(prompt))
-    return
-  }
+  if (slash === undefined) return submit(withLeadIn(prompt))
   try {
     await $.command.run(slash)
   } catch (err) {
     const words = leadInFor(prompt, err)
     if (words === undefined) throw err
-    await submit(words)
+
+    return submit(words)
   }
+
+  return true
 }
 
 // Starts the first prompt as if the owner typed it, and tells them when it
 // could not be started.
 async function startAsTyped($: EngineInterface, prompt: string) {
+  let hasStarted: boolean
   try {
-    await runOrSubmit($, prompt)
+    hasStarted = await runOrSubmit($, prompt)
   } catch (err) {
     await $.ui.toast(`The docket could not start the first prompt (${err}). It was: ${prompt}`)
+    return
   }
+  if (!hasStarted) return
+  // Submitted by this mod, so the prompt.submit hook does not count it.
+  const write = rememberPrompt($, prompt)
+  report($)
+  await write
 }
 
 // Starts the kept first prompt, once. Deferred for the same reason as above:
@@ -521,6 +565,17 @@ export const register: Register = on => {
     report($)
 
     return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const result = await next(e)
+    if (!('drop' in result) && isOwnersMessage(e, result.text)) {
+      const write = rememberPrompt($, result.text)
+      report($)
+      await write
+    }
+
+    return result
   })
 
   on('turn.complete', async ($, e, next) => {

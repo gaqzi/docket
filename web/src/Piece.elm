@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -654,8 +654,8 @@ with its line, the folded rest of its briefing and its cards, and its send
 button.
 -}
 stack : StackConfig msg -> Html msg
-stack =
-    stackUnder [] Nothing Nothing []
+stack config =
+    stackUnder [] { name = config.session, idle = Nothing } Nothing [] config
 
 
 {-| What a stack says of a session that is over: that it ended, or what
@@ -667,13 +667,36 @@ type Mark msg
     | ReplacedBy { successor : String, follow : Maybe msg }
 
 
-{-| A stack with its mark, when it has one, ahead of its sources and, under its
-send button, the button that asks to remove it. `idle` holds the words of an
-idle session's flag, which stands where a waiting session's does.
+{-| What a stack says its session is about: what it calls the session, in the
+place of its id, and the flag of an idle session.
 -}
-removableStack : Maybe String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-removableStack idle mark remove config =
-    stackUnder [] idle mark [ ( "remove", viewRemove config.session remove ) ] config
+type alias About msg =
+    { name : String
+    , idle : Maybe (Idle msg)
+    }
+
+
+{-| An idle session's flag, which stands where a waiting session's does: its
+words, then the owner's last message and the session's last response, each when
+there is one, with whether it is open and the message of its fold.
+-}
+type alias Idle msg =
+    { words : String
+    , lastPrompt : Maybe String
+    , promptOpen : Bool
+    , onTogglePrompt : Bool -> msg
+    , response : RichText.Doc
+    , responseOpen : Bool
+    , onToggleResponse : Bool -> msg
+    }
+
+
+{-| A stack with its mark, when it has one, ahead of its sources and, under its
+send button, the button that asks to remove it.
+-}
+removableStack : About msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+removableStack about mark remove config =
+    stackUnder [] about mark [ ( "remove", viewRemove about.name remove ) ] config
 
 
 {-| What a stack shows of removing it: whether it asks, and the messages of the
@@ -692,11 +715,11 @@ the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. Below the prompt stand the button that closes the session's tab,
 when `close.onClose` holds its message, the mark of a close not yet sent and why
-the last one was not applied. Its idle flag, its mark and what is under its send
-button are as removableStack has them.
+the last one was not applied. What it says of its session, its mark and what is
+under its send button are as removableStack has them.
 -}
-startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Maybe String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote close idle mark remove config =
+startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> About msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote close about mark remove config =
     let
         label : Maybe String
         label =
@@ -721,9 +744,9 @@ startedStack firstPrompt landing landNote close idle mark remove config =
                 )
           )
         ]
-        idle
+        about
         mark
-        [ ( "remove", viewRemove config.session remove ) ]
+        [ ( "remove", viewRemove about.name remove ) ]
         config
 
 
@@ -762,8 +785,8 @@ type alias StackConfig msg =
     }
 
 
-stackUnder : List ( String, Html msg ) -> Maybe String -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
-stackUnder heading idle mark foot config =
+stackUnder : List ( String, Html msg ) -> About msg -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading about mark foot config =
     -- Keyed, and a source that left or a flag or mark not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
@@ -777,14 +800,14 @@ stackUnder heading idle mark foot config =
         (( "head"
          , div [ class "shead" ]
             [ h3 []
-                (span [ attribute "data-part" "session" ] [ text config.session ]
+                (span [ attribute "data-part" "session" ] [ text about.name ]
                     :: viewActiveLabel config.activity
                 )
             , viewCount { answered = config.answered, total = config.total }
             ]
          )
             :: heading
-            ++ viewFlag idle config
+            ++ viewFlag about.idle config
             :: ( "mark", viewMark mark )
             :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
@@ -855,19 +878,138 @@ removedLine removal =
 {-| The flag of a waiting or an idle session under the "waiting" key in the stack,
 as a session is never both; an empty node when it is neither.
 -}
-viewFlag : Maybe String -> StackConfig msg -> ( String, Html msg )
+viewFlag : Maybe (Idle msg) -> StackConfig msg -> ( String, Html msg )
 viewFlag idle config =
     ( "waiting"
     , case ( config.waiting, idle ) of
         ( Just waiting, _ ) ->
             lazyWaiting (linksOf config) config.onToggleWaiting config.waitingOpen waiting
 
-        ( Nothing, Just label ) ->
-            div [ attribute "data-part" "idle" ] [ text label ]
+        ( Nothing, Just flag ) ->
+            viewIdle (linksOf config) flag
 
         ( Nothing, Nothing ) ->
             text ""
     )
+
+
+viewIdle : Links msg -> Idle msg -> Html msg
+viewIdle links idle =
+    div [ class "idle-flag" ]
+        [ div [ attribute "data-part" "idle" ] [ text idle.words ]
+        , case idle.lastPrompt of
+            Just prompt ->
+                Html.map (fromFoldEvent links idle.onTogglePrompt)
+                    (lazyPromptEvents idle.promptOpen prompt)
+
+            Nothing ->
+                text ""
+        , Html.map (fromFoldEvent links idle.onToggleResponse)
+            (lazyResponseEvents idle.responseOpen idle.response links.prefixes links.project)
+        ]
+
+
+lazyPromptEvents : Bool -> String -> Html FoldEvent
+lazyPromptEvents =
+    Html.Lazy.lazy2 (\open prompt -> promptEvents open prompt)
+
+
+{-| The owner's message, as plain text with its line breaks.
+-}
+promptEvents : Bool -> String -> Html FoldEvent
+promptEvents open prompt =
+    messageEvents
+        { part = "last-prompt"
+        , label = "You:"
+        , open = open
+        , doc = RichText.fromText prompt
+        , viewLine = List.map plainText
+        , whole = span [ class "said" ] [ text prompt ]
+        }
+
+
+{-| The text of an inline of a tree made by RichText.fromText, or cut from one.
+-}
+plainText : Inline -> Html msg
+plainText inline =
+    case inline of
+        Text words ->
+            text words
+
+        _ ->
+            text ""
+
+
+lazyResponseEvents : Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
+lazyResponseEvents =
+    Html.Lazy.lazy4 (\open response prefixes project -> responseEvents open response prefixes project)
+
+
+responseEvents : Bool -> RichText.Doc -> List String -> String -> Html FoldEvent
+responseEvents open response prefixes project =
+    let
+        links : Links LinkEvent
+        links =
+            eventLinks prefixes project
+    in
+    messageEvents
+        { part = "last-response"
+        , label = "Session:"
+        , open = open
+        , doc = response
+        , viewLine = viewInlines links >> List.map (Html.map Followed)
+        , whole = Html.map Followed (richText links response)
+        }
+
+
+{-| A message under its label; an empty node for an empty doc. One line of at
+most 200 characters is shown whole. Any other message is folded to its first
+line, cut at that length, or away entirely when it has none.
+-}
+messageEvents :
+    { part : String
+    , label : String
+    , open : Bool
+    , doc : RichText.Doc
+    , viewLine : List Inline -> List (Html FoldEvent)
+    , whole : Html FoldEvent
+    }
+    -> Html FoldEvent
+messageEvents message =
+    let
+        said : List (Html FoldEvent)
+        said =
+            [ span [ class "said-by" ] [ text message.label ], text " " ]
+
+        folded : List (Html FoldEvent) -> Html FoldEvent
+        folded line =
+            div [ attribute "data-part" message.part ]
+                [ details
+                    (on "toggle" (Decode.map Toggled toggledOpen) :: openAttributes message.open)
+                    [ summary [] (said ++ line)
+                    , div [ attribute "data-part" "rest" ] [ message.whole ]
+                    ]
+                ]
+
+        firstLineOf : List Inline -> Html FoldEvent
+        firstLineOf line =
+            span [ attribute "data-part" "first-line" ] (message.viewLine line)
+    in
+    case RichText.firstLine message.doc of
+        Just ( line, rest ) ->
+            case ( RichText.shorten 200 line, rest ) of
+                ( Nothing, [] ) ->
+                    div [ attribute "data-part" message.part ] (said ++ [ message.whole ])
+
+                ( shortened, _ ) ->
+                    folded [ firstLineOf (Maybe.withDefault line shortened) ]
+
+        Nothing ->
+            if List.isEmpty message.doc then
+                text ""
+
+            else
+                folded []
 
 
 {-| The flag, drawn lazily like `lazyRichText`.

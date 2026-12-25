@@ -80,8 +80,9 @@ type ScanStats struct {
 // unit; UnitsOf does. A session file, a record or a directory that cannot be
 // read is skipped; a missing sessionsDir finds nothing. Each remembered project
 // path is scanned as well, once even when a session works there, so a unit
-// survives its session's end. It also returns the counts of what the scan read.
-func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats) {
+// survives its session's end. It also returns the counts of what the scan read
+// and the names the session files it read give.
+func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, Names) {
 	var stats ScanStats
 	var found []Located
 	seen := map[string]bool{}
@@ -120,7 +121,7 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon, Modified: info.ModTime()})
 		}
 	}
-	return found, stats
+	return found, stats, namesOf(sessionFiles)
 }
 
 // readSessionFiles returns what each session file of sessionsDir holds, skipping

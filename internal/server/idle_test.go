@@ -57,6 +57,12 @@ func flaggedSince(entry map[string]any, at time.Time) map[string]any {
 	return entry
 }
 
+// responded adds the last response, a text of one plain line, to the entry.
+func responded(entry map[string]any, text string) map[string]any {
+	entry["lastMessageDoc"] = paraDoc(text)
+	return entry
+}
+
 func markedEnded(entry map[string]any) map[string]any {
 	entry["ended"] = true
 	return entry
@@ -231,11 +237,11 @@ func TestServer_the_idle_time_is_that_of_the_state_that_began_the_current_run_of
 		want map[string]any
 	}{
 		{"a docket restart", func(e *rexEnv) { e.restarted() }, flaggedSince(stateOnly("s1"), wentIdle)},
-		{"an idle state that changes only the message", func(e *rexEnv) { e.says("s1", idleDone) }, flaggedSince(stateOnly("s1"), wentIdle)},
+		{"an idle state that changes only the message", func(e *rexEnv) { e.says("s1", idleDone) }, responded(flaggedSince(stateOnly("s1"), wentIdle), "Done.")},
 		{"a changed message and a docket restart", func(e *rexEnv) {
 			e.says("s1", idleDone)
 			e.restarted()
-		}, flaggedSince(stateOnly("s1"), wentIdle)},
+		}, responded(flaggedSince(stateOnly("s1"), wentIdle), "Done.")},
 		{"busy, then idle", func(e *rexEnv) {
 			e.says("s1", busy)
 			e.says("s1", idle)

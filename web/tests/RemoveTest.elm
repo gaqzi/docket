@@ -1028,6 +1028,26 @@ codecs =
                             )
                         )
             ]
+        , describe "from before names were kept calls the session by its id"
+            (List.map
+                (\( name, saved, check ) ->
+                    test name <|
+                        \_ -> check saved
+                )
+                [ ( "restored with a remove not yet sent"
+                  , remove "s1"
+                  , \saved -> restoredOlder saved (pendingLine "s1")
+                  )
+                , ( "restored with a refused remove"
+                  , remove "s1" ++ [ Say (Main.ChangeReplied "page-0:1" (Sync.Refused "unknown session s1")) ]
+                  , \saved -> restoredOlder saved (refusedLine "s1")
+                  )
+                , ( "reloaded with a remove not yet sent in storage"
+                  , remove "s1"
+                  , \saved -> reloadedOlder saved (steps [ Say (whole 1 [ s2 ]) ] (pendingLine "s1"))
+                  )
+                ]
+            )
         ]
 
 
@@ -1101,10 +1121,22 @@ steps list want model =
 {-| A page loaded anew, finding what these steps left in storage.
 -}
 reloaded : List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
-reloaded list want model =
+reloaded =
+    reloadedThrough (Encode.encode 0)
+
+
+{-| As reloaded, the storage as a page from before names wrote it.
+-}
+reloadedOlder : List Step -> (Main.Model -> Expectation) -> Expectation
+reloadedOlder list want =
+    reloadedThrough beforeNames list want start
+
+
+reloadedThrough : (Encode.Value -> String) -> List Step -> (Main.Model -> Expectation) -> Main.Model -> Expectation
+reloadedThrough written list want model =
     case run list model of
         Ok ( _, held ) ->
-            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False }
+            Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Just (written (Encode.list identity held)), touch = False }
                 |> Tuple.first
                 |> want
 
@@ -1116,14 +1148,38 @@ reloaded list want model =
 -}
 restored : List Step -> (Main.Model -> Expectation) -> Expectation
 restored list want =
+    steps list (restoring want) { start | page = "page-0" }
+
+
+{-| As restored, the report as a page from before names saved it.
+-}
+restoredOlder : List Step -> (Main.Model -> Expectation) -> Expectation
+restoredOlder list want =
     steps list
         (\saved ->
-            Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
-                |> Tuple.first
-                |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
-                |> want
+            case Decode.decodeString Main.modelDecoder (beforeNames (Main.encodeModel saved)) of
+                Ok older ->
+                    restoring want older
+
+                Err why ->
+                    Expect.fail (Decode.errorToString why)
         )
         { start | page = "page-0" }
+
+
+restoring : (Main.Model -> Expectation) -> Main.Model -> Expectation
+restoring want saved =
+    Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Just "r1", view = "board", unsent = Nothing, touch = False }
+        |> Tuple.first
+        |> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just saved }) ]
+        |> want
+
+
+{-| The JSON as written before a remove of s1, or its refusal, held a name.
+-}
+beforeNames : Encode.Value -> String
+beforeNames =
+    Encode.encode 0 >> String.replace "\"name\":\"s1\"," ""
 
 
 apply : List Main.Msg -> Main.Model -> Main.Model

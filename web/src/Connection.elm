@@ -1,4 +1,4 @@
-module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, replyTimed, success, timeOfDay, zoneOffset)
+module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, replyTimed, success, timeSince, zoneOffset)
 
 {-| Whether the board polls get through, and what the page says when they do
 not. Every function here is pure.
@@ -119,6 +119,82 @@ timeOfDay (State state) time =
             String.padLeft 2 '0' (String.fromInt n)
     in
     twoDigits (Time.toHour Time.utc local) ++ ":" ++ twoDigits (Time.toMinute Time.utc local)
+
+
+{-| A past time in the page's zone: HH:MM on the day of the last timed reply,
+"yesterday HH:MM" on the day before, else "D Mon HH:MM", which is also the form
+until a reply is timed.
+-}
+timeSince : State -> Time.Posix -> String
+timeSince (State state) time =
+    let
+        clock : String
+        clock =
+            timeOfDay (State state) time
+
+        -- zoneOffset counts round the clock; a day needs the zone itself,
+        -- taken to be from 10 hours behind UTC to under 14 ahead.
+        offset : Int
+        offset =
+            modBy 1440 (state.offset + 600) - 600
+
+        local : Time.Posix -> Time.Posix
+        local utc =
+            Time.millisToPosix (Time.posixToMillis utc + offset * 60000)
+
+        day : Time.Posix -> Int
+        day utc =
+            floor (toFloat (Time.posixToMillis (local utc)) / 86400000)
+    in
+    case Maybe.map (\now -> day now - day time) state.repliedAt of
+        Just 0 ->
+            clock
+
+        Just 1 ->
+            "yesterday " ++ clock
+
+        _ ->
+            String.fromInt (Time.toDay Time.utc (local time)) ++ " " ++ monthName (Time.toMonth Time.utc (local time)) ++ " " ++ clock
+
+
+monthName : Time.Month -> String
+monthName month =
+    case month of
+        Time.Jan ->
+            "Jan"
+
+        Time.Feb ->
+            "Feb"
+
+        Time.Mar ->
+            "Mar"
+
+        Time.Apr ->
+            "Apr"
+
+        Time.May ->
+            "May"
+
+        Time.Jun ->
+            "Jun"
+
+        Time.Jul ->
+            "Jul"
+
+        Time.Aug ->
+            "Aug"
+
+        Time.Sep ->
+            "Sep"
+
+        Time.Oct ->
+            "Oct"
+
+        Time.Nov ->
+            "Nov"
+
+        Time.Dec ->
+            "Dec"
 
 
 {-| Nothing for the initial state: there is no offset, reply or failure to keep.

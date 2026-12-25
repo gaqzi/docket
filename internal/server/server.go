@@ -654,22 +654,25 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	defer s.mu.Unlock()
 	var reports []string
 	body := boardReply{Units: []work.Unit{}, Home: s.home}
-	body.View, body.Whole = s.cardsFor(since, match)
-	body.Undo, _ = s.board.LastChange()
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
 			start := s.clock.Start()
 			var stats work.ScanStats
-			s.located, stats = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+			var names work.Names
+			s.located, stats, names = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 			s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 			reports = s.reportColonless()
 			s.units = work.Order(work.UnitsOf(s.located))
 			s.scanned, s.scannedAt = true, s.clock.Start()
 			s.trustProjects()
 			s.logStatuses()
+			s.logNames(names)
 		}
 		body.Units = work.Shown(s.units)
 	}
+	// After the scan, so that the reply holds what it logged.
+	body.View, body.Whole = s.cardsFor(since, match)
+	body.Undo, _ = s.board.LastChange()
 	known := s.knownProjects(s.board.Projects())
 	s.known.set(known)
 	s.prefixes.observe(ctx, known)

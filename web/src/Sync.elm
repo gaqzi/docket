@@ -28,7 +28,7 @@ type Reply
 it is one. Send sends a session's answers, those on the named cards. Notify
 turns notifications on or off for the browser's subscription. Close closes the
 tab of the named session. Remove takes a session, with its cards of that time,
-off the page.
+off the page; name is what the page called it then.
 -}
 type Action
     = Pick String
@@ -38,7 +38,7 @@ type Action
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
     | Close String
-    | Remove { session : String, project : String, cards : List String }
+    | Remove { session : String, name : String, project : String, cards : List String }
 
 
 {-| What a card shows of its state.
@@ -103,6 +103,7 @@ remove, and why it was refused.
 -}
 type alias Removal =
     { session : String
+    , name : String
     , project : String
     , unsent : Bool
     , refused : Maybe String
@@ -112,7 +113,8 @@ type alias Removal =
 {-| A refused remove, at the seq of the board the page held then.
 -}
 type alias RefusedRemove =
-    { project : String
+    { name : String
+    , project : String
     , why : String
     , seq : Int
     }
@@ -428,7 +430,7 @@ isClose c =
 {-| Adds the owner's removing of a session, and forgets why its last one was
 refused; returns the queue and the change to send now, if any.
 -}
-removeStack : String -> { session : String, project : String, cards : List String } -> Queue -> ( Queue, Maybe Change )
+removeStack : String -> { session : String, name : String, project : String, cards : List String } -> Queue -> ( Queue, Maybe Change )
 removeStack page removed (Queue queue) =
     let
         unused : Shown
@@ -439,6 +441,17 @@ removeStack page removed (Queue queue) =
             newChange page "" (Remove removed) { before = unused, shows = unused } queue.made
     in
     enqueue added (Queue { queue | made = made, removeRefusals = Dict.remove removed.session queue.removeRefusals })
+
+
+{-| The name, or the session's id for a remove refused before names were kept.
+-}
+nameOr : String -> String -> String
+nameOr session name =
+    if name == "" then
+        session
+
+    else
+        name
 
 
 {-| The stacks that show as removed on this board: those of a Remove that is
@@ -453,7 +466,7 @@ removals board (Queue queue) =
         removal unsent c =
             case c.action of
                 Remove removed ->
-                    Just { session = removed.session, project = removed.project, unsent = unsent, refused = Nothing }
+                    Just { session = removed.session, name = removed.name, project = removed.project, unsent = unsent, refused = Nothing }
 
                 _ ->
                     Nothing
@@ -480,7 +493,7 @@ removals board (Queue queue) =
         refused =
             Dict.toList queue.removeRefusals
                 |> List.filter (\( session, _ ) -> not (List.any (\r -> r.session == session) asked))
-                |> List.map (\( session, r ) -> { session = session, project = r.project, unsent = False, refused = Just r.why })
+                |> List.map (\( session, r ) -> { session = session, name = nameOr session r.name, project = r.project, unsent = False, refused = Just r.why })
     in
     asked ++ refused
 
@@ -869,7 +882,7 @@ showRefusal board why refused (Queue queue) =
             Queue { queue | notifyRefusal = Just why }
 
         Remove removed ->
-            Queue { queue | removeRefusals = Dict.insert removed.session { project = removed.project, why = why, seq = board.seq } queue.removeRefusals }
+            Queue { queue | removeRefusals = Dict.insert removed.session { name = removed.name, project = removed.project, why = why, seq = board.seq } queue.removeRefusals }
 
         Close session ->
             if List.member session (shownStacks board) then
@@ -1380,7 +1393,8 @@ encode whole =
 encodeRefusedRemove : RefusedRemove -> Encode.Value
 encodeRefusedRemove refused =
     Encode.object
-        [ ( "project", Encode.string refused.project )
+        [ ( "name", Encode.string refused.name )
+        , ( "project", Encode.string refused.project )
         , ( "why", Encode.string refused.why )
         , ( "seq", Encode.int refused.seq )
         ]
@@ -1388,7 +1402,9 @@ encodeRefusedRemove refused =
 
 refusedRemoveDecoder : Decoder RefusedRemove
 refusedRemoveDecoder =
-    Decode.map3 RefusedRemove
+    Decode.map4 RefusedRemove
+        -- "" on a queue saved before names
+        (Decode.oneOf [ Decode.field "name" Decode.string, Decode.succeed "" ])
         (Decode.field "project" Decode.string)
         (Decode.field "why" Decode.string)
         (Decode.field "seq" Decode.int)
@@ -1460,7 +1476,7 @@ encodeAction action =
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
 
             Remove removed ->
-                [ ( "type", Encode.string "remove" ), ( "session", Encode.string removed.session ), ( "project", Encode.string removed.project ), ( "cards", Encode.list Encode.string removed.cards ) ]
+                [ ( "type", Encode.string "remove" ), ( "session", Encode.string removed.session ), ( "name", Encode.string removed.name ), ( "project", Encode.string removed.project ), ( "cards", Encode.list Encode.string removed.cards ) ]
         )
 
 
@@ -1563,8 +1579,10 @@ actionDecoder =
                         Decode.map Close (Decode.field "session" Decode.string)
 
                     "remove" ->
-                        Decode.map3 (\session project cards -> Remove { session = session, project = project, cards = cards })
+                        Decode.map4 (\session heading project cards -> Remove { session = session, name = heading, project = project, cards = cards })
                             (Decode.field "session" Decode.string)
+                            -- a change stored before names calls the session by its id
+                            (Decode.oneOf [ Decode.field "name" Decode.string, Decode.field "session" Decode.string ])
                             (Decode.field "project" Decode.string)
                             (Decode.field "cards" (Decode.list Decode.string))
 

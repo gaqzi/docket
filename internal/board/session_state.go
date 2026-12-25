@@ -1,6 +1,8 @@
 package board
 
 import (
+	"encoding/json"
+	"strconv"
 	"time"
 
 	"docket/internal/log"
@@ -16,6 +18,10 @@ const ActionSessionState = "session.state"
 // line.
 const ActionDocketOff = "session.docket-off"
 
+// FormatPrompt is the SessionStateLine.Format of a line that holds the owner's
+// last message.
+const FormatPrompt = "prompt"
+
 // The statuses a session.state line can carry.
 const (
 	statusBusy    = "busy"
@@ -30,7 +36,9 @@ type SessionState struct {
 	Status      string `json:"status"`
 	WaitingFor  string `json:"waitingFor,omitempty"`
 	LastMessage string `json:"lastMessage,omitempty"`
-	Project     string `json:"project,omitempty"`
+	// LastPrompt is the owner's last message to the session.
+	LastPrompt string `json:"lastPrompt,omitempty"`
+	Project    string `json:"project,omitempty"`
 }
 
 // Waiting is the flag of a session that is waiting: what it waits for, and its
@@ -44,11 +52,15 @@ type Waiting struct {
 
 // SessionStateLine is the data of a session.state line as the log holds it.
 // SameMessage stands in for a last message that is unchanged from the one the
-// session's previous line left, which the line then does not repeat.
+// session's previous line left, which the line then does not repeat, and
+// SamePrompt does the same for the owner's message. A line that holds the
+// owner's message, either way, has Format set to FormatPrompt.
 type SessionStateLine struct {
 	SessionState
 
-	SameMessage bool `json:"sameMessage,omitempty"`
+	Format      string `json:"format,omitempty"`
+	SamePrompt  bool   `json:"samePrompt,omitempty"`
+	SameMessage bool   `json:"sameMessage,omitempty"`
 }
 
 type heldState struct {
@@ -111,6 +123,19 @@ func (s *State) planDocketOff(l log.Line) (func(), error) {
 	}, nil
 }
 
+// readStateMark is readMark for a session.state line, which has a format of its
+// own.
+func readStateMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if string(keys["format"]) == strconv.Quote(FormatPrompt) {
+		return Mark{}, nil
+	}
+	return readMark(l)
+}
+
 // planSessionState is planAction for a session.state line.
 func (s *State) planSessionState(l log.Line) (func(), error) {
 	var d SessionStateLine
@@ -126,8 +151,14 @@ func (s *State) planSessionState(l log.Line) (func(), error) {
 	if d.SameMessage && held.LastMessage == "" {
 		return nil, refuse(NotFound, "session %s holds no message for sameMessage to keep", l.Session)
 	}
+	if d.SamePrompt && held.LastPrompt == "" {
+		return nil, refuse(NotFound, "session %s holds no message for samePrompt to keep", l.Session)
+	}
 	return func() {
 		state := d.SessionState
+		if d.SamePrompt {
+			state.LastPrompt = held.LastPrompt
+		}
 		if d.SameMessage {
 			state.LastMessage = held.LastMessage
 		}

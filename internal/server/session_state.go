@@ -5,10 +5,12 @@ import (
 	"net/http"
 
 	"docket/internal/board"
+	"docket/internal/work"
 )
 
 // postState logs what a session says it is doing, when that differs from what
-// it last said or docket was turned off in it since.
+// it last said or docket was turned off in it since, and then its name when
+// that is new, also for a state that is not logged.
 func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -28,10 +30,17 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	held, ok := s.board.SessionState(session)
 	if ok && sameButProject(held, state) && !s.board.StateOff(session) {
+		s.logName(session, work.ReadNames(s.sessionsDir)[session])
 		writeJSON(w, http.StatusOK, map[string]string{})
 		return
 	}
-	s.applyChange(w, session, board.ActionSessionState, stateLine(held, state))
+	line, err := s.record(session, board.ActionSessionState, stateLine(held, state))
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	s.logName(session, work.ReadNames(s.sessionsDir)[session])
+	s.writeChangeReply(w, line)
 }
 
 // postOff logs that docket is off in a session, known or not. It reads no body.
@@ -77,11 +86,19 @@ func sessionViolation(session string) string {
 
 // stateLine is the log data for a state that follows held, the zero value for a
 // session with no state yet. A message equal to the held one is only marked.
+// The format and the marks are docket's own, never the session's.
 func stateLine(held, state board.SessionState) board.SessionStateLine {
 	line := board.SessionStateLine{SessionState: state}
 	if state.LastMessage != "" && state.LastMessage == held.LastMessage {
 		line.LastMessage = ""
 		line.SameMessage = true
+	}
+	if state.LastPrompt != "" {
+		line.Format = board.FormatPrompt
+	}
+	if state.LastPrompt != "" && state.LastPrompt == held.LastPrompt {
+		line.LastPrompt = ""
+		line.SamePrompt = true
 	}
 	return line
 }

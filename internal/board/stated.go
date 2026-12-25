@@ -70,7 +70,7 @@ func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 	since := s.states[st.id].idleFlag()
 	sv := SessionView{Session: st.id, Project: st.project, Cards: []Card{}, IdleSince: since}
 	sv.Ended = since != 0 && s.endedAt[st.id] > 0
-	return sv, since != 0 && st.removed == 0
+	return s.withAbout(sv), since != 0 && st.removed == 0
 }
 
 // changedStated is the view of a session the board does not hold, when it was
@@ -79,10 +79,10 @@ func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 	sv, shown := s.shownStated(st)
 	switch {
 	case st.removed > 0:
-		sv = SessionView{Session: st.id, Project: st.project, Cards: []Card{}, Removed: true}
+		sv = SessionView{Session: st.id, Name: s.Name(st.id), Project: st.project, Cards: []Card{}, Removed: true}
 		return sv, st.removed > seq
 	case shown:
-		return sv, s.stateChangedAfter(st.id, seq)
+		return sv, s.stateChangedAfter(st.id, seq) || s.nameChangedAfter(st.id, seq)
 	}
 	return sv, st.unflagged > seq
 }

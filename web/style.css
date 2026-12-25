@@ -432,7 +432,7 @@ body {
 }
 
 [data-piece="stack"] > [data-part="waiting"],
-[data-piece="stack"] > [data-part="idle"] {
+[data-piece="stack"] > .idle-flag {
   margin: 12px 0;
   padding: 8px 12px;
   border-left: 4px solid var(--error-ink);
@@ -442,7 +442,7 @@ body {
 }
 
 [data-part="waiting-for"],
-[data-piece="stack"] > [data-part="idle"] {
+[data-part="idle"] {
   font-weight: 700;
   color: var(--error-ink);
 }
@@ -455,6 +455,29 @@ body {
 
 [data-part="waiting"] summary [data-part="first-line"] {
   display: block;
+}
+
+/* What an idle session was about, under the flag's words. */
+.idle-flag [data-part="last-prompt"],
+.idle-flag [data-part="last-response"] {
+  margin-top: 8px;
+}
+
+.said-by {
+  font-weight: 700;
+}
+
+[data-part="last-prompt"] .said {
+  white-space: pre-wrap;
+}
+
+.idle-flag summary {
+  cursor: pointer;
+}
+
+/* An opened message is shown whole in place of its first line. */
+.idle-flag details[open] > summary [data-part="first-line"] {
+  display: none;
 }
 
 .src {

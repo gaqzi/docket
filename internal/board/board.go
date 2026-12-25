@@ -265,19 +265,25 @@ type CardDetail struct {
 // while flagged, IdleSince, with Ended if it has ever ended.
 type SessionView struct {
 	Session string `json:"session"`
+	// Name is empty for a session never named.
+	Name    string `json:"name,omitempty"`
 	Project string `json:"project"`
 	Cards   []Card `json:"cards"`
 	// Waiting is nil unless the session is waiting.
-	Waiting     *Waiting `json:"waiting,omitempty"`
-	IdleSince   int64    `json:"idleSince,omitempty"`
-	FirstPrompt string   `json:"firstPrompt,omitempty"`
-	Landing     bool     `json:"landing,omitempty"`
-	LandNote    string   `json:"landNote,omitempty"`
-	Closable    bool     `json:"closable,omitempty"`
-	Ended       bool     `json:"ended,omitempty"`
-	ReplacedBy  string   `json:"replacedBy,omitempty"`
+	Waiting   *Waiting `json:"waiting,omitempty"`
+	IdleSince int64    `json:"idleSince,omitempty"`
+	// LastPrompt and LastMessageDoc are the owner's last message and the
+	// session's last response, set only with IdleSince.
+	LastPrompt     string           `json:"lastPrompt,omitempty"`
+	LastMessageDoc []richtext.Block `json:"lastMessageDoc,omitempty"`
+	FirstPrompt    string           `json:"firstPrompt,omitempty"`
+	Landing        bool             `json:"landing,omitempty"`
+	LandNote       string           `json:"landNote,omitempty"`
+	Closable       bool             `json:"closable,omitempty"`
+	Ended          bool             `json:"ended,omitempty"`
+	ReplacedBy     string           `json:"replacedBy,omitempty"`
 	// Removed says that the owner removed the session; it then carries no cards
-	// and nothing else but its id and project.
+	// and nothing else but its id, name and project.
 	Removed bool `json:"removed,omitempty"`
 }
 
@@ -360,6 +366,8 @@ type State struct {
 	// states is what each session last said it is doing, whether or not it has
 	// asked anything.
 	states map[string]*heldState
+	// names holds the last name logged for each session.
+	names map[string]sessionName
 	// stated holds each session that has said what it is doing, in the order of
 	// its first state line.
 	stated []*statedSession
@@ -378,7 +386,7 @@ type State struct {
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, offSinceLand: map[string]bool{}, endedAt: map[string]int{}, starts: map[string]Started{}}
+	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, names: map[string]sessionName{}, offSinceLand: map[string]bool{}, endedAt: map[string]int{}, starts: map[string]Started{}}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -511,11 +519,11 @@ func (s *State) ChangedSince(seq int) View {
 	for _, sess := range s.sessions {
 		if sess.removed > 0 {
 			if sess.removed > seq {
-				v.Sessions = append(v.Sessions, SessionView{Session: sess.id, Project: sess.project, Cards: []Card{}, Removed: true})
+				v.Sessions = append(v.Sessions, SessionView{Session: sess.id, Name: s.Name(sess.id), Project: sess.project, Cards: []Card{}, Removed: true})
 			}
 			continue
 		}
-		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.changed > seq {
+		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || s.nameChangedAfter(sess.id, seq) || sess.changed > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -528,7 +536,7 @@ func (s *State) withMarks(sess *session, sv SessionView) SessionView {
 	sv.Waiting = s.waiting(sess.id)
 	sv.ReplacedBy = s.replacedBy(sess)
 	sv.IdleSince = s.idleSince(sess, sv)
-	return sv
+	return s.withAbout(sv)
 }
 
 // Projects returns the project directory of each session, in board order.
@@ -607,13 +615,16 @@ func (s *State) session(id string) *session {
 // plan checks the line against the state and returns the change it makes,
 // which also remembers the line's change id.
 func (s *State) plan(l log.Line) (func(), error) {
-	// An asks.posted and a report.filed line have formats of their own.
+	// An asks.posted, a report.filed and a session.state line have formats of
+	// their own.
 	read := readMark
 	switch l.Action {
 	case ActionPosted:
 		read = readPostedMark
 	case ActionReportFiled:
 		read = readFiledMark
+	case ActionSessionState:
+		read = readStateMark
 	}
 	mark, err := read(l)
 	if err != nil {
@@ -771,6 +782,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planSessionState(l)
 	case ActionDocketOff:
 		return s.planDocketOff(l)
+	case ActionSessionNamed:
+		return s.planNamed(l)
 	case ActionStarted:
 		return s.planStarted(l)
 	case ActionLinked:

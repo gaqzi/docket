@@ -318,6 +318,9 @@ linking =
           , ended = False
           , replacedBy = Nothing
           , idleSince = Nothing
+          , name = Nothing
+          , lastPrompt = Nothing
+          , lastMessageDoc = []
           }
         ]
     }

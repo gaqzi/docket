@@ -1220,7 +1220,7 @@ sentCard =
 
 linked : List Board.Card -> Board.Session
 linked cards =
-    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False }
+    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
 
 
 landing : List Board.Card -> Board.Session

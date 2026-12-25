@@ -42,6 +42,7 @@ suite =
                 , ( "TypedKeyed", Main.TypedKeyed "c1" )
                 , ( "SendPressed", Main.SendPressed "s1" )
                 , ( "ClosePressed", Main.ClosePressed "s1" )
+                , ( "SuccessorPressed", Main.SuccessorPressed "s2" )
                 , ( "Tick", Main.Tick (Time.millisToPosix 1234567) )
                 , ( "ClockRead", Main.ClockRead 60 )
                 , ( "ClockRead west of UTC", Main.ClockRead -300 )

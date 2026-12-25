@@ -315,6 +315,8 @@ linking =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         ]
     }

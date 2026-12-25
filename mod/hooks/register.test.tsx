@@ -133,6 +133,8 @@ function serve(
         return reply(200, {})
       case 'POST api/sessions/s1/land':
         return reply(200, {})
+      case 'POST api/sessions/s1/ended':
+        return reply(200, {})
       case 'POST api/sessions/s1/claim': {
         const failure = state.failures.shift()
         if (failure === 'throw') throw new Error('connection refused')
@@ -1381,7 +1383,7 @@ function ending(on: Hooked, held: Conversation, bound: Partial<Conversation>) {
   return passed
 }
 
-const endOf = (reason: 'resume' | 'clear' | 'prompt_input_exit' | 'logout' | 'other') => ({
+const endOf = (reason: 'resume' | 'clear' | 'prompt_input_exit' | 'logout' | 'other' | 'unload') => ({
   reason,
   sessionId: 's1',
   resume: { id: 's1' },
@@ -1390,6 +1392,22 @@ const endOf = (reason: 'resume' | 'clear' | 'prompt_input_exit' | 'logout' | 'ot
 const OTHER = 'The other conversation.'
 const DIALOG = { status: 'waiting', waitingFor: 'dialog open' } as const
 const leftIdle = statePost({ status: 'idle', lastMessage: MESSAGE })
+
+// The end of a session is told once, with a limit that fits in the 1.5 s the
+// engine gives session.end.
+const ENDED_URL = `${BASE}api/sessions/s1/ended`
+const endedPost = { method: 'POST', url: ENDED_URL, body: undefined, timeoutMs: 1000 }
+
+// Every request with its limit, the state posts apart from the rest: the two
+// kinds go out in no promised order.
+function byKind(seen: Request[]) {
+  const all = seen.map(({ method, url, body, timeoutMs }) => ({ method, url, body, timeoutMs }))
+
+  return {
+    states: sent(seen.filter(one => one.url.endsWith('/state'))),
+    others: all.filter(one => !one.url.endsWith('/state')),
+  }
+}
 
 const swaps = [
   {
@@ -1444,15 +1462,19 @@ for (const { name, before, input, bound, posted } of swaps) {
     await send($, WAITING)
     await clock.settle()
 
-    expect({ got, passed, posted: sent(seen) }).toEqual({ got: { sessionId: 's1' }, passed: [input], posted })
+    expect({ got, passed, ...byKind(seen) }).toEqual({
+      got: { sessionId: 's1' },
+      passed: [input],
+      states: posted,
+      others: [endedPost],
+    })
   })
 }
 
 const quietEnds = [
   { name: 'a swap with the docket off posts nothing', args: 'off', input: endOf('resume') },
-  { name: 'a session the person leaves posts nothing', args: 'on', input: endOf('prompt_input_exit') },
-  { name: 'a session ended by a logout posts nothing', args: 'on', input: endOf('logout') },
-  { name: 'a session ended for another reason, as by a signal, posts nothing', args: 'on', input: endOf('other') },
+  { name: 'a session the person leaves with the docket off posts nothing', args: 'off', input: endOf('prompt_input_exit') },
+  { name: 'a session the mod is unloaded from goes on, and posts nothing', args: 'on', input: endOf('unload') },
 ]
 
 for (const { name, args, input } of quietEnds) {
@@ -1475,34 +1497,81 @@ for (const { name, args, input } of quietEnds) {
   })
 }
 
-test("a swap's end does not wait for the docket to answer", async ($, on) => {
+const answeredEnds = [
+  { name: 'a session the person leaves posts that it ended, and waits for the answer', input: endOf('prompt_input_exit'), bound: {}, waits: true, posts: 1 },
+  { name: 'a session ended by a logout posts that it ended, and waits for the answer', input: endOf('logout'), bound: {}, waits: true, posts: 1 },
+  { name: 'a session ended for another reason posts that it ended, and waits for the answer', input: endOf('other'), bound: {}, waits: true, posts: 1 },
+  { name: 'a cleared session posts that it ended, not the new one, and does not wait', input: endOf('clear'), bound: { id: 's2' }, waits: false, posts: 2 },
+  { name: 'a session left by a resume posts that it ended, not the resumed one, and does not wait', input: endOf('resume'), bound: { id: 's2' }, waits: false, posts: 2 },
+]
+
+// Every post is slow to be answered, the idle one of a swap too; `posts` is how
+// many the end makes.
+for (const { name, input, bound, waits, posts } of answeredEnds) {
+  test(name, async ($, on) => {
+    const seen: Request[] = []
+    const asked: string[] = []
+    let isAnswered = false
+    const held = conversation()
+    ending(on, held, bound)
+    const { clock } = await session(
+      $,
+      on,
+      docket(),
+      seen,
+      url => {
+        asked.push(url)
+
+        return new Promise(answered =>
+          setTimeout(() => {
+            isAnswered = true
+            answered(reply(200, {}))
+          }, 100),
+        )
+      },
+      undefined,
+      held,
+    )
+    await run($, 'on')
+    await clock.settle()
+    seen.splice(0)
+
+    const got = await $.session.end(input)
+    const wasAnswered = isAnswered
+    await clock.settle()
+    await received(asked, posts)
+
+    expect({ got, wasAnswered, others: byKind(seen).others }).toEqual({
+      got: { sessionId: 's1' },
+      wasAnswered: waits,
+      others: [endedPost],
+    })
+  })
+}
+
+test('an ended post that gets no answer is not sent again, and the end is still passed on', async ($, on) => {
   const seen: Request[] = []
-  let isAnswered = false
   const held = conversation()
-  ending(on, held, { id: 's2' })
-  const { clock } = await session(
-    $,
-    on,
-    docket(),
-    seen,
-    () =>
-      new Promise(answered =>
-        setTimeout(() => {
-          isAnswered = true
-          answered(reply(200, {}))
-        }, 100),
-      ),
-    undefined,
-    held,
-  )
+  const passed = ending(on, held, {})
+  const fetching = () => {
+    throw new Error('connection refused')
+  }
+  const { clock } = await session($, on, docket(), seen, fetching, undefined, held)
   await run($, 'on')
   await clock.settle()
+  seen.splice(0)
+  const input = endOf('prompt_input_exit')
 
-  const got = await $.session.end(endOf('resume'))
-  const wasAnswered = isAnswered
+  const got = await $.session.end(input)
   await clock.settle()
 
-  expect({ got, wasAnswered, posts: seen.length }).toEqual({ got: { sessionId: 's1' }, wasAnswered: false, posts: 1 })
+  // A retry, or a wait for one, would show among the requests.
+  expect({ got, passed, ...byKind(seen) }).toEqual({
+    got: { sessionId: 's1' },
+    passed: [input],
+    states: [],
+    others: [endedPost],
+  })
 })
 
 // Start-on: a session docket launched turns the docket on as its first turn,
@@ -1692,9 +1761,10 @@ for (const { when, prompt, failure, words } of rejections) {
 // the deferred callbacks run when the test says.
 type Hook = ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<unknown>
 
-// `landing` holds each write of the last message until it resolves, and
+// `unreachable` fails every request, `landing` holds each write of the last
+// message until it resolves, and
 // `refused` rejects the read of the first prompt, or the write that clears it.
-type Holding = { landing?: Promise<void>; refused?: 'read' | 'clear' }
+type Holding = { landing?: Promise<void>; refused?: 'read' | 'clear'; unreachable?: boolean }
 
 function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, holding: Holding = {}) {
   const prompts: Array<{ text: string; asUser: boolean }> = []
@@ -1723,6 +1793,13 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
         state[key] = value
       },
     },
+    http: {
+      fetch: async () => {
+        if (holding.unreachable) throw new Error('connection refused')
+
+        return reply(200, {})
+      },
+    },
     tool: { register: async () => {} },
     ui: { invalidate: async () => {}, toast: async (text: string) => void toasts.push(text) },
     clock: { every: () => ({ cancel: () => {} }), after: (_: number, run: () => void) => void deferred.push(run) },
@@ -1740,7 +1817,7 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
     for (const run of deferred.splice(0)) run()
     for (let tick = 0; tick < 100; tick += 1) await null
   }
-  const fire = async (event: 'session.start' | 'turn.complete', input: object = {}) => {
+  const fire = async (event: 'session.start' | 'session.end' | 'turn.complete', input: object = {}) => {
     await hooks[event]!($, input, e => e)
     await settle()
   }
@@ -1919,6 +1996,16 @@ for (const { what, refused } of refusedFirstPrompts) {
     expect({ beforeTheWrite, ended }).toEqual({ beforeTheWrite: 'not yet', ended: 'Error: refused' })
   })
 }
+
+// The engine passes on an event whose hook throws, so only the hand-made host
+// shows whether the failed ended post stays inside the mod.
+test('an ended post that fails does not fail the end of the session', async () => {
+  const { fire } = handMadeHost(FIRST_PROMPT, { on: true }, { unreachable: true })
+
+  const ended = fire('session.end', endOf('prompt_input_exit'))
+
+  await expect(ended).resolves.toBeUndefined()
+})
 
 test("a turn's end starts the first prompt though the write of its answer has not landed", async ($, on) => {
   engine(on)

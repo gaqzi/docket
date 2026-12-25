@@ -48,7 +48,19 @@ func removeHandOff(path string) error {
 }
 
 // readHandOff returns the content of the hand-off file, "" when there is none.
+// A path that is no regular file is an error, and is not opened, as opening a
+// named pipe blocks until it has a writer.
 func readHandOff(path string) (string, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("cannot read the hand-off %s: not a regular file but %s", path, info.Mode().Type())
+	}
 	content, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
@@ -130,8 +142,8 @@ func (s *server) openLandings() []board.Landing {
 
 // follow takes the next steps of the landing.
 func (s *server) follow(ctx context.Context, l board.Landing) error {
-	// Removed since the poll listed it.
-	if s.removedSince(l.Session, l.Seq) {
+	// Stopped since the poll listed it.
+	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	// Once the tab is closed, a card no longer calls the landing off. A tab
@@ -195,14 +207,66 @@ func (s *server) callOffLocked(session string) (off bool, err error) {
 // takeHandOff records the complete hand-off and, when there is something to
 // hand over, restarts the session from it.
 func (s *server) takeHandOff(ctx context.Context, l board.Landing, handOff string) error {
-	if err := s.recordSession(l.Session, board.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff}); err != nil {
+	held, restart, err := s.recordHandOff(l, handOff)
+	if err != nil || !restart {
 		return err
 	}
-	if handOff == "" {
+	return s.restart(ctx, held)
+}
+
+// recordHandOff records the complete hand-off of the landing, unless the board
+// holds it already, as after the end of the session. restart says that the
+// landing returned is still open and has something to hand over. It takes mu.
+func (s *server) recordHandOff(l board.Landing, handOff string) (held board.Landing, restart bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, open := s.landingLocked(l.Session)
+	if !open || held.Seq != l.Seq {
+		return board.Landing{}, false, nil
+	}
+	if held.HandOff == "" {
+		if _, err := s.record(l.Session, board.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff}); err != nil {
+			return board.Landing{}, false, err
+		}
+		held.HandOff = handOff
+	}
+	return held, held.HandOff != "", nil
+}
+
+// landingLocked returns the session's entry of board.State.Landings, and whether
+// it has one. The caller holds mu.
+func (s *server) landingLocked(session string) (board.Landing, bool) {
+	for _, l := range s.board.Landings() {
+		if l.Session == session {
+			return l, true
+		}
+	}
+	return board.Landing{}, false
+}
+
+// lookForLastHandOff takes, before the end of the session is recorded, a last
+// look at a landing with no finished hand-off: a card posted since the land
+// calls it off, else a complete hand-off file is recorded. A file that cannot be
+// read is written to stderr and counts as not complete. The caller holds mu.
+func (s *server) lookForLastHandOff(session string) error {
+	l, open := s.landingLocked(session)
+	if !open || l.HandOff != "" {
 		return nil
 	}
-	l.HandOff = handOff
-	return s.restart(ctx, l)
+	if off, err := s.callOffLocked(session); off || err != nil {
+		return err
+	}
+	content, err := readHandOff(handOffPath(s.logDir, session))
+	if err != nil {
+		fmt.Fprintf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
+		return nil
+	}
+	handOff, complete := parseHandOff(content)
+	if !complete {
+		return nil
+	}
+	_, err = s.record(session, board.ActionHandOffComplete, board.HandOffComplete{HandOff: handOff})
+	return err
 }
 
 // askAgain asks the session's tab for the hand-off, once, and records how that
@@ -215,7 +279,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")
 	defer cancel()
 	err := s.typeRequest(ctx, l, step)
-	if errors.Is(err, errWaiting) || s.removedSince(l.Session, l.Seq) {
+	if errors.Is(err, errWaiting) || s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	s.tried[step] = true
@@ -331,12 +395,12 @@ func (s *server) findSuccessor(ctx context.Context, token string) (string, error
 }
 
 // announceOpening records that rex is about to be asked for the tab of the
-// token, unless the session was removed or a card calls the landing off. It
+// token, unless the landing was stopped or a card calls it off. It
 // takes mu, so that neither happens between check and line.
 func (s *server) announceOpening(l board.Landing, token string) (off bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.RemovedSince(l.Session, l.Seq) {
+	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return true, nil
 	}
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
@@ -346,12 +410,12 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 	return false, err
 }
 
-// failRestart records why no tab was opened, unless the session was removed. It
+// failRestart records why no tab was opened, unless the landing was stopped. It
 // takes mu.
 func (s *server) failRestart(l board.Landing, cause error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.RemovedSince(l.Session, l.Seq) {
+	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
@@ -360,9 +424,9 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 
 // replace closes the session's tab, once and unless it is closed, and records
 // that the successor has replaced it. A card posted while the successor opened
-// calls the landing off instead, and a removed session keeps its tab.
+// calls the landing off instead, and a stopped landing keeps its tab.
 func (s *server) replace(ctx context.Context, l board.Landing) error {
-	if s.removedSince(l.Session, l.Seq) {
+	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	replaced := board.Replaced{Tab: l.Next}

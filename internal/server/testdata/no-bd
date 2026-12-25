@@ -1,0 +1,5 @@
+#!/bin/sh
+# The bd of the rex tests: no project has a beads database, which docket takes
+# as no failure.
+echo "Error: no beads database found" >&2
+exit 1

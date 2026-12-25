@@ -29,11 +29,12 @@ func (s *State) RemovedAt(id string) (int, bool) {
 	return sess.removed, true
 }
 
-// RemovedSince reports whether a line after seq is a remove of the session,
-// whether or not that took it off the board.
-func (s *State) RemovedSince(id string, seq int) bool {
+// LandStoppedSince reports whether a line after seq stopped the landing of the
+// session: a remove, whether or not that took it off the board, or an end with
+// no finished hand-off.
+func (s *State) LandStoppedSince(id string, seq int) bool {
 	sess := s.session(id)
-	return sess != nil && sess.lastRemoved > seq
+	return sess != nil && sess.lastStopped > seq
 }
 
 // planRemoved is plan for a session.removed line.
@@ -60,11 +61,7 @@ func (s *State) remove(sess *session, named []string) {
 		withdrawing = slices.DeleteFunc(withdrawing, func(e *entry) bool { return !slices.Contains(named, e.card.ID) })
 	}
 	s.withdraw(withdrawing)
-	if sess.land.typed > 0 && !sess.land.over {
-		sess.land.typed = 0
-		sess.label(s.seq, "")
-	}
-	sess.lastRemoved = s.seq
+	sess.stopLand(s.seq, "")
 	if len(sess.outstandingCards()) == 0 {
 		delete(s.states, sess.id)
 		sess.removed = s.seq

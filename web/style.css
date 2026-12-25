@@ -810,6 +810,26 @@ body:has(> div > [data-piece="bar"]) {
   color: var(--error-ink);
 }
 
+[data-piece="stack"] > [data-part="session-mark"] {
+  padding: 4px 10px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* As tall as Send, as the stack's other buttons are. */
+[data-part="session-mark"] > [data-part="successor"] {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 10px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
 .report-notice {
   position: fixed;
   top: calc(var(--top-bar-height) + 4px);

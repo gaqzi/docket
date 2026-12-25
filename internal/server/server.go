@@ -182,8 +182,8 @@ type server struct {
 	opening map[string]chan struct{}
 	logDir  string
 	// landings holds each session whose land is now running, and each that docket
-	// has typed into since it started and has neither called off nor removed;
-	// guarded by mu.
+	// has typed into since it started and whose landing has not been stopped
+	// since: called off, removed or ended; guarded by mu.
 	landings map[string]bool
 
 	// pollMu lets one poll run at a time and guards tried and heldEnter; it is
@@ -352,6 +352,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/projects", s.getProjects)
 	mux.HandleFunc("POST /api/sessions/start", s.postStart)
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
+	mux.HandleFunc("POST /api/sessions/{session}/ended", s.postEnded)
 	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
 	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
 	mux.HandleFunc("POST /api/sessions/{session}/remove", s.postRemove)

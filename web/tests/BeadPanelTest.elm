@@ -403,6 +403,8 @@ linking =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -413,6 +415,8 @@ linking =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         ]
     }

@@ -79,6 +79,8 @@ type alias Session =
     , landNote : Maybe String -- what the page shows in place of "landing"
     , closable : Bool -- docket can close the tab of this session
     , removed : Bool -- a changes reply's word that the session was removed
+    , ended : Bool -- the session ended or docket closed it
+    , replacedBy : Maybe String -- the session, or else the tab, that replaced it
     }
 
 
@@ -169,6 +171,8 @@ mergeSession changed sessions =
                     , landing = changed.landing
                     , landNote = changed.landNote
                     , closable = changed.closable
+                    , ended = changed.ended
+                    , replacedBy = changed.replacedBy
                 }
             )
             changed
@@ -273,6 +277,8 @@ sessionDecoder =
         (Decode.maybe (Decode.field "landNote" Decode.string))
         (Decode.oneOf [ Decode.field "closable" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "removed" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.oneOf [ Decode.field "ended" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.maybe (Decode.field "replacedBy" Decode.string))
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -491,6 +497,13 @@ encodeSession cardEncoder session =
                 else
                     []
                )
+            ++ (if session.ended then
+                    [ ( "ended", Encode.bool True ) ]
+
+                else
+                    []
+               )
+            ++ (session.replacedBy |> Maybe.map (\successor -> [ ( "replacedBy", Encode.string successor ) ]) |> Maybe.withDefault [])
         )
 
 

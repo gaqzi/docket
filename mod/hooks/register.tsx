@@ -15,6 +15,8 @@ const POST_TIMEOUT_MS = 5000
 // The docket answers a started or land post only once it is done with the tab,
 // which it limits to 8 seconds.
 const TAB_TIMEOUT_MS = 10000
+// The engine gives session.end 1.5 seconds.
+const END_TIMEOUT_MS = 1000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
@@ -277,6 +279,15 @@ async function postState($: EngineInterface, gathered: Awaited<ReturnType<typeof
   }
 }
 
+// Tells docket the session ended. Sent once: the end leaves no time to retry.
+async function postEnded($: EngineInterface, session: string) {
+  try {
+    await post($, `api/sessions/${encodeURIComponent(session)}/ended`, undefined, undefined, END_TIMEOUT_MS)
+  } catch {
+    // Dropped: the session ends without its mark on the page.
+  }
+}
+
 // Turns the docket on or off; turning it on submits ON_PROMPT, deferred.
 async function turnDocket($: EngineInterface, on: boolean) {
   await $.state.set(SWITCH, on, { lasts: 'transcript' })
@@ -439,9 +450,17 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    // An unloaded mod leaves the session running.
+    if (e.reason === 'unload') return next(e)
     // A swapped conversation gets no more events under its id, so it is told
     // idle now, read before the swap changes the id and what is kept.
-    if (e.reason === 'clear' || e.reason === 'resume') await report($, { status: 'idle' })
+    const isSwap = e.reason === 'clear' || e.reason === 'resume'
+    if (isSwap) await report($, { status: 'idle' })
+    if (await isOn($)) {
+      const ended = postEnded($, e.sessionId)
+      // A swap does not wait for the docket: the process goes on.
+      if (!isSwap) await ended
+    }
 
     return next(e)
   })

@@ -1308,11 +1308,11 @@ suite =
                         let
                             shop : Board.Session
                             shop =
-                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
 
                             cafe : Board.Session
                             cafe =
-                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
 
                             arrived : Main.Model
                             arrived =
@@ -1338,8 +1338,8 @@ suite =
                             arrived : Main.Model
                             arrived =
                                 arrivedAfter
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False } ]
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False } ]
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing } ]
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing } ]
                         in
                         press (focusedIn arrived "c2") "j"
                             |> Expect.equal (Ok (Main.CardMoved "c3"))
@@ -1351,9 +1351,9 @@ suite =
 sharedProject : Main.Model
 sharedProject =
     withSessions
-        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s2", project = "/work/till", cards = [ open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s3", project = "/work/shop", cards = [ open "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s2", project = "/work/till", cards = [ open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s3", project = "/work/shop", cards = [ open "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
         ]
 
 
@@ -1480,17 +1480,17 @@ typingWithBeadAndReport cardId =
 boarded : Main.Model
 boarded =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
         ]
 
 
 stacked : Main.Model
 stacked =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s2", project = "/work/q", cards = [ sent "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s2", project = "/work/q", cards = [ sent "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
         , { session = "s4"
           , project = "/work/s"
           , cards = [ { card | id = "c6", source = "story-1" }, { card | id = "c7", source = "story-2" } ]
@@ -1500,6 +1500,8 @@ stacked =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         ]
 
@@ -1517,8 +1519,8 @@ shifted =
 answeredInTwoSessions : Main.Model
 answeredInTwoSessions =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
-        , { session = "s2", project = "/work/q", cards = [ answered "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
+        , { session = "s2", project = "/work/q", cards = [ answered "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing }
         ]
 
 
@@ -1592,7 +1594,7 @@ undoable cardId model =
 
 withCards : List Board.Card -> Main.Model
 withCards cards =
-    withSessions [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False } ]
+    withSessions [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing } ]
 
 
 withSessions : List Board.Session -> Main.Model
@@ -1695,6 +1697,8 @@ detailed =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         ]
 
@@ -1745,6 +1749,8 @@ optionDetailed =
           , landNote = Nothing
           , closable = False
           , removed = False
+          , ended = False
+          , replacedBy = Nothing
           }
         ]
 

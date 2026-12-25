@@ -41,10 +41,16 @@ const (
 	ActionClosed = "session.closed"
 	// ActionReplaced is the successor's tab having taken over from the session.
 	ActionReplaced = "session.replaced"
+	// ActionEnded is the Claude session having ended.
+	ActionEnded = "session.ended"
 )
 
-// landedNote is what the board shows of a land that had nothing to hand over.
-const landedNote = "landed"
+// The notes of a land that had nothing to hand over and of one docket has asked
+// for its hand-off.
+const (
+	landedNote  = "landed"
+	waitingNote = "waiting for hand-off"
+)
 
 // CalledOff is the data of a land.called-off line: the first card posted since
 // the land.
@@ -198,6 +204,66 @@ func (s *State) link(sessionID string, start Started) {
 	}
 	sess.tab, sess.firstPrompt = start.Token, start.Prompt
 	sess.linked, sess.changed = s.seq, s.seq
+	for _, old := range s.sessions {
+		if old.replacedTab == start.Token {
+			old.changed = s.seq
+		}
+	}
+}
+
+// replacedBy returns the session that last reported in from the tab of the
+// successor of sess, else that tab's token; "" for a session not replaced.
+func (s *State) replacedBy(sess *session) string {
+	if sess.replacedTab == "" {
+		return ""
+	}
+	id, linked := sess.replacedTab, 0
+	for _, next := range s.sessions {
+		if next.tab == sess.replacedTab && next.linked > linked {
+			id, linked = next.id, next.linked
+		}
+	}
+	return id
+}
+
+// planEnded is plan for a session.ended line. It stops a land not yet logged as
+// typed and a landing with no finished hand-off, and forgets what the session
+// last said it is doing. A session not on the board stays off it.
+func (s *State) planEnded(l log.Line) (func(), error) {
+	var d map[string]any
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() {
+		delete(s.states, l.Session)
+		sess := s.session(l.Session)
+		if sess == nil {
+			return
+		}
+		sess.end(s.seq)
+		if sess.land.typed == 0 || sess.land.handOff == "" && !sess.land.over {
+			note := sess.land.note
+			if note == waitingNote {
+				note = ""
+			}
+			sess.stopLand(s.seq, note)
+		}
+	}, nil
+}
+
+// end marks the session ended, as of the line at seq.
+func (s *session) end(seq int) {
+	s.ended, s.changed = true, seq
+}
+
+// stopLand ends a land still in progress, as of the line at seq, after which the
+// board shows note of it. A land not yet logged as typed never starts.
+func (s *session) stopLand(seq int, note string) {
+	if s.land.typed > 0 && !s.land.over {
+		s.land.typed = 0
+		s.label(seq, note)
+	}
+	s.lastStopped = seq
 }
 
 // LandWindow returns the window docket opened for the session, to type "land
@@ -291,8 +357,8 @@ func (s *State) planLand(l log.Line) (func(), error) {
 		return func() { sess.land.requested = s.seq }, nil
 	case ActionLandTyped:
 		return func() {
-			// A remove since the request stopped a land still being typed.
-			if sess.lastRemoved > sess.land.requested {
+			// A stop since the request came while the land was still being typed.
+			if sess.lastStopped > sess.land.requested {
 				return
 			}
 			sess.land = land{requested: sess.land.requested, typed: s.seq, typedAt: l.At}
@@ -338,7 +404,7 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 	case ActionHandOffAskedAgain:
 		return func() {
 			sess.land.asked = true
-			sess.label(s.seq, "waiting for hand-off")
+			sess.label(s.seq, waitingNote)
 		}, nil
 	case ActionHandOffAskFailed:
 		var d AskFailed
@@ -372,6 +438,7 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 	return func() {
 		sess.land.over = true
 		sess.label(s.seq, d.CloseError)
+		sess.replacedTab = d.Tab
 	}, nil
 }
 
@@ -390,11 +457,9 @@ func (s *State) planClosed(l log.Line) (func(), error) {
 		return nil, refuse(Conflict, "session %s is not landing", id)
 	}
 	return func() {
+		delete(s.states, id)
 		sess.land.closed = true
-		// The owner's close is not followed by a line that changes what is shown.
-		if d.Session != "" {
-			sess.changed = s.seq
-		}
+		sess.end(s.seq)
 	}, nil
 }
 

@@ -49,7 +49,7 @@ func closableEnv(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	return e
 }
 
-// landedSession is the board's session once it has landed and its tab is closed.
+// landedSession is the board's session once it has landed, without "closable".
 func (e *rexEnv) landedSession(session string) map[string]any {
 	s := e.linkedSession(session)
 	s["landNote"] = "landed"
@@ -60,6 +60,13 @@ func (e *rexEnv) landedSession(session string) map[string]any {
 func (e *rexEnv) closableSession(session string) map[string]any {
 	s := e.landedSession(session)
 	s["closable"] = true
+	return s
+}
+
+// endedSession is the board's session once its tab is closed.
+func (e *rexEnv) endedSession(session string) map[string]any {
+	s := e.linkedSession(session)
+	s["ended"] = true
 	return s
 }
 
@@ -134,8 +141,8 @@ func TestServer_a_close_of_a_landed_session_closes_its_tab_and_logs_one_line(t *
 			require.Equal(t, "6", seq, "Docket-Seq of the close")
 			require.Equal(t, [][]string{closeArgs("window:w1")}, e.rexCallsAfter(calls), "the rex calls of the close")
 			require.Equal(t, []loggedLine{closeLine(closeChange, "claude-1", "window:w1")}, e.newLines(lines), "the one line of the close")
-			e.requireJSON(e.loadedBoard(6, e.landedSession("claude-1")), after, 200)
-			e.requireJSON(e.loadedBoard(6, e.landedSession("claude-1")), e.load(), 200)
+			e.requireJSON(e.loadedBoard(6, e.endedSession("claude-1")), after, 200)
+			e.requireJSON(e.loadedBoard(6, e.endedSession("claude-1")), e.load(), 200)
 		})
 	}
 }
@@ -562,7 +569,9 @@ func TestServer_starts_on_a_log_of_a_restarts_close_line_and_a_pages(t *testing.
 	e.writeHandOff(logDir, "claude-2", nothingFile)
 	e.pollAfterLandOf("claude-2", 0)
 	e.requireJSON(`{}`, e.close(closeChange, "claude-2"), 200)
-	successor := e.landedSession("claude-2")
+	replaced := e.linkedSession("claude-1")
+	replaced["replacedBy"] = "claude-2"
+	successor := e.endedSession("claude-2")
 	successor["firstPrompt"] = restartPrompt
 
 	e.restarted()
@@ -571,7 +580,7 @@ func TestServer_starts_on_a_log_of_a_restarts_close_line_and_a_pages(t *testing.
 		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
 		closeLine(closeChange, "claude-2", "window:w2"),
 	}, []loggedLine{e.lines()[7], e.lines()[13]}, "a close line of each kind")
-	e.requireJSON(e.loadedBoard(14, e.linkedSession("claude-1"), successor), e.load(), 200)
+	e.requireJSON(e.loadedBoard(14, replaced, successor), e.load(), 200)
 	e.requireNotClosed("claude-1 is already closed", e.close("p1:3", "claude-1"))
 	e.requireNotClosed("claude-2 is already closed", e.close("p1:4", "claude-2"))
 }
@@ -588,7 +597,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_closable_changed_after_t
 		{"the hand-off completes", func(*rexEnv) {}, 5,
 			func(e *rexEnv) map[string]any { return e.closableSession("claude-1") }},
 		{"the tab is closed", func(e *rexEnv) { e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200) }, 6,
-			func(e *rexEnv) map[string]any { return e.landedSession("claude-1") }},
+			func(e *rexEnv) map[string]any { return e.endedSession("claude-1") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

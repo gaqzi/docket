@@ -242,7 +242,9 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
 		{"claude-1", "session.replaced", map[string]any{"tab": token}},
 	}, gotLines, "the lines of the restart")
-	e.requireJSON(e.loadedBoard(9, e.linkedSession("claude-1")), shown, 200)
+	replaced := e.linkedSession("claude-1")
+	replaced["replacedBy"] = token
+	e.requireJSON(e.loadedBoard(9, replaced), shown, 200)
 	require.Equal(t, gotCalls, e.rexCallsAfter(calls), "no rex call by later polls")
 	require.Equal(t, gotLines, e.newLines(lines), "nothing logged by later polls")
 	e.requireJSON(`{}`, e.reportIn("claude-2", token), 200)
@@ -1509,28 +1511,31 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 			e.poll(0)
 		}
 	}
+	notReplaced := func(*rexEnv) marks { return noLabel }
 	tests := []struct {
 		name  string
 		given func(e *rexEnv, logDir string)
 		// seq is that of the line that changes the label, the last one.
 		seq   int
 		label map[string]any
+		// replacement is what the board says of the session's successor.
+		replacement func(e *rexEnv) marks
 	}{
-		{"landed", complete(nothingFile), 5, map[string]any{"landNote": "landed", "closable": true}},
-		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, note(waitingForHandOff)},
+		{"landed", complete(nothingFile), 5, map[string]any{"landNote": "landed", "closable": true}, notReplaced},
+		{"waiting for hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, 5, note(waitingForHandOff), notReplaced},
 		{"called off", func(e *rexEnv, _ string) {
 			e.asks("claude-1", "Which port?")
 			e.poll(0)
-		}, 6, note("landing called off: new thread c1")},
+		}, 6, note("landing called off: new thread c1"), notReplaced},
 		{"restart failed", func(e *rexEnv, logDir string) {
 			e.standIn("fail-window", "Error: no server\n")
 			complete(handOffFile)(e, logDir)
-		}, 7, note(openFailed)},
+		}, 7, note(openFailed), notReplaced},
 		{"close failed", func(e *rexEnv, logDir string) {
 			e.standIn("fail-close", "Error: no server\n")
 			complete(handOffFile)(e, logDir)
-		}, 8, note(closeFailed)},
-		{"replaced", complete(handOffFile), 9, noLabel},
+		}, 8, note(closeFailed), (*rexEnv).replacedByTab},
+		{"replaced", complete(handOffFile), 9, noLabel, (*rexEnv).replacedByTab},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1539,6 +1544,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 			tt.given(e, logDir)
 			session := e.linkedSession("claude-1")
 			maps.Copy(session, tt.label)
+			maps.Copy(session, tt.replacement(e))
 			changes := func(sessions ...map[string]any) string {
 				return mustJSONString(map[string]any{"seq": tt.seq, "sessions": append([]map[string]any{}, sessions...), "home": e.home, "units": []any{}, "prefixes": []any{}})
 			}

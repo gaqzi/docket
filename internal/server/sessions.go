@@ -246,3 +246,34 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]string{})
 }
+
+// postEnded logs that the Claude session id has ended, which stops a landing
+// whose hand-off is not finished by now. It reads no body.
+func (s *server) postEnded(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
+	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.lookForLastHandOff(session); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	before := s.board.Seq()
+	line, err := s.record(session, board.ActionEnded, struct{}{})
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	// The land the end stopped no longer keeps the session from landing.
+	if s.board.LandStoppedSince(session, before) {
+		delete(s.landings, session)
+	}
+	s.writeChangeReply(w, line)
+}

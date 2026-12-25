@@ -44,6 +44,7 @@ offered =
                                 |> buttons "s2" want
                 )
                 [ ( "once on a closable session with no card", closableSession, 1 )
+                , ( "once on a closable session that ended by itself", { closableSession | ended = True, landNote = Nothing }, 1 )
                 , ( "not on a landed session with an outstanding card, which docket does not call closable", outstanding, 0 )
                 , ( "not on a session docket started that is not closable", notClosable, 0 )
                 , ( "not on a session docket did not start", { notClosable | cards = [ card "c4" ], firstPrompt = Nothing, landNote = Nothing }, 0 )
@@ -180,6 +181,7 @@ startedStackParts shown =
             , Fixtures.childrenAre
                 [ Fixtures.Holds (Selector.class "shead")
                 , Fixtures.Holds (dataPart "started")
+                , Fixtures.Empty
                 , Fixtures.Empty
                 , Fixtures.Holds (dataPart "source")
                 , Fixtures.Holds (dataPiece "send")

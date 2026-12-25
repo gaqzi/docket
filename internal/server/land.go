@@ -24,17 +24,17 @@ func landMessage(logDir, session string) string {
 // errWaiting is why docket types nothing into a session waiting on the owner.
 var errWaiting = errors.New("the session is waiting on the owner")
 
-// errRemoved is why docket goes no further with a session removed meanwhile.
-var errRemoved = errors.New("the session was removed")
+// errStopped is why docket goes no further with a landing stopped meanwhile.
+var errStopped = errors.New("the session was removed or has ended")
 
 // typeIntoSession types line into the session's block, for a step begun at seq
-// since. It fails with errRemoved when the session was removed after that, and
+// since. It fails with errStopped when the landing was stopped after that, and
 // with errWaiting when it is waiting, in either case without pressing Enter;
 // pasted says that the line was pasted before that. It takes mu.
 func (s *server) typeIntoSession(ctx context.Context, session string, since int, block, line string) (pasted bool, err error) {
 	mayType := func() error {
-		if s.removedSince(session, since) {
-			return errRemoved
+		if s.landStoppedSince(session, since) {
+			return errStopped
 		}
 		if s.isWaiting(session) {
 			return errWaiting
@@ -101,8 +101,8 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 }
 
 // beginLand returns the window of the session and the seq the land begins at,
-// and marks the land as running until the returned func is called or the session
-// is removed. It fails as board.State.LandWindow does. It takes mu, as the
+// and marks the land as running until the returned func is called or the landing
+// is stopped. It fails as board.State.LandWindow does. It takes mu, as the
 // returned func does.
 func (s *server) beginLand(session string) (window string, since int, release func(), err error) {
 	s.mu.Lock()
@@ -116,8 +116,8 @@ func (s *server) beginLand(session string) (window string, since int, release fu
 	return window, since, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		// After a removal the mark, if any, is a later land's.
-		if !s.board.RemovedSince(session, since) {
+		// After a stop the mark, if any, is a later land's.
+		if !s.board.LandStoppedSince(session, since) {
 			delete(s.landings, session)
 		}
 	}, nil
@@ -147,15 +147,15 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 	return true, s.recordSession(session, board.ActionLandTyped, struct{}{})
 }
 
-// recordLandRequest records that the session asks to land, unless it was removed
-// after seq since, board.State.LandWindow now refuses it or the session is
+// recordLandRequest records that the session asks to land, unless its landing was
+// stopped after seq since, board.State.LandWindow now refuses it or the session is
 // waiting: each can change while rex looks for the tab. It takes mu, so that none
 // changes between check and line.
 func (s *server) recordLandRequest(session string, since int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.RemovedSince(session, since) {
-		return &publicError{text: cannotTypeText, cause: errRemoved}
+	if s.board.LandStoppedSince(session, since) {
+		return &publicError{text: cannotTypeText, cause: errStopped}
 	}
 	// This land's own mark is not another land under way.
 	if _, err := s.board.LandWindow(session, false); err != nil {

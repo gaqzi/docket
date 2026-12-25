@@ -229,7 +229,13 @@ type CardDetail struct {
 // started the session; Landing says docket has typed "land the plane" into it,
 // and LandNote, when not empty, says in its place how the land has gone.
 // Closable says that the session has landed, its tab is still open and each of
-// its cards is sent or withdrawn.
+// its cards is sent or withdrawn. Ended says that the session has ended or
+// docket has closed its tab, and it has posted no ask since. ReplacedBy, empty
+// unless a successor replaced the session, is the session that last reported in
+// from the successor's tab, else that tab's token. A replaced session is not
+// marked Ended and, once it has ended, shows neither Landing nor LandNote; any
+// other ended session shows no Landing, and no LandNote of having landed or of
+// waiting for its hand-off.
 type SessionView struct {
 	Session string `json:"session"`
 	Project string `json:"project"`
@@ -240,6 +246,8 @@ type SessionView struct {
 	Landing     bool     `json:"landing,omitempty"`
 	LandNote    string   `json:"landNote,omitempty"`
 	Closable    bool     `json:"closable,omitempty"`
+	Ended       bool     `json:"ended,omitempty"`
+	ReplacedBy  string   `json:"replacedBy,omitempty"`
 	// Removed says that the owner removed the session; it then carries no cards
 	// and nothing else but its id and project.
 	Removed bool `json:"removed,omitempty"`
@@ -291,13 +299,18 @@ type session struct {
 	firstPrompt string
 	linked      int
 	land        land
+	// ended says that the session has ended or its tab is closed, until it posts
+	// an ask. replacedTab is the token of the successor's tab, "" for a session
+	// not replaced.
+	ended       bool
+	replacedTab string
 	// changed is the seq of the last line that changed what the board shows of
 	// the session besides its cards and its state.
 	changed int
 	// removed is the seq of the line that removed the session, 0 when it is on
-	// the board; lastRemoved is that of the last remove of the session, whether
-	// or not it took it off.
-	removed, lastRemoved int
+	// the board; lastStopped is that of the last line that stopped its landing:
+	// a remove, or an end with no finished hand-off.
+	removed, lastStopped int
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
@@ -443,6 +456,7 @@ func (s *State) Shown() View {
 		}
 		sv := sess.view((*entry).outstanding)
 		sv.Waiting = s.waiting(sess.id)
+		sv.ReplacedBy = s.replacedBy(sess)
 		v.Sessions = append(v.Sessions, sv)
 	}
 	return v
@@ -450,7 +464,8 @@ func (s *State) Shown() View {
 
 // ChangedSince returns the cards changed by a line after seq, whatever their
 // status, under their sessions; a session with none is left out unless its
-// state changed, it was linked or what is shown of its land changed after seq.
+// state changed, it was linked, or what is shown of its land, its end or its
+// replacement changed after seq.
 // A removed session is listed, marked Removed and with no cards, only when it
 // was removed after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
@@ -464,6 +479,7 @@ func (s *State) ChangedSince(seq int) View {
 		}
 		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.changed > seq {
 			sv.Waiting = s.waiting(sess.id)
+			sv.ReplacedBy = s.replacedBy(sess)
 			v.Sessions = append(v.Sessions, sv)
 		}
 	}
@@ -483,7 +499,16 @@ func (s *State) Projects() []string {
 func (s *session) view(keep func(*entry) bool) SessionView {
 	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt,
 		Landing: s.land.typed > 0 && !s.land.over && s.land.note == "", LandNote: s.land.note,
-		Closable: s.land.landed() && !s.land.closed && len(s.outstanding()) == 0}
+		Closable: s.land.landed() && !s.land.closed && len(s.outstanding()) == 0,
+		Ended:    s.ended && s.replacedTab == ""}
+	// An end takes the place of "landing", "landed" and the wait for the
+	// hand-off, not of a failure; a replacement takes the place of every note.
+	if s.ended {
+		sv.Landing = false
+		if s.replacedTab != "" || s.land.landed() || s.land.note == waitingNote {
+			sv.LandNote = ""
+		}
+	}
 	for _, e := range s.cards {
 		if !keep(e) {
 			continue
@@ -706,6 +731,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planLand(l)
 	case ActionClosed:
 		return s.planClosed(l)
+	case ActionEnded:
+		return s.planEnded(l)
 	case ActionRemoved:
 		return s.planRemoved(l)
 	}
@@ -821,6 +848,7 @@ func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
 		s.sessions = append(s.sessions, sess)
 	}
 	sess.removed = 0
+	sess.ended = false
 	briefing := postedBriefing(d)
 	for i, a := range d.Asks {
 		details := []CardDetail{}

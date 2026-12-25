@@ -112,7 +112,11 @@ func (e *rexEnv) serve() {
 	e.log = &failingLog{Log: l}
 	e.srv = httptest.NewUnstartedServer(nil)
 	e.clock = &testClock{}
-	noBd := server.Bd{Path: filepath.Join(filepath.Dir(e.path), "no-bd"), Limit: pathBd.Limit}
+	bd, err := filepath.Abs(filepath.Join("testdata", "no-bd"))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	noBd := server.Bd{Path: bd, Limit: pathBd.Limit}
 	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
 		server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr))

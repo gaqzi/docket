@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -188,6 +188,7 @@ type Msg
     | SendPressed String
     | SendKeyed String
     | ClosePressed String
+    | SuccessorPressed String
     | RemovePressed String
     | RemoveConfirmed String
     | RemoveDeclined
@@ -1270,7 +1271,13 @@ updateUnwrapped msg model =
                     Cmd.batch [ stepped, stopBefore msg, scrollIntoView motion card ]
 
                 Nothing ->
-                    stepped
+                    case stackToScroll msg of
+                        -- A stack is only ever jumped to: the owner asked.
+                        Just ( stackId, _ ) ->
+                            Cmd.batch [ stepped, stopBefore msg, jumpTo stackId ]
+
+                        Nothing ->
+                            stepped
 
         marked : Model
         marked =
@@ -1487,6 +1494,19 @@ cardToScroll msg before after =
 
         BoardChanged _ _ ->
             shownAfterAnswer ()
+
+        _ ->
+            Nothing
+
+
+{-| The id of the stack the message has the page scroll to and how: the
+successor's, when the owner follows a replaced session's mark to it.
+-}
+stackToScroll : Msg -> Maybe ( String, Motion )
+stackToScroll msg =
+    case msg of
+        SuccessorPressed session ->
+            Just ( "stack-" ++ session, Jump )
 
         _ ->
             Nothing
@@ -2070,7 +2090,7 @@ scrollIntoView motion card =
 
 
 {-| Scrolls straight to where the element is in view between the bar and the
-sync line.
+sync line, and not at all if it already is.
 -}
 jumpTo : String -> Cmd Msg
 jumpTo id =
@@ -2463,6 +2483,9 @@ step msg model =
 
         ClosePressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
+
+        SuccessorPressed _ ->
+            ( model, Cmd.none )
 
         RemovePressed session ->
             ( { model | removing = Just session }, Cmd.none )
@@ -4344,6 +4367,9 @@ encodeMsg msg =
         ClosePressed session ->
             tagged "ClosePressed" [ ( "session", Encode.string session ) ]
 
+        SuccessorPressed session ->
+            tagged "SuccessorPressed" [ ( "session", Encode.string session ) ]
+
         RemovePressed session ->
             tagged "RemovePressed" [ ( "session", Encode.string session ) ]
 
@@ -4747,6 +4773,9 @@ msgDecoder =
 
                     "ClosePressed" ->
                         Decode.map ClosePressed (Decode.field "session" Decode.string)
+
+                    "SuccessorPressed" ->
+                        Decode.map SuccessorPressed (Decode.field "session" Decode.string)
 
                     "RemovePressed" ->
                         Decode.map RemovePressed (Decode.field "session" Decode.string)
@@ -6515,6 +6544,7 @@ viewSession model session sources slots =
         |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
         |> Maybe.withDefault Piece.removableStack
     )
+        (markOf model session)
         (removeOf model session)
         { session = session.session
         , activity =
@@ -6553,6 +6583,40 @@ viewSession model session sources slots =
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
         }
+
+
+{-| The mark of a session that was replaced or, failing that, ended. Its
+successor can be followed to when the page draws a stack for it.
+-}
+markOf : Model -> Session -> Maybe (Piece.Mark Msg)
+markOf model session =
+    case session.replacedBy of
+        Just successor ->
+            Just
+                (Piece.ReplacedBy
+                    { successor = successor
+                    , follow =
+                        if hasStack model successor then
+                            Just (SuccessorPressed successor)
+
+                        else
+                            Nothing
+                    }
+                )
+
+        Nothing ->
+            if session.ended then
+                Just Piece.Ended
+
+            else
+                Nothing
+
+
+hasStack : Model -> String -> Bool
+hasStack model id =
+    shownProjects model
+        |> List.concatMap Tuple.second
+        |> List.any (\( session, _ ) -> session.session == id)
 
 
 removeOf : Model -> Session -> Piece.Remove Msg

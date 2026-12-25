@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -655,14 +655,24 @@ button.
 -}
 stack : StackConfig msg -> Html msg
 stack =
-    stackUnder [] []
+    stackUnder [] Nothing []
 
 
-{-| A stack with, under its send button, the button that asks to remove it.
+{-| What a stack says of a session that is over: that it ended, or what
+replaced it. `follow` holds the message of a press on the successor's name, and
+Nothing when there is no stack to follow to.
 -}
-removableStack : Remove msg -> StackConfig msg -> Html msg
-removableStack remove config =
-    stackUnder [] [ ( "remove", viewRemove config.session remove ) ] config
+type Mark msg
+    = Ended
+    | ReplacedBy { successor : String, follow : Maybe msg }
+
+
+{-| A stack with its mark, when it has one, ahead of its sources and, under its
+send button, the button that asks to remove it.
+-}
+removableStack : Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+removableStack mark remove config =
+    stackUnder [] mark [ ( "remove", viewRemove config.session remove ) ] config
 
 
 {-| What a stack shows of removing it: whether it asks, and the messages of the
@@ -681,10 +691,11 @@ the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. Below the prompt stand the button that closes the session's tab,
 when `close.onClose` holds its message, the mark of a close not yet sent and why
-the last one was not applied. Under its send button is what removableStack has.
+the last one was not applied. Its mark and what is under its send button are
+as removableStack has them.
 -}
-startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Remove msg -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote close remove config =
+startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote close mark remove config =
     let
         label : Maybe String
         label =
@@ -709,6 +720,7 @@ startedStack firstPrompt landing landNote close remove config =
                 )
           )
         ]
+        mark
         [ ( "remove", viewRemove config.session remove ) ]
         config
 
@@ -748,14 +760,15 @@ type alias StackConfig msg =
     }
 
 
-stackUnder : List ( String, Html msg ) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
-stackUnder heading foot config =
-    -- Keyed, and a source that left or a flag not shown stays as an empty node:
+stackUnder : List ( String, Html msg ) -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading mark foot config =
+    -- Keyed, and a source that left or a flag or mark not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
-    -- "head", "started", "waiting", "send" and "remove".
+    -- "head", "started", "waiting", "mark", "send" and "remove".
     Keyed.node "section"
         [ class "stack"
+        , id ("stack-" ++ config.session)
         , attribute "data-piece" "stack"
         , attribute "data-state" (activityName config.activity)
         ]
@@ -770,10 +783,37 @@ stackUnder heading foot config =
          )
             :: heading
             ++ viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
+            :: ( "mark", viewMark mark )
             :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
             ++ foot
         )
+
+
+viewMark : Maybe (Mark msg) -> Html msg
+viewMark mark =
+    let
+        marked : List (Html msg) -> Html msg
+        marked =
+            div [ attribute "data-part" "session-mark" ]
+    in
+    case mark of
+        Nothing ->
+            text ""
+
+        Just Ended ->
+            marked [ text "ended" ]
+
+        Just (ReplacedBy { successor, follow }) ->
+            case follow of
+                Just onFollow ->
+                    marked
+                        [ text "replaced by "
+                        , button [ attribute "data-part" "successor", onClick onFollow ] [ text successor ]
+                        ]
+
+                Nothing ->
+                    marked [ text ("replaced by " ++ successor) ]
 
 
 {-| The button that asks to remove the session's stack, or, while it asks, the

@@ -8,6 +8,8 @@ if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi
 fail() {
   if [ -f "$d/fail-$1" ]; then cat "$d/fail-$1" >&2; exit 1; fi
 }
+# A child in the script's process group, which holds none of the pipes.
+if [ -f "$d/child" ]; then sleep 30 </dev/null >/dev/null 2>&1 & echo $! >> "$d/pids"; wait $!; fi
 # The sleep holds none of the pipes, so killing this script ends the run at once.
 if [ -f "$d/delay" ]; then sleep "$(cat "$d/delay")" </dev/null >/dev/null 2>&1 & wait $!; fi
 case "$1 $2" in

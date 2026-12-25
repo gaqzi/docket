@@ -8,6 +8,7 @@
 package server_test
 
 import (
+	"errors"
 	"path/filepath"
 	"sync"
 	"syscall"
@@ -164,6 +165,24 @@ func TestServer_a_rex_run_that_never_answers_holds_Close_until_its_time_limit(t 
 	require.ErrorIs(t, syscall.Kill(ids[0], 0), syscall.ESRCH, "expected the rex process %d to have ended", ids[0])
 	require.GreaterOrEqual(t, took, limit, "expected Close to return only once the run's limit was over")
 	e.endedWithin(start, closeLimit)
+}
+
+func TestServer_a_rex_run_ended_by_its_time_limit_takes_the_child_in_its_group_with_it(t *testing.T) {
+	t.Parallel()
+	// Long enough for the stand-in to have started its child.
+	e := startRex(t, func(o *rexSetup) { o.rex.Limit = time.Second })
+	e.standIn("child", "")
+	pids := filepath.Join(e.rex, "pids")
+	t.Cleanup(func() { killAll(t, pids) })
+
+	e.requireRefused(e.exec(okStart()), 400, "rex could not list its sessions: ")
+
+	ids, err := pidsIn(pids)
+	require.NoError(t, err, "expected to read the id of the child of rex")
+	require.Len(t, ids, 1, "expected one child of rex")
+	// Another process reaps it, in its own time.
+	require.Eventually(t, func() bool { return errors.Is(syscall.Kill(ids[0], 0), syscall.ESRCH) },
+		5*time.Second, 10*time.Millisecond, "expected the child of rex, process %d, to have ended", ids[0])
 }
 
 // queuedEnv is a server whose sessions claude-1 and claude-2 can both be closed.

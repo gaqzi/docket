@@ -17,7 +17,8 @@
 // removed. "window close" succeeds unless a "fail-close" file holds its stderr
 // text, with exit status 1 or the one in "close-status"; "hold-close" keeps it
 // running until it is removed. With a "hang" file a call adds its process id to
-// "pids" and never answers.
+// "pids" and never answers; with a "child" file it starts a child in its process
+// group, adds the child's id to "pids" and waits for it.
 
 package server_test
 

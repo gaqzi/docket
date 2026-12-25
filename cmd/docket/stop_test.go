@@ -4,7 +4,8 @@
 // within the 5 seconds docket waits for it, what is cut after them, and a SIGHUP
 // to a docket started ignoring it. How serve waits is in serve_test.go, and how
 // the server ends each kind of bd run is in internal/server/close_test.go, and
-// for bd update in internal/server/priority_test.go.
+// for bd update in internal/server/priority_test.go. A Ctrl-C while
+// the stand-in rex is in a step is to leave the step to finish.
 
 package main_test
 
@@ -97,9 +98,16 @@ func startGroupDocket(t *testing.T, script string) *groupDocket {
 // saying how the binary finds SIGHUP when it starts.
 func startGroupDocketWithHangup(t *testing.T, hangup, script string) *groupDocket {
 	t.Helper()
+	return startGroupDocketOn(t, filepath.Join(t.TempDir(), "log.jsonl"), hangup, script)
+}
+
+// startGroupDocketOn is startGroupDocketWithHangup on the session log given,
+// with flags added to the binary's.
+func startGroupDocketOn(t *testing.T, log, hangup, script string, flags ...string) *groupDocket {
+	t.Helper()
 	bin := t.TempDir()
 	d := &groupDocket{
-		ended: make(chan struct{}), log: filepath.Join(t.TempDir(), "log.jsonl"), sessions: t.TempDir(),
+		ended: make(chan struct{}), log: log, sessions: t.TempDir(),
 		runs: filepath.Join(bin, "runs"), children: filepath.Join(bin, "children"),
 	}
 	script = strings.NewReplacer("RUNS", d.runs, "CHILDREN", d.children).Replace(script)
@@ -107,7 +115,8 @@ func startGroupDocketWithHangup(t *testing.T, hangup, script string) *groupDocke
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	// env execs the binary, which keeps the process id and the group.
-	d.cmd = exec.CommandContext(ctx, "env", hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions)
+	args := []string{hangup, docketBinary, "-listen", "127.0.0.1", "-port", "0", "-log", d.log, "-sessions", d.sessions}
+	d.cmd = exec.CommandContext(ctx, "env", append(args, flags...)...)
 	d.cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	d.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	pipe, err := d.cmd.StderrPipe()
@@ -567,4 +576,194 @@ func TestDocket_at_a_Ctrl_C_during_a_prefix_lookup_prints_nothing_but_the_start_
 
 	require.ErrorIs(t, syscall.Kill(bd, 0), syscall.ESRCH, "expected bd to have ended when docket had")
 	require.Equal(t, "docket on "+d.base+"/\n", stderr, "expected only the start-up line on stderr")
+}
+
+// pageRex is the stand-in rex, linked into dir, and the flags that have the
+// binary run it on a workspace holding the project "shop".
+type pageRex struct {
+	dir   string
+	flags []string
+}
+
+func newPageRex(t *testing.T) pageRex {
+	t.Helper()
+	dir, workspace := t.TempDir(), t.TempDir()
+	script, err := filepath.Abs("../../internal/server/testdata/rex")
+	require.NoError(t, err, "expected the path of the stand-in rex")
+	rex := filepath.Join(dir, "rex")
+	require.NoError(t, os.Symlink(script, rex), "expected to link the stand-in rex")
+	require.NoError(t, os.Mkdir(filepath.Join(workspace, "shop"), 0o755), "expected to make the project")
+	return pageRex{dir: dir, flags: []string{"-rex", rex, "-workspace", workspace}}
+}
+
+// start starts the binary with the stand-in rex, on the session log given.
+func (x pageRex) start(t *testing.T, log string) *groupDocket {
+	t.Helper()
+	return startGroupDocketOn(t, log, "--default-signal=HUP", hungLookupBd, x.flags...)
+}
+
+// hold keeps the stand-in running in the command its file name is for, until the
+// file is removed.
+func (x pageRex) hold(t *testing.T, name string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(x.dir, name), nil, 0o600), "expected to hold the stand-in rex")
+}
+
+// await waits until the stand-in has been asked for the command, such as
+// "window new".
+func (x pageRex) await(t *testing.T, command string) {
+	t.Helper()
+	call := "\x1e" + strings.ReplaceAll(command, " ", "\x1f") + "\x1f"
+	var last testsetup.LastSeen
+	require.Eventually(t, func() bool {
+		raw, err := os.ReadFile(filepath.Join(x.dir, "calls"))
+		last.Set("%q (%v)", raw, err)
+		// Each call ends in \x1e, so one before the first makes all alike.
+		return strings.Contains("\x1e"+string(raw), call)
+	}, 5*time.Second, 10*time.Millisecond, "expected rex to be asked %q, saw %v", command, &last)
+}
+
+// postAsPage posts body as the page does, requires 200 and returns the reply.
+func (d *groupDocket) postAsPage(t *testing.T, path, body string) string {
+	t.Helper()
+	res, err := d.sendAsPage(t.Context(), path, body)
+	require.NoError(t, err, "expected %s to be answered", path)
+	defer func() { _ = res.Body.Close() }()
+	got, err := io.ReadAll(res.Body)
+	require.NoError(t, err, "expected the answer of %s", path)
+	require.Equal(t, http.StatusOK, res.StatusCode, "expected %s to answer 200, got %s", path, got)
+	return string(got)
+}
+
+func (d *groupDocket) sendAsPage(ctx context.Context, path, body string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.base+path, strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Docket-Page", "p1")
+	req.Header.Set("Docket-Change", "p1:1")
+	return http.DefaultClient.Do(req)
+}
+
+const startShop = `{"project":"shop","mode":"auto","prompt":"fix it"}`
+
+// stepLine is a log line, with why its step failed, if it did.
+type stepLine struct{ Action, Error, CloseError string }
+
+// stepLines lists the log's lines past the first skip.
+func stepLines(t *testing.T, log string, skip int) []stepLine {
+	t.Helper()
+	lines := []stepLine{}
+	raw, err := os.ReadFile(log)
+	require.NoError(t, err, "expected to read the log")
+	for text := range strings.Lines(string(raw)) {
+		var line struct {
+			Action string `json:"action"`
+			Data   struct {
+				Error      string `json:"error"`
+				CloseError string `json:"closeError"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(text), &line), "expected a log line, got %q", text)
+		lines = append(lines, stepLine{line.Action, line.Data.Error, line.Data.CloseError})
+	}
+	return lines[skip:]
+}
+
+// ctrlCWhileHeld sends a Ctrl-C to the binary's group while the stand-in's file
+// hold keeps rex running, removes the file once docket no longer listens and
+// requests are done, and requires docket to end cleanly with only its start-up
+// line on stderr. requests are those docket has to cut off before the release,
+// none for a step no request waits for.
+func (d *groupDocket) ctrlCWhileHeld(t *testing.T, x pageRex, hold string, requests *sync.WaitGroup) {
+	t.Helper()
+	d.signalGroup(t, syscall.SIGINT)
+	var last testsetup.LastSeen
+	require.Eventually(t, func() bool {
+		conn, err := net.Dial("tcp", strings.TrimPrefix(d.base, "http://"))
+		last.Set("%v", err)
+		if err == nil {
+			_ = conn.Close()
+		}
+		return err != nil
+	}, 3*time.Second, 10*time.Millisecond, "expected docket to stop listening, last dial %v", &last)
+	requests.Wait()
+	require.NoError(t, os.Remove(filepath.Join(x.dir, hold)), "expected to release the stand-in rex")
+	select {
+	case <-d.ended:
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "expected docket to end within 5s of the release")
+	}
+	require.NoError(t, d.cmd.Wait(), "expected docket to end cleanly at a Ctrl-C")
+	require.Equal(t, "docket on "+d.base+"/\n", d.stderr.String(), "expected only the start-up line on stderr")
+}
+
+func TestDocket_at_a_Ctrl_C_while_rex_opens_a_tab_for_a_page_start_logs_the_session(t *testing.T) {
+	t.Parallel()
+	x := newPageRex(t)
+	d := x.start(t, filepath.Join(t.TempDir(), "log.jsonl"))
+	x.hold(t, "hold")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	var requests sync.WaitGroup
+	defer requests.Wait()
+	defer cancel()
+	// docket waits 5s for its open requests and then cuts them off, before rex
+	// is released, so what this one gets is of no interest.
+	requests.Go(func() {
+		res, err := d.sendAsPage(ctx, "/api/sessions/start", startShop)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+	})
+	x.await(t, "window new")
+
+	d.ctrlCWhileHeld(t, x, "hold", &requests)
+
+	require.Equal(t, []stepLine{{Action: "session.started"}}, stepLines(t, d.log, 0), "expected the start finished and logged")
+}
+
+func TestDocket_at_a_Ctrl_C_during_a_step_of_a_restart_finishes_and_logs_it(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// hold keeps rex in the command asked.
+		hold, asked string
+		want        []stepLine
+	}{
+		{name: "opening the successor's tab", hold: "hold", asked: "window new",
+			want: []stepLine{{Action: "handoff.complete"}, {Action: "restart.opening"}, {Action: "session.started"}}},
+		{name: "closing the old tab", hold: "hold-close", asked: "window close",
+			want: []stepLine{{Action: "handoff.complete"}, {Action: "restart.opening"}, {Action: "session.started"}, {Action: "session.closed"}, {Action: "session.replaced"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			x := newPageRex(t)
+			log := filepath.Join(t.TempDir(), "log.jsonl")
+			first := x.start(t, log)
+			var started struct {
+				Token string `json:"token"`
+			}
+			body := first.postAsPage(t, "/api/sessions/start", startShop)
+			require.NoError(t, json.Unmarshal([]byte(body), &started), "expected a started session, got %q", body)
+			first.postAsPage(t, "/api/sessions/claude-1/started", `{"tab":"`+started.Token+`"}`)
+			first.postAsPage(t, "/api/sessions/claude-1/land", `{}`)
+			first.signalGroup(t, syscall.SIGINT)
+			first.awaitEnd(t, 5*time.Second)
+			handOffs := filepath.Join(filepath.Dir(log), "handovers")
+			require.NoError(t, os.MkdirAll(handOffs, 0o700), "expected to make the hand-off directory")
+			require.NoError(t, os.WriteFile(filepath.Join(handOffs, "claude-1.md"), []byte("carry on\nEND OF HANDOVER\n"), 0o600), "expected to write the hand-off")
+			require.NoError(t, os.Remove(filepath.Join(x.dir, "calls")), "expected to forget the calls of the start and the land")
+			x.hold(t, tt.hold)
+			landed := len(stepLines(t, log, 0))
+			// Its first look at the hand-off files is at once.
+			d := x.start(t, log)
+			x.await(t, tt.asked)
+
+			d.ctrlCWhileHeld(t, x, tt.hold, &sync.WaitGroup{})
+
+			require.Equal(t, tt.want, stepLines(t, log, landed), "expected the step under way finished and logged, and none begun")
+		})
+	}
 }

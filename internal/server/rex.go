@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -244,11 +245,15 @@ func rexReason(err error) string {
 }
 
 // run runs rex and returns its stdout. A failure reads as rex's stderr, or as
-// why rex did not run when it wrote none.
+// why rex did not run when it wrote none. rex runs in a process group of its own,
+// so that a Ctrl-C at docket does not end it, and the group is killed when ctx
+// ends.
 func (x rex) run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, x.program, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {

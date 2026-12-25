@@ -32,7 +32,9 @@ type Pool struct {
 // NewPool is a Pool with its slots free. It starts no goroutine; Close it when
 // its lexing is to end.
 func NewPool() *Pool {
-	// One place for each text that may be lexed at once.
+	// One place for each text that may be lexed at once. With none free a call
+	// of Lex waits, and gives no tokens when its limit passes or the pool is
+	// closed first.
 	return &Pool{slots: make(chan struct{}, maxLexing), closing: make(chan struct{})}
 }
 
@@ -98,7 +100,7 @@ func (p *Pool) Lex(lexer chroma.Lexer, body string, limit time.Duration) ([]high
 	// Buffered, so that work given up on can still end.
 	done := make(chan lexed, 1)
 	started := p.start(func() {
-		tokens, ok := highlight.Lex(stoppableLexer{Lexer: lexer, stop: stop, closing: p.closing}, body)
+		tokens, ok := highlight.Lex(stoppableLexer{Lexer: lexer, stop: stop}, body)
 		<-p.slots
 		done <- lexed{tokens, ok}
 	})
@@ -119,13 +121,12 @@ func (p *Pool) Lex(lexer chroma.Lexer, body string, limit time.Duration) ([]high
 	}
 }
 
-// stoppableLexer gives no more tokens once stop or closing is closed, and keeps
-// the text's CRLF line endings, which a file's tokens must join back to.
+// stoppableLexer gives no more tokens once stop is closed, and keeps the text's
+// CRLF line endings, which a file's tokens must join back to.
 type stoppableLexer struct {
 	chroma.Lexer
 
-	stop    <-chan struct{}
-	closing <-chan struct{}
+	stop <-chan struct{}
 }
 
 func (l stoppableLexer) Tokenise(body string, options ...chroma.TokeniseOption) (iter.Seq[chroma.Token], error) {
@@ -138,8 +139,6 @@ func (l stoppableLexer) Tokenise(body string, options ...chroma.TokeniseOption) 
 		for tok := range seq {
 			select {
 			case <-l.stop:
-				return
-			case <-l.closing:
 				return
 			default:
 			}

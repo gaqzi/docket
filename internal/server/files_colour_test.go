@@ -1,8 +1,8 @@
 // The replies of a coloured file as they go over the wire. A file read with its
 // tokens is the happy path; a slow reader, which a reply too large to write in
 // time cuts off, is the unhappy one. The encoding is a table; the size cap is
-// the small files that keep their tokens, the reply at the limit and the
-// replies past it.
+// the small files that keep their tokens, the reply at the limit, the replies
+// past it and a large file whose coloured reply is smaller than its plain one.
 
 package server_test
 
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -207,6 +208,38 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 	}
 }
 
+// randomCommentText is a Go file with one comment of 48 KiB of random characters
+// from a fixed seed, which gzip cannot shrink far.
+func randomCommentText() string {
+	r := rand.New(rand.NewPCG(1, 2))
+	comment := make([]byte, 48<<10)
+	for i := range comment {
+		comment[i] = byte('0' + r.IntN(75))
+	}
+
+	return "package cart\n\n// " + string(comment) + "\n"
+}
+
+// Gzipped, the coloured reply is about 40 KB, past 16 KiB; the plain reply
+// without gzip is about 56 KB.
+func TestFiles_a_large_go_file_keeps_its_tokens_when_gzipped_they_are_smaller_than_the_plain_reply(t *testing.T) {
+	t.Parallel()
+	text := randomCommentText()
+	f := startFiles(t)
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", text)
+	f.ask("s1", shop)
+
+	got := f.openAccepting("s1", "web/cart.go", "gzip")
+
+	var body struct {
+		Text   string            `json:"text"`
+		Tokens []json.RawMessage `json:"tokens"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(got.body), &body), "expected a JSON reply")
+	require.Equal(t, []any{"gzip", true, true}, []any{got.encoding, body.Text == text, len(body.Tokens) > 0}, "expected gzip, the whole text and tokens")
+}
+
 // busyGoText is a Go file of about 10 KiB with many short tokens, its names and
 // numbers varied so that it does not compress to next to nothing.
 func busyGoText() string {
@@ -287,10 +320,32 @@ func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
 	return unpacked(f.t, res.Header.Get("Content-Encoding"), wire.Bytes())
 }
 
+// slowRead is what a slow reader got of a text file.
+type slowRead struct {
+	Text   string            `json:"text"`
+	Tokens []json.RawMessage `json:"tokens"`
+}
+
+// readColouredSlowly is readSlowly, again while the reply is the whole text with
+// no tokens: docket gives up on a file's colours after 1 s, which a loaded
+// machine can take. Any other reply is returned, and a failed read ends the
+// test, at once. After a minute it returns the reply as it is.
+func (f *fileEnv) readColouredSlowly(session, path, text string, bytesPerSecond int) slowRead {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(f.t.Context(), time.Minute)
+	defer cancel()
+	for {
+		var got slowRead
+		require.NoError(f.t, json.Unmarshal([]byte(f.readSlowly(session, path, bytesPerSecond)), &got), "expected a JSON reply")
+		if got.Text != text || len(got.Tokens) > 0 || ctx.Err() != nil {
+			return got
+		}
+	}
+}
+
 // At 8 KB a second the plain, uncompressed reply of about 11 KB takes under a
 // second and a half, well within the 3 s the server gives a write; the coloured
-// one uncompressed, about 45 KB, does not get through in that time. The file is
-// small enough to be coloured in well under 1 s with the race detector on.
+// one uncompressed, about 45 KB, does not get through in that time.
 func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *testing.T) {
 	t.Parallel()
 	text := busyGoText()
@@ -299,12 +354,7 @@ func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *tes
 	f.put(shop, "web/total.go", text)
 	f.ask("s1", shop)
 
-	body := f.readSlowly("s1", "web/total.go", 8_000)
+	got := f.readColouredSlowly("s1", "web/total.go", text, 8_000)
 
-	var got struct {
-		Text   string            `json:"text"`
-		Tokens []json.RawMessage `json:"tokens"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(body), &got), "expected a JSON reply")
 	require.Equal(t, []any{text, true}, []any{got.Text, len(got.Tokens) > 0}, "the whole text, with tokens")
 }

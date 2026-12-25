@@ -116,7 +116,7 @@ func (s *server) readStartRequest(w http.ResponseWriter, r *http.Request) (start
 // failure is only written to stderr: the body can be read without one.
 func (s *server) setReadDeadline(connection *http.ResponseController, deadline time.Time) {
 	if err := connection.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		fmt.Fprintf(s.stderr, "cannot set the read deadline to %v: %v\n", deadline, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot set the read deadline to %v: %v\n", deadline, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 	}
 }
 

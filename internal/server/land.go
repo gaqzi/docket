@@ -101,9 +101,8 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
-	var public *publicError
-	if errors.As(err, &public) {
-		fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause)
+	if public, ok := errors.AsType[*publicError](err); ok {
+		_, _ = fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		writeError(w, http.StatusConflict, public.text)
 		return
 	}

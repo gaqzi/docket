@@ -198,20 +198,19 @@ func (x rex) closeWindow(ctx context.Context, window string) error {
 	return nil
 }
 
-// failedRun is a run of rex that wrote why it failed: message is its stderr.
-type failedRun struct {
+// runError is a run of rex that wrote why it failed: message is its stderr.
+type runError struct {
 	message string
 	cause   error
 }
 
-func (e *failedRun) Error() string { return e.message }
-func (e *failedRun) Unwrap() error { return e.cause }
+func (e *runError) Error() string { return e.message }
+func (e *runError) Unwrap() error { return e.cause }
 
 // rexReason is what rex wrote about the failure, or err's text when it wrote
 // nothing.
 func rexReason(err error) string {
-	var failed *failedRun
-	if errors.As(err, &failed) {
+	if failed, ok := errors.AsType[*runError](err); ok {
 		return failed.message
 	}
 	return err.Error()
@@ -229,7 +228,7 @@ func (x rex) run(ctx context.Context, args ...string) ([]byte, error) {
 			return nil, context.Cause(ctx)
 		}
 		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return nil, &failedRun{message: message, cause: err}
+			return nil, &runError{message: message, cause: err}
 		}
 		return nil, err
 	}

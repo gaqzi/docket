@@ -80,7 +80,7 @@ func readHandOff(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	content, err := io.ReadAll(io.LimitReader(file, maxBodyBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("cannot read the hand-off %s: %w", path, err)
@@ -151,7 +151,7 @@ func (s *server) poll(ctx context.Context) {
 	defer s.pollMu.Unlock()
 	for _, l := range s.openLandings() {
 		if err := s.follow(ctx, l); err != nil {
-			fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %v\n", l.Session, err)
+			_, _ = fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %v\n", l.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		}
 	}
 }
@@ -312,7 +312,7 @@ func (s *server) lookForLastHandOff(session string) error {
 		return err
 	}
 	if err != nil {
-		fmt.Fprintf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		return nil
 	}
 	handOff, complete := parseHandOff(content)
@@ -339,7 +339,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	}
 	s.tried[step] = true
 	if err != nil {
-		fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %v\n", l.Session, err)
+		_, _ = fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %v\n", l.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		return s.recordSession(l.Session, board.ActionHandOffAskFailed,
 			board.AskFailed{Error: "rex could not ask for the hand-off: " + rexReason(err)})
 	}

@@ -159,7 +159,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	defer s.markOpening(token)()
 	started, err := s.openSessionTab(ctx, board.Started{Token: token, Project: req.Project, Dir: filepath.Join(s.workspace, req.Project), Mode: req.Mode, Prompt: req.Prompt})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, rexText(err))
 		return
 	}
 	started.Mark = mark

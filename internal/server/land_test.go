@@ -48,13 +48,13 @@ func typingCalls(block, message string) [][]string {
 
 // startLand is startRex with the log's folder given to the server, and returns
 // that folder.
-func startLand(t *testing.T) (*rexEnv, string) {
+func startLand(t *testing.T, change ...func(*rexSetup)) (*rexEnv, string) {
 	t.Helper()
 	var logDir string
-	e := startRex(t, func(s *rexSetup) {
+	e := startRex(t, append([]func(*rexSetup){func(s *rexSetup) {
 		logDir = filepath.Dir(s.home)
 		s.logDir = logDir
-	})
+	}}, change...)...)
 	return e, logDir
 }
 
@@ -341,27 +341,34 @@ func TestServer_a_land_rex_cannot_type_logs_land_failed_and_can_be_asked_again(t
 		// before the land is asked again.
 		before func(e *rexEnv)
 		calls  []string
+		// stderr is what the failed land writes there.
+		stderr string
 	}{
-		{"the message cannot be sent", "fail-send", sameServer, []string{"window ls", "send -s"}},
-		{"Enter cannot be sent", "fail-send-key", sameServer, []string{"window ls", "send -s", "send-key -s"}},
-		{"docket restarts after the failure", "fail-send", (*rexEnv).restarted, []string{"window ls", "send -s"}},
+		{"the message cannot be sent", "fail-send", sameServer, []string{"window ls", "send -s"},
+			"Docket could not type into this session's tab.: rex could not send to block block:b1: Error: no server\n"},
+		{"Enter cannot be sent", "fail-send-key", sameServer, []string{"window ls", "send -s", "send-key -s"},
+			"Docket could not type into this session's tab.: rex could not press Enter in block block:b1: Error: no server\n"},
+		{"docket restarts after the failure", "fail-send", (*rexEnv).restarted, []string{"window ls", "send -s"},
+			"Docket could not type into this session's tab.: rex could not send to block block:b1: Error: no server\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			e, _ := startLand(t)
+			stderr := &syncBuffer{}
+			e, _ := startLand(t, func(s *rexSetup) { s.stderr = stderr })
 			e.linked("claude-1")
 			e.standIn(tt.fails, "Error: no server\n")
 			before := len(e.commands())
 
 			failed := e.land("claude-1")
-			calls, actions, shown := e.commands()[before:], e.actions(), e.load()
+			calls, actions, shown, written := e.commands()[before:], e.actions(), e.load(), stderr.String()
 			e.removeStandIn(tt.fails)
 			tt.before(e)
 			again := e.land("claude-1")
 
 			e.requireNotLanded(cannotType, failed)
 			require.Equal(t, tt.calls, calls, "the rex calls of the failed land")
+			require.Equal(t, tt.stderr, written, "the failed land written to stderr")
 			require.Equal(t, []string{"session.started", "session.linked", "land.requested", "land.failed"}, actions, "the failure logged")
 			e.requireJSON(e.loadedBoard(4, e.linkedSession("claude-1")), shown, 200)
 			e.requireJSON(`{}`, again, 200)

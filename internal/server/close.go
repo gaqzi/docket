@@ -34,7 +34,7 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.rex.closeWindow(ctx, window); err != nil {
-		writeError(w, http.StatusConflict, err.Error())
+		writeError(w, http.StatusConflict, rexText(err))
 		return
 	}
 	s.mu.Lock()

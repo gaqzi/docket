@@ -151,7 +151,7 @@ func (s *server) poll(ctx context.Context) {
 	defer s.pollMu.Unlock()
 	for _, l := range s.openLandings() {
 		if err := s.follow(ctx, l); err != nil {
-			_, _ = fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %v\n", l.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			_, _ = fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		}
 	}
 }
@@ -339,9 +339,9 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	}
 	s.tried[step] = true
 	if err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %v\n", l.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		_, _ = fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		return s.recordSession(l.Session, board.ActionHandOffAskFailed,
-			board.AskFailed{Error: "rex could not ask for the hand-off: " + rexReason(err)})
+			board.AskFailed{Error: couldNot("ask for the hand-off: " + rexReason(err))})
 	}
 	return s.recordSession(l.Session, board.ActionHandOffAskedAgain, struct{}{})
 }
@@ -485,7 +485,7 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rexText(cause)})
 	return err
 }
 
@@ -509,7 +509,7 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 		ctx, cancel := s.rex.limited(ctx, "a close")
 		defer cancel()
 		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
-			replaced.CloseError = err.Error()
+			replaced.CloseError = rexText(err)
 		} else if err := s.recordSession(l.Session, board.ActionClosed, board.Closed{Window: l.Started.Window}); err != nil {
 			return err
 		}

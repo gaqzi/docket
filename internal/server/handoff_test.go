@@ -717,10 +717,15 @@ func TestServer_a_request_for_the_hand_off_that_rex_cannot_type_shows_the_failur
 		name  string
 		fails string
 		calls []string
+		// stderr is what the failure writes there.
+		stderr string
 	}{
-		{"the tab cannot be found", "fail-window-ls", []string{"window ls"}},
-		{"the message cannot be sent", "fail-send", []string{"window ls", "send -s"}},
-		{"Enter cannot be sent", "fail-send-key", typingCommands},
+		{"the tab cannot be found", "fail-window-ls", []string{"window ls"},
+			"cannot ask session claude-1 for its hand-off: rex could not list the windows of session docket: Error: no server\n"},
+		{"the message cannot be sent", "fail-send", []string{"window ls", "send -s"},
+			"cannot ask session claude-1 for its hand-off: rex could not send to block block:b1: Error: no server\n"},
+		{"Enter cannot be sent", "fail-send-key", typingCommands,
+			"cannot ask session claude-1 for its hand-off: rex could not press Enter in block block:b1: Error: no server\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -739,9 +744,23 @@ func TestServer_a_request_for_the_hand_off_that_rex_cannot_type_shows_the_failur
 			require.Equal(t, tt.calls, e.newCommands(calls), "tried once")
 			require.Equal(t, []loggedLine{{"claude-1", "handoff.ask-failed", map[string]any{"error": askFailed}}}, e.newLines(lines), "the failure logged")
 			require.Equal(t, note(askFailed), e.label("claude-1"), "the failure shown")
-			require.Contains(t, stderr.String(), "Error: no server", "rex's error on stderr")
+			require.Equal(t, tt.stderr, stderr.String(), "the failure written to stderr")
 		})
 	}
+}
+
+func TestServer_a_poll_that_rex_fails_writes_why_to_stderr(t *testing.T) {
+	t.Parallel()
+	stderr := &syncBuffer{}
+	e, logDir := landedEnv(t, func(s *rexSetup) { s.stderr = stderr })
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "restart.opening")
+	// With a tab asked for and not logged, the poll must list the windows.
+	e.standIn("fail-window-ls", "Error: no server\n")
+
+	e.poll(time.Minute)
+
+	require.Equal(t, "cannot go on with the landing of session claude-1: rex could not list the windows of session docket: Error: no server\n", stderr.String(), "the failed poll written to stderr")
 }
 
 func TestServer_a_hand_off_completed_after_the_request_for_it_failed_restarts_the_session(t *testing.T) {

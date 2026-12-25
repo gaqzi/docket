@@ -102,7 +102,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	if public, ok := errors.AsType[*publicError](err); ok {
-		_, _ = fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		_, _ = fmt.Fprintf(s.stderr, "%s: %s\n", public.text, rexText(public.cause)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		writeError(w, http.StatusConflict, public.text)
 		return
 	}
@@ -149,7 +149,7 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 	}
 	if err != nil {
 		if logErr := s.recordSession(session, board.ActionLandFailed, struct{}{}); logErr != nil {
-			err = fmt.Errorf("%w; and cannot log %s of session %s: %v", err, board.ActionLandFailed, session, logErr)
+			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", board.ActionLandFailed, session, logErr))
 		}
 		return false, &publicError{text: cannotTypeText, cause: err}
 	}

@@ -44,13 +44,13 @@ func (x rex) limited(ctx context.Context, use string) (context.Context, context.
 func (x rex) ensureSession(ctx context.Context) error {
 	listed, err := x.listsSession(ctx)
 	if err != nil {
-		return fmt.Errorf("rex could not list its sessions: %w", err)
+		return actionFailed(fmt.Errorf("list its sessions: %w", err))
 	}
 	if listed {
 		return nil
 	}
 	if _, err := x.run(ctx, "new", rexSession); err != nil {
-		return fmt.Errorf("rex could not create session %s: %w", rexSession, err)
+		return actionFailed(fmt.Errorf("create session %s: %w", rexSession, err))
 	}
 	return nil
 }
@@ -93,13 +93,13 @@ func (x rex) openWindow(ctx context.Context, t tab) (string, error) {
 	}
 	out, err := x.run(ctx, slices.Concat(args, []string{"--"}, t.command)...)
 	if err != nil {
-		return "", fmt.Errorf("rex could not open the tab: %w", err)
+		return "", actionFailed(fmt.Errorf("open the tab: %w", err))
 	}
 	var window struct {
 		ID string `json:"window_id"`
 	}
 	if err := json.Unmarshal(out, &window); err != nil || window.ID == "" {
-		return "", fmt.Errorf("rex could not open the tab: no window_id in %q", out)
+		return "", actionFailed(fmt.Errorf("open the tab: no window_id in %q", out))
 	}
 	return window.ID, nil
 }
@@ -115,7 +115,7 @@ type window struct {
 func (x rex) windows(ctx context.Context) ([]window, error) {
 	out, err := x.run(ctx, "window", "ls", "-s", rexSession, "--json")
 	if err != nil {
-		return nil, fmt.Errorf("rex could not list the windows of session %s: %w", rexSession, err)
+		return nil, actionFailed(fmt.Errorf("list the windows of session %s: %w", rexSession, err))
 	}
 	var list struct {
 		Windows []window `json:"windows"`
@@ -163,7 +163,7 @@ const enterPause = 500 * time.Millisecond
 // once the line is pasted.
 func (x rex) typeLine(ctx context.Context, block, line string, mayEnter func() error) error {
 	if _, err := x.run(ctx, "send", "-s", rexSession, "-b", block, "\x1b[200~"+line+"\x1b[201~"); err != nil {
-		return fmt.Errorf("rex could not send to block %s: %w", block, err)
+		return actionFailed(fmt.Errorf("send to block %s: %w", block, err))
 	}
 	select {
 	case <-time.After(enterPause):
@@ -179,7 +179,7 @@ func (x rex) typeLine(ctx context.Context, block, line string, mayEnter func() e
 // pressEnter presses Enter in the block.
 func (x rex) pressEnter(ctx context.Context, block string) error {
 	if _, err := x.run(ctx, "send-key", "-s", rexSession, "-b", block, "enter"); err != nil {
-		return fmt.Errorf("rex could not press Enter in block %s: %w", block, err)
+		return actionFailed(fmt.Errorf("press Enter in block %s: %w", block, err))
 	}
 	return nil
 }
@@ -193,9 +193,30 @@ func (x rex) closeWindow(ctx context.Context, window string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("rex could not close the tab: %w", err)
+		return actionFailed(fmt.Errorf("close the tab: %w", err))
 	}
 	return nil
+}
+
+// actionError is a rex action that failed. Its text names the action and why;
+// rexText gives the sentence the owner reads.
+type actionError struct{ cause error }
+
+func (e *actionError) Error() string { return e.cause.Error() }
+func (e *actionError) Unwrap() error { return e.cause }
+
+func actionFailed(cause error) error { return &actionError{cause: cause} }
+
+// couldNot is the sentence for an action rex did not get done.
+func couldNot(what string) string { return "rex could not " + what }
+
+// rexText is err's text as docket shows and logs it: "rex could not <action>:
+// <why>" for a failed rex action, else err's own.
+func rexText(err error) string {
+	if _, ok := errors.AsType[*actionError](err); ok {
+		return couldNot(err.Error())
+	}
+	return err.Error()
 }
 
 // runError is a run of rex that wrote why it failed: message is its stderr.
@@ -207,13 +228,13 @@ type runError struct {
 func (e *runError) Error() string { return e.message }
 func (e *runError) Unwrap() error { return e.cause }
 
-// rexReason is what rex wrote about the failure, or err's text when it wrote
-// nothing.
+// rexReason is what rex wrote about the failure, or rexText of err when it
+// wrote nothing.
 func rexReason(err error) string {
 	if failed, ok := errors.AsType[*runError](err); ok {
 		return failed.message
 	}
-	return err.Error()
+	return rexText(err)
 }
 
 // run runs rex and returns its stdout. A failure reads as rex's stderr, or as

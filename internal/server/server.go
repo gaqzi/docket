@@ -392,6 +392,7 @@ func writeShell(w http.ResponseWriter, head string, report []byte, view string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// The ID is minted per response, so a cached shell would share one.
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	_, _ = fmt.Fprintf(w, pageshell.Template, head, page, report, currentPageBuild, view) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
@@ -410,6 +411,7 @@ func serveApp(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	// A reload after a newer build must not take a cached copy.
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	_, _ = w.Write(web.App) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 
@@ -417,6 +419,7 @@ func serveStyle(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	// A reload after a newer build must not take a cached copy.
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Docket-Page-Build", currentPageBuild)
 	_, _ = w.Write(web.Style) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 }
 

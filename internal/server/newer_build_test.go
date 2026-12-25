@@ -1,8 +1,10 @@
 // How an open page learns of a newer build: the id of the page files in the
 // shell and on each board reply, the files it is made from, and page files a
-// reload fetches anew. That other content gives another id is in
-// internal/pageshell/pageshell_test.go; a restart with another stylesheet, and
-// the offer to reload, are in e2e/newer-version.spec.ts.
+// reload fetches anew. Also the same id on each reply with a page file, by which
+// the service worker tells that what it downloaded is all of one build. That
+// other content gives another id is in internal/pageshell/pageshell_test.go; a
+// restart with another stylesheet, and the offer to reload, are in
+// e2e/newer-version.spec.ts.
 
 package server_test
 
@@ -82,6 +84,28 @@ func TestServer_a_reload_revalidates_the_page_files(t *testing.T) {
 			got, header := e.get(tt.path)
 
 			require.Equal(t, []any{200, "no-cache"}, []any{got.status, header.Get("Cache-Control")}, "expected status and Cache-Control of "+tt.path)
+		})
+	}
+}
+
+func TestServer_a_reply_with_a_page_file_carries_the_page_build_id_of_the_shell(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	id := pageBuildIn(t, e.do("GET", "/", "", "").body)
+	tests := []struct {
+		name, path string
+	}{
+		{"the board page", "/"},
+		{"the work page", "/work"},
+		{"the backlog page", "/backlog"},
+		{"the app", "/app.js"},
+		{"the stylesheet", "/style.css"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, header := e.get(tt.path)
+
+			require.Equal(t, []any{200, id}, []any{got.status, header.Get("Docket-Page-Build")}, "expected status and Docket-Page-Build of "+tt.path)
 		})
 	}
 }

@@ -8,7 +8,9 @@ import (
 )
 
 // Template is the shell, a format of the head links, the page id, the report,
-// the page build id and the view.
+// the page build id and the view. web/sw.js rewrites the page id, the view and
+// the links to app.js and style.css in every page it hands out, fresh from
+// docket or kept, and does not keep a page where one is missing.
 const Template = `<!DOCTYPE html>
 <html>
 <head>

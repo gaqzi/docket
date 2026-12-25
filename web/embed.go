@@ -33,7 +33,8 @@ var Icon192 []byte
 //go:embed icon-512.png
 var Icon512 []byte
 
-// ServiceWorker is the script that shows a pushed notification.
+// ServiceWorker is the script that shows a pushed notification and keeps the
+// page's files, to bring the page up when the server cannot be reached.
 //
 //go:embed sw.js
 var ServiceWorker []byte

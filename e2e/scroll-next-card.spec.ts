@@ -225,7 +225,7 @@ const thumbMiddle = (page: Page) =>
     };
   });
 
-test("the page goes to the card docket moves the owner to", async ({
+test("the page goes to the card docket moves the owner to", { tag: "@long" }, async ({
   page,
   request,
 }) => {

@@ -117,7 +117,9 @@ async function sourcesTopToBottom(stack: Locator): Promise<string[]> {
   );
 }
 
-test("what arrives while the page is open goes after what is shown", async ({ page }) => {
+test("what arrives while the page is open goes after what is shown", { tag: "@long" }, async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1920, height: 900 });
 
   await test.step("a lane that comes back opens right of the lane shown", async () => {

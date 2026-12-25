@@ -222,7 +222,7 @@ const answeredInLog = () =>
     .filter((line) => line.action === "card.answered")
     .map((line) => line.data.card);
 
-test("the owner switches between the threads, Work and the backlog by tab", async ({
+test("the owner switches between the threads, Work and the backlog by tab", { tag: "@long" }, async ({
   page,
   request,
 }) => {

@@ -461,7 +461,9 @@ self.addEventListener("push", () => {});
 self.addEventListener("notificationclick", () => {});
 `;
 
-test("a reload while docket cannot be reached", async ({ browser }) => {
+test("a reload while docket cannot be reached", { tag: "@long" }, async ({
+  browser,
+}) => {
   const buildDir = mkdtempSync(join(tmpdir(), "docket-offline-"));
   const restyled = buildRestyled(buildDir);
   // The steps that need it report a failed build.

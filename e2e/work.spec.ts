@@ -312,7 +312,7 @@ const partsInView = (line: Locator) =>
     };
   });
 
-test("a Work line is one line high and a project at most 800 wide", async ({
+test("a Work line is one line high and a project at most 800 wide", { tag: "@long" }, async ({
   page,
 }) => {
   const title = "A very long title ".repeat(30).trim();

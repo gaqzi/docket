@@ -216,7 +216,7 @@ const unsentIn = (page: Page) =>
     JSON.parse(localStorage.getItem("docket.unsent") ?? "[]"),
   );
 
-test("a pick that cannot be sent is kept across a reload and lands once", async ({
+test("a pick that cannot be sent is kept across a reload and lands once", { tag: "@long" }, async ({
   page,
   request,
 }) => {

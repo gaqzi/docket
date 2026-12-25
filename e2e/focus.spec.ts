@@ -169,7 +169,10 @@ test("focus stays on the card when the owner clicks the board's ground", async (
   });
 });
 
-test("an answered or parked card keeps its state and takes the focused outline", async ({ page, request }) => {
+test("an answered or parked card keeps its state and takes the focused outline", { tag: "@long" }, async ({
+  page,
+  request,
+}) => {
   const line = "rgb(240, 223, 175)";
   const ground = "rgb(79, 79, 79)";
   await page.emulateMedia({ colorScheme: "dark" });

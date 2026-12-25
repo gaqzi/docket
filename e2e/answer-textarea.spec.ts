@@ -134,7 +134,11 @@ test("the empty field is one line high and 20 characters wide", async ({ page })
   expect(without.width, "20 characters wide without placeholder").toBeCloseTo(twenty, 0);
 });
 
-test("the field widens as the owner types", async ({ page, browser, request }) => {
+test("the field widens as the owner types", { tag: "@long" }, async ({
+  page,
+  browser,
+  request,
+}) => {
   test.setTimeout(120_000);
   await focused(page);
   const empty = await measure(field(page, "c1"));

@@ -8,9 +8,11 @@ import Set exposing (Set)
 
 {-| The unclosed beads of the projects docket knows, as the server lists them.
 seq is the log seq the reply holds every change up to; 0 when it named none.
+workspace is the folder sessions can be started in, "" when docket has none.
 -}
 type alias Backlog =
     { seq : Int
+    , workspace : String
     , projects : List Project
     }
 
@@ -25,11 +27,13 @@ type alias Ref =
 
 {-| A project of the backlog. error is why its beads could not be listed, and
 readyError why the ready ones could not be told apart; each is the sentence the
-server words, to be shown as it is.
+server words, to be shown as it is. startAs is the name a start takes for the
+project, Nothing when no session can be started in it.
 -}
 type alias Project =
     { project : String
     , name : String
+    , startAs : Maybe String
     , beads : List Item
     , error : Maybe String
     , readyError : Maybe String
@@ -146,16 +150,18 @@ epicAbove listed passed item =
 -}
 decoder : Decoder Backlog
 decoder =
-    Decode.map2 Backlog
+    Decode.map3 Backlog
         (Decode.oneOf [ Decode.field "seq" Decode.int, Decode.succeed 0 ])
+        (Decode.oneOf [ Decode.field "workspace" Decode.string, Decode.succeed "" ])
         (Decode.field "projects" (Decode.list projectDecoder))
 
 
 projectDecoder : Decoder Project
 projectDecoder =
-    Decode.map5 Project
+    Decode.map6 Project
         (Decode.field "project" Decode.string)
         (Decode.field "name" Decode.string)
+        (Decode.maybe (Decode.field "startAs" Decode.string))
         (Decode.field "beads" (Decode.list itemDecoder))
         (Decode.maybe (Decode.field "error" Decode.string))
         (Decode.maybe (Decode.field "readyError" Decode.string))
@@ -180,6 +186,7 @@ encode : Backlog -> Encode.Value
 encode backlog =
     Encode.object
         [ ( "seq", Encode.int backlog.seq )
+        , ( "workspace", Encode.string backlog.workspace )
         , ( "projects", Encode.list encodeProject backlog.projects )
         ]
 
@@ -191,6 +198,7 @@ encodeProject project =
          , ( "name", Encode.string project.name )
          , ( "beads", Encode.list encodeItem project.beads )
          ]
+            ++ optionalString "startAs" project.startAs
             ++ optionalString "error" project.error
             ++ optionalString "readyError" project.readyError
         )

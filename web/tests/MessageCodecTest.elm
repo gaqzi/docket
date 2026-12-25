@@ -67,6 +67,8 @@ suite =
                 , ( "ReportReplied Refused", Main.ReportReplied "page-1:r2" (Outbox.Refused "attachments over 32 MiB") )
                 , ( "ReportReplied Failed", Main.ReportReplied "page-1:r3" Outbox.Failed )
                 , ( "ReportReplied Conflicted", Main.ReportReplied "page-1:r4" (Outbox.Conflicted "page names thread c2 that docket does not have") )
+                , ( "BeadTicked", Main.BeadTicked { project = "/w/alpha", id = "al-1" } )
+                , ( "SelectionStartPressed", Main.SelectionStartPressed )
                 , ( "ReportsListed", Main.ReportsListed [ { id = "page-1:r1", text = "slow on bus", files = [ "shot.png" ] } ] )
                 , ( "ReportRead Gone", Main.ReportRead "page-1:r1" Outbox.Gone )
                 , ( "ReportRead Unread", Main.ReportRead "page-1:r1" Outbox.Unread )
@@ -360,7 +362,7 @@ fullBead =
 backlogRead : Result String Backlog.Backlog
 backlogRead =
     Decode.decodeString Backlog.decoder
-        """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","parent":"al-9","labels":["ui"],"ready":true},{"id":"al-2","title":"Pick a font","status":"blocked","priority":0,"type":"bug","labels":[],"ready":false}],"readyError":"bd could not tell which beads are ready: bd did not answer in time"},{"project":"/w/beta","name":"beta","beads":[],"error":"bd could not list the beads: Error: database is locked"}]}"""
+        """{"workspace":"~/workspace","projects":[{"project":"/w/alpha","name":"alpha","startAs":"alpha","beads":[{"id":"al-1","title":"Fix the login","status":"open","priority":1,"type":"task","parent":"al-9","labels":["ui"],"ready":true},{"id":"al-2","title":"Pick a font","status":"blocked","priority":0,"type":"bug","labels":[],"ready":false}],"readyError":"bd could not tell which beads are ready: bd did not answer in time"},{"project":"/w/beta","name":"beta","beads":[],"error":"bd could not list the beads: Error: database is locked"}]}"""
         |> Result.mapError Decode.errorToString
 
 

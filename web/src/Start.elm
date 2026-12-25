@@ -1,4 +1,4 @@
-module Start exposing (Pending, Refusal, State, Wait, close, counting, decoder, empty, encode, fromStorage, listed, loadWrites, open, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
+module Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, firstPrompt, follow, fromStorage, listed, loadWrites, open, openOn, pickMode, pickProject, reply, restored, submit, tick, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -17,7 +17,16 @@ import Sync
 {-| The form and its starts. A project or mode of "" is not chosen. made counts
 the starts this page has submitted, and names them. wait is the start the form
 shows and sends, queued the stored ones to send after it, and held the refused
-ones, oldest first, that the form takes back one at a time.
+ones, oldest first, that the form takes back one at a time. refused is docket's
+reason against what the form holds. onForm is the refused start on beads that
+the form shows: it stays stored as it was submitted, apart from what is typed
+since, until the form is submitted again or opened on the ticked beads. A
+refused plain start leaves storage once the form takes it back.
+
+beads is Nothing for a plain start, else the ids of the beads the start is on,
+held apart from the prompt. blank says that such a start was submitted without a
+prompt.
+
 -}
 type alias State =
     { shown : Bool
@@ -30,6 +39,18 @@ type alias State =
     , wait : Maybe Wait
     , queued : List Pending
     , held : List Refusal
+    , beads : Maybe (List String)
+    , blank : Bool
+    , onForm : Maybe Refusal
+    }
+
+
+{-| The beads ticked on the backlog: the name a start takes for their project,
+and their ids in the order the backlog shows them.
+-}
+type alias Selection =
+    { project : String
+    , beads : List String
     }
 
 
@@ -52,10 +73,11 @@ type alias Pending =
     , project : String
     , mode : String
     , prompt : String
+    , beads : Maybe (List String)
     }
 
 
-{-| A refused start the form has not yet taken back, and docket's reason. A
+{-| A refused start the page still holds, and docket's reason. A
 paused one was restored from a report and is never written to storage.
 -}
 type alias Refusal =
@@ -77,6 +99,9 @@ empty =
     , wait = Nothing
     , queued = []
     , held = []
+    , beads = Nothing
+    , blank = False
+    , onForm = Nothing
     }
 
 
@@ -100,7 +125,7 @@ fromStorage text =
 
 
 {-| The writes to storage that loading a page over this causes: the removal of a
-held start the form takes back.
+held plain start the form takes back.
 -}
 loadWrites : String -> List Encode.Value
 loadWrites text =
@@ -145,7 +170,10 @@ waitingFor start state =
         | project = start.project
         , mode = start.mode
         , prompt = start.prompt
+        , beads = start.beads
+        , blank = False
         , refused = Nothing
+        , onForm = Nothing
         , wait = Just (firstAttempt start.id)
     }
 
@@ -182,7 +210,7 @@ storedEntries state =
                     []
     in
     List.map (\start -> ( start.id, encodePending start )) unsent
-        ++ (state.held
+        ++ ((Maybe.withDefault [] (Maybe.map List.singleton state.onForm) ++ state.held)
                 |> List.filter (not << .paused)
                 |> List.map (\refusal -> ( refusal.start.id, encodeRefusal refusal ))
            )
@@ -221,8 +249,8 @@ entryWrites before after =
            )
 
 
-{-| Shows the form. One with no start waiting and no refusal on it, as closing it on a
-blank prompt leaves it, takes back the oldest held start.
+{-| Shows the form, as a plain one unless its start waits or docket refused what
+it holds. A plain one with a blank prompt takes back the oldest held start.
 -}
 open : State -> State
 open state =
@@ -231,11 +259,69 @@ open state =
         shown =
             { state | shown = True }
     in
-    if state.wait == Nothing && state.refused == Nothing then
-        takeBack shown |> Maybe.withDefault shown
+    if state.wait /= Nothing || state.refused /= Nothing then
+        shown
 
     else
-        shown
+        asPlain shown
+
+
+{-| The form as a plain one, which takes back the oldest held start when its
+prompt is blank.
+-}
+asPlain : State -> State
+asPlain state =
+    let
+        plain : State
+        plain =
+            { state | beads = Nothing, blank = False }
+    in
+    if isBlank plain.prompt then
+        takeBack plain |> Maybe.withDefault plain
+
+    else
+        plain
+
+
+{-| Shows the form on these beads, keeping its text and mode and dropping
+docket's refusal, whose start leaves storage. A waiting start is shown as it is.
+-}
+openOn : Selection -> State -> State
+openOn selection state =
+    if state.wait /= Nothing then
+        { state | shown = True }
+
+    else
+        { state
+            | shown = True
+            , project = selection.project
+            , beads = Just selection.beads
+            , refused = Nothing
+            , onForm = Nothing
+            , blank = False
+        }
+
+
+{-| A form on beads takes the ones ticked now, and with none ticked keeps its
+project. A plain form, a waiting one and one docket refused stay as they are.
+-}
+follow : Maybe Selection -> State -> State
+follow selection state =
+    if state.beads == Nothing || state.wait /= Nothing || state.refused /= Nothing then
+        state
+
+    else
+        case selection of
+            Just ticked ->
+                { state | project = ticked.project, beads = Just ticked.beads }
+
+            Nothing ->
+                { state | beads = Just [] }
+
+
+isBlank : String -> Bool
+isBlank prompt =
+    String.isEmpty (String.trim prompt)
 
 
 {-| The form holding the oldest held start under its refusal; Nothing when none
@@ -244,14 +330,22 @@ is held.
 takeBack : State -> Maybe State
 takeBack state =
     case state.held of
-        { start, why } :: later ->
+        ({ start, why } as refusal) :: later ->
             Just
                 { state
                     | shown = True
                     , project = start.project
                     , mode = start.mode
                     , prompt = start.prompt
+                    , beads = start.beads
+                    , blank = False
                     , refused = Just why
+                    , onForm =
+                        if start.beads == Nothing then
+                            Nothing
+
+                        else
+                            Just refusal
                     , wait = Nothing
                     , held = later
                 }
@@ -262,12 +356,18 @@ takeBack state =
 
 {-| Closes the form, on Esc or its close button. With no start waiting, a blank
 prompt and a start held, it also drops the refusal on the form, so that opening
-it takes the oldest held start back.
+it takes the oldest held start back. A refused start on beads goes back to the
+end of the held ones.
 -}
 close : State -> State
 close state =
-    if state.wait == Nothing && String.isEmpty (String.trim state.prompt) && not (List.isEmpty state.held) then
-        { state | shown = False, refused = Nothing }
+    if state.wait == Nothing && isBlank state.prompt && not (List.isEmpty state.held) then
+        { state
+            | shown = False
+            , refused = Nothing
+            , onForm = Nothing
+            , held = state.held ++ Maybe.withDefault [] (Maybe.map List.singleton state.onForm)
+        }
 
     else
         { state | shown = False }
@@ -305,7 +405,7 @@ pickMode mode state =
 
 typePrompt : String -> State -> State
 typePrompt prompt state =
-    unlessWaiting { state | prompt = prompt } state
+    unlessWaiting { state | prompt = prompt, blank = False } state
 
 
 {-| The changed state, or the held one while its start waits.
@@ -320,12 +420,16 @@ unlessWaiting changed held =
 
 
 {-| Submits what the form holds; returns the state and the start to send now,
-none while one already waits.
+none while one already waits or with no bead left to start on. A start on beads
+with a blank prompt is not sent either, and the form says so.
 -}
 submit : String -> State -> ( State, Maybe Pending )
 submit page state =
-    if state.wait /= Nothing then
+    if state.wait /= Nothing || state.beads == Just [] then
         ( state, Nothing )
+
+    else if state.beads /= Nothing && isBlank state.prompt then
+        ( { state | blank = True }, Nothing )
 
     else
         let
@@ -338,6 +442,8 @@ submit page state =
                 { state
                     | made = made
                     , refused = Nothing
+                    , onForm = Nothing
+                    , blank = False
                     , wait = Just (firstAttempt (page ++ ":s" ++ String.fromInt made))
                 }
         in
@@ -357,6 +463,23 @@ toSend state =
                 Just (pending wait state)
 
         Nothing ->
+            Nothing
+
+
+{-| The start this answer confirms: the one waiting under the id, when docket
+took it.
+-}
+confirmed : String -> Sync.Reply -> State -> Maybe Pending
+confirmed id outcome state =
+    case ( state.wait, outcome ) of
+        ( Just wait, Sync.Landed _ ) ->
+            if wait.id == id then
+                Just (pending wait state)
+
+            else
+                Nothing
+
+        _ ->
             Nothing
 
 
@@ -448,12 +571,40 @@ restored live saved =
         | made = live.made
         , wait = Maybe.map (\wait -> { wait | paused = True }) saved.wait
         , held = List.map (\refusal -> { refusal | paused = True }) saved.held
+        , onForm = Maybe.map (\refusal -> { refusal | paused = True }) saved.onForm
     }
 
 
 pending : Wait -> State -> Pending
 pending wait state =
-    { id = wait.id, project = state.project, mode = state.mode, prompt = state.prompt }
+    { id = wait.id, project = state.project, mode = state.mode, prompt = state.prompt, beads = state.beads }
+
+
+{-| Whether a bead id may go into a first prompt: an ASCII letter or digit, then
+any of those, dots, underscores and hyphens. Any other could carry instructions
+of its own.
+-}
+canSend : String -> Bool
+canSend beadId =
+    case String.uncons beadId of
+        Just ( first, rest ) ->
+            Char.isAlphaNum first && String.all (\c -> Char.isAlphaNum c || List.member c [ '.', '_', '-' ]) rest
+
+        Nothing ->
+            False
+
+
+{-| The first prompt a start is posted with: the owner's text, followed for a
+start on beads with any by a blank line and their ids.
+-}
+firstPrompt : Pending -> String
+firstPrompt start =
+    case start.beads of
+        Just ((_ :: _) as ids) ->
+            start.prompt ++ "\n\nBeads: " ++ String.join ", " ids
+
+        _ ->
+            start.prompt
 
 
 {-| The stored entry. It has none of a change's fields, so Sync and Priorities
@@ -469,12 +620,26 @@ pendingFields start =
     [ ( "id", Encode.string start.id )
     , ( "start"
       , Encode.object
-            [ ( "project", Encode.string start.project )
-            , ( "mode", Encode.string start.mode )
-            , ( "prompt", Encode.string start.prompt )
-            ]
+            ([ ( "project", Encode.string start.project )
+             , ( "mode", Encode.string start.mode )
+             , ( "prompt", Encode.string start.prompt )
+             ]
+                ++ beadsFields start.beads
+            )
       )
     ]
+
+
+{-| The ids of a start on beads; nothing for a plain one.
+-}
+beadsFields : Maybe (List String) -> List ( String, Encode.Value )
+beadsFields beads =
+    case beads of
+        Just ids ->
+            [ ( "beads", Encode.list Encode.string ids ) ]
+
+        Nothing ->
+            []
 
 
 {-| The stored entry of a held start: its pending one with docket's reason.
@@ -495,11 +660,19 @@ encodeRefusal refusal =
 
 pendingDecoder : Decoder Pending
 pendingDecoder =
-    Decode.map4 Pending
+    Decode.map5 Pending
         (Decode.field "id" Decode.string)
         (Decode.at [ "start", "project" ] Decode.string)
         (Decode.at [ "start", "mode" ] Decode.string)
         (Decode.at [ "start", "prompt" ] Decode.string)
+        (Decode.maybe (Decode.at [ "start", "beads" ] beadsDecoder))
+
+
+{-| The stored or reported ids of a start, without those that may not be sent.
+-}
+beadsDecoder : Decoder (List String)
+beadsDecoder =
+    Decode.map (List.filter canSend) (Decode.list Decode.string)
 
 
 refusalDecoder : Decoder Refusal
@@ -546,6 +719,14 @@ encode state =
                         else
                             [ ( "held", Encode.list encodeRefusal state.held ) ]
                        )
+                    ++ (state.onForm |> Maybe.map (\refusal -> [ ( "onForm", encodeRefusal refusal ) ]) |> Maybe.withDefault [])
+                    ++ beadsFields state.beads
+                    ++ (if state.blank then
+                            [ ( "blank", Encode.bool True ) ]
+
+                        else
+                            []
+                       )
                 )
             )
 
@@ -579,6 +760,12 @@ decoder =
             (Decode.oneOf [ Decode.field "queued" (Decode.list pendingDecoder), Decode.succeed [] ])
         |> Decode.map2 (|>)
             (Decode.oneOf [ Decode.field "held" (Decode.list refusalDecoder), Decode.succeed [] ])
+        |> Decode.map2 (|>)
+            (Decode.maybe (Decode.field "beads" beadsDecoder))
+        |> Decode.map2 (|>)
+            (Decode.oneOf [ Decode.field "blank" Decode.bool, Decode.succeed False ])
+        |> Decode.map2 (|>)
+            (Decode.maybe (Decode.field "onForm" refusalDecoder))
 
 
 waitDecoder : Decoder Wait

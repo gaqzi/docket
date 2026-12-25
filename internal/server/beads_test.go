@@ -180,23 +180,35 @@ func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadE
 // of wrap wraps the server's handler.
 func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit time.Duration, wrap ...func(http.Handler) http.Handler) *beadEnv {
 	t.Helper()
+	return serveBead(t, standInBdRoot(t), sessions, stderr, limit, wrap...)
+}
+
+// standInBdRoot is a temporary directory with the stand-in bd and its log.
+func standInBdRoot(t *testing.T) string {
+	t.Helper()
 	root := t.TempDir()
 	logPath := filepath.Join(root, "bd.log")
 	script := strings.Replace(standInBd, `"$BD_LOG"`, `'`+logPath+`'`, 1)
 	testsetup.WriteScript(t, filepath.Join(root, "bd"), script)
 	require.NoError(t, os.WriteFile(logPath, nil, 0o644), "setup: write the stand-in's log")
-	return serveBead(t, root, sessions, stderr, limit, wrap...)
+	return root
 }
 
 // serveBead starts a server on the log and the stand-in bd under root.
 func serveBead(t *testing.T, root, sessions string, stderr io.Writer, limit time.Duration, wrap ...func(http.Handler) http.Handler) *beadEnv {
+	t.Helper()
+	return serveBeadWith(t, root, sessions, stderr, limit, nil, wrap...)
+}
+
+// serveBeadWith is serveBead with further options for the server.
+func serveBeadWith(t *testing.T, root, sessions string, stderr io.Writer, limit time.Duration, opts []server.Option, wrap ...func(http.Handler) http.Handler) *beadEnv {
 	t.Helper()
 	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr)}, opts...)...)
 	require.NoError(t, err, "expected the server to start")
 	var handler http.Handler = h
 	for _, w := range wrap {

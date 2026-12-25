@@ -56,6 +56,7 @@ type alias Model =
     , focused : Maybe String
     , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
     , choosing : Maybe Backlog.Ref -- the bead whose priority choices are open
+    , ticked : List Backlog.Ref -- the backlog's selection, in the order it shows them
     , typing : Maybe String
     , pressed : Maybe (Dict String Held)
     , history : List Msg
@@ -266,6 +267,8 @@ type Msg
     | StartModePicked String
     | StartPromptTyped String
     | StartSubmitted
+    | BeadTicked Backlog.Ref
+    | SelectionStartPressed
     | NoOp
 
 
@@ -1085,17 +1088,20 @@ outsideStartForm =
 
 
 {-| Succeeds only when the key event's target is not a field being typed in:
-not an input, textarea or select, and not content-editable.
+not an input, textarea or select, and not content-editable. A checkbox is an
+input nothing is typed in.
 -}
 outsideFields : Decoder ()
 outsideFields =
     Decode.at [ "target", "tagName" ] Decode.string
         |> Decode.andThen
             (\tag ->
-                Decode.field "target" (Decode.field "isContentEditable" Decode.bool)
+                Decode.map2 Tuple.pair
+                    (Decode.at [ "target", "isContentEditable" ] Decode.bool)
+                    (Decode.oneOf [ Decode.at [ "target", "type" ] Decode.string, Decode.succeed "" ])
                     |> Decode.andThen
-                        (\editable ->
-                            if editable || List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] then
+                        (\( editable, kind ) ->
+                            if editable || (List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] && kind /= "checkbox") then
                                 Decode.fail "typing in a field"
 
                             else
@@ -1127,6 +1133,7 @@ init flags =
             , focused = Nothing
             , focusedBead = Nothing
             , choosing = Nothing
+            , ticked = []
             , typing = Nothing
             , pressed = Nothing
             , history = []
@@ -1261,8 +1268,12 @@ updateUnwrapped msg model =
         acted =
             endPressOnKey msg (discardRestored msg model)
 
-        ( next, stepped ) =
+        ( changed, stepped ) =
             step msg acted
+
+        next : Model
+        next =
+            followTicks changed
 
         cmd : Cmd Msg
         cmd =
@@ -2108,31 +2119,48 @@ jumpTo id =
 
 
 {-| The page's horizontal offset, and the vertical one that brings the element
-into view between the bar and the sync line, none when it already is.
+into view between what stays at the top and the sync line, none when it already
+is.
 -}
 offsetShowing : String -> Task.Task Dom.Error ( Float, Maybe Float )
 offsetShowing id =
-    Task.map4 (\viewport bar found room -> ( viewport.viewport.x, scrollTarget (clearOfFixed bar.element room viewport.viewport) (liftedBy bar.element found.element) ))
+    Task.map4 (\viewport top found room -> ( viewport.viewport.x, scrollTarget (clearOfFixed top room viewport.viewport) (liftedBy top found.element) ))
         Dom.getViewport
-        (Dom.getElement "bar")
+        fixedAtTop
         (Dom.getElement id)
         roomKept
 
 
-{-| The viewport less the room that is kept for the bar at its top and, at its
+{-| The height of what stays at the top of the window: the bar's, and under it
+the selection button's while beads are ticked.
+-}
+fixedAtTop : Task.Task Dom.Error { height : Float }
+fixedAtTop =
+    Task.map2 (\bar selection -> { height = bar.element.height + selection })
+        (Dom.getElement "bar")
+        -- "selection-bar" is the id Piece.selectionButton gives the button's line.
+        (Dom.getElement "selection-bar"
+            |> Task.map (\selection -> selection.element.height)
+            -- The only error is that no bead is ticked or the backlog is not shown.
+            |> Task.onError (\_ -> Task.succeed 0)
+        )
+
+
+{-| The viewport less the room that is kept for what stays at the top and, at its
 bottom, the given room for the sync line and the reload bar.
 -}
 clearOfFixed : { b | height : Float } -> Float -> { a | height : Float } -> { a | height : Float }
-clearOfFixed bar room viewport =
-    { viewport | height = viewport.height - bar.height - room }
+clearOfFixed top room viewport =
+    { viewport | height = viewport.height - top.height - room }
 
 
-{-| The element moved up by the bar's height, so that a scroll which brings it
-to the window's top brings the element itself to the bar's bottom.
+{-| The element moved up by the height of what stays at the top, so that a scroll
+which brings it to the window's top brings the element itself to the bottom of
+what stays there.
 -}
 liftedBy : { b | height : Float } -> { a | y : Float } -> { a | y : Float }
-liftedBy bar element =
-    { element | y = element.y - bar.height }
+liftedBy top element =
+    { element | y = element.y - top.height }
 
 
 {-| The room the page keeps at the bottom of the window as it is drawn now: the
@@ -2437,7 +2465,12 @@ step msg model =
         ChangeReplied id reply ->
             case Start.reply id reply model.start of
                 Just start ->
-                    ( { model | start = start }, commandsFor model msg )
+                    ( { model
+                        | start = start
+                        , ticked = untickStarted (Start.confirmed id reply model.start) model
+                      }
+                    , commandsFor model msg
+                    )
 
                 Nothing ->
                     takeChangeReply id reply model
@@ -2467,6 +2500,22 @@ step msg model =
 
         StartSubmitted ->
             ( { model | start = Tuple.first (Start.submit model.page model.start) }, commandsFor model msg )
+
+        BeadTicked bead ->
+            ( { model | ticked = toggled bead model.ticked }, Cmd.none )
+
+        SelectionStartPressed ->
+            case selectionOf model of
+                Just selection ->
+                    let
+                        opened : Start.State
+                        opened =
+                            Start.openOn selection model.start
+                    in
+                    ( { model | start = opened }, Cmd.batch [ commandsFor model msg, focusStartForm opened ] )
+
+                Nothing ->
+                    ( model, Cmd.none )
 
         RetryTicked ->
             let
@@ -2751,6 +2800,86 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+toggled : Backlog.Ref -> List Backlog.Ref -> List Backlog.Ref
+toggled bead ticked =
+    if List.member bead ticked then
+        List.filter ((/=) bead) ticked
+
+    else
+        bead :: ticked
+
+
+{-| Puts the ticks in the order the backlog shows them, drops those it no longer
+lists, and gives a start form on beads the ones left.
+-}
+followTicks : Model -> Model
+followTicks model =
+    if List.isEmpty model.ticked && model.start.beads == Nothing then
+        model
+
+    else
+        let
+            followed : Model
+            followed =
+                { model | ticked = stillListed (drawnProjects model) model.ticked }
+        in
+        { followed | start = Start.follow (selectionOf followed) followed.start }
+
+
+{-| The ticked beads the projects list, in their order. A project that could not
+be read keeps its ticks as they were. No tick holds an id that may not be sent.
+-}
+stillListed : List Backlog.Project -> List Backlog.Ref -> List Backlog.Ref
+stillListed projects ticked =
+    List.concatMap
+        (\project ->
+            if project.error /= Nothing then
+                List.filter (.project >> (==) project.project) ticked
+
+            else
+                Backlog.inOrder project.beads
+                    |> List.map (\item -> { project = project.project, id = item.id })
+                    |> List.filter (\bead -> List.member bead ticked)
+        )
+        projects
+        |> List.filter (.id >> Start.canSend)
+
+
+{-| What a start on the ticked beads is on; Nothing with none ticked or when
+their project takes no start. The ticks are of one project.
+-}
+selectionOf : Model -> Maybe Start.Selection
+selectionOf model =
+    projectsOf model.backlog
+        |> List.filter (\project -> List.any (.project >> (==) project.project) model.ticked)
+        |> List.filterMap .startAs
+        |> List.head
+        |> Maybe.map (\name -> { project = name, beads = List.map .id model.ticked })
+
+
+{-| The ticks left once docket confirmed this start: those it did not send.
+-}
+untickStarted : Maybe Start.Pending -> Model -> List Backlog.Ref
+untickStarted confirmed model =
+    case confirmed of
+        Just start ->
+            let
+                paths : List String
+                paths =
+                    projectsOf model.backlog
+                        |> List.filter (.startAs >> (==) (Just start.project))
+                        |> List.map .project
+
+                sent : Backlog.Ref -> Bool
+                sent bead =
+                    List.member bead.project paths && List.member bead.id (Maybe.withDefault [] start.beads)
+            in
+            List.filter (not << sent) model.ticked
+
+        Nothing ->
+            model.ticked
 
 
 {-| Puts a read of the backlog on the page; choices open on a bead it no longer
@@ -3165,7 +3294,7 @@ itself, so its focus is left alone.
 -}
 focusFirstListed : Start.State -> Cmd Msg
 focusFirstListed before =
-    if before.shown && before.wait == Nothing && before.refused == Nothing && Start.unlisted before then
+    if before.shown && before.wait == Nothing && before.refused == Nothing && before.beads == Nothing && Start.unlisted before then
         Ports.focusUnmoved "start-first-field"
 
     else
@@ -3920,6 +4049,7 @@ encodeModelWithBoard board model =
             ++ encodeBacklog model.backlog
             ++ encodeBoardArrived model.board.seq model.boardArrived
             ++ encodeStart model.start
+            ++ encodeTicked model.ticked
             ++ encodeRemoving model.removing
         )
 
@@ -4026,6 +4156,17 @@ beadRefFields bead =
 beadRefDecoder : Decoder Backlog.Ref
 beadRefDecoder =
     Decode.map2 Backlog.Ref (Decode.field "project" Decode.string) (Decode.field "id" Decode.string)
+
+
+{-| The ticked beads; nothing when none, as a page saved before them.
+-}
+encodeTicked : List Backlog.Ref -> List ( String, Encode.Value )
+encodeTicked ticked =
+    if List.isEmpty ticked then
+        []
+
+    else
+        [ ( "ticked", Encode.list (beadRefFields >> Encode.object) ticked ) ]
 
 
 {-| The queue of priorities; nothing when it holds nothing, as a page saved
@@ -4621,6 +4762,12 @@ encodeMsg msg =
         StartSubmitted ->
             tagged "StartSubmitted" []
 
+        BeadTicked bead ->
+            tagged "BeadTicked" (beadRefFields bead)
+
+        SelectionStartPressed ->
+            tagged "SelectionStartPressed" []
+
         NoOp ->
             tagged "NoOp" []
 
@@ -5069,6 +5216,12 @@ msgDecoder =
                     "StartSubmitted" ->
                         Decode.succeed StartSubmitted
 
+                    "BeadTicked" ->
+                        Decode.map BeadTicked beadRefDecoder
+
+                    "SelectionStartPressed" ->
+                        Decode.succeed SelectionStartPressed
+
                     "NoOp" ->
                         Decode.succeed NoOp
 
@@ -5092,7 +5245,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -5114,6 +5267,7 @@ modelDecoder =
                         , focused = focused
                         , focusedBead = focusedBead
                         , choosing = choosing
+                        , ticked = ticked
                         , typing = typing
                         , pressed = pressed
                         , history = []
@@ -5201,6 +5355,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
         |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
         |> andMap (Decode.oneOf [ Decode.field "removing" (Decode.map Just Decode.string), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -5331,6 +5486,14 @@ requestsFor model msg =
 
         StartOpened ->
             [ Api.projectsRequest model.page ]
+
+        SelectionStartPressed ->
+            -- A waiting plain start is shown as it is, with its project choices.
+            if model.start.wait /= Nothing && model.start.beads == Nothing && selectionOf model /= Nothing then
+                [ Api.projectsRequest model.page ]
+
+            else
+                []
 
         StartSubmitted ->
             startRequests model.page (Tuple.second (Start.submit model.page model.start))
@@ -5480,7 +5643,7 @@ needsProjects reply start =
 startRequests : String -> Maybe Start.Pending -> List Api.Request
 startRequests page start =
     start
-        |> Maybe.map (\s -> [ Api.startRequest page s.id { project = s.project, mode = s.mode, prompt = s.prompt } ])
+        |> Maybe.map (\s -> [ Api.startRequest page s.id { project = s.project, mode = s.mode, prompt = Start.firstPrompt s } ])
         |> Maybe.withDefault []
 
 
@@ -5867,7 +6030,17 @@ viewBoard model =
 
 viewBacklog : Model -> List (Html Msg)
 viewBacklog model =
-    List.map (viewBacklogProject model) (drawnProjects model)
+    let
+        projects : List Backlog.Project
+        projects =
+            drawnProjects model
+    in
+    if List.isEmpty projects then
+        []
+
+    else
+        Piece.selectionButton { count = List.length model.ticked, onStart = SelectionStartPressed }
+            :: List.map (viewBacklogProject model) projects
 
 
 viewBacklogProject : Model -> Backlog.Project -> Html Msg
@@ -5882,8 +6055,11 @@ viewBacklogProject model project =
         , beads = project.beads
         , error = project.error
         , readyError = project.readyError
+        , cannotStartOutside = startFolderRefusing model.backlog project
         , rowId = ref >> beadRowId
         , marksOf = ref >> beadMarks model
+        , tickOf = ref >> beadTick model project
+        , onTick = ref >> BeadTicked
         , onBead = \id -> BeadOpened id project.project
         , onBeadHover = \id anchor -> BeadHovered id project.project anchor
         , onBeadLeave = BeadHoverEnded
@@ -5891,6 +6067,48 @@ viewBacklogProject model project =
         , onOpenChoices = ref >> ChoicesOpened
         , onChoose = ref >> PriorityChosen
         }
+
+
+{-| The folder a project would have to be in to take a start, when it takes none
+and docket has such a folder.
+-}
+startFolderRefusing : Maybe Backlog -> Backlog.Project -> Maybe String
+startFolderRefusing answered project =
+    answered
+        |> Maybe.map .workspace
+        |> Maybe.andThen
+            (\workspace ->
+                if project.startAs == Nothing && workspace /= "" then
+                    Just (workspace ++ "/")
+
+                else
+                    Nothing
+            )
+
+
+{-| A bead can be ticked in a project that takes a start, while no bead of
+another project is ticked. A ticked one can always be unticked. One whose id may
+not be sent can never be ticked.
+-}
+beadTick : Model -> Backlog.Project -> Backlog.Ref -> Piece.BeadTick
+beadTick model project bead =
+    let
+        ticked : Bool
+        ticked =
+            List.member bead model.ticked
+
+        unsendable : Bool
+        unsendable =
+            not (Start.canSend bead.id)
+    in
+    { ticked = ticked
+    , disabled =
+        unsendable
+            || (not ticked
+                    && (project.startAs == Nothing || List.any (.project >> (/=) bead.project) model.ticked)
+               )
+    , unsendable = unsendable
+    }
 
 
 beadMarks : Model -> Backlog.Ref -> Piece.BeadMarks
@@ -6138,8 +6356,15 @@ viewStart start =
             , project = start.project
             , mode = start.mode
             , prompt = start.prompt
+            , beads = start.beads
             , waiting = start.wait /= Nothing
-            , refused = start.refused
+            , refused =
+                if start.blank then
+                    Just "a first prompt is needed"
+
+                else
+                    start.refused
+            , held = List.map (\refusal -> { project = refusal.start.project, why = refusal.why }) start.held
             , onProject = StartProjectPicked
             , onMode = StartModePicked
             , onPrompt = StartPromptTyped

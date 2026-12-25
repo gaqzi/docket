@@ -329,9 +329,11 @@ failures =
                         (Main.BacklogLoaded
                             (Ok
                                 { seq = 0
+                                , workspace = ""
                                 , projects =
                                     [ { project = "/w/alpha"
                                       , name = "alpha"
+                                      , startAs = Nothing
                                       , beads = []
                                       , error = Nothing
                                       , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
@@ -508,7 +510,7 @@ loaded =
 listing : List Backlog.Item -> Main.Model
 listing beads =
     update
-        (Main.BacklogLoaded (Ok { seq = 0, projects = [ { project = "/w/alpha", name = "alpha", beads = beads, error = Nothing, readyError = Nothing } ] }))
+        (Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = beads, error = Nothing, readyError = Nothing } ] }))
         (opened "backlog" Nothing)
 
 
@@ -657,7 +659,7 @@ backlogArrives =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { seq = 0, projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [] })
 
 
 changedRead : Main.Msg

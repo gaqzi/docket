@@ -264,6 +264,27 @@ focusing =
                 , { name = "k stays on the first bead", keys = [ "j", "k" ], want = "al-9" }
                 ]
             )
+        , describe "with a bead's checkbox focused, as a tick by mouse leaves it, the bead keys work"
+            (List.map
+                (\( pressedKey, outcome ) ->
+                    test pressedKey <|
+                        \_ ->
+                            three
+                                |> focus "al-2"
+                                |> keyed (onInput "checkbox" pressedKey)
+                                |> outcome
+                )
+                [ ( "j", focusedIs "al-3" 3 )
+                , ( "k", focusedIs "al-1" 3 )
+                , ( "p", openChoices 1 )
+                ]
+            )
+        , test "with a radio button focused, j moves no bead focus" <|
+            \_ ->
+                three
+                    |> focus "al-2"
+                    |> keyed (onInput "radio" "j")
+                    |> focusedIs "al-2" 3
         , test "j takes the first bead after a read drops the focused one" <|
             \_ ->
                 three
@@ -1119,6 +1140,27 @@ apply msgs model =
 keydown : String -> String -> Bool -> Encode.Value
 keydown =
     chord []
+
+
+{-| A keydown on an input of this type.
+-}
+onInput : String -> String -> Encode.Value
+onInput inputType pressedKey =
+    Encode.object
+        [ ( "key", Encode.string pressedKey )
+        , ( "ctrlKey", Encode.bool False )
+        , ( "altKey", Encode.bool False )
+        , ( "metaKey", Encode.bool False )
+        , ( "shiftKey", Encode.bool False )
+        , ( "repeat", Encode.bool False )
+        , ( "target"
+          , Encode.object
+                [ ( "tagName", Encode.string "INPUT" )
+                , ( "type", Encode.string inputType )
+                , ( "isContentEditable", Encode.bool False )
+                ]
+          )
+        ]
 
 
 {-| A keydown with these modifier flags set.

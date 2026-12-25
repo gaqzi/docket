@@ -1,10 +1,10 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
 import Board
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, fieldset, h1, h2, h3, hr, img, input, label, legend, li, nav, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
-import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, type_, value)
+import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, title, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
 import Html.Keyed as Keyed
 import Html.Lazy
@@ -2175,14 +2175,20 @@ startButton config =
 
 {-| The form that starts a session: a project, a mode and a first prompt. While
 its start waits for docket nothing on it can be changed or sent.
+
+A form on beads names their project instead of offering a choice, and with no
+bead left cannot be sent. Each held refused start has a line.
+
 -}
 startBox :
     { projects : Result String (List String)
     , project : String
     , mode : String
     , prompt : String
+    , beads : Maybe (List String)
     , waiting : Bool
     , refused : Maybe String
+    , held : List { project : String, why : String }
     , onProject : String -> msg
     , onMode : String -> msg
     , onPrompt : String -> msg
@@ -2208,6 +2214,14 @@ startBox config =
                     []
                 , text option
                 ]
+
+        firstField : Bool -> List (Html.Attribute msg)
+        firstField isFirst =
+            if isFirst then
+                [ id "start-first-field" ]
+
+            else
+                []
     in
     div
         [ id "start-box"
@@ -2218,15 +2232,22 @@ startBox config =
         -- A waiting form has no field to focus and takes the focus itself.
         , tabindex -1
         ]
-        [ fieldset []
+        ([ fieldset []
             (legend [] [ text "Project" ]
-                :: projectChoices (choice [ id "start-first-field" ]) (choice []) config
+                :: (if config.beads == Nothing then
+                        projectChoices (choice (firstField True)) (choice []) config
+
+                    else
+                        [ div [ attribute "data-part" "project" ] [ text config.project ] ]
+                   )
             )
-        , fieldset []
+         , fieldset []
             (legend [] [ text "Mode" ]
-                :: List.map (choice [] "start-mode" config.mode config.onMode) [ "auto", "bypassPermissions" ]
+                :: List.indexedMap
+                    (\index -> choice (firstField (index == 0 && config.beads /= Nothing)) "start-mode" config.mode config.onMode)
+                    [ "auto", "bypassPermissions" ]
             )
-        , textarea
+         , textarea
             [ id "start-prompt"
             , attribute "aria-label" "First prompt"
             , placeholder "First prompt"
@@ -2235,20 +2256,24 @@ startBox config =
             , onInput config.onPrompt
             ]
             []
-        , button [ id "start-submit", attribute "data-part" "submit", disabled config.waiting, onClick config.onSubmit ] [ text "Start" ]
-        , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
-        , if config.waiting then
+         , button [ id "start-submit", attribute "data-part" "submit", disabled (config.waiting || config.beads == Just []), onClick config.onSubmit ] [ text "Start" ]
+         , button [ id "start-close", attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+         , if config.waiting then
             div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ]
 
-          else
+           else
             text ""
-        , case config.refused of
+         , case config.refused of
             Just why ->
                 div [ attribute "data-part" "refused", class "refused" ] [ text why ]
 
             Nothing ->
                 text ""
-        ]
+         ]
+            ++ List.map
+                (\held -> div [ attribute "data-part" "held", class "refused" ] [ text ("A start in " ++ held.project ++ " was refused: " ++ held.why) ])
+                config.held
+        )
 
 
 {-| The start form's project choices, the first drawn by first, and why there are
@@ -2300,6 +2325,24 @@ projectChoices first rest config =
                 Err why ->
                     [ div [ class "refused" ] [ text why ] ]
            )
+
+
+{-| The button that starts a session on the ticked beads, counting them. While
+any is ticked its line stays in view under the bar.
+-}
+selectionButton : { count : Int, onStart : msg } -> Html msg
+selectionButton config =
+    let
+        ( label, kept ) =
+            if config.count == 0 then
+                ( "Start work on selected", [] )
+
+            else
+                -- Main scrolls beads clear of the line by this id.
+                ( "Start work on selected (" ++ String.fromInt config.count ++ ")", [ id "selection-bar" ] )
+    in
+    div (class "selection-bar" :: kept)
+        [ button [ id "start-selected", disabled (config.count == 0), onClick config.onStart ] [ text label ] ]
 
 
 {-| The button that opens the report box.
@@ -2571,15 +2614,20 @@ reloadOffer onReload =
 Backlog.groups has them, or a line that says there is none. The id of each bead
 and epic is a bead link, a ready one is marked "ready", and each has a button
 that reads its priority and opens the choices. With an error the name is over
-that sentence alone; a readyError's sentence stands over the beads.
+that sentence alone; a readyError's sentence stands over the beads. Each bead
+and epic has a checkbox. A project that takes no start says, under its name,
+which folder it would have to be in.
 -}
 backlogProject :
     { name : String
     , beads : List Backlog.Item
     , error : Maybe String
     , readyError : Maybe String
+    , cannotStartOutside : Maybe String
     , rowId : String -> String
     , marksOf : String -> BeadMarks
+    , tickOf : String -> BeadTick
+    , onTick : String -> msg
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
@@ -2605,7 +2653,16 @@ backlogProject config =
         [ attribute "data-piece" "backlog-project"
         , attribute "data-state" state
         ]
-        (h2 [ attribute "data-part" "name" ] [ text config.name ] :: content)
+        (h2 [ attribute "data-part" "name" ] [ text config.name ]
+            :: (case config.cannotStartOutside of
+                    Just folder ->
+                        [ p [ attribute "data-part" "cannot-start" ] [ text ("docket can start sessions only in a directory in " ++ folder) ] ]
+
+                    Nothing ->
+                        []
+               )
+            ++ content
+        )
 
 
 {-| Why bd could not read a project's beads, as the server words it.
@@ -2636,12 +2693,24 @@ type alias BeadMarks =
     }
 
 
+{-| Whether a listed bead is ticked, whether its checkbox can be used, and
+whether docket can't send its id, which the checkbox then says.
+-}
+type alias BeadTick =
+    { ticked : Bool
+    , disabled : Bool
+    , unsendable : Bool
+    }
+
+
 {-| What a bead's row or an epic's heading is drawn with.
 -}
 type alias BeadConfig a msg =
     { a
         | rowId : String -> String
         , marksOf : String -> BeadMarks
+        , tickOf : String -> BeadTick
+        , onTick : String -> msg
         , onBead : String -> msg
         , onBeadHover : String -> Anchor -> msg
         , onBeadLeave : msg
@@ -2657,7 +2726,8 @@ backlogGroup config group =
         [ case group.epic of
             Just epic ->
                 h3 (attribute "data-part" "heading" :: focusable config epic.id)
-                    ([ span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
+                    ([ tickBox config epic.id
+                     , span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
                      , span [ attribute "data-part" "title" ] [ text epic.title ]
                      ]
                         ++ readyMark epic
@@ -2677,7 +2747,8 @@ backlogGroup config group =
 backlogRow : BeadConfig a msg -> Backlog.Item -> Html msg
 backlogRow config bead =
     li (attribute "data-part" "bead" :: focusable config bead.id)
-        ([ span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
+        ([ tickBox config bead.id
+         , span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
          , span [ attribute "data-part" "title" ] [ text bead.title ]
          ]
             ++ readyMark bead
@@ -2685,6 +2756,30 @@ backlogRow config bead =
                     :: backlogPriority config bead
                )
         )
+
+
+tickBox : BeadConfig a msg -> String -> Html msg
+tickBox config beadId =
+    let
+        tick : BeadTick
+        tick =
+            config.tickOf beadId
+    in
+    input
+        ([ type_ "checkbox"
+         , attribute "aria-label" ("Select " ++ beadId)
+         , checked tick.ticked
+         , disabled tick.disabled
+         , onClick (config.onTick beadId)
+         ]
+            ++ (if tick.unsendable then
+                    [ title "docket can't send this id to a session" ]
+
+                else
+                    []
+               )
+        )
+        []
 
 
 {-| What lets a bead take the focus: a press on it, and the id it is scrolled to by.

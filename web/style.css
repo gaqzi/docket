@@ -698,6 +698,43 @@ body:has(> div > [data-piece="bar"]) {
   }
 }
 
+/* The line of the backlog's start button. While beads are ticked it has an id
+   and stays under the bar, and what the browser scrolls to stops below both. */
+:root {
+  --selection-height: 44px;
+}
+
+.selection-bar {
+  display: flex;
+  align-items: center;
+  height: var(--selection-height);
+  max-width: 800px;
+}
+
+#selection-bar {
+  position: sticky;
+  top: var(--top-bar-height);
+  z-index: 4;
+  background: var(--board-ground);
+}
+
+html:has(#selection-bar) {
+  scroll-padding-top: calc(var(--top-bar-height) + var(--selection-height));
+}
+
+.selection-bar button {
+  font: inherit;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.selection-bar button:disabled {
+  color: var(--disabled-ink);
+}
+
 .start-box {
   position: fixed;
   top: var(--below-bar);
@@ -1385,6 +1422,12 @@ body {
 
 [data-piece="backlog-project"] [data-part="group"] {
   margin-bottom: 1.5em;
+}
+
+[data-piece="backlog-project"] [data-part="cannot-start"] {
+  color: var(--ink-muted);
+  margin: 0 0 0.5em;
+  overflow-wrap: anywhere;
 }
 
 [data-piece="backlog-project"] [data-part="group"] > p {

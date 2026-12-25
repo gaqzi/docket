@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -58,17 +59,22 @@ type backlogBead struct {
 }
 
 // backlogProject is one project's section. Error says why its beads could not
-// be listed, and ReadyError why none of them could be told ready.
+// be listed, and ReadyError why none of them could be told ready. StartAs is the
+// name a start takes for the project, blank when no session can be started in it.
 type backlogProject struct {
 	Project    string        `json:"project"`
 	Name       string        `json:"name"`
+	StartAs    string        `json:"startAs,omitempty"`
 	Beads      []backlogBead `json:"beads"`
 	Error      string        `json:"error,omitempty"`
 	ReadyError string        `json:"readyError,omitempty"`
 }
 
+// backlogReply's Workspace is the -workspace folder as the page shows it, without
+// a trailing slash, blank when there is none.
 type backlogReply struct {
-	Projects []backlogProject `json:"projects"`
+	Workspace string           `json:"workspace,omitempty"`
+	Projects  []backlogProject `json:"projects"`
 }
 
 // getBacklog must not take s.mu, which is held across a units scan. Its
@@ -84,7 +90,39 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	failures := s.prefixes.failures()
 	shown := shownProjects(known, s.prefixes.byProject(), failures)
 	s.prefixes.retryFailed(r.Context(), shown)
-	writeJSON(w, http.StatusOK, backlogReply{Projects: s.listBacklog(r.Context(), shown, failures)})
+	sections := s.listBacklog(r.Context(), shown, failures)
+	nameStarts(sections, s.workspace, s.startableNames())
+	writeJSON(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections})
+}
+
+// startableNames returns the names of the projects a session can be started in.
+// A workspace that cannot be listed has none, and is written to stderr: the
+// beads are still worth showing.
+func (s *server) startableNames() []string {
+	names, err := listProjects(s.workspace)
+	if err != nil {
+		_, _ = fmt.Fprintln(s.stderr, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	}
+	return names
+}
+
+// nameStarts sets StartAs on each section whose project is the directory of one
+// of the names in workspace.
+func nameStarts(sections []backlogProject, workspace string, names []string) {
+	for i, section := range sections {
+		if slices.Contains(names, section.Name) && section.Project == filepath.Join(workspace, section.Name) {
+			sections[i].StartAs = section.Name
+		}
+	}
+}
+
+// shownWorkspace is shownFolder of the workspace without its trailing slash, and
+// "" for no workspace.
+func shownWorkspace(workspace, home string) string {
+	if workspace == "" {
+		return ""
+	}
+	return strings.TrimSuffix(shownFolder(workspace, home), "/")
 }
 
 // shownProjects returns the distinct projects that have a prefix or a failed

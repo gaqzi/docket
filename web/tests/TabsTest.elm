@@ -837,9 +837,11 @@ threeReady =
     Main.BacklogLoaded
         (Ok
             { seq = 0
+            , workspace = ""
             , projects =
                 [ { project = "/w/alpha"
                   , name = "alpha"
+                  , startAs = Nothing
                   , beads =
                         [ { backlogBead | id = "al-e", kind = "epic", ready = True }
                         , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
@@ -848,7 +850,7 @@ threeReady =
                   , error = Nothing
                   , readyError = Nothing
                   }
-                , { project = "/w/beta", name = "beta", beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
+                , { project = "/w/beta", name = "beta", startAs = Nothing, beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
                 ]
             }
         )
@@ -861,15 +863,18 @@ unreadyBesideTwoReady =
     Main.BacklogLoaded
         (Ok
             { seq = 0
+            , workspace = ""
             , projects =
                 [ { project = "/w/alpha"
                   , name = "alpha"
+                  , startAs = Nothing
                   , beads = [ backlogBead ]
                   , error = Nothing
                   , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
                   }
                 , { project = "/w/beta"
                   , name = "beta"
+                  , startAs = Nothing
                   , beads = [ { backlogBead | id = "be-1", ready = True }, { backlogBead | id = "be-2", ready = True } ]
                   , error = Nothing
                   , readyError = Nothing
@@ -894,7 +899,7 @@ backlogBead =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { seq = 0, projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [] })
 
 
 failedRead : Main.Msg

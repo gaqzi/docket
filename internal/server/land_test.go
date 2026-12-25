@@ -14,6 +14,7 @@ package server_test
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -533,4 +534,24 @@ func TestServer_refuses_a_land_that_is_not_posted_as_JSON(t *testing.T) {
 	e.requireRefused(got, 415, "Content-Type must be application/json")
 	require.Equal(t, calls, e.rexCalls(), "no rex call")
 	require.Equal(t, lines, e.logged(), "nothing logged")
+}
+
+// A poll calls a landing off before it takes the hand-off, so only a card posted
+// between the two meets this refusal. A log holding that order meets it at start.
+func TestServer_New_refuses_a_hand_off_logged_after_a_thread_posted_since_the_land(t *testing.T) {
+	t.Parallel()
+	e, _ := startLand(t)
+	e.linked("claude-1")
+	e.asks("claude-1", "Which port?", "Which host?")
+	e.requireOK(e.withdraw("claude-1", `["c1","c2"]`))
+	e.landed("claude-1")
+	e.asks("claude-1", "Which name?")
+	raw, err := os.ReadFile(e.path)
+	require.NoError(t, err, "setup: read the log")
+	seq := strconv.Itoa(len(e.lines()) + 1)
+	handedOff := `{"seq":` + seq + `,"at":"2026-12-25T12:00:00Z","session":"claude-1","action":"handoff.complete","data":{"handoff":"Go on."}}` + "\n"
+
+	got := refusedStart(t, string(raw)+handedOff)
+
+	require.EqualError(t, got, "cannot read log line "+seq+": session claude-1 posted thread c3 since its land", "expected the start refused, naming the first thread since the land")
 }

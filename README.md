@@ -107,18 +107,19 @@ docket with `-rex false -log /tmp/r1/log.jsonl`.
 ## Checks
 
 `script/test` runs every check: formatting, the Elm compile, lint
-(`script/lint`), `go vet`, `go test`, `elm-test`, the mod's tests, the
-node tests and the browser test. It runs all of them and exits non-zero
-if any fails. It prints one line per check and a last line naming any
-failed check; the full output goes to a log under `tmp/test/`, whose
-path is the first and last line.
+(`script/lint`), `go vet`, the go guards
+(`go tool bs-guards-go check ./...`), `go test`, `elm-test`, the mod's
+tests, the node tests and the browser test. It runs all of them and
+exits non-zero if any fails. It prints one line per check and a last
+line naming any failed check; the full output goes to a log under
+`tmp/test/`, whose path is the first and last line.
 
 While developing, `script/test --target=<name>` runs one language's
 checks. Every target starts with the format check and the Elm compile,
 then runs:
 
 - `elm`: lint and `elm-test`
-- `go`: `go vet` and `go test`
+- `go`: `go vet`, the go guards and `go test`
 - `node`: the mod's tests and the node tests
 - `browser`: the browser test
 

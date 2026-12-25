@@ -7,7 +7,7 @@
 # same order as a full run, after the format check and the Elm compile:
 #
 #   elm      lint, elm-test
-#   go       go vet, go test
+#   go       go vet, go guards, go test
 #   node     the mod's tests, the node tests
 #   browser  the browser test
 #
@@ -16,13 +16,13 @@
 #
 # Checks, in order: formatting (script/fmt with CI set, over tracked
 # files), the Elm compile (web/app.js, which the Go server embeds), lint
-# (script/lint), go vet, go test, elm-test, the mod's tests, the node
-# tests (e2e/*.test.ts and script/lib/*.test.ts), and the browser test. Every
-# selected check runs even if an earlier one failed. Without an executable
-# node_modules/.bin/elm, as in a fresh worktree or one whose node_modules holds
-# only a test cache, script/test runs script/bootstrap first, and exits 2
-# without running the checks if that fails. No GIT_* variable from the
-# caller's environment reaches a check: they are all unset up front.
+# (script/lint), go vet, go guards (bs-guards-go check), go test, elm-test, the
+# mod's tests, the node tests (e2e/*.test.ts and script/lib/*.test.ts), and the
+# browser test. Every selected check runs even if an earlier one failed.
+# Without an executable node_modules/.bin/elm, as in a fresh worktree or one
+# whose node_modules holds only a test cache, script/test runs script/bootstrap
+# first, and exits 2 without running the checks if that fails. No GIT_* variable
+# from the caller's environment reaches a check: they are all unset up front.
 # Enters docket's nix dev shell itself when run outside it.
 #
 # Stdout is only the summary: the path of the log, one "<check>: ok" or
@@ -40,7 +40,10 @@
 # Everything the checks print goes to the log, a new file
 # tmp/test/<UTC time>.<unique>.log per run, under a "== <check>" line per
 # check; logs are never removed. If the log cannot
-# be created the exit status is 2 before any check runs. The browser
+# be created the exit status is 2 before any check runs. go guards runs with a
+# TMPDIR of its own, a temporary tmp/test/.guards.<unique> folder removed after
+# the check, as golangci-lint refuses to run beside another one sharing its temp
+# folder; if it cannot be created, go guards is FAILED. The browser
 # test's JSON report is a temporary tmp/test/playwright.<unique> file,
 # removed after the run; if it cannot be created, a stdout line names the
 # path and the exit status is 2. The exit status
@@ -148,6 +151,17 @@ go_test_check() {
 	[ "$summarised" -eq 0 ] || mark_failed "go test"
 }
 
+# go_guards_check runs the Go guards with a temp folder of this run's own, so
+# that overlapping runs do not fail each other. Its name starts with a dot so
+# that ./... in another run skips it.
+go_guards_check() {
+	guardstmp=$(mktemp -d "$logdir/.guards.XXXXXX") || return 1
+	TMPDIR=$guardstmp go tool bs-guards-go check ./...
+	guarded=$?
+	rm -rf "$guardstmp"
+	return "$guarded"
+}
+
 # browser_check runs Playwright with its JSON reporter and prints the summary
 # script/lib/browser-summary.ts makes of that report; no summary fails the
 # check.
@@ -173,6 +187,7 @@ check "format" env CI=1 script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
 selected elm && check "lint" script/lint
 selected go && check "go vet" go vet ./...
+selected go && check "go guards" go_guards_check
 selected go && go_test_check
 selected elm && check "elm-test" in_web ../node_modules/.bin/elm-test --compiler ../node_modules/.bin/elm
 selected node && check "mod tests" claude plugin test mod

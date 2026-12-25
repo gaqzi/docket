@@ -24,13 +24,14 @@ var changePattern = regexp.MustCompile(`^[A-Za-z0-9:-]{1,80}$`)
 // guardHosts refuses a request whose Host, or a POST whose Origin, is not one
 // of the addresses the docket listens on or localhost on one of their ports,
 // or one of httpsHosts. It also refuses a GET under /debug/pprof/ that comes
-// from another site.
+// from another site. No response, a refusal included, may be shown in a frame.
 func guardHosts(addresses, httpsHosts []string, next http.Handler) http.Handler {
 	allowed := allowedHosts(addresses)
 	for _, host := range httpsHosts {
 		allowed[strings.ToLower(host)] = true
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forbidFraming(w.Header())
 		if !allowed[strings.ToLower(r.Host)] {
 			writeError(w, http.StatusForbidden, "host "+r.Host+" is not an address of this docket")
 			return
@@ -48,6 +49,13 @@ func guardHosts(addresses, httpsHosts []string, next http.Handler) http.Handler 
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// forbidFraming keeps a browser from showing the response in a frame, where
+// another site could steer the owner's clicks onto the page.
+func forbidFraming(header http.Header) {
+	header.Set("Content-Security-Policy", "frame-ancestors 'none'")
+	header.Set("X-Frame-Options", "DENY")
 }
 
 // fromAnotherSite reports whether the request shows it comes from a page on

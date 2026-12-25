@@ -9,8 +9,9 @@
 // ".fail" file holds the stderr text of a failing show and a ".slow" file makes
 // show outlast the server's bd time limit and a ".slowprefix" file does the same
 // for the prefix lookup, which would then answer if it were let run; a
-// ".failprefix" file makes config get print the prefix and then fail. Every call
-// is appended to a log.
+// ".failprefix" file makes config get print the prefix and then fail; a
+// ".block" file holds show back until a ".release" file is there. Every call is
+// appended to a log.
 
 package server_test
 
@@ -48,6 +49,10 @@ fi
 if [ "$1" = show ]; then
   for id; do :; done
   if [ -f .slow ]; then exec sleep 3; fi
+  if [ -f .block ]; then
+    i=0
+    while [ ! -f .release ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+  fi
   if [ -f .fail ]; then cat .fail >&2; exit 1; fi
   if [ -f "$id.json" ]; then cat "$id.json"; exit 0; fi
   echo "Error: no issue found matching $id not found" >&2
@@ -70,6 +75,8 @@ type beadEnv struct {
 	root    string
 	log     string
 	handler http.Handler
+	// reads are the goroutines of showSeveral.
+	reads sync.WaitGroup
 }
 
 // startBead starts a server whose bd is the stand-in; the stand-in's log path
@@ -82,6 +89,12 @@ func startBead(t *testing.T, sessions string) *beadEnv {
 // startBeadWithStderr is startBead with the server's stderr lines going to stderr.
 func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadEnv {
 	t.Helper()
+	return startBeadWithLimit(t, sessions, stderr, 500*time.Millisecond)
+}
+
+// startBeadWithLimit is startBeadWithStderr with limit ending each bd run.
+func startBeadWithLimit(t *testing.T, sessions string, stderr io.Writer, limit time.Duration) *beadEnv {
+	t.Helper()
 	root := t.TempDir()
 	logPath := filepath.Join(root, "bd.log")
 	script := strings.Replace(standInBd, `"$BD_LOG"`, `'`+logPath+`'`, 1)
@@ -92,14 +105,18 @@ func startBeadWithStderr(t *testing.T, sessions string, stderr io.Writer) *beadE
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	srv := httptest.NewUnstartedServer(nil)
-	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: 500 * time.Millisecond}, pathGit, http.DefaultClient,
+	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: bd, Limit: limit}, pathGit, http.DefaultClient,
 		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
 	t.Cleanup(h.Close)
 	t.Cleanup(srv.Close)
-	return &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, log: logPath, handler: h}
+	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv}, root: root, log: logPath, handler: h}
+	// Registered last here, so it runs after the test's own cleanups, which
+	// free a held read, and before the server closes.
+	t.Cleanup(b.Close)
+	return b
 }
 
 // project makes a directory under the test's root; a non-blank prefix is the
@@ -550,6 +567,71 @@ func TestBeads_answers_503_when_too_many_bd_runs_are_in_flight(t *testing.T) {
 	require.Positive(t, counts[502], "expected some requests run (502, slow bd), got %v", counts)
 	require.Equal(t, requests, counts[503]+counts[502], "expected every request run or refused, got %v", counts)
 	require.Len(t, b.shows(), counts[502], "expected one bd show for each request not refused")
+}
+
+// awaitShows waits until the stand-in has been asked to show n beads.
+func (b *beadEnv) awaitShows(n int) {
+	b.t.Helper()
+	var seen lastSeen
+	var failed error
+	require.Eventually(b.t, func() bool {
+		var calls []string
+		calls, failed = b.tryCalls()
+		shows := 0
+		for _, call := range calls {
+			if strings.Contains(call, showCall) {
+				shows++
+			}
+		}
+		seen.set("%d", shows)
+		return failed != nil || shows >= n
+	}, 5*time.Second, 20*time.Millisecond, "expected %d bd shows within 5s, last saw %s", n, &seen)
+	require.NoError(b.t, failed, "expected the stand-in's log to be readable")
+}
+
+func TestBeads_a_fifth_bead_read_at_once_is_answered_503_and_the_fourth_is_not(t *testing.T) {
+	t.Parallel()
+	b := startBeadWithLimit(t, "", nil, 20*time.Second)
+	shop := b.project("shop", "sh")
+	b.write(shop, ".block", "")
+	b.bead(shop, "sh-12", "Carts")
+	b.ask("s1", shop)
+	b.awaitPrefixes("sh")
+	reads := b.showSeveral(4, "sh-12", shop)
+	release := sync.OnceFunc(func() { b.write(shop, ".release", "") })
+	// Registered after the wait for the reads, so that it frees them first.
+	t.Cleanup(release)
+	b.awaitShows(4)
+
+	fifth := b.show("sh-12", shop)
+	release()
+
+	b.requireError(fifth, 503, "too many beads are being read, try again")
+	require.Equal(t, []int{200, 200, 200, 200}, statusesOf(reads), "expected each of the four reads in flight to be answered with the bead")
+}
+
+// Close waits for the reads of showSeveral.
+func (b *beadEnv) Close() {
+	b.reads.Wait()
+}
+
+// showSeveral reads the bead n times at once and gives each status, -1 for a
+// read not answered.
+func (b *beadEnv) showSeveral(n int, id, project string) []<-chan int {
+	var reads []<-chan int
+	for range n {
+		status := make(chan int, 1)
+		b.reads.Go(func() {
+			got, err := b.tryExec(showRequest(id, project))
+			if err != nil {
+				status <- -1
+				return
+			}
+			status <- got.status
+		})
+		reads = append(reads, status)
+	}
+	return reads
 }
 
 func TestBeads_accepts_only_a_looked_up_prefix_that_cannot_be_read_as_a_flag(t *testing.T) {

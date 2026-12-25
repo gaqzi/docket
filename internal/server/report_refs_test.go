@@ -268,3 +268,52 @@ func TestServer_a_copy_that_cannot_be_resolved_still_uploading_when_the_report_i
 	require.Len(t, e.logged(), 2, "expected the ask and one report line")
 	e.requireReportFolders("r1")
 }
+
+func TestServer_a_part_of_a_page_docket_cannot_decode_is_stored_as_sent(t *testing.T) {
+	t.Parallel()
+	ref := `{"cardRef":"c1","status":"open","answer":""}`
+	withModel := func(model, messages string) string {
+		return `{"model":` + model + `,"messages":[` + messages + `],"scroll":{"x":0,"y":0}}`
+	}
+	tests := []struct {
+		name string
+		page string
+	}{
+		{"a model that is a string", withModel(`"loading"`, "")},
+		{"a model that is a list", withModel(`[{"board":`+boardOf(1, ref)+`}]`, "")},
+		{"messages that are not objects", withModel(`{}`, `7,"Started",["BoardLoaded"],null`)},
+		{"a message whose type is not a string", withModel(`{}`, `{"type":7,"board":`+boardOf(1, ref)+`}`)},
+		{"boards that are not objects", withModel(`{"board":7}`,
+			`{"type":"BoardLoaded","board":"none"},{"type":"BoardChanged","board":[`+ref+`]}`)},
+		{"a board whose sessions are not a list", withModel(`{"board":{"seq":1,"sessions":{"cards":[`+ref+`]}}}`, "")},
+		{"a board with no sessions", withModel(`{"board":{"seq":1}}`, "")},
+		{"a board with a session that is not an object", withModel(`{"board":{"seq":1,"sessions":[7,{"session":"s1","cards":[`+ref+`]}]}}`, "")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := withPortAsked(t)
+
+			got := e.fileReport(text("look"), page(tt.page))
+
+			e.requireJSON(`{"id":"r1"}`, got, 200)
+			require.Equal(t, decodeMap(t, tt.page), e.storedPage("r1"), "expected page.json as the page was sent")
+		})
+	}
+}
+
+func TestServer_sessions_and_cards_docket_cannot_decode_are_stored_as_sent_beside_a_card_it_puts_back(t *testing.T) {
+	t.Parallel()
+	e := withPortAsked(t)
+	board := func(card string) string {
+		return `{"seq":1,"sessions":[null,{"session":"s2"},{"session":"s3","cards":"none"},{"session":"s4","cards":{"cardRef":"c1"}},` +
+			`{"session":"s1","cards":[7,"c1",["c1"],` + card + `]}]}`
+	}
+	sent := modelPage(t, e.getBoard("", "").etag, board(`{"cardRef":"c1","status":"open","answer":""}`), "")
+
+	got := e.fileReport(text("look"), page(sent))
+
+	e.requireJSON(`{"id":"r1"}`, got, 200)
+	want := `{"model":{"page":"p1","board":` + board(shopCard("c1", "Which port?", "open", "")) + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
+	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with docket's c1 and every other session and card as sent")
+}

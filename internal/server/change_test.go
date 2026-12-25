@@ -726,3 +726,13 @@ func TestServer_a_change_reply_carries_the_seq_of_its_log_line_on_a_resend_too(t
 		})
 	}
 }
+
+func TestServer_New_refuses_a_status_line_whose_standing_it_cannot_decode_naming_the_line(t *testing.T) {
+	t.Parallel()
+	status := `{"seq":3,"at":"2026-12-17T10:00:00Z","session":"s1","action":"status","data":{"unit":"dk-9","project":7}}` + "\n"
+
+	err := refusedStart(t, postedLine+answeredLine("2", `{"card":"c1","answer":"yes"}`)+status)
+
+	require.ErrorContains(t, err, "cannot read log line 3:", "expected New to refuse the line by its number")
+	require.ErrorContains(t, err, "project", "expected the reason to name the field that cannot be decoded")
+}

@@ -141,6 +141,10 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := s.refuseStep(); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
 	if bodyErr != nil {
 		writeBodyError(w, bodyErr)
 		return
@@ -165,7 +169,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	started.Mark = mark
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	line, err := s.record(page, board.ActionStarted, started)
+	line, err := s.recordStep(page, board.ActionStarted, started)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

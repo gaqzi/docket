@@ -107,9 +107,11 @@ type server struct {
 	log        Log
 	board      *board.State
 	scans      recorder
-	// stderr is where requests write; stopping silences it.
+	// stderr is where requests and the landing watcher write; stopping silences
+	// it.
 	stderr io.Writer
-	// backgroundStderr is where the background work writes, stopping or not.
+	// backgroundStderr is where the other background work writes, stopping or
+	// not.
 	backgroundStderr io.Writer
 	// stopping says the connections are about to be cut.
 	stopping atomic.Bool
@@ -122,8 +124,8 @@ type server struct {
 	// prioritizing holds the priority changes in flight.
 	prioritizing changeGate
 
-	// background owns the prefix lookups, the bd runs of requests and the sends
-	// to push devices.
+	// background owns the prefix lookups, the bd and rex runs of requests, the
+	// landing watcher and the sends to push devices.
 	background *background
 	prefixes   *prefixBook
 	// shows limits the bd show runs in flight.
@@ -216,16 +218,21 @@ type Server struct {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
 // Stopping tells the server that its connections are about to be cut. From
-// then on a request leaves no log line and prints nothing.
+// then on a request leaves no log line and prints nothing, and no rex step
+// begins. A rex step already begun is finished and its lines are logged.
 func (s *Server) Stopping() { s.stopping.Store(true) }
 
-// Close ends the prefix lookups, every other bd run, the sends to push devices
-// and the colouring of files still running or waiting, and returns once they
-// have. Call Stopping first: a priority change waiting its turn may otherwise
-// still start its bd. Nothing else starts afterwards, so a file read later is
-// answered plain, a priority change or a bead read sent later gets no answer,
-// and a backlog read later says of each project it would have read that docket
-// is stopping. Call Close once no more requests are to be served.
+// Close ends the prefix lookups, every other bd run, the landing watcher, the
+// sends to push devices and the colouring of files still running or waiting, and
+// returns once they have. It does not end the rex runs of a step under way: it
+// waits for the step, each run within its limit, and for the lines it logs. Call
+// Stopping first: it is Stopping that has a start, a land or a close of a tab
+// sent later get no answer and take no step, and without it a priority change
+// waiting its turn may still start its bd. Nothing else starts afterwards, and
+// no rex run does, so a file read later is answered plain, a priority change or
+// a bead read sent later gets no answer, and a backlog read later says of each
+// project it would have read that docket is stopping. Call Close once no more
+// requests are to be served.
 func (s *Server) Close() {
 	s.background.Close()
 	s.colours.Close()
@@ -1146,14 +1153,25 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 	return map[string]any{}, nil
 }
 
-// record checks a request's line and logs it, and refuses one the board takes
-// with errStopping once the server is stopping. The caller holds s.mu.
+// record checks a line and logs it, and refuses one the board takes with
+// errStopping once the server is stopping. The line of a rex step already begun
+// goes through recordStep instead. The caller holds s.mu.
 func (s *server) record(session, action string, data any) (log.Line, error) {
 	if err := s.checkLine(session, action, data); err != nil {
 		return log.Line{}, err
 	}
 	if s.stopping.Load() {
 		return log.Line{}, errStopping
+	}
+	return s.appendLine(session, action, data)
+}
+
+// recordStep checks the line of a rex step already begun and logs it, though the
+// server is stopping: Close waits for the step. The caller holds s.mu, and is
+// between rex.limited and the call of its func.
+func (s *server) recordStep(session, action string, data any) (log.Line, error) {
+	if err := s.checkLine(session, action, data); err != nil {
+		return log.Line{}, err
 	}
 	return s.appendLine(session, action, data)
 }
@@ -1211,9 +1229,9 @@ func changeID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return values[0], true
 }
 
-// writeFailure answers a request that failed with err. errStopping, for a line
-// or a bd run refused because the server is stopping and for a bd run that
-// Close ended, gets no answer, as the stop is about to cut the connection.
+// writeFailure answers a request that failed with err. errStopping, for a line,
+// a rex step or a bd run refused because the server is stopping and for a bd run
+// that Close ended, gets no answer, as the stop is about to cut the connection.
 func (s *server) writeFailure(w http.ResponseWriter, err error) {
 	if errors.Is(err, errStopping) {
 		// A writer that cannot be cut is answered as for any failure.

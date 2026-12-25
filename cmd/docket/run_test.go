@@ -85,8 +85,13 @@ func start(t *testing.T, interfaces func() ([]listen.Interface, error), args ...
 
 func startNamed(t *testing.T, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
 	t.Helper()
+	return startNamedOn(t, filepath.Join(t.TempDir(), "log.jsonl"), interfaces, lookup, args...)
+}
+
+// startNamedOn is startNamed on the log given, such as that of a docket stopped.
+func startNamedOn(t *testing.T, log string, interfaces func() ([]listen.Interface, error), lookup func(netip.Addr) []string, args ...string) *running {
+	t.Helper()
 	stderr := &syncBuffer{}
-	log := filepath.Join(t.TempDir(), "log.jsonl")
 	args = append(args, "-log", log)
 	r := launch(t, stderr, func(ctx context.Context) error {
 		return run(ctx, args, interfaces, lookup, stderr)

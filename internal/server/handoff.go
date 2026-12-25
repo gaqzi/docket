@@ -125,13 +125,19 @@ type landStep struct {
 	step    string
 }
 
-// Watch follows the lands docket has typed, at once and then every 2 seconds,
-// until ctx ends.
+// Watch starts following the lands docket has typed, at once and then every 2
+// seconds, and returns. The following keeps the values of ctx and outlives it:
+// Close ends it and waits for it. After Close, Watch does nothing.
 func (s *Server) Watch(ctx context.Context) {
+	s.background.start(ctx, s.server.watch)
+}
+
+// watch polls until ctx ends.
+func (s *server) watch(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
-		s.server.poll(ctx)
+		s.poll(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -333,6 +339,9 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	}
 	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")
 	defer cancel()
+	if err := s.refuseStep(); err != nil {
+		return err
+	}
 	err := s.typeRequest(ctx, l, step)
 	if errors.Is(err, errWaiting) || s.landStoppedSince(l.Session, l.Seq) {
 		return nil
@@ -340,10 +349,10 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	s.tried[step] = true
 	if err != nil {
 		_, _ = fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
-		return s.recordSession(l.Session, board.ActionHandOffAskFailed,
+		return s.recordSessionStep(l.Session, board.ActionHandOffAskFailed,
 			board.AskFailed{Error: couldNot("ask for the hand-off: " + rexReason(err))})
 	}
-	return s.recordSession(l.Session, board.ActionHandOffAskedAgain, struct{}{})
+	return s.recordSessionStep(l.Session, board.ActionHandOffAskedAgain, struct{}{})
 }
 
 // typeRequest types the request for the hand-off into the session's tab. A
@@ -390,6 +399,9 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	defer s.startMu.Unlock()
 	ctx, cancel := s.rex.limited(ctx, "a restart")
 	defer cancel()
+	if err := s.refuseStep(); err != nil {
+		return "", err
+	}
 	token := cmp.Or(l.Opening, newToken())
 	defer s.markOpening(token)()
 	window, err := s.findSuccessor(ctx, l.Opening)
@@ -415,7 +427,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 			return "", s.failRestart(l, err)
 		}
 	}
-	if err := s.recordSession(l.Session, board.ActionStarted, start); err != nil {
+	if err := s.recordSessionStep(l.Session, board.ActionStarted, start); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -473,19 +485,19 @@ func (s *server) announceOpening(l board.Landing, token string) (off bool, err e
 	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return off, err
 	}
-	_, err = s.record(l.Session, board.ActionRestartOpening, board.RestartOpening{Tab: token})
+	_, err = s.recordStep(l.Session, board.ActionRestartOpening, board.RestartOpening{Tab: token})
 	return false, err
 }
 
-// failRestart records why no tab was opened, unless the landing was stopped. It
-// takes mu.
+// failRestart records why a restart step opened no tab, unless the landing was
+// stopped. It takes mu.
 func (s *server) failRestart(l board.Landing, cause error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.board.LandStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rexText(cause)})
+	_, err := s.recordStep(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: rexText(cause)})
 	return err
 }
 
@@ -496,23 +508,29 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
-	replaced := board.Replaced{Tab: l.Next}
+	step := landStep{session: l.Session, land: l.Seq, step: "close"}
 	if !l.Closed {
-		step := landStep{session: l.Session, land: l.Seq, step: "close"}
 		if s.tried[step] {
 			return nil
 		}
 		if off, err := s.callOffIfAsked(l.Session); off || err != nil {
 			return err
 		}
+	}
+	// Taken on for a closed tab too, so that Close waits for the last line.
+	ctx, cancel := s.rex.limited(ctx, "a close")
+	defer cancel()
+	if err := s.refuseStep(); err != nil {
+		return err
+	}
+	replaced := board.Replaced{Tab: l.Next}
+	if !l.Closed {
 		s.tried[step] = true
-		ctx, cancel := s.rex.limited(ctx, "a close")
-		defer cancel()
 		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
 			replaced.CloseError = rexText(err)
-		} else if err := s.recordSession(l.Session, board.ActionClosed, board.Closed{Window: l.Started.Window}); err != nil {
+		} else if err := s.recordSessionStep(l.Session, board.ActionClosed, board.Closed{Window: l.Started.Window}); err != nil {
 			return err
 		}
 	}
-	return s.recordSession(l.Session, board.ActionReplaced, replaced)
+	return s.recordSessionStep(l.Session, board.ActionReplaced, replaced)
 }

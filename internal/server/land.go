@@ -136,6 +136,9 @@ func (s *server) beginLand(session string) (window string, since int, release fu
 // the outcome after. typed says that the message was submitted, which it can be
 // even when land fails.
 func (s *server) land(ctx context.Context, session, window string, since int) (typed bool, err error) {
+	if err := s.refuseStep(); err != nil {
+		return false, err
+	}
 	block, err := s.rex.focusedBlock(ctx, window)
 	if err != nil {
 		return false, &publicError{text: tabGoneText, cause: err}
@@ -148,12 +151,12 @@ func (s *server) land(ctx context.Context, session, window string, since int) (t
 		_, err = s.typeIntoSession(ctx, session, since, block, landMessage(s.logDir, session))
 	}
 	if err != nil {
-		if logErr := s.recordSession(session, board.ActionLandFailed, struct{}{}); logErr != nil {
+		if logErr := s.recordSessionStep(session, board.ActionLandFailed, struct{}{}); logErr != nil {
 			err = errors.Join(err, fmt.Errorf("cannot log %s of session %s: %w", board.ActionLandFailed, session, logErr))
 		}
 		return false, &publicError{text: cannotTypeText, cause: err}
 	}
-	return true, s.recordSession(session, board.ActionLandTyped, struct{}{})
+	return true, s.recordSessionStep(session, board.ActionLandTyped, struct{}{})
 }
 
 // recordLandRequest records that the session asks to land, unless its landing was
@@ -174,6 +177,14 @@ func (s *server) recordLandRequest(session string, since int) error {
 		return &publicError{text: cannotTypeText, cause: errWaiting}
 	}
 	_, err := s.record(session, board.ActionLandRequested, struct{}{})
+	return err
+}
+
+// recordSessionStep is recordStep for a line of the session. It takes mu.
+func (s *server) recordSessionStep(session, action string, data any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.recordStep(session, action, data)
 	return err
 }
 

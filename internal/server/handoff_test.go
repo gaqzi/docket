@@ -10,7 +10,6 @@
 package server_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -1753,30 +1752,6 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 	}
 }
 
-// watch runs server.Watch on its own goroutine until the returned func is
-// called, which requires it to return.
-func (e *rexEnv) watch() (stop func()) {
-	e.t.Helper()
-	ctx, cancel := context.WithCancel(e.t.Context())
-	h := e.docket
-	done := make(chan struct{})
-	var group sync.WaitGroup
-	group.Go(func() {
-		defer close(done)
-		h.Watch(ctx)
-	})
-	return func() {
-		e.t.Helper()
-		cancel()
-		select {
-		case <-done:
-			group.Wait()
-		case <-time.After(5 * time.Second):
-			require.FailNow(e.t, "expected Watch to return once its context ended")
-		}
-	}
-}
-
 func TestServer_Watch_follows_the_lands_again_after_its_first_pass(t *testing.T) {
 	t.Parallel()
 	e, logDir := landedEnv(t)
@@ -1785,8 +1760,7 @@ func TestServer_Watch_follows_the_lands_again_after_its_first_pass(t *testing.T)
 	// claude-2 is followed after claude-1, so its line shows that the first pass
 	// has read for claude-1's file.
 	e.writeHandOff(logDir, "claude-2", nothingFile)
-	stop := e.watch()
-	defer stop()
+	e.docket.Watch(t.Context())
 	e.awaitLine("claude-2", "handoff.complete")
 
 	e.writeHandOff(logDir, "claude-1", nothingFile)
@@ -1794,14 +1768,14 @@ func TestServer_Watch_follows_the_lands_again_after_its_first_pass(t *testing.T)
 	e.awaitLine("claude-1", "handoff.complete")
 }
 
-func TestServer_Watch_returns_once_its_context_ends(t *testing.T) {
+func TestServer_Close_ends_the_watch(t *testing.T) {
 	t.Parallel()
 	e, logDir := landedEnv(t)
 	e.writeHandOff(logDir, "claude-1", nothingFile)
-	stop := e.watch()
+	e.docket.Watch(t.Context())
 	e.awaitLine("claude-1", "handoff.complete")
 
-	stop()
+	requireStops(t, e.stop)
 }
 
 // allowWindowList removes the stand-in's "fail-window-ls", if it is there.

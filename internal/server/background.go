@@ -6,8 +6,9 @@ import (
 )
 
 // background owns the work that Close has to end and wait for: what outlives
-// the request that asked for it, and the bd runs of requests. It is safe for
-// concurrent use.
+// the request that asked for it, and the bd and rex runs of requests. Close
+// ends the bd runs; it waits for the rex runs and does not end them. It is safe
+// for concurrent use.
 type background struct {
 	running sync.WaitGroup
 
@@ -66,27 +67,6 @@ func (b *background) register(ctx context.Context) (context.Context, uint64) {
 	b.started++
 	b.cancels[id] = cancel
 	return ctx, id
-}
-
-// hold returns a context that keeps the values of ctx and that only Close and
-// release cancel. Close returns only once release is called. After Close the
-// context is already cancelled.
-func (b *background) hold(ctx context.Context) (held context.Context, release func()) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	held, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	if b.closed {
-		cancel()
-		return held, cancel
-	}
-	id := b.started
-	b.started++
-	b.cancels[id] = cancel
-	b.running.Add(1)
-	return held, func() {
-		b.end(id)
-		b.running.Done()
-	}
 }
 
 // end releases the context of a piece of work that has returned.

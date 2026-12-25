@@ -20,23 +20,29 @@ const rexSession = "docket"
 type rex struct {
 	program string
 	timeout time.Duration
-	// work ends the runs under way when the server closes, and waits for them.
+	// work has the server's Close wait for the runs under way.
 	work *background
 }
 
 // limited returns the context the rex runs of one start, land, close, restart or
-// request for the hand-off share. It ends after timeout or when the server
-// closes, and not when ctx does: a dropped connection must not stop rex
-// halfway. use names what the runs are for, such as "a start", in the error of a
-// run the limit ended. The server's Close waits until the returned func is
-// called.
+// request for the hand-off share. It ends after timeout, and not when ctx does
+// or when the server closes: neither a dropped connection nor a stop must stop
+// rex halfway. use names what the runs are for, such as "a start", in the error
+// of a run the limit ended. The server's Close waits until the returned func is
+// called. After Close the context is already cancelled, with cause errStopping.
 func (x rex) limited(ctx context.Context, use string) (context.Context, context.CancelFunc) {
 	overrun := fmt.Errorf("rex did not answer within the %v %s has: %w", x.timeout, use, context.DeadlineExceeded)
-	held, release := x.work.hold(ctx)
-	bounded, cancel := context.WithTimeoutCause(held, x.timeout, overrun)
+	joined, done, ok := x.work.join(context.WithoutCancel(ctx))
+	if !ok {
+		refused, refuse := context.WithCancelCause(context.WithoutCancel(ctx))
+		refuse(errStopping)
+		return refused, func() {}
+	}
+	// Close cancels what join returns, and is to wait for rex instead.
+	bounded, cancel := context.WithTimeoutCause(context.WithoutCancel(joined), x.timeout, overrun)
 	return bounded, func() {
 		cancel()
-		release()
+		done()
 	}
 }
 

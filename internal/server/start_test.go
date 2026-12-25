@@ -37,7 +37,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -587,27 +586,6 @@ func TestServer_a_rex_run_over_its_time_limit_fails_the_start(t *testing.T) {
 
 	e.requireRefused(got, 400, "rex could not list its sessions: ")
 	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
-}
-
-func TestServer_Close_ends_a_rex_run_under_way_and_waits_for_it(t *testing.T) {
-	t.Parallel()
-	e := startRex(t, func(o *rexSetup) { o.rex.Limit = time.Minute })
-	e.standIn("hang", "")
-	pids := filepath.Join(e.rex, "pids")
-	e.standIn("pids", "")
-	t.Cleanup(func() { killAll(t, pids) })
-	start := e.inBackground(t.Context(), okStart())
-	awaitCount(t, 1, "rex runs", func() (int, error) {
-		ids, err := pidsIn(pids)
-		return len(ids), err
-	})
-
-	requireStops(t, e.stop)
-
-	ids, err := pidsIn(pids)
-	require.NoError(t, err, "expected to read the id of the rex process")
-	require.ErrorIs(t, syscall.Kill(ids[0], 0), syscall.ESRCH, "expected the rex process %d to have ended", ids[0])
-	e.received(start)
 }
 
 // pageLimit is how long the page waits for a reply: web/src/Api.elm.

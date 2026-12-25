@@ -28,6 +28,10 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := s.refuseStep(); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
 	window, err := s.closableWindow(session)
 	if err != nil {
 		s.writeFailure(w, err)
@@ -39,7 +43,12 @@ func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.applyChange(w, page, board.ActionClosed, board.Closed{Mark: mark, Session: session, Window: window})
+	line, err := s.recordStep(page, board.ActionClosed, board.Closed{Mark: mark, Session: session, Window: window})
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	s.writeChangeReply(w, line)
 }
 
 // closableWindow is board.State.CloseWindow. It takes mu.

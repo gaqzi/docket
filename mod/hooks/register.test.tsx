@@ -240,9 +240,6 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   const text = { type: 'string' }
   expect(registered.filter(spec => (spec as { name: string }).name === 'ask')).toMatchObject([
     {
-      description: expect.stringContaining(
-        'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to.',
-      ),
       inputSchema: {
         type: 'object',
         properties: {
@@ -277,32 +274,6 @@ test('the tool is registered with the ask fields of the spikes, required as the 
       },
     },
   ])
-  expect(
-    (registered[0] as { description: string }).description,
-    'the tool description should say which kinds of work there are',
-  ).toContain(
-    'kind: the kind of work these asks come from: security (security findings or issues stemming from a security review), bug (things not working as expected), review (issues raised from a review) or story (things that have to do with story definition). Use one of these when it fits; otherwise a short tag of your own, such as dependency.',
-  )
-  expect(
-    (registered[0] as { description: string }).description,
-    'the tool description should tell a session a detail can name the option it explains',
-  ).toMatch(/details?[^.]*\boption\b/)
-  expect(
-    (registered[0] as { description: string }).description,
-    'the tool description should tell a session each decision is its own ask',
-  ).toContain(
-    'Only for a real ask: a decision that is theirs to make. Each decision is its own ask: several decisions at once, such as eight themes, are that many asks in one call, never one ask with parts.',
-  )
-  expect(
-    (registered[0] as { description: string }).description,
-    'the tool description should say how a pick and a typed answer arrive',
-  ).toContain(
-    "The call returns at once; the answers arrive later as one user message with one line per thread id: a picked option as its letter in that ask's options, a for the first, b for the second and so on, and a typed answer as the owner's words, in double quotes when it is one of those letters. Carry on meanwhile with work that does not depend on them.",
-  )
-  expect(
-    (registered[0] as { description: string }).description,
-    'the tool description should no longer hold the old sentence',
-  ).not.toContain('one user message that names each card id, so carry on with work that does not depend on them.')
   const schema = (registered[0] as { inputSchema: { properties: { kind?: unknown }; required: string[] } }).inputSchema
   // Compared whole: an enum on kind would refuse the owner's other tags.
   expect({ properties: Object.keys(schema.properties), required: schema.required, kind: schema.properties.kind }).toEqual({
@@ -312,7 +283,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
   })
 })
 
-test('the registered ask tool tells a session never to ask the docket for tool permissions', async ($, on) => {
+test('the ask tool is registered with its description', async ($, on) => {
   const registered: unknown[] = []
   serve(on, docket(), [])
   mock.clock(on)
@@ -327,7 +298,21 @@ test('the registered ask tool tells a session never to ask the docket for tool p
   await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
 
   const ask = registered.find(spec => (spec as { name: string }).name === 'ask') as { description: string } | undefined
-  expect(ask?.description).toContain('The owner cannot grant tool permissions from the docket; never ask for one there.')
+  expect(ask?.description).toBe(
+    'Puts asks to the owner on the docket page, where they answer in their own time. ' +
+      'Only for a real ask: a decision that is theirs to make. ' +
+      'Each decision is its own ask: several decisions at once, such as eight themes, are that many asks in one call, never one ask with parts. ' +
+      'The owner cannot grant tool permissions from the docket; never ask for one there. ' +
+      'One call per source of work, with every ask that source has now; several asks per call are fine. ' +
+      "The call returns at once; the answers arrive later as one user message with one line per thread id: a picked option as its letter in that ask's options, a for the first, b for the second and so on, and a typed answer as the owner's words, in double quotes when it is one of those letters. " +
+      'Any answer closes its thread, a question back included: put your reply up as a new ask, with the decision that is still open. ' +
+      'Carry on meanwhile with work that does not depend on them. ' +
+      'source: where the asks come from (epic, story, agent). ' +
+      'briefing: a few lines on where the work stands, what waits on the answers and what carries on meanwhile, then one line per call you took that needs no answer but can be objected to. ' +
+      'kind: the kind of work these asks come from: security (security findings or issues stemming from a security review), bug (things not working as expected), review (issues raised from a review) or story (things that have to do with story definition). ' +
+      'Use one of these when it fits; otherwise a short tag of your own, such as dependency. ' +
+      'Each ask has a question (one line), options (two to nine short labels, the first the one you suggest), a recommendation (the suggested choice in one line), a why (two or three lines on why the recommendation beats the others), and optionally up to eight details, each a title and a body, and optionally the option it explains, written exactly as listed in options.',
+  )
 })
 
 test('the withdraw tool is registered with its cards field and its description', async ($, on) => {

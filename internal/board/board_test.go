@@ -710,7 +710,9 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 		text string
 	}{
 		{"a card of another session", withdrawn(6, "s1", `["c4"]`), board.Conflict, "thread c4 was posted by another session"},
-		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "thread c1 was already sent"},
+		{"a sent card", withdrawn(6, "s1", `["c1"]`), board.Conflict, "thread c1 was already answered: a"},
+		{"a sent card of another session", withdrawn(6, "s2", `["c1"]`), board.Conflict, "thread c1 was posted by another session"},
+		{"a sent card after one that could be withdrawn", withdrawn(6, "s1", `["c2","c1"]`), board.Conflict, "thread c1 was already answered: a"},
 		{"a card already withdrawn", withdrawn(6, "s1", `["c3"]`), board.Conflict, "thread c3 was already withdrawn"},
 		{"an unknown card", withdrawn(6, "s1", `["c9"]`), board.NotFound, "unknown thread c9"},
 		{"a card named twice", withdrawn(6, "s1", `["c2","c2"]`), board.Invalid, "thread c2 is named twice"},
@@ -737,6 +739,53 @@ func TestState_Check_and_Apply_refuse_a_withdrawal_that_does_not_fit_and_change_
 			require.Equal(t, before, s.ChangedSince(0), "expected the board unchanged, seq included")
 		})
 	}
+}
+
+func TestState_Apply_refuses_to_withdraw_a_sent_card_with_its_answer_as_the_session_was_sent_it(t *testing.T) {
+	long := strings.Repeat("x", 10000)
+	cases := []struct {
+		name   string
+		answer string
+		want   string
+	}{
+		{"typed words", "what is left?", "thread c1 was already answered: what is left?"},
+		{"a typed letter is quoted", "b", `thread c1 was already answered: "b"`},
+		{"later lines are indented", `wait\nc2: a`, "thread c1 was already answered: wait\n  c2: a"},
+		{"a long answer is whole", long, "thread c1 was already answered: " + long},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t,
+				posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`),
+				answered(2, "c1", c.answer),
+				sent(3, "s1", "b1"),
+				claimed(4, "s1", "b1"),
+			)
+
+			err := s.Apply(withdrawn(5, "s1", `["c1"]`))
+
+			var got *board.RefusalError
+			require.ErrorAs(t, err, &got, "expected Apply to refuse with a RefusalError")
+			require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: c.want}, got, "expected the refusal of withdrawing the sent c1")
+		})
+	}
+}
+
+func TestState_Apply_refuses_to_withdraw_several_sent_cards_with_the_answer_of_the_first_named(t *testing.T) {
+	hosts := `{"id":"c2","question":"Which host?","options":["db1","db2"],` +
+		`"recommendation":"db1","why":"It is near.","details":[]}`
+	s := apply(t,
+		posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`,`+hosts+`]`),
+		answered(2, "c1", "9090"),
+		answered(3, "c2", "db1"),
+		sent(4, "s1", "b1"),
+	)
+
+	err := s.Apply(withdrawn(5, "s1", `["c2","c1"]`))
+
+	var got *board.RefusalError
+	require.ErrorAs(t, err, &got, "expected Apply to refuse with a RefusalError")
+	require.Equal(t, &board.RefusalError{Kind: board.Conflict, Text: "thread c2 was already answered: a"}, got, "expected the refusal to give the answer of c2 alone")
 }
 
 func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *testing.T) {

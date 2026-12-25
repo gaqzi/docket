@@ -2066,7 +2066,7 @@ func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothin
 		text   string
 	}{
 		{"an unknown card", `["c9"]`, 404, "unknown thread c9"},
-		{"a sent card", `["c1"]`, 409, "thread c1 was already sent"},
+		{"a sent card", `["c1"]`, 409, "thread c1 was already answered: b"},
 		{"a card already withdrawn", `["c2"]`, 409, "thread c2 was already withdrawn"},
 		{"a card named twice", `["c3","c3"]`, 400, "thread c3 is named twice"},
 		{"no cards", `[]`, 400, "withdraw needs at least one thread"},
@@ -2077,7 +2077,7 @@ func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothin
 			e.post("s1", "story-1", "Which port?")
 			e.post("s1", "story-1", "Which host?")
 			e.post("s1", "story-1", "Which disk?")
-			e.answer("c1", "8080")
+			e.answer("c1", "9090")
 			e.send("s1")
 			e.withdraw("s1", `["c2"]`)
 			boardBefore, logBefore := e.board(), e.logged()

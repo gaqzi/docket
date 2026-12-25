@@ -846,7 +846,8 @@ func readFiledMark(l log.Line) (Mark, error) {
 }
 
 // withdrawable returns the cards named, or the refusal for the first one that
-// is unknown, named twice, another session's, sent or withdrawn.
+// is unknown, named twice, another session's, sent or withdrawn. The refusal
+// of a sent card gives its answer as the session was sent it.
 func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 	if len(ids) == 0 {
 		return nil, refuse(Invalid, "withdraw needs at least one thread")
@@ -862,7 +863,7 @@ func (s *State) withdrawable(session string, ids []string) ([]*entry, error) {
 		case e.session.id != session:
 			return nil, refuse(Conflict, "thread %s was posted by another session", id)
 		case e.card.Status == "sent":
-			return nil, refuse(Conflict, "thread %s was already sent", id)
+			return nil, refuse(Conflict, "thread %s was already answered: %s", id, sentAnswer(e.card))
 		case e.card.Status == "withdrawn":
 			return nil, refuse(Conflict, "thread %s was already withdrawn", id)
 		}

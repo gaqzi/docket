@@ -1,4 +1,4 @@
-module Layout exposing (Layout, decoder, empty, encode, groupKeys, update)
+module Layout exposing (Layout, decoder, empty, encode, groupKeys, update, updateKeeping)
 
 {-| The order the page keeps: project, then session id, then source groups
 (the source and the ids of its cards). It is held in memory only. A lane,
@@ -81,10 +81,22 @@ decoder =
 for the stack of a session docket started, and what is new is added after what stays, in the board's order.
 -}
 update : List Board.Session -> Layout -> Layout
-update sessions layout =
+update =
+    updateKeeping []
+
+
+{-| As update, but the stacks named by project and session stay, or are added,
+whatever the board holds of them.
+-}
+updateKeeping : List ( String, String ) -> List Board.Session -> Layout -> Layout
+updateKeeping keep sessions layout =
     let
-        live : List ( Board.Session, List Board.Card )
-        live =
+        kept : Board.Session -> Bool
+        kept s =
+            List.member ( s.project, s.session ) keep
+
+        onBoard : List ( ( String, String ), List Board.Card )
+        onBoard =
             List.filterMap
                 (\s ->
                     let
@@ -92,26 +104,37 @@ update sessions layout =
                         cards =
                             List.filter (\c -> c.status /= Sent && c.status /= Withdrawn) s.cards
                     in
-                    if List.isEmpty cards && s.firstPrompt == Nothing then
+                    if List.isEmpty cards && s.firstPrompt == Nothing && not (kept s) then
                         Nothing
 
                     else
-                        Just ( s, cards )
+                        Just ( ( s.project, s.session ), cards )
                 )
                 sessions
+
+        live : List ( ( String, String ), List Board.Card )
+        live =
+            onBoard
+                ++ (keep
+                        |> List.filter (\key -> not (List.any (\( held, _ ) -> held == key) onBoard))
+                        |> List.map (\key -> ( key, [] ))
+                   )
 
         projects : List String
         projects =
             shownFirst (List.map Tuple.first layout)
-                (unique (List.map .project sessions)
-                    |> List.filter (\project -> List.any (\( s, _ ) -> s.project == project) live)
+                (unique (List.map .project sessions ++ List.map Tuple.first keep)
+                    |> List.filter (\project -> List.any (\( ( held, _ ), _ ) -> held == project) live)
                 )
     in
     List.map
         (\project ->
             ( project
             , lane (Maybe.withDefault [] (lookup project layout))
-                (List.filter (\( s, _ ) -> s.project == project) live)
+                (live
+                    |> List.filter (\( ( held, _ ), _ ) -> held == project)
+                    |> List.map (\( ( _, id ), cards ) -> ( id, cards ))
+                )
             )
         )
         projects
@@ -174,13 +197,13 @@ unused taken key =
         key
 
 
-lane : List ( String, List ( String, List String ) ) -> List ( Board.Session, List Board.Card ) -> List ( String, List ( String, List String ) )
+lane : List ( String, List ( String, List String ) ) -> List ( String, List Board.Card ) -> List ( String, List ( String, List String ) )
 lane stacks members =
-    shownFirst (List.map Tuple.first stacks) (List.map (\( s, _ ) -> s.session) members)
+    shownFirst (List.map Tuple.first stacks) (List.map Tuple.first members)
         |> List.filterMap
             (\id ->
                 members
-                    |> List.filter (\( s, _ ) -> s.session == id)
+                    |> List.filter (\( member, _ ) -> member == id)
                     |> List.head
                     |> Maybe.map (\( _, cards ) -> ( id, groups (Maybe.withDefault [] (lookup id stacks)) cards ))
             )

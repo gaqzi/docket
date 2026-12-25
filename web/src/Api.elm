@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -112,6 +112,14 @@ sendRequest page changeId session =
 closeRequest : String -> String -> String -> Request
 closeRequest page changeId session =
     changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/close") (Just (Encode.object []))
+
+
+{-| Removes the session from the docket with these of its cards, under the change
+id that docket applies once.
+-}
+removeRequest : String -> String -> String -> List String -> Request
+removeRequest page changeId session cards =
+    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/remove") (Just (Encode.object [ ( "cards", Encode.list Encode.string cards ) ]))
 
 
 {-| Starts a claude session, under the change id that docket applies once.

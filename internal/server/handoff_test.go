@@ -125,6 +125,14 @@ func (e *rexEnv) pollAfterLandOf(session string, after time.Duration) {
 	e.docket.Poll()
 }
 
+// pollAt is one poll of the hand-off files with the server's clock held at at.
+func (e *rexEnv) pollAt(at time.Time) {
+	e.t.Helper()
+	e.clock.hold(at)
+	defer e.clock.hold(time.Time{})
+	e.docket.Poll()
+}
+
 // label is what the board says of the session's landing: "landing" and
 // "landNote", each only when the board holds it.
 func (e *rexEnv) label(session string) map[string]any {

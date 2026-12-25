@@ -54,6 +54,8 @@ case "$1 $2" in
   fail send
   ;;
 "send-key -s")
+  i=0
+  while [ -f "$d/hold-send-key" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
   fail send-key
   ;;
 "window close")

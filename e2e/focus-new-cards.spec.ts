@@ -34,10 +34,11 @@
 // source behind it, the other when the owner's own Send takes the two cards
 // ahead. The last, "a stack that went comes back", goes on from the page the two
 // stacks left and says so when one of them returns, which is shown below c3.
-// One more, with a server and a page load of its own, says the same for what a
-// stack of a session docket started adds ahead of c3: "a heading line that goes
-// ahead", when s3's stack loses its land label and "Close tab" in one board
-// update.
+// Two more, each with a server and a page load of its own, say the same for
+// what docket's own stacks add ahead of c3: "a heading line that goes ahead",
+// when s3's stack loses its land label and "Close tab" in one board update, and
+// "a removed stack ahead goes", when the lines "Removed s1" and "Removed s2"
+// of two stacks ahead go in one.
 // The keyed lists are what move or keep the field, and no Elm test can see that.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -450,6 +451,42 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
 
     await expect(label, "the land label should be gone").toHaveCount(0);
     await expect(close, "Close tab should be gone").toHaveCount(0);
+    await expectNeverBlurred(page);
+    await page.keyboard.type("a");
+    await expect(field3(page), "a letter should land at the cursor").toHaveValue("the olda host");
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
+  await test.step("a removed stack ahead goes", async () => {
+    await loadWithC3After(page, request, [
+      ["s1", "/work/shop", "build"],
+      ["s2", "/work/shop", "build"],
+    ]);
+    let deliver = () => {};
+    const delivered = new Promise<void>((done) => (deliver = done));
+    await page.route("**/api/sessions/*/remove", async (route) => {
+      await delivered;
+      await route.continue();
+    });
+    for (const card of ["c1", "c2"]) {
+      // The stack is found by its card, which goes at Yes.
+      const stack = stackOf(page, card);
+      await stack.getByRole("button", { name: "Remove", exact: true }).click();
+      await stack.getByRole("button", { name: "Yes", exact: true }).click();
+      await expect(page.locator(`#card-${card}`)).toHaveCount(0);
+    }
+    const removed = page.locator('[data-part="removed"]');
+    await expect(removed, "both stacks should be lines").toHaveText([/^Removed s1/, /^Removed s2/]);
+    await typeInC3(page);
+
+    await inOneUpdate(page, async () => {
+      deliver();
+      await expect(removed.locator('[data-part="unsent"]'), "docket should have both removes").toHaveCount(0);
+      // A line stays until a board past its remove.
+      await post(request, "s9", "/work/cafe", "build", newQuestion);
+    });
+
+    await expect(removed, "both lines should be gone").toHaveCount(0);
     await expectNeverBlurred(page);
     await page.keyboard.type("a");
     await expect(field3(page), "a letter should land at the cursor").toHaveValue("the olda host");

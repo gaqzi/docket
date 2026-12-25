@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, Queue, Reply(..), Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dropLanded, empty, encode, fromStorage, marks, notifyRefusal, notifying, placeRefusals, progress, reply, restored, retryWait, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, writes)
+module Sync exposing (Action(..), Change, Mark, Queue, Removal, Reply(..), Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dropLanded, empty, encode, forgetLog, fromStorage, marks, notifyRefusal, notifying, placeRefusals, progress, removals, removeStack, reply, restored, retryWait, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -27,7 +27,8 @@ type Reply
 {-| What a change does. TakeBack names the change of this page it undoes, when
 it is one. Send sends a session's answers, those on the named cards. Notify
 turns notifications on or off for the browser's subscription. Close closes the
-tab of the named session.
+tab of the named session. Remove takes a session, with its cards of that time,
+off the page.
 -}
 type Action
     = Pick String
@@ -37,6 +38,7 @@ type Action
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
     | Close String
+    | Remove { session : String, project : String, cards : List String }
 
 
 {-| What a card shows of its state.
@@ -48,7 +50,8 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
-A Send, a Notify or a Close names no card here, and shows nothing of its own.
+A Send, a Notify, a Close or a Remove names no card here, and shows nothing of its
+own.
 -}
 type alias Change =
     { id : String
@@ -95,10 +98,30 @@ type alias HeldRefusal =
     }
 
 
+{-| A stack the page shows as removed: whether docket has yet to take the
+remove, and why it was refused.
+-}
+type alias Removal =
+    { session : String
+    , project : String
+    , unsent : Bool
+    , refused : Maybe String
+    }
+
+
+{-| A refused remove, at the seq of the board the page held then.
+-}
+type alias RefusedRemove =
+    { project : String
+    , why : String
+    , seq : Int
+    }
+
+
 {-| pending is oldest first; landed holds the changes docket took that the
 board does not show yet; past is every pick and park made since load whose take
 back docket has not yet settled, newest first; sendRefusals holds by session
-why its last Send was refused; closeRefusals likewise for its last Close;
+why its last Send was refused; closeRefusals likewise for its last Close and removeRefusals for its last Remove;
 notifyRefusal is why the last Notify was refused; stored names the pending changes an earlier load
 of the page left in storage, and held their refusals not yet placed, oldest
 first. A paused queue was restored from a report and never sends its changes.
@@ -112,6 +135,7 @@ type Queue
         , refusals : Dict String String
         , sendRefusals : Dict String String
         , closeRefusals : Dict String String
+        , removeRefusals : Dict String RefusedRemove
         , notifyRefusal : Maybe String
         , stored : Set String
         , held : List HeldRefusal
@@ -131,6 +155,7 @@ empty =
         , refusals = Dict.empty
         , sendRefusals = Dict.empty
         , closeRefusals = Dict.empty
+        , removeRefusals = Dict.empty
         , notifyRefusal = Nothing
         , stored = Set.empty
         , held = []
@@ -269,6 +294,9 @@ change page card action current (Queue queue) =
                 Close _ ->
                     current
 
+                Remove _ ->
+                    current
+
         ( made, added ) =
             newChange page card action { before = current, shows = shows } queue.made
     in
@@ -397,6 +425,96 @@ isClose c =
             False
 
 
+{-| Adds the owner's removing of a session, and forgets why its last one was
+refused; returns the queue and the change to send now, if any.
+-}
+removeStack : String -> { session : String, project : String, cards : List String } -> Queue -> ( Queue, Maybe Change )
+removeStack page removed (Queue queue) =
+    let
+        unused : Shown
+        unused =
+            { status = Open, answer = "" }
+
+        ( made, added ) =
+            newChange page "" (Remove removed) { before = unused, shows = unused } queue.made
+    in
+    enqueue added (Queue { queue | made = made, removeRefusals = Dict.remove removed.session queue.removeRefusals })
+
+
+{-| The stacks that show as removed on this board: those of a Remove that is
+pending, or taken and not yet passed by the board, and those of a refused one. A
+taken Remove shows none while the board holds a card of the session that is
+neither sent, withdrawn nor named by the Remove.
+-}
+removals : Board -> Queue -> List Removal
+removals board (Queue queue) =
+    let
+        removal : Bool -> Change -> Maybe Removal
+        removal unsent c =
+            case c.action of
+                Remove removed ->
+                    Just { session = removed.session, project = removed.project, unsent = unsent, refused = Nothing }
+
+                _ ->
+                    Nothing
+
+        named : List String
+        named =
+            List.concatMap (.change >> removedCards) queue.landed
+
+        hasUnnamed : Removal -> Bool
+        hasUnnamed r =
+            board.sessions
+                |> List.filter (\s -> s.session == r.session)
+                |> List.concatMap liveCards
+                |> List.any (\c -> not (List.member c.id named))
+
+        asked : List Removal
+        asked =
+            (List.filterMap (.change >> removal False) queue.landed
+                |> List.filter (not << hasUnnamed)
+            )
+                ++ List.filterMap (removal True) queue.pending
+
+        refused : List Removal
+        refused =
+            Dict.toList queue.removeRefusals
+                |> List.filter (\( session, _ ) -> not (List.any (\r -> r.session == session) asked))
+                |> List.map (\( session, r ) -> { session = session, project = r.project, unsent = False, refused = Just r.why })
+    in
+    asked ++ refused
+
+
+isRemove : Change -> Bool
+isRemove c =
+    case c.action of
+        Remove _ ->
+            True
+
+        _ ->
+            False
+
+
+{-| The cards a Remove takes; none for any other change.
+-}
+removedCards : Change -> List String
+removedCards c =
+    case c.action of
+        Remove removed ->
+            removed.cards
+
+        _ ->
+            []
+
+
+{-| Whether a change docket took at this seq is one a board at boardSeq does not
+show yet. A removed stack's line stays on a board at the seq of the remove.
+-}
+stillUnshown : Int -> LandedChange -> Bool
+stillUnshown boardSeq landed =
+    landed.seq > boardSeq || (isRemove landed.change && landed.seq == boardSeq)
+
+
 {-| Whether a change is still to be taken or to show on the board. Until the
 board shows it, the next board can still reshape a card, even with nothing left
 to send.
@@ -484,17 +602,44 @@ enqueue added (Queue queue) =
 card. A newest change that is not in flight is removed; otherwise a take back is
 queued. A Send that is waiting to be sent again is removed only if no attempt of
 it has been made, as docket may have taken it; one that was attempted or taken
-cannot be taken back, and it and the cards it took are passed over. A Notify
-or a Close is never taken back. Nothing when there is nothing to take back; otherwise
+cannot be taken back, and it and the cards it took are passed over. A Notify,
+a Close or a Remove is never taken back, and nor is anything on the cards a
+Remove took. Nothing when there is nothing to take back; otherwise
 the card to move to (none for a removed Send), the queue and the change to send
 now, if any.
 -}
 undo : String -> Maybe String -> (String -> Shown) -> Queue -> Maybe ( Maybe String, ( Queue, Maybe Change ) )
 undo page boardUndo shownOn (Queue queue) =
     let
+        all : List Change
+        all =
+            List.map .change queue.landed ++ queue.pending
+
+        removed : List String
+        removed =
+            List.concatMap removedCards all
+
+        onRemoved : Change -> Bool
+        onRemoved c =
+            List.member c.card removed
+                || (isSend c && List.all (\card -> List.member card removed) (sentCards c))
+
         changes : List Change
         changes =
-            List.filter (\c -> not (isNotify c || isClose c)) (List.map .change queue.landed ++ queue.pending)
+            List.filter (\c -> not (isNotify c || isClose c || isRemove c || onRemoved c)) all
+
+        boardCard : Maybe String
+        boardCard =
+            case boardUndo of
+                Just card ->
+                    if List.member card removed then
+                        Nothing
+
+                    else
+                        boardUndo
+
+                Nothing ->
+                    Nothing
 
         takeBackOn : String -> ( Maybe String, ( Queue, Maybe Change ) )
         takeBackOn card =
@@ -513,14 +658,14 @@ undo page boardUndo shownOn (Queue queue) =
                     )
 
             else if isSend newest then
-                cardPastSends boardUndo changes
+                cardPastSends boardCard changes
                     |> Maybe.map takeBackOn
 
             else
                 Just (takeBackOn newest.card)
 
         Nothing ->
-            Maybe.map takeBackOn boardUndo
+            Maybe.map takeBackOn boardCard
 
 
 {-| The card of the newest change that no Send took, or else `boardUndo`'s card
@@ -580,7 +725,7 @@ remove newest (Queue queue) =
         pending =
             without newest.id queue.pending
 
-        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, notifyRefusal : Maybe String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
+        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, removeRefusals : Dict String RefusedRemove, notifyRefusal : Maybe String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
         removed =
             { queue
                 | pending = pending
@@ -660,7 +805,7 @@ reply id outcome board (Queue queue) =
                         let
                             landed : List LandedChange
                             landed =
-                                if seq > board.seq then
+                                if stillUnshown board.seq { seq = seq, change = head } then
                                     queue.landed ++ [ { seq = seq, change = head } ]
 
                                 else
@@ -692,7 +837,9 @@ reply id outcome board (Queue queue) =
 
                             refused : Queue
                             refused =
-                                if Set.member head.id queue.stored then
+                                -- A removed stack's line stands without the board, so
+                                -- its refusal waits for none.
+                                if Set.member head.id queue.stored && not (isRemove head) then
                                     Queue { queue | past = past, held = queue.held ++ [ { change = head, why = why } ] }
 
                                 else
@@ -705,7 +852,8 @@ reply id outcome board (Queue queue) =
 
 
 {-| Keeps why the change was refused: on its card, for a Send or a Close by its
-stack while the board holds that stack, or for a Notify on its own.
+stack while the board holds that stack, for a Notify on its own, or for a
+Remove on the line in its stack's place.
 -}
 showRefusal : Board -> String -> Change -> Queue -> Queue
 showRefusal board why refused (Queue queue) =
@@ -719,6 +867,9 @@ showRefusal board why refused (Queue queue) =
 
         Notify _ ->
             Queue { queue | notifyRefusal = Just why }
+
+        Remove removed ->
+            Queue { queue | removeRefusals = Dict.insert removed.session { project = removed.project, why = why, seq = board.seq } queue.removeRefusals }
 
         Close session ->
             if List.member session (shownStacks board) then
@@ -910,15 +1061,25 @@ counting (Queue queue) =
             False
 
 
-{-| Forgets every landed change, as a whole board shows them all.
+{-| Forgets every landed change but the Removes, as a whole board shows them
+all; a removed stack's line waits for a board past its seq.
 -}
 dropLanded : Queue -> Queue
 dropLanded (Queue queue) =
-    Queue { queue | landed = [] }
+    Queue { queue | landed = List.filter (.change >> isRemove) queue.landed }
 
 
-{-| Forgets the landed changes this board shows, and the refusals of cards and
-stacks it no longer holds.
+{-| Forgets every landed change and refused Remove, as a whole board from another
+log says nothing of them.
+-}
+forgetLog : Queue -> Queue
+forgetLog (Queue queue) =
+    Queue { queue | landed = [], removeRefusals = Dict.empty }
+
+
+{-| Forgets the landed changes this board shows, the refusals of cards and
+stacks it no longer holds, and a refused Remove whose session a later board
+holds with a card.
 -}
 boardShown : Board -> Queue -> Queue
 boardShown board (Queue queue) =
@@ -937,7 +1098,8 @@ boardShown board (Queue queue) =
     in
     Queue
         { queue
-            | landed = List.filter (\l -> l.seq > board.seq) queue.landed
+            | landed = List.filter (stillUnshown board.seq) queue.landed
+            , removeRefusals = Dict.filter (\session r -> not (board.seq > r.seq && List.member session stacks)) queue.removeRefusals
             , refusals = Dict.filter (\card _ -> List.member card cards) queue.refusals
             , sendRefusals = Dict.filter (\session _ -> List.member session stacks) queue.sendRefusals
             , closeRefusals = Dict.filter (\session _ -> List.member session shown) queue.closeRefusals
@@ -991,7 +1153,7 @@ discardRestored (Queue queue) =
             (Queue fresh) =
                 empty
         in
-        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, notifyRefusal = queue.notifyRefusal }
+        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, removeRefusals = queue.removeRefusals, notifyRefusal = queue.notifyRefusal }
 
     else
         Queue queue
@@ -1051,7 +1213,8 @@ sentence unsent =
 
 {-| The marks of the cards that have a change or a refusal on them, by card id.
 The newest change of a card wins; a card that left the board keeps its state. A
-card a landed Send took shows as sent.
+card a landed Send took shows as sent, and one a landed Remove named as
+withdrawn.
 -}
 marks : List Card -> Queue -> Dict String Mark
 marks cards (Queue queue) =
@@ -1070,6 +1233,10 @@ marks cards (Queue queue) =
         sent : List String
         sent =
             List.concatMap (.change >> sentCards) queue.landed
+
+        removed : List String
+        removed =
+            List.concatMap (.change >> removedCards) queue.landed
 
         unsent : Dict String Bool
         unsent =
@@ -1094,6 +1261,9 @@ marks cards (Queue queue) =
             if List.member card.id sent && not (isGone shown) then
                 { shown | status = Sent }
 
+            else if List.member card.id removed && not (isGone shown) then
+                { shown | status = Withdrawn }
+
             else
                 shown
 
@@ -1113,7 +1283,7 @@ marks cards (Queue queue) =
                     , refused = Dict.get card.id queue.refusals
                     }
             in
-            if Dict.member card.id shows || List.member card.id sent || mark.unsent || mark.refused /= Nothing then
+            if Dict.member card.id shows || List.member card.id sent || List.member card.id removed || mark.unsent || mark.refused /= Nothing then
                 Just ( card.id, mark )
 
             else
@@ -1197,8 +1367,31 @@ encode whole =
                         else
                             [ ( "closeRefusals", Encode.dict identity Encode.string queue.closeRefusals ) ]
                        )
+                    ++ (if Dict.isEmpty queue.removeRefusals then
+                            []
+
+                        else
+                            [ ( "removeRefusals", Encode.dict identity encodeRefusedRemove queue.removeRefusals ) ]
+                       )
                 )
             )
+
+
+encodeRefusedRemove : RefusedRemove -> Encode.Value
+encodeRefusedRemove refused =
+    Encode.object
+        [ ( "project", Encode.string refused.project )
+        , ( "why", Encode.string refused.why )
+        , ( "seq", Encode.int refused.seq )
+        ]
+
+
+refusedRemoveDecoder : Decoder RefusedRemove
+refusedRemoveDecoder =
+    Decode.map3 RefusedRemove
+        (Decode.field "project" Decode.string)
+        (Decode.field "why" Decode.string)
+        (Decode.field "seq" Decode.int)
 
 
 {-| What a queue keeps of stored changes; nothing for a page that found none.
@@ -1265,6 +1458,9 @@ encodeAction action =
 
             Close session ->
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
+
+            Remove removed ->
+                [ ( "type", Encode.string "remove" ), ( "session", Encode.string removed.session ), ( "project", Encode.string removed.project ), ( "cards", Encode.list Encode.string removed.cards ) ]
         )
 
 
@@ -1274,12 +1470,12 @@ encodeShown shown =
 
 
 {-| Reads back what encode wrote, also before it wrote send refusals, stored
-changes, a Notify's refusal or close refusals.
+changes, a Notify's refusal, close refusals or remove refusals.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals ->
+        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals removeRefusals ->
             Queue
                 { made = made
                 , pending = pending
@@ -1288,6 +1484,7 @@ decoder =
                 , refusals = refusals
                 , sendRefusals = sendRefusals
                 , closeRefusals = closeRefusals
+                , removeRefusals = removeRefusals
                 , notifyRefusal = refusedNotify
                 , stored = stored
                 , held = held
@@ -1314,6 +1511,7 @@ decoder =
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "held" (Decode.list heldDecoder), Decode.succeed [] ])
         |> Decode.map2 (|>) (Decode.maybe (Decode.field "notifyRefusal" Decode.string))
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "closeRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "removeRefusals" (Decode.dict refusedRemoveDecoder), Decode.succeed Dict.empty ])
 
 
 heldDecoder : Decoder HeldRefusal
@@ -1363,6 +1561,12 @@ actionDecoder =
 
                     "close" ->
                         Decode.map Close (Decode.field "session" Decode.string)
+
+                    "remove" ->
+                        Decode.map3 (\session project cards -> Remove { session = session, project = project, cards = cards })
+                            (Decode.field "session" Decode.string)
+                            (Decode.field "project" Decode.string)
+                            (Decode.field "cards" (Decode.list Decode.string))
 
                     _ ->
                         Decode.fail ("unknown change action " ++ name)

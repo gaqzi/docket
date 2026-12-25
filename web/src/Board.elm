@@ -78,6 +78,7 @@ type alias Session =
     , landing : Bool
     , landNote : Maybe String -- what the page shows in place of "landing"
     , closable : Bool -- docket can close the tab of this session
+    , removed : Bool -- a changes reply's word that the session was removed
     }
 
 
@@ -126,7 +127,8 @@ type Status
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
 undo, notifications and units replace the board's. Its cards replace those with the same id where they
 stand; new cards go after their session's, and new sessions after the rest. A
-session in the reply also replaces what that session waits for.
+session in the reply also replaces what that session waits for. A session the
+reply says was removed is dropped, and not added when the board has none.
 
 What did not change stays the very same value, equal prefixes included: the
 view skips redrawing a card by comparing references, so a fresh copy would
@@ -153,19 +155,24 @@ keepEqual held new =
 
 
 mergeSession : Session -> List Session -> List Session
-mergeSession changed =
-    upsert .session
-        (\old ->
-            { old
-                | cards = List.foldl mergeCard old.cards changed.cards
-                , waiting = keepEqual old.waiting changed.waiting
-                , firstPrompt = changed.firstPrompt
-                , landing = changed.landing
-                , landNote = changed.landNote
-                , closable = changed.closable
-            }
-        )
-        changed
+mergeSession changed sessions =
+    if changed.removed then
+        List.filter (\s -> s.session /= changed.session) sessions
+
+    else
+        upsert .session
+            (\old ->
+                { old
+                    | cards = List.foldl mergeCard old.cards changed.cards
+                    , waiting = keepEqual old.waiting changed.waiting
+                    , firstPrompt = changed.firstPrompt
+                    , landing = changed.landing
+                    , landNote = changed.landNote
+                    , closable = changed.closable
+                }
+            )
+            changed
+            sessions
 
 
 mergeCard : Card -> List Card -> List Card
@@ -265,6 +272,7 @@ sessionDecoder =
         (Decode.oneOf [ Decode.field "landing" Decode.bool, Decode.succeed False ])
         (Decode.maybe (Decode.field "landNote" Decode.string))
         (Decode.oneOf [ Decode.field "closable" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.oneOf [ Decode.field "removed" Decode.bool, Decode.succeed False ])
 
 
 {-| Nothing when the field is absent. A flag that is present but unreadable fails.
@@ -473,6 +481,12 @@ encodeSession cardEncoder session =
             ++ (session.landNote |> Maybe.map (\note -> [ ( "landNote", Encode.string note ) ]) |> Maybe.withDefault [])
             ++ (if session.closable then
                     [ ( "closable", Encode.bool True ) ]
+
+                else
+                    []
+               )
+            ++ (if session.removed then
+                    [ ( "removed", Encode.bool True ) ]
 
                 else
                     []

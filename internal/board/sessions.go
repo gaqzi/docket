@@ -254,14 +254,28 @@ func (s *State) startedSession(id string) (*session, error) {
 	return sess, nil
 }
 
-// outstanding names, as "<id> (<status>)" in posting order, each card of the
-// session that is neither sent nor withdrawn.
+// outstanding reports whether the card is neither sent nor withdrawn.
+func (e *entry) outstanding() bool {
+	return e.card.Status != "sent" && e.card.Status != "withdrawn"
+}
+
+// outstandingCards returns, in posting order, the outstanding cards of the
+// session.
+func (s *session) outstandingCards() []*entry {
+	var cards []*entry
+	for _, e := range s.cards {
+		if e.outstanding() {
+			cards = append(cards, e)
+		}
+	}
+	return cards
+}
+
+// outstanding names, as "<id> (<status>)", each card of outstandingCards.
 func (s *session) outstanding() []string {
 	var cards []string
-	for _, e := range s.cards {
-		if e.card.Status != "sent" && e.card.Status != "withdrawn" {
-			cards = append(cards, fmt.Sprintf("%s (%s)", e.card.ID, e.card.Status))
-		}
+	for _, e := range s.outstandingCards() {
+		cards = append(cards, fmt.Sprintf("%s (%s)", e.card.ID, e.card.Status))
 	}
 	return cards
 }
@@ -277,6 +291,10 @@ func (s *State) planLand(l log.Line) (func(), error) {
 		return func() { sess.land.requested = s.seq }, nil
 	case ActionLandTyped:
 		return func() {
+			// A remove since the request stopped a land still being typed.
+			if sess.lastRemoved > sess.land.requested {
+				return
+			}
 			sess.land = land{requested: sess.land.requested, typed: s.seq, typedAt: l.At}
 			sess.changed = s.seq
 		}, nil

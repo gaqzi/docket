@@ -6,8 +6,8 @@
 // own and each window it opened, window:wN focused on block:bN. In its
 // directory, "windows.json" replaces that list, a "fail-window-ls", "fail-send"
 // or "fail-send-key" file holds the stderr text of that failing call, and
-// "hold-window-ls" keeps "window ls" and "hold-send" keeps "send" running until
-// it is removed.
+// "hold-window-ls" keeps "window ls", "hold-send" keeps "send" and
+// "hold-send-key" keeps "send-key" running until it is removed.
 
 package server_test
 

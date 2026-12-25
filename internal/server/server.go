@@ -165,6 +165,10 @@ type server struct {
 	// holds a record of the unit logged for it.
 	trusted map[string]bool
 
+	// doneUnlogged holds, by change id, the seq each change that logged no line,
+	// having been done already, was answered with; guarded by mu.
+	doneUnlogged map[string]int
+
 	// startMu lets one start run at a time, so that a resend waits for the
 	// first; it is taken before mu.
 	startMu   sync.Mutex
@@ -178,7 +182,8 @@ type server struct {
 	opening map[string]chan struct{}
 	logDir  string
 	// landings holds each session whose land is now running, and each that docket
-	// has typed into since it started and has not called off; guarded by mu.
+	// has typed into since it started and has neither called off nor removed;
+	// guarded by mu.
 	landings map[string]bool
 
 	// pollMu lets one poll run at a time and guards tried and heldEnter; it is
@@ -272,23 +277,24 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		backlogRuns: make(chan struct{}, maxBdRuns),
 		// One place for each file that may be read at once, so that requests
 		// cannot pile up reads. With none free the request is answered 503.
-		reads:       make(chan struct{}, maxFileReads),
-		colours:     richtext.NewColourer(),
-		git:         git.Path,
-		gitTimeout:  git.Limit,
-		sessionsDir: set.sessionsDir,
-		home:        set.home,
-		logged:      map[[2]string]work.Standing{},
-		trusted:     map[string]bool{},
-		hosts:       map[string]bool{},
-		push:        pushClient,
-		workspace:   workspace,
-		rex:         rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
-		opening:     map[string]chan struct{}{},
-		logDir:      logDir,
-		landings:    map[string]bool{},
-		tried:       map[landStep]bool{},
-		heldEnter:   map[landStep]string{},
+		reads:        make(chan struct{}, maxFileReads),
+		colours:      richtext.NewColourer(),
+		git:          git.Path,
+		gitTimeout:   git.Limit,
+		sessionsDir:  set.sessionsDir,
+		home:         set.home,
+		logged:       map[[2]string]work.Standing{},
+		trusted:      map[string]bool{},
+		hosts:        map[string]bool{},
+		push:         pushClient,
+		workspace:    workspace,
+		rex:          rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
+		opening:      map[string]chan struct{}{},
+		logDir:       logDir,
+		landings:     map[string]bool{},
+		doneUnlogged: map[string]int{},
+		tried:        map[landStep]bool{},
+		heldEnter:    map[landStep]string{},
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -348,6 +354,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
 	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
 	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
+	mux.HandleFunc("POST /api/sessions/{session}/remove", s.postRemove)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
@@ -1021,8 +1028,8 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 }
 
 // pageChange reads who sent a change from the page and its mark. It answers,
-// and returns false, on a bad header or a change id already logged, so a resend
-// gets the first reply whatever its body holds.
+// and returns false, on a bad header or a change id answerResent answers, so a
+// resend gets the first reply whatever its body holds.
 func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, board.Mark, bool) {
 	page, ok := pageID(w, r)
 	if !ok {
@@ -1040,9 +1047,14 @@ func (s *server) pageChange(w http.ResponseWriter, r *http.Request) (string, boa
 	return page, board.MarkOf(id), true
 }
 
-// answerResent answers a change id already logged and reports whether it did.
-// The caller holds s.mu, and keeps holding it to log a new change.
+// answerResent answers a change id already logged, or answered as done with no
+// line, and reports whether it did. The caller holds s.mu, and keeps holding it
+// to log a new change.
 func (s *server) answerResent(w http.ResponseWriter, id string) bool {
+	if seq, done := s.doneUnlogged[id]; done {
+		writeDone(w, seq)
+		return true
+	}
 	line, ok := s.board.Marked(id)
 	if ok {
 		s.writeChangeReply(w, line)

@@ -24,22 +24,29 @@ func landMessage(logDir, session string) string {
 // errWaiting is why docket types nothing into a session waiting on the owner.
 var errWaiting = errors.New("the session is waiting on the owner")
 
-// typeIntoSession types line into the session's block. It fails with
-// errWaiting, without pressing Enter, when the session is waiting; pasted says
-// that the line was pasted before that. It takes mu.
-func (s *server) typeIntoSession(ctx context.Context, session, block, line string) (pasted bool, err error) {
-	notWaiting := func() error {
+// errRemoved is why docket goes no further with a session removed meanwhile.
+var errRemoved = errors.New("the session was removed")
+
+// typeIntoSession types line into the session's block, for a step begun at seq
+// since. It fails with errRemoved when the session was removed after that, and
+// with errWaiting when it is waiting, in either case without pressing Enter;
+// pasted says that the line was pasted before that. It takes mu.
+func (s *server) typeIntoSession(ctx context.Context, session string, since int, block, line string) (pasted bool, err error) {
+	mayType := func() error {
+		if s.removedSince(session, since) {
+			return errRemoved
+		}
 		if s.isWaiting(session) {
 			return errWaiting
 		}
 		return nil
 	}
-	if err := notWaiting(); err != nil {
+	if err := mayType(); err != nil {
 		return false, err
 	}
 	err = s.rex.typeLine(ctx, block, line, func() error {
 		pasted = true
-		return notWaiting()
+		return mayType()
 	})
 	return pasted, err
 }
@@ -65,12 +72,12 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := s.rex.limited(r.Context(), "a land")
 	defer cancel()
-	window, release, err := s.beginLand(session)
+	window, since, release, err := s.beginLand(session)
 	if err != nil {
 		s.writeLandFailure(w, err)
 		return
 	}
-	typed, err := s.land(ctx, session, window)
+	typed, err := s.land(ctx, session, window, since)
 	// A session docket typed into stays marked, so that one whose land.typed
 	// could not be written is not typed into again.
 	if !typed {
@@ -93,38 +100,43 @@ func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	s.writeFailure(w, err)
 }
 
-// beginLand returns the window of the session and marks its land as running,
-// until the returned func is called. It fails as board.State.LandWindow does.
-// It takes mu, as the returned func does.
-func (s *server) beginLand(session string) (window string, release func(), err error) {
+// beginLand returns the window of the session and the seq the land begins at,
+// and marks the land as running until the returned func is called or the session
+// is removed. It fails as board.State.LandWindow does. It takes mu, as the
+// returned func does.
+func (s *server) beginLand(session string) (window string, since int, release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	window, err = s.board.LandWindow(session, s.landings[session])
 	if err != nil {
-		return "", nil, err
+		return "", 0, nil, err
 	}
 	s.landings[session] = true
-	return window, func() {
+	since = s.board.Seq()
+	return window, since, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		delete(s.landings, session)
+		// After a removal the mark, if any, is a later land's.
+		if !s.board.RemovedSince(session, since) {
+			delete(s.landings, session)
+		}
 	}, nil
 }
 
 // land types the land message into the window, logging the request before and
 // the outcome after. typed says that the message was submitted, which it can be
 // even when land fails.
-func (s *server) land(ctx context.Context, session, window string) (typed bool, err error) {
+func (s *server) land(ctx context.Context, session, window string, since int) (typed bool, err error) {
 	block, err := s.rex.focusedBlock(ctx, window)
 	if err != nil {
 		return false, &publicError{text: tabGoneText, cause: err}
 	}
-	if err := s.recordLandRequest(session); err != nil {
+	if err := s.recordLandRequest(session, since); err != nil {
 		return false, err
 	}
 	err = removeHandOff(handOffPath(s.logDir, session))
 	if err == nil {
-		_, err = s.typeIntoSession(ctx, session, block, landMessage(s.logDir, session))
+		_, err = s.typeIntoSession(ctx, session, since, block, landMessage(s.logDir, session))
 	}
 	if err != nil {
 		if logErr := s.recordSession(session, board.ActionLandFailed, struct{}{}); logErr != nil {
@@ -135,13 +147,16 @@ func (s *server) land(ctx context.Context, session, window string) (typed bool, 
 	return true, s.recordSession(session, board.ActionLandTyped, struct{}{})
 }
 
-// recordLandRequest records that the session asks to land, unless
-// board.State.LandWindow now refuses it or the session is waiting: either can
-// change while rex looks for the tab. It takes mu, so that neither changes
-// between check and line.
-func (s *server) recordLandRequest(session string) error {
+// recordLandRequest records that the session asks to land, unless it was removed
+// after seq since, board.State.LandWindow now refuses it or the session is
+// waiting: each can change while rex looks for the tab. It takes mu, so that none
+// changes between check and line.
+func (s *server) recordLandRequest(session string, since int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.board.RemovedSince(session, since) {
+		return &publicError{text: cannotTypeText, cause: errRemoved}
+	}
 	// This land's own mark is not another land under way.
 	if _, err := s.board.LandWindow(session, false); err != nil {
 		return err

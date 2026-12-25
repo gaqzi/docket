@@ -681,6 +681,7 @@ linking =
           , landing = False
           , landNote = Nothing
           , closable = False
+          , removed = False
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -690,6 +691,7 @@ linking =
           , landing = False
           , landNote = Nothing
           , closable = False
+          , removed = False
           }
         ]
     }
@@ -712,6 +714,7 @@ absoluteBoard =
           , landing = False
           , landNote = Nothing
           , closable = False
+          , removed = False
           }
         ]
     }

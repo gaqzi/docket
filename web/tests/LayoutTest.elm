@@ -31,7 +31,7 @@ startedSuite =
             (\( name, cards ) ->
                 test name <|
                     \_ ->
-                        shownFrom [ { session = "s1", project = "/work/shop", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False } ]
+                        shownFrom [ { session = "s1", project = "/work/shop", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False } ]
                             |> Expect.equal [ ( "/work/shop", [ ( "s1", [] ) ] ) ]
             )
             [ ( "keeps a stack with no card", [] )
@@ -42,7 +42,7 @@ startedSuite =
 
 post : String -> String -> List Board.Card -> Board.Session
 post sessionId project cards =
-    { session = sessionId, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False }
+    { session = sessionId, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False }
 
 
 unsent : String -> String -> Board.Card

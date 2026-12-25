@@ -326,6 +326,7 @@ sessions =
       , landing = False
       , landNote = Nothing
       , closable = False
+      , removed = False
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -338,6 +339,7 @@ sessions =
       , landing = False
       , landNote = Nothing
       , closable = False
+      , removed = False
       }
     ]
 

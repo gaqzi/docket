@@ -240,6 +240,9 @@ type SessionView struct {
 	Landing     bool     `json:"landing,omitempty"`
 	LandNote    string   `json:"landNote,omitempty"`
 	Closable    bool     `json:"closable,omitempty"`
+	// Removed says that the owner removed the session; it then carries no cards
+	// and nothing else but its id and project.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // View is the board, whole or a selection of its cards; Seq is the last log
@@ -291,6 +294,10 @@ type session struct {
 	// changed is the seq of the last line that changed what the board shows of
 	// the session besides its cards and its state.
 	changed int
+	// removed is the seq of the line that removed the session, 0 when it is on
+	// the board; lastRemoved is that of the last remove of the session, whether
+	// or not it took it off.
+	removed, lastRemoved int
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
@@ -425,14 +432,16 @@ func lineID(l log.Line) string {
 	return fmt.Sprintf("%x", sum[:4])
 }
 
-// Shown returns the board as the page first loads it: every session, each with
-// its cards that are neither sent nor withdrawn. Its lists are never nil.
+// Shown returns the board as the page first loads it: every session not removed,
+// each with its cards that are neither sent nor withdrawn. Its lists are never
+// nil.
 func (s *State) Shown() View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
-		sv := sess.view(func(e *entry) bool {
-			return e.card.Status != "sent" && e.card.Status != "withdrawn"
-		})
+		if sess.removed > 0 {
+			continue
+		}
+		sv := sess.view((*entry).outstanding)
 		sv.Waiting = s.waiting(sess.id)
 		v.Sessions = append(v.Sessions, sv)
 	}
@@ -442,10 +451,17 @@ func (s *State) Shown() View {
 // ChangedSince returns the cards changed by a line after seq, whatever their
 // status, under their sessions; a session with none is left out unless its
 // state changed, it was linked or what is shown of its land changed after seq.
-// Its lists are never nil.
+// A removed session is listed, marked Removed and with no cards, only when it
+// was removed after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.sessions {
+		if sess.removed > 0 {
+			if sess.removed > seq {
+				v.Sessions = append(v.Sessions, SessionView{Session: sess.id, Project: sess.project, Cards: []Card{}, Removed: true})
+			}
+			continue
+		}
 		if sv := sess.view(func(e *entry) bool { return e.changed > seq }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || sess.changed > seq {
 			sv.Waiting = s.waiting(sess.id)
 			v.Sessions = append(v.Sessions, sv)
@@ -690,6 +706,8 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planLand(l)
 	case ActionClosed:
 		return s.planClosed(l)
+	case ActionRemoved:
+		return s.planRemoved(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
 }
@@ -802,6 +820,7 @@ func (s *State) post(sessionID string, d Posted, docs cardtext.Docs) {
 		sess = &session{id: sessionID, project: d.Project}
 		s.sessions = append(s.sessions, sess)
 	}
+	sess.removed = 0
 	briefing := postedBriefing(d)
 	for i, a := range d.Asks {
 		details := []CardDetail{}

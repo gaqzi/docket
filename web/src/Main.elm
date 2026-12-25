@@ -85,7 +85,16 @@ type alias Model =
     , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
     , start : Start.State
+    , removing : Maybe String -- the session whose stack asks about removing it
     }
+
+
+{-| What a lane holds at a session's place: its stack, or the line of its
+removal.
+-}
+type Entry
+    = Stacked Session (List ( Card, List Card ))
+    | Gone Sync.Removal
 
 
 {-| How a press found a card drawn: its shape and its marks.
@@ -179,6 +188,9 @@ type Msg
     | SendPressed String
     | SendKeyed String
     | ClosePressed String
+    | RemovePressed String
+    | RemoveConfirmed String
+    | RemoveDeclined
     | Tick Time.Posix
     | BacklogTick Time.Posix
     | BacklogLoaded (Result String Backlog)
@@ -1143,6 +1155,7 @@ init flags =
             , shiftHeld = Set.empty
             , shiftPressed = Set.empty
             , start = Start.fromStorage (storedAtStart flags)
+            , removing = Nothing
             }
     in
     if model.screen == "style-guide" then
@@ -1261,7 +1274,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            forgetSlots model (updateSlots (layoutAgainIfMarksChanged model (markCards (unmarkChangedBoxes acted next))))
+            forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))
 
         timed : Cmd Msg
         timed =
@@ -1281,11 +1294,11 @@ updateUnwrapped msg model =
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
-show cards.
+show cards, or the stacks shown as removed, whose line can go with no new board.
 -}
-layoutAgainIfMarksChanged : Model -> Model -> Model
-layoutAgainIfMarksChanged before model =
-    if before.marks /= model.marks then
+layoutAgainIfNeeded : Model -> Model -> Model
+layoutAgainIfNeeded before model =
+    if before.marks /= model.marks || removedStacks before.board before.sync /= removedStacks model.board model.sync then
         layoutDrawn model
 
     else
@@ -1293,14 +1306,15 @@ layoutAgainIfMarksChanged before model =
 
 
 {-| Brings the layout up to the cards the page draws, so that the order the
-keyboard goes holds no hidden card.
+keyboard goes holds no hidden card. A stack shown as removed keeps its cards
+here, so that a refused remove finds them in their places.
 -}
 layoutDrawn : Model -> Model
 layoutDrawn model =
     let
         layout : Layout
         layout =
-            Layout.update (drawnBoard model).sessions model.layout
+            Layout.updateKeeping (removedStacks model.board model.sync) (List.map (drawnSession model) model.board.sessions) model.layout
     in
     { model | layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout }
 
@@ -1309,17 +1323,26 @@ layoutDrawn model =
 -}
 updateSlots : Model -> Model
 updateSlots model =
-    { model | slots = Slots.update (List.map (seenProject model) (shownProjects model)) model.slots }
+    { model | slots = Slots.update (List.map (seenProject model) (shownLanes model)) model.slots }
 
 
-seenProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> Slots.Seen
-seenProject model ( project, members ) =
+seenProject : Model -> ( String, List ( String, Entry ) ) -> Slots.Seen
+seenProject model ( project, entries ) =
     let
         seenGroup : ( Card, List Card ) -> Slots.Seen
         seenGroup ( first, cards ) =
             Slots.Seen (groupKeyOf model first) (List.map (\c -> Slots.Seen c.id []) cards)
+
+        seenEntry : ( String, Entry ) -> Slots.Seen
+        seenEntry ( session, entry ) =
+            case entry of
+                Stacked _ groups ->
+                    Slots.Seen session (List.map seenGroup groups)
+
+                Gone _ ->
+                    Slots.Seen session []
     in
-    Slots.Seen project (List.map (\( session, groups ) -> Slots.Seen session.session (List.map seenGroup groups)) members)
+    Slots.Seen project (List.map seenEntry entries)
 
 
 {-| Drops the empty slots when the message put a board on the page and found no
@@ -1715,6 +1738,9 @@ discardRestoredChanges msg model =
         ClosePressed _ ->
             discarded ()
 
+        RemoveConfirmed _ ->
+            discarded ()
+
         TypedUsed card ->
             if typedAnswer model card == Nothing then
                 model
@@ -1764,7 +1790,7 @@ drawnCard model card =
         |> Maybe.withDefault card
 
 
-{-| The board as the page draws it.
+{-| The board as the page draws it, without the sessions shown as removed.
 -}
 drawnBoard : Model -> Board
 drawnBoard model =
@@ -1773,7 +1799,17 @@ drawnBoard model =
         board =
             model.board
     in
-    { board | sessions = List.map (\s -> { s | cards = List.map (drawnCard model) s.cards }) board.sessions }
+    { board
+        | sessions =
+            board.sessions
+                |> List.filter (\s -> removalOf model s.session == Nothing)
+                |> List.map (drawnSession model)
+    }
+
+
+drawnSession : Model -> Session -> Session
+drawnSession model session =
+    { session | cards = List.map (drawnCard model) session.cards }
 
 
 {-| Polling and dragging traffic is left out of the history: a tick, an
@@ -2172,7 +2208,71 @@ after them.
 -}
 showBoard : Maybe String -> Board -> Model -> Model
 showBoard tag board model =
-    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = Sync.boardShown board model.sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting })))
+    let
+        sync : Sync.Queue
+        sync =
+            Sync.boardShown board model.sync
+    in
+    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting, removing = stillHeld board model.removing })))
+
+
+{-| The project and session of each stack the queue shows as removed.
+-}
+removedStacks : Board -> Sync.Queue -> List ( String, String )
+removedStacks board queue =
+    List.map (\removal -> ( removal.project, removal.session )) (Sync.removals board queue)
+
+
+{-| The removal the page shows in the session's place, if it shows one.
+-}
+removalOf : Model -> String -> Maybe Sync.Removal
+removalOf model session =
+    Sync.removals model.board model.sync
+        |> List.filter (\removal -> removal.session == session)
+        |> List.head
+
+
+{-| The question about removing a session, while the board holds that session.
+-}
+stillHeld : Board -> Maybe String -> Maybe String
+stillHeld board removing =
+    removing
+        |> Maybe.andThen
+            (\session ->
+                if List.any (\s -> s.session == session) board.sessions then
+                    Just session
+
+                else
+                    Nothing
+            )
+
+
+{-| Takes the owner's attention off a card of the session; what is typed stays.
+-}
+leaveSession : String -> Model -> Model
+leaveSession session model =
+    let
+        isTheirs : String -> Bool
+        isTheirs id =
+            model.board.sessions
+                |> List.filter (\s -> s.session == session)
+                |> List.concatMap .cards
+                |> List.any (\c -> c.id == id)
+    in
+    if Maybe.map isTheirs model.focused == Just True then
+        { model | focused = Nothing, typing = Nothing }
+
+    else
+        model
+
+
+{-| Clears focus and typing when the changes remove the focused card's session.
+-}
+dropRemovedFocus : Board -> Model -> Model
+dropRemovedFocus changes model =
+    changes.sessions
+        |> List.filter .removed
+        |> List.foldl (\s -> leaveSession s.session) model
 
 
 {-| The sessions with an open message that the board shows still waiting, so
@@ -2364,6 +2464,20 @@ step msg model =
         ClosePressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
 
+        RemovePressed session ->
+            ( { model | removing = Just session }, Cmd.none )
+
+        RemoveDeclined ->
+            ( { model | removing = Nothing }, Cmd.none )
+
+        RemoveConfirmed session ->
+            let
+                left : Model
+                left =
+                    leaveSession session model
+            in
+            ( { left | sync = queuedBy model msg, removing = Nothing }, commandsFor model msg )
+
         DetailsKeyed card ->
             let
                 keys : List ( String, String )
@@ -2497,8 +2611,11 @@ step msg model =
             else if model.reporter /= Nothing then
                 ( { model | reporter = Nothing }, Cmd.none )
 
-            else
+            else if model.file /= Nothing then
                 ( { model | file = Nothing }, Cmd.none )
+
+            else
+                ( { model | removing = Nothing }, Cmd.none )
 
         BeadOpened id _ ->
             ( { model | bead = Just { id = id, content = Piece.BeadLoading }, file = Nothing }, commandsFor model msg )
@@ -2758,9 +2875,22 @@ takeReply msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
             let
+                otherLog : Bool
+                otherLog =
+                    board.seq < model.board.seq || (board.seq == model.board.seq && tagsDiffer model.boardTag tag)
+
                 held : Model
                 held =
-                    { model | boardArrived = True, sync = Sync.dropLanded model.sync, connection = Connection.success model.connection }
+                    { model
+                        | boardArrived = True
+                        , sync =
+                            if otherLog then
+                                Sync.forgetLog model.sync
+
+                            else
+                                Sync.dropLanded model.sync
+                        , connection = Connection.success model.connection
+                    }
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
@@ -2783,7 +2913,7 @@ takeReply msg model =
                 replied
 
             else
-                showBoard tag (Board.merge changes model.board) replied
+                showBoard tag (Board.merge changes model.board) (dropRemovedFocus changes replied)
 
         BeadTitled id result ->
             keepBeadTitle id result (endTitleRequest id model)
@@ -3182,6 +3312,9 @@ changeOf model msg =
         ClosePressed session ->
             Sync.closeTab model.page session model.sync
 
+        RemoveConfirmed session ->
+            removeChange model session
+
         PushTurnedOn device ->
             Just (Sync.turnNotifications model.page True device model.sync)
 
@@ -3216,6 +3349,25 @@ typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
 typedChange model card =
     typedAnswer model card
         |> Maybe.andThen (Sync.Typed >> changeCard model card)
+
+
+{-| The owner's removing of a session the board holds, with the cards it has
+that are neither sent nor withdrawn.
+-}
+removeChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+removeChange model session =
+    model.board.sessions
+        |> List.filter (\s -> s.session == session)
+        |> List.head
+        |> Maybe.map
+            (\s ->
+                Sync.removeStack model.page
+                    { session = session
+                    , project = s.project
+                    , cards = s.cards |> List.filter (not << isGone) |> List.map .id
+                    }
+                    model.sync
+            )
 
 
 {-| What is typed for the card; a blank answer is none, and changes nothing.
@@ -3281,6 +3433,9 @@ changeRequest page change =
 
         Sync.Close session ->
             Api.closeRequest page change.id session
+
+        Sync.Remove removed ->
+            Api.removeRequest page change.id removed.session removed.cards
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -3742,7 +3897,17 @@ encodeModelWithBoard board model =
             ++ encodeBacklog model.backlog
             ++ encodeBoardArrived model.board.seq model.boardArrived
             ++ encodeStart model.start
+            ++ encodeRemoving model.removing
         )
+
+
+{-| The open question; nothing when none is, as a page saved before it.
+-}
+encodeRemoving : Maybe String -> List ( String, Encode.Value )
+encodeRemoving removing =
+    removing
+        |> Maybe.map (\session -> [ ( "removing", Encode.string session ) ])
+        |> Maybe.withDefault []
 
 
 {-| A set of boxes; nothing when empty, as a page saved before them.
@@ -4179,6 +4344,15 @@ encodeMsg msg =
         ClosePressed session ->
             tagged "ClosePressed" [ ( "session", Encode.string session ) ]
 
+        RemovePressed session ->
+            tagged "RemovePressed" [ ( "session", Encode.string session ) ]
+
+        RemoveConfirmed session ->
+            tagged "RemoveConfirmed" [ ( "session", Encode.string session ) ]
+
+        RemoveDeclined ->
+            tagged "RemoveDeclined" []
+
         Tick time ->
             tagged "Tick" [ ( "millis", Encode.int (Time.posixToMillis time) ) ]
 
@@ -4574,6 +4748,15 @@ msgDecoder =
                     "ClosePressed" ->
                         Decode.map ClosePressed (Decode.field "session" Decode.string)
 
+                    "RemovePressed" ->
+                        Decode.map RemovePressed (Decode.field "session" Decode.string)
+
+                    "RemoveConfirmed" ->
+                        Decode.map RemoveConfirmed (Decode.field "session" Decode.string)
+
+                    "RemoveDeclined" ->
+                        Decode.succeed RemoveDeclined
+
                     "ActionDone" ->
                         Decode.succeed NoOp
 
@@ -4880,7 +5063,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start ->
+        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -4931,6 +5114,7 @@ modelDecoder =
                         , shiftHeld = shiftHeld
                         , shiftPressed = shiftPressed
                         , start = start
+                        , removing = removing
                         }
         )
         |> andMap (Decode.field "page" Decode.string)
@@ -4987,6 +5171,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
         |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
+        |> andMap (Decode.oneOf [ Decode.field "removing" (Decode.map Just Decode.string), Decode.succeed Nothing ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -5171,6 +5356,9 @@ requestsFor model msg =
             changeRequests model msg
 
         ClosePressed _ ->
+            changeRequests model msg
+
+        RemoveConfirmed _ ->
             changeRequests model msg
 
         PushTurnedOn _ ->
@@ -5642,7 +5830,7 @@ viewScreen model =
 viewBoard : Model -> List (Html Msg)
 viewBoard model =
     if model.restoring == Nothing then
-        [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, sessions ) -> ( project, viewProject model ( project, sessions ) )) (shownProjects model)))) ]
+        [ Piece.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes model)))) ]
 
     else
         []
@@ -6108,16 +6296,52 @@ isGone card =
     card.status == Sent || card.status == Withdrawn
 
 
-{-| The projects the page draws, in the layout's order: each with its sessions
-and their source groups, a group led by its first card.
+{-| The lanes the page draws, in the layout's order: each project with what
+stands at its sessions' places.
+-}
+shownLanes : Model -> List ( String, List ( String, Entry ) )
+shownLanes model =
+    let
+        removals : List Sync.Removal
+        removals =
+            Sync.removals model.board model.sync
+
+        entry : String -> ( String, List ( String, List String ) ) -> Maybe ( String, Entry )
+        entry project (( id, _ ) as stack) =
+            case List.filter (\r -> r.session == id) removals of
+                removal :: _ ->
+                    if removal.project == project then
+                        Just ( id, Gone removal )
+
+                    else
+                        Nothing
+
+                [] ->
+                    shownStack model project stack
+                        |> Maybe.map (\( s, shown ) -> ( id, Stacked s shown ))
+    in
+    model.layout
+        |> List.map (\( project, lane ) -> ( project, List.filterMap (entry project) lane ))
+        |> List.filter (not << List.isEmpty << Tuple.second)
+
+
+{-| The projects with a stack the page draws: each with its sessions and their
+source groups, a group led by its first card.
 -}
 shownProjects : Model -> List ( String, List ( Session, List ( Card, List Card ) ) )
 shownProjects model =
-    model.layout
-        |> List.map
-            (\( project, lane ) ->
-                ( project, List.filterMap (shownStack model project) lane )
-            )
+    let
+        stacked : ( String, Entry ) -> Maybe ( Session, List ( Card, List Card ) )
+        stacked ( _, entry ) =
+            case entry of
+                Stacked s shown ->
+                    Just ( s, shown )
+
+                Gone _ ->
+                    Nothing
+    in
+    shownLanes model
+        |> List.map (\( project, entries ) -> ( project, List.filterMap stacked entries ))
         |> List.filter (not << List.isEmpty << Tuple.second)
 
 
@@ -6204,12 +6428,22 @@ orEmptyNodes =
     List.map (Tuple.mapSecond (Maybe.withDefault (text "")))
 
 
-viewProject : Model -> ( String, List ( Session, List ( Card, List Card ) ) ) -> List Slots.Slot -> Html Msg
-viewProject model ( project, members ) slots =
+viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
+viewProject model ( project, entries ) slots =
     Piece.board
         { project = fromHome model.board.home project
-        , stacks = orEmptyNodes (inSlots slots (List.map (\( s, sources ) -> ( s.session, viewSession model s sources )) members))
+        , stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries))
         }
+
+
+viewEntry : Model -> Entry -> List Slots.Slot -> Html Msg
+viewEntry model entry slots =
+    case entry of
+        Stacked session sources ->
+            viewSession model session sources slots
+
+        Gone removal ->
+            Piece.removedLine { session = removal.session, unsent = removal.unsent, refused = removal.refused }
 
 
 {-| The path with the home folder it is under written as ~. A home folder of ""
@@ -6279,8 +6513,9 @@ viewSession model session sources slots =
     in
     (session.firstPrompt
         |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
-        |> Maybe.withDefault Piece.stack
+        |> Maybe.withDefault Piece.removableStack
     )
+        (removeOf model session)
         { session = session.session
         , activity =
             if List.any (\c -> model.typing == Just c.id) shown then
@@ -6318,6 +6553,15 @@ viewSession model session sources slots =
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
         }
+
+
+removeOf : Model -> Session -> Piece.Remove Msg
+removeOf model session =
+    { asking = model.removing == Just session.session
+    , onRemove = RemovePressed session.session
+    , onYes = RemoveConfirmed session.session
+    , onNo = RemoveDeclined
+    }
 
 
 viewCard : Model -> Session -> Int -> Card -> Html Msg

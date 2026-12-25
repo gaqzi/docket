@@ -130,6 +130,10 @@ func (s *server) openLandings() []board.Landing {
 
 // follow takes the next steps of the landing.
 func (s *server) follow(ctx context.Context, l board.Landing) error {
+	// Removed since the poll listed it.
+	if s.removedSince(l.Session, l.Seq) {
+		return nil
+	}
 	// Once the tab is closed, a card no longer calls the landing off. A tab
 	// asked for before a docket restart is looked for first, so that an open
 	// one is logged; opening or closing then checks for the card.
@@ -211,7 +215,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	ctx, cancel := s.rex.limited(ctx, "a request for the hand-off")
 	defer cancel()
 	err := s.typeRequest(ctx, l, step)
-	if errors.Is(err, errWaiting) {
+	if errors.Is(err, errWaiting) || s.removedSince(l.Session, l.Seq) {
 		return nil
 	}
 	s.tried[step] = true
@@ -233,7 +237,7 @@ func (s *server) typeRequest(ctx context.Context, l board.Landing, step landStep
 	if err != nil {
 		return err
 	}
-	pasted, err := s.typeIntoSession(ctx, l.Session, block, "Write your hand-off to "+handOffPath(s.logDir, l.Session)+handOffRules)
+	pasted, err := s.typeIntoSession(ctx, l.Session, l.Seq, block, "Write your hand-off to "+handOffPath(s.logDir, l.Session)+handOffRules)
 	if pasted && errors.Is(err, errWaiting) {
 		s.heldEnter[step] = block
 	}
@@ -276,12 +280,12 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	}
 	s.tried[step] = true
 	if err != nil {
-		return "", s.failRestart(l.Session, err)
+		return "", s.failRestart(l, err)
 	}
 	old := l.Started
 	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session))}
 	if start.Window == "" {
-		if off, err := s.announceOpening(l.Session, token); off || err != nil {
+		if off, err := s.announceOpening(l, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
 			if err != nil {
 				delete(s.tried, step)
@@ -289,7 +293,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 			return "", err
 		}
 		if start, err = s.openTab(ctx, start); err != nil {
-			return "", s.failRestart(l.Session, err)
+			return "", s.failRestart(l, err)
 		}
 	}
 	if err := s.recordSession(l.Session, board.ActionStarted, start); err != nil {
@@ -327,27 +331,40 @@ func (s *server) findSuccessor(ctx context.Context, token string) (string, error
 }
 
 // announceOpening records that rex is about to be asked for the tab of the
-// token, unless a card calls the landing off. It takes mu, so that no card is
-// posted between check and line.
-func (s *server) announceOpening(session, token string) (off bool, err error) {
+// token, unless the session was removed or a card calls the landing off. It
+// takes mu, so that neither happens between check and line.
+func (s *server) announceOpening(l board.Landing, token string) (off bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if off, err := s.callOffLocked(session); off || err != nil {
+	if s.board.RemovedSince(l.Session, l.Seq) {
+		return true, nil
+	}
+	if off, err := s.callOffLocked(l.Session); off || err != nil {
 		return off, err
 	}
-	_, err = s.record(session, board.ActionRestartOpening, board.RestartOpening{Tab: token})
+	_, err = s.record(l.Session, board.ActionRestartOpening, board.RestartOpening{Tab: token})
 	return false, err
 }
 
-// failRestart records why no tab was opened.
-func (s *server) failRestart(session string, cause error) error {
-	return s.recordSession(session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+// failRestart records why no tab was opened, unless the session was removed. It
+// takes mu.
+func (s *server) failRestart(l board.Landing, cause error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.board.RemovedSince(l.Session, l.Seq) {
+		return nil
+	}
+	_, err := s.record(l.Session, board.ActionRestartFailed, board.RestartFailed{Error: cause.Error()})
+	return err
 }
 
 // replace closes the session's tab, once and unless it is closed, and records
 // that the successor has replaced it. A card posted while the successor opened
-// calls the landing off instead.
+// calls the landing off instead, and a removed session keeps its tab.
 func (s *server) replace(ctx context.Context, l board.Landing) error {
+	if s.removedSince(l.Session, l.Seq) {
+		return nil
+	}
 	replaced := board.Replaced{Tab: l.Next}
 	if !l.Closed {
 		step := landStep{session: l.Session, land: l.Seq, step: "close"}

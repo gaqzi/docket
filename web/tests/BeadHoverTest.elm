@@ -314,6 +314,7 @@ linking =
           , landing = False
           , landNote = Nothing
           , closable = False
+          , removed = False
           }
         ]
     }

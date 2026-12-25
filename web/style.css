@@ -1844,3 +1844,49 @@ summary[data-part="source-line"] {
 .tok-gs {
   font-weight: bold;
 }
+
+/* As tall as Send, as the stack's other buttons are. */
+[data-piece="stack"] > [data-part="remove"],
+[data-piece="stack"] > [data-part="remove-question"] button {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  padding: 4px 10px;
+  min-height: 44px;
+}
+
+[data-piece="stack"] > [data-part="remove"] {
+  display: block;
+  margin-left: auto;
+}
+
+[data-piece="stack"] > [data-part="remove-question"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.board-stacks > [data-part="removed"] {
+  border-top: 8px solid var(--inactive-bar);
+  margin-top: 24px;
+  padding: 8px 10px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+[data-part="removed"] > .unsent,
+[data-part="removed"] > .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-part="removed"] > .refused {
+  color: var(--error-ink);
+}

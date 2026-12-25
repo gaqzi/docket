@@ -1,0 +1,74 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"docket/internal/board"
+)
+
+// postRemove removes the session, as the owner asks: the cards the body names,
+// or all with no list, are withdrawn, and the session leaves the board once none
+// is left unsent. A session already removed is answered as done, with the seq of
+// the line that removed it. Its tab is left as it is.
+func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
+	if !isJSON(r) {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return
+	}
+	session := r.PathValue("session")
+	if v := sessionViolation(session); v != "" {
+		writeError(w, http.StatusBadRequest, v)
+		return
+	}
+	page, mark, ok := s.pageChange(w, r)
+	if !ok {
+		return
+	}
+	// The body is optional.
+	var req struct {
+		Cards []string `json:"cards"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeBodyError(w, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answerResent(w, mark.Change) {
+		return
+	}
+	if seq, removed := s.board.RemovedAt(session); removed {
+		if mark.Change != "" {
+			s.doneUnlogged[mark.Change] = seq
+		}
+		writeDone(w, seq)
+		return
+	}
+	line, err := s.record(page, board.ActionRemoved, board.Removed{Mark: mark, Session: session, Cards: req.Cards})
+	if err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	// The land the removal ended no longer keeps the session from landing.
+	delete(s.landings, session)
+	s.writeChangeReply(w, line)
+}
+
+// writeDone answers a change that was already done, by the line at seq, and so
+// has no line of its own.
+func writeDone(w http.ResponseWriter, seq int) {
+	w.Header().Set("Docket-Seq", strconv.Itoa(seq))
+	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
+// removedSince is board.State.RemovedSince, by which a step under way, begun at
+// seq, learns that it is to go no further. It takes mu.
+func (s *server) removedSince(session string, seq int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.RemovedSince(session, seq)
+}

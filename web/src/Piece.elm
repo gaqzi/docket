@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTitle(..), CardConfig, Drawn, FileContent(..), Links, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -655,7 +655,25 @@ button.
 -}
 stack : StackConfig msg -> Html msg
 stack =
-    stackUnder []
+    stackUnder [] []
+
+
+{-| A stack with, under its send button, the button that asks to remove it.
+-}
+removableStack : Remove msg -> StackConfig msg -> Html msg
+removableStack remove config =
+    stackUnder [] [ ( "remove", viewRemove config.session remove ) ] config
+
+
+{-| What a stack shows of removing it: whether it asks, and the messages of the
+press and of the answers.
+-}
+type alias Remove msg =
+    { asking : Bool
+    , onRemove : msg
+    , onYes : msg
+    , onNo : msg
+    }
 
 
 {-| The stack of a session docket started: under its heading it says so and shows
@@ -663,10 +681,10 @@ the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. Below the prompt stand the button that closes the session's tab,
 when `close.onClose` holds its message, the mark of a close not yet sent and why
-the last one was not applied.
+the last one was not applied. Under its send button is what removableStack has.
 -}
-startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote close =
+startedStack : String -> Bool -> Maybe String -> { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> Remove msg -> StackConfig msg -> Html msg
+startedStack firstPrompt landing landNote close remove config =
     let
         label : Maybe String
         label =
@@ -691,6 +709,8 @@ startedStack firstPrompt landing landNote close =
                 )
           )
         ]
+        [ ( "remove", viewRemove config.session remove ) ]
+        config
 
 
 viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List (Html msg)
@@ -728,12 +748,12 @@ type alias StackConfig msg =
     }
 
 
-stackUnder : List ( String, Html msg ) -> StackConfig msg -> Html msg
-stackUnder heading config =
+stackUnder : List ( String, Html msg ) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading foot config =
     -- Keyed, and a source that left or a flag not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
-    -- "head", "started", "waiting" and "send".
+    -- "head", "started", "waiting", "send" and "remove".
     Keyed.node "section"
         [ class "stack"
         , attribute "data-piece" "stack"
@@ -752,6 +772,41 @@ stackUnder heading config =
             ++ viewWaiting (linksOf config) config.onToggleWaiting config.waitingOpen config.waiting
             :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
+            ++ foot
+        )
+
+
+{-| The button that asks to remove the session's stack, or, while it asks, the
+question with its answers.
+-}
+viewRemove : String -> Remove msg -> Html msg
+viewRemove session remove =
+    if remove.asking then
+        div [ attribute "data-part" "remove-question" ]
+            [ span [] [ text ("Remove " ++ session ++ " from the docket?") ]
+            , button [ onClick remove.onYes ] [ text "Yes" ]
+            , button [ onClick remove.onNo ] [ text "No" ]
+            ]
+
+    else
+        button [ attribute "data-part" "remove", onClick remove.onRemove ] [ text "Remove" ]
+
+
+{-| The line in the place of a removed session's stack, with the mark of a
+remove not yet taken or why it was refused.
+-}
+removedLine : { session : String, unsent : Bool, refused : Maybe String } -> Html msg
+removedLine removal =
+    div [ attribute "data-part" "removed" ]
+        (List.filterMap identity
+            [ Just (div [] [ text ("Removed " ++ removal.session) ])
+            , if removal.unsent then
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
+
+              else
+                Nothing
+            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not sent: " ++ why) ]) removal.refused
+            ]
         )
 
 

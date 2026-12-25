@@ -183,6 +183,7 @@ startedStackParts shown =
                 , Fixtures.Empty
                 , Fixtures.Holds (dataPart "source")
                 , Fixtures.Holds (dataPiece "send")
+                , Fixtures.Holds (dataPart "remove")
                 ]
             ]
 

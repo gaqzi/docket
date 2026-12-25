@@ -97,7 +97,7 @@ boardWith cards units =
     , home = ""
     , prefixes = []
     , units = units
-    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False } ]
+    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False } ]
     }
 
 

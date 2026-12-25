@@ -8,14 +8,13 @@
 // a pick that could not be sent.
 
 import { test, expect, type Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
+import { buildRestyled } from "./restyled";
 
-const root = resolve(__dirname, "..");
 const offer = "A newer version is ready. Reload (text you have typed but not sent is lost)";
 
 let dir: string;
@@ -29,19 +28,6 @@ test.afterEach(() => {
   server?.stop();
   rmSync(dir, { recursive: true, force: true });
 });
-
-// A docket binary that differs from global-setup's only in its style.css, which
-// has one more rule. The overlay swaps the file that go:embed reads.
-function buildRestyled(): string {
-  const original = join(root, "web", "style.css");
-  const style = join(dir, "style.css");
-  writeFileSync(style, `${readFileSync(original, "utf8")}\nh1 { letter-spacing: 7px !important; }\n`);
-  const overlay = join(dir, "overlay.json");
-  writeFileSync(overlay, JSON.stringify({ Replace: { [original]: style } }));
-  const binary = join(dir, "docket");
-  execFileSync("go", ["build", "-overlay", overlay, "-o", binary, "./cmd/docket"], { cwd: root });
-  return binary;
-}
 
 // Long enough for the page to draw and to make the scroll a move asks for.
 const frames = (page: Page) =>
@@ -101,7 +87,7 @@ test("an open page offers to reload a newer build, and pressing it keeps the uns
   page,
   request,
 }) => {
-  const restyled = buildRestyled();
+  const restyled = await buildRestyled(dir);
   const log = join(dir, "log.jsonl");
   server = await startServer([], log);
   const { url } = server;

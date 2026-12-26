@@ -137,6 +137,11 @@ suite =
                   , msg = Main.ReportLoaded (Ok { messages = [ Main.OptionKeyed "c1" "8080" ], scroll = { x = 0, y = 300 }, model = Nothing })
                   , want = Nothing
                   }
+                , { name = "a restored report that holds a section open scrolls to no card"
+                  , before = detailOnC1
+                  , msg = Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 300 }, model = Just openedOnC1 })
+                  , want = Nothing
+                  }
                 ]
             )
         , test "the measured glide changes nothing in the model and is not kept in the history" <|

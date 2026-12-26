@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -321,7 +321,7 @@ viewBody drawn locked config =
              else
                 text ""
            ]
-        ++ List.map (viewDetail (textLinks config) (lazyRichText (linksOf config)) config.details config.onToggle) config.card.details
+        ++ List.indexedMap (\index -> viewDetail (textLinks config) (lazyRichText (linksOf config)) (detailId config.card.id index) config.details config.onToggle) config.card.details
 
 
 viewActions : Bool -> Bool -> CardConfig msg -> Html msg
@@ -568,11 +568,26 @@ viewTyped onChip chip =
             []
 
 
+{-| The element id of the detail at this place, counted from 0, in the details
+of the card with this id.
+-}
+detailId : String -> Int -> String
+detailId cardId index =
+    "detail-" ++ cardId ++ "-" ++ String.fromInt index
+
+
+{-| The element id of the option details box of the card with this id.
+-}
+optionDetailsId : String -> String
+optionDetailsId cardId =
+    "option-details-" ++ cardId
+
+
 viewOptionDetails : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> List Board.Detail -> Maybe String -> List (Html msg)
 viewOptionDetails linked rich cardId allDetails shown =
     case shown of
         Just option ->
-            [ div [ id ("option-details-" ++ cardId), attribute "data-piece" "option-details", class "option-details" ]
+            [ div [ id (optionDetailsId cardId), attribute "data-piece" "option-details", class "option-details" ]
                 (h3 [] [ text option ]
                     :: (allDetails
                             |> List.filter (\d -> d.option == Just option)
@@ -585,10 +600,11 @@ viewOptionDetails linked rich cardId allDetails shown =
             []
 
 
-viewDetail : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
-viewDetail linked rich isOpen onToggle detail =
+viewDetail : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
+viewDetail linked rich elementId isOpen onToggle detail =
     details
-        (openAttributes (isOpen detail.title)
+        (id elementId
+            :: openAttributes (isOpen detail.title)
             ++ [ on "toggle" (Decode.map (onToggle detail.title) toggledOpen) ]
         )
         [ summary [] (linked detail.title)

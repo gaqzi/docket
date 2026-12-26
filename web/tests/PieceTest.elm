@@ -337,6 +337,24 @@ cardSuite =
                         |> Query.find [ tag "details" ]
                         |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
                         |> Event.expect (ToggledMsg "Today" True)
+            , test "each detail has an id from the card's id and its place in the card's details, one title or not" <|
+                \_ ->
+                    let
+                        config : Piece.CardConfig Msg
+                        config =
+                            cardConfig NoPlace (\_ -> False) Open
+
+                        card : Board.Card
+                        card =
+                            Fixtures.cardWithDetail
+                    in
+                    Piece.card { config | card = { card | details = card.details ++ card.details } }
+                        |> Query.fromHtml
+                        |> Query.findAll [ tag "details" ]
+                        |> Expect.all
+                            [ Query.index 0 >> Query.has [ id "detail-c1-0" ]
+                            , Query.index 1 >> Query.has [ id "detail-c1-1" ]
+                            ]
             ]
         , describe "option details box"
             [ test "is absent when no option's details are shown" <|

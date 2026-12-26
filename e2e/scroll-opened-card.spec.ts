@@ -1,13 +1,19 @@
 // Browser test of where the page scrolls when a section of a card is opened: a
 // click on a summary, Shift+D and Shift with an option's letter each bring the
-// whole card into view, and closing a section does not move the page. Layout,
-// scrolling and the toggle event are seen only by a browser. Which messages
-// scroll is tested in web/tests/KeyboardTest.elm, and so is the scroll rule,
-// with a card taller than the window and one already wholly in view.
+// whole card into view where it fits the reading space, between the bar and the
+// room kept at the window's bottom, and show a section too long for that space
+// from its start. Closing a section does not move the page. Layout, scrolling
+// and the toggle event are seen only by a browser. Which messages scroll, and
+// where the page stops for each size and place of a card and its section, are
+// tested in web/tests/KeyboardTest.elm.
 
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Locator, Page } from "@playwright/test";
 import { Server, startServer } from "./server";
 import { barBottom } from "./bar";
+import { restingY } from "./frames";
+
+// What the page keeps free at the window's bottom while no reload bar shows.
+const ROOM_KEPT = 142;
 
 let server: Server;
 const servers: Server[] = [];
@@ -27,7 +33,7 @@ const body = (first: string, lines: number) =>
 async function openDocket(
   page: Page,
   request: Parameters<Parameters<typeof test>[2]>[0]["request"],
-  lines = 20,
+  { lines = 20, why = "It is the simplest." } = {},
 ) {
   server = await startServer();
   servers.push(server);
@@ -49,7 +55,7 @@ async function openDocket(
       asks: [
         ask("Which port?", ["8080", "9090"], long),
         {
-          ...ask("Which host?", ["localhost", "0.0.0.0"], "It is the simplest."),
+          ...ask("Which host?", ["localhost", "0.0.0.0"], why === "long" ? long : why),
           details: [
             { title: "Working", body: body("Case: keep the guard", lines) },
             {
@@ -74,12 +80,14 @@ async function openDocket(
   await expect(card(page, "c1")).toHaveAttribute("data-place", "focused");
   await page.keyboard.press("j");
   await expect(card(page, "c2")).toHaveAttribute("data-place", "focused");
-  // The jump is made some frames after the focus is drawn.
+  // The jump is made some frames after the focus is drawn. A card too tall for
+  // the window is shown from its top, under the bar.
+  const under = await barBottom(page);
   await expect
     .poll(
       async () => {
         const e = await edges(page);
-        return e.top >= 0 && e.bottom <= e.window;
+        return e.top >= 0 && (e.bottom <= e.window || Math.abs(e.top - under) < 1);
       },
       { message: "j's scroll should have brought c2 into view" },
     )
@@ -128,6 +136,18 @@ async function settled(page: Page) {
     .toBe(true);
 }
 
+// Returns where the page is and keeps every position it scrolls to from now on.
+const recordScroll = (page: Page) =>
+  page.evaluate(() => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    window.addEventListener("scroll", () => seen.push(window.scrollY));
+    return window.scrollY;
+  });
+
+const seenScrolls = (page: Page) =>
+  page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+
 async function opensIntoView(
   page: Page,
   open: () => Promise<void>,
@@ -166,7 +186,56 @@ async function opensIntoView(
     .toBe(true);
 }
 
-test("opening a section of a card brings the whole card into view, and closing one does not move the page", async ({
+// c2 is taller than the reading space, and so is each of its sections. The page
+// is placed with `at` 10 px above the reading space's end before `open`.
+async function opensFromItsStart(
+  page: Page,
+  { at, open, section, shown }: {
+    at: Locator;
+    open: () => Promise<void>;
+    section: Locator;
+    shown: string;
+  },
+) {
+  const top = await barBottom(page);
+  const end = 800 - ROOM_KEPT;
+  expect(
+    (await edges(page)).height,
+    "c2 should be taller than the reading space",
+  ).toBeGreaterThan(end - top);
+  await at.evaluate(
+    (el, end) => window.scrollBy(0, el.getBoundingClientRect().bottom - (end - 10)),
+    end,
+  );
+  const placed = (await at.boundingBox())!;
+  expect(
+    Math.abs(end - (placed.y + placed.height) - 10),
+    "what opens the section should start 10 px above the reading space's end",
+  ).toBeLessThan(1);
+
+  await open();
+
+  const line = section.getByText(shown, { exact: true });
+  await expect(line).toBeVisible();
+  expect(
+    (await section.boundingBox())!.height,
+    "the section should be too long for the reading space",
+  ).toBeGreaterThan(end - top);
+  // Within a pixel: a browser scrolls by whole pixels and edges are fractions.
+  await expect
+    .poll(async () => Math.abs((await section.boundingBox())!.y - top), {
+      message: "the section's top should be at the top of the reading space",
+    })
+    .toBeLessThan(1);
+  const box = (await line.boundingBox())!;
+  expect(box.y, `"${shown}" should be under the bar`).toBeGreaterThanOrEqual(top);
+  expect(
+    box.y + box.height,
+    `"${shown}" should be above the room kept at the bottom`,
+  ).toBeLessThanOrEqual(end);
+}
+
+test("opening a section of a card brings the card, or a section too long, into view, and closing one does not move the page", async ({
   page,
   request,
 }) => {
@@ -182,7 +251,7 @@ test("opening a section of a card brings the whole card into view, and closing o
   await test.step("Shift+D", async () => {
     // Shift+D opens both sections, and with 20 lines each c2 would be taller
     // than the window.
-    await openDocket(page, request, 10);
+    await openDocket(page, request, { lines: 10 });
     await opensIntoView(
       page,
       () => page.keyboard.press("Shift+D"),
@@ -192,7 +261,7 @@ test("opening a section of a card brings the whole card into view, and closing o
 
   await test.step("Shift+A", async () => {
     // As for Shift+D, c2 stays shorter than the window.
-    await openDocket(page, request, 10);
+    await openDocket(page, request, { lines: 10 });
     await opensIntoView(
       page,
       () => page.keyboard.press("Shift+A"),
@@ -240,5 +309,54 @@ test("opening a section of a card brings the whole card into view, and closing o
     expect(await scrollY(page), "the scroll position should be unchanged").toBe(
       before,
     );
+  });
+
+  const tall = { lines: 80, why: "long" };
+
+  await test.step("a section too long, by a click on the summary Working", async () => {
+    await openDocket(page, request, tall);
+    const summary = working(page).locator("summary");
+    let from = 0;
+    await opensFromItsStart(page, {
+      at: summary,
+      open: async () => {
+        // The placing's own scroll event is over before the recording starts.
+        await restingY(page, 10);
+        from = await recordScroll(page);
+        await summary.click();
+      },
+      section: working(page),
+      shown: "Case: keep the guard",
+    });
+    const to = await restingY(page);
+    // One jump: a plain one can record one position between, as scroll
+    // anchoring moves the page; a glide records many.
+    const passed = (await seenScrolls(page)).filter(
+      (y) => y > Math.min(from, to) && y < Math.max(from, to),
+    );
+    expect(
+      new Set(passed).size,
+      `positions passed from ${from} to ${to}: ${passed}`,
+    ).toBeLessThanOrEqual(1);
+  });
+
+  await test.step("a section too long, by Shift+D", async () => {
+    await openDocket(page, request, tall);
+    await opensFromItsStart(page, {
+      at: working(page).locator("summary"),
+      open: () => page.keyboard.press("Shift+D"),
+      section: working(page),
+      shown: "Case: keep the guard",
+    });
+  });
+
+  await test.step("a section too long, by Shift+A", async () => {
+    await openDocket(page, request, tall);
+    await opensFromItsStart(page, {
+      at: c2(page).locator("button.option", { hasText: "localhost" }),
+      open: () => page.keyboard.press("Shift+A"),
+      section: c2(page).locator('[data-piece="option-details"]'),
+      shown: "Only this machine",
+    });
   });
 });

@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -1491,7 +1491,7 @@ updateUnwrapped msg model =
         cmd =
             case cardToScroll msg acted next of
                 Just ( card, motion ) ->
-                    Cmd.batch [ stepped, stopBefore msg, scrollIntoView motion card ]
+                    Cmd.batch [ stepped, stopBefore msg, scrollToCard motion card (openedSections msg acted next) ]
 
                 Nothing ->
                     case stackToScroll msg of
@@ -1720,6 +1720,45 @@ cardToScroll msg before after =
 
         _ ->
             Nothing
+
+
+{-| The element ids of the sections of a card that the message opened, told from
+the models before and after it, in the page's order: the details that it newly
+opened, or the box of an option's details that it showed.
+-}
+openedSections : Msg -> Model -> Model -> List String
+openedSections msg before after =
+    let
+        newDetails : String -> List String
+        newDetails card =
+            let
+                opened : Set ( String, String )
+                opened =
+                    Set.diff after.open before.open
+            in
+            shownCard after card
+                |> Maybe.map .details
+                |> Maybe.withDefault []
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( _, detail ) -> Set.member ( card, detail.title ) opened)
+                |> List.map (\( index, _ ) -> Piece.detailId card index)
+    in
+    case msg of
+        DetailsKeyed card ->
+            newDetails card
+
+        DetailToggled card _ _ ->
+            newDetails card
+
+        OptionDetailsKeyed card option ->
+            if Dict.get card after.optionDetails == Just option then
+                [ Piece.optionDetailsId card ]
+
+            else
+                []
+
+        _ ->
+            []
 
 
 {-| The id of the stack or Work line the message has the page scroll to and
@@ -2303,6 +2342,18 @@ stopBefore msg =
         Ports.glide Nothing
 
 
+{-| Scrolls the page for a move to a card: to what the message opened on it, when
+it opened any section, and otherwise to the card.
+-}
+scrollToCard : Motion -> String -> List String -> Cmd Msg
+scrollToCard motion card opened =
+    if List.isEmpty opened then
+        scrollIntoView motion card
+
+    else
+        jumpToOpened card opened
+
+
 {-| Scrolls the page so the card is in view between the bar and the sync line,
 and not at all if it already is. A glide's offset comes back as GlideMeasured, since a task
 cannot call a port.
@@ -2312,7 +2363,7 @@ scrollIntoView motion card =
     let
         id : String
         id =
-            "card-" ++ card
+            cardElementId card
     in
     case motion of
         Jump ->
@@ -2328,7 +2379,35 @@ sync line, and not at all if it already is.
 -}
 jumpTo : String -> Cmd Msg
 jumpTo id =
-    offsetShowing id
+    jumpBy (offsetShowing id)
+
+
+{-| Scrolls straight to where the card, or its opened sections when the card is
+too tall for that, are in view between the bar and the sync line. The elements
+are measured once the page has drawn the sections open.
+-}
+jumpToOpened : String -> List String -> Cmd Msg
+jumpToOpened card sections =
+    jumpBy
+        (Task.map3
+            (\space foundCard foundSections ->
+                ( space.x
+                , openedScrollTarget space.viewport
+                    (liftedBy space.top foundCard.element)
+                    (List.map (.element >> liftedBy space.top) foundSections)
+                )
+            )
+            readingSpace
+            (Dom.getElement (cardElementId card))
+            (Task.sequence (List.map Dom.getElement sections))
+        )
+
+
+{-| Scrolls straight to the measured offset, and not at all when there is none.
+-}
+jumpBy : Task.Task Dom.Error ( Float, Maybe Float ) -> Cmd Msg
+jumpBy measured =
+    measured
         |> Task.andThen
             (\( x, offset ) ->
                 case offset of
@@ -2347,10 +2426,27 @@ is.
 -}
 offsetShowing : String -> Task.Task Dom.Error ( Float, Maybe Float )
 offsetShowing id =
-    Task.map4 (\viewport top found room -> ( viewport.viewport.x, scrollTarget (clearOfFixed top room viewport.viewport) (liftedBy top found.element) ))
+    Task.map2
+        (\space found -> ( space.x, scrollTarget space.viewport (liftedBy space.top found.element) ))
+        readingSpace
+        (Dom.getElement id)
+
+
+{-| The page's horizontal offset, the part of the window between what stays at
+its top and the room kept at its bottom, and the height of what stays at the
+top, by which a measured element is lifted to be compared with that part.
+-}
+readingSpace : Task.Task Dom.Error { x : Float, viewport : { y : Float, height : Float }, top : { height : Float } }
+readingSpace =
+    Task.map3
+        (\{ viewport } top room ->
+            { x = viewport.x
+            , viewport = clearOfFixed top room { y = viewport.y, height = viewport.height }
+            , top = top
+            }
+        )
         Dom.getViewport
         fixedAtTop
-        (Dom.getElement id)
         roomKept
 
 
@@ -2470,6 +2566,33 @@ scrollTarget viewport element =
 
     else
         Nothing
+
+
+{-| The scroll offset for a card with sections just opened, or Nothing when
+what is to be shown is already inside the viewport: scrollTarget's for the card
+when it fits the viewport, and otherwise for the block from the first opened
+section's top to the last one's bottom. The sections are given in the page's
+order.
+-}
+openedScrollTarget : { a | y : Float, height : Float } -> { b | y : Float, height : Float } -> List { b | y : Float, height : Float } -> Maybe Float
+openedScrollTarget viewport card sections =
+    if card.height <= viewport.height then
+        scrollTarget viewport card
+
+    else
+        Maybe.map2
+            (\first last -> scrollTarget viewport { y = first.y, height = last.y + last.height - first.y })
+            (List.head sections)
+            (List.head (List.reverse sections))
+            |> Maybe.andThen identity
+
+
+{-| The id of a card's element on the page.
+-}
+cardElementId : String -> String
+cardElementId card =
+    -- "card-" is the prefix Piece.card gives a card's id.
+    "card-" ++ card
 
 
 {-| Puts the board on the page, which ends the wait of a scroll pending on it.

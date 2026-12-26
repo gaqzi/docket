@@ -752,6 +752,136 @@ suite =
                     Main.requestsFor (focusedIn detailed "c1") (Main.DetailsKeyed "c1")
                         |> Expect.equal []
             ]
+        , describe "openedSections gives the element ids of the sections a message opened"
+            (List.map
+                (\c ->
+                    test c.name <|
+                        \_ ->
+                            Main.openedSections c.msg c.model (applied [ c.msg ] c.model)
+                                |> Expect.equal c.want
+                )
+                [ { name = "a click on a summary opens that detail"
+                  , msg = Main.DetailToggled "c1" "Later" True
+                  , model = focusedIn detailed "c1"
+                  , want = [ "detail-c1-1" ]
+                  }
+                , { name = "a section drawn open, which the model already held open, opens none"
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
+                  , want = []
+                  }
+                , { name = "a click that closes a detail opens none"
+                  , msg = Main.DetailToggled "c1" "Today" False
+                  , model = opened [ ( "c1", "Today" ) ] (focusedIn detailed "c1")
+                  , want = []
+                  }
+                , { name = "details opened by key are all given, in the page's order"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = focusedIn optionDetailed "c1"
+                  , want = [ "detail-c1-0", "detail-c1-1", "detail-c1-2" ]
+                  }
+                , { name = "details opened by key leave out the one already open"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c1", "Why o3" ) ] (focusedIn optionDetailed "c1")
+                  , want = [ "detail-c1-1", "detail-c1-2" ]
+                  }
+                , { name = "details closed by key open none"
+                  , msg = Main.DetailsKeyed "c1"
+                  , model = opened [ ( "c1", "Today" ), ( "c1", "Later" ) ] (focusedIn detailed "c1")
+                  , want = []
+                  }
+                , { name = "two details with the same title open together"
+                  , msg = Main.DetailToggled "c1" "Today" True
+                  , model = focusedIn sameTitled "c1"
+                  , want = [ "detail-c1-0", "detail-c1-1" ]
+                  }
+                , { name = "an option's details opened by key are its box"
+                  , msg = Main.OptionDetailsKeyed "c1" "o3"
+                  , model = focusedIn optionDetailed "c1"
+                  , want = [ "option-details-c1" ]
+                  }
+                , { name = "another option's key, while a box is open, opens that option's box"
+                  , msg = Main.OptionDetailsKeyed "c1" "o1"
+                  , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
+                  , want = [ "option-details-c1" ]
+                  }
+                , { name = "an option's details closed by key open none"
+                  , msg = Main.OptionDetailsKeyed "c1" "o3"
+                  , model = optionShown "c1" "o3" (focusedIn optionDetailed "c1")
+                  , want = []
+                  }
+                ]
+            )
+        , describe "openedScrollTarget, in a reading space 600 high that shows the page from 1000"
+            (List.map
+                (\c ->
+                    test c.name <|
+                        \_ ->
+                            Main.openedScrollTarget { y = 1000, height = 600 } (spanning c.card) (List.map spanning c.sections)
+                                |> Expect.equal c.want
+                )
+                [ { name = "the card fits and its end is out of view, so its end is brought in"
+                  , card = ( 1200, 1700 )
+                  , sections = [ ( 1500, 1700 ) ]
+                  , want = Just 1100
+                  }
+                , { name = "the card fits exactly, so it is shown whole"
+                  , card = ( 1050, 1650 )
+                  , sections = [ ( 1400, 1650 ) ]
+                  , want = Just 1050
+                  }
+                , { name = "the card fits and is in view, so the page stays"
+                  , card = ( 1100, 1500 )
+                  , sections = [ ( 1300, 1500 ) ]
+                  , want = Nothing
+                  }
+                , { name = "the card fits and its start is above, so its start is brought in"
+                  , card = ( 900, 1400 )
+                  , sections = [ ( 1200, 1400 ) ]
+                  , want = Just 900
+                  }
+                , { name = "the card is one pixel too tall and the section fits, so the section's end is brought in"
+                  , card = ( 1050, 1651 )
+                  , sections = [ ( 1400, 1651 ) ]
+                  , want = Just 1051
+                  }
+                , { name = "the card is too tall and the section's end is out, so the page moves only until the section is whole"
+                  , card = ( 400, 1900 )
+                  , sections = [ ( 1500, 1800 ) ]
+                  , want = Just 1200
+                  }
+                , { name = "the card is too tall and the section fits but starts above, so its start is brought in"
+                  , card = ( 400, 1900 )
+                  , sections = [ ( 700, 900 ) ]
+                  , want = Just 700
+                  }
+                , { name = "the card is too tall and the section is in view, so the page stays"
+                  , card = ( 400, 1900 )
+                  , sections = [ ( 1100, 1300 ) ]
+                  , want = Nothing
+                  }
+                , { name = "the section fits exactly, so it is shown whole"
+                  , card = ( 400, 2100 )
+                  , sections = [ ( 1450, 2050 ) ]
+                  , want = Just 1450
+                  }
+                , { name = "the section is one pixel too long, so it is shown from its start"
+                  , card = ( 400, 2100 )
+                  , sections = [ ( 1450, 2051 ) ]
+                  , want = Just 1450
+                  }
+                , { name = "the section is much too long, so it is shown from its start"
+                  , card = ( 400, 3500 )
+                  , sections = [ ( 1500, 3500 ) ]
+                  , want = Just 1500
+                  }
+                , { name = "several sections count as one block, from the first one's top to the last one's bottom"
+                  , card = ( 400, 2500 )
+                  , sections = [ ( 1300, 1500 ), ( 2000, 2100 ) ]
+                  , want = Just 1300
+                  }
+                ]
+            )
         , describe "OptionKeyed"
             [ test "focuses the next card in the stack" <|
                 \_ ->
@@ -1682,6 +1812,18 @@ withBoardOf source model =
 twoDetails : String -> Board.Card
 twoDetails cardId =
     { card | id = cardId, details = [ { title = "Today", body = "We use 4747.", bodyDoc = RichText.fromText "We use 4747.", option = Nothing }, { title = "Later", body = "We will use 8080.", bodyDoc = RichText.fromText "We will use 8080.", option = Nothing } ] }
+
+
+sameTitled : Main.Model
+sameTitled =
+    withCards [ { card | details = (oneDetail card).details ++ (oneDetail card).details } ]
+
+
+{-| An element by the page positions of its top and bottom edges.
+-}
+spanning : ( Float, Float ) -> { y : Float, height : Float }
+spanning ( top, bottom ) =
+    { y = top, height = bottom - top }
 
 
 oneDetail : Board.Card -> Board.Card

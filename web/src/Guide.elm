@@ -474,6 +474,7 @@ withProgress given =
                 , timedTo = Time.millisToPosix 1798279200000
                 , worked = 7200
                 , waited = 1500
+                , storyTimes = [ 3600 ]
                 }
     }
 

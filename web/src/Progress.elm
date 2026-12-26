@@ -4,6 +4,7 @@ module Progress exposing (line, shown)
 -}
 
 import Board
+import Connection
 import Time
 
 
@@ -19,34 +20,25 @@ shown unit =
         unit.progress
 
 
-{-| The unit's progress in words, its times counted to now, the time of the
-last board reply. With no reply yet, they are as the record has them.
+{-| The unit's progress in words, its times counted to the time of the last
+board reply, ending with when it should be ready to land, the work left or why
+there is neither. With no reply yet, the times are as the record has them and
+that last part is left out.
 -}
-line : Maybe Time.Posix -> Board.Unit -> Board.Progress -> String
-line now unit progress =
+line : Connection.State -> Board.Unit -> Board.Progress -> String
+line connection unit progress =
     let
-        sinceRecord : Int
-        sinceRecord =
-            now
-                |> Maybe.map (\time -> max 0 (Time.posixToMillis time - Time.posixToMillis progress.timedTo) // 1000)
-                |> Maybe.withDefault 0
+        now : Maybe Time.Posix
+        now =
+            Connection.repliedAt connection
 
-        worked : Int
-        worked =
-            if unit.standing == "working" && not unit.stopped then
-                progress.worked + sinceRecord
-
-            else
-                progress.worked
+        current : Time.Posix
+        current =
+            Maybe.withDefault progress.timedTo now
 
         waited : Int
         waited =
-            -- A session that is gone still waits on the owner's answer.
-            if unit.standing == "blocked" && unit.waitingOn == "human" then
-                progress.waited + sinceRecord
-
-            else
-                progress.waited
+            waitedBy current unit progress
 
         step : Maybe String
         step =
@@ -66,11 +58,175 @@ line now unit progress =
     in
     [ step
     , Just (storiesDone progress)
-    , Just (duration worked ++ " worked")
+    , Just (duration (workedBy current unit progress) ++ " worked")
     , waiting
+    , now
+        |> Maybe.andThen (\time -> estimate time unit progress)
+        |> Maybe.map (estimateWords connection)
     ]
         |> List.filterMap identity
         |> String.join " · "
+
+
+{-| The seconds worked by that time: those of the record, and those since then
+while the unit is working and not stopped.
+-}
+workedBy : Time.Posix -> Board.Unit -> Board.Progress -> Int
+workedBy time unit progress =
+    if unit.standing == "working" && not unit.stopped then
+        progress.worked + secondsSinceRecord time progress
+
+    else
+        progress.worked
+
+
+{-| The seconds waited on the owner by that time: those of the record, and those
+since then while the unit is blocked on the owner.
+-}
+waitedBy : Time.Posix -> Board.Unit -> Board.Progress -> Int
+waitedBy time unit progress =
+    -- A session that is gone still waits on the owner's answer.
+    if unit.standing == "blocked" && unit.waitingOn == "human" then
+        progress.waited + secondsSinceRecord time progress
+
+    else
+        progress.waited
+
+
+secondsSinceRecord : Time.Posix -> Board.Progress -> Int
+secondsSinceRecord time progress =
+    max 0 (Time.posixToMillis time - Time.posixToMillis progress.timedTo) // 1000
+
+
+{-| What can be said about when a unit will be ready to land. WorkLeft holds
+seconds; its ends and those of ReadyBetween are rounded to 5 minutes.
+-}
+type Estimate
+    = NoStoryDone
+    | NoStoryTimedYet
+    | NoStoryTimed
+    | Stopped
+    | ReviewRunsLong
+    | WorkLeft Int Int
+    | ReadyBetween Time.Posix Time.Posix
+
+
+{-| The estimate at that time, at the pace of the unit's finished stories;
+Nothing for a done unit.
+-}
+estimate : Time.Posix -> Board.Unit -> Board.Progress -> Maybe Estimate
+estimate time unit progress =
+    if unit.standing == "done" then
+        Nothing
+
+    else
+        case ( List.minimum progress.storyTimes, List.maximum progress.storyTimes ) of
+            ( Just fastest, Just slowest ) ->
+                if unit.standing == "working" && unit.stopped then
+                    Just Stopped
+
+                else
+                    Just (estimateFromPace time unit progress fastest slowest)
+
+            _ ->
+                Just (whyUntimed progress)
+
+
+whyUntimed : Board.Progress -> Estimate
+whyUntimed progress =
+    if progress.storiesDone == 0 then
+        NoStoryDone
+
+    else if progress.storiesDone < progress.stories then
+        NoStoryTimedYet
+
+    else
+        NoStoryTimed
+
+
+{-| The estimate from the times of the fastest and slowest finished stories.
+-}
+estimateFromPace : Time.Posix -> Board.Unit -> Board.Progress -> Int -> Int -> Estimate
+estimateFromPace time unit progress fastest slowest =
+    let
+        -- The time in the story at hand, which is the feature review once
+        -- every story is done.
+        spent : Int
+        spent =
+            max 0 (workedBy time unit progress - List.sum progress.storyTimes)
+
+        -- The stories not done, less the one at hand, plus the feature review.
+        left : Int
+        left =
+            progress.stories - progress.storiesDone
+
+        near : Int
+        near =
+            max 0 (fastest - spent) + left * fastest
+
+        -- At least one and a half times near, rounded up to a whole second.
+        far : Int
+        far =
+            max (max 0 (slowest - spent) + left * slowest) ((near * 3 + 1) // 2)
+    in
+    if far == 0 then
+        ReviewRunsLong
+
+    else if unit.standing == "blocked" then
+        WorkLeft (roundedDown 300 near) (roundedUp 300 far)
+
+    else
+        ReadyBetween
+            (Time.millisToPosix (roundedDown 300000 (Time.posixToMillis time + near * 1000)))
+            (Time.millisToPosix (roundedUp 300000 (Time.posixToMillis time + far * 1000)))
+
+
+{-| The largest multiple of step that is not above n.
+-}
+roundedDown : Int -> Int -> Int
+roundedDown step n =
+    n // step * step
+
+
+{-| The smallest multiple of step that is not below n.
+-}
+roundedUp : Int -> Int -> Int
+roundedUp step n =
+    ceiling (toFloat n / toFloat step) * step
+
+
+estimateWords : Connection.State -> Estimate -> String
+estimateWords connection given =
+    let
+        ifReviewIsShort : String
+        ifReviewIsShort =
+            ", if the feature review takes no longer than a story"
+    in
+    case given of
+        NoStoryDone ->
+            "no estimate until the first story is done"
+
+        NoStoryTimedYet ->
+            "no estimate until the next story is done"
+
+        NoStoryTimed ->
+            "no estimate: none of its stories was timed"
+
+        Stopped ->
+            "no estimate while it is stopped"
+
+        ReviewRunsLong ->
+            "no estimate: the feature review is taking longer than any of its stories"
+
+        WorkLeft near far ->
+            duration near ++ " to " ++ duration far ++ " of work left" ++ ifReviewIsShort
+
+        ReadyBetween near far ->
+            "ready to land about "
+                ++ Connection.timeAhead connection near
+                ++ " to "
+                ++ Connection.timeAhead connection far
+                ++ ifReviewIsShort
 
 
 storiesDone : Board.Progress -> String

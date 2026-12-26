@@ -56,7 +56,7 @@ type Unit struct {
 
 // Progress is how far a unit has come, as its record says. Started, when the
 // record's timing began, and TimedTo, when the record was written, are
-// milliseconds since 1970 in UTC; Worked and Waited are seconds.
+// milliseconds since 1970 in UTC; Worked, Waited and StoryTimes are seconds.
 type Progress struct {
 	Stories     int `json:"stories"`
 	StoriesDone int `json:"storiesDone"`
@@ -66,6 +66,9 @@ type Progress struct {
 	TimedTo  int64  `json:"timedTo"`
 	Worked   int    `json:"worked"`
 	Waited   int    `json:"waited"`
+	// StoryTimes holds the time each finished story took, in the order they
+	// finished; empty, never nil, when the record says none.
+	StoryTimes []int `json:"storyTimes"`
 }
 
 // Line is one record line as written: its number, counted from 1 at the
@@ -332,6 +335,7 @@ func toProgress(p record.Progress) *Progress {
 		Stories: p.Stories, StoriesDone: p.StoriesDone, LastStep: p.LastStep,
 		Started: p.Started.UnixMilli(), TimedTo: p.TimedTo.UnixMilli(),
 		Worked: p.Worked, Waited: p.Waited,
+		StoryTimes: append([]int{}, p.StoryTimes...),
 	}
 }
 

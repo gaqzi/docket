@@ -11,13 +11,13 @@ import (
 
 // progressLines is a record's progress group.
 const progressLines = "stories: 4\nstories done: 1\nlast step: dk-9.2\n" +
-	"started: 2026-12-26T07:00:00Z\ntimed to: 2026-12-26T10:00:00Z\nworked: 7200\nwaited: 1500\n"
+	"started: 2026-12-26T07:00:00Z\ntimed to: 2026-12-26T10:00:00Z\nworked: 7200\nwaited: 1500\nstory times: 3000 4200\n"
 
 func TestScan_gives_a_unit_its_records_progress_only_while_working_blocked_or_done(t *testing.T) {
 	progress := &work.Progress{
 		Stories: 4, StoriesDone: 1, LastStep: "dk-9.2",
 		Started: 1798268400000, TimedTo: 1798279200000,
-		Worked: 7200, Waited: 1500,
+		Worked: 7200, Waited: 1500, StoryTimes: []int{3000, 4200},
 	}
 	tests := []struct {
 		name     string

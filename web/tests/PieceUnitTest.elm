@@ -583,7 +583,7 @@ on26 hour minute =
 
 figures : Board.Progress
 figures =
-    { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = on26 7 0, timedTo = on26 10 0, worked = 7200, waited = 1500 }
+    { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = on26 7 0, timedTo = on26 10 0, worked = 7200, waited = 1500, storyTimes = [] }
 
 
 {-| A working unit whose record has the progress group.
@@ -598,6 +598,41 @@ dispatch =
 doneAfter : Int -> Int -> Board.Unit
 doneAfter worked waited =
     { dispatch | standing = "done", progress = Just { figures | stories = 1, storiesDone = 1, worked = worked, waited = waited } }
+
+
+{-| A working unit with that progress and no step or wait to name.
+-}
+timed : { recordedAt : Time.Posix, done : Int, stories : Int, times : List Int, worked : Int } -> Board.Unit
+timed record =
+    { base | progress = Just { figures | stories = record.stories, storiesDone = record.done, lastStep = "", timedTo = record.recordedAt, worked = record.worked, waited = 0, storyTimes = record.times } }
+
+
+blockedOn : String -> Board.Unit -> Board.Unit
+blockedOn waitingOn given =
+    { given | standing = "blocked", waitingOn = waitingOn }
+
+
+gone : Board.Unit -> Board.Unit
+gone given =
+    { given | stopped = True }
+
+
+lastPart : List { name : String, given : Board.Unit, offset : Int, reply : Maybe Time.Posix, want : String } -> List Test
+lastPart =
+    List.map
+        (\row_ ->
+            test row_.name <|
+                \_ ->
+                    let
+                        config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                        config =
+                            unitConfig False
+                    in
+                    Piece.unit { config | connection = repliedAt row_.offset row_.reply } row_.given
+                        |> Query.fromHtml
+                        |> Query.find [ dataPart "progress" ]
+                        |> Query.has [ exactText row_.want ]
+        )
 
 
 progressSuite : Test
@@ -618,21 +653,67 @@ progressSuite =
                                 |> Query.find [ dataPart "progress" ]
                                 |> Query.has [ exactText row_.want ]
                 )
-                [ { name = "working, the time since the record is worked", given = dispatch, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
-                , { name = "blocked on the owner, it is waited", given = { dispatch | standing = "blocked", waitingOn = "human" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you" }
-                , { name = "blocked on the owner with its session gone, it is still waited", given = { dispatch | standing = "blocked", waitingOn = "human", stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you" }
-                , { name = "blocked until a time, it is neither", given = { dispatch | standing = "blocked", waitingOn = "2026-12-26T14:00:00Z", until = "14:00" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
-                , { name = "blocked on other work, it is neither", given = { dispatch | standing = "blocked", waitingOn = "work" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
-                , { name = "working with its session gone, it is neither", given = { dispatch | stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
-                , { name = "a record timed after the last reply adds nothing", given = { dispatch | progress = Just { figures | timedTo = on26 10 11 } }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                [ { name = "working, the time since the record is worked", given = dispatch, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "blocked on the owner, it is waited", given = { dispatch | standing = "blocked", waitingOn = "human" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you · no estimate until the next story is done" }
+                , { name = "blocked on the owner with its session gone, it is still waited", given = { dispatch | standing = "blocked", waitingOn = "human", stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you · no estimate until the next story is done" }
+                , { name = "blocked until a time, it is neither", given = { dispatch | standing = "blocked", waitingOn = "2026-12-26T14:00:00Z", until = "14:00" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "blocked on other work, it is neither", given = { dispatch | standing = "blocked", waitingOn = "work" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "working with its session gone, it is neither", given = { dispatch | stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a record timed after the last reply adds nothing", given = { dispatch | progress = Just { figures | timedTo = on26 10 11 } }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you · no estimate until the next story is done" }
                 , { name = "before a reply is timed nothing is added", given = dispatch, reply = Nothing, want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
-                , { name = "done, it names no step and adds nothing", given = { dispatch | standing = "done", progress = Just { figures | storiesDone = 4 } }, reply = Just (on26 10 10), want = "4 of 4 stories done · 2 h worked · 25 min waiting on you" }
-                , { name = "in the feature review it names that step", given = { dispatch | progress = Just { figures | storiesDone = 4, lastStep = "feature review round 1", worked = 17400, waited = 0 } }, reply = Just (on26 10 10), want = "feature review round 1 · 4 of 4 stories done · 5 h worked" }
-                , { name = "with no last step it starts at the stories done", given = { dispatch | progress = Just { figures | lastStep = "" } }, reply = Just (on26 10 10), want = "1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                , { name = "done, it names no step and adds nothing", given = { dispatch | standing = "done", progress = Just { figures | storiesDone = 4, storyTimes = [ 3600 ] } }, reply = Just (on26 10 10), want = "4 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "in the feature review it names that step", given = { dispatch | progress = Just { figures | storiesDone = 4, lastStep = "feature review round 1", worked = 17400, waited = 0 } }, reply = Just (on26 10 10), want = "feature review round 1 · 4 of 4 stories done · 5 h worked · no estimate: none of its stories was timed" }
+                , { name = "with no last step it starts at the stories done", given = { dispatch | progress = Just { figures | lastStep = "" } }, reply = Just (on26 10 10), want = "1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
                 , { name = "under a minute worked is 0 min, and no wait is left out", given = doneAfter 59 0, reply = Just (on26 10 10), want = "1 of 1 story done · 0 min worked" }
                 , { name = "minutes are whole ones, and a wait under a minute is left out", given = doneAfter 2159 59, reply = Just (on26 10 10), want = "1 of 1 story done · 35 min worked" }
                 , { name = "a whole hour has no minutes, and a wait of a minute shows", given = doneAfter 3600 60, reply = Just (on26 10 10), want = "1 of 1 story done · 1 h worked · 1 min waiting on you" }
                 , { name = "hours run past a day", given = doneAfter 93900 7500, reply = Just (on26 10 10), want = "1 of 1 story done · 26 h 5 min worked · 2 h 5 min waiting on you" }
+                ]
+            )
+        , describe "ends with when it should be ready to land, at the pace of its finished stories"
+            (lastPart
+                [ { name = "two stories timed, the range runs from the faster pace to the slower", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · ready to land about 14:20 to 15:30, if the feature review takes no longer than a story" }
+                , { name = "one story timed, the far end is one and a half times the near", given = timed { recordedAt = on26 12 0, done = 1, stories = 4, times = [ 3600 ], worked = 4200 }, offset = 0, reply = Just (on26 12 0), want = "1 of 4 stories done · 1 h 10 min worked · ready to land about 15:50 to 17:45, if the feature review takes no longer than a story" }
+                , { name = "the story at hand has run past the one timed, none of it is left", given = timed { recordedAt = on26 12 0, done = 1, stories = 4, times = [ 3600 ], worked = 9000 }, offset = 0, reply = Just (on26 12 0), want = "1 of 4 stories done · 2 h 30 min worked · ready to land about 15:00 to 16:30, if the feature review takes no longer than a story" }
+                , { name = "stories far apart, the slower pace sets the far end", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 1800, 5400 ], worked = 7200 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h worked · ready to land about 13:30 to 16:30, if the feature review takes no longer than a story" }
+                , { name = "the story at hand has run past the slowest one timed, the far end counts only the stories after it", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 1800, 5400 ], worked = 14400 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 4 h worked · ready to land about 13:00 to 15:00, if the feature review takes no longer than a story" }
+                , { name = "the near end is rounded down to 5 minutes and the far end up", given = timed { recordedAt = on26 12 0, done = 1, stories = 1, times = [ 1010 ], worked = 1010 }, offset = 0, reply = Just (on26 12 0), want = "1 of 1 story done · 16 min worked · ready to land about 12:15 to 12:30, if the feature review takes no longer than a story" }
+                , { name = "every story done, the one at hand is the feature review", given = timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 14400 }, offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 4 h worked · ready to land about 12:40 to 13:00, if the feature review takes no longer than a story" }
+                , { name = "a second short of the slowest story, the far end is still 5 minutes on", given = timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 17999 }, offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 4 h 59 min worked · ready to land about 12:00 to 12:05, if the feature review takes no longer than a story" }
+                , { name = "a far end past midnight is tomorrow", given = timed { recordedAt = on26 19 0, done = 1, stories = 4, times = [ 3600 ], worked = 4200 }, offset = 0, reply = Just (on26 19 0), want = "1 of 4 stories done · 1 h 10 min worked · ready to land about 22:50 to tomorrow 00:45, if the feature review takes no longer than a story" }
+                , { name = "both ends past midnight are tomorrow", given = timed { recordedAt = on26 22 0, done = 1, stories = 4, times = [ 3600 ], worked = 4200 }, offset = 0, reply = Just (on26 22 0), want = "1 of 4 stories done · 1 h 10 min worked · ready to land about tomorrow 01:50 to tomorrow 03:45, if the feature review takes no longer than a story" }
+                , { name = "ends after tomorrow are written with their date", given = timed { recordedAt = on26 22 0, done = 1, stories = 28, times = [ 3600 ], worked = 4200 }, offset = 0, reply = Just (on26 22 0), want = "1 of 28 stories done · 1 h 10 min worked · ready to land about 28 Dec 01:50 to 28 Dec 15:45, if the feature review takes no longer than a story" }
+                , { name = "a far end rounded up to midnight is tomorrow", given = timed { recordedAt = on26 23 57, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 17999 }, offset = 0, reply = Just (on26 23 57), want = "4 of 4 stories done · 4 h 59 min worked · ready to land about 23:55 to tomorrow 00:00, if the feature review takes no longer than a story" }
+                , { name = "it is the clock time that is rounded, not the time left", given = timed { recordedAt = on26 12 3, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }, offset = 0, reply = Just (on26 12 3), want = "2 of 4 stories done · 2 h 10 min worked · ready to land about 14:20 to 15:35, if the feature review takes no longer than a story" }
+                , { name = "worked less than the finished stories took, the story at hand has had no time", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7000 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 1 h 56 min worked · ready to land about 14:30 to 15:45, if the feature review takes no longer than a story" }
+                , { name = "the time since the record counts towards the story at hand", given = timed { recordedAt = on26 11 50, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7200 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · ready to land about 14:20 to 15:30, if the feature review takes no longer than a story" }
+                , { name = "east of UTC, the times are of the next day there", given = timed { recordedAt = on26 12 0, done = 1, stories = 4, times = [ 3600 ], worked = 4200 }, offset = 600, reply = Just (on26 12 0), want = "1 of 4 stories done · 1 h 10 min worked · ready to land about tomorrow 01:50 to tomorrow 03:45, if the feature review takes no longer than a story" }
+                , { name = "west of UTC, the last reply is still on the day before there", given = timed { recordedAt = on26 24 0, done = 1, stories = 4, times = [ 3600 ], worked = 4200 }, offset = -300, reply = Just (on26 24 0), want = "1 of 4 stories done · 1 h 10 min worked · ready to land about 22:50 to tomorrow 00:45, if the feature review takes no longer than a story" }
+                , { name = "before a reply is timed there is no range", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }, offset = 0, reply = Nothing, want = "2 of 4 stories done · 2 h 10 min worked" }
+                ]
+            )
+        , describe "blocked, ends with the work left and no time of day"
+            (lastPart
+                [ { name = "on the owner", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }), offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · 2 h 20 min to 3 h 30 min of work left, if the feature review takes no longer than a story" }
+                , { name = "until a time", given = blockedOn "2026-12-26T14:00:00Z" (timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }), offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · 2 h 20 min to 3 h 30 min of work left, if the feature review takes no longer than a story" }
+                , { name = "on other work, and no time since the record counts", given = blockedOn "work" (timed { recordedAt = on26 11 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }), offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · 2 h 20 min to 3 h 30 min of work left, if the feature review takes no longer than a story" }
+                , { name = "with its session gone", given = gone (blockedOn "human" (timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 })), offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · 2 h 20 min to 3 h 30 min of work left, if the feature review takes no longer than a story" }
+                , { name = "the near end is rounded down to 5 minutes and the far end up", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 1, stories = 1, times = [ 1010 ], worked = 1010 }), offset = 0, reply = Just (on26 12 0), want = "1 of 1 story done · 16 min worked · 15 min to 30 min of work left, if the feature review takes no longer than a story" }
+                , { name = "a whole hour has no minutes", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 14400 }), offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 4 h worked · 40 min to 1 h of work left, if the feature review takes no longer than a story" }
+                , { name = "under 5 minutes left runs from 0 min", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 17999 }), offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 4 h 59 min worked · 0 min to 5 min of work left, if the feature review takes no longer than a story" }
+                , { name = "before a reply is timed there is no work left", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }), offset = 0, reply = Nothing, want = "2 of 4 stories done · 2 h 10 min worked" }
+                ]
+            )
+        , describe "with nothing to go by, ends by saying why"
+            (lastPart
+                [ { name = "working with no story done", given = timed { recordedAt = on26 12 0, done = 0, stories = 4, times = [], worked = 2100 }, offset = 0, reply = Just (on26 12 0), want = "0 of 4 stories done · 35 min worked · no estimate until the first story is done" }
+                , { name = "blocked on the owner with no story done", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 0, stories = 4, times = [], worked = 2100 }), offset = 0, reply = Just (on26 12 0), want = "0 of 4 stories done · 35 min worked · no estimate until the first story is done" }
+                , { name = "working with stories done and none timed", given = timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [], worked = 2100 }, offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 35 min worked · no estimate until the next story is done" }
+                , { name = "every story done and none timed", given = timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [], worked = 2100 }, offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 35 min worked · no estimate: none of its stories was timed" }
+                , { name = "working with its session gone", given = gone (timed { recordedAt = on26 12 0, done = 2, stories = 4, times = [ 3000, 4200 ], worked = 7800 }), offset = 0, reply = Just (on26 12 0), want = "2 of 4 stories done · 2 h 10 min worked · no estimate while it is stopped" }
+                , { name = "the feature review as long as the slowest story and past the near end", given = timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 18000 }, offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 5 h worked · no estimate: the feature review is taking longer than any of its stories" }
+                , { name = "a long feature review with its session gone says it is stopped", given = gone (timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 18000 }), offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 5 h worked · no estimate while it is stopped" }
+                , { name = "a long feature review that is blocked still says it is long", given = blockedOn "human" (timed { recordedAt = on26 12 0, done = 4, stories = 4, times = [ 3000, 4200, 3600, 3000 ], worked = 18000 }), offset = 0, reply = Just (on26 12 0), want = "4 of 4 stories done · 5 h worked · no estimate: the feature review is taking longer than any of its stories" }
                 ]
             )
         , describe "stands below the line, open or closed"

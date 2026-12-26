@@ -48,7 +48,8 @@ type alias Unit =
 
 {-| How far a dispatch has come, as its record says: stories done out of all of
 them, the latest step ("" for none) and the seconds worked and waited on the
-owner from started to timedTo.
+owner from started to timedTo, and the seconds worked that each finished story
+took, in the order they finished.
 -}
 type alias Progress =
     { stories : Int
@@ -58,6 +59,7 @@ type alias Progress =
     , timedTo : Time.Posix
     , worked : Int
     , waited : Int
+    , storyTimes : List Int
     }
 
 
@@ -367,7 +369,7 @@ unitFieldsDecoder =
 
 progressDecoder : Decoder Progress
 progressDecoder =
-    Decode.map7 Progress
+    Decode.map8 Progress
         (Decode.field "stories" Decode.int)
         (Decode.field "storiesDone" Decode.int)
         (optionalString "lastStep")
@@ -375,6 +377,7 @@ progressDecoder =
         (Decode.field "timedTo" (Decode.map Time.millisToPosix Decode.int))
         (Decode.field "worked" Decode.int)
         (Decode.field "waited" Decode.int)
+        (Decode.oneOf [ Decode.field "storyTimes" (Decode.list Decode.int), Decode.succeed [] ])
 
 
 optionalString : String -> Decoder String
@@ -658,6 +661,7 @@ encodeProgress progress =
          , ( "timedTo", Encode.int (Time.posixToMillis progress.timedTo) )
          , ( "worked", Encode.int progress.worked )
          , ( "waited", Encode.int progress.waited )
+         , ( "storyTimes", Encode.list Encode.int progress.storyTimes )
          ]
             ++ (if progress.lastStep == "" then
                     []

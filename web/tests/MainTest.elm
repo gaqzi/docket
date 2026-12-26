@@ -1103,7 +1103,7 @@ suite =
 
                 dispatch : Board.Unit
                 dispatch =
-                    { unit | progress = Just { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = at (7 * 60), timedTo = at (10 * 60), worked = 7200, waited = 1500 } }
+                    { unit | progress = Just { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = at (7 * 60), timedTo = at (10 * 60), worked = 7200, waited = 1500, storyTimes = [] } }
 
                 dispatchLoaded : List Main.Msg
                 dispatchLoaded =
@@ -1122,9 +1122,9 @@ suite =
                                 |> Query.find [ dataPart "progress" ]
                                 |> Query.has [ exactText row.want ]
                 )
-                [ { name = "the first reply", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
-                , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.BoardUnchanged, Main.ReplyTimed (at (10 * 60 + 20)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you" }
-                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick (at (10 * 60 + 30)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                [ { name = "the first reply", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.BoardUnchanged, Main.ReplyTimed (at (10 * 60 + 20)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick (at (10 * 60 + 30)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
                 ]
             )
         , test "clicking a unit's line sends UnitToggled with its project and unit" <|

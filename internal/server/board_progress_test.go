@@ -40,15 +40,17 @@ func TestBoard_gives_a_unit_the_progress_of_its_record(t *testing.T) {
 	}{
 		{
 			name:   "the whole group",
-			fields: progressCounts + lastStepLine + progressTimes,
+			fields: progressCounts + lastStepLine + progressTimes + "story times: 3000 4200\n",
 			want: map[string]any{"stories": 4.0, "storiesDone": 1.0, "lastStep": "dk-9.2",
-				"started": 1798268400000.0, "timedTo": 1798279200000.0, "worked": 7200.0, "waited": 1500.0},
+				"started": 1798268400000.0, "timedTo": 1798279200000.0, "worked": 7200.0, "waited": 1500.0,
+				"storyTimes": []any{3000.0, 4200.0}},
 		},
 		{
 			name:   "no lastStep key without a last step line",
 			fields: progressCounts + progressTimes,
 			want: map[string]any{"stories": 4.0, "storiesDone": 1.0,
-				"started": 1798268400000.0, "timedTo": 1798279200000.0, "worked": 7200.0, "waited": 1500.0},
+				"started": 1798268400000.0, "timedTo": 1798279200000.0, "worked": 7200.0, "waited": 1500.0,
+				"storyTimes": []any{}},
 		},
 	}
 	for _, tt := range tests {

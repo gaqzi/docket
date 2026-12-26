@@ -10,8 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// group is a record with the whole progress group but its "story times" line,
-// which is read by no code yet.
+// group is a record with the whole progress group but its "story times" line.
 const group = "version: 1\n" +
 	"standing: working\n" +
 	"stories: 4\n" +
@@ -35,6 +34,9 @@ func TestParse_reads_the_progress_group(t *testing.T) {
 	allDone.StoriesDone = 4
 	oneStory.Stories = 1
 	noTime.Worked, noTime.Waited = 0, 0
+	timed, timedZero := full, full
+	timed.StoryTimes = []int{4200, 3000}
+	timedZero.StoryTimes = []int{0}
 	tests := []struct {
 		name string
 		old  string
@@ -42,7 +44,8 @@ func TestParse_reads_the_progress_group(t *testing.T) {
 		want record.Progress
 	}{
 		{name: "the whole group", old: "", new: "", want: full},
-		{name: "a story times line beside it", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 4200\n", want: full},
+		{name: "story times in the order of their line", old: "waited: 1500\n", new: "waited: 1500\nstory times: 4200 3000\n", want: timed},
+		{name: "a story time of 0", old: "waited: 1500\n", new: "waited: 1500\nstory times: 0\n", want: timedZero},
 		{name: "no last step line", old: "last step: dk-9.2\n", new: "", want: noLastStep},
 		{name: "no story done", old: "stories done: 1", new: "stories done: 0", want: noneDone},
 		{name: "every story done", old: "stories done: 1", new: "stories done: 4", want: allDone},
@@ -87,6 +90,12 @@ func TestParse_reads_a_record_whose_progress_group_breaks_the_contract_as_one_wi
 		{name: "started with an offset", old: "07:00:00Z", new: "08:00:00+01:00"},
 		{name: "timed to with a fraction of a second", old: "10:00:00Z", new: "10:00:00.5Z"},
 		{name: "timed to with a zero offset", old: "10:00:00Z", new: "10:00:00+00:00"},
+		{name: "story times with no value", old: "waited: 1500\n", new: "waited: 1500\nstory times:\n"},
+		{name: "a story time below 0", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 -1\n"},
+		{name: "a story time not a number", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 ten\n"},
+		{name: "a story time not whole", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 1.5\n"},
+		{name: "two spaces between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000  4200\n"},
+		{name: "a comma between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000,4200\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

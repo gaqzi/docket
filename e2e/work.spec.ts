@@ -609,7 +609,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       const titleRow = (id: string) => unitOf(page, id).locator(".unit-line");
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect(progress).toHaveText(
-        "dk-9.2 · 1 of 4 stories done · 26 h 5 min worked · 2 h 5 min waiting on you",
+        "dk-9.2 · 1 of 4 stories done · 26 h 5 min worked · 2 h 5 min waiting on you · no estimate until the next story is done",
       );
       const oneProgressLine = (await progress.boundingBox())?.height;
 

@@ -822,8 +822,9 @@ unitDecodeSuite =
             , { name = "with its branch and land question", fields = ",\"branch\":\"dk-3-thing\",\"land\":\"Land dk-3 on main?\"", want = { bareUnit | branch = "dk-3-thing", land = "Land dk-3 on main?" } }
             , { name = "with its leftovers", fields = ",\"leftovers\":[\"dk-4-x not on main\"]", want = { bareUnit | leftovers = [ "dk-4-x not on main" ] } }
             , { name = "with its session and sessionName", fields = ",\"session\":\"s-1a2b3c4d5e\",\"sessionName\":\"Docket dispatch\"", want = { bareUnit | session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } }
-            , { name = "with its progress", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"lastStep\":\"dk-9.3\",\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500}", want = { bareUnit | progress = Just progress } }
-            , { name = "with progress that has no last step", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500}", want = { bareUnit | progress = Just { progress | lastStep = "" } } }
+            , { name = "with its progress", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"lastStep\":\"dk-9.3\",\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500,\"storyTimes\":[3000,4200]}", want = { bareUnit | progress = Just progress } }
+            , { name = "with progress that has no last step", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500,\"storyTimes\":[3000,4200]}", want = { bareUnit | progress = Just { progress | lastStep = "" } } }
+            , { name = "with progress saved by the version before, which has no story times", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"lastStep\":\"dk-9.3\",\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500}", want = { bareUnit | progress = Just { progress | storyTimes = [] } } }
             ]
         )
 
@@ -875,4 +876,4 @@ bareUnit =
 
 progress : Board.Progress
 progress =
-    { stories = 4, storiesDone = 2, lastStep = "dk-9.3", started = Time.millisToPosix 1798272000000, timedTo = Time.millisToPosix 1798286400000, worked = 7800, waited = 1500 }
+    { stories = 4, storiesDone = 2, lastStep = "dk-9.3", started = Time.millisToPosix 1798272000000, timedTo = Time.millisToPosix 1798286400000, worked = 7800, waited = 1500, storyTimes = [ 3000, 4200 ] }

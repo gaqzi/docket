@@ -3496,7 +3496,7 @@ unit config u =
                 [ span [ attribute "data-part" "title" ] [ text u.title ] ]
             ]
             :: List.filterMap identity
-                [ Progress.shown u |> Maybe.map (Progress.line (Connection.repliedAt config.connection) u >> unitPart "progress") ]
+                [ Progress.shown u |> Maybe.map (Progress.line config.connection u >> unitPart "progress") ]
             ++ (if config.open then
                     [ unitDetails config.connection u label ]
 

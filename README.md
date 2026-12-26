@@ -110,7 +110,10 @@ one JSON file for each kind of thing:
   twice, those of the current log file and of the one before it.
 - `scheduler.json`: whether the scheduler is on, each bead it has ever
   started and its runs, with when and why a run ended. A run that is not
-  yet done ends when its work has failed or its tab is gone.
+  yet done ends when its work has failed or its tab is gone. Switched
+  on, the scheduler fills its free slots with ready work by priority,
+  and has at most half the machine's CPUs, rounded down and at least
+  one, in runs not yet done at once.
 
 A line of the log puts an entry in and a later line takes it out;
 nothing else changes them, so the same lines always give the same files.

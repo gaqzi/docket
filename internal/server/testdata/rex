@@ -32,9 +32,16 @@ case "$1 $2" in
 "window new")
   i=0
   while [ -f "$d/hold" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i+1)); done
+  if [ -f "$d/window-breaks-ls" ]; then cp "$d/window-breaks-ls" "$d/fail-window-ls"; fi
   fail window
+  if [ -f "$d/refuse-window" ]; then
+    case "$*" in *"$(cat "$d/refuse-window")"*) echo "no room for the tab" >&2; exit 1 ;; esac
+  fi
   # One line for each window opened: its label.
   echo "$5" >> "$d/windows"
+  # The window is open, and rex fails, or says nothing of it.
+  fail opened
+  if [ -f "$d/no-window-id" ]; then echo '{}'; exit 0; fi
   # The window is open, and rex does not say so.
   if [ -f "$d/hang-window" ]; then exec sleep 30; fi
   printf '{"window_id":"window:w%s"}\n' $(wc -l < "$d/windows")

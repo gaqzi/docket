@@ -13,7 +13,11 @@
 // records the arguments of every call. In its directory, a "fail-ls",
 // "fail-new", "fail-window" or "fail-window-ls" file holds the stderr text of that
 // failing call, with exit status 1 or, for "window ls", the one in
-// "window-ls-status", "hang-window" makes "window new" open its window and not answer,
+// "window-ls-status", "refuse-window" holds a text that fails each "window new"
+// with it among its arguments. "window new" opens its window and then does not
+// answer with a "hang-window" file, fails with the text of a "fail-opened" one
+// or names no window with a "no-window-id" one. With a "window-breaks-ls" file
+// its text is that of the "window ls" calls from the first "window new" on.
 // "ls.json" replaces the session list, "hold-ls" keeps "ls" running until it is
 // removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
 // the seconds each call takes and "hold" keeps "window new" running until it is

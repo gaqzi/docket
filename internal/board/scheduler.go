@@ -135,6 +135,12 @@ type UnfinishedRun struct {
 	Why    string
 }
 
+// MaxRuns is how many runs the scheduler has unfinished at once on a machine
+// with the CPUs: half of them, rounded down, and at least one.
+func MaxRuns(cpus int) int {
+	return max(cpus/2, 1)
+}
+
 // SchedulerOn reports whether the scheduler was last switched on. It is off
 // before any switch.
 func (s *State) SchedulerOn() bool {

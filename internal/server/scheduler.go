@@ -73,9 +73,9 @@ func (s *server) schedule(ctx context.Context) {
 
 // pass logs what the units now show and ends the runs that failed or lost their
 // tab. Then, with the scheduler on, it logs the runs whose tabs are open with
-// their start not fully logged, and starts the next ready bead if no run is
-// unfinished. It does no more than the first of these when it cannot check the
-// tabs of the runs.
+// their start not fully logged, and starts ready beads in the free slots. It
+// does no more than the first of these when it cannot check the tabs of the
+// runs.
 func (s *server) pass(ctx context.Context) {
 	s.observeUnits(ctx)
 	if err := s.endRuns(ctx); err != nil {
@@ -93,26 +93,57 @@ func (s *server) pass(ctx context.Context) {
 		return
 	}
 	// A start past a tab that cannot be looked for could open its run twice.
-	if err := s.logOpenedRuns(ctx, beads); err != nil {
-		if ctx.Err() == nil && !errors.Is(err, errStopping) {
-			s.reportOpenedRunsFailure(err, beads)
+	if !s.logOpenedRunsOrReport(ctx, beads, beads) {
+		return
+	}
+	s.startRuns(ctx, beads)
+}
+
+// startRuns starts runs of the candidates among beads, in their order, until no
+// slot is free, and writes to stderr each that cannot start. A start that fails
+// can leave its tab open, so the runs of open tabs are logged again before the
+// next candidate: an open tab takes its slot, and a start that opened none
+// leaves it free. No further run is started when that cannot be done, nor after
+// a start rex did not answer in time: rex may still open its tab.
+func (s *server) startRuns(ctx context.Context, beads []projectBead) {
+	candidates := candidatesOf(beads)
+	for {
+		next, later, ok := s.nextCandidate(candidates)
+		if !ok {
+			return
 		}
-		return
-	}
-	next, ok := s.nextCandidate(candidatesOf(beads))
-	if !ok {
-		return
-	}
-	if err := s.startRun(ctx, next); err != nil && !errors.Is(err, errStopping) {
+		candidates = later
+		err := s.startRun(ctx, next)
+		if errors.Is(err, errStopping) {
+			return
+		}
+		if err == nil {
+			continue
+		}
 		s.reportStartFailure(next, err)
+		if !s.logOpenedRunsOrReport(ctx, beads, later) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
 	}
 }
 
+// logOpenedRunsOrReport is logOpenedRuns of beads, and reports whether it
+// succeeded. A failure is written to stderr, naming the bead of waiting it holds
+// back, unless the server is stopping or ctx has ended.
+func (s *server) logOpenedRunsOrReport(ctx context.Context, beads, waiting []projectBead) bool {
+	err := s.logOpenedRuns(ctx, beads)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, errStopping) {
+		s.reportOpenedRunsFailure(err, waiting)
+	}
+	return err == nil
+}
+
 // reportOpenedRunsFailure writes to stderr why logOpenedRuns failed. Tabs that
-// cannot be listed hold back the start of the next bead, so the line names it.
+// cannot be listed hold back the start of the next bead, so the line names it
+// when a slot is free for one.
 func (s *server) reportOpenedRunsFailure(err error, beads []projectBead) {
 	if _, unlisted := errors.AsType[*tabListError](err); unlisted {
-		if next, ok := s.nextCandidate(candidatesOf(beads)); ok {
+		if next, _, ok := s.nextCandidate(candidatesOf(beads)); ok {
 			s.reportStartFailure(next, err)
 			return
 		}
@@ -299,20 +330,20 @@ func candidatesOf(beads []projectBead) []projectBead {
 }
 
 // nextCandidate returns the first candidate the scheduler has never started and
-// no unit that has not landed works on. There is none while a run is unfinished.
-// It takes mu.
-func (s *server) nextCandidate(candidates []projectBead) (projectBead, bool) {
+// no unit that has not landed works on, and the candidates after it. There is
+// none while the unfinished runs take every slot. It takes mu.
+func (s *server) nextCandidate(candidates []projectBead) (next projectBead, later []projectBead, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.board.HasUnfinishedRun() {
-		return projectBead{}, false
+	if len(s.board.UnfinishedRuns()) >= s.maxRuns {
+		return projectBead{}, nil, false
 	}
-	for _, c := range candidates {
+	for i, c := range candidates {
 		if !s.board.Scheduled(c.bead.ID) && !s.isWorkedOn(c) {
-			return c, true
+			return c, candidates[i+1:], true
 		}
 	}
-	return projectBead{}, false
+	return projectBead{}, nil, false
 }
 
 // isWorkedOn reports whether the last scan found a unit of the candidate that

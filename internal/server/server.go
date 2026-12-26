@@ -264,6 +264,8 @@ type server struct {
 	kick chan struct{}
 	// goos is the operating system, which sets the mode of a scheduled session.
 	goos string
+	// maxRuns is how many runs the scheduler has unfinished at once.
+	maxRuns int
 }
 
 // Server is docket's HTTP handler. It is safe for concurrent use.
@@ -384,6 +386,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		passes:       set.passes,
 		kick:         make(chan struct{}, 1),
 		goos:         cmp.Or(set.goos, runtime.GOOS),
+		maxRuns:      cmp.Or(set.maxRuns, board.MaxRuns(runtime.NumCPU())),
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}

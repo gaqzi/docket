@@ -7,7 +7,9 @@
 // switch, the board, what a new log file and a restart keep, when a run leaves,
 // what the successor of a run's session is told and marked with, and a tab whose
 // start was not fully logged. The runs that end before they are ready to land are
-// in scheduler_ended_test.go. What each line puts in scheduler.json is a rule of
+// in scheduler_ended_test.go, and how many runs are unfinished at once is in
+// scheduler_slots_test.go; every test but those and the stop during a start has
+// one at once. What each line puts in scheduler.json is a rule of
 // internal/board.
 //
 // rex is the stand-in of start_test.go and bd that of beads_test.go. A test
@@ -52,7 +54,8 @@ type schedEnv struct {
 }
 
 // newScheduler is a schedEnv whose server takes goos as its operating system,
-// or, with goos empty, is given none.
+// or, with goos empty, is given none. It has one run unfinished at once unless
+// change says otherwise.
 func newScheduler(t *testing.T, goos string, change ...func(*rexSetup)) *schedEnv {
 	t.Helper()
 	bdRoot := standInBdRoot(t)
@@ -60,7 +63,7 @@ func newScheduler(t *testing.T, goos string, change ...func(*rexSetup)) *schedEn
 	e.rexEnv = startRex(t, func(s *rexSetup) {
 		s.bd = server.Bd{Path: filepath.Join(bdRoot, "bd"), Limit: bdLimit}
 		s.stderr = e.stderr
-		s.opts = []server.Option{server.WithPasses(e.passes), server.WithSessionsDir(e.sessions)}
+		s.opts = []server.Option{server.WithPasses(e.passes), server.WithSessionsDir(e.sessions), server.WithMaxRuns(1)}
 		if goos != "" {
 			s.opts = append(s.opts, server.WithOS(goos))
 		}
@@ -1061,7 +1064,8 @@ func TestScheduler_ends_the_bd_run_of_a_pass_and_its_child_at_a_stop(t *testing.
 
 func TestScheduler_finishes_and_logs_the_start_rex_is_on_at_a_stop(t *testing.T) {
 	t.Parallel()
-	e := newScheduler(t, "linux")
+	// A slot is free for al-f when docket stops.
+	e := newScheduler(t, "linux", atOnce(2))
 	e.standIn("hold", "")
 	e.beads(e.alpha, phone, fonts)
 	e.knowProjects("al")

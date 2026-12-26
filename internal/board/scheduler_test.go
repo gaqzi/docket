@@ -214,6 +214,27 @@ func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run
 	}
 }
 
+func TestMaxRuns_is_half_the_CPUs_rounded_down_and_at_least_one(t *testing.T) {
+	tests := []struct {
+		name string
+		cpus int
+		want int
+	}{
+		{"one CPU", 1, 1},
+		{"two CPUs", 2, 1},
+		{"three CPUs", 3, 1},
+		{"eight CPUs", 8, 4},
+		{"thirteen CPUs", 13, 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := board.MaxRuns(tt.cpus)
+
+			require.Equal(t, tt.want, got, "expected this many runs at once on %d CPUs", tt.cpus)
+		})
+	}
+}
+
 func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *testing.T) {
 	t.Parallel()
 	good := texts(t, apply(t, switched(1, "true")))

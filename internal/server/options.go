@@ -26,6 +26,7 @@ type options struct {
 	removeLog   func(path string) error
 	passes      <-chan time.Time
 	goos        string
+	maxRuns     int
 }
 
 type buildOption string
@@ -135,3 +136,11 @@ func (s osOption) apply(o *options) { o.goos = string(s) }
 // WithOS names the operating system, as runtime.GOOS does, that sets the mode of
 // the sessions the scheduler starts; blank, the default, means runtime.GOOS.
 func WithOS(goos string) Option { return osOption(goos) }
+
+type maxRunsOption int
+
+func (m maxRunsOption) apply(o *options) { o.maxRuns = int(m) }
+
+// WithMaxRuns sets how many runs the scheduler has unfinished at once; 0, the
+// default, means half the CPUs, rounded down, and at least one.
+func WithMaxRuns(n int) Option { return maxRunsOption(n) }

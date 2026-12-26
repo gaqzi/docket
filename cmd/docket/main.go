@@ -199,6 +199,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		// guards refuse an option that only tests use.
 		server.WithPasses(nil),
 		server.WithOS(""),
+		server.WithMaxRuns(0),
 	)
 	if err != nil {
 		closeAll(listeners)

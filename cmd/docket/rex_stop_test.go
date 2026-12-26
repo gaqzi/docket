@@ -165,8 +165,10 @@ func TestRun_stopped_while_Enter_is_pressed_for_the_hand_off_request_logs_it(t *
 	t.Parallel()
 	landed, rexDir := startLanded(t)
 	require.NoError(t, landed.stop(t), "expected run to return nil on cancel")
-	// The land is dated long ago, so that the request for its hand-off is due.
-	aged := regexp.MustCompile(`"at":"[^"]*"`).ReplaceAllString(readLog(t, landed.log), `"at":"2026-01-01T00:00:00Z"`)
+	// The land is dated long ago, so that the request for its hand-off is due, and
+	// at 10:30Z, which is 1 January in UTC, Pacific/Auckland and
+	// America/Los_Angeles: docket names a log file by its day in its own timezone.
+	aged := regexp.MustCompile(`"at":"[^"]*"`).ReplaceAllString(readLog(t, landed.log), `"at":"2026-01-01T10:30:00Z"`)
 	require.NoError(t, os.WriteFile(landed.log, []byte(aged), 0o600), "expected to age the log")
 	require.NoError(t, os.Remove(filepath.Join(rexDir, "calls")), "expected to forget the calls of the land")
 	hold := filepath.Join(rexDir, "hold-send-key")

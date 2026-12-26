@@ -1,5 +1,7 @@
-// The black-box pair of the daily log: a new file, a restart and what it still
-// answers, and a new file that cannot be written. Which lines start a new file,
+// The black-box tests of the daily log: a new file, a restart and what it still
+// answers; a new file that cannot be written; and the deletion of an old file,
+// which is here because only cmd/docket hands in the real delete function.
+// Which files are old is tested in internal/log. Which lines start a new file,
 // which rows it names, what a restart shows of them and which references a
 // start cannot follow are tests of internal/log, internal/board and
 // internal/server, so this file stays small.
@@ -13,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -172,4 +175,30 @@ func TestDocket_writes_the_ask_to_FILE_when_it_cannot_start_a_new_file(t *testin
 	require.Contains(t, ask, `"action":"asks.posted"`, "expected the ask's line after the old lines")
 	require.Contains(t, stderr, "docket could not start a new log file", "expected stderr to say so")
 	require.Contains(t, stderr, "permission denied", "expected stderr to say why")
+}
+
+// writeClosedFiles writes into folder eight closed files of one line each, seqs
+// 1 to 8, named for 1 to 8 March.
+func writeClosedFiles(t *testing.T, folder string) {
+	t.Helper()
+	for i, day := range []string{"01", "02", "03", "04", "05", "06", "07", "08"} {
+		name := filepath.Join(folder, "log-2026-03-"+day+".jsonl")
+		text := logText(i+1, startedLine(`"seq":`+strconv.Itoa(i)+`,"apply":[],"repeats":[]`))
+		require.NoError(t, os.WriteFile(name, []byte(text), 0o600), "setup: write %s", name)
+	}
+}
+
+func TestDocket_deletes_the_oldest_closed_file_after_starting_a_new_one(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	writeClosedFiles(t, folder)
+	logFile := filepath.Join(folder, "log.jsonl")
+	text := logText(9, startedLine(`"closed":"log-2026-03-08.jsonl","seq":8,"apply":[],"repeats":[]`))
+	require.NoError(t, os.WriteFile(logFile, []byte(text), 0o600), "setup: write the log")
+	d := startGroupDocketOn(t, logFile, "--default-signal=HUP", prefixBd)
+
+	require.Equal(t, http.StatusOK, post(t, d.base+"/api/sessions/other/off", `{}`).status, "expected a line to be written")
+	d.stopCleanly(t)
+
+	require.NoFileExists(t, filepath.Join(folder, "log-2026-03-01.jsonl"), "expected docket to delete the oldest closed file")
 }

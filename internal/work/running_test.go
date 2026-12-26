@@ -27,7 +27,7 @@ func runningOf(t *testing.T, files ...string) []work.Running {
 	for i, text := range files {
 		writeFile(t, filepath.Join(sessions, strconv.Itoa(i)+".json"), text)
 	}
-	_, _, _, running := work.ScanLocated(sessions)
+	_, _, _, running, _ := work.ScanLocated(sessions)
 	return running
 }
 

@@ -28,7 +28,7 @@ func TestSessionRunsIn_reads_a_sessions_directory_whose_name_holds_glob_characte
 			base := t.TempDir()
 			writeFiles(t, base, c.files)
 
-			got := work.SessionRunsIn(base+"/"+c.dir+"/sessions", "s1", "/x/shop")
+			got, _ := work.SessionRunsIn(base+"/"+c.dir+"/sessions", "s1", "/x/shop")
 
 			require.Equal(t, c.want, got, "expected SessionRunsIn in a folder named %q", c.dir)
 		})
@@ -62,7 +62,7 @@ func TestSessionRunsIn_is_true_only_for_a_session_file_naming_the_session_with_t
 			dir := t.TempDir() + "/sessions"
 			writeFiles(t, dir, c.files)
 
-			got := work.SessionRunsIn(dir, c.id, c.project)
+			got, _ := work.SessionRunsIn(dir, c.id, c.project)
 
 			require.Equal(t, c.want, got, "expected SessionRunsIn(%q, %q)", c.id, c.project)
 		})

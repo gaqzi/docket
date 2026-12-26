@@ -2,6 +2,7 @@ package work
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,12 +17,13 @@ import (
 // They cannot when the folder cannot be listed, a .json file's name is not a
 // process id, or the file of a running process gives no session id; an id
 // missing from the result may then still be held. It leaves out the file of a
-// process that has ended.
-func HeldSessions(sessionsDir string) (map[string]bool, bool) {
+// process that has ended. It also hands back sessionsDir if it could not be
+// listed, as ScanLocated does.
+func HeldSessions(sessionsDir string) (map[string]bool, bool, []*fs.PathError) {
 	held := map[string]bool{}
 	entries, err := os.ReadDir(sessionsDir)
 	if err != nil {
-		return held, false
+		return held, false, unlisted(err)
 	}
 	told := true
 	for _, e := range entries {
@@ -35,7 +37,7 @@ func HeldSessions(sessionsDir string) (map[string]bool, bool) {
 			held[id] = true
 		}
 	}
-	return held, told
+	return held, told, nil
 }
 
 // idsHeldBy returns the session ids that the session file name.json gives to a

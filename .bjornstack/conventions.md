@@ -16,11 +16,6 @@
   why: a panic inside a third-party lexer is recovered and the code is shown plain, because one bad code block must not take the board down
   trigger: chroma promises that its lexers return an error instead
   review-by: 2027-06-23
-- deviation: unreadable-folder-skipped
-  packages: internal/work
-  why: a sessions or work-status folder that cannot be read counts as holding what could be read of it, because the scan promises to skip it
-  trigger: a unit goes missing from the page because its folder could not be read
-  review-by: 2027-06-23
 - deviation: cleanup-failure-dropped
   packages: internal/server, cmd/docket, cmd/reports
   why: a failure to remove a temporary folder, or to kill or wait for a process that may be gone, is ignored, because the work it follows is already done

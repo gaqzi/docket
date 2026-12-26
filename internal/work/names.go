@@ -2,6 +2,7 @@ package work
 
 import (
 	"encoding/json"
+	"io/fs"
 	"strings"
 	"time"
 )
@@ -19,9 +20,11 @@ type Name struct {
 }
 
 // ReadNames returns the names the session files of sessionsDir give. A file that
-// cannot be read is skipped, and a missing sessionsDir names nothing.
-func ReadNames(sessionsDir string) Names {
-	return namesOf(readSessionFiles(sessionsDir))
+// cannot be read is skipped, and a missing sessionsDir names nothing. It also
+// hands back sessionsDir if it could not be listed, as ScanLocated does.
+func ReadNames(sessionsDir string) (Names, []*fs.PathError) {
+	files, unreadable := readSessionFiles(sessionsDir)
+	return namesOf(files), unreadable
 }
 
 type namingFile struct {

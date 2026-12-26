@@ -101,7 +101,7 @@ func TestHeldSessions_holds_the_ids_of_the_session_files_of_running_processes(t 
 			sessions := t.TempDir()
 			writeFiles(t, sessions, c.files)
 
-			held, told := work.HeldSessions(sessions)
+			held, told, _ := work.HeldSessions(sessions)
 
 			require.True(t, told, "expected the files to tell, given %s", c.name)
 			require.Equal(t, c.want, heldIDs(held), "expected HeldSessions to hold %s", c.name)
@@ -140,7 +140,7 @@ func TestHeldSessions_cannot_tell_from_a_file_it_cannot_take_a_session_id_from(t
 			sessions := t.TempDir()
 			writeFiles(t, sessions, c.files)
 
-			_, told := work.HeldSessions(sessions)
+			_, told, _ := work.HeldSessions(sessions)
 
 			require.False(t, told, "expected HeldSessions not to tell, given %s", c.name)
 		})
@@ -152,9 +152,10 @@ func TestHeldSessions_cannot_tell_when_the_file_of_a_running_process_cannot_be_r
 	sessionFile(t, sessions, os.Getpid(), `{"sessionId":"s-now"}`)
 	makeUnreadable(t, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json"))
 
-	_, told := work.HeldSessions(sessions)
+	_, told, unreadable := work.HeldSessions(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
+	require.Empty(t, unreadable, "expected no folder handed back for a file that cannot be read")
 }
 
 func TestHeldSessions_ignores_the_file_of_an_ended_process_that_cannot_be_read(t *testing.T) {
@@ -162,7 +163,7 @@ func TestHeldSessions_ignores_the_file_of_an_ended_process_that_cannot_be_read(t
 	sessionFile(t, sessions, pid, `{"sessionId":"s-gone"}`)
 	makeUnreadable(t, filepath.Join(sessions, strconv.Itoa(pid)+".json"))
 
-	held, told := work.HeldSessions(sessions)
+	held, told, _ := work.HeldSessions(sessions)
 
 	require.True(t, told, "expected the files to tell")
 	require.Empty(t, held, "expected nothing held")
@@ -171,7 +172,7 @@ func TestHeldSessions_ignores_the_file_of_an_ended_process_that_cannot_be_read(t
 func TestHeldSessions_cannot_tell_from_a_folder_that_does_not_exist(t *testing.T) {
 	sessions := filepath.Join(t.TempDir(), "sessions")
 
-	_, told := work.HeldSessions(sessions)
+	_, told, _ := work.HeldSessions(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
 }
@@ -180,7 +181,7 @@ func TestHeldSessions_cannot_tell_from_a_folder_it_cannot_read(t *testing.T) {
 	sessions := t.TempDir()
 	makeUnreadable(t, sessions)
 
-	_, told := work.HeldSessions(sessions)
+	_, told, _ := work.HeldSessions(sessions)
 
 	require.False(t, told, "expected HeldSessions not to tell")
 }

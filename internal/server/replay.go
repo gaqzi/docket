@@ -36,7 +36,9 @@ func (s *server) replayLog() error {
 	}
 	s.logged = statusesOf(s.board)
 	for unit := range s.logged {
-		if work.HasRecord(unit[0], unit[1]) {
+		has, unreadable := work.HasRecord(unit[0], unit[1])
+		s.reportUnreadable(unreadable)
+		if has {
 			s.trusted[unit[0]] = true
 		}
 	}

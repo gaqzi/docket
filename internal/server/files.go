@@ -78,7 +78,9 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var plan projectfile.Plan
 	var answer fileAnswer
-	refused := !work.SessionRunsIn(s.sessionsDir, session, project)
+	runs, unreadable := work.SessionRunsIn(s.sessionsDir, session, project)
+	s.reportUnreadable(unreadable)
+	refused := !runs
 	if refused {
 		answer = deny(http.StatusForbidden, "%s is not running in %s", session, project)
 	} else {

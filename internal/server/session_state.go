@@ -30,7 +30,7 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	held, ok := s.board.SessionState(session)
 	if ok && sameButProject(held, state) && !s.board.StateOff(session) {
-		s.logName(session, work.ReadNames(s.sessionsDir)[session])
+		s.logFileName(session)
 		writeJSON(w, http.StatusOK, map[string]string{})
 		return
 	}
@@ -39,8 +39,16 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 		s.writeFailure(w, err)
 		return
 	}
-	s.logName(session, work.ReadNames(s.sessionsDir)[session])
+	s.logFileName(session)
 	s.writeChangeReply(w, line)
+}
+
+// logFileName logs, as logName does, the name the session files give session.
+// The caller holds s.mu.
+func (s *server) logFileName(session string) {
+	names, unreadable := work.ReadNames(s.sessionsDir)
+	s.reportUnreadable(unreadable)
+	s.logName(session, names[session])
 }
 
 // postOff logs that docket is off in a session, known or not. It reads no body.

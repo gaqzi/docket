@@ -156,7 +156,8 @@ func (s *server) tryRestart(opened log.Line) (*board.State, error) {
 func (s *server) takeOutWhatIsOver(last log.Line) error {
 	// Only a look: no status is logged, so the next board request still scans.
 	if !s.scanned && s.sessionsDir != "" {
-		s.scanUnits()
+		_, unreadable := s.scanUnits()
+		s.reportUnreadable(unreadable)
 	}
 	if err := s.logReviewed(); err != nil {
 		return err
@@ -201,7 +202,8 @@ func (s *server) deleteOld() error {
 // while the caller holds s.mu. The session whose line was just written runs,
 // unless that line is its end.
 func (s *server) outsideLog(last log.Line) board.Outside {
-	held, told := work.HeldSessions(s.sessionsDir)
+	held, told, unreadable := work.HeldSessions(s.sessionsDir)
+	s.reportUnreadable(unreadable)
 	if last.Action != board.ActionEnded {
 		held[last.Session] = true
 	}

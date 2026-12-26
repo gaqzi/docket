@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -153,6 +154,8 @@ type server struct {
 	stopping atomic.Bool
 	// reported holds each colonless record line already reported.
 	reported map[[sha256.Size]byte]bool
+	// unreadable holds the folders already reported as ones that cannot be read.
+	unreadable unreadableFolders
 
 	// lastSeq is the seq of the last line applied, for the backlog to read
 	// without s.mu.
@@ -718,12 +721,14 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body := boardReply{Units: []work.Unit{}, Running: []runningLine{}, Home: s.home}
 	if s.sessionsDir != "" {
 		if !s.scanned || s.clock.Since(s.scannedAt) > unitsMaxAge {
-			names := s.scanUnits()
-			reports = s.reportColonless()
+			names, unreadable := s.scanUnits()
+			// Before anything else reads a folder, so that these lines are
+			// written after the lock is released.
+			reports = append(s.reportColonless(), s.unreadable.lines(unreadable)...)
 			s.scanned, s.scannedAt = true, s.clock.Start()
 			s.logStatuses()
 			s.logNames(names)
-			s.endGoneSessions()
+			reports = append(reports, s.endGoneSessions()...)
 			if err := s.logReviewed(); err != nil {
 				errout.Printf(s.stderr, "cannot log that a report is reviewed: %v\n", err)
 			}
@@ -749,18 +754,20 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 
 // scanUnits reads the units of the sessions' folders and of the remembered
 // projects, trusts their projects, and keeps the sessions that run, marking
-// when each was first found. It returns the names the session files give. The
+// when each was first found. It returns the names the session files give and the
+// folders it could not read, which it leaves to the caller to report. The
 // caller holds s.mu.
-func (s *server) scanUnits() work.Names {
+func (s *server) scanUnits() (work.Names, []*fs.PathError) {
 	start := s.clock.Start()
 	var stats work.ScanStats
 	var names work.Names
-	s.located, stats, names, s.running = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
+	var unreadable []*fs.PathError
+	s.located, stats, names, s.running, unreadable = work.ScanLocated(s.sessionsDir, s.rememberedProjects()...)
 	s.scans.ObserveScan(s.clock.Since(start), stats.SessionFiles, stats.Dirs, stats.Records)
 	s.units = work.Order(work.UnitsOf(s.located))
 	s.trustProjects()
 	s.docket.markFound(s.running, s.clock)
-	return names
+	return names, unreadable
 }
 
 // cardsFor returns the changes since the page's seq, or the shown board and

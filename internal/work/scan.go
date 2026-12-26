@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -98,17 +99,19 @@ type ScanStats struct {
 // sessions in sessionsDir, with its path and modification time, in discovery
 // order, so a caller can inspect each one. It does not dedupe records of one
 // unit; UnitsOf does. A session file, a record or a directory that cannot be
-// read is skipped; a missing sessionsDir finds nothing. Each remembered project
+// read is skipped; a missing sessionsDir finds nothing. Each directory that
+// could not be listed is handed back last, except one that does not exist or is
+// not a directory; what was listed of it still counts. Each remembered project
 // path is scanned as well, once even when a session works there, so a unit
 // survives its session's end. It also returns the counts of what the scan read,
 // and, from the session files it read, the names they give and the sessions
 // that run, ordered by id and never nil.
-func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, Names, []Running) {
+func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats, Names, []Running, []*fs.PathError) {
 	var stats ScanStats
 	var found []Located
 	seen := map[string]bool{}
 	cwds := []string{}
-	sessionFiles := readSessionFiles(sessionsDir)
+	sessionFiles, unreadable := readSessionFiles(sessionsDir)
 	stats.SessionFiles = len(sessionFiles)
 	for _, data := range sessionFiles {
 		if cwd, err := cwdOf(data); err == nil {
@@ -121,8 +124,9 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			continue
 		}
 		seen[cwd] = true
-		paths, dirs := recordPaths(cwd)
+		paths, dirs, unlistedDirs := recordPaths(cwd)
 		stats.Dirs += dirs
+		unreadable = append(unreadable, unlistedDirs...)
 		for _, path := range paths {
 			text, err := readSmallFile(path)
 			if err != nil {
@@ -142,14 +146,14 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon, Modified: info.ModTime()})
 		}
 	}
-	return found, stats, namesOf(sessionFiles), runningLines(sessionFiles)
+	return found, stats, namesOf(sessionFiles), runningLines(sessionFiles), unreadable
 }
 
 // readSessionFiles returns what each session file of sessionsDir holds, skipping
-// one that cannot be read.
-func readSessionFiles(sessionsDir string) [][]byte {
+// one that cannot be read, and the folder itself if it could not be listed.
+func readSessionFiles(sessionsDir string) ([][]byte, []*fs.PathError) {
 	var files [][]byte
-	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
+	entries, err := os.ReadDir(sessionsDir)
 	for _, e := range entries {
 		file := filepath.Join(sessionsDir, e.Name())
 		if filepath.Ext(file) != ".json" {
@@ -161,7 +165,18 @@ func readSessionFiles(sessionsDir string) [][]byte {
 		}
 		files = append(files, data)
 	}
-	return files
+	return files, unlisted(err)
+}
+
+// unlisted returns what to hand back for the error of an os.ReadDir: nothing
+// for nil or for a path that does not exist or is not a directory, else the
+// error with the path.
+func unlisted(err error) []*fs.PathError {
+	failure, ok := errors.AsType[*fs.PathError](err)
+	if !ok || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil
+	}
+	return []*fs.PathError{failure}
 }
 
 // UnitsOf keeps one record for each pair of project path and unit name: the
@@ -259,27 +274,32 @@ func cwdOf(data []byte) (string, error) {
 }
 
 // recordPaths lists the unit records under cwd, skipping the writer's dotfile
-// temp records, and counts the work-status directories it listed. A cwd that
-// is not absolute and clean has none. Directories are listed by name, so glob
-// characters in cwd match only themselves.
-func recordPaths(cwd string) ([]string, int) {
+// temp records, counts the work-status directories it listed, and returns the
+// directories it could not list. A cwd that is not absolute and clean has none.
+// Directories are listed by name, so glob characters in cwd match only
+// themselves.
+func recordPaths(cwd string) ([]string, int, []*fs.PathError) {
 	if !filepath.IsAbs(cwd) || filepath.Clean(cwd) != cwd {
-		return nil, 0
+		return nil, 0, nil
 	}
 	listed := 0
 	var paths []string
 	roots := []string{cwd}
-	for _, name := range dirNames(filepath.Join(cwd, ".claude", "worktrees")) {
+	worktrees, unreadable := dirNames(filepath.Join(cwd, ".claude", "worktrees"))
+	for _, name := range worktrees {
 		roots = append(roots, filepath.Join(cwd, ".claude", "worktrees", name))
 	}
 	for _, root := range roots {
 		dispatch := filepath.Join(root, ".dispatch")
-		for _, run := range dirNames(dispatch) {
+		runs, unlistedDispatch := dirNames(dispatch)
+		unreadable = append(unreadable, unlistedDispatch...)
+		for _, run := range runs {
 			dir := filepath.Join(dispatch, run, "work-status")
 			entries, err := os.ReadDir(dir)
 			if err == nil {
 				listed++
 			}
+			unreadable = append(unreadable, unlisted(err)...)
 			for _, e := range entries {
 				if strings.HasPrefix(e.Name(), ".") {
 					continue
@@ -288,26 +308,30 @@ func recordPaths(cwd string) ([]string, int) {
 			}
 		}
 	}
-	return paths, listed
+	return paths, listed, unreadable
 }
 
-// dirNames lists the names of the entries of dir, which may be unreadable.
-func dirNames(dir string) []string {
-	entries, _ := os.ReadDir(dir) //nolint:errcheck // an unreadable folder is skipped (agreed unreadable-folder-skipped)
+// dirNames lists the names of the entries of dir, as far as they could be read,
+// and returns dir's failure if it could not be listed.
+func dirNames(dir string) ([]string, []*fs.PathError) {
+	entries, err := os.ReadDir(dir)
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	return names
+	return names, unlisted(err)
 }
 
 // HasRecord reports whether a record file for unit exists under project, by
-// the same rules as ScanLocated; a project that is not absolute and clean has none.
-func HasRecord(project, unit string) bool {
-	paths, _ := recordPaths(project)
-	return slices.ContainsFunc(paths, func(path string) bool {
+// the same rules as ScanLocated; a project that is not absolute and clean has
+// none. It also hands back the directories it could not list, as ScanLocated
+// does.
+func HasRecord(project, unit string) (bool, []*fs.PathError) {
+	paths, _, unreadable := recordPaths(project)
+	has := slices.ContainsFunc(paths, func(path string) bool {
 		return filepath.Base(path) == unit
 	})
+	return has, unreadable
 }
 
 func toUnit(file string, r record.Record, stopped bool) Unit {
@@ -425,12 +449,14 @@ func (f idFields) ids() []string {
 // SessionRunsIn reports whether a session file in sessionsDir holds session id
 // with a working directory equal to project, after cleaning both. An ancestor
 // or a descendant does not match. An empty argument, a missing directory and
-// unreadable or invalid files give false.
-func SessionRunsIn(sessionsDir, id, project string) bool {
+// unreadable or invalid files give false. It also hands back sessionsDir if it
+// could not be listed, as ScanLocated does.
+func SessionRunsIn(sessionsDir, id, project string) (bool, []*fs.PathError) {
 	if sessionsDir == "" || id == "" || project == "" {
-		return false
+		return false, nil
 	}
-	entries, _ := os.ReadDir(sessionsDir) //nolint:errcheck // an unreadable sessions folder is skipped (agreed unreadable-folder-skipped)
+	entries, err := os.ReadDir(sessionsDir)
+	unreadable := unlisted(err)
 	for _, e := range entries {
 		path := filepath.Join(sessionsDir, e.Name())
 		if filepath.Ext(path) != ".json" {
@@ -442,10 +468,10 @@ func SessionRunsIn(sessionsDir, id, project string) bool {
 		}
 		cwd, err := cwdOf(data)
 		if err == nil && filepath.Clean(cwd) == filepath.Clean(project) {
-			return true
+			return true, unreadable
 		}
 	}
-	return false
+	return false, unreadable
 }
 
 // sessionNameOf returns the name of the first session file that holds id, or

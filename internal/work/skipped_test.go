@@ -1,15 +1,19 @@
 // What a scan skips: the folders and files it cannot read, the pipes it must
-// not open and the files over its cap, and that it says nothing about them.
+// not open and the files over its cap, that it prints nothing about them, and
+// which folders it, and the other reads of those folders, hand back as unread.
 // scan_test.go holds the symlinks, and the records over the cap.
 
 package work_test
 
 import (
+	"cmp"
 	"context"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,6 +124,173 @@ func printedBy(t *testing.T, run func()) string {
 	return string(printed)
 }
 
+// unreadFolder is a folder handed back as unread, with the system's error.
+type unreadFolder struct {
+	Path string
+	Err  error
+}
+
+// unread lists what was handed back by path, each once, as a folder read twice
+// may be handed back twice; nil when there is none.
+func unread(handed []*fs.PathError) []unreadFolder {
+	var folders []unreadFolder
+	for _, e := range handed {
+		folders = append(folders, unreadFolder{e.Path, e.Err})
+	}
+	slices.SortFunc(folders, func(a, b unreadFolder) int { return cmp.Compare(a.Path, b.Path) })
+	return slices.Compact(folders)
+}
+
+// sessionsReader is one of the reads that lists the sessions folder.
+type sessionsReader struct {
+	name string
+	read func(sessionsDir string) []*fs.PathError
+}
+
+func sessionsReaders() []sessionsReader {
+	return []sessionsReader{
+		{"ScanLocated", func(dir string) []*fs.PathError {
+			_, _, _, _, unreadable := work.ScanLocated(dir)
+			return unreadable
+		}},
+		{"ReadNames", func(dir string) []*fs.PathError {
+			_, unreadable := work.ReadNames(dir)
+			return unreadable
+		}},
+		{"SessionRunsIn", func(dir string) []*fs.PathError {
+			_, unreadable := work.SessionRunsIn(dir, "s1", "/x/shop")
+			return unreadable
+		}},
+		{"HeldSessions", func(dir string) []*fs.PathError {
+			_, _, unreadable := work.HeldSessions(dir)
+			return unreadable
+		}},
+	}
+}
+
+func TestEveryRead_of_the_sessions_folder_hands_it_back_when_it_cannot_list_it(t *testing.T) {
+	for _, r := range sessionsReaders() {
+		t.Run(r.name, func(t *testing.T) {
+			sessions := t.TempDir()
+			makeUnreadable(t, sessions)
+
+			got := r.read(sessions)
+
+			require.Equal(t, []unreadFolder{{sessions, syscall.EACCES}}, unread(got), "expected %s to hand back the sessions folder", r.name)
+		})
+	}
+}
+
+func TestEveryRead_of_the_sessions_folder_hands_nothing_back_where_there_is_no_folder(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+	}{
+		{"a path that does not exist", "missing"},
+		{"a regular file", "file"},
+		{"a path under a regular file", "file/sessions"},
+	}
+	for _, r := range sessionsReaders() {
+		for _, c := range cases {
+			t.Run(r.name+" of "+c.name, func(t *testing.T) {
+				base := t.TempDir()
+				writeFile(t, filepath.Join(base, "file"), "x")
+
+				got := r.read(filepath.Join(base, c.path))
+
+				require.Empty(t, got, "expected %s to hand nothing back for %s", r.name, c.name)
+			})
+		}
+	}
+}
+
+func TestScanLocated_hands_back_every_folder_it_cannot_list_of_every_project(t *testing.T) {
+	sessions, cwd, remembered := t.TempDir(), t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	writeFiles(t, cwd, map[string]string{
+		".claude/worktrees/w/file":  "x",
+		".dispatch/a/work-status/f": "x",
+		".dispatch/b/work-status/f": "x",
+	})
+	writeFile(t, filepath.Join(remembered, ".claude/worktrees/w/.dispatch/c/work-status/f"), "x")
+	makeUnreadable(t, filepath.Join(cwd, ".claude/worktrees"))
+	makeUnreadable(t, filepath.Join(cwd, ".dispatch/a/work-status"))
+	makeUnreadable(t, filepath.Join(cwd, ".dispatch/b"))
+	makeUnreadable(t, filepath.Join(remembered, ".claude/worktrees/w/.dispatch"))
+
+	_, _, _, _, got := work.ScanLocated(sessions, remembered)
+
+	want := []unreadFolder{
+		{filepath.Join(cwd, ".claude/worktrees"), syscall.EACCES},
+		{filepath.Join(cwd, ".dispatch/a/work-status"), syscall.EACCES},
+		{filepath.Join(cwd, ".dispatch/b/work-status"), syscall.EACCES},
+		{filepath.Join(remembered, ".claude/worktrees/w/.dispatch"), syscall.EACCES},
+	}
+	slices.SortFunc(want, func(a, b unreadFolder) int { return cmp.Compare(a.Path, b.Path) })
+	require.Equal(t, want, unread(got), "expected each folder that could not be listed")
+}
+
+func TestScanLocated_hands_back_a_folder_it_cannot_list_for_another_reason_than_permission(t *testing.T) {
+	project := t.TempDir()
+	dispatch := filepath.Join(project, ".dispatch")
+	require.NoError(t, os.Symlink(dispatch, dispatch), "setup: link .dispatch to itself")
+
+	_, _, _, _, got := work.ScanLocated(t.TempDir(), project)
+
+	require.Equal(t, []unreadFolder{{dispatch, syscall.ELOOP}}, unread(got), "expected the looping .dispatch handed back")
+}
+
+func TestScanLocated_hands_nothing_back_for_what_a_project_does_not_have(t *testing.T) {
+	cases := []struct {
+		name  string
+		files map[string]string
+	}{
+		{"neither .claude nor .dispatch", map[string]string{"notes.txt": "x"}},
+		{"a run with no work-status", map[string]string{".dispatch/run2/notes.txt": "x"}},
+		{"a regular file in .dispatch", map[string]string{".dispatch/notes.md": "x"}},
+		{"a regular file named .dispatch", map[string]string{".dispatch": "x"}},
+		{"a regular file named .claude", map[string]string{".claude": "x"}},
+		{"a regular file named work-status", map[string]string{".dispatch/run2/work-status": "x"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			project := t.TempDir()
+			writeFiles(t, project, c.files)
+
+			_, _, _, _, got := work.ScanLocated(t.TempDir(), project)
+
+			require.Empty(t, got, "expected nothing handed back for %s", c.name)
+		})
+	}
+}
+
+func TestHasRecord_hands_back_a_folder_it_cannot_list_beside_its_answer(t *testing.T) {
+	cases := []struct {
+		name string
+		unit string
+		want bool
+	}{
+		{"a record outside the folder", "dk-2", true},
+		{"a record only inside the folder", "dk-1", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			project := t.TempDir()
+			writeFiles(t, project, map[string]string{
+				".dispatch/a/work-status/dk-1": "x",
+				".dispatch/b/work-status/dk-2": "x",
+			})
+			locked := filepath.Join(project, ".dispatch/a/work-status")
+			makeUnreadable(t, locked)
+
+			got, unreadable := work.HasRecord(project, c.unit)
+
+			require.Equal(t, c.want, got, "expected HasRecord of %s", c.name)
+			require.Equal(t, []unreadFolder{{locked, syscall.EACCES}}, unread(unreadable), "expected the unreadable folder handed back")
+		})
+	}
+}
+
 func TestScan_prints_nothing_about_what_it_cannot_read(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -172,9 +343,10 @@ func TestSessionRunsIn_goes_on_past_a_session_file_it_cannot_read(t *testing.T) 
 	})
 	makeUnreadable(t, filepath.Join(sessions, "10.json"))
 
-	got := work.SessionRunsIn(sessions, "s1", "/x/shop")
+	got, unreadable := work.SessionRunsIn(sessions, "s1", "/x/shop")
 
 	require.True(t, got, "expected the readable 11.json to be found after the unreadable 10.json")
+	require.Empty(t, unreadable, "expected no folder handed back for a file that cannot be read")
 }
 
 func TestSessionRunsIn_is_false_for_a_sessions_folder_it_cannot_read(t *testing.T) {
@@ -182,7 +354,7 @@ func TestSessionRunsIn_is_false_for_a_sessions_folder_it_cannot_read(t *testing.
 	writeFile(t, filepath.Join(sessions, "11.json"), `{"sessionId":"s1","cwd":"/x/shop"}`)
 	makeUnreadable(t, sessions)
 
-	got := work.SessionRunsIn(sessions, "s1", "/x/shop")
+	got, _ := work.SessionRunsIn(sessions, "s1", "/x/shop")
 
 	require.False(t, got, "expected no session to be found in an unreadable sessions folder")
 }
@@ -208,10 +380,11 @@ func TestScan_skips_a_folder_it_cannot_read_and_lists_the_rest(t *testing.T) {
 			})
 			makeUnreadable(t, filepath.Join(cwd, c.locked))
 
-			located, stats, _, _ := work.ScanLocated(sessions)
+			located, stats, _, _, unreadable := work.ScanLocated(sessions)
 
 			require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the record outside the unreadable folder")
 			require.Equal(t, work.ScanStats{SessionFiles: 1, Dirs: 1, Records: 1}, stats, "expected only what was read to be counted")
+			require.Equal(t, []unreadFolder{{filepath.Join(cwd, c.locked), syscall.EACCES}}, unread(unreadable), "expected the unreadable folder handed back")
 		})
 	}
 }
@@ -235,10 +408,11 @@ func TestScan_skips_a_record_it_cannot_read_and_lists_the_rest(t *testing.T) {
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	makeUnreadable(t, locked)
 
-	located, stats, _, _ := work.ScanLocated(sessions)
+	located, stats, _, _, unreadable := work.ScanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the readable record")
 	require.Equal(t, 1, stats.Records, "expected only the readable record to be counted")
+	require.Empty(t, unreadable, "expected no folder handed back for a record that cannot be read")
 }
 
 func TestScan_skips_a_session_file_it_cannot_read_and_goes_on_to_the_next(t *testing.T) {
@@ -250,10 +424,11 @@ func TestScan_skips_a_session_file_it_cannot_read_and_goes_on_to_the_next(t *tes
 	writeFile(t, filepath.Join(cwd, ".dispatch/a/work-status/dk-2"), record("working", "/p/docket", "Kept", "x"))
 	makeUnreadable(t, locked)
 
-	located, stats, _, _ := work.ScanLocated(sessions)
+	located, stats, _, _, unreadable := work.ScanLocated(sessions)
 
 	require.Equal(t, []string{"dk-2"}, unitNames(work.UnitsOf(located)), "expected only the unit of the readable session")
 	require.Equal(t, 1, stats.SessionFiles, "expected only the readable session file to be counted")
+	require.Empty(t, unreadable, "expected no folder handed back for a session file that cannot be read")
 }
 
 func TestScan_does_not_open_a_FIFO_that_stands_where_a_file_is_read(t *testing.T) {
@@ -315,7 +490,7 @@ func TestSessionRunsIn_reads_only_a_regular_session_file_of_at_most_64_KiB(t *te
 			sessions := t.TempDir()
 			c.setup(t, filepath.Join(sessions, "11.json"))
 
-			got := work.SessionRunsIn(sessions, "s-"+pid, project)
+			got, _ := work.SessionRunsIn(sessions, "s-"+pid, project)
 
 			require.Equal(t, c.want, got, "expected SessionRunsIn with %s", c.name)
 		})

@@ -2,9 +2,9 @@ package server
 
 import (
 	"context"
-	"fmt"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 )
 
 // closeLanded makes each close of a landed session's tab that is now due, none
@@ -15,7 +15,7 @@ func (s *server) closeLanded(ctx context.Context) {
 	}
 	for _, c := range s.dueClosings() {
 		if err := s.closeOwn(ctx, c); err != nil {
-			_, _ = fmt.Fprintf(s.stderr, "cannot close the tab of session %s: %s\n", c.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			errout.Printf(s.stderr, "cannot close the tab of session %s: %s\n", c.Session, rexText(err))
 		}
 	}
 }
@@ -70,7 +70,7 @@ func (s *server) closeOwn(ctx context.Context, c board.Closing) error {
 // recordCloseFailed tells stderr and the log that docket could not close the
 // session's tab, for cause. It takes mu.
 func (s *server) recordCloseFailed(session string, cause error) error {
-	_, _ = fmt.Fprintf(s.stderr, "cannot close the tab of session %s: %s\n", session, rexText(cause)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	errout.Printf(s.stderr, "cannot close the tab of session %s: %s\n", session, rexText(cause))
 	return s.recordSessionStep(session, board.ActionCloseFailed, board.CloseFailed{Error: rexText(cause)})
 }
 

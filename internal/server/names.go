@@ -1,9 +1,8 @@
 package server
 
 import (
-	"fmt"
-
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/work"
 )
 
@@ -29,6 +28,6 @@ func (s *server) logName(session string, found work.Name) {
 		return
 	}
 	if _, err := s.record(session, board.ActionSessionNamed, board.Named{Name: name}); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot log name %q of session %s: %v\n", name, session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot log name %q of session %s: %v\n", name, session, err)
 	}
 }

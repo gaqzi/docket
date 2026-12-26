@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/work"
 )
@@ -68,7 +69,7 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 		damaged = []string{"there were none"}
 	}
 	for _, why := range damaged {
-		_, _ = fmt.Fprintf(s.stderr, "docket built its state files again from the log: %s\n", why) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "docket built its state files again from the log: %s\n", why)
 	}
 	return state, nil
 }

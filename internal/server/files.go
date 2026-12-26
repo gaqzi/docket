@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/server/internal/projectfile"
 	"docket/internal/work"
 )
@@ -116,7 +117,7 @@ func (s *server) getFile(w http.ResponseWriter, r *http.Request) {
 	// A reader that stops reading must not hold the connection for good.
 	deadline := s.clock.Now().Add(fileWriteTimeout)
 	if err := http.NewResponseController(w).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		_, _ = fmt.Fprintf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot set the write deadline for %s: %v\n", path, err)
 	}
 	send()
 }
@@ -217,7 +218,7 @@ func (s *server) gitFailure(err error, dir string) fileAnswer {
 	answer := deny(http.StatusBadGateway, "git could not list the files in %s", dir)
 	answer.gitError = firstLine(failed.stderr)
 	if answer.gitError == "" {
-		_, _ = fmt.Fprintf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "git %s in %s: %v\n", strings.Join(failed.args, " "), dir, failed.cause)
 	}
 	return answer
 }

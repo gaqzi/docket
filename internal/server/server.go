@@ -30,6 +30,7 @@ import (
 
 	"docket/internal/board"
 	"docket/internal/clock"
+	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/metrics"
 	"docket/internal/push"
@@ -617,7 +618,7 @@ func (s *server) getBoard(w http.ResponseWriter, r *http.Request) {
 	body, lineID, reports, err := s.boardBody(r.Context(), since, match, named)
 	// Written after the lock is released so a slow stderr cannot hold it.
 	for _, report := range reports {
-		_, _ = io.WriteString(s.stderr, report) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "%s", report)
 	}
 	if err != nil {
 		s.writeFailure(w, err)
@@ -724,7 +725,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 			s.logNames(names)
 			s.endGoneSessions()
 			if err := s.logReviewed(); err != nil {
-				_, _ = fmt.Fprintf(s.stderr, "cannot log that a report is reviewed: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+				errout.Printf(s.stderr, "cannot log that a report is reviewed: %v\n", err)
 			}
 		}
 		body.Units = work.Shown(s.units)
@@ -874,7 +875,7 @@ func (s *server) logStatuses() {
 			continue
 		}
 		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
-			_, _ = fmt.Fprintf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
 			continue
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing
@@ -1028,7 +1029,7 @@ func (s *server) postAsks(w http.ResponseWriter, r *http.Request) {
 	s.writeChangeReply(w, line)
 	message, err := askMessage(req.Source, len(req.Asks), req.Asks[0].Question)
 	if err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot notify of the asks of session %s: %v\n", req.Session, err)
 		return
 	}
 	// The sends outlive the request.
@@ -1378,7 +1379,7 @@ func (s *server) writeFailure(w http.ResponseWriter, err error) {
 		return
 	}
 	if public, ok := errors.AsType[*publicError](err); ok {
-		_, _ = fmt.Fprintf(s.stderr, "%s: %v\n", public.text, public.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "%s: %v\n", public.text, public.cause)
 		writeError(w, http.StatusInternalServerError, public.text)
 		return
 	}

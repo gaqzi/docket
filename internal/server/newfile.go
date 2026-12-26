@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/work"
 )
@@ -26,7 +27,7 @@ func (s *server) saveState() {
 		return
 	}
 	if err := s.writeState(); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "docket could not write its state files: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "docket could not write its state files: %v\n", err)
 	}
 }
 
@@ -63,16 +64,16 @@ func (s *server) startNewFileIfDue(last log.Line) {
 		return
 	}
 	if err := s.startNewFile(now); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "docket could not start a new log file: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "docket could not start a new log file: %v\n", err)
 		return
 	}
 	if err := s.takeOutWhatIsOver(last); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "docket could not log what is over: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "docket could not log what is over: %v\n", err)
 	}
 	// A page that has seen none of the new file is sent the whole board.
 	s.startSeq = uint64(s.board.Seq())
 	if err := s.deleteOld(); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "docket could not delete old log files: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "docket could not delete old log files: %v\n", err)
 	}
 }
 

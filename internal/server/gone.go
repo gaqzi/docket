@@ -1,8 +1,7 @@
 package server
 
 import (
-	"fmt"
-
+	"docket/internal/errout"
 	"docket/internal/server/internal/gone"
 	"docket/internal/work"
 )
@@ -16,7 +15,7 @@ func (s *server) endGoneSessions() {
 	ended, stillMissed := gone.Sessions(s.board.Flagged(), held, told, s.missed)
 	for _, session := range ended {
 		if _, err := s.endSession(session); err != nil {
-			_, _ = fmt.Fprintf(s.stderr, "cannot log the end of session %s, whose process is gone: %v\n", session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			errout.Printf(s.stderr, "cannot log the end of session %s, whose process is gone: %v\n", session, err)
 			continue
 		}
 		delete(stillMissed, session)

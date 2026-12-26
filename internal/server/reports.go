@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/server/internal/attachment"
 )
 
@@ -160,7 +161,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	line, err := s.record(page, board.ActionReportFiled, filed)
 	if err != nil {
 		if removeErr := os.RemoveAll(folder); removeErr != nil {
-			_, _ = fmt.Fprintln(s.stderr, removeErr) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			errout.Printf(s.stderr, "%v\n", removeErr)
 		}
 		s.writeFailure(w, err)
 		return
@@ -168,7 +169,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 	// The report is filed, so a failure here is reported on stderr and not
 	// answered with a 500.
 	if err := os.WriteFile(filepath.Join(folder, seqName), []byte(fmt.Sprintf("%d\n", line.Seq)), 0o600); err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot write the seq of report %s: %v\n", filed.ID, err)
 	}
 	s.writeChangeReply(w, line)
 }
@@ -186,7 +187,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 	if err := os.Rename(folder, aside); err != nil {
 		return &publicError{text: "cannot move aside the existing folder of report " + id, cause: err}
 	}
-	_, _ = fmt.Fprintf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	errout.Printf(s.stderr, "report folder %s already existed; moved to %s\n", folder, aside)
 	return nil
 }
 

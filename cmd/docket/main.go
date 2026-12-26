@@ -20,6 +20,7 @@ import (
 
 	"docket/internal/clock"
 	"docket/internal/cmdline"
+	"docket/internal/errout"
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/server"
@@ -138,7 +139,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		return usageError{err.Error()}
 	}
 	if settings.Usage != "" {
-		_, _ = fmt.Fprint(stderr, settings.Usage) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(stderr, "%s", settings.Usage)
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(settings.LogPath), 0o700); err != nil {
@@ -150,14 +151,14 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	}
 	addrs, warning := listen.Addresses(ifaces, settings.Hosts, settings.Tailnet, settings.Port)
 	if warning != "" {
-		_, _ = fmt.Fprintln(stderr, warning) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(stderr, "%s\n", warning)
 	}
 	listeners, err := listenOn(open, addrs)
 	if err != nil {
 		return err
 	}
 	l, err := log.Open(settings.LogPath, func(line, size int) {
-		_, _ = fmt.Fprintf(stderr, "log line %d was cut off: dropped its %d bytes\n", line, size) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(stderr, "log line %d was cut off: dropped its %d bytes\n", line, size)
 	})
 	if err != nil {
 		closeAll(listeners)
@@ -206,7 +207,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		return fmt.Errorf("cannot mend the log %s: %w", settings.LogPath, err)
 	}
 	for _, ln := range listeners {
-		_, _ = fmt.Fprintf(stderr, "docket on http://%s/\n", ln.Addr()) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(stderr, "docket on http://%s/\n", ln.Addr())
 	}
 	handler.Watch(ctx)
 	err = serve(ctx, listeners, handler, handler.Stopping)

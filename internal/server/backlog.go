@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"docket/internal/errout"
 )
 
 // readyLabel marks a bead that dispatch can take once bd ready lists it too.
@@ -101,7 +103,7 @@ func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 func (s *server) startableNames() []string {
 	names, err := listProjects(s.workspace)
 	if err != nil {
-		_, _ = fmt.Fprintln(s.stderr, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "%v\n", err)
 	}
 	return names
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 )
 
 // The texts a land that rex fails is answered with.
@@ -104,7 +105,7 @@ func (s *server) postLand(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) writeLandFailure(w http.ResponseWriter, err error) {
 	if public, ok := errors.AsType[*publicError](err); ok {
-		_, _ = fmt.Fprintf(s.stderr, "%s: %s\n", public.text, rexText(public.cause)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "%s: %s\n", public.text, rexText(public.cause))
 		writeError(w, http.StatusConflict, public.text)
 		return
 	}

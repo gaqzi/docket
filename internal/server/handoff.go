@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 )
 
 const (
@@ -161,7 +162,7 @@ func (s *server) poll(ctx context.Context) {
 	defer s.pollMu.Unlock()
 	for _, l := range s.openLandings() {
 		if err := s.follow(ctx, l); err != nil {
-			_, _ = fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			errout.Printf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rexText(err))
 		}
 	}
 	s.closeLanded(ctx)
@@ -323,7 +324,7 @@ func (s *server) lookForLastHandOff(session string) error {
 		return err
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot take the last hand-off of session %s: %v\n", session, err)
 		return nil
 	}
 	handOff, complete := parseHandOff(content)
@@ -357,7 +358,7 @@ func (s *server) askAgain(ctx context.Context, l board.Landing) error {
 	}
 	s.tried[step] = true
 	if err != nil {
-		_, _ = fmt.Fprintf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		errout.Printf(s.stderr, "cannot ask session %s for its hand-off: %s\n", l.Session, rexText(err))
 		return s.recordSessionStep(l.Session, board.ActionHandOffAskFailed,
 			board.AskFailed{Error: couldNot("ask for the hand-off: " + rexReason(err))})
 	}

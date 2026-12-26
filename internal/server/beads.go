@@ -19,6 +19,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"docket/internal/errout"
 )
 
 // maxBdRuns limits the bd processes the server runs at once, for prefix
@@ -350,7 +352,7 @@ func bdReason(stderr io.Writer, failed *bdError, project string, args []string) 
 	if line := errorLine(failed.stderr); line != "" {
 		return line
 	}
-	_, _ = fmt.Fprintf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	errout.Printf(stderr, "bd %s in %s: %v\n", strings.Join(args, " "), project, failed.cause)
 	reason := "bd could not be started"
 	if exited, ok := errors.AsType[*exec.ExitError](failed.cause); ok {
 		reason = exited.Error()

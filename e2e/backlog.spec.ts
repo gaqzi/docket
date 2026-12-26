@@ -2,7 +2,10 @@
 // bd on PATH. The first alone proves the wiring from what bd lists in a known
 // project, through GET /api/backlog, to the rows of GET /backlog. The second
 // presses a project's name line twice: it alone proves that a press on the page
-// folds the project and the next one unfolds it. The last two
+// folds the project and the next one unfolds it. The third types in the field
+// "Find by label": it alone proves that the typed words narrow the listed
+// beads, that a bead shown only for a match under it is drawn muted, and that
+// a single key typed in the field moves no focus. The last two
 // set a bead's priority, by key and by tap: they alone prove the wiring from the
 // page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
 // bead's project and the log. By key: j and k move the focus between beads and
@@ -21,7 +24,8 @@
 // a row's bead, which bead j and k give, the choices' other keys, an epic's
 // priority, the current priority chosen again, a refused change, the order of
 // queued changes and the threads' changes beside them are elm-test (web/tests),
-// as are the tree's order and levels, and the fold's rules.
+// as are the tree's order and levels, the fold's rules, and which beads and
+// projects the field's words leave, with what is drawn and counted then.
 // The bead panel's own cases are tested as e2e/bead-links.spec.ts says.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -224,6 +228,63 @@ test.describe("backlog", () => {
     await header.click();
 
     await expect.poll(shown).toEqual(unfolded);
+  });
+});
+
+test.describe("a search of the backlog", () => {
+  let docket: Docket;
+
+  // al-2 and al-3 are al-1's children. al-2's label with a j keeps it listed
+  // once a j is typed after "triage".
+  test.beforeAll(async () => {
+    docket = await startDocket([
+      { ...login, issue_type: "epic", labels: ["area:cart"] },
+      { ...font, parent: "al-1", labels: ["area:jobs", "triage"] },
+      { ...login, id: "al-3", parent: "al-1", labels: ["area:mail"] },
+    ]);
+  });
+
+  test.afterAll(() => {
+    stopDocket(docket);
+  });
+
+  test("words typed in the field leave the beads whose labels hold them", async ({
+    page,
+    request,
+  }) => {
+    await openBacklog(page, request, docket.server.url);
+    const section = page.locator('section[data-piece="backlog-project"]');
+    const listedIds = section.locator('[data-part="id"]');
+    const title = (name: string) =>
+      section.locator('[data-part="title"]').getByText(name, { exact: true });
+    const field = page.getByLabel("Find by label");
+    await expect(listedIds).toHaveText(["al-1", "al-3", "al-2"]);
+
+    await expect(field).toBeVisible();
+    await field.pressSequentially("triage");
+
+    await expect(listedIds).toHaveText(["al-1", "al-2"]);
+
+    await test.step("a bead shown for a match under it is drawn muted", async () => {
+      await expect(title("Fix the login"), "al-1, above the match").toHaveCSS(
+        "color",
+        "rgb(107, 107, 102)",
+      );
+      await expect(title("Pick a font"), "al-2, the match").toHaveCSS(
+        "color",
+        "rgb(17, 17, 17)",
+      );
+    });
+
+    await test.step("j typed in the field moves no focus", async () => {
+      await field.pressSequentially(" j");
+
+      await expect(field).toHaveValue("triage j");
+      await expect(listedIds).toHaveText(["al-1", "al-2"]);
+      // The page draws on the next frame, after any move the key made.
+      await frames(page, 2);
+      await expect(section.locator('[data-place="focused"]')).toHaveCount(0);
+    });
   });
 });
 

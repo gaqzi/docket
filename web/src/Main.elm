@@ -54,6 +54,7 @@ type alias Model =
     , openUnits : Set ( String, String )
     , foldedProjects : Set String
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
+    , backlogLabels : String -- the text of the field "Find by label"
     , optionDetails : Dict String String
     , focused : Maybe String
     , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
@@ -222,6 +223,7 @@ type Msg
     | UnitToggled String String
     | ProjectToggled String
     | BacklogProjectToggled String
+    | BacklogLabelsTyped String
     | CardFocused String
     | CardMoved String
     | GlideMeasured String (Maybe Float)
@@ -685,12 +687,28 @@ project.
 -}
 listedBeads : Model -> List ( Backlog.Ref, Backlog.Item )
 listedBeads model =
-    drawnProjects model
-        |> List.filter (\project -> not (Set.member project.project model.foldedBacklogProjects))
+    searchedProjects model
+        |> List.filter (\( project, _ ) -> not (Set.member project.project model.foldedBacklogProjects))
         |> List.concatMap
-            (\project ->
-                List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder project.beads)
+            (\( project, found ) ->
+                List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder found.beads)
             )
+
+
+{-| The projects the backlog draws, each with what the search leaves of its
+beads. While searching, one with no match is left out, unless it could not be
+read.
+-}
+searchedProjects : Model -> List ( Backlog.Project, Backlog.Found )
+searchedProjects model =
+    drawnProjects model
+        |> List.map (\project -> ( project, Backlog.find model.backlogLabels project.beads ))
+        |> List.filter (\( project, found ) -> not (searching model) || project.error /= Nothing || found.matches > 0)
+
+
+searching : Model -> Bool
+searching model =
+    String.trim model.backlogLabels /= ""
 
 
 drawnProjects : Model -> List Backlog.Project
@@ -1150,6 +1168,7 @@ init flags =
             , openUnits = Set.empty
             , foldedProjects = Set.empty
             , foldedBacklogProjects = Set.empty
+            , backlogLabels = ""
             , optionDetails = Dict.empty
             , focused = Nothing
             , focusedBead = Nothing
@@ -2860,6 +2879,9 @@ step msg model =
         BacklogProjectToggled folder ->
             ( toggleBacklogFold folder model, Cmd.none )
 
+        BacklogLabelsTyped words ->
+            ( dropUnlisted { model | backlogLabels = words }, Cmd.none )
+
         UnitToggled project unit ->
             if Set.member ( project, unit ) model.openUnits then
                 ( { model | openUnits = Set.remove ( project, unit ) model.openUnits }, Cmd.none )
@@ -3135,24 +3157,27 @@ untickStarted confirmed model =
             model.ticked
 
 
-{-| Puts a read of the backlog on the page; choices open on a bead it no longer
-lists close.
+{-| Puts a read of the backlog on the page.
 -}
 takeBacklog : Backlog -> Model -> Model
 takeBacklog backlog model =
+    dropUnlisted { model | backlog = Just backlog, priorities = Priorities.read backlog.seq model.priorities }
+
+
+{-| Takes the focus and the open choices from a bead the backlog no longer lists.
+-}
+dropUnlisted : Model -> Model
+dropUnlisted model =
     let
-        taken : Model
-        taken =
-            { model | backlog = Just backlog, priorities = Priorities.read backlog.seq model.priorities }
-    in
-    { taken
-        | choosing =
-            if Maybe.map (isListed taken) taken.choosing == Just True then
-                taken.choosing
+        keptIfListed : Maybe Backlog.Ref -> Maybe Backlog.Ref
+        keptIfListed bead =
+            if Maybe.map (isListed model) bead == Just True then
+                bead
 
             else
                 Nothing
-    }
+    in
+    { model | focusedBead = keptIfListed model.focusedBead, choosing = keptIfListed model.choosing }
 
 
 {-| The queue of priorities after the message, and the change to send now, if any.
@@ -4360,6 +4385,7 @@ encodeModelWithBoard board model =
             ++ encodeOpenMessages model.openMessages
             ++ encodeFoldedProjects "foldedProjects" model.foldedProjects
             ++ encodeFoldedProjects "foldedBacklogProjects" model.foldedBacklogProjects
+            ++ encodeBacklogLabels model.backlogLabels
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
@@ -4379,6 +4405,18 @@ encodeModelWithBoard board model =
             ++ encodeTicked model.ticked
             ++ encodeRemoving model.removing
         )
+
+
+{-| The text of the backlog's field; nothing when empty, as a page saved before
+it.
+-}
+encodeBacklogLabels : String -> List ( String, Encode.Value )
+encodeBacklogLabels words =
+    if words == "" then
+        []
+
+    else
+        [ ( "backlogLabels", Encode.string words ) ]
 
 
 {-| The open question; nothing when none is, as a page saved before it.
@@ -4926,6 +4964,9 @@ encodeMsg msg =
         BacklogProjectToggled folder ->
             tagged "BacklogProjectToggled" [ ( "project", Encode.string folder ) ]
 
+        BacklogLabelsTyped words ->
+            tagged "BacklogLabelsTyped" [ ( "text", Encode.string words ) ]
+
         UnitToggled project unit ->
             tagged "UnitToggled" [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ]
 
@@ -5359,6 +5400,9 @@ msgDecoder =
                     "BacklogProjectToggled" ->
                         Decode.map BacklogProjectToggled (Decode.field "project" Decode.string)
 
+                    "BacklogLabelsTyped" ->
+                        Decode.map BacklogLabelsTyped (Decode.field "text" Decode.string)
+
                     "UnitToggled" ->
                         Decode.map2 UnitToggled (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)
 
@@ -5618,7 +5662,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -5637,6 +5681,7 @@ modelDecoder =
                         , openUnits = openUnits
                         , foldedProjects = foldedProjects
                         , foldedBacklogProjects = foldedBacklogProjects
+                        , backlogLabels = backlogLabels
                         , optionDetails = optionDetails
                         , focused = focused
                         , focusedBead = focusedBead
@@ -5743,6 +5788,7 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
+        |> andMap (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -6434,21 +6480,31 @@ viewBoard model =
 
 viewBacklog : Model -> List (Html Msg)
 viewBacklog model =
-    let
-        projects : List Backlog.Project
-        projects =
-            drawnProjects model
-    in
-    if List.isEmpty projects then
+    if List.isEmpty (projectsOf model.backlog) then
         []
 
     else
-        Piece.selectionButton { count = List.length model.ticked, onStart = SelectionStartPressed }
-            :: List.map (viewBacklogProject model) projects
+        let
+            searched : List ( Backlog.Project, Backlog.Found )
+            searched =
+                searchedProjects model
+
+            nothing : List (Html Msg)
+            nothing =
+                if searching model && List.all (\( _, found ) -> found.matches == 0) searched then
+                    [ Piece.nothingFound (String.trim model.backlogLabels) ]
+
+                else
+                    []
+        in
+        Piece.findField { words = model.backlogLabels, onType = BacklogLabelsTyped }
+            :: Piece.selectionButton { count = List.length model.ticked, onStart = SelectionStartPressed }
+            :: List.map (viewBacklogProject model) searched
+            ++ nothing
 
 
-viewBacklogProject : Model -> Backlog.Project -> Html Msg
-viewBacklogProject model project =
+viewBacklogProject : Model -> ( Backlog.Project, Backlog.Found ) -> Html Msg
+viewBacklogProject model ( project, found ) =
     let
         ref : String -> Backlog.Ref
         ref id =
@@ -6456,11 +6512,18 @@ viewBacklogProject model project =
     in
     Piece.backlogProject
         { name = project.name
-        , beads = project.beads
+        , beads = found.beads
+        , above = found.above
+        , searching = searching model
         , error = project.error
         , readyError = project.readyError
         , cannotStartOutside = startFolderRefusing model.backlog project
-        , count = Backlog.countText project
+        , count =
+            if searching model && project.error == Nothing then
+                Backlog.matchText found.matches (List.length project.beads)
+
+            else
+                Backlog.countText project
         , folded = Set.member project.project model.foldedBacklogProjects
         , onToggle = BacklogProjectToggled project.project
         , rowId = ref >> beadRowId

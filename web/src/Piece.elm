@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, findField, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -13,6 +13,7 @@ import Keys
 import Linkify exposing (Segment(..))
 import Outbox
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import Set exposing (Set)
 
 
 {-| How a card is answered: not yet, by picking an option, by typing, or parked.
@@ -2796,6 +2797,28 @@ reloadOffer onReload =
     ]
 
 
+{-| The backlog's field that narrows the listed beads to those with a label.
+-}
+findField : { words : String, onType : String -> msg } -> Html msg
+findField config =
+    input
+        [ type_ "text"
+        , attribute "data-part" "find"
+        , attribute "aria-label" "Find by label"
+        , placeholder "Find by label"
+        , value config.words
+        , onInput config.onType
+        ]
+        []
+
+
+{-| What the backlog says when no bead has labels matching the words.
+-}
+nothingFound : String -> Html msg
+nothingFound words =
+    p [] [ text ("No bead has labels matching “" ++ words ++ "”") ]
+
+
 {-| One project of the backlog: its name line, a button that folds it, over its
 beads as trees grouped by epic, as Backlog.groups has them, or a line that says
 there is none. A folded project is its name line alone. The id of
@@ -2803,11 +2826,15 @@ each bead and epic is a bead link, a ready one is marked "ready", and each has a
 button that reads its priority and opens the choices. With an error the name is
 over that sentence alone; a readyError's sentence stands over the beads. Each
 bead and epic has a checkbox. A project that takes no start says, under its
-name, which folder it would have to be in.
+name, which folder it would have to be in. A bead whose id is in above is marked
+as listed for a match under it, and while searching an epic with nothing listed
+under it says nothing of that.
 -}
 backlogProject :
     { name : String
     , beads : List Backlog.Item
+    , above : Set String
+    , searching : Bool
     , error : Maybe String
     , readyError : Maybe String
     , cannotStartOutside : Maybe String
@@ -2913,7 +2940,9 @@ type alias BeadTick =
 -}
 type alias BeadConfig a msg =
     { a
-        | rowId : String -> String
+        | above : Set String
+        , searching : Bool
+        , rowId : String -> String
         , marksOf : String -> BeadMarks
         , tickOf : String -> BeadTick
         , onTick : String -> msg
@@ -2963,7 +2992,7 @@ backlogItem config (Backlog.Node bead below) =
 
 belowEpic : BeadConfig a msg -> List Backlog.Node -> Html msg
 belowEpic config below =
-    if List.isEmpty below then
+    if List.isEmpty below && not config.searching then
         noUnclosedBeads [ attribute "data-below" "" ]
 
     else
@@ -3098,6 +3127,12 @@ focusable config beadId =
     , attribute "data-place" (ifElse (config.marksOf beadId).focused "focused" "none")
     , onClick (config.onFocus beadId)
     ]
+        ++ (if Set.member beadId config.above then
+                [ attribute "data-match" "above" ]
+
+            else
+                []
+           )
 
 
 readyMark : Backlog.Item -> List (Html msg)

@@ -56,6 +56,7 @@ suite =
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ProjectToggled", Main.ProjectToggled "docket" )
                 , ( "BacklogProjectToggled", Main.BacklogProjectToggled "/w/alpha" )
+                , ( "BacklogLabelsTyped", Main.BacklogLabelsTyped " area mail" )
                 , ( "ReportOpened", Main.ReportOpened )
                 , ( "ReportClosed", Main.ReportClosed )
                 , ( "ReportTyped", Main.ReportTyped "too small" )

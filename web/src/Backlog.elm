@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Group, Item, Node(..), Project, Ref, countText, decoder, encode, groups, inOrder, isEpic)
+module Backlog exposing (Backlog, Found, Group, Item, Node(..), Project, Ref, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -94,17 +94,94 @@ countText project =
 
             total : String
             total =
-                if listed == 1 then
-                    "1 bead"
-
-                else
-                    String.fromInt listed ++ " beads"
+                beadCount listed
         in
         if ready == 0 || project.readyError /= Nothing then
             total
 
         else
             total ++ ", " ++ String.fromInt ready ++ " ready"
+
+
+{-| What a project's line counts during a search: how many of its beads match.
+-}
+matchText : Int -> Int -> String
+matchText matches listed =
+    String.fromInt matches ++ " of " ++ beadCount listed
+
+
+beadCount : Int -> String
+beadCount count =
+    if count == 1 then
+        "1 bead"
+
+    else
+        String.fromInt count ++ " beads"
+
+
+{-| What a search leaves of a project's beads: those to list, in the order
+given, the ids of those listed only because a match stands under them, and how
+many match.
+-}
+type alias Found =
+    { beads : List Item
+    , above : Set String
+    , matches : Int
+    }
+
+
+{-| The beads whose labels hold every word of the text, in either case, and
+those above them. A text with no word matches every bead.
+-}
+find : String -> List Item -> Found
+find text items =
+    let
+        words : List String
+        words =
+            List.filter (not << String.isEmpty) (String.words (String.toLower text))
+
+        matching : List Item
+        matching =
+            List.filter (holdsEvery words) items
+
+        listed : Dict String Item
+        listed =
+            byId items
+
+        shown : Set String
+        shown =
+            List.foldl (withAncestors listed) Set.empty matching
+    in
+    { beads = List.filter (\item -> Set.member item.id shown) items
+    , above = Set.diff shown (Set.fromList (List.map .id matching))
+    , matches = List.length matching
+    }
+
+
+holdsEvery : List String -> Item -> Bool
+holdsEvery words item =
+    List.all (\word -> List.any (String.toLower >> String.contains word) item.labels) words
+
+
+{-| Adds the bead and those above it to the ids found, up to one found already.
+-}
+withAncestors : Dict String Item -> Item -> Set String -> Set String
+withAncestors listed item found =
+    if Set.member item.id found then
+        found
+
+    else
+        case listedParent listed item of
+            Just parent ->
+                withAncestors listed parent (Set.insert item.id found)
+
+            Nothing ->
+                Set.insert item.id found
+
+
+byId : List Item -> Dict String Item
+byId items =
+    Dict.fromList (List.map (\item -> ( item.id, item )) items)
 
 
 {-| A project's beads as trees: first the group of the beads under no epic, when
@@ -118,7 +195,7 @@ groups items =
     let
         listed : Dict String Item
         listed =
-            Dict.fromList (List.map (\item -> ( item.id, item )) items)
+            byId items
 
         tops : Set String
         tops =

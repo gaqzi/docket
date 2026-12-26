@@ -1487,6 +1487,18 @@ body {
   font-weight: bold;
 }
 
+input[data-part="find"] {
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  max-width: 800px;
+  padding: 0.2em 0.5em;
+  width: 100%;
+}
+
 [data-piece="backlog-project"] {
   max-width: 800px;
 }
@@ -1608,6 +1620,12 @@ body {
 [data-piece="backlog-project"] .bead-tag {
   flex: none;
   font-weight: normal;
+}
+
+/* A bead listed only for a match under it. A focused one keeps the focus's
+   colours. */
+[data-piece="backlog-project"] [data-match="above"][data-place="none"] {
+  color: var(--ink-muted);
 }
 
 [data-piece="backlog-project"] [data-part="status"],

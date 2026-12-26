@@ -27,8 +27,8 @@ type projections struct {
 func newProjections() projections {
 	return projections{
 		reports: reports{Open: map[string]log.Line{}},
-		sessions: sessions{States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
-			EndedAt: map[string]int{}, Tabs: map[string]tab{}},
+		States:  map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
+		EndedAt: map[string]int{}, Tabs: map[string]tab{},
 		units:   units{Statuses: map[string]map[string]json.RawMessage{}},
 		resends: resends{This: map[string]log.Line{}, Last: map[string]log.Line{}},
 	}

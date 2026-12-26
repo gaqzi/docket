@@ -15,9 +15,8 @@ import (
 // sessionsDir give to running processes, and whether the files could tell.
 // They cannot when the folder cannot be listed, a .json file's name is not a
 // process id, or the file of a running process gives no session id; an id
-// missing from the result may then still be held. Unlike RunningSessions, which
-// counts every file that names an id, it leaves out the file of a process that
-// has ended.
+// missing from the result may then still be held. It leaves out the file of a
+// process that has ended.
 func HeldSessions(sessionsDir string) (map[string]bool, bool) {
 	held := map[string]bool{}
 	entries, err := os.ReadDir(sessionsDir)

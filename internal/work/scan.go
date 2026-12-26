@@ -422,21 +422,6 @@ func (f idFields) ids() []string {
 	return ids
 }
 
-// RunningSessions returns the ids the session files in sessionsDir name, as
-// their session id or a former one. It is empty for "" and for a folder that
-// cannot be read, and leaves out a file that cannot be.
-func RunningSessions(sessionsDir string) map[string]bool {
-	running := map[string]bool{}
-	for _, data := range readSessionFiles(sessionsDir) {
-		for _, id := range sessionIDs(data) {
-			if id != "" {
-				running[id] = true
-			}
-		}
-	}
-	return running
-}
-
 // SessionRunsIn reports whether a session file in sessionsDir holds session id
 // with a working directory equal to project, after cleaning both. An ancestor
 // or a descendant does not match. An empty argument, a missing directory and

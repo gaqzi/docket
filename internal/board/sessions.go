@@ -132,26 +132,26 @@ type Landing struct {
 
 // land is how far the last land of a session has come.
 type land struct {
-	// requested and typed are the seqs of the land.requested and land.typed
-	// lines; typed is 0 unless the session is landing or has landed.
-	requested, typed int
-	typedAt          time.Time
-	// note is what the board shows in place of "landing".
-	note    string
-	asked   bool
-	pasted  string
-	handOff string
-	opening string
-	next    string
-	closed  bool
-	// over says that docket has nothing more to do, and failed that this is
+	// Requested and Typed are the seqs of the land.requested and land.typed
+	// lines; Typed is 0 unless the session is landing or has landed.
+	Requested, Typed int
+	TypedAt          time.Time
+	// Note is what the board shows in place of "landing".
+	Note    string
+	Asked   bool
+	Pasted  string
+	HandOff string
+	Opening string
+	Next    string
+	Closed  bool
+	// Over says that docket has nothing more to do, and Failed that this is
 	// because the restart failed.
-	over, failed bool
+	Over, Failed bool
 }
 
 // label sets the note the board shows of the land, as of the line at seq.
 func (s *session) label(seq int, note string) {
-	s.changed, s.land.note = seq, note
+	s.Changed, s.Land.Note = seq, note
 }
 
 // Started is the data of a session.started line: the token and window of the
@@ -175,19 +175,19 @@ type Linked struct {
 
 // IsLinked reports whether the session has reported in from the tab and has not
 // ended since. No session has reported in from the empty tab.
-func (s *State) IsLinked(id, tab string) bool {
+func (s *sessions) IsLinked(id, tab string) bool {
 	sess := s.session(id)
-	return sess != nil && tab != "" && sess.tab == tab && !s.EndedSince(id, sess.linked)
+	return sess != nil && tab != "" && sess.Tab == tab && !s.EndedSince(id, sess.Linked)
 }
 
 // EndedSince reports whether a session.ended line of the session was applied
 // after the line at seq, also for a session not on the board.
-func (s *State) EndedSince(id string, seq int) bool {
-	return s.endedAt[id] > seq
+func (s *sessions) EndedSince(id string, seq int) bool {
+	return s.EndedAt[id] > seq
 }
 
 // planStarted is plan for a session.started line.
-func (s *State) planStarted(l log.Line) (func(), error) {
+func (s *sessions) planStarted(l log.Line) (func(), error) {
 	var d Started
 	if err := decode(l, &d); err != nil {
 		return nil, err
@@ -196,58 +196,58 @@ func (s *State) planStarted(l log.Line) (func(), error) {
 		return nil, refuse(Invalid, "data of %s needs a token and a dir", l.Action)
 	}
 	return func() {
-		s.starts[d.Token] = d
+		s.Tabs[d.Token] = d
 		// A start logged under a session with a hand-off is its successor's.
-		if sess := s.session(l.Session); sess != nil && sess.land.handOff != "" {
-			sess.land.next = d.Token
+		if sess := s.session(l.Session); sess != nil && sess.Land.HandOff != "" {
+			sess.Land.Next = d.Token
 		}
 	}, nil
 }
 
 // planLinked is plan for a session.linked line.
-func (s *State) planLinked(l log.Line) (func(), error) {
+func (s *sessions) planLinked(l log.Line) (func(), error) {
 	var d Linked
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
-	start, ok := s.starts[d.Tab]
+	start, ok := s.Tabs[d.Tab]
 	if !ok {
 		return nil, refuse(NotFound, "no session was started as tab %s", d.Tab)
 	}
-	return func() { s.link(l.Session, start) }, nil
+	return func() { s.link(l.Session, start, l.Seq) }, nil
 }
 
 // link puts the session of the started tab on the board. A session already
-// there keeps its project.
-func (s *State) link(sessionID string, start Started) {
+// there keeps its project. seq is that of the line that links it.
+func (s *sessions) link(sessionID string, start Started, seq int) {
 	sess := s.session(sessionID)
 	if sess == nil {
-		sess = &session{id: sessionID, project: start.Dir}
+		sess = &session{ID: sessionID, Project: start.Dir}
 		// One removed before the board held it stays removed until it asks.
 		if st := s.statedSession(sessionID); st != nil {
-			sess.removed = st.removed
+			sess.Removed = st.Removed
 		}
-		s.sessions = append(s.sessions, sess)
+		s.Board = append(s.Board, sess)
 	}
-	sess.tab, sess.firstPrompt = start.Token, start.Prompt
-	sess.linked, sess.changed = s.seq, s.seq
-	for _, old := range s.sessions {
-		if old.replacedTab == start.Token {
-			old.changed = s.seq
+	sess.Tab, sess.FirstPrompt = start.Token, start.Prompt
+	sess.Linked, sess.Changed = seq, seq
+	for _, old := range s.Board {
+		if old.ReplacedTab == start.Token {
+			old.Changed = seq
 		}
 	}
 }
 
 // replacedBy returns the session that last reported in from the tab of the
 // successor of sess, else that tab's token; "" for a session not replaced.
-func (s *State) replacedBy(sess *session) string {
-	if sess.replacedTab == "" {
+func (s *sessions) replacedBy(sess *session) string {
+	if sess.ReplacedTab == "" {
 		return ""
 	}
-	id, linked := sess.replacedTab, 0
-	for _, next := range s.sessions {
-		if next.tab == sess.replacedTab && next.linked > linked {
-			id, linked = next.id, next.linked
+	id, linked := sess.ReplacedTab, 0
+	for _, next := range s.Board {
+		if next.Tab == sess.ReplacedTab && next.Linked > linked {
+			id, linked = next.ID, next.Linked
 		}
 	}
 	return id
@@ -257,42 +257,42 @@ func (s *State) replacedBy(sess *session) string {
 // typed and a landing with no finished hand-off, and forgets what the session
 // last said it is doing. A session not on the board stays off it, but its end
 // is kept for EndedSince.
-func (s *State) planEnded(l log.Line) (func(), error) {
+func (s *sessions) planEnded(l log.Line) (func(), error) {
 	var d map[string]any
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
 	return func() {
-		s.changeState(l.Session, func() { delete(s.states, l.Session) })
-		s.endedAt[l.Session] = s.seq
+		s.changeState(l.Session, l.Seq, func() { delete(s.States, l.Session) })
+		s.EndedAt[l.Session] = l.Seq
 		sess := s.session(l.Session)
 		if sess == nil {
 			return
 		}
-		sess.end(s.seq)
-		if sess.land.typed == 0 || sess.land.handOff == "" && !sess.land.over {
-			note := sess.land.note
+		sess.end(l.Seq)
+		if sess.Land.Typed == 0 || sess.Land.HandOff == "" && !sess.Land.Over {
+			note := sess.Land.Note
 			if note == waitingNote {
 				note = ""
 			}
-			sess.stopLand(s.seq, note)
+			sess.stopLand(l.Seq, note)
 		}
 	}, nil
 }
 
 // end marks the session ended, as of the line at seq.
 func (s *session) end(seq int) {
-	s.ended, s.changed = true, seq
+	s.Ended, s.Changed = true, seq
 }
 
 // stopLand ends a land still in progress, as of the line at seq, after which the
 // board shows note of it. A land not yet logged as typed never starts.
 func (s *session) stopLand(seq int, note string) {
-	if s.land.typed > 0 && !s.land.over {
-		s.land.typed = 0
+	if s.Land.Typed > 0 && !s.Land.Over {
+		s.Land.Typed = 0
 		s.label(seq, note)
 	}
-	s.lastStopped = seq
+	s.LastStopped = seq
 }
 
 // LandWindow returns the window docket opened for the session, to type "land
@@ -306,16 +306,16 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 		return "", err
 	}
 	// Its tab may run another session by now.
-	if s.EndedSince(id, sess.linked) {
+	if s.EndedSince(id, sess.Linked) {
 		return "", refuseNotStarted()
 	}
-	if underWay || sess.land.typed > 0 {
+	if underWay || sess.Land.Typed > 0 {
 		return "", refuse(Conflict, "Already landing.")
 	}
 	if cards := sess.outstanding(); len(cards) > 0 {
 		return "", refuse(Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
 	}
-	return s.starts[sess.tab].Window, nil
+	return s.Tabs[sess.Tab].Window, nil
 }
 
 // CloseWindow returns the window docket opened for the session, to close it. It
@@ -325,30 +325,30 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 func (s *State) CloseWindow(id string) (string, error) {
 	sess := s.session(id)
 	switch {
-	case sess == nil || sess.tab == "":
+	case sess == nil || sess.Tab == "":
 		return "", refuse(Conflict, "%s was not opened by docket", id)
-	case sess.land.closed:
+	case sess.Land.Closed:
 		return "", refuse(Conflict, "%s is already closed", id)
-	case !sess.land.landed():
+	case !sess.Land.landed():
 		return "", refuse(Conflict, "%s has not landed", id)
 	}
 	if cards := sess.outstanding(); len(cards) > 0 {
 		return "", refuse(Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
 	}
-	return s.starts[sess.tab].Window, nil
+	return s.Tabs[sess.Tab].Window, nil
 }
 
 // landed reports whether the land is over with nothing to hand over. A failed
 // restart has not landed, with a hand-off or without one.
 func (l land) landed() bool {
-	return l.over && !l.failed && l.handOff == ""
+	return l.Over && !l.Failed && l.HandOff == ""
 }
 
 // startedSession returns the session, or a Conflict Refusal when docket did not
 // start it.
-func (s *State) startedSession(id string) (*session, error) {
+func (s *sessions) startedSession(id string) (*session, error) {
 	sess := s.session(id)
-	if sess == nil || sess.tab == "" {
+	if sess == nil || sess.Tab == "" {
 		return nil, refuseNotStarted()
 	}
 	return sess, nil
@@ -394,22 +394,22 @@ func (s *State) planLand(l log.Line) (func(), error) {
 	switch l.Action {
 	case ActionLandRequested:
 		return func() {
-			sess.land.requested = s.seq
-			delete(s.offSinceLand, l.Session)
+			sess.Land.Requested = l.Seq
+			delete(s.Off, l.Session)
 		}, nil
 	case ActionLandTyped:
 		return func() {
 			// A stop since the request came while the land was still being typed.
-			if sess.lastStopped > sess.land.requested {
+			if sess.LastStopped > sess.Land.Requested {
 				return
 			}
-			sess.land = land{requested: sess.land.requested, typed: s.seq, typedAt: l.At}
-			sess.changed = s.seq
+			sess.Land = land{Requested: sess.Land.Requested, Typed: l.Seq, TypedAt: l.At}
+			sess.Changed = l.Seq
 		}, nil
 	case ActionLandFailed:
 		return func() {}, nil
 	}
-	if sess.land.typed == 0 {
+	if sess.Land.Typed == 0 {
 		return nil, refuse(Conflict, "session %s is not landing", l.Session)
 	}
 	return s.planAfterLand(l, sess)
@@ -424,8 +424,8 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.land.typed = 0
-			sess.label(s.seq, "landing called off: new thread "+d.Card)
+			sess.Land.Typed = 0
+			sess.label(l.Seq, "landing called off: new thread "+d.Card)
 		}, nil
 	case ActionHandOffComplete:
 		var d HandOffComplete
@@ -436,23 +436,23 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, refuse(Conflict, "session %s posted thread %s since its land", l.Session, card)
 		}
 		return func() {
-			sess.land.handOff = d.HandOff
+			sess.Land.HandOff = d.HandOff
 			note := ""
 			if d.HandOff == "" {
-				sess.land.over, note = true, landedNote
+				sess.Land.Over, note = true, landedNote
 			}
-			sess.label(s.seq, note)
+			sess.label(l.Seq, note)
 		}, nil
 	case ActionHandOffPasted:
 		var d HandOffPasted
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { sess.land.pasted = d.Block }, nil
+		return func() { sess.Land.Pasted = d.Block }, nil
 	case ActionHandOffAskedAgain:
 		return func() {
-			sess.land.asked = true
-			sess.label(s.seq, waitingNote)
+			sess.Land.Asked = true
+			sess.label(l.Seq, waitingNote)
 		}, nil
 	case ActionHandOffAskFailed:
 		var d AskFailed
@@ -460,23 +460,23 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 			return nil, err
 		}
 		return func() {
-			sess.land.asked = true
-			sess.label(s.seq, d.Error)
+			sess.Land.Asked = true
+			sess.label(l.Seq, d.Error)
 		}, nil
 	case ActionRestartOpening:
 		var d RestartOpening
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
-		return func() { sess.land.opening = d.Tab }, nil
+		return func() { sess.Land.Opening = d.Tab }, nil
 	case ActionRestartFailed:
 		var d RestartFailed
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
 		return func() {
-			sess.land.over, sess.land.failed = true, true
-			sess.label(s.seq, "restart failed: "+d.Error)
+			sess.Land.Over, sess.Land.Failed = true, true
+			sess.label(l.Seq, "restart failed: "+d.Error)
 		}, nil
 	}
 	var d Replaced
@@ -484,9 +484,9 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 		return nil, err
 	}
 	return func() {
-		sess.land.over = true
-		sess.label(s.seq, d.CloseError)
-		sess.replacedTab = d.Tab
+		sess.Land.Over = true
+		sess.label(l.Seq, d.CloseError)
+		sess.ReplacedTab = d.Tab
 	}, nil
 }
 
@@ -494,12 +494,12 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 // session would close it: for one docket did not start, and for one that is not
 // landing. Replay takes such a line all the same, so it is to be asked before
 // one is logged.
-func (s *State) CheckClosing(id string) error {
+func (s *sessions) CheckClosing(id string) error {
 	sess, err := s.startedSession(id)
 	if err != nil {
 		return err
 	}
-	if sess.land.typed == 0 {
+	if sess.Land.Typed == 0 {
 		return refuse(Conflict, "session %s is not landing", id)
 	}
 	return nil
@@ -508,31 +508,31 @@ func (s *State) CheckClosing(id string) error {
 // planClosed is plan for a session.closed line. It asks for no tab and no typed
 // land, and of a session not on the board it forgets what the session last said
 // and keeps that it was closed, as a new file may not hold what it closes.
-func (s *State) planClosed(l log.Line) (func(), error) {
+func (s *sessions) planClosed(l log.Line) (func(), error) {
 	var d Closed
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
 	id := cmp.Or(d.Session, l.Session)
 	return func() {
-		s.changeState(id, func() { delete(s.states, id) })
+		s.changeState(id, l.Seq, func() { delete(s.States, id) })
 		sess := s.session(id)
 		if sess == nil {
-			s.keptStated(id).closed = true
+			s.keptStated(id).Closed = true
 			return
 		}
-		sess.land.closed = true
-		sess.end(s.seq)
+		sess.Land.Closed = true
+		sess.end(l.Seq)
 	}, nil
 }
 
 // RestartPending reports whether a restart has logged the token for its
 // successor's tab, has not logged that tab, and has neither failed nor been
 // called off. It is never true for "".
-func (s *State) RestartPending(token string) bool {
-	return token != "" && slices.ContainsFunc(s.sessions, func(sess *session) bool {
-		d := sess.land
-		return d.opening == token && d.next == "" && d.typed > 0 && !d.over
+func (s *sessions) RestartPending(token string) bool {
+	return token != "" && slices.ContainsFunc(s.Board, func(sess *session) bool {
+		d := sess.Land
+		return d.Opening == token && d.Next == "" && d.Typed > 0 && !d.Over
 	})
 }
 
@@ -548,7 +548,7 @@ func (s *State) NewAsk(id string) string {
 // newAsk returns the first card posted since the session asked to land, or "".
 func (s *session) newAsk() string {
 	for _, e := range s.cards {
-		if e.posted > s.land.requested {
+		if e.posted > s.Land.Requested {
 			return e.card.ID
 		}
 	}
@@ -557,15 +557,15 @@ func (s *session) newAsk() string {
 
 // Landings returns, in board order, each land docket typed and still has
 // something to do about.
-func (s *State) Landings() []Landing {
+func (s *sessions) Landings() []Landing {
 	var landings []Landing
-	for _, sess := range s.sessions {
-		d := sess.land
-		if d.typed == 0 || d.over {
+	for _, sess := range s.Board {
+		d := sess.Land
+		if d.Typed == 0 || d.Over {
 			continue
 		}
-		landings = append(landings, Landing{Session: sess.id, Seq: d.typed, TypedAt: d.typedAt, Started: s.starts[sess.tab],
-			Asked: d.asked, Pasted: d.pasted, HandOff: d.handOff, Opening: d.opening, Next: d.next, Closed: d.closed})
+		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab],
+			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed})
 	}
 	return landings
 }

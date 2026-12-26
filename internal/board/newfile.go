@@ -159,21 +159,21 @@ func isLastShownStatus(n *naming, r log.Row) bool {
 // isStateOfRunningSession holds for each row it takes to hold the state of a
 // running session as it is.
 func isStateOfRunningSession(n *naming, r log.Row) bool {
-	held, ok := n.state.states[r.Session]
+	held, ok := n.state.States[r.Session]
 	return ok && (held.needs(r.Seq) || n.keptFrom[r.Seq]) && n.outside.Runs(r.Session)
 }
 
 // isLastNameOfKeptSession holds for the last name of a session that runs, or
 // that another row named is about.
 func isLastNameOfKeptSession(n *naming, r log.Row) bool {
-	return n.state.names[r.Session].changed == r.Seq && (n.outside.Runs(r.Session) || n.hasNamedRow[r.Session])
+	return n.state.Names[r.Session].Changed == r.Seq && (n.outside.Runs(r.Session) || n.hasNamedRow[r.Session])
 }
 
 // isEndOfRunningSession holds for the last end or close of a running session
 // that is still shown ended.
 func isEndOfRunningSession(n *naming, r log.Row) bool {
 	id := n.data[r.Seq].about
-	return n.state.showsEnded(id) && r.Seq == max(n.state.endedAt[id], n.closedAt[id]) && n.outside.Runs(id)
+	return n.state.showsEnded(id) && r.Seq == max(n.state.EndedAt[id], n.closedAt[id]) && n.outside.Runs(id)
 }
 
 // isRemovalOfRunningSession holds for the removal of a running session that is
@@ -197,20 +197,20 @@ func isOfSessionInUse(n *naming, r log.Row) bool { return n.inUse[n.data[r.Seq].
 
 func isLastEndOfShownSession(n *naming, r log.Row) bool {
 	sess := n.state.session(r.Session)
-	return sess != nil && sess.ended && n.onBoard[sess.id] && n.state.endedAt[sess.id] == r.Seq
+	return sess != nil && sess.Ended && n.onBoard[sess.ID] && n.state.EndedAt[sess.ID] == r.Seq
 }
 
 // isLastCloseOfShownSession holds for the close by which the board still shows
 // the session ended.
 func isLastCloseOfShownSession(n *naming, r log.Row) bool {
 	sess := n.state.session(n.data[r.Seq].about)
-	return sess != nil && sess.ended && n.onBoard[sess.id] &&
-		n.closedAt[sess.id] == r.Seq && n.state.endedAt[sess.id] < r.Seq
+	return sess != nil && sess.Ended && n.onBoard[sess.ID] &&
+		n.closedAt[sess.ID] == r.Seq && n.state.EndedAt[sess.ID] < r.Seq
 }
 
 func isLastRemovalOfShownSession(n *naming, r log.Row) bool {
 	sess := n.state.session(n.data[r.Seq].about)
-	return sess != nil && sess.removed == r.Seq && n.onBoard[sess.id]
+	return sess != nil && sess.Removed == r.Seq && n.onBoard[sess.ID]
 }
 
 // rowData is what the rules read of a row's data, whatever its action.
@@ -333,7 +333,7 @@ func (n *naming) replay(r log.Row) (rowData, error) {
 	}
 	d.about, d.changed = cmp.Or(d.Session, r.Session), mark.Change != ""
 	if r.Action == ActionSessionState {
-		held := n.state.states[r.Session]
+		held := n.state.States[r.Session]
 		d.keeps = []int{held.messageSeq, held.promptSeq}
 	}
 	return d, nil
@@ -342,22 +342,22 @@ func (n *naming) replay(r log.Row) (rowData, error) {
 // findSessionsInUse marks each session docket started that runs and has not
 // ended, or that is being landed, and the tabs it takes to show it.
 func (n *naming) findSessionsInUse(linked map[string][]string) {
-	for _, sess := range n.state.sessions {
-		if sess.tab == "" {
+	for _, sess := range n.state.Board {
+		if sess.Tab == "" {
 			continue
 		}
 		// A link after an end leaves the board's mark, but the session is back.
-		ended := sess.ended && max(n.state.endedAt[sess.id], n.closedAt[sess.id]) > sess.linked
+		ended := sess.Ended && max(n.state.EndedAt[sess.ID], n.closedAt[sess.ID]) > sess.Linked
 		underWay := n.isLandUnderWay(sess)
-		if !underWay && (ended || !n.outside.Runs(sess.id)) {
+		if !underWay && (ended || !n.outside.Runs(sess.ID)) {
 			continue
 		}
-		n.inUse[sess.id] = true
-		for _, tab := range linked[sess.id] {
+		n.inUse[sess.ID] = true
+		for _, tab := range linked[sess.ID] {
 			n.tabsNeeded[tab] = true
 		}
-		if underWay && sess.land.next != "" {
-			n.tabsNeeded[sess.land.next] = true
+		if underWay && sess.Land.Next != "" {
+			n.tabsNeeded[sess.Land.Next] = true
 		}
 	}
 }
@@ -365,10 +365,10 @@ func (n *naming) findSessionsInUse(linked map[string][]string) {
 // isLandUnderWay holds for a typed land docket still has something to do about,
 // and for one it is still typing.
 func (n *naming) isLandUnderWay(sess *session) bool {
-	if sess.land.typed > 0 {
-		return !sess.land.over
+	if sess.Land.Typed > 0 {
+		return !sess.Land.Over
 	}
-	return n.outside.Landing(sess.id)
+	return n.outside.Landing(sess.ID)
 }
 
 // seedCalls marks the calls needed for their own sake: those of every batch not
@@ -380,11 +380,11 @@ func (n *naming) seedCalls() {
 			n.needCalls(n.settled[seq])
 		}
 	}
-	for _, sess := range n.state.sessions {
-		if !n.inUse[sess.id] || !n.isLandUnderWay(sess) {
+	for _, sess := range n.state.Board {
+		if !n.inUse[sess.ID] || !n.isLandUnderWay(sess) {
 			continue
 		}
-		if i := slices.IndexFunc(sess.cards, func(e *entry) bool { return e.posted > sess.land.requested }); i >= 0 {
+		if i := slices.IndexFunc(sess.cards, func(e *entry) bool { return e.posted > sess.Land.Requested }); i >= 0 {
 			n.needCall(sess.cards[i].posted)
 		}
 	}
@@ -444,11 +444,11 @@ func (n *naming) name(r log.Row) {
 		}
 	case ActionRemoved:
 		n.needCallsOpenAt(d.about, r.Seq)
-		if sess := n.state.session(d.about); sess != nil && (sess.removed == 0 || n.isBeforeFirstLink(r)) {
+		if sess := n.state.session(d.about); sess != nil && (sess.Removed == 0 || n.isBeforeFirstLink(r)) {
 			n.needLastCall(sess)
 		}
 	case ActionEnded, ActionClosed:
-		if sess := n.state.session(d.about); sess != nil && (!sess.ended || n.isBeforeFirstLink(r)) {
+		if sess := n.state.session(d.about); sess != nil && (!sess.Ended || n.isBeforeFirstLink(r)) {
 			n.needLastCall(sess)
 		}
 	}

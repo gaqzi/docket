@@ -348,37 +348,65 @@ type batch struct {
 }
 
 type session struct {
-	id      string
-	project string
+	ID      string
+	Project string
 	cards   []*entry
 	batches []*batch
-	// tab is the token of the tab docket started the session in, linked the
+	// Tab is the token of the tab docket started the session in, Linked the
 	// seq of the line that linked them; zero values for any other session.
-	tab         string
-	firstPrompt string
-	linked      int
-	land        land
-	// ended says that the session has ended or its tab is closed, until it posts
-	// an ask. replacedTab is the token of the successor's tab, "" for a session
+	Tab         string
+	FirstPrompt string
+	Linked      int
+	Land        land
+	// Ended says that the session has ended or its tab is closed, until it posts
+	// an ask. ReplacedTab is the token of the successor's tab, "" for a session
 	// not replaced.
-	ended       bool
-	replacedTab string
-	// changed is the seq of the last line that changed what the board shows of
+	Ended       bool
+	ReplacedTab string
+	// Changed is the seq of the last line that changed what the board shows of
 	// the session besides its cards and its state.
-	changed int
-	// removed is the seq of the line that removed the session, 0 when it is on
-	// the board; lastStopped is that of the last line that stopped its landing:
+	Changed int
+	// Removed is the seq of the line that removed the session, 0 when it is on
+	// the board; LastStopped is that of the last line that stopped its landing:
 	// a remove, or an end with no finished hand-off.
-	removed, lastStopped int
+	Removed, LastStopped int
+}
+
+// sessions is what docket keeps of each session besides its cards and batches.
+type sessions struct {
+	Board []*session
+	// States is what each session last said it is doing, whether or not it has
+	// asked anything.
+	States map[string]*heldState
+	// Names holds the last name logged for each session.
+	Names map[string]sessionName
+	// Stated holds each session that has said what it is doing, in the order of
+	// its first state line.
+	Stated []*statedSession
+	// Off holds each session docket was turned off in that has not asked to land
+	// since.
+	Off map[string]bool
+	// EndedAt holds the seq of each session's last session.ended line, also for a
+	// session not on the board.
+	EndedAt map[string]int
+	// Tabs holds each tab docket opened, by token.
+	Tabs map[string]Started
+}
+
+func newSessions() sessions {
+	return sessions{States: map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
+		EndedAt: map[string]int{}, Tabs: map[string]Started{}}
 }
 
 // State is the board built from log lines. It is not safe for concurrent use.
 type State struct {
-	seq      int
-	sessions []*session
-	cards    map[string]*entry
-	batches  map[string]*batch
-	reports  map[string]json.RawMessage
+	sessions
+
+	notifications notifications
+	seq           int
+	cards         map[string]*entry
+	batches       map[string]*batch
+	reports       map[string]json.RawMessage
 	// lastCard, lastBatch and lastReport are the numbers of the last ids given.
 	lastCard, lastBatch, lastReport int
 	changes                         []change
@@ -390,32 +418,13 @@ type State struct {
 	// trees, so that Apply of a line Check just planned does not render it
 	// again. Apply drops them.
 	texts *cardtext.Renderer
-	// states is what each session last said it is doing, whether or not it has
-	// asked anything.
-	states map[string]*heldState
-	// names holds the last name logged for each session.
-	names map[string]sessionName
-	// stated holds each session that has said what it is doing, in the order of
-	// its first state line.
-	stated []*statedSession
-	// offSinceLand holds each session docket was turned off in that has not asked
-	// to land since.
-	offSinceLand map[string]bool
-	// endedAt holds the seq of each session's last session.ended line, also for a
-	// session not on the board.
-	endedAt map[string]int
-	// signingKey and devices are what the notifications lines leave.
-	signingKey string
-	devices    []Device
-	// starts holds each tab docket opened, by token.
-	starts map[string]Started
 	// listedProjects are the project folders a log.started line lists.
 	listedProjects []string
 }
 
 // New returns an empty state.
 func New() *State {
-	return &State{cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown), states: map[string]*heldState{}, names: map[string]sessionName{}, offSinceLand: map[string]bool{}, endedAt: map[string]int{}, starts: map[string]Started{}}
+	return &State{sessions: newSessions(), cards: map[string]*entry{}, batches: map[string]*batch{}, reports: map[string]json.RawMessage{}, lineIDs: map[int]string{}, marked: map[string]log.Line{}, texts: cardtext.New(richtext.Markdown)}
 }
 
 // NextCardIDs returns the ids the next n cards get.
@@ -471,7 +480,7 @@ func (s *State) Project(id string) (string, bool) {
 	if sess == nil {
 		return "", false
 	}
-	return sess.project, true
+	return sess.Project, true
 }
 
 // Check reports the RefusalError Apply would give the line, changing nothing.
@@ -532,8 +541,8 @@ func lineID(l log.Line) string {
 // as idle. Its lists are never nil.
 func (s *State) Shown() View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
-	for _, sess := range s.sessions {
-		if sess.removed > 0 {
+	for _, sess := range s.Board {
+		if sess.Removed > 0 {
 			continue
 		}
 		v.Sessions = append(v.Sessions, s.withMarks(sess, sess.view((*entry).outstanding)))
@@ -552,14 +561,14 @@ func (s *State) Shown() View {
 // IdleSince when its flag went after seq. Its lists are never nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
-	for _, sess := range s.sessions {
-		if sess.removed > 0 {
-			if sess.removed > seq {
-				v.Sessions = append(v.Sessions, SessionView{Session: sess.id, Name: s.Name(sess.id), Project: sess.project, Cards: []Card{}, Removed: true})
+	for _, sess := range s.Board {
+		if sess.Removed > 0 {
+			if sess.Removed > seq {
+				v.Sessions = append(v.Sessions, SessionView{Session: sess.ID, Name: s.Name(sess.ID), Project: sess.Project, Cards: []Card{}, Removed: true})
 			}
 			continue
 		}
-		if sv := sess.view(func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.id, seq) || s.nameChangedAfter(sess.id, seq) || sess.changed > seq {
+		if sv := sess.view(func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || sess.Changed > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -569,7 +578,7 @@ func (s *State) ChangedSince(seq int) View {
 
 // withMarks is the view of the session with what the state adds to it.
 func (s *State) withMarks(sess *session, sv SessionView) SessionView {
-	sv.Waiting = s.waiting(sess.id)
+	sv.Waiting = s.waiting(sess.ID)
 	sv.ReplacedBy = s.replacedBy(sess)
 	sv.IdleSince = s.idleSince(sess, sv)
 	return s.withAbout(sv)
@@ -584,23 +593,23 @@ func (s *State) Projects() []string {
 			projects = append(projects, project)
 		}
 	}
-	for _, sess := range s.sessions {
-		projects = append(projects, sess.project)
+	for _, sess := range s.Board {
+		projects = append(projects, sess.Project)
 	}
 	return projects
 }
 
 // view is the session with copies of the cards that keep picks.
 func (s *session) view(keep func(*entry) bool) SessionView {
-	sv := SessionView{Session: s.id, Project: s.project, Cards: []Card{}, FirstPrompt: s.firstPrompt,
-		Landing: s.land.typed > 0 && !s.land.over && s.land.note == "", LandNote: s.land.note,
-		Closable: s.land.landed() && !s.land.closed && len(s.outstanding()) == 0,
-		Ended:    s.ended && s.replacedTab == ""}
+	sv := SessionView{Session: s.ID, Project: s.Project, Cards: []Card{}, FirstPrompt: s.FirstPrompt,
+		Landing: s.Land.Typed > 0 && !s.Land.Over && s.Land.Note == "", LandNote: s.Land.Note,
+		Closable: s.Land.landed() && !s.Land.Closed && len(s.outstanding()) == 0,
+		Ended:    s.Ended && s.ReplacedTab == ""}
 	// An end takes the place of "landing", "landed" and the wait for the
 	// hand-off, not of a failure; a replacement takes the place of every note.
-	if s.ended {
+	if s.Ended {
 		sv.Landing = false
-		if s.replacedTab != "" || s.land.landed() || s.land.note == waitingNote {
+		if s.ReplacedTab != "" || s.Land.landed() || s.Land.Note == waitingNote {
 			sv.LandNote = ""
 		}
 	}
@@ -646,9 +655,9 @@ func (s *State) NextBatch(id string) (Batch, bool) {
 	return Batch{}, false
 }
 
-func (s *State) session(id string) *session {
-	for _, sess := range s.sessions {
-		if sess.id == id {
+func (s *sessions) session(id string) *session {
+	for _, sess := range s.Board {
+		if sess.ID == id {
 			return sess
 		}
 	}
@@ -725,114 +734,21 @@ func readMark(l log.Line) (Mark, error) {
 func (s *State) planAction(l log.Line) (func(), error) {
 	switch l.Action {
 	case ActionPosted:
-		d, err := readPosted(l)
-		if err != nil {
-			return nil, err
-		}
-		followed, err := s.followedCards(l.Session, d.Asks)
-		if err != nil {
-			return nil, err
-		}
-		docs := s.texts.Render(cardtext.Line{Session: l.Session, Action: l.Action, Data: string(l.Data)}, postedTexts(d))
-		return func() { s.post(l.Session, d, docs, followed) }, nil
+		return s.planPosted(l)
 	case ActionAnswered:
-		var d Answered
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		if d.Answer == "" {
-			return nil, refuse(Invalid, "answer is empty")
-		}
-		e, err := s.unsentCard(d.Card)
-		if err != nil {
-			return nil, err
-		}
-		return func() { s.change(e, "answered", d.Answer) }, nil
+		return s.planAnswered(l)
 	case ActionLater:
-		var d Later
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		e, err := s.unsentCard(d.Card)
-		if err != nil {
-			return nil, err
-		}
-		return func() { s.change(e, "later", "") }, nil
+		return s.planLater(l)
 	case ActionUndone:
-		var d Undone
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		last, ok := s.LastChange()
-		if !ok {
-			return nil, refuse(Conflict, "nothing to undo")
-		}
-		if last != d.Card {
-			return nil, refuse(Conflict, "thread %s is not the last change; %s is", d.Card, last)
-		}
-		return s.undo, nil
+		return s.planUndone(l)
 	case ActionSent:
-		var d Sent
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		sess := s.session(d.Session)
-		if sess == nil {
-			return nil, refuse(NotFound, "unknown session %s", d.Session)
-		}
-		var answered []*entry
-		for _, e := range sess.cards {
-			if e.card.Status == "answered" {
-				answered = append(answered, e)
-			}
-		}
-		if len(answered) == 0 {
-			return nil, refuse(Conflict, "nothing to send")
-		}
-		return func() { s.send(sess, d.Batch, answered) }, nil
+		return s.planSent(l)
 	case ActionWithdrawn:
-		var d Withdrawn
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		withdrawing, err := s.withdrawable(l.Session, d.Cards)
-		if err != nil {
-			return nil, err
-		}
-		return func() { s.withdraw(withdrawing) }, nil
+		return s.planWithdrawn(l)
 	case ActionClaimed:
-		var d Claimed
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		b, ok := s.batches[d.Batch]
-		if !ok {
-			return nil, refuse(NotFound, "unknown batch %s", d.Batch)
-		}
-		return func() { b.claimed = true }, nil
+		return s.planClaimed(l)
 	case ActionReportFiled:
-		var d Filed
-		if err := decode(l, &d); err != nil {
-			return nil, err
-		}
-		if d.ID == "" {
-			return nil, refuse(Invalid, "report id is empty")
-		}
-		var keys map[string]json.RawMessage
-		if err := decode(l, &keys); err != nil {
-			return nil, err
-		}
-		if page, present := keys["page"]; present && d.Page != PageFolder {
-			return nil, refuse(Invalid, "report %s has an unknown page format %s", d.ID, page)
-		}
-		if _, held := s.reports[d.ID]; held {
-			return nil, refuse(Conflict, "report %s already filed", d.ID)
-		}
-		data := slices.Clone(l.Data)
-		return func() {
-			s.reports[d.ID] = data
-			s.lastReport++
-		}, nil
+		return s.planFiled(l)
 	case ActionPrioritized:
 		// The priority is bd's; the board keeps only the line's change id.
 		var d Prioritized
@@ -846,8 +762,12 @@ func (s *State) planAction(l log.Line) (func(), error) {
 			return nil, err
 		}
 		return func() {}, nil
-	case ActionKeys, ActionNotifyOn, ActionNotifyOff, ActionForgotten:
-		return s.planNotification(l)
+	case ActionKeys:
+		return s.notifications.planKeys(l)
+	case ActionNotifyOn:
+		return s.notifications.planOn(l)
+	case ActionNotifyOff, ActionForgotten:
+		return s.notifications.planOff(l)
 	case ActionSessionState:
 		return s.planSessionState(l)
 	case ActionDocketOff:
@@ -872,6 +792,131 @@ func (s *State) planAction(l log.Line) (func(), error) {
 		return s.planRemoved(l)
 	}
 	return nil, refuse(Invalid, "unknown action %q", l.Action)
+}
+
+func (s *State) planPosted(l log.Line) (func(), error) {
+	d, err := readPosted(l)
+	if err != nil {
+		return nil, err
+	}
+	followed, err := s.followedCards(l.Session, d.Asks)
+	if err != nil {
+		return nil, err
+	}
+	docs := s.texts.Render(cardtext.Line{Session: l.Session, Action: l.Action, Data: string(l.Data)}, postedTexts(d))
+	return func() { s.post(l.Session, d, docs, followed) }, nil
+}
+
+func (s *State) planAnswered(l log.Line) (func(), error) {
+	var d Answered
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	if d.Answer == "" {
+		return nil, refuse(Invalid, "answer is empty")
+	}
+	e, err := s.unsentCard(d.Card)
+	if err != nil {
+		return nil, err
+	}
+	return func() { s.change(e, "answered", d.Answer) }, nil
+}
+
+func (s *State) planLater(l log.Line) (func(), error) {
+	var d Later
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	e, err := s.unsentCard(d.Card)
+	if err != nil {
+		return nil, err
+	}
+	return func() { s.change(e, "later", "") }, nil
+}
+
+func (s *State) planUndone(l log.Line) (func(), error) {
+	var d Undone
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	last, ok := s.LastChange()
+	if !ok {
+		return nil, refuse(Conflict, "nothing to undo")
+	}
+	if last != d.Card {
+		return nil, refuse(Conflict, "thread %s is not the last change; %s is", d.Card, last)
+	}
+	return s.undo, nil
+}
+
+func (s *State) planSent(l log.Line) (func(), error) {
+	var d Sent
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	sess := s.session(d.Session)
+	if sess == nil {
+		return nil, refuse(NotFound, "unknown session %s", d.Session)
+	}
+	var answered []*entry
+	for _, e := range sess.cards {
+		if e.card.Status == "answered" {
+			answered = append(answered, e)
+		}
+	}
+	if len(answered) == 0 {
+		return nil, refuse(Conflict, "nothing to send")
+	}
+	return func() { s.send(sess, d.Batch, answered) }, nil
+}
+
+func (s *State) planWithdrawn(l log.Line) (func(), error) {
+	var d Withdrawn
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	withdrawing, err := s.withdrawable(l.Session, d.Cards)
+	if err != nil {
+		return nil, err
+	}
+	return func() { s.withdraw(withdrawing) }, nil
+}
+
+func (s *State) planClaimed(l log.Line) (func(), error) {
+	var d Claimed
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	b, ok := s.batches[d.Batch]
+	if !ok {
+		return nil, refuse(NotFound, "unknown batch %s", d.Batch)
+	}
+	return func() { b.claimed = true }, nil
+}
+
+func (s *State) planFiled(l log.Line) (func(), error) {
+	var d Filed
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	if d.ID == "" {
+		return nil, refuse(Invalid, "report id is empty")
+	}
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return nil, err
+	}
+	if page, present := keys["page"]; present && d.Page != PageFolder {
+		return nil, refuse(Invalid, "report %s has an unknown page format %s", d.ID, page)
+	}
+	if _, held := s.reports[d.ID]; held {
+		return nil, refuse(Conflict, "report %s already filed", d.ID)
+	}
+	data := slices.Clone(l.Data)
+	return func() {
+		s.reports[d.ID] = data
+		s.lastReport++
+	}, nil
 }
 
 // readPostedMark returns the Mark of an asks.posted line, refusing what
@@ -968,7 +1013,7 @@ func (s *State) ownCard(session, id string) (*entry, error) {
 	switch {
 	case !ok:
 		return nil, s.notHeld(id)
-	case e.session.id != session:
+	case e.session.ID != session:
 		return nil, refuse(Conflict, "thread %s was posted by another session", id)
 	}
 	return e, nil
@@ -1023,11 +1068,11 @@ func postedBriefing(d Posted) string {
 func (s *State) post(sessionID string, d Posted, docs cardtext.Docs, followed []*entry) {
 	sess := s.session(sessionID)
 	if sess == nil {
-		sess = &session{id: sessionID, project: d.Project}
-		s.sessions = append(s.sessions, sess)
+		sess = &session{ID: sessionID, Project: d.Project}
+		s.Board = append(s.Board, sess)
 	}
-	sess.removed = 0
-	sess.ended = false
+	sess.Removed = 0
+	sess.Ended = false
 	briefing := postedBriefing(d)
 	for i, a := range d.Asks {
 		details := []CardDetail{}

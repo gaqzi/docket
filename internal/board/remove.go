@@ -23,29 +23,29 @@ type Removed struct {
 // the session is removed: a remove left it no card neither sent nor withdrawn,
 // and it has posted no ask since. A session the board does not hold is removed
 // once a remove named it.
-func (s *State) RemovedAt(id string) (int, bool) {
+func (s *sessions) RemovedAt(id string) (int, bool) {
 	removed := 0
 	if sess := s.session(id); sess != nil {
-		removed = sess.removed
+		removed = sess.Removed
 	} else if st := s.statedSession(id); st != nil {
-		removed = st.removed
+		removed = st.Removed
 	}
 	return removed, removed > 0
 }
 
 // Removable reports whether a session.removed line of the session has something
 // to remove: the board holds the session, or the state it last said it is in.
-func (s *State) Removable(id string) bool {
-	_, stated := s.states[id]
+func (s *sessions) Removable(id string) bool {
+	_, stated := s.States[id]
 	return stated || s.session(id) != nil
 }
 
 // LandStoppedSince reports whether a line after seq stopped the landing of the
 // session: a remove, whether or not that took it off the board, or an end with
 // no finished hand-off.
-func (s *State) LandStoppedSince(id string, seq int) bool {
+func (s *sessions) LandStoppedSince(id string, seq int) bool {
 	sess := s.session(id)
-	return sess != nil && sess.lastStopped > seq
+	return sess != nil && sess.LastStopped > seq
 }
 
 // planRemoved is plan for a session.removed line. Of a session the board does
@@ -67,8 +67,8 @@ func (s *State) planRemoved(l log.Line) (func(), error) {
 // removeStated removes a session the board does not hold, whether or not it
 // holds a state.
 func (s *State) removeStated(id string) {
-	delete(s.states, id)
-	s.keptStated(id).removed = s.seq
+	delete(s.States, id)
+	s.keptStated(id).Removed = s.seq
 }
 
 // remove withdraws those of the named cards of the session that are neither
@@ -83,7 +83,7 @@ func (s *State) remove(sess *session, named []string) {
 	s.withdraw(withdrawing)
 	sess.stopLand(s.seq, "")
 	if len(sess.outstandingCards()) == 0 {
-		delete(s.states, sess.id)
-		sess.removed = s.seq
+		delete(s.States, sess.ID)
+		sess.Removed = s.seq
 	}
 }

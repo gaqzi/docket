@@ -14,10 +14,10 @@ import (
 // is neither.
 func (s *State) NewFileLines() []log.Entry {
 	var entries []log.Entry
-	if s.signingKey != "" {
-		entries = append(entries, log.Entry{Action: ActionKeys, Data: SigningKey{Private: s.signingKey}})
+	if s.notifications.Key != "" {
+		entries = append(entries, log.Entry{Action: ActionKeys, Data: SigningKey{Private: s.notifications.Key}})
 	}
-	for _, d := range s.devices {
+	for _, d := range s.notifications.Devices {
 		entries = append(entries, log.Entry{Action: ActionNotifyOn, Data: TurnedOn{Device: d}})
 	}
 	return entries

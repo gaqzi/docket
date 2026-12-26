@@ -4,18 +4,18 @@ package board
 // or that was removed or closed while the board did not hold it, for showing it
 // while the board does not.
 type statedSession struct {
-	id, project string
-	// unflagged is the seq of the last line that took the idle flag of its state
-	// away, removed that of the line that removed it while the board did not
+	ID, Project string
+	// Unflagged is the seq of the last line that took the idle flag of its state
+	// away, Removed that of the line that removed it while the board did not
 	// hold it; 0 for none.
-	unflagged, removed int
-	// closed says that its tab was closed while the board did not hold it.
-	closed bool
+	Unflagged, Removed int
+	// Closed says that its tab was closed while the board did not hold it.
+	Closed bool
 }
 
-func (s *State) statedSession(id string) *statedSession {
-	for _, st := range s.stated {
-		if st.id == id {
+func (s *sessions) statedSession(id string) *statedSession {
+	for _, st := range s.Stated {
+		if st.ID == id {
 			return st
 		}
 	}
@@ -24,27 +24,27 @@ func (s *State) statedSession(id string) *statedSession {
 
 // keptStated returns what is kept of the session, starting to keep it when
 // nothing is yet.
-func (s *State) keptStated(id string) *statedSession {
+func (s *sessions) keptStated(id string) *statedSession {
 	st := s.statedSession(id)
 	if st == nil {
-		st = &statedSession{id: id}
-		s.stated = append(s.stated, st)
+		st = &statedSession{ID: id}
+		s.Stated = append(s.Stated, st)
 	}
 	return st
 }
 
 // noteStated remembers the session and the project it last said it is in.
-func (s *State) noteStated(id, project string) {
-	s.keptStated(id).project = project
+func (s *sessions) noteStated(id, project string) {
+	s.keptStated(id).Project = project
 }
 
-// changeState runs change, which changes what the session last said it is
-// doing, and notes when that takes the idle flag of its state away.
-func (s *State) changeState(id string, change func()) {
-	flagged := s.states[id].idleFlag() != 0
+// changeState runs change, with which the line at seq changes what the session
+// last said it is doing, and notes when that takes the idle flag of its state away.
+func (s *sessions) changeState(id string, seq int, change func()) {
+	flagged := s.States[id].idleFlag() != 0
 	change()
-	if flagged && s.states[id].idleFlag() == 0 {
-		s.statedSession(id).unflagged = s.seq
+	if flagged && s.States[id].idleFlag() == 0 {
+		s.statedSession(id).Unflagged = seq
 	}
 }
 
@@ -52,10 +52,10 @@ func (s *State) changeState(id string, change func()) {
 // 0 unless its state flags it and it has no card neither sent nor withdrawn, is
 // not replaced, and is not landing, landed or waiting for its hand-off.
 func (s *State) idleSince(sess *session, sv SessionView) int64 {
-	if len(sess.outstandingCards()) > 0 || sess.replacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote {
+	if len(sess.outstandingCards()) > 0 || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote {
 		return 0
 	}
-	return s.states[sess.id].idleFlag()
+	return s.States[sess.ID].idleFlag()
 }
 
 // Flagged returns the ids of the sessions that Shown flags as idle, in its
@@ -71,20 +71,20 @@ func (s *State) Flagged() []string {
 }
 
 // showsEnded reports whether the session is shown as ended, when it is shown.
-func (s *State) showsEnded(id string) bool {
+func (s *sessions) showsEnded(id string) bool {
 	if sess := s.session(id); sess != nil {
-		return sess.ended
+		return sess.Ended
 	}
 	st := s.statedSession(id)
-	return s.endedAt[id] > 0 || st != nil && st.closed
+	return s.EndedAt[id] > 0 || st != nil && st.Closed
 }
 
 // statedViews returns, in the order they were first kept, the views picked of
 // the sessions the board does not hold.
 func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []SessionView {
 	var views []SessionView
-	for _, st := range s.stated {
-		if s.session(st.id) != nil {
+	for _, st := range s.Stated {
+		if s.session(st.ID) != nil {
 			continue
 		}
 		if sv, ok := pick(st); ok {
@@ -97,10 +97,10 @@ func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []Ses
 // shownStated is the view of a session the board does not hold, while it is
 // flagged as idle.
 func (s *State) shownStated(st *statedSession) (SessionView, bool) {
-	since := s.states[st.id].idleFlag()
-	sv := SessionView{Session: st.id, Project: st.project, Cards: []Card{}, IdleSince: since}
-	sv.Ended = since != 0 && s.showsEnded(st.id)
-	return s.withAbout(sv), since != 0 && st.removed == 0
+	since := s.States[st.ID].idleFlag()
+	sv := SessionView{Session: st.ID, Project: st.Project, Cards: []Card{}, IdleSince: since}
+	sv.Ended = since != 0 && s.showsEnded(st.ID)
+	return s.withAbout(sv), since != 0 && st.Removed == 0
 }
 
 // changedStated is the view of a session the board does not hold, when it was
@@ -108,11 +108,11 @@ func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 	sv, shown := s.shownStated(st)
 	switch {
-	case st.removed > 0:
-		sv = SessionView{Session: st.id, Name: s.Name(st.id), Project: st.project, Cards: []Card{}, Removed: true}
-		return sv, st.removed > seq
+	case st.Removed > 0:
+		sv = SessionView{Session: st.ID, Name: s.Name(st.ID), Project: st.Project, Cards: []Card{}, Removed: true}
+		return sv, st.Removed > seq
 	case shown:
-		return sv, s.stateChangedAfter(st.id, seq) || s.nameChangedAfter(st.id, seq)
+		return sv, s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq)
 	}
-	return sv, st.unflagged > seq
+	return sv, st.Unflagged > seq
 }

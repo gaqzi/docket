@@ -30,7 +30,7 @@ func CardFromLines(lines []log.Line, id string) (Card, bool, error) {
 		return Card{}, false, err
 	}
 	if found {
-		card.Follows = &CardQuote{Card: followed, Quote: Quote{Question: earlier.Asks[j].Question}}
+		card.Follows = &CardQuote{Card: followed, Question: earlier.Asks[j].Question}
 	}
 	return card, true, nil
 }

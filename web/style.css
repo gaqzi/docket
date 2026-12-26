@@ -1513,9 +1513,15 @@ body {
   overflow-wrap: anywhere;
 }
 
-[data-piece="backlog-project"] [data-part="group"] > p {
+[data-piece="backlog-project"] p[data-below] {
   color: var(--ink-muted);
   margin: 0;
+}
+
+/* One level of the tree. Padding, so that the margins of lists and lines stay
+   none. */
+[data-piece="backlog-project"] [data-below] {
+  padding-left: 24px;
 }
 
 [data-piece="backlog-project"] [data-part="heading"] {
@@ -1731,6 +1737,10 @@ body {
 /* 600px is a phone. The answer field is reordered first because park comes
    before it in the DOM, so wrapping alone would leave park above it. */
 @media (max-width: 600px) {
+  [data-piece="backlog-project"] [data-below] {
+    padding-left: 16px;
+  }
+
   [data-piece="work-project"] {
     max-width: 100%;
   }

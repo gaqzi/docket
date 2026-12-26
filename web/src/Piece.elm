@@ -2791,13 +2791,13 @@ reloadOffer onReload =
     ]
 
 
-{-| One project of the backlog: its name over its beads grouped by epic, as
-Backlog.groups has them, or a line that says there is none. The id of each bead
-and epic is a bead link, a ready one is marked "ready", and each has a button
-that reads its priority and opens the choices. With an error the name is over
-that sentence alone; a readyError's sentence stands over the beads. Each bead
-and epic has a checkbox. A project that takes no start says, under its name,
-which folder it would have to be in.
+{-| One project of the backlog: its name over its beads as trees grouped by
+epic, as Backlog.groups has them, or a line that says there is none. The id of
+each bead and epic is a bead link, a ready one is marked "ready", and each has a
+button that reads its priority and opens the choices. With an error the name is
+over that sentence alone; a readyError's sentence stands over the beads. Each
+bead and epic has a checkbox. A project that takes no start says, under its
+name, which folder it would have to be in.
 -}
 backlogProject :
     { name : String
@@ -2856,7 +2856,7 @@ backlogFailure why =
 backlogBeads : BeadConfig { a | beads : List Backlog.Item } msg -> List (Html msg)
 backlogBeads config =
     if List.isEmpty config.beads then
-        [ noUnclosedBeads ]
+        [ noUnclosedBeads [] ]
 
     else
         List.map (backlogGroup config) (Backlog.groups config.beads)
@@ -2901,34 +2901,73 @@ type alias BeadConfig a msg =
     }
 
 
+{-| A group: the "No epic" heading over its lines, or a level 0 epic as the one
+line of a list of its own, so that a line's list depth is its level + 1.
+-}
 backlogGroup : BeadConfig a msg -> Backlog.Group -> Html msg
 backlogGroup config group =
     div [ attribute "data-part" "group" ]
-        [ case group.epic of
+        (case group.epic of
             Just epic ->
-                h3 (attribute "data-part" "heading" :: focusable config epic.id)
-                    ([ tickBox config epic.id
-                     , typeMark epic.kind
-                     , span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
-                     , span [ attribute "data-part" "title" ] [ text epic.title ]
-                     ]
-                        ++ readyMark epic
-                        ++ backlogPriority config epic
-                    )
+                [ ul [] [ backlogItem config (Backlog.Node epic group.below) ] ]
 
             Nothing ->
-                h3 [ attribute "data-part" "heading" ] [ text "No epic" ]
-        , if List.isEmpty group.beads then
-            noUnclosedBeads
+                [ h3 [ attribute "data-part" "heading" ] [ text "No epic" ]
+                , ul [] (List.map (backlogItem config) group.below)
+                ]
+        )
 
-          else
-            ul [] (List.map (backlogRow config) group.beads)
-        ]
+
+{-| A line of the tree: an epic's heading or a bead's row, then what stands
+below it. The row does not hold what is below, so a press there is not a press
+on the row.
+-}
+backlogItem : BeadConfig a msg -> Backlog.Node -> Html msg
+backlogItem config (Backlog.Node bead below) =
+    li []
+        (if Backlog.isEpic bead then
+            [ epicHeading config bead, belowEpic config below ]
+
+         else if List.isEmpty below then
+            [ backlogRow config bead ]
+
+         else
+            [ backlogRow config bead, listBelow config below ]
+        )
+
+
+belowEpic : BeadConfig a msg -> List Backlog.Node -> Html msg
+belowEpic config below =
+    if List.isEmpty below then
+        noUnclosedBeads [ attribute "data-below" "" ]
+
+    else
+        listBelow config below
+
+
+{-| The lines one level in from the one above them.
+-}
+listBelow : BeadConfig a msg -> List Backlog.Node -> Html msg
+listBelow config below =
+    ul [ attribute "data-below" "" ] (List.map (backlogItem config) below)
+
+
+epicHeading : BeadConfig a msg -> Backlog.Item -> Html msg
+epicHeading config epic =
+    h3 (attribute "data-part" "heading" :: focusable config epic.id)
+        ([ tickBox config epic.id
+         , typeMark epic.kind
+         , span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
+         , span [ attribute "data-part" "title" ] [ text epic.title ]
+         ]
+            ++ readyMark epic
+            ++ backlogPriority config epic
+        )
 
 
 backlogRow : BeadConfig a msg -> Backlog.Item -> Html msg
 backlogRow config bead =
-    li (attribute "data-part" "bead" :: focusable config bead.id)
+    div (attribute "data-part" "bead" :: focusable config bead.id)
         ([ tickBox config bead.id
          , typeMark bead.kind
          , span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
@@ -3096,9 +3135,9 @@ priorityButton attributes onPress label_ =
         [ text label_ ]
 
 
-noUnclosedBeads : Html msg
-noUnclosedBeads =
-    p [] [ text "No unclosed beads" ]
+noUnclosedBeads : List (Attribute msg) -> Html msg
+noUnclosedBeads attributes =
+    p attributes [ text "No unclosed beads" ]
 
 
 {-| What Work reads when the board has no units and no running sessions.

@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Group, Item, Project, Ref, decoder, encode, groups, inOrder)
+module Backlog exposing (Backlog, Group, Item, Node(..), Project, Ref, decoder, encode, groups, inOrder, isEpic)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -55,18 +55,26 @@ type alias Item =
 
 
 {-| The beads shown together under one heading: an epic's, or those under no
-epic.
+epic. below holds those one level under the heading.
 -}
 type alias Group =
     { epic : Maybe Item
-    , beads : List Item
+    , below : List Node
     }
 
 
-{-| A project's beads as groups: first the beads under no epic, when there are
-any, then a group for each epic. A bead belongs to its nearest listed ancestor
-that is an epic; an epic only heads its own group. Epics keep the order given.
-In each group the ready beads come first, then the rest, each in the order given.
+{-| A listed bead or epic with those one level under it: the listed ones that
+name it as their parent.
+-}
+type Node
+    = Node Item (List Node)
+
+
+{-| A project's beads as trees: first the group of the beads under no epic, when
+there are any, then a group for each epic without a parent, in the order given.
+A bead whose parent is not listed counts as without one. In a ring of parents
+the one given first stands at the top. Beads with the same parent, and those
+under no epic, have the ready ones first, then the rest, each in the order given.
 -}
 groups : List Item -> List Group
 groups items =
@@ -75,39 +83,166 @@ groups items =
         listed =
             Dict.fromList (List.map (\item -> ( item.id, item )) items)
 
-        ( epics, others ) =
-            List.partition isEpic items
+        tops : Set String
+        tops =
+            ringTops listed items
 
-        placed : List ( Maybe String, Item )
-        placed =
-            List.map (\item -> ( epicAbove listed (Set.singleton item.id) item, item )) others
+        parentOf : Item -> Maybe String
+        parentOf item =
+            if Set.member item.id tops then
+                Nothing
 
-        under : Maybe String -> List Item
-        under epicId =
-            placed
-                |> List.filter (\( above, _ ) -> above == epicId)
-                |> List.map Tuple.second
-                |> readyFirst
+            else
+                Maybe.map .id (listedParent listed item)
+
+        children : Dict String (List Item)
+        children =
+            List.foldr
+                (\item found ->
+                    case parentOf item of
+                        Just parentId ->
+                            Dict.update parentId (Maybe.withDefault [] >> (::) item >> Just) found
+
+                        Nothing ->
+                            found
+                )
+                Dict.empty
+                items
+
+        ( epics, loose ) =
+            List.partition isEpic (List.filter (\item -> parentOf item == Nothing) items)
 
         epicGroups : List Group
         epicGroups =
-            List.map (\epic -> { epic = Just epic, beads = under (Just epic.id) }) epics
+            List.map (\epic -> { epic = Just epic, below = nodesBelow children epic }) epics
     in
-    case under Nothing of
+    case readyFirst loose of
         [] ->
             epicGroups
 
-        loose ->
-            { epic = Nothing, beads = loose } :: epicGroups
+        first ->
+            { epic = Nothing, below = List.map (node children) first } :: epicGroups
 
 
-{-| The beads in the order the groups show them, each epic ahead of its beads.
+node : Dict String (List Item) -> Item -> Node
+node children item =
+    Node item (nodesBelow children item)
+
+
+nodesBelow : Dict String (List Item) -> Item -> List Node
+nodesBelow children item =
+    Dict.get item.id children
+        |> Maybe.withDefault []
+        |> readyFirst
+        |> List.map (node children)
+
+
+{-| The beads in the order the groups show them, each ahead of those below it.
 -}
 inOrder : List Item -> List Item
 inOrder items =
     groups items
         |> List.concatMap
-            (\group -> List.filterMap identity [ group.epic ] ++ group.beads)
+            (\group -> List.filterMap identity [ group.epic ] ++ flatten group.below [])
+
+
+{-| The beads of the pending nodes, each ahead of those below it. found holds
+those already taken, the latest first.
+-}
+flatten : List Node -> List Item -> List Item
+flatten pending found =
+    case pending of
+        [] ->
+            List.reverse found
+
+        (Node item below) :: rest ->
+            flatten (below ++ rest) (item :: found)
+
+
+listedParent : Dict String Item -> Item -> Maybe Item
+listedParent listed item =
+    Maybe.andThen (\parentId -> Dict.get parentId listed) item.parent
+
+
+{-| The ids of the beads that stand at the top of a ring of parents: in each
+ring, the one given first.
+-}
+ringTops : Dict String Item -> List Item -> Set String
+ringTops listed items =
+    let
+        positions : Dict String Int
+        positions =
+            Dict.fromList (List.indexedMap (\position item -> ( item.id, position )) items)
+
+        firstGiven : List String -> Maybe String
+        firstGiven ids =
+            List.head (List.sortBy (\beadId -> Maybe.withDefault 0 (Dict.get beadId positions)) ids)
+
+        visit : Item -> { passed : Set String, tops : Set String } -> { passed : Set String, tops : Set String }
+        visit item seen =
+            if Set.member item.id seen.passed then
+                seen
+
+            else
+                let
+                    ( climbed, ring ) =
+                        climb listed seen.passed Set.empty [] item
+                in
+                { passed = Set.union climbed seen.passed
+                , tops =
+                    case firstGiven ring of
+                        Just top ->
+                            Set.insert top seen.tops
+
+                        Nothing ->
+                            seen.tops
+                }
+    in
+    (List.foldl visit { passed = Set.empty, tops = Set.empty } items).tops
+
+
+{-| Follows parents up from a bead until there is none, or one passed by an
+earlier climb or by this one. Gives the ids this climb passed, and those of the
+ring it closed, none when it closed none. path holds the ids of climbed, the
+latest first.
+-}
+climb : Dict String Item -> Set String -> Set String -> List String -> Item -> ( Set String, List String )
+climb listed passed climbed path item =
+    let
+        nowClimbed : Set String
+        nowClimbed =
+            Set.insert item.id climbed
+    in
+    case listedParent listed item of
+        Nothing ->
+            ( nowClimbed, [] )
+
+        Just parent ->
+            if Set.member parent.id nowClimbed then
+                ( nowClimbed, parent.id :: idsAfter parent.id (item.id :: path) [] )
+
+            else if Set.member parent.id passed then
+                ( nowClimbed, [] )
+
+            else
+                climb listed passed nowClimbed (item.id :: path) parent
+
+
+{-| The ids of a path climbed since the given one, added to those found. The
+path holds the latest first.
+-}
+idsAfter : String -> List String -> List String -> List String
+idsAfter beadId path found =
+    case path of
+        [] ->
+            found
+
+        latest :: earlier ->
+            if latest == beadId then
+                found
+
+            else
+                idsAfter beadId earlier (latest :: found)
 
 
 {-| The ready beads, then the rest, each in the order given.
@@ -121,29 +256,11 @@ readyFirst items =
     ready ++ rest
 
 
+{-| Whether a bead is an epic, which is listed as a heading.
+-}
 isEpic : Item -> Bool
 isEpic item =
     item.kind == "epic"
-
-
-{-| The id of the nearest listed epic above a bead, following parents. The ids
-already passed are given, so a cycle of parents ends with none.
--}
-epicAbove : Dict String Item -> Set String -> Item -> Maybe String
-epicAbove listed passed item =
-    case Maybe.andThen (\parentId -> Dict.get parentId listed) item.parent of
-        Nothing ->
-            Nothing
-
-        Just parent ->
-            if isEpic parent then
-                Just parent.id
-
-            else if Set.member parent.id passed then
-                Nothing
-
-            else
-                epicAbove listed (Set.insert parent.id passed) parent
 
 
 {-| Reads the whole reply of GET /api/backlog.

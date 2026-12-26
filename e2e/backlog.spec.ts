@@ -4,8 +4,9 @@
 // set a bead's priority, by key and by tap: they alone prove the wiring from the
 // page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
 // bead's project and the log. By key: j and k move the focus between beads and
-// scroll to it, clear of the bar fixed at the top, p and a digit set the priority, a lost reply is retried and
-// applied once, and the bead keeps the focus when it moves to its new place.
+// scroll to it, clear of the bar fixed at the top, a child's row is indented
+// under its parent's, p and a digit set the priority, a lost reply is retried
+// and applied once, and the bead keeps the focus when it moves to its new place.
 // By tap: a press on a
 // bead's row focuses it, its priority button and a choice set the priority,
 // Enter and Space close the choices with no change, a press on it outside an
@@ -17,7 +18,8 @@
 // (internal/server). A project with no beads, reading the backlog again, opening
 // a row's bead, which bead j and k give, the choices' other keys, an epic's
 // priority, the current priority chosen again, a refused change, the order of
-// queued changes and the threads' changes beside them are elm-test (web/tests).
+// queued changes and the threads' changes beside them are elm-test (web/tests),
+// as are the tree's order and levels.
 // The bead panel's own cases are tested as e2e/bead-links.spec.ts says.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -183,11 +185,13 @@ test.describe("backlog", () => {
 test.describe("a bead's priority", () => {
   let docket: Docket;
 
-  // al-1 is listed after al-2 until its priority is al-2's or above.
+  // al-1 is listed after al-2 until its priority is al-2's or above. al-3 is
+  // al-1's child, so it stays below al-1 wherever al-1 goes.
   test.beforeEach(async () => {
     docket = await startDocket([
       { ...login, priority: 2 },
       { ...font, priority: 1 },
+      { ...login, id: "al-3", title: "Check the logout", priority: 2, parent: "al-1" },
     ]);
   });
 
@@ -248,7 +252,7 @@ test.describe("a bead's priority", () => {
     const priority = row.locator('[data-part="priority"]');
     const unsent = row.locator('[data-part="unsent"]');
     const choices = row.locator('[data-part="choices"]');
-    await expect(listedIds(page)).toHaveText(["al-2", "al-1"]);
+    await expect(listedIds(page)).toHaveText(["al-2", "al-1", "al-3"]);
 
     await test.step("j and k move the focus between beads, scrolled into view", async () => {
       // Room over the beads so that they start below a 200 px window, and room
@@ -304,6 +308,25 @@ test.describe("a bead's priority", () => {
       await expect(row).toHaveAttribute("data-place", "focused");
     });
 
+    await test.step("a child is indented under its parent, and j goes over it", async () => {
+      const left = (id: string) =>
+        bead(page, id)
+          .getByRole("checkbox")
+          .evaluate((el) => el.getBoundingClientRect().left);
+      const indent = async () => (await left("al-3")) - (await left("al-1"));
+      expect(await indent(), "al-3's checkbox, right of al-1's").toBeCloseTo(24, 0);
+      for (const [width, px] of [[600, 16], [601, 24]]) {
+        await page.setViewportSize({ width, height: 200 });
+        expect(await indent(), `the indent in a window ${width} px wide`).toBeCloseTo(px, 0);
+      }
+      await page.setViewportSize({ width: 1000, height: 200 });
+
+      await page.keyboard.press("j");
+      await expect(bead(page, "al-3")).toHaveAttribute("data-place", "focused");
+      await page.keyboard.press("k");
+      await expect(row).toHaveAttribute("data-place", "focused");
+    });
+
     await page.keyboard.press("p");
 
     await expect(choices.getByRole("button")).toHaveText(["0", "1", "2", "3", "4"]);
@@ -332,7 +355,7 @@ test.describe("a bead's priority", () => {
 
     await test.step("the bead takes its new place and keeps the focus", async () => {
       // Well under the 15 s between reads: the confirmed change itself moves it.
-      await expect(listedIds(page)).toHaveText(["al-1", "al-2"], { timeout: 2_000 });
+      await expect(listedIds(page)).toHaveText(["al-1", "al-3", "al-2"], { timeout: 2_000 });
       await expect(priority).toHaveText("P1");
       await expect(row).toHaveAttribute("data-place", "focused");
     });

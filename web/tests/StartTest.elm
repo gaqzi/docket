@@ -1103,6 +1103,27 @@ selectionForm =
                     ]
                     start
                     |> posted "page-1" "alpha" (prompt ++ "\n\nBeads: al-3, al-9, al-e, al-e.1")
+        , test "orders the ids as the tree is drawn: a bead's children ahead of its next sibling" <|
+            \_ ->
+                apply
+                    [ Main.TabOpened "backlog"
+                    , backlogOf
+                        [ projectOf "alpha"
+                            [ epicBead "al-e"
+                            , underEpic "al-e" "al-e.1"
+                            , underEpic "al-e" "al-e.2"
+                            , underEpic "al-e.1" "al-e.1.1"
+                            ]
+                        ]
+                    , tickAlpha "al-e.2"
+                    , tickAlpha "al-e.1.1"
+                    , tickAlpha "al-e.1"
+                    , Main.SelectionStartPressed
+                    , Main.StartModePicked "auto"
+                    , Main.StartPromptTyped prompt
+                    ]
+                    start
+                    |> posted "page-1" "alpha" (prompt ++ "\n\nBeads: al-e.1, al-e.1.1, al-e.2")
         , describe "an empty or blank prompt is refused on the form, and nothing is posted or stored"
             (List.map
                 (\( name, typed ) ->

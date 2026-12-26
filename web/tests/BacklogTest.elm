@@ -21,6 +21,7 @@ suite =
         [ reading
         , drawing
         , grouping
+        , tree
         , typeMarks
         , failures
         , recording
@@ -179,38 +180,42 @@ drawing =
 grouping : Test
 grouping =
     describe "the groups of a section"
-        [ describe "which beads each group lists"
+        [ describe "which lines each group draws, and how far in"
             (List.map
                 (\row ->
                     test row.name <|
                         \_ ->
                             listing row.beads
                                 |> viewing
-                                |> groupsRead row.want
+                                |> drawnAs row.want
                 )
-                [ { name = "beads with no epic come first, and the rest go under their nearest epic, through a feature, in the server's order"
+                [ { name = "beads with no epic come first, and each bead stands below its parent, through a feature listed after its child"
                   , beads = [ icon, crash, phoneApp, install ]
-                  , want = [ ( "No epic", [ "al-9" ] ), ( "al-e", [ "al-e.1.1", "al-e.1" ] ) ]
+                  , want = [ NoEpic [ Bead "al-9" [] ], Headed "al-e" [ Bead "al-e.1" [ Bead "al-e.1.1" [] ] ] ]
                   }
                 , { name = "a more urgent epic's group comes before a less urgent one's"
                   , beads = [ epic "al-a" "Answers" 0, icon, crash, phoneApp, install ]
-                  , want = [ ( "No epic", [ "al-9" ] ), ( "al-a", [] ), ( "al-e", [ "al-e.1.1", "al-e.1" ] ) ]
+                  , want = [ NoEpic [ Bead "al-9" [] ], Headed "al-a" [], Headed "al-e" [ Bead "al-e.1" [ Bead "al-e.1.1" [] ] ] ]
                   }
                 , { name = "epic groups keep the server's order where the ids run the other way"
                   , beads = [ epic "al-z" "Sync" 0, phoneApp ]
-                  , want = [ ( "al-z", [] ), ( "al-e", [] ) ]
+                  , want = [ Headed "al-z" [], Headed "al-e" [] ]
                   }
                 , { name = "a section with no bead outside an epic has no \"No epic\" group"
                   , beads = [ phoneApp, install ]
-                  , want = [ ( "al-e", [ "al-e.1" ] ) ]
+                  , want = [ Headed "al-e" [ Bead "al-e.1" [] ] ]
                   }
-                , { name = "a nested epic heads its own group and takes the beads under it, leaving the outer epic with none"
-                  , beads = [ phoneApp, epic "al-e.2" "Offline" 2 |> under "al-e", item "al-e.2.1" 3 |> under "al-e.2" ]
-                  , want = [ ( "al-e", [] ), ( "al-e.2", [ "al-e.2.1" ] ) ]
+                , { name = "a nested epic stands below its parent epic, with its own beads below it"
+                  , beads = [ phoneApp, offline, item "al-e.2.1" 3 |> under "al-e.2" ]
+                  , want = [ Headed "al-e" [ Epic "al-e.2" [ Bead "al-e.2.1" [] ] ] ]
                   }
-                , { name = "a bead whose parent is not listed is in \"No epic\""
-                  , beads = [ phoneApp, item "al-5" 2 |> under "al-x" ]
-                  , want = [ ( "No epic", [ "al-5" ] ), ( "al-e", [] ) ]
+                , { name = "a nested epic with no listed bead says so one level below it"
+                  , beads = [ phoneApp, offline ]
+                  , want = [ Headed "al-e" [ Epic "al-e.2" [] ] ]
+                  }
+                , { name = "a bead and an epic whose parent is not listed count as without one"
+                  , beads = [ phoneApp, item "al-5" 2 |> under "al-x", epic "al-f" "Sync" 2 |> under "al-x" ]
+                  , want = [ NoEpic [ Bead "al-5" [] ], Headed "al-e" [], Headed "al-f" [] ]
                   }
                 , { name = "a project with no beads has no group"
                   , beads = []
@@ -218,15 +223,59 @@ grouping =
                   }
                 , { name = "a ready bead comes before a more urgent bead of its epic that is not"
                   , beads = [ phoneApp, item "al-e.2" 0 |> under "al-e", ready install ]
-                  , want = [ ( "al-e", [ "al-e.1", "al-e.2" ] ) ]
+                  , want = [ Headed "al-e" [ Bead "al-e.1" [], Bead "al-e.2" [] ] ]
                   }
                 , { name = "the ready beads and then the rest each keep the server's order"
                   , beads = [ item "al-4" 0, ready (item "al-3" 1), item "al-2" 2, ready (item "al-1" 3) ]
-                  , want = [ ( "No epic", [ "al-3", "al-1", "al-4", "al-2" ] ) ]
+                  , want = [ NoEpic [ Bead "al-3" [], Bead "al-1" [], Bead "al-4" [], Bead "al-2" [] ] ]
                   }
                 , { name = "a ready epic with a ready bead stays behind a more urgent epic"
                   , beads = [ epic "al-a" "Answers" 0, ready phoneApp, ready install ]
-                  , want = [ ( "al-a", [] ), ( "al-e", [ "al-e.1" ] ) ]
+                  , want = [ Headed "al-a" [], Headed "al-e" [ Bead "al-e.1" [] ] ]
+                  }
+                , { name = "a ready bead comes first among the beads of a task"
+                  , beads = [ item "al-7" 1, item "al-1" 1 |> under "al-7", ready (item "al-2" 1 |> under "al-7") ]
+                  , want = [ NoEpic [ Bead "al-7" [ Bead "al-2" [], Bead "al-1" [] ] ] ]
+                  }
+                , { name = "a ready bead further down moves nothing above it"
+                  , beads = [ item "al-7" 1, item "al-1" 1 |> under "al-7", item "al-2" 1 |> under "al-7", ready (item "al-3" 1 |> under "al-2") ]
+                  , want = [ NoEpic [ Bead "al-7" [ Bead "al-1" [], Bead "al-2" [ Bead "al-3" [] ] ] ] ]
+                  }
+                , { name = "a ready nested epic comes before the other beads of its parent"
+                  , beads = [ phoneApp, install, ready offline ]
+                  , want = [ Headed "al-e" [ Epic "al-e.2" [], Bead "al-e.1" [] ] ]
+                  }
+                , { name = "beads that are each other's parents are each listed once, the one listed first on top"
+                  , beads = background ++ [ item "al-11" 1 |> under "al-12", item "al-12" 1 |> under "al-11" ]
+                  , want =
+                        [ NoEpic [ Bead "al-9" [], Bead "al-7" [ Bead "al-8" [] ], Bead "al-11" [ Bead "al-12" [] ] ]
+                        , backgroundEpic
+                        , Headed "al-10" []
+                        ]
+                  }
+                , { name = "in a ring of parents an epic listed first heads a group over the other"
+                  , beads = [ phoneApp |> under "al-e.1", install ]
+                  , want = [ Headed "al-e" [ Bead "al-e.1" [] ] ]
+                  }
+                , { name = "in a ring of parents an epic listed second stands below the first, with no bead of its own"
+                  , beads = [ install, phoneApp |> under "al-e.1" ]
+                  , want = [ NoEpic [ Bead "al-e.1" [ Epic "al-e" [] ] ] ]
+                  }
+                , { name = "a bead below a ring and listed ahead of it stands under its parent, not at the top"
+                  , beads = [ item "al-3" 1 |> under "al-1", item "al-1" 1 |> under "al-2", item "al-2" 1 |> under "al-1" ]
+                  , want = [ NoEpic [ Bead "al-1" [ Bead "al-3" [], Bead "al-2" [] ] ] ]
+                  }
+                , { name = "a bead that is its own parent is listed once"
+                  , beads = [ item "al-1" 1 |> under "al-1" ]
+                  , want = [ NoEpic [ Bead "al-1" [] ] ]
+                  }
+                , { name = "the whole tree: ready beads first among those of one parent, epics in the server's order"
+                  , beads = background
+                  , want =
+                        [ NoEpic [ Bead "al-9" [], Bead "al-7" [ Bead "al-8" [] ] ]
+                        , backgroundEpic
+                        , Headed "al-10" []
+                        ]
                   }
                 ]
             )
@@ -276,6 +325,45 @@ grouping =
                     |> Query.find [ tag "a", part "bead-link", containing [ exactText "al-e" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "al-e" "/w/alpha")
+        , test "a nested epic's heading shows what any epic's does, and no status" <|
+            \_ ->
+                listing [ phoneApp, offline ]
+                    |> viewing
+                    |> Query.find [ part "heading", containing [ exactText "al-e.2" ] ]
+                    |> Expect.all
+                        [ Query.has [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
+                        , Query.find [ part "type" ] >> isTypeMark "📦" "epic"
+                        , Query.find [ part "title" ] >> Query.has [ exactText "Offline" ]
+                        , Query.find [ part "priority" ] >> Query.has [ exactText "P2" ]
+                        , Query.findAll [ part "status" ] >> Query.count (Expect.equal 0)
+                        ]
+        ]
+
+
+tree : Test
+tree =
+    describe "the focus in the tree"
+        [ test "a press on a child's row focuses that bead alone" <|
+            \_ ->
+                listing background
+                    |> pressRow "al-2"
+                    |> viewing
+                    |> Query.findAll [ place "focused" ]
+                    |> Expect.all
+                        [ Query.count (Expect.equal 1)
+                        , Query.index 0 >> Query.find [ part "id" ] >> Query.has [ exactText "al-2" ]
+                        ]
+        , test "j goes down the tree as drawn: three times from al-6 reaches the nested epic al-4" <|
+            \_ ->
+                listing background
+                    |> pressRow "al-6"
+                    |> pressJ
+                    |> pressJ
+                    |> pressJ
+                    |> viewing
+                    |> Query.find [ place "focused" ]
+                    |> Query.find [ part "id" ]
+                    |> Query.has [ exactText "al-4" ]
         ]
 
 
@@ -654,54 +742,169 @@ crash =
     item "al-9" 1
 
 
-{-| The page's groups in order, each as its heading ("No epic" or the epic's
-id) and the ids of the beads it lists. A group with no beads says so.
+{-| A group as drawn: the beads under no epic, or a level 0 epic as the one item
+of a list, with the lines below it, so that a line's list depth is its level + 1.
 -}
-groupsRead : List ( String, List String ) -> Query.Single msg -> Expect.Expectation
-groupsRead groups page =
+type Section
+    = NoEpic (List Line)
+    | Headed String (List Line)
+
+
+{-| A listed line with the lines below it: a bead's row, or an epic's heading.
+-}
+type Line
+    = Bead String (List Line)
+    | Epic String (List Line)
+
+
+{-| The page's groups in order, each line nested as deep as its level.
+-}
+drawnAs : List Section -> Query.Single msg -> Expect.Expectation
+drawnAs sections page =
     let
         drawn : Query.Multiple msg
         drawn =
             Query.findAll [ part "group" ] page
     in
     Expect.all
-        ((\_ -> drawn |> Query.count (Expect.equal (List.length groups)))
+        ((\_ -> drawn |> Query.count (Expect.equal (List.length sections)))
             :: List.indexedMap
-                (\index group _ -> drawn |> Query.index index |> groupReads group)
-                groups
+                (\index section _ -> drawn |> Query.index index |> sectionReads section)
+                sections
         )
         ()
 
 
-groupReads : ( String, List String ) -> Query.Single msg -> Expect.Expectation
-groupReads ( heading, ids ) group =
-    let
-        rows : Query.Multiple msg
-        rows =
-            Query.findAll [ part "bead" ] group
+sectionReads : Section -> Query.Single msg -> Expect.Expectation
+sectionReads section =
+    case section of
+        NoEpic lines ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 2)
+                , Query.children [] >> Query.index 0 >> Query.has [ tag "h3", part "heading", exactText "No epic" ]
+                , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
+                , Query.children [] >> Query.index 1 >> listReads lines
+                ]
 
-        saysNone : Query.Single msg -> Expect.Expectation
-        saysNone =
-            if List.isEmpty ids then
-                Query.has [ containing [ exactText "No unclosed beads" ] ]
+        Headed epicId lines ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 1)
+                , Query.children [ tag "ul" ] >> Query.count (Expect.equal 1)
+                , Query.children [ belowMark ] >> Query.count (Expect.equal 0)
+                , Query.children [] >> Query.index 0 >> listReads [ Epic epicId lines ]
+                ]
 
-            else
-                Query.hasNot [ containing [ exactText "No unclosed beads" ] ]
-    in
+
+headingReads : String -> Query.Single msg -> Expect.Expectation
+headingReads epicId =
     Expect.all
-        ((\_ -> group |> Query.find [ part "heading" ] |> Query.has [ exactText heading ])
-            :: (\_ -> saysNone group)
-            :: (\_ -> rows |> Query.count (Expect.equal (List.length ids)))
+        [ Query.has [ tag "h3", part "heading" ]
+        , Query.find [ part "id" ] >> Query.has [ exactText epicId ]
+        ]
+
+
+{-| A bead's row holds one id: its children's rows are not in it.
+-}
+rowHolds : String -> Query.Single msg -> Expect.Expectation
+rowHolds beadId =
+    Expect.all
+        [ Query.has [ part "bead" ]
+        , Query.findAll [ part "id" ] >> Query.count (Expect.equal 1)
+        , Query.find [ part "id" ] >> Query.has [ exactText beadId ]
+        ]
+
+
+{-| What stands one level in from an epic or a bead with children.
+-}
+belowReads : List Line -> Query.Single msg -> Expect.Expectation
+belowReads lines =
+    if List.isEmpty lines then
+        Query.has [ tag "p", belowMark, exactText "No unclosed beads" ]
+
+    else
+        Expect.all [ Query.has [ belowMark ], listReads lines ]
+
+
+listReads : List Line -> Query.Single msg -> Expect.Expectation
+listReads lines list =
+    Expect.all
+        ((\_ -> list |> Query.has [ tag "ul" ])
+            :: (\_ -> list |> Query.children [] |> Query.count (Expect.equal (List.length lines)))
             :: List.indexedMap
-                (\index beadId _ ->
-                    rows
-                        |> Query.index index
-                        |> Query.find [ part "id" ]
-                        |> Query.has [ exactText beadId ]
-                )
-                ids
+                (\index line _ -> list |> Query.children [ tag "li" ] |> Query.index index |> lineReads line)
+                lines
         )
         ()
+
+
+lineReads : Line -> Query.Single msg -> Expect.Expectation
+lineReads line =
+    case line of
+        Bead beadId [] ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 1)
+                , Query.children [] >> Query.index 0 >> rowHolds beadId
+                ]
+
+        Bead beadId lines ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 2)
+                , Query.children [] >> Query.index 0 >> rowHolds beadId
+                , Query.children [] >> Query.index 1 >> belowReads lines
+                ]
+
+        Epic epicId lines ->
+            Expect.all
+                [ Query.children [] >> Query.count (Expect.equal 2)
+                , Query.children [] >> Query.index 0 >> headingReads epicId
+                , Query.children [] >> Query.index 1 >> belowReads lines
+                ]
+
+
+{-| The beads of the story's background, as the reply lists them.
+-}
+background : List Backlog.Item
+background =
+    [ epic "al-1" "Phone app" 1
+    , item "al-2" 1 |> under "al-1"
+    , item "al-3" 1 |> under "al-2"
+    , epic "al-4" "Offline" 1 |> under "al-1"
+    , item "al-5" 1 |> under "al-4"
+    , ready (item "al-6" 1 |> under "al-1")
+    , item "al-7" 1
+    , item "al-8" 1 |> under "al-7"
+    , ready (item "al-9" 1 |> under "al-99")
+    , ready (epic "al-10" "Sync" 1)
+    ]
+
+
+{-| The group of the background's epic al-1.
+-}
+backgroundEpic : Section
+backgroundEpic =
+    Headed "al-1" [ Bead "al-6" [], Bead "al-2" [ Bead "al-3" [] ], Epic "al-4" [ Bead "al-5" [] ] ]
+
+
+offline : Backlog.Item
+offline =
+    epic "al-e.2" "Offline" 2 |> under "al-e"
+
+
+pressRow : String -> Main.Model -> Main.Model
+pressRow beadId model =
+    viewing model
+        |> Query.find [ part "bead", containing [ exactText beadId ] ]
+        |> Event.simulate Event.click
+        |> Event.toResult
+        |> Result.map (\msg -> update msg model)
+        |> Result.withDefault model
+
+
+pressJ : Main.Model -> Main.Model
+pressJ model =
+    Decode.decodeValue (Main.cardKeyDecoder model) (keydown "j")
+        |> Result.map (\msg -> update msg model)
+        |> Result.withDefault model
 
 
 {-| A page loading the report r1.
@@ -869,8 +1072,13 @@ rowReads bead title status priority =
 
 keyA : Encode.Value
 keyA =
+    keydown "a"
+
+
+keydown : String -> Encode.Value
+keydown key =
     Encode.object
-        [ ( "key", Encode.string "a" )
+        [ ( "key", Encode.string key )
         , ( "ctrlKey", Encode.bool False )
         , ( "altKey", Encode.bool False )
         , ( "metaKey", Encode.bool False )
@@ -896,3 +1104,13 @@ piece name =
 part : String -> Selector
 part name =
     attribute (Html.Attributes.attribute "data-part" name)
+
+
+place : String -> Selector
+place name =
+    attribute (Html.Attributes.attribute "data-place" name)
+
+
+belowMark : Selector
+belowMark =
+    attribute (Html.Attributes.attribute "data-below" "")

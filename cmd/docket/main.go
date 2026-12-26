@@ -193,7 +193,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
 		server.WithLogDir(filepath.Dir(settings.LogPath)),
-		server.WithDailyLog(time.Local, statefile.Beside(settings.LogPath)),
+		server.WithDailyLog(time.Local, statefile.Beside(settings.LogPath), os.Remove),
 	)
 	if err != nil {
 		closeAll(listeners)

@@ -134,7 +134,7 @@ func TestServer_killed_at_any_step_of_a_line_or_a_new_file_starts_again_with_not
 		}
 	}
 	files := steppedFiles{statefile.Beside(path), step}
-	e := startDaily(t, path, &testClock{}, server.WithDailyLog(time.UTC, files))
+	e := startDaily(t, path, &testClock{}, server.WithDailyLog(time.UTC, files, os.Remove))
 	e.log.onAppend = func() { step("wrote the line") }
 	e.log.onStart = func() {
 		if !record {
@@ -670,7 +670,7 @@ func TestServer_a_new_file_that_cannot_be_used_leaves_nothing_behind_and_is_trie
 			namedFile(t, sessions, "s1", "Fix fonts")
 			path := filepath.Join(t.TempDir(), "log.jsonl")
 			e := startDaily(t, path, &testClock{}, server.WithStderr(stderr), server.WithSessionsDir(sessions),
-				server.WithDailyLog(time.UTC, losingFiles{statefile.Beside(path), `"Fix fonts"`, `""`, mended}))
+				server.WithDailyLog(time.UTC, losingFiles{statefile.Beside(path), `"Fix fonts"`, `""`, mended}, os.Remove))
 			e.requireOK(e.state("s1", askedRed))
 			e.startNewFile()
 			mend := tt.spoil(t, path, mended)

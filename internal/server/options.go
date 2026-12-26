@@ -101,23 +101,19 @@ func (d logDirOption) apply(o *options) { o.logDir = string(d) }
 func WithLogDir(dir string) Option { return logDirOption(dir) }
 
 type dailyLogOption struct {
-	zone  *time.Location
-	files StateFiles
+	zone   *time.Location
+	files  StateFiles
+	remove func(path string) error
 }
 
-func (d dailyLogOption) apply(o *options) { o.zone, o.stateFiles = d.zone, d.files }
+func (d dailyLogOption) apply(o *options) {
+	o.zone, o.stateFiles, o.removeLog = d.zone, d.files, d.remove
+}
 
 // WithDailyLog keeps what is still open in files, and has a new log file started
 // each day in zone: after the first line written since that day ended that leaves
-// the board empty. Without it the log is kept in one file, with no state files.
-func WithDailyLog(zone *time.Location, files StateFiles) Option {
-	return dailyLogOption{zone: zone, files: files}
+// the board empty; remove then deletes each old log file. Without this option the
+// log is kept in one file, with no state files.
+func WithDailyLog(zone *time.Location, files StateFiles, remove func(path string) error) Option {
+	return dailyLogOption{zone: zone, files: files, remove: remove}
 }
-
-type logRemoverOption struct{ remove func(path string) error }
-
-func (l logRemoverOption) apply(o *options) { o.removeLog = l.remove }
-
-// WithLogRemover gives what deletes an old log file once a new one is started;
-// nil, the default, means os.Remove.
-func WithLogRemover(remove func(path string) error) Option { return logRemoverOption{remove: remove} }

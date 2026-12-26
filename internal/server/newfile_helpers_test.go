@@ -36,7 +36,7 @@ func heldAt(at time.Time) *testClock {
 
 // daily starts a new log file each day in UTC for the log at path.
 func daily(path string) server.Option {
-	return server.WithDailyLog(time.UTC, statefile.Beside(path))
+	return server.WithDailyLog(time.UTC, statefile.Beside(path), os.Remove)
 }
 
 // startDaily starts a server that starts a new log file each day in UTC, told

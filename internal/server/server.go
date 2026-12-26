@@ -317,9 +317,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	if set.stderr == nil {
 		set.stderr = io.Discard
 	}
-	if set.removeLog == nil {
-		set.removeLog = os.Remove
-	}
 	owner := newBackground()
 	s := &server{
 		url:              pageURL,

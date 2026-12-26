@@ -246,7 +246,7 @@ func startHeldServe(t *testing.T, stopping func(*heldServe)) *heldServe {
 	s.ln = ln
 	s.conn, err = net.Dial("tcp", ln.Addr().String())
 	require.NoError(t, err, "expected to connect to %s", ln.Addr())
-	t.Cleanup(func() { _ = s.conn.Close() }) //nolint:errcheck // serve may have closed it already (agreed cleanup-failure-dropped)
+	t.Cleanup(func() { _ = s.conn.Close() })
 	require.NoError(t, s.conn.SetDeadline(time.Now().Add(15*time.Second)), "expected to set a deadline")
 	s.r = startServeStopping(t, func() { stopping(s) }, handler, ln)
 	t.Cleanup(s.release)
@@ -274,7 +274,7 @@ func TestServe_on_cancel_answers_a_request_in_flight_before_it_tells_that_it_is_
 	require.Eventually(t, func() bool {
 		conn, err := net.Dial("tcp", s.ln.Addr().String())
 		if err == nil {
-			_ = conn.Close() //nolint:errcheck // only whether it connects matters (agreed cleanup-failure-dropped)
+			_ = conn.Close()
 		}
 		return errors.Is(err, syscall.ECONNREFUSED)
 	}, 2*time.Second, 10*time.Millisecond, "expected a new connection to be refused after the cancel")

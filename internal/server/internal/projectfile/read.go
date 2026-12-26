@@ -105,7 +105,7 @@ func (r *Reader) Read(ctx context.Context, plan Plan, project, asked string) (An
 }
 
 func closeFolder(dir *os.Root) {
-	_ = dir.Close() //nolint:errcheck // closing an os.Root always returns nil
+	_ = dir.Close()
 }
 
 // changed answers for a path whose folder or file is no longer the one docket

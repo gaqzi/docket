@@ -55,6 +55,9 @@ type Log interface {
 	// DeleteOld deletes the closed files that are no longer kept, and returns the
 	// seq of the first line of those that are.
 	DeleteOld(remove func(path string) error, needed []int) ([]int, error)
+	// ClosedFiles returns the closed files, oldest first. It is called without
+	// the server's lock, while other methods run.
+	ClosedFiles() ([]string, error)
 }
 
 // StateFiles are the files that hold what is still open, by name, and what they
@@ -407,6 +410,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /api/files", s.getFile)
 	mux.HandleFunc("POST /api/reports", s.postReport)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
+	mux.HandleFunc("GET /api/cards/{id}", s.getCard)
 	mux.HandleFunc("POST /api/asks", s.postAsks)
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)

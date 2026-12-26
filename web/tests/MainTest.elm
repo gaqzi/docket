@@ -25,7 +25,8 @@ import Time
 suite : Test
 suite =
     describe "Main"
-        [ test "a new ask shows within 3 seconds: the poll interval is at most 1.5 s, two polls" <|
+        [ earlierCards
+        , test "a new ask shows within 3 seconds: the poll interval is at most 1.5 s, two polls" <|
             \_ ->
                 Main.pollInterval
                     |> Expect.atMost 1500
@@ -2697,6 +2698,175 @@ fire id_ event soFar =
 sending : Main.Msg -> ( Main.Model, List Api.Request ) -> ( Main.Model, List Api.Request )
 sending msg ( m, sent ) =
     ( Main.update msg m |> Tuple.first, sent ++ Main.requestsFor m msg )
+
+
+earlierCards : Test
+earlierCards =
+    describe "the earlier card behind a follow-up's quote"
+        [ test "a press on the quote asks docket for the earlier card" <|
+            \_ ->
+                followed
+                    |> Expect.all
+                        [ quoteOf "c2"
+                            >> Query.find [ tag "button" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect pressC2
+                        , \m -> Main.requestsFor m pressC2 |> Expect.equal [ Api.earlierCardRequest "page-1" "c1" ]
+                        ]
+        , test "a press picks nothing and changes nothing on the board, and only that quote says Loading" <|
+            \_ ->
+                followed
+                    |> appliedTo2 [ pressC2 ]
+                    |> Expect.all
+                        [ .board >> Expect.equal followed.board
+                        , .typed >> Expect.equal Dict.empty
+                        , quoteOf "c2" >> Query.has [ exactText "Loading" ]
+                        , quoteOf "c3" >> Query.hasNot [ exactText "Loading" ]
+                        ]
+        , describe "what the quote that asked shows after its replies"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            followed
+                                |> appliedTo2 row.steps
+                                |> row.expect
+                )
+                [ { name = "the reply shows the earlier card in the quote that asked, and no other quote of it", steps = [ pressC2, loadedC2 ], expect = shownQuoteOfC2 }
+                , { name = "a card with an unsent answer opens its earlier card too", steps = [ Main.AnswerPressed "c2" "9090", pressC2, loadedC2 ], expect = shownQuoteOfC2 }
+                , { name = "a refused earlier card says why in the quote", steps = [ pressC2, refusedC2 ], expect = quoteOf "c2" >> Query.has [ exactText "Cannot reach the server" ] }
+                , { name = "a good reply that comes after a refusal shows the earlier card in the open quote", steps = [ pressC2, pressC2, pressC2, refusedC2, loadedC2 ], expect = shownQuoteOfC2 }
+                , { name = "a reply that comes after the quote was folded leaves it short", steps = [ pressC2, pressC2, loadedC2 ], expect = shortQuoteOfC2 }
+                ]
+            )
+        , test "two follow-ups of one card fold independently" <|
+            \_ ->
+                followed
+                    |> appliedTo2 [ pressC2, loadedC2, Main.EarlierPressed "c3" "c1", Main.EarlierLoaded "c3" (Ok earlierCard), pressC2 ]
+                    |> Expect.all
+                        [ quoteOf "c2" >> Query.hasNot [ exactText "The server needs a port" ]
+                        , quoteOf "c3" >> Query.has [ exactText "The server needs a port" ]
+                        ]
+        , describe "a press on an open quote's question line folds it and asks for nothing"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            followed
+                                |> appliedTo2 row.before
+                                |> Expect.all
+                                    [ \m -> Main.requestsFor m pressC2 |> Expect.equal []
+                                    , appliedTo2 [ pressC2 ] >> shortQuoteOfC2
+                                    ]
+                )
+                [ { name = "on its way", before = [ pressC2 ] }
+                , { name = "shown", before = [ pressC2, loadedC2 ] }
+                , { name = "refused", before = [ pressC2, refusedC2 ] }
+                ]
+            )
+        , describe "a press after a fold asks for the earlier card again"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            followed
+                                |> appliedTo2 row.before
+                                |> (\m -> Main.requestsFor m pressC2)
+                                |> Expect.equal [ Api.earlierCardRequest "page-1" "c1" ]
+                )
+                [ { name = "after it was shown", before = [ pressC2, loadedC2, pressC2 ] }
+                , { name = "after it was refused", before = [ pressC2, refusedC2, pressC2 ] }
+                ]
+            )
+        , test "an open quote stays open over a board refresh" <|
+            \_ ->
+                followed
+                    |> appliedTo2 [ pressC2, loadedC2 ]
+                    |> changed [ session [ followerCard "c2", followerCard "c3", { card | id = "c4" } ] ]
+                    |> quoteOf "c2"
+                    |> Query.has [ exactText "The server needs a port" ]
+        , describe "a saved page holds which quotes are open and what they show"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            followed
+                                |> appliedTo2 row.steps
+                                |> decodedFrom
+                                |> Expect.all
+                                    [ quoteOf "c2" >> Query.has [ exactText row.shows ]
+                                    , quoteOf "c3" >> Query.hasNot [ exactText row.shows ]
+                                    ]
+                )
+                [ { name = "on its way", steps = [ pressC2 ], shows = "Loading" }
+                , { name = "shown", steps = [ pressC2, loadedC2 ], shows = "The server needs a port" }
+                , { name = "refused", steps = [ pressC2, refusedC2 ], shows = "Cannot reach the server" }
+                ]
+            )
+        ]
+
+
+followerCard : String -> Board.Card
+followerCard cardId =
+    { card | id = cardId, question = "Which host?", follows = Just { card = "c1", question = "Which port?", answer = "9090" } }
+
+
+{-| A page with two open follow-ups, c2 and c3, of the sent card c1.
+-}
+followed : Main.Model
+followed =
+    Main.update (boardAt 1 [ session [ followerCard "c2", followerCard "c3" ] ]) model
+        |> Tuple.first
+
+
+earlierCard : Board.Card
+earlierCard =
+    { card | status = Sent, briefing = "The server needs a port", briefingDoc = RichText.fromText "The server needs a port" }
+
+
+pressC2 : Main.Msg
+pressC2 =
+    Main.EarlierPressed "c2" "c1"
+
+
+loadedC2 : Main.Msg
+loadedC2 =
+    Main.EarlierLoaded "c2" (Ok earlierCard)
+
+
+refusedC2 : Main.Msg
+refusedC2 =
+    Main.EarlierLoaded "c2" (Err "Cannot reach the server")
+
+
+quoteOf : String -> Main.Model -> Query.Single Main.Msg
+quoteOf cardId m =
+    Main.view m
+        |> Query.fromHtml
+        |> Query.find [ id ("card-" ++ cardId) ]
+        |> Query.find [ dataPart "follows" ]
+
+
+shownQuoteOfC2 : Main.Model -> Expect.Expectation
+shownQuoteOfC2 =
+    Expect.all
+        [ quoteOf "c2"
+            >> Expect.all
+                [ Query.has [ exactText "The server needs a port" ]
+                , Query.hasNot [ dataPart "follows-status" ]
+                ]
+        , quoteOf "c3" >> Query.hasNot [ exactText "The server needs a port" ]
+        ]
+
+
+shortQuoteOfC2 : Main.Model -> Expect.Expectation
+shortQuoteOfC2 =
+    quoteOf "c2"
+        >> Expect.all
+            [ Query.find [ tag "button" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-expanded" "false") ]
+            , Query.hasNot [ exactText "The server needs a port" ]
+            , Query.hasNot [ dataPart "follows-status" ]
+            ]
 
 
 pageSavedBeforeShift : String

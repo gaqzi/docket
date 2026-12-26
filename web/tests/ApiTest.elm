@@ -1,6 +1,7 @@
 module ApiTest exposing (suite)
 
 import Api
+import Board
 import Dict
 import Expect
 import Http
@@ -195,6 +196,48 @@ suite =
                         , headers = [ ( "Docket-Page", "page-1" ) ]
                         , body = Nothing
                         }
+        , test "the earlier card request gets /api/cards/<id> with the page id header and no body" <|
+            \_ ->
+                Api.earlierCardRequest "page-1" "c1"
+                    |> asComparable
+                    |> Expect.equal
+                        { method = "GET"
+                        , url = "/api/cards/c1"
+                        , headers = [ ( "Docket-Page", "page-1" ) ]
+                        , body = Nothing
+                        }
+        , describe "the earlier card's reply"
+            ([ ( "of a card is that card, read as sent and with no answer"
+               , Http.GoodStatus_ metadata """{"id":"c1","source":"story-1","briefing":"The server needs a port","briefingDoc":[],"kind":"story","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free.","whyDoc":[],"details":[],"follows":{"card":"c0","question":"Which host?","answer":""}}"""
+               , Ok
+                    { id = "c1"
+                    , source = "story-1"
+                    , briefing = "The server needs a port"
+                    , briefingDoc = []
+                    , question = "Which port?"
+                    , options = [ "8080", "9090" ]
+                    , recommendation = "Use 8080"
+                    , why = "It is free."
+                    , whyDoc = []
+                    , details = []
+                    , status = Board.Sent
+                    , answer = ""
+                    , kind = "story"
+                    , follows = Just { card = "c0", question = "Which host?", answer = "" }
+                    }
+               )
+             , ( "of a 404 is the server's error", bad 404 """{"error":"thread c1 is no longer in docket's log files"}""", Err "thread c1 is no longer in docket's log files" )
+             , ( "of a 500 is the server's error", bad 500 """{"error":"cannot read the closed log file log-1.jsonl"}""", Err "cannot read the closed log file log-1.jsonl" )
+             , ( "of a network error says the server cannot be reached", Http.NetworkError_, Err "Cannot reach the server" )
+             ]
+                |> List.map
+                    (\( name, response, result ) ->
+                        test name <|
+                            \_ ->
+                                Api.earlierCardResult response
+                                    |> Expect.equal result
+                    )
+            )
         , test "the bead request keeps a dotted id whole" <|
             \_ ->
                 Api.beadRequest "page-1" "bl-3.1" "/work/blog"

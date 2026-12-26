@@ -58,6 +58,7 @@ type alias Model =
     , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
     , backlogLabels : String -- the text of the field "Find by label"
     , optionDetails : Dict String String
+    , earlier : Dict String Piece.Earlier -- the open quotes, by the card above which each is
     , focused : Maybe String
     , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
     , choosing : Maybe Backlog.Ref -- the bead whose priority choices are open
@@ -271,6 +272,8 @@ type Msg
     | ReportLoaded (Result String Report)
     | BeadOpened String String
     | BeadLoaded String (Result String Bead)
+    | EarlierPressed String String -- the follow-up's card id and the earlier card's
+    | EarlierLoaded String (Result String Card) -- by the follow-up's card id
     | BeadHovered String String Piece.Anchor
     | BeadHoverEnded
     | BeadTitled String (Result String Bead)
@@ -1231,6 +1234,7 @@ init flags =
             , foldedBacklogProjects = Set.empty
             , backlogLabels = ""
             , optionDetails = Dict.empty
+            , earlier = Dict.empty
             , focused = Nothing
             , focusedBead = Nothing
             , choosing = Nothing
@@ -3280,6 +3284,16 @@ step msg model =
         BeadLoaded id result ->
             ( { model | bead = Maybe.map (withBeadResult id result) model.bead }, Cmd.none )
 
+        EarlierPressed card _ ->
+            if Dict.member card model.earlier then
+                ( { model | earlier = Dict.remove card model.earlier }, Cmd.none )
+
+            else
+                ( { model | earlier = Dict.insert card Piece.EarlierLoading model.earlier }, commandsFor model msg )
+
+        EarlierLoaded card result ->
+            ( { model | earlier = withEarlierResult card result model.earlier }, Cmd.none )
+
         BeadHovered id _ anchor ->
             let
                 asking : Bool
@@ -4755,6 +4769,7 @@ encodeModelWithBoard board model =
             ++ encodeRemoving model.removing
             ++ encodeScrollAwaitsSend model.scrollAwaitsSend
             ++ encodeLost model.lost
+            ++ encodeOpenQuotes model.earlier
         )
 
 
@@ -5438,6 +5453,15 @@ encodeMsg msg =
         BeadLoaded id (Err error) ->
             tagged "BeadLoaded" [ ( "id", Encode.string id ), ( "error", Encode.string error ) ]
 
+        EarlierPressed card earlier ->
+            tagged "EarlierPressed" [ ( "card", Encode.string card ), ( "earlier", Encode.string earlier ) ]
+
+        EarlierLoaded card (Ok earlier) ->
+            tagged "EarlierLoaded" [ ( "card", Encode.string card ), ( "earlier", Board.encodeCard earlier ) ]
+
+        EarlierLoaded card (Err error) ->
+            tagged "EarlierLoaded" [ ( "card", Encode.string card ), ( "error", Encode.string error ) ]
+
         BeadHovered id project anchor ->
             tagged "BeadHovered"
                 [ ( "id", Encode.string id )
@@ -5881,6 +5905,19 @@ msgDecoder =
                                         ]
                                 )
 
+                    "EarlierPressed" ->
+                        Decode.map2 EarlierPressed (Decode.field "card" Decode.string) (Decode.field "earlier" Decode.string)
+
+                    "EarlierLoaded" ->
+                        Decode.field "card" Decode.string
+                            |> Decode.andThen
+                                (\card ->
+                                    Decode.oneOf
+                                        [ Decode.map (EarlierLoaded card << Ok) (Decode.field "earlier" Board.cardDecoder)
+                                        , Decode.map (EarlierLoaded card << Err) (Decode.field "error" Decode.string)
+                                        ]
+                                )
+
                     "BeadHovered" ->
                         Decode.map3 BeadHovered
                             (Decode.field "id" Decode.string)
@@ -6073,7 +6110,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost earlier ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -6094,6 +6131,7 @@ modelDecoder =
                         , foldedBacklogProjects = foldedBacklogProjects
                         , backlogLabels = backlogLabels
                         , optionDetails = optionDetails
+                        , earlier = earlier
                         , focused = focused
                         , focusedBead = focusedBead
                         , choosing = choosing
@@ -6204,6 +6242,44 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
         |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "lost" (Decode.map Just lostDecoder), Decode.succeed Nothing ])
+        |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
+
+
+{-| Nothing is written when no quote is open.
+-}
+encodeOpenQuotes : Dict String Piece.Earlier -> List ( String, Encode.Value )
+encodeOpenQuotes quotes =
+    if Dict.isEmpty quotes then
+        []
+
+    else
+        [ ( "earlier", Encode.dict identity encodeEarlier quotes ) ]
+
+
+encodeEarlier : Piece.Earlier -> Encode.Value
+encodeEarlier content =
+    case content of
+        Piece.EarlierShort ->
+            Encode.null
+
+        Piece.EarlierLoading ->
+            Encode.object [ ( "loading", Encode.bool True ) ]
+
+        Piece.EarlierShown card ->
+            Encode.object [ ( "card", Board.encodeCard card ) ]
+
+        Piece.EarlierRefused why ->
+            Encode.object [ ( "error", Encode.string why ) ]
+
+
+earlierDecoder : Decoder Piece.Earlier
+earlierDecoder =
+    Decode.oneOf
+        [ Decode.null Piece.EarlierShort
+        , Decode.map (\_ -> Piece.EarlierLoading) (Decode.field "loading" Decode.bool)
+        , Decode.map Piece.EarlierShown (Decode.field "card" Board.cardDecoder)
+        , Decode.map Piece.EarlierRefused (Decode.field "error" Decode.string)
+        ]
 
 
 beadHoverDecoder : Decoder BeadHover
@@ -6348,6 +6424,13 @@ requestsFor model msg =
 
         BeadOpened id project ->
             [ Api.beadRequest model.page id project ]
+
+        EarlierPressed card earlier ->
+            if Dict.member card model.earlier then
+                []
+
+            else
+                [ Api.earlierCardRequest model.page earlier ]
 
         BeadHovered id project _ ->
             if Dict.member id model.beadTitles || Set.member id model.beadsInFlight then
@@ -6604,6 +6687,9 @@ expectOfMsg model msg =
 
         BeadHovered id _ _ ->
             expectTitle id
+
+        EarlierPressed card _ ->
+            Http.expectStringResponse (EarlierLoaded card) Api.earlierCardResult
 
         FileOpened session path _ ->
             Http.expectStringResponse (FileLoaded session path) Api.fileResult
@@ -7867,9 +7953,14 @@ viewCard model session position card =
         place =
             placeOf model card
 
-        typed : String
-        typed =
-            Maybe.withDefault "" (Dict.get card.id model.typed)
+        inputs : String
+        inputs =
+            inputsOf (Dict.get card.id model.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.typed))
+
+        -- The value the model holds, not a new one, so that lazy sees it as is.
+        earlier : Piece.Earlier
+        earlier =
+            Maybe.withDefault Piece.EarlierShort (Dict.get card.id model.earlier)
 
         seat : Int
         seat =
@@ -7877,10 +7968,10 @@ viewCard model session position card =
     in
     case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
         ( Nothing, Just mark ) ->
-            lazyMarkedCardView session seat mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session seat mark place inputs model.open earlier model.board.prefixes
 
         ( Nothing, Nothing ) ->
-            lazyCardView session seat card place typed model.open model.optionDetails model.board.prefixes
+            lazyCardView session seat card place inputs model.open earlier model.board.prefixes
 
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
@@ -7894,7 +7985,7 @@ viewCard model session position card =
                     , refused = held.note.refused
                     }
             in
-            lazyMarkedCardView session seat mark place typed model.open model.optionDetails model.board.prefixes
+            lazyMarkedCardView session seat mark place inputs model.open earlier model.board.prefixes
 
 
 {-| A card's position and what its box is told of Shift, as one Int: lazy takes
@@ -7942,24 +8033,60 @@ fromSeat seat =
     )
 
 
-lazyCardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+{-| The option whose details a card shows and what is typed on it, as one
+String: lazy takes no more than eight arguments, and compares a String by its
+value. fromInputs reads it back.
+-}
+inputsOf : Maybe String -> String -> String
+inputsOf shownOption typed =
+    case shownOption of
+        Just option ->
+            String.fromInt (String.length option) ++ ":" ++ option ++ typed
+
+        Nothing ->
+            ":" ++ typed
+
+
+fromInputs : String -> ( Maybe String, String )
+fromInputs inputs =
+    let
+        size : String
+        size =
+            String.indexes ":" inputs
+                |> List.head
+                |> Maybe.map (\colon -> String.left colon inputs)
+                |> Maybe.withDefault ""
+
+        rest : String
+        rest =
+            String.dropLeft (String.length size + 1) inputs
+    in
+    case String.toInt size of
+        Just length ->
+            ( Just (String.left length rest), String.dropLeft length rest )
+
+        Nothing ->
+            ( Nothing, rest )
+
+
+lazyCardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
 lazyCardView =
-    Html.Lazy.lazy8 (\session seat card place typed open optionDetails prefixes -> cardView session seat card place typed open optionDetails prefixes)
+    Html.Lazy.lazy8 (\session seat card place inputs open earlier prefixes -> cardView session seat card place inputs open earlier prefixes)
 
 
-cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
-cardView session seat card place typed open optionDetails prefixes =
-    Piece.card (cardConfig session seat card place typed open optionDetails prefixes)
+cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+cardView session seat card place inputs open earlier prefixes =
+    Piece.card (cardConfig session seat card place inputs open earlier prefixes)
 
 
-lazyMarkedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
+lazyMarkedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
 lazyMarkedCardView =
-    Html.Lazy.lazy8 (\session seat mark place typed open optionDetails prefixes -> markedCardView session seat mark place typed open optionDetails prefixes)
+    Html.Lazy.lazy8 (\session seat mark place inputs open earlier prefixes -> markedCardView session seat mark place inputs open earlier prefixes)
 
 
-markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Dict String String -> List String -> Html Msg
-markedCardView session seat mark place typed open optionDetails prefixes =
-    Piece.notedCard mark (cardConfig session seat mark.card place typed open optionDetails prefixes)
+markedCardView : Session -> Int -> Sync.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+markedCardView session seat mark place inputs open earlier prefixes =
+    Piece.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
 
 
 cardConfig :
@@ -7969,13 +8096,16 @@ cardConfig :
     -> Piece.Place
     -> String
     -> Set ( String, String )
-    -> Dict String String
+    -> Piece.Earlier
     -> List String
     -> Piece.CardConfig Msg
-cardConfig session seat card place typed open optionDetails prefixes =
+cardConfig session seat card place inputs open earlier prefixes =
     let
         ( position, shift ) =
             fromSeat seat
+
+        ( shownOption, typed ) =
+            fromInputs inputs
     in
     { position = position
     , shift = Maybe.map (shiftKeyFor card.id) shift
@@ -7983,7 +8113,7 @@ cardConfig session seat card place typed open optionDetails prefixes =
     , answer = answerOf card
     , place = place
     , details = \title -> Set.member ( card.id, title ) open
-    , optionDetails = Dict.get card.id optionDetails
+    , optionDetails = shownOption
     , onPick = AnswerPressed card.id
     , onPark = LaterPressed card.id
     , onType = TypedChanged card.id
@@ -8003,7 +8133,31 @@ cardConfig session seat card place typed open optionDetails prefixes =
     , project = session.project
     , onFile = FileOpened session.session
     , onPress = pressDecoder
+    , earlier =
+        { content = earlier
+        , onPress = EarlierPressed card.id (card.follows |> Maybe.map .card |> Maybe.withDefault "")
+        }
     }
+
+
+{-| The open quotes with the reply put in the one that waits for it; a quote
+folded since it asked stays folded. A good reply also replaces a refusal, as
+the failure may be of an earlier press's request.
+-}
+withEarlierResult : String -> Result String Card -> Dict String Piece.Earlier -> Dict String Piece.Earlier
+withEarlierResult card result quotes =
+    case ( Dict.get card quotes, result ) of
+        ( Just Piece.EarlierLoading, Ok shown ) ->
+            Dict.insert card (Piece.EarlierShown shown) quotes
+
+        ( Just (Piece.EarlierRefused _), Ok shown ) ->
+            Dict.insert card (Piece.EarlierShown shown) quotes
+
+        ( Just Piece.EarlierLoading, Err why ) ->
+            Dict.insert card (Piece.EarlierRefused why) quotes
+
+        _ ->
+            quotes
 
 
 {-| What this box is told of Shift; nothing on a computer.

@@ -144,6 +144,7 @@ heading answer place =
         , onFieldFocus = ()
         , onFieldBlur = ()
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = () }
         , shift = Nothing
         , optionKeys = []
         , typed = ""

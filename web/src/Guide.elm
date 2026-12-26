@@ -318,6 +318,7 @@ viewSampleCard noop position answer place detailsOpen kind =
         , project = "/work/shop"
         , onFile = \_ _ -> noop
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = noop }
         }
 
 

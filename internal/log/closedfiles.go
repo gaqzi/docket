@@ -32,6 +32,17 @@ func ClosedFiles(path string) ([]string, error) {
 	return paths, nil
 }
 
+// ClosedFiles returns ClosedFiles of the log's path, and none for a Log made by
+// New, which has no path. Unlike the other methods it is safe to call while
+// another goroutine uses the Log, as it reads only the path, which never
+// changes.
+func (l *Log) ClosedFiles() ([]string, error) {
+	if l.path == "" {
+		return nil, nil
+	}
+	return ClosedFiles(l.path)
+}
+
 // closedName is one closed name in the log's folder, and what it leads to.
 type closedName struct {
 	path   string

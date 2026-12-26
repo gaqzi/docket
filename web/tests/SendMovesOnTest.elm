@@ -34,6 +34,16 @@ suite =
                 , { name = "with only parked cards left nothing is active", cards = ( [ answered "c1", answered "c2" ], [ answered "c3", parked "c4" ] ), before = "c2", sent = "s1", want = Nothing }
                 ]
             )
+        , test "a send moves on to the next open card of the page, never to an opened earlier card" <|
+            \_ ->
+                twoStacks ( [ followUp "c2" ], [ open "c3" ] )
+                    |> applied
+                        [ Main.EarlierPressed "c2" "c0"
+                        , Main.EarlierLoaded "c2" (Ok (open "c0"))
+                        , Main.CardFocused "c2"
+                        , Main.SendKeyed "s1"
+                        ]
+                    |> activeIs (Just ( "c3", "s2" ))
         , test "the next stack comes before a card skipped in an earlier stack" <|
             \_ ->
                 loaded 1 [ stack "s1" [ open "c1" ], stack "s2" [ answered "c3" ], stack "s3" [ open "c5" ] ]
@@ -341,6 +351,18 @@ answered cardId =
             open cardId
     in
     { base | status = Answered, answer = "yes" }
+
+
+{-| An answered card that continues the settled ask c0.
+-}
+followUp : String -> Board.Card
+followUp cardId =
+    let
+        base : Board.Card
+        base =
+            answered cardId
+    in
+    { base | follows = Just { card = "c0", question = "Which host?", answer = "yes" } }
 
 
 parked : String -> Board.Card

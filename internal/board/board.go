@@ -960,18 +960,25 @@ func postedBriefing(d Posted) string {
 // post adds the cards of the call, with the trees rendered and the cards they
 // follow found beforehand.
 func (s *State) post(l log.Line, d Posted, docs cardtext.Docs, followed []*entry) {
-	briefing := postedBriefing(d)
 	for i, a := range d.Asks {
-		details := []CardDetail{}
-		for j, det := range a.Details {
-			details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Asks[i].Details[j], Option: det.Option})
-		}
-		e := &entry{session: l.Session, changed: s.seq, follows: followed[i], card: Card{ID: a.ID, Source: d.Source, Briefing: briefing, BriefingDoc: docs.Briefing,
-			Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Asks[i].Why,
-			Details: details, Status: "open", Follows: loggedQuote(a)}}
+		card := postedCard(d, a, docs.Briefing, docs.Asks[i])
+		card.Status = "open"
+		e := &entry{session: l.Session, changed: s.seq, follows: followed[i], card: card}
 		s.asked = append(s.asked, e)
 		s.cards[a.ID] = e
 	}
+}
+
+// postedCard is the card of an ask of the call, with its trees rendered and no
+// status or answer.
+func postedCard(d Posted, a Ask, briefing []richtext.Block, docs cardtext.AskDocs) Card {
+	details := []CardDetail{}
+	for i, det := range a.Details {
+		details = append(details, CardDetail{Title: det.Title, Body: det.Body, BodyDoc: docs.Details[i], Option: det.Option})
+	}
+	return Card{ID: a.ID, Source: d.Source, Briefing: postedBriefing(d), BriefingDoc: briefing,
+		Kind: d.Kind, Question: a.Question, Options: a.Options, Recommendation: a.Recommendation, Why: a.Why, WhyDoc: docs.Why,
+		Details: details, Follows: loggedQuote(a)}
 }
 
 // change sets the card's status and answer, remembering what they were.

@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -138,6 +138,16 @@ type alias ShiftKey msg =
     }
 
 
+{-| What the quote above a card's question shows: only itself, or the earlier
+card it quotes, on its way, here or refused.
+-}
+type Earlier
+    = EarlierShort
+    | EarlierLoading
+    | EarlierShown Board.Card
+    | EarlierRefused String
+
+
 {-| What one card is drawn from.
 -}
 type alias CardConfig msg =
@@ -167,6 +177,7 @@ type alias CardConfig msg =
     , project : String
     , onFile : String -> Maybe Int -> msg
     , onPress : Decoder msg
+    , earlier : { content : Earlier, onPress : msg }
     }
 
 
@@ -249,7 +260,7 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            (viewFollows config.card.follows
+            (viewFollows config
                 ++ viewHeading config.answer place config.card.kind (textLinks config config.card.question)
                 :: viewContent drawn locked { config | place = place }
                 ++ marks
@@ -257,29 +268,152 @@ cardWith locked marks config =
         ]
 
 
-{-| The earlier ask a card continues, as plain text above its own question.
+{-| The earlier ask a card continues, quoted above its own question. A quote
+that names its card is a button that opens that card in its place.
 -}
-viewFollows : Maybe Board.Quote -> List (Html msg)
-viewFollows follows =
-    case follows of
+viewFollows : CardConfig msg -> List (Html msg)
+viewFollows config =
+    case config.card.follows of
         Nothing ->
             []
 
         Just quote ->
-            [ div [ attribute "data-part" "follows", class "follows" ]
-                (div [ attribute "data-part" "follows-question" ] [ text quote.question ]
-                    :: viewFollowsAnswer quote.answer
+            -- Keyed so the button keeps its node, and with it the focus, when
+            -- the earlier card's own quote comes in above it.
+            [ Keyed.node "div"
+                [ attribute "data-part" "follows", class "follows" ]
+                (if quote.card == "" then
+                    viewQuoteLines quote
+
+                 else
+                    viewQuoteOfCard config quote
                 )
             ]
 
 
-viewFollowsAnswer : String -> List (Html msg)
+{-| The question and, when there is one, the answer of a quote, as plain text.
+-}
+viewQuoteLines : Board.Quote -> List ( String, Html msg )
+viewQuoteLines quote =
+    ( "question", viewFollowsQuestion quote.question ) :: viewFollowsAnswer quote.answer
+
+
+viewFollowsQuestion : String -> Html msg
+viewFollowsQuestion question =
+    div [ attribute "data-part" "follows-question" ] [ text question ]
+
+
+viewFollowsAnswer : String -> List ( String, Html msg )
 viewFollowsAnswer answer =
     if answer == "" then
         []
 
     else
-        [ div [ attribute "data-part" "follows-answer" ] [ text answer ] ]
+        [ ( "answer", div [ attribute "data-part" "follows-answer" ] [ text answer ] ) ]
+
+
+viewQuoteOfCard : CardConfig msg -> Board.Quote -> List ( String, Html msg )
+viewQuoteOfCard config quote =
+    case config.earlier.content of
+        EarlierShort ->
+            [ viewQuoteButton "false" config.earlier.onPress (List.map Tuple.second (viewQuoteLines quote)) ]
+
+        EarlierLoading ->
+            viewQuoteAwaiting config.earlier.onPress quote "Loading"
+
+        EarlierRefused why ->
+            viewQuoteAwaiting config.earlier.onPress quote why
+
+        EarlierShown shown ->
+            viewEarlierCard config quote shown
+
+
+viewQuoteButton : String -> msg -> List (Html msg) -> ( String, Html msg )
+viewQuoteButton expanded onPress lines =
+    ( "button"
+    , button [ type_ "button", class "follows-press", attribute "aria-expanded" expanded, onClick onPress ] lines
+    )
+
+
+{-| An open quote with no earlier card to show, and why.
+-}
+viewQuoteAwaiting : msg -> Board.Quote -> String -> List ( String, Html msg )
+viewQuoteAwaiting onPress quote status =
+    viewQuoteButton "true" onPress [ viewFollowsQuestion quote.question ]
+        :: viewFollowsAnswer quote.answer
+        ++ [ ( "status", div [ attribute "data-part" "follows-status" ] [ text status ] ) ]
+
+
+{-| The whole earlier card, read-only. The answer is the quote's: it marks its
+option, or stands below the options when it is none of them.
+-}
+viewEarlierCard : CardConfig msg -> Board.Quote -> Board.Card -> List ( String, Html msg )
+viewEarlierCard config quote shown =
+    let
+        ownWords : String
+        ownWords =
+            if List.member quote.answer shown.options then
+                ""
+
+            else
+                quote.answer
+
+        underNoOption : Board.Detail -> Bool
+        underNoOption detail =
+            detail.option
+                |> Maybe.map (\option -> not (List.member option shown.options))
+                |> Maybe.withDefault True
+    in
+    viewEarlierQuote shown.follows
+        ++ [ viewQuoteButton "true" config.earlier.onPress [ viewFollowsQuestion quote.question ]
+           , ( "briefing", div [ attribute "data-part" "follows-briefing" ] [ lazyRichText (linksOf config) shown.briefingDoc ] )
+           , ( "options", div [ attribute "data-part" "follows-options" ] (List.map (viewEarlierOption config quote.answer shown.details) shown.options) )
+           ]
+        ++ viewFollowsAnswer ownWords
+        ++ ( "suggestion"
+           , div [ attribute "data-part" "follows-suggestion" ]
+                (lazySuggestion (linksOf config) shown.recommendation shown.whyDoc
+                    :: viewWhyRest (linksOf config) shown.whyDoc
+                )
+           )
+        :: List.indexedMap
+            (\index detail -> ( "detail-" ++ String.fromInt index, div [ attribute "data-part" "follows-detail" ] (viewEarlierDetail config detail) ))
+            (List.filter underNoOption shown.details)
+
+
+viewEarlierQuote : Maybe Board.Quote -> List ( String, Html msg )
+viewEarlierQuote follows =
+    case follows of
+        Nothing ->
+            []
+
+        Just quote ->
+            [ ( "earlier", Keyed.node "div" [ attribute "data-part" "follows-earlier" ] (viewQuoteLines quote) ) ]
+
+
+viewEarlierOption : CardConfig msg -> String -> List Board.Detail -> String -> Html msg
+viewEarlierOption config answer allDetails option =
+    div
+        (attribute "data-part" "follows-option"
+            :: (if option == answer then
+                    [ attribute "data-state" "answer" ]
+
+                else
+                    []
+               )
+        )
+        (div [] (textLinks config option)
+            :: List.map
+                (\detail -> div [] (viewEarlierDetail config detail))
+                (List.filter (\detail -> detail.option == Just option) allDetails)
+        )
+
+
+viewEarlierDetail : CardConfig msg -> Board.Detail -> List (Html msg)
+viewEarlierDetail config detail =
+    [ div [ class "detail-title" ] (textLinks config detail.title)
+    , lazyRichText (linksOf config) detail.bodyDoc
+    ]
 
 
 viewContent : Drawn -> Bool -> CardConfig msg -> List (Html msg)

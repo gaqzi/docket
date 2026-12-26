@@ -100,6 +100,9 @@ suite =
                 , ( "BeadLoaded Ok with every field", Main.BeadLoaded "sh-12" (Ok fullBead) )
                 , ( "BeadLoaded Ok with only a title and status", Main.BeadLoaded "sh-12" (Ok { fullBead | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }) )
                 , ( "BeadLoaded Err", Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop") )
+                , ( "EarlierPressed", Main.EarlierPressed "c2" "c1" )
+                , ( "EarlierLoaded Ok", Main.EarlierLoaded "c2" (Ok earlierCard) )
+                , ( "EarlierLoaded Err", Main.EarlierLoaded "c2" (Err "thread c1 is no longer in docket's log files") )
                 , ( "BeadHovered", Main.BeadHovered "sh-12" "/work/shop" { left = 110.5, bottom = 236 } )
                 , ( "BeadHoverEnded", Main.BeadHoverEnded )
                 , ( "BeadTitled Ok", Main.BeadTitled "sh-12" (Ok fullBead) )
@@ -350,6 +353,24 @@ richBoard =
               }
             ]
         ]
+    }
+
+
+{-| An earlier card as its reply is read, with trees and a quote of its own.
+-}
+earlierCard : Board.Card
+earlierCard =
+    let
+        card : Board.Card
+        card =
+            Fixtures.cardWithDetail
+    in
+    { card
+        | status = Board.Sent
+        , kind = "story"
+        , briefingDoc = [ RichText.Paragraph [ RichText.Strong [ RichText.Text "b" ] ] ]
+        , whyDoc = [ RichText.Heading 2 [ RichText.Text "w" ] ]
+        , follows = Just { card = "c0", question = "Which host?", answer = "" }
     }
 
 

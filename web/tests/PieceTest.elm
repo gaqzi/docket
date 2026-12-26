@@ -1220,6 +1220,7 @@ cardWithoutDetails place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1264,6 +1265,7 @@ optionDetailsCardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1309,6 +1311,7 @@ optionDetailsOnDCardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
@@ -1353,6 +1356,7 @@ optionDetailsOnECardAt place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
@@ -1406,6 +1410,7 @@ cardConfig place details answer =
     , onFieldFocus = FieldFocusedMsg
     , onFieldBlur = FieldBlurredMsg
     , onPress = Decode.fail "no press is heard"
+    , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
     , shift = Nothing
     , optionKeys = [ "a", "b" ]
     , typed = ""
@@ -1441,6 +1446,7 @@ optionBoxCard shown =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1491,6 +1497,7 @@ cardTyped typed place =
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
+        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = typed

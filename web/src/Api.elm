@@ -1,7 +1,8 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
+import Board
 import Dict
 import File exposing (File)
 import Http
@@ -230,6 +231,18 @@ beadRequest page id project =
     }
 
 
+{-| Reads the whole of an earlier card, by its id.
+-}
+earlierCardRequest : String -> String -> Request
+earlierCardRequest page id =
+    { method = "GET"
+    , url = "/api/cards/" ++ Url.percentEncode id
+    , headers = pageHeaders page
+    , body = Nothing
+    , timeout = Just 30000
+    }
+
+
 {-| Reads a file of the session's project, by the path as the card wrote it.
 -}
 fileRequest : String -> String -> String -> Request
@@ -349,6 +362,34 @@ beadResult response =
 
         Http.Timeout_ ->
             Err "The server did not answer in time"
+
+        Http.NetworkError_ ->
+            Err "Cannot reach the server"
+
+
+{-| Reads the server's answer to an earlier card request: Ok the card, Err the
+error text.
+-}
+earlierCardResult : Http.Response String -> Result String Board.Card
+earlierCardResult response =
+    case response of
+        Http.GoodStatus_ _ body ->
+            Decode.decodeString Board.sentCardDecoder body
+                |> Result.mapError (\e -> "The server's reply was not understood: " ++ Decode.errorToString e)
+
+        Http.BadStatus_ metadata body ->
+            case Decode.decodeString (Decode.field "error" Decode.string) body of
+                Ok text ->
+                    Err text
+
+                Err _ ->
+                    Err ("The server refused the card (status " ++ String.fromInt metadata.statusCode ++ ")")
+
+        Http.BadUrl_ url ->
+            Err ("Bad url " ++ url)
+
+        Http.Timeout_ ->
+            Err "Cannot reach the server"
 
         Http.NetworkError_ ->
             Err "Cannot reach the server"

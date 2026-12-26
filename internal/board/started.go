@@ -31,3 +31,10 @@ func (s *State) notHeld(id string) error {
 	}
 	return refuse(NotFound, "unknown thread %s", id)
 }
+
+// Given reports whether id is a card id that has been given, whether or not the
+// state holds the card.
+func (s *State) Given(id string) bool {
+	number, ok := idNumber("c", id)
+	return ok && number <= s.LastCard
+}

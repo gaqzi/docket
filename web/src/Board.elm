@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -461,14 +461,27 @@ messageDocDecoder message =
 
 cardDecoder : Decoder Card
 cardDecoder =
+    cardReadAs (Decode.field "status" statusDecoder) (Decode.field "answer" Decode.string)
+
+
+{-| Reads a card as GET /api/cards/{id} answers it, with no status and no answer:
+it is read as sent and with no answer.
+-}
+sentCardDecoder : Decoder Card
+sentCardDecoder =
+    cardReadAs (Decode.succeed Sent) (Decode.succeed "")
+
+
+cardReadAs : Decoder Status -> Decoder String -> Decoder Card
+cardReadAs status answer =
     Decode.map2 Tuple.pair
         (Decode.oneOf [ Decode.field "briefing" Decode.string, Decode.field "blocks" Decode.string ])
         (Decode.field "why" Decode.string)
-        |> Decode.andThen (\( briefing, why ) -> cardWith briefing why)
+        |> Decode.andThen (\( briefing, why ) -> cardWith status answer briefing why)
 
 
-cardWith : String -> String -> Decoder Card
-cardWith briefing why =
+cardWith : Decoder Status -> Decoder String -> String -> String -> Decoder Card
+cardWith status answer briefing why =
     Decode.succeed Card
         |> andMap (Decode.field "id" Decode.string)
         |> andMap (Decode.field "source" Decode.string)
@@ -480,8 +493,8 @@ cardWith briefing why =
         |> andMap (Decode.succeed why)
         |> andMap (docOr "whyDoc" why)
         |> andMap (Decode.field "details" (Decode.list detailDecoder))
-        |> andMap (Decode.field "status" statusDecoder)
-        |> andMap (Decode.field "answer" Decode.string)
+        |> andMap status
+        |> andMap answer
         -- "" on a board saved before kinds existed
         |> andMap (optionalString "kind")
         |> andMap followsFieldDecoder

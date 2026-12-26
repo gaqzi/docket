@@ -142,34 +142,47 @@ until a reply is timed.
 -}
 timeSince : State -> Time.Posix -> String
 timeSince (State state) time =
-    let
-        clock : String
-        clock =
+    case Maybe.map (\now -> dayOf (State state) now - dayOf (State state) time) state.repliedAt of
+        Just 0 ->
             timeOfDay (State state) time
 
+        Just 1 ->
+            "yesterday " ++ timeOfDay (State state) time
+
+        _ ->
+            dateAndTime (State state) time
+
+
+{-| The time whose parts in UTC are those of that time in the page's zone.
+-}
+inZone : State -> Time.Posix -> Time.Posix
+inZone (State state) time =
+    let
         -- zoneOffset counts round the clock; a day needs the zone itself,
         -- taken to be from 10 hours behind UTC to under 14 ahead.
         offset : Int
         offset =
             modBy 1440 (state.offset + 600) - 600
-
-        local : Time.Posix -> Time.Posix
-        local utc =
-            Time.millisToPosix (Time.posixToMillis utc + offset * 60000)
-
-        day : Time.Posix -> Int
-        day utc =
-            floor (toFloat (Time.posixToMillis (local utc)) / 86400000)
     in
-    case Maybe.map (\now -> day now - day time) state.repliedAt of
-        Just 0 ->
-            clock
+    Time.millisToPosix (Time.posixToMillis time + offset * 60000)
 
-        Just 1 ->
-            "yesterday " ++ clock
 
-        _ ->
-            String.fromInt (Time.toDay Time.utc (local time)) ++ " " ++ monthName (Time.toMonth Time.utc (local time)) ++ " " ++ clock
+{-| The day the time falls on in the page's zone, in days since 1 Jan 1970.
+-}
+dayOf : State -> Time.Posix -> Int
+dayOf state time =
+    floor (toFloat (Time.posixToMillis (inZone state time)) / 86400000)
+
+
+{-| D Mon HH:MM in the page's zone.
+-}
+dateAndTime : State -> Time.Posix -> String
+dateAndTime state time =
+    String.fromInt (Time.toDay Time.utc (inZone state time))
+        ++ " "
+        ++ monthName (Time.toMonth Time.utc (inZone state time))
+        ++ " "
+        ++ timeOfDay state time
 
 
 monthName : Time.Month -> String

@@ -27,4 +27,6 @@ After changing a decision, run `script/decisions` and include `docs/decisions.md
 
 On each commit, run `script/test --target=<name>` for each language the
 commit changes. Run the full `script/test` once before the work lands on
-main.
+main. When the work changes Go code, also run
+`nix develop --command go tool bs-guards-go ci ./...` once then, after
+`script/test` and never beside it.

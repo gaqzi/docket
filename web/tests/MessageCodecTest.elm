@@ -114,6 +114,8 @@ suite =
                 , ( "EscapePressed", Main.EscapePressed )
                 , ( "KeyListToggled", Main.KeyListToggled )
                 , ( "KeyListClosed", Main.KeyListClosed )
+                , ( "LostThreadEscapable", Main.LostThreadEscapable "c1" )
+                , ( "LostThreadClosed", Main.LostThreadClosed )
                 , ( "PressStarted", Main.PressStarted )
                 , ( "PressEnded", Main.PressEnded )
                 , ( "BoardLoaded with notifications", Main.BoardLoaded Nothing (Ok notifyingBoard) )

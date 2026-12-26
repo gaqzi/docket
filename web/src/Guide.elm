@@ -89,6 +89,8 @@ view noop =
             , captioned "file error" (flowing (Piece.filePanel { path = "web/gone.go", content = Piece.FileFailed "web/gone.go was not found in /work/shop", line = Nothing, onClose = noop }))
             , captioned "file image" (flowing (Piece.filePanel { path = "img/cart.png", content = Piece.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
             , captioned "file coloured" (flowing (Piece.filePanel { path = "web/cart.go", content = Piece.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
+            , captioned "withdrawn while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
+            , captioned "sent while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "", sent = True, onClose = noop }))
             ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]

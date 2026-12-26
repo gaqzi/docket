@@ -254,6 +254,10 @@ test("the page's poll shows a new ask under its session without a reload", async
     await expect(page.locator("#card-c5")).toContainText("Which host?");
     await expect(page.locator('[data-place="focused"]')).toHaveCount(0);
     await expect(page.locator('[data-place="typing"]')).toHaveCount(0);
+
+    // The page takes nothing more until the dialog about it is closed.
+    await page.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
+    await drawn(page, () => expect(page.getByRole("alertdialog")).toHaveCount(0, notYet));
   });
 
   await test.step("a session waiting on a permission prompt is flagged in its stack with its last message folded to its first line, which opens on a press", async () => {

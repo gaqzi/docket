@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -2292,6 +2292,42 @@ threadlessKeyList config =
                     []
                )
         )
+
+
+{-| The dialog that says the thread being typed in went, over the whole page, with
+its question, what was typed, if anything, and an OK button. The button is left
+out of the Tab order, so that Enter and Space never press it.
+-}
+lostThread : { question : String, typed : String, sent : Bool, onClose : msg } -> Html msg
+lostThread config =
+    let
+        words : String
+        words =
+            if config.sent then
+                "This thread was sent from another page while you were typing"
+
+            else
+                "This thread was withdrawn while you were typing"
+    in
+    div [ class "lost-thread-cover" ]
+        [ div
+            [ class "lost-thread"
+            , attribute "data-piece" "lost-thread"
+            , attribute "data-state" "default"
+            , attribute "role" "alertdialog"
+            , attribute "aria-modal" "true"
+            , attribute "aria-label" words
+            ]
+            [ p [ attribute "data-part" "notice" ] [ text words ]
+            , p [ attribute "data-part" "question", class "question" ] [ text config.question ]
+            , if String.trim config.typed == "" then
+                text ""
+
+              else
+                p [ attribute "data-part" "typed" ] [ text config.typed ]
+            , button [ attribute "data-part" "close", tabindex -1, onClick config.onClose ] [ text "OK" ]
+            ]
+        ]
 
 
 keyPanel : msg -> List (Html msg) -> Html msg

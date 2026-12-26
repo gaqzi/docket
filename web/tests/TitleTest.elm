@@ -134,6 +134,7 @@ waitingSuite =
 boardWith : List Board.Card -> List Board.Unit -> Board.Board
 boardWith cards units =
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""

@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -52,6 +52,13 @@ priorityRequest page changeId bead priority =
 notificationsRequest : String -> String -> Bool -> Push.Subscription -> Request
 notificationsRequest page changeId on device =
     changeRequest page changeId "/api/notifications" (Just (Encode.object [ ( "on", Encode.bool on ), ( "subscription", Push.encodeSubscription device ) ]))
+
+
+{-| Turns the scheduler on or off.
+-}
+schedulerRequest : String -> String -> Bool -> Request
+schedulerRequest page changeId on =
+    changeRequest page changeId "/api/scheduler" (Just (Encode.object [ ( "on", Encode.bool on ) ]))
 
 
 {-| One attempt at a change. Its id stays the same on every attempt, so docket

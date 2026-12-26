@@ -317,6 +317,7 @@ type Msg
     | PressStarted
     | PressEnded
     | NotifyPressed
+    | SchedulerPressed Bool
     | PushFound (Maybe Push.Found)
     | PushTurnedOn Push.Subscription
     | PushTurnedOff Push.Subscription
@@ -1245,7 +1246,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False }
             , backlog = Nothing
             , layout = Layout.empty
             , slots = []
@@ -2258,6 +2259,9 @@ discardRestoredChanges msg model =
             discarded ()
 
         UndoKeyed ->
+            discarded ()
+
+        SchedulerPressed _ ->
             discarded ()
 
         PushTurnedOn _ ->
@@ -3382,6 +3386,9 @@ step msg model =
         ClosePressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
 
+        SchedulerPressed _ ->
+            ( { model | sync = queuedBy model msg }, commandsFor model msg )
+
         SuccessorPressed _ ->
             ( model, Cmd.none )
 
@@ -4009,7 +4016,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && not (tagsDiffer model.boardTag tag) then
                 noteHeldRefusals { held | boardTag = tag }
 
             else
@@ -4502,6 +4509,9 @@ changeOf model msg =
         MessagesDismissed session ->
             Just (Sync.dismissMessages model.page session model.sync)
 
+        SchedulerPressed on ->
+            Just (Sync.switchScheduler model.page on model.sync)
+
         PushTurnedOn device ->
             Just (Sync.turnNotifications model.page True device model.sync)
 
@@ -4644,6 +4654,9 @@ changeRequest page change =
 
         Sync.Notify notify ->
             Api.notificationsRequest page change.id notify.on notify.device
+
+        Sync.SwitchScheduler switch ->
+            Api.schedulerRequest page change.id switch.on
 
         Sync.Close session ->
             Api.closeRequest page change.id session
@@ -5930,6 +5943,9 @@ encodeMsg msg =
         NotifyPressed ->
             tagged "NotifyPressed" []
 
+        SchedulerPressed on ->
+            tagged "SchedulerPressed" [ ( "on", Encode.bool on ) ]
+
         PushFound found ->
             tagged "PushFound" [ ( "found", Maybe.map Push.encodeFound found |> Maybe.withDefault Encode.null ) ]
 
@@ -6592,6 +6608,9 @@ msgDecoder =
                     "NotifyPressed" ->
                         Decode.succeed NotifyPressed
 
+                    "SchedulerPressed" ->
+                        Decode.map SchedulerPressed (Decode.field "on" Decode.bool)
+
                     "PushFound" ->
                         Decode.map PushFound (Decode.field "found" (Decode.nullable Push.foundDecoder))
 
@@ -7044,6 +7063,9 @@ requestsFor model msg =
             changeRequests model msg
 
         RemoveConfirmed _ ->
+            changeRequests model msg
+
+        SchedulerPressed _ ->
             changeRequests model msg
 
         PushTurnedOn _ ->
@@ -7569,7 +7591,7 @@ viewBoard model =
 viewBacklog : Model -> List (Html Msg)
 viewBacklog model =
     if List.isEmpty (projectsOf model.backlog) then
-        []
+        [ viewScheduler model ]
 
     else
         let
@@ -7587,8 +7609,31 @@ viewBacklog model =
         in
         Piece.findField { words = model.backlogLabels, onType = BacklogLabelsTyped }
             :: Piece.selectionButton { count = List.length model.ticked, onStart = SelectionStartPressed }
+            :: viewScheduler model
             :: List.map (viewBacklogProject model) searched
             ++ nothing
+
+
+{-| The scheduler's switch, as the owner's newest press the board does not show
+says, else as the board does; nothing before the page has a board.
+-}
+viewScheduler : Model -> Html Msg
+viewScheduler model =
+    if model.boardArrived then
+        let
+            switching : { on : Maybe Bool, unsent : Bool }
+            switching =
+                Sync.switching model.sync
+        in
+        Piece.schedulerSwitch
+            { on = Maybe.withDefault model.board.schedulerOn switching.on
+            , unsent = switching.unsent
+            , refused = Sync.switchRefusal model.sync
+            , onPress = SchedulerPressed
+            }
+
+    else
+        text ""
 
 
 viewBacklogProject : Model -> ( Backlog.Project, Backlog.Found ) -> Html Msg

@@ -395,6 +395,7 @@ persistence =
 linking : Board.Board
 linking =
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""

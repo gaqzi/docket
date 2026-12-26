@@ -846,6 +846,30 @@ html:has(#selection-bar) {
   color: var(--disabled-ink);
 }
 
+.scheduler {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 800px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.scheduler button {
+  font: inherit;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.scheduler .refused {
+  color: var(--error-ink);
+  overflow-wrap: anywhere;
+}
+
 .start-box {
   position: fixed;
   top: var(--below-bar);

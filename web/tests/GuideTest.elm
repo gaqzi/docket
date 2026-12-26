@@ -514,6 +514,23 @@ suite =
                     |> Query.index 27
                     |> Query.find [ class "guide-flow" ]
                     |> Query.has [ piece "key-list" ]
+        , describe "the scheduler samples are scheduler pieces, off and on"
+            (List.map
+                (\( name, says, press ) ->
+                    test name <|
+                        \_ ->
+                            shown
+                                |> Query.find [ sampleNamed name ]
+                                |> Query.find [ piece "scheduler" ]
+                                |> Expect.all
+                                    [ Query.find [ part "state" ] >> Query.has [ exactText says ]
+                                    , Query.find [ tag "button" ] >> Query.has [ exactText press ]
+                                    ]
+                )
+                [ ( "scheduler off", "Scheduler off", "Start the scheduler" )
+                , ( "scheduler on", "Scheduler on", "Stop the scheduler" )
+                ]
+            )
         , test "the Work section shows a project holding a session holding unit lines" <|
             \_ ->
                 shown

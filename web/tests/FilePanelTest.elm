@@ -660,6 +660,7 @@ loadedOf path msgs =
 linking : Board.Board
 linking =
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""
@@ -717,6 +718,7 @@ linking =
 absoluteBoard : Board.Board
 absoluteBoard =
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""

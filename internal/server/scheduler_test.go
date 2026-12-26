@@ -365,6 +365,12 @@ func (e *schedEnv) onBoard(name string) any {
 	return decodeMap(e.t, got.body)[name]
 }
 
+// switchedLines is the log's scheduler.switched lines.
+func (e *schedEnv) switchedLines() []loggedLine {
+	e.t.Helper()
+	return slices.DeleteFunc(e.lines(), func(l loggedLine) bool { return l.Action != "scheduler.switched" })
+}
+
 // distinctStderr is each line written to stderr, once.
 func (e *schedEnv) distinctStderr() []string {
 	lines := strings.Split(strings.TrimSuffix(e.stderr.String(), "\n"), "\n")
@@ -429,6 +435,10 @@ func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
 	e.settle()
 
 	require.Empty(t, e.openings(), "expected no tab")
+	require.Equal(t, []loggedLine{
+		{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}},
+		{"p1", "scheduler.switched", map[string]any{"on": false, "change": "p1:s2", "format": "change"}},
+	}, e.switchedLines(), "expected one line for each press")
 	require.Equal(t, map[string]any{"on": false}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
 
@@ -1008,8 +1018,7 @@ func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testin
 	second := e.exec(r)
 
 	require.Equal(t, []reply{{200, "{}\n"}, {200, "{}\n"}}, []reply{first, second}, "expected both answered as done")
-	switched := slices.DeleteFunc(e.lines(), func(l loggedLine) bool { return l.Action != "scheduler.switched" })
-	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, switched, "expected one line")
+	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, e.switchedLines(), "expected one line")
 	require.Equal(t, map[string]any{"on": true}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
 }
 

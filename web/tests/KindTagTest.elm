@@ -40,6 +40,7 @@ suite =
                             (Main.BoardLoaded Nothing
                                 (Ok
                                     { notifications = Nothing
+                                    , schedulerOn = False
                                     , undo = Nothing
                                     , seq = 1
                                     , home = ""

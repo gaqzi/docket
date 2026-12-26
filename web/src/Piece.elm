@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -2757,6 +2757,33 @@ selectionButton config =
     in
     div (class "selection-bar" :: kept)
         [ button [ id "start-selected", disabled (config.count == 0), onClick config.onStart ] [ text label ] ]
+
+
+{-| Whether the scheduler is on, over one button for the other state, with the
+mark of a press not yet sent and why the last press was not applied.
+-}
+schedulerSwitch : { on : Bool, unsent : Bool, refused : Maybe String, onPress : Bool -> msg } -> Html msg
+schedulerSwitch config =
+    let
+        ( state, press ) =
+            if config.on then
+                ( "Scheduler on", "Stop the scheduler" )
+
+            else
+                ( "Scheduler off", "Start the scheduler" )
+    in
+    div [ class "scheduler", attribute "data-piece" "scheduler", attribute "data-state" "default" ]
+        (List.filterMap identity
+            [ Just (button [ onClick (config.onPress (not config.on)) ] [ text press ])
+            , Just (span [ attribute "data-part" "state" ] [ text state ])
+            , if config.unsent then
+                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
+
+              else
+                Nothing
+            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) config.refused
+            ]
+        )
 
 
 {-| The button that opens the report box.

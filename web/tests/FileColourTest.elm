@@ -332,6 +332,7 @@ update msg model =
 board : Board.Board
 board =
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""

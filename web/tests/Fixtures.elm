@@ -122,7 +122,7 @@ unitIn project sessionId id =
 
 board : Board.Board
 board =
-    { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
+    { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ cardWithDetail ] ] }
 
 
 {-| The page in the record that filing a report from this model would store, null

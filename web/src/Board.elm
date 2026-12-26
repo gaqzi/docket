@@ -15,6 +15,7 @@ type alias Board =
     , sessions : List Session
     , undo : Maybe String -- the card of the change an undo would take back
     , notifications : Maybe Notifications
+    , schedulerOn : Bool
     }
 
 
@@ -302,8 +303,8 @@ type Status
 
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo, notifications, units and running sessions replace the board's. Its cards replace those with the same id where they
-stand; new cards go after their session's, and new sessions after the rest. A
+undo, notifications, scheduler switch, units and running sessions replace the
+board's. Its cards replace those with the same id where they stand; new cards go after their session's, and new sessions after the rest. A
 session in the reply also replaces the session's project and what is said of it,
 such as what it waits for. A session the
 reply says was removed is dropped, and not added when the board has none.
@@ -414,6 +415,12 @@ decoder =
         (Decode.field "sessions" (Decode.list sessionDecoder))
         (Decode.maybe (Decode.field "undo" Decode.string))
         (Decode.maybe (Decode.field "notifications" notificationsDecoder))
+        |> Decode.map2 (|>)
+            (Decode.oneOf
+                [ Decode.at [ "scheduler", "on" ] Decode.bool
+                , Decode.succeed False -- a board saved before the scheduler existed
+                ]
+            )
 
 
 notificationsDecoder : Decoder Notifications
@@ -724,6 +731,12 @@ encodeWith cardEncoder board =
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])
+            ++ (if board.schedulerOn then
+                    [ ( "scheduler", Encode.object [ ( "on", Encode.bool True ) ] ) ]
+
+                else
+                    []
+               )
         )
 
 

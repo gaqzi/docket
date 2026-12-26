@@ -1352,6 +1352,7 @@ twoStacks =
                 , prefixes = []
                 , units = []
                 , notifications = Nothing
+                , schedulerOn = False
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
@@ -1455,7 +1456,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, undo = undo, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, schedulerOn = False, undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 {-| The open c2, which follows the card of that id: the board serves its quote
@@ -1510,6 +1511,7 @@ withClosable =
                 , prefixes = []
                 , units = []
                 , notifications = Nothing
+                , schedulerOn = False
                 , undo = Nothing
                 , sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ]
                 }
@@ -2317,6 +2319,15 @@ messageSuite =
                         , otherMessage
                         , mine "refused" (Sync.MessageRefused "page-1:2" "too long")
                         ]
+        , test "a report's restored queue keeps why the switch was refused at the owner's next change" <|
+            \_ ->
+                Sync.switchScheduler "page-1" True Sync.empty
+                    |> Tuple.first
+                    |> replied 1 (Sync.Refused "no such name") emptyBoard
+                    |> Sync.restored Sync.empty
+                    |> Sync.discardRestored
+                    |> Sync.switchRefusal
+                    |> Expect.equal (Just "no such name")
         ]
 
 
@@ -2412,7 +2423,7 @@ sentAs change =
 
 messageBoard : Int -> List Board.Running -> List Board.Session -> Board.Board
 messageBoard seq running sessions =
-    { seq = seq, home = "", running = running, prefixes = [], units = [], notifications = Nothing, undo = Nothing, sessions = sessions }
+    { seq = seq, home = "", running = running, prefixes = [], units = [], notifications = Nothing, schedulerOn = False, undo = Nothing, sessions = sessions }
 
 
 emptyBoard : Board.Board

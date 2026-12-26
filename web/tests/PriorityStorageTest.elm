@@ -257,6 +257,7 @@ boarded =
             , prefixes = []
             , units = []
             , notifications = Nothing
+            , schedulerOn = False
             , undo = Nothing
             , sessions = [ Fixtures.session [ Fixtures.card ] ]
             }

@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, MessageState(..), Queue, Removal, Reply(..), SessionMessage, Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dismissMessages, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, notifyRefusal, notifying, placeRefusals, progress, removals, removeStack, reply, restored, retryWait, sendMessage, sendRefusal, sendStack, sending, sentence, tick, toSend, turnNotifications, undo, unsettled, writes)
+module Sync exposing (Action(..), Change, Mark, MessageState(..), Queue, Removal, Reply(..), SessionMessage, Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dismissMessages, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, notifyRefusal, notifying, placeRefusals, progress, removals, removeStack, reply, restored, retryWait, sendMessage, sendRefusal, sendStack, sending, sentence, switchRefusal, switchScheduler, switching, tick, toSend, turnNotifications, undo, unsettled, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -26,9 +26,9 @@ type Reply
 
 {-| What a change does. TakeBack names the change of this page it undoes, when
 it is one. Send sends a session's answers, those on the named cards. Notify
-turns notifications on or off for the browser's subscription. Close closes the
-tab of the named session. Remove takes a session, with its cards of that time,
-off the page; name is what the page called it then. Message sends a session the
+turns notifications on or off for the browser's subscription. SwitchScheduler
+turns the scheduler on or off. Close closes the tab of the named session. Remove
+takes a session, with its cards of that time, off the page; name is what the page called it then. Message sends a session the
 owner's text; name and project are those the page showed it under. Dismiss drops
 a session's messages not picked up.
 -}
@@ -39,6 +39,7 @@ type Action
     | TakeBack (Maybe String)
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
+    | SwitchScheduler { on : Bool }
     | Close String
     | Remove { session : String, name : String, project : String, cards : List String, onWork : Bool }
     | Message { session : String, name : String, project : String, text : String }
@@ -78,8 +79,8 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
-A Send, a Notify, a Close, a Remove, a Message or a Dismiss names no card here,
-and shows nothing of its own.
+A Send, a Notify, a SwitchScheduler, a Close, a Remove, a Message or a Dismiss
+names no card here, and shows nothing of its own.
 -}
 type alias Change =
     { id : String
@@ -171,7 +172,8 @@ type alias RefusedRemove =
 board does not show yet; past is every pick and park made since load whose take
 back docket has not yet settled, newest first; sendRefusals holds by session
 why its last Send was refused; closeRefusals likewise for its last Close and removeRefusals for its last Remove;
-notifyRefusal is why the last Notify was refused; refusedMessages holds the
+notifyRefusal is why the last Notify was refused and switchRefusal the last
+SwitchScheduler; refusedMessages holds the
 refused messages, oldest first, and dismissRefusals by session why its last
 Dismiss was refused; stored names the pending changes an earlier load
 of the page left in storage, and held their refusals not yet placed, oldest
@@ -189,6 +191,7 @@ type Queue
         , closeRefusals : Dict String String
         , removeRefusals : Dict String RefusedRemove
         , notifyRefusal : Maybe String
+        , switchRefusal : Maybe String
         , refusedMessages : List RefusedMessage
         , dismissRefusals : Dict String String
         , seen : Set String
@@ -212,6 +215,7 @@ empty =
         , closeRefusals = Dict.empty
         , removeRefusals = Dict.empty
         , notifyRefusal = Nothing
+        , switchRefusal = Nothing
         , refusedMessages = []
         , dismissRefusals = Dict.empty
         , seen = Set.empty
@@ -349,6 +353,9 @@ change page card action current (Queue queue) =
                 Notify _ ->
                     current
 
+                SwitchScheduler _ ->
+                    current
+
                 Close _ ->
                     current
 
@@ -423,6 +430,64 @@ notifying (Queue queue) =
 notifyRefusal : Queue -> Maybe String
 notifyRefusal (Queue queue) =
     queue.notifyRefusal
+
+
+{-| Adds the owner's switching of the scheduler on or off, and forgets why the
+last switch was refused; returns the queue and the change to send now, if any.
+-}
+switchScheduler : String -> Bool -> Queue -> ( Queue, Maybe Change )
+switchScheduler page on (Queue queue) =
+    let
+        unused : Shown
+        unused =
+            { status = Open, answer = "" }
+
+        ( made, added ) =
+            newChange page "" (SwitchScheduler { on = on }) { before = unused, shows = unused } queue.made
+    in
+    enqueue added (Queue { queue | made = made, switchRefusal = Nothing })
+
+
+{-| What the newest SwitchScheduler the board does not show yet turns the
+scheduler to, and whether any switch is still to be taken; Nothing for the
+former when there is none.
+-}
+switching : Queue -> { on : Maybe Bool, unsent : Bool }
+switching (Queue queue) =
+    let
+        turnsTo : Change -> Maybe Bool
+        turnsTo c =
+            case c.action of
+                SwitchScheduler switch ->
+                    Just switch.on
+
+                _ ->
+                    Nothing
+    in
+    { on =
+        (List.map .change queue.landed ++ queue.pending)
+            |> List.filterMap turnsTo
+            |> List.reverse
+            |> List.head
+    , unsent = List.any isSwitch queue.pending
+    }
+
+
+{-| Why the last SwitchScheduler was refused, if it was.
+-}
+switchRefusal : Queue -> Maybe String
+switchRefusal (Queue queue) =
+    queue.switchRefusal
+
+
+isSwitch : Change -> Bool
+isSwitch c =
+    case c.action of
+        SwitchScheduler _ ->
+            True
+
+        _ ->
+            False
 
 
 isNotify : Change -> Bool
@@ -974,7 +1039,7 @@ card. A newest change that is not in flight is removed; otherwise a take back is
 queued. A Send that is waiting to be sent again is removed only if no attempt of
 it has been made, as docket may have taken it; one that was attempted or taken
 cannot be taken back, and it and the cards it took are passed over. A Notify,
-a Close, a Remove, a Message or a Dismiss is never taken back, and nor is
+a SwitchScheduler, a Close, a Remove, a Message or a Dismiss is never taken back, and nor is
 anything on the cards a Remove took. Nothing when there is nothing to take back; otherwise
 the card to move to (none for a removed Send), the queue and the change to send
 now, if any.
@@ -997,7 +1062,7 @@ undo page boardUndo shownOn (Queue queue) =
 
         changes : List Change
         changes =
-            List.filter (\c -> not (isNotify c || isClose c || isRemove c || isMessage c || isDismiss c || onRemoved c)) all
+            List.filter (\c -> not (isNotify c || isSwitch c || isClose c || isRemove c || isMessage c || isDismiss c || onRemoved c)) all
 
         boardCard : Maybe String
         boardCard =
@@ -1096,7 +1161,7 @@ remove newest (Queue queue) =
         pending =
             without newest.id queue.pending
 
-        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, removeRefusals : Dict String RefusedRemove, notifyRefusal : Maybe String, refusedMessages : List RefusedMessage, dismissRefusals : Dict String String, seen : Set String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
+        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, removeRefusals : Dict String RefusedRemove, notifyRefusal : Maybe String, switchRefusal : Maybe String, refusedMessages : List RefusedMessage, dismissRefusals : Dict String String, seen : Set String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
         removed =
             { queue
                 | pending = pending
@@ -1225,8 +1290,8 @@ reply id outcome board (Queue queue) =
 
 
 {-| Keeps why the change was refused: on its card, for a Send or a Close by its
-stack while the board holds that stack, for a Notify on its own, for a Remove on
-the line in its stack's place, for a Message with its text, or for a Dismiss on
+stack while the board holds that stack, for a Notify or a SwitchScheduler on
+its own, for a Remove on the line in its stack's place, for a Message with its text, or for a Dismiss on
 its session's messages.
 -}
 showRefusal : Board -> String -> Change -> Queue -> Queue
@@ -1241,6 +1306,9 @@ showRefusal board why refused (Queue queue) =
 
         Notify _ ->
             Queue { queue | notifyRefusal = Just why }
+
+        SwitchScheduler _ ->
+            Queue { queue | switchRefusal = Just why }
 
         Remove removed ->
             Queue { queue | removeRefusals = Dict.insert removed.session { name = removed.name, project = removed.project, why = why, seq = board.seq, onWork = removed.onWork } queue.removeRefusals }
@@ -1293,6 +1361,9 @@ isOnBoard board c =
             List.member send.session (stacksOn board)
 
         Notify _ ->
+            True
+
+        SwitchScheduler _ ->
             True
 
         Close session ->
@@ -1567,7 +1638,7 @@ discardRestored (Queue queue) =
             (Queue fresh) =
                 empty
         in
-        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, removeRefusals = queue.removeRefusals, notifyRefusal = queue.notifyRefusal, refusedMessages = queue.refusedMessages, dismissRefusals = queue.dismissRefusals }
+        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, removeRefusals = queue.removeRefusals, notifyRefusal = queue.notifyRefusal, switchRefusal = queue.switchRefusal, refusedMessages = queue.refusedMessages, dismissRefusals = queue.dismissRefusals }
 
     else
         Queue queue
@@ -1827,6 +1898,7 @@ encode whole =
                  ]
                     ++ encodeStored queue.stored queue.held
                     ++ (queue.notifyRefusal |> Maybe.map (\why -> [ ( "notifyRefusal", Encode.string why ) ]) |> Maybe.withDefault [])
+                    ++ (queue.switchRefusal |> Maybe.map (\why -> [ ( "switchRefusal", Encode.string why ) ]) |> Maybe.withDefault [])
                     ++ (if Dict.isEmpty queue.closeRefusals then
                             []
 
@@ -1956,6 +2028,9 @@ encodeAction action =
             Notify notify ->
                 [ ( "type", Encode.string "notify" ), ( "on", Encode.bool notify.on ), ( "device", Push.encodeSubscription notify.device ) ]
 
+            SwitchScheduler switch ->
+                [ ( "type", Encode.string "switchScheduler" ), ( "on", Encode.bool switch.on ) ]
+
             Close session ->
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
 
@@ -1976,13 +2051,13 @@ encodeShown shown =
 
 
 {-| Reads back what encode wrote, also before it wrote send refusals, stored
-changes, a Notify's refusal, close refusals, remove refusals, refused messages
-or refused Dismisses.
+changes, a Notify's refusal, close refusals, remove refusals, refused messages,
+refused Dismisses or a SwitchScheduler's refusal.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals removeRefusals refusedMessages dismissRefusals ->
+        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals removeRefusals refusedMessages dismissRefusals refusedSwitch ->
             Queue
                 { made = made
                 , pending = pending
@@ -1993,6 +2068,7 @@ decoder =
                 , closeRefusals = closeRefusals
                 , removeRefusals = removeRefusals
                 , notifyRefusal = refusedNotify
+                , switchRefusal = refusedSwitch
                 , refusedMessages = refusedMessages
                 , dismissRefusals = dismissRefusals
                 , seen = Set.empty
@@ -2024,6 +2100,7 @@ decoder =
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "removeRefusals" (Decode.dict refusedRemoveDecoder), Decode.succeed Dict.empty ])
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "refusedMessages" (Decode.list refusedMessageDecoder), Decode.succeed [] ])
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "dismissRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
+        |> Decode.map2 (|>) (Decode.maybe (Decode.field "switchRefusal" Decode.string))
 
 
 heldDecoder : Decoder HeldRefusal
@@ -2083,6 +2160,9 @@ actionDecoder =
                         Decode.map2 (\on device -> Notify { on = on, device = device })
                             (Decode.field "on" Decode.bool)
                             (Decode.field "device" Push.subscriptionDecoder)
+
+                    "switchScheduler" ->
+                        Decode.map (\on -> SwitchScheduler { on = on }) (Decode.field "on" Decode.bool)
 
                     "close" ->
                         Decode.map Close (Decode.field "session" Decode.string)

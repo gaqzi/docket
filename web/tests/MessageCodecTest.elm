@@ -30,7 +30,7 @@ suite =
                 , ( "BoardChanged", Main.BoardChanged Nothing Fixtures.board )
                 , ( "BoardChanged with a tag", Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") Fixtures.board )
                 , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
-                , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, undo = Nothing, seq = 7, home = "", running = [], prefixes = [ "dk" ], units = [], sessions = [] } )
+                , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, undo = Nothing, seq = 7, home = "", running = [], prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "GlideMeasured with an offset", Main.GlideMeasured "c2" (Just 412) )
                 , ( "GlideMeasured with the card in view", Main.GlideMeasured "c2" Nothing )
@@ -129,6 +129,8 @@ suite =
                 , ( "PressEnded", Main.PressEnded )
                 , ( "BoardLoaded with notifications", Main.BoardLoaded Nothing (Ok notifyingBoard) )
                 , ( "NotifyPressed", Main.NotifyPressed )
+                , ( "SchedulerPressed to switch it on", Main.SchedulerPressed True )
+                , ( "SchedulerPressed to switch it off", Main.SchedulerPressed False )
                 , ( "PushFound with a subscription", Main.PushFound (Just { blocked = False, endpoint = Just device.endpoint }) )
                 , ( "PushFound blocked with no subscription", Main.PushFound (Just { blocked = True, endpoint = Nothing }) )
                 , ( "PushFound with no web push", Main.PushFound Nothing )
@@ -344,6 +346,7 @@ richBoard =
             Fixtures.cardWithDetail
     in
     { notifications = Nothing
+    , schedulerOn = False
     , undo = Nothing
     , seq = 1
     , home = ""

@@ -53,9 +53,11 @@ port pushReported : (Encode.Value -> msg) -> Sub msg
 {-| Tells the shell that a tab's screen was opened, from the screen shown until
 then, which may be the same one, so that it sets the address, keeps the old
 screen's scroll position and returns to the new one's, once that screen has been
-read (screenRead). Sent while the old screen is still drawn.
+read (screenRead). With fromTop it scrolls to the top at once instead, before
+any scroll the page's later commands make. Sent while the old screen is still
+drawn.
 -}
-port showScreen : { from : String, to : String } -> Cmd msg
+port showScreen : { from : String, to : String, fromTop : Bool } -> Cmd msg
 
 
 {-| Tells the shell that content, empty or not, has been read: the board's,

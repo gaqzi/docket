@@ -222,6 +222,7 @@ type Msg
     | LastMessageToggled String String Bool
     | UnitToggled String String
     | ProjectToggled String
+    | WorkSessionPressed String String
     | BacklogProjectToggled String
     | BacklogLabelsTyped String
     | CardFocused String
@@ -1494,7 +1495,7 @@ updateUnwrapped msg model =
 
                 Nothing ->
                     case stackToScroll msg of
-                        -- A stack is only ever jumped to: the owner asked.
+                        -- A stack or a session's line is only ever jumped to: the owner asked.
                         Just ( stackId, _ ) ->
                             Cmd.batch [ stepped, stopBefore msg, jumpTo stackId ]
 
@@ -1721,14 +1722,18 @@ cardToScroll msg before after =
             Nothing
 
 
-{-| The id of the stack the message has the page scroll to and how: the
-successor's, when the owner follows a replaced session's mark to it.
+{-| The id of the stack or Work line the message has the page scroll to and
+how: the successor's stack, when the owner follows a replaced session's mark to
+it, and a session's line, when the owner presses its name in the backlog.
 -}
 stackToScroll : Msg -> Maybe ( String, Motion )
 stackToScroll msg =
     case msg of
         SuccessorPressed session ->
             Just ( "stack-" ++ session, Jump )
+
+        WorkSessionPressed project session ->
+            Just ( workLineId project session, Jump )
 
         _ ->
             Nothing
@@ -2109,10 +2114,11 @@ isRecorded model msg =
 
 {-| Shows a tab's screen, which ends any typing; opening the screen already
 shown changes nothing in the model. The shell hears of both, as a report's
-address is not its screen's.
+address is not its screen's. With fromTop the screen is shown from its top and
+not where it was left.
 -}
-openTab : String -> Msg -> Model -> ( Model, Cmd Msg )
-openTab screen msg model =
+openTab : { screen : String, fromTop : Bool } -> Msg -> Model -> ( Model, Cmd Msg )
+openTab { screen, fromTop } msg model =
     let
         shown : Model
         shown =
@@ -2122,7 +2128,7 @@ openTab screen msg model =
             else
                 { model | screen = screen, typing = Nothing, pressed = Nothing, beadHover = Nothing, choosing = Nothing }
     in
-    ( shown, Cmd.batch [ Ports.showScreen { from = model.screen, to = screen }, commandsFor model msg ] )
+    ( shown, Cmd.batch [ Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop }, commandsFor model msg ] )
 
 
 {-| Notes the title request the page is about to make, when there is one.
@@ -2631,7 +2637,12 @@ step msg model =
             ( { model | priorities = Tuple.first (priorityChange model msg), choosing = Nothing }, commandsFor model msg )
 
         TabOpened screen ->
-            openTab screen msg model
+            openTab { screen = screen, fromTop = False } msg model
+
+        WorkSessionPressed project _ ->
+            -- From the top: a line that has gone by the time of the press then
+            -- leaves Work at its top, not where it was left.
+            openTab { screen = "work", fromTop = True } msg { model | foldedProjects = Set.remove project model.foldedProjects }
 
         ClockRead offset ->
             ( { model | connection = Connection.clockRead offset model.connection }, Cmd.none )
@@ -4961,6 +4972,9 @@ encodeMsg msg =
         ProjectToggled project ->
             tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
 
+        WorkSessionPressed project session ->
+            tagged "WorkSessionPressed" [ ( "project", Encode.string project ), ( "session", Encode.string session ) ]
+
         BacklogProjectToggled folder ->
             tagged "BacklogProjectToggled" [ ( "project", Encode.string folder ) ]
 
@@ -5396,6 +5410,9 @@ msgDecoder =
 
                     "ProjectToggled" ->
                         Decode.map ProjectToggled (Decode.field "project" Decode.string)
+
+                    "WorkSessionPressed" ->
+                        Decode.map2 WorkSessionPressed (Decode.field "project" Decode.string) (Decode.field "session" Decode.string)
 
                     "BacklogProjectToggled" ->
                         Decode.map BacklogProjectToggled (Decode.field "project" Decode.string)
@@ -6536,7 +6553,23 @@ viewBacklogProject model ( project, found ) =
         , onFocus = ref >> BeadFocused
         , onOpenChoices = ref >> ChoicesOpened
         , onChoose = ref >> PriorityChosen
+        , sessionOf = sessionOf model project.name
         }
+
+
+{-| The button a bead's line names its session with, if it has one.
+-}
+sessionOf : Model -> String -> String -> Maybe { label : String, onPress : Msg }
+sessionOf model projectName bead =
+    WorkTree.sessionOn (drawnBoard model) projectName bead
+        |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
+
+
+{-| The element id of a session's line under a project on the Work tab.
+-}
+workLineId : String -> String -> String
+workLineId projectName session =
+    "work-line/" ++ projectName ++ "/" ++ session
 
 
 {-| The folder a project would have to be in to take a start, when it takes none
@@ -6760,7 +6793,7 @@ viewWorkProject model project =
 
 viewWorkSession : Model -> String -> WorkTree.SessionNode -> Html Msg
 viewWorkSession model projectName node =
-    Piece.workSession
+    Piece.identifiedWorkSession (workLineId projectName node.id)
         { label = node.label
         , status = node.status
         , withoutDocket = node.withoutDocket

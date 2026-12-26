@@ -2,7 +2,7 @@ module WorkTreeTest exposing (suite)
 
 import Board exposing (Status(..))
 import Expect
-import Fixtures
+import Fixtures exposing (unitIn)
 import RichText
 import Test exposing (Test, describe, test)
 import WorkTree
@@ -107,7 +107,87 @@ suite =
                     |> List.map .waiting
                     |> Expect.equal [ 2 ]
         , runningSuite
+        , sessionOnSuite
         ]
+
+
+sessionOnSuite : Test
+sessionOnSuite =
+    describe "WorkTree.sessionOn, the running session on project alpha's al-1"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        WorkTree.sessionOn (runningBoard row.running row.units []) "alpha" "al-1"
+                            |> Expect.equal row.want
+            )
+            [ { name = "a running session recorded on the bead is given with its name"
+              , running = [ cartDispatch ]
+              , units = [ unitIn "alpha" "S1" "al-1" ]
+              , want = Just { session = "S1", label = "Cart dispatch" }
+              }
+            , { name = "a record of an id the session had before gives its current id"
+              , running = [ { cartDispatch | formerly = [ "S0" ] } ]
+              , units = [ unitIn "alpha" "S0" "al-1" ]
+              , want = Just { session = "S1", label = "Cart dispatch" }
+              }
+            , { name = "a running session with no name is labelled by the first 8 characters of its id, whatever its record calls it"
+              , running = [ Fixtures.running "1a2b3c4d-5e6f" ]
+              , units = [ recordedAs "Old name" (unitIn "alpha" "1a2b3c4d-5e6f" "al-1") ]
+              , want = Just { session = "1a2b3c4d-5e6f", label = "1a2b3c4d" }
+              }
+            , { name = "a session that no longer runs is not given, though its record names it"
+              , running = []
+              , units = [ recordedAs "Cart dispatch" (unitIn "alpha" "S1" "al-1") ]
+              , want = Nothing
+              }
+            , { name = "with no unit of the bead there is none"
+              , running = [ cartDispatch ]
+              , units = []
+              , want = Nothing
+              }
+            , { name = "a unit of the same id in another project does not count"
+              , running = [ cartDispatch ]
+              , units = [ unitIn "beta" "S1" "al-1" ]
+              , want = Nothing
+              }
+            , { name = "a unit of the bead's epic does not count"
+              , running = [ cartDispatch ]
+              , units = [ unitIn "alpha" "S1" "al-9" ]
+              , want = Nothing
+              }
+            , { name = "a unit with no session gives none"
+              , running = [ cartDispatch ]
+              , units = [ unitIn "alpha" "" "al-1" ]
+              , want = Nothing
+              }
+            , { name = "of two units of the bead the first in the board's order counts"
+              , running = [ Fixtures.running "S2", cartDispatch ]
+              , units = [ unitIn "alpha" "S1" "al-1", unitIn "alpha" "S2" "al-1" ]
+              , want = Just { session = "S1", label = "Cart dispatch" }
+              }
+            , { name = "when the first unit's session does not run, a later unit's is not given"
+              , running = [ cartDispatch ]
+              , units = [ unitIn "alpha" "S2" "al-1", unitIn "alpha" "S1" "al-1" ]
+              , want = Nothing
+              }
+            ]
+        )
+
+
+cartDispatch : Board.Running
+cartDispatch =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running "S1"
+    in
+    { base | name = "Cart dispatch" }
+
+
+recordedAs : String -> Board.Unit -> Board.Unit
+recordedAs name u =
+    { u | sessionName = name }
 
 
 runningSuite : Test
@@ -340,25 +420,6 @@ runningBoard running units sessions =
 boardOf : List Board.Unit -> List Board.Session -> Board.Board
 boardOf units sessions =
     { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = units, sessions = sessions }
-
-
-unitIn : String -> String -> String -> Board.Unit
-unitIn project session id =
-    { unit = id
-    , project = project
-    , title = "A title"
-    , standing = "working"
-    , step = "a step"
-    , waitingOn = ""
-    , until = ""
-    , why = "a why"
-    , stopped = False
-    , branch = ""
-    , land = ""
-    , leftovers = []
-    , session = session
-    , sessionName = ""
-    }
 
 
 sessionWith : String -> List Board.Card -> Board.Session

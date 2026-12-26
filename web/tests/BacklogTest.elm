@@ -33,7 +33,111 @@ suite =
         , matching
         , searching
         , searchState
+        , sessionNames
+        , sessionPresses
         ]
+
+
+sessionNames : Test
+sessionNames =
+    describe "the session named on a line in progress"
+        [ describe "which lines name it, and where on the line"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listing [ row.bead ]
+                                |> update (boardRead 1 [ cartDispatch ] row.units)
+                                |> viewing
+                                |> Query.find [ part row.line ]
+                                |> followsTitle row.want
+                )
+                [ { name = "a bead's row, between its status and its priority", bead = inProgress (item "al-1" 1), units = [ cartUnit "al-1" ], line = "bead", want = [ Progress, SessionButton "Cart dispatch", Priority ] }
+                , { name = "an epic's heading, before its priority", bead = inProgress phoneApp, units = [ cartUnit phoneApp.id ], line = "heading", want = [ SessionButton "Cart dispatch", Priority ] }
+                , { name = "a ready epic's heading, after \"ready\" and its tags", bead = ready (labelled [ "awaiting-use" ] (inProgress phoneApp)), units = [ cartUnit phoneApp.id ], line = "heading", want = [ Ready, Tag "awaiting-use", SessionButton "Cart dispatch", Priority ] }
+                , { name = "a bead's row with no session has nothing about one", bead = inProgress (item "al-1" 1), units = [], line = "bead", want = [ Progress, Priority ] }
+                , { name = "an epic's heading with no session has nothing about one", bead = inProgress phoneApp, units = [], line = "heading", want = [ Priority ] }
+                , { name = "an open bead names none, though a session records it", bead = item "al-1" 1, units = [ cartUnit "al-1" ], line = "bead", want = [ Status, Priority ] }
+                , { name = "an open epic names none, though a session records it", bead = phoneApp, units = [ cartUnit phoneApp.id ], line = "heading", want = [ Priority ] }
+                ]
+            )
+        , test "the name appears, changes and goes as later boards say" <|
+            \_ ->
+                let
+                    reads : Int -> List Board.Running -> Main.Model -> Main.Model
+                    reads seq running =
+                        update (boardRead seq running [ cartUnit "al-1" ])
+
+                    line : List Follower -> Main.Model -> Expect.Expectation
+                    line want =
+                        viewing >> Query.find [ part "bead" ] >> followsTitle want
+                in
+                listing [ inProgress (item "al-1" 1) ]
+                    |> reads 1 []
+                    |> Expect.all
+                        [ line [ Progress, Priority ]
+                        , reads 2 [ cartDispatch ] >> line [ Progress, SessionButton "Cart dispatch", Priority ]
+                        , reads 2 [ cartDispatch ] >> reads 3 [ { cartDispatch | name = "Mail dispatch" } ] >> line [ Progress, SessionButton "Mail dispatch", Priority ]
+                        , reads 2 [ cartDispatch ] >> reads 3 [] >> line [ Progress, Priority ]
+                        ]
+        ]
+
+
+sessionPresses : Test
+sessionPresses =
+    describe "a press on a line's session"
+        [ test "sends the project's name and the running session's id, and does not reach the row" <|
+            \_ ->
+                listing [ inProgress (item "al-1" 1) ]
+                    |> update (boardRead 1 [ { cartDispatch | formerly = [ "S0" ] } ] [ Fixtures.unitIn "alpha" "S0" "al-1" ])
+                    |> viewing
+                    |> Query.find [ tag "button", part "session" ]
+                    |> Event.simulate Event.click
+                    |> Expect.all
+                        [ Event.expect (Main.WorkSessionPressed "alpha" "S1")
+                        , Event.expectStopPropagation
+                        ]
+        , describe "shows the Work tab with the project unfolded, opens no bead and keeps the ticks"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            List.foldl (Main.ProjectToggled >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
+                                |> update (Main.BeadTicked { project = "/w/alpha", id = "al-1" })
+                                |> update (Main.WorkSessionPressed "alpha" "S1")
+                                |> (\m -> { screen = m.screen, folded = Set.toList m.foldedProjects, beadOpened = m.bead /= Nothing, ticked = m.ticked })
+                                |> Expect.equal { screen = "work", folded = row.stillFolded, beadOpened = False, ticked = [ { project = "/w/alpha", id = "al-1" } ] }
+                )
+                [ { name = "a folded project is unfolded and another stays folded, though the session has no line there", folded = [ "alpha", "beta" ], stillFolded = [ "beta" ] }
+                , { name = "an unfolded project stays unfolded", folded = [ "beta" ], stillFolded = [ "beta" ] }
+                ]
+            )
+        ]
+
+
+boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
+boardRead seq running units =
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
+
+
+cartDispatch : Board.Running
+cartDispatch =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running "S1"
+    in
+    { base | name = "Cart dispatch" }
+
+
+cartUnit : String -> Board.Unit
+cartUnit =
+    Fixtures.unitIn "alpha" "S1"
+
+
+inProgress : Backlog.Item -> Backlog.Item
+inProgress bead =
+    { bead | status = "in_progress" }
 
 
 matching : Test
@@ -1509,11 +1613,13 @@ type Follower
     = Ready
     | Tag String
     | Status
+    | Progress
+    | SessionButton String
     | Priority
 
 
 {-| After the checkbox, type, id and title, the line holds these and nothing
-else, for an open bead at priority 1.
+else, for a bead at priority 1.
 -}
 followsTitle : List Follower -> Query.Single msg -> Expect.Expectation
 followsTitle followers line =
@@ -1548,6 +1654,12 @@ drawnFollower follower =
 
         Status ->
             [ part "status", exactText "open" ]
+
+        Progress ->
+            [ part "status", exactText "in_progress" ]
+
+        SessionButton label ->
+            [ tag "button", part "session", attribute (Html.Attributes.attribute "aria-label" (label ++ ", on the Work tab")), exactText label ]
 
         Priority ->
             [ part "priority", exactText "P1" ]

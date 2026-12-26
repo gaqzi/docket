@@ -1,4 +1,4 @@
-module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, connection, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite)
+module Fixtures exposing (Child(..), board, card, cardWithDetail, childrenAre, closable, connection, countReads, filedPage, fresh, keyDown, keyUp, onBox, phone, running, sameRequests, session, storageWrite, unitIn)
 
 import Api
 import Board exposing (Status(..))
@@ -96,6 +96,27 @@ closable name cards =
 running : String -> Board.Running
 running id =
     { session = id, formerly = [], name = "", project = "docket", status = "idle", waitingFor = "", docket = "on" }
+
+
+{-| A working unit of this id in this project, recorded by this session.
+-}
+unitIn : String -> String -> String -> Board.Unit
+unitIn project sessionId id =
+    { unit = id
+    , project = project
+    , title = "A title"
+    , standing = "working"
+    , step = "a step"
+    , waitingOn = ""
+    , until = ""
+    , why = "a why"
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    , session = sessionId
+    , sessionName = ""
+    }
 
 
 board : Board.Board

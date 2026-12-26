@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, findField, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -2825,7 +2825,8 @@ there is none. A folded project is its name line alone. The id of
 each bead and epic is a bead link, a ready one is marked "ready", and each has a
 button that reads its priority and opens the choices. With an error the name is
 over that sentence alone; a readyError's sentence stands over the beads. Each
-bead and epic has a checkbox. A project that takes no start says, under its
+bead and epic has a checkbox. A bead or epic in progress that sessionOf gives a
+session has a button naming it. A project that takes no start says, under its
 name, which folder it would have to be in. A bead whose id is in above is marked
 as listed for a match under it, and while searching an epic with nothing listed
 under it says nothing of that.
@@ -2851,6 +2852,7 @@ backlogProject :
     , onFocus : String -> msg
     , onOpenChoices : String -> msg
     , onChoose : String -> Int -> msg
+    , sessionOf : String -> Maybe { label : String, onPress : msg }
     }
     -> Html msg
 backlogProject config =
@@ -2952,6 +2954,7 @@ type alias BeadConfig a msg =
         , onFocus : String -> msg
         , onOpenChoices : String -> msg
         , onChoose : String -> Int -> msg
+        , sessionOf : String -> Maybe { label : String, onPress : msg }
     }
 
 
@@ -3016,6 +3019,7 @@ epicHeading config epic =
          ]
             ++ readyMark epic
             ++ waitingTags epic
+            ++ sessionButton config epic
             ++ backlogPriority config epic
         )
 
@@ -3031,8 +3035,9 @@ backlogRow config bead =
             ++ readyMark bead
             ++ waitingTags bead
             ++ (span [ attribute "data-part" "status" ] [ text bead.status ]
-                    :: backlogPriority config bead
+                    :: sessionButton config bead
                )
+            ++ backlogPriority config bead
         )
 
 
@@ -3158,6 +3163,26 @@ waitingTags bead =
     waitingLabels
         |> List.filter (\label -> List.member label bead.labels)
         |> List.map beadTag
+
+
+{-| The button that names the session working on a bead in progress; a press on
+it does not reach the line.
+-}
+sessionButton : BeadConfig a msg -> Backlog.Item -> List (Html msg)
+sessionButton config bead =
+    case ( bead.status, config.sessionOf bead.id ) of
+        ( "in_progress", Just session ) ->
+            [ button
+                [ type_ "button"
+                , attribute "data-part" "session"
+                , attribute "aria-label" (session.label ++ ", on the Work tab")
+                , stopPropagationOn "click" (Decode.succeed ( session.onPress, True ))
+                ]
+                [ text session.label ]
+            ]
+
+        _ ->
+            []
 
 
 {-| The bead's priority button, then its open choices and its marks.
@@ -3356,8 +3381,20 @@ whether it runs without docket, how many asks wait on the owner (shown only
 above zero), then the given unit pieces.
 -}
 workSession : { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
-workSession config =
-    div [ class "work-session", attribute "data-piece" "work-session" ]
+workSession =
+    workSessionWith []
+
+
+{-| workSession with an element id, for the page to scroll to.
+-}
+identifiedWorkSession : String -> { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
+identifiedWorkSession elementId =
+    workSessionWith [ id elementId ]
+
+
+workSessionWith : List (Attribute msg) -> { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
+workSessionWith attributes config =
+    div (class "work-session" :: attribute "data-piece" "work-session" :: attributes)
         (div [ class "session-line" ]
             (unitPart "label" config.label
                 :: (if config.status == "" then

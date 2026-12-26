@@ -1205,6 +1205,30 @@ suite =
                     |> Result.andThen (Decode.decodeValue Main.modelDecoder)
                     |> Result.map (Main.view >> Query.fromHtml >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 0))
                     |> Result.withDefault (Expect.fail "the model did not decode")
+        , test "each session's line on the Work tab has an id of its project and the session's current id" <|
+            \_ ->
+                let
+                    running : Board.Running
+                    running =
+                        Fixtures.running "S1"
+
+                    board : Board.Board
+                    board =
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [ { running | formerly = [ "S0" ] } ], prefixes = [], units = [ unitOf "al-1" "alpha" "S0" "", unitOf "be-1" "beta" "S1" "" ], sessions = [] }
+                in
+                onWork
+                    |> Main.update (Main.BoardLoaded Nothing (Ok board))
+                    |> Tuple.first
+                    |> Main.view
+                    |> Query.fromHtml
+                    |> Expect.all
+                        [ Query.findAll [ id "work-line/alpha/S1", dataPiece "work-session", containing [ exactText "al-1" ] ] >> Query.count (Expect.equal 1)
+                        , Query.findAll [ id "work-line/beta/S1", dataPiece "work-session", containing [ exactText "be-1" ] ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "a press on a bead's session jumps to that session's line under its project" <|
+            \_ ->
+                Main.stackToScroll (Main.WorkSessionPressed "alpha" "S1")
+                    |> Expect.equal (Just ( "work-line/alpha/S1", Main.Jump ))
         , test "clicking a project's header sends ProjectToggled with its name" <|
             \_ ->
                 closedWorkOf unit

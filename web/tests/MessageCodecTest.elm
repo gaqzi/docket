@@ -55,6 +55,7 @@ suite =
                 , ( "WaitingToggled closed", Main.WaitingToggled "s1" False )
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ProjectToggled", Main.ProjectToggled "docket" )
+                , ( "WorkSessionPressed", Main.WorkSessionPressed "alpha" "S1" )
                 , ( "BacklogProjectToggled", Main.BacklogProjectToggled "/w/alpha" )
                 , ( "BacklogLabelsTyped", Main.BacklogLabelsTyped " area mail" )
                 , ( "ReportOpened", Main.ReportOpened )

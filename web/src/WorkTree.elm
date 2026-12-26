@@ -1,4 +1,4 @@
-module WorkTree exposing (Project, SessionNode, build)
+module WorkTree exposing (Project, SessionNode, build, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run or have units
 in them, then those units.
@@ -38,6 +38,19 @@ build board =
         |> unique
         |> List.sort
         |> List.map (projectNode board)
+
+
+{-| The running session named on a bead: that of the board's first unit of the
+bead's id in the project, under its current id and labelled as its line is.
+None when there is no such unit or its session does not run.
+-}
+sessionOn : Board.Board -> String -> String -> Maybe { session : String, label : String }
+sessionOn board project bead =
+    board.units
+        |> List.filter (\u -> u.project == project && u.unit == bead)
+        |> List.head
+        |> Maybe.andThen (\u -> runningAs board.running (lineId board.running u.session))
+        |> Maybe.map (\r -> { session = r.session, label = label r.session (Just r) [] })
 
 
 {-| The running sessions that no unit belongs to.
@@ -108,7 +121,7 @@ sessionNode board projectUnits id =
 
         running : Maybe Board.Running
         running =
-            List.head (List.filter (\r -> r.session == id) board.running)
+            runningAs board.running id
     in
     { id = id
     , label = label id running units
@@ -118,6 +131,13 @@ sessionNode board projectUnits id =
     , withoutDocket = Maybe.map .docket running == Just "off"
     , inTerminal = Maybe.withDefault False (Maybe.map Board.waitsInTerminal running)
     }
+
+
+{-| The running session of this current id.
+-}
+runningAs : List Board.Running -> String -> Maybe Board.Running
+runningAs running id =
+    List.head (List.filter (\r -> r.session == id) running)
 
 
 statusText : Board.Running -> String

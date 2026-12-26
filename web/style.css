@@ -1645,6 +1645,15 @@ input[data-part="find"] {
   padding: 0 0.4em;
 }
 
+/* A session's name moves to the next line whole; only one longer than a line
+   breaks. */
+[data-piece="backlog-project"] [data-part="session"] {
+  color: var(--ink-muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
 [data-piece="backlog-project"] [data-part="choices"] {
   display: flex;
   flex: none;
@@ -1676,6 +1685,7 @@ input[data-part="find"] {
 
 [data-piece="backlog-project"] [data-place="focused"] [data-part="status"],
 [data-piece="backlog-project"] [data-place="focused"] [data-part="priority"],
+[data-piece="backlog-project"] [data-place="focused"] [data-part="session"],
 [data-piece="backlog-project"] [data-place="focused"] [data-part="unsent"] {
   color: var(--focused-muted);
 }

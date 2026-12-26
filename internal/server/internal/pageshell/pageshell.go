@@ -441,7 +441,7 @@ window.addEventListener("pagehide", () => {
 });
 // Back and Forward have already set the address, which must then be left alone.
 let popping = false;
-app.ports.showScreen.subscribe(({from, to}) => {
+app.ports.showScreen.subscribe(({from, to, fromTop}) => {
   // The screen left is still drawn here. A glide on it ends where it has got to.
   stopGlide();
   leftAt[from] = position();
@@ -452,7 +452,11 @@ app.ports.showScreen.subscribe(({from, to}) => {
     history.replaceState({screen: from}, "");
     history.pushState(null, "", path);
   }
-  returnTo(to);
+  if (!fromTop) return returnTo(to);
+  // At once, not in a later frame: what Elm scrolls to on the new screen is
+  // then sure to come after.
+  held = null;
+  window.scrollTo(0, 0);
 });
 window.addEventListener("popstate", () => {
   popping = true;

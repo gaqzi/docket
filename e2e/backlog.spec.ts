@@ -5,7 +5,12 @@
 // folds the project and the next one unfolds it. The third types in the field
 // "Find by label": it alone proves that the typed words narrow the listed
 // beads, that a bead shown only for a match under it is drawn muted, and that
-// a single key typed in the field moves no focus. The last two
+// a single key typed in the field moves no focus. The fourth presses the
+// session named on a bead's line: it alone proves the wiring from a session file
+// and a work record to that button, and from a press on it to the Work tab, the
+// project unfolded and the session's line scrolled into view, and, when the
+// line cannot be found, to the Work tab's top and not to where it was left. The
+// last two
 // set a bead's priority, by key and by tap: they alone prove the wiring from the
 // page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
 // bead's project and the log. By key: j and k move the focus between beads and
@@ -25,7 +30,8 @@
 // priority, the current priority chosen again, a refused change, the order of
 // queued changes and the threads' changes beside them are elm-test (web/tests),
 // as are the tree's order and levels, the fold's rules, and which beads and
-// projects the field's words leave, with what is drawn and counted then.
+// projects the field's words leave, with what is drawn and counted then, and
+// which lines name a session, by what name.
 // The bead panel's own cases are tested as e2e/bead-links.spec.ts says.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -284,6 +290,132 @@ test.describe("a search of the backlog", () => {
       // The page draws on the next frame, after any move the key made.
       await frames(page, 2);
       await expect(section.locator('[data-place="focused"]')).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("the session on a bead's line", () => {
+  let docket: Docket;
+
+  // al-1 is in progress in the running session "Cart dispatch", whose record
+  // of it is in alpha. The records of abacus and zeta, whose names sort before
+  // and after alpha's, put 40 lines above the session's line on the Work tab
+  // and 40 below, so that it can be scrolled to any place in the window.
+  const session = "s-1a2b3c4d5e";
+
+  test.beforeAll(async () => {
+    docket = await startDocket([{ ...login, status: "in_progress" }]);
+    writeFileSync(
+      join(docket.server.sessions, `${process.pid}.json`),
+      JSON.stringify({
+        pid: process.pid,
+        sessionId: session,
+        name: "Cart dispatch",
+        cwd: docket.alpha,
+      }),
+    );
+    const records = join(docket.alpha, ".dispatch/cart/work-status");
+    mkdirSync(records, { recursive: true });
+    const record = (id: string, project: string, of: string) =>
+      writeFileSync(
+        join(records, id),
+        [
+          "version: 1",
+          `project: ${project}`,
+          "title: Cart",
+          "standing: working",
+          `session: ${of}`,
+          `session pid: ${process.pid}`,
+          "",
+        ].join("\n"),
+      );
+    record("al-1", docket.alpha, session);
+    for (let n = 1; n <= 40; n++) {
+      record(`ab-${n}`, "/p/abacus", "s-abacus");
+      record(`ze-${n}`, "/p/zeta", "s-zeta");
+    }
+  });
+
+  test.afterAll(() => {
+    stopDocket(docket);
+  });
+
+  test("a press on it goes to the session's line on the Work tab", async ({
+    page,
+    request,
+  }) => {
+    await alphaListed(request, docket.server.url);
+    await page.goto(`${docket.server.url}/work`);
+    const alpha = page.locator('#work [data-piece="work-project"]', {
+      has: page.locator('[data-part="header"] [data-part="name"]', {
+        hasText: /^alpha$/,
+      }),
+    });
+    const sessionLine = alpha.locator('[data-piece="work-session"]', {
+      hasText: "Cart dispatch",
+    });
+    await expect(sessionLine).toBeVisible();
+    await expect(
+      sessionLine,
+      "the session's line should start out of view",
+    ).not.toBeInViewport();
+    await alpha.locator('[data-part="header"]').click();
+    await expect(alpha).toHaveAttribute("data-state", "folded");
+    // Left at its top, so that only the jump to the line brings it into view.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const tabs = page.locator('[data-piece="tabs"]');
+    await tabs.getByRole("link", { name: "Backlog" }).click();
+
+    const named = page.getByRole("button", {
+      name: "Cart dispatch, on the Work tab",
+    });
+    await expect(named).toHaveText("Cart dispatch");
+    await named.click();
+
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText("Work");
+    await expect(alpha).toHaveAttribute("data-state", "unfolded");
+    const line = page.locator(
+      `[data-piece="work-session"][id="work-line/alpha/${session}"]`,
+    );
+    await expect(line).toBeInViewport();
+    // Read once the page rests, when no later scroll can still move the line.
+    await restingY(page);
+    const bottom = await barBottom(page);
+    const place = await line
+      .locator(".session-line")
+      .evaluate((el, under) => {
+        const box = el.getBoundingClientRect();
+        return {
+          underTheBar: box.top < under - 0.5,
+          belowTheWindow: box.bottom > window.innerHeight + 0.5,
+        };
+      }, bottom);
+    expect(place, "the session's line should stay in view").toEqual({
+      underTheBar: false,
+      belowTheWindow: false,
+    });
+
+    await test.step("when the line has gone, the Work tab is shown from its top", async () => {
+      expect(
+        await page.evaluate(() => window.scrollY),
+        "Work should be left scrolled down",
+      ).toBeGreaterThan(0);
+      await tabs.getByRole("link", { name: "Backlog" }).click();
+      await expect(named).toBeVisible();
+      // The button and the line are drawn from one board, so the page cannot be
+      // given one without the other: the lookup of the line by its id, which the
+      // jump makes, finds nothing instead.
+      await page.evaluate((gone) => {
+        const find = document.getElementById.bind(document);
+        document.getElementById = (id) => (id === gone ? null : find(id));
+      }, `work-line/alpha/${session}`);
+
+      await named.click();
+
+      await expect(tabs.locator('[aria-current="page"]')).toHaveText("Work");
+      await expect(line).toHaveCount(1);
+      // A return to where Work was left comes a frame or more after the press.
+      expect(await restingY(page), "Work's scroll").toBe(0);
     });
   });
 });

@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, isGone, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -137,6 +137,44 @@ blockedCount board =
             List.filter (\r -> waitsInTerminal r && hasNoCountedUnit r) board.running
     in
     List.length units + List.length sessions
+
+
+{-| The sessions docket flags as idle that do not wait in a terminal, in the
+board's order. A flag held for a running session's former id is not counted.
+-}
+idleSessions : Board -> List Session
+idleSessions board =
+    let
+        isIdle : Session -> Bool
+        isIdle session =
+            (session.session /= "")
+                && (session.idleSince /= Nothing)
+                && not (List.any (\r -> List.member session.session r.formerly) board.running)
+                && not (List.any (\r -> r.session == session.session && waitsInTerminal r) board.running)
+    in
+    List.filter isIdle board.sessions
+
+
+{-| How many idle sessions blockedCount does not already count through a unit of
+theirs, under their current id or a former one.
+-}
+idleCount : Board -> Int
+idleCount board =
+    let
+        counted : List String
+        counted =
+            List.map .session (blockedInTerminal board)
+
+        idsOf : String -> List String
+        idsOf id =
+            board.running
+                |> List.filter (\r -> r.session == id)
+                |> List.concatMap .formerly
+                |> (::) id
+    in
+    idleSessions board
+        |> List.filter (\s -> not (List.any (\id -> List.member id counted) (idsOf s.session)))
+        |> List.length
 
 
 {-| A live unit that is blocked and waiting on the owner.

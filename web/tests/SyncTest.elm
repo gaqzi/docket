@@ -1822,8 +1822,61 @@ messageSuite =
                         |> replied 1 (Sync.Landed 2) goneBoard
                         |> replied 2 (Sync.Refused "too long") goneBoard
                   )
+                , ( "with a pending remove pressed on Work", removeQueued True )
+                , ( "with a refused remove pressed on Work", removeQueued True |> replied 1 (Sync.Refused "disk full") goneBoard )
                 ]
             )
+        , describe "a removal says where its remove was pressed"
+            (List.map
+                (\( title, queue, want ) ->
+                    test title <|
+                        \_ ->
+                            Sync.removals goneBoard queue
+                                |> Expect.equal [ want ]
+                )
+                [ ( "pending, pressed on Work", removeQueued True, removalOfS1 True Nothing True )
+                , ( "pending, pressed on a stack", removeQueued False, removalOfS1 True Nothing False )
+                , ( "refused, pressed on Work"
+                  , removeQueued True |> replied 1 (Sync.Refused "disk full") goneBoard
+                  , removalOfS1 False (Just "disk full") True
+                  )
+                , ( "refused, pressed on a stack"
+                  , removeQueued False |> replied 1 (Sync.Refused "disk full") goneBoard
+                  , removalOfS1 False (Just "disk full") False
+                  )
+                ]
+            )
+        , test "a refused remove pressed on a stack goes once the session, gone on under a new id, has a later board with a card under its former id" <|
+            \_ ->
+                let
+                    held : Board.Session
+                    held =
+                        Fixtures.session [ Fixtures.card ]
+
+                    base : Board.Running
+                    base =
+                        Fixtures.running "s2"
+
+                    later : Board.Board
+                    later =
+                        messageBoard 2 [ { base | formerly = [ "s1" ] } ] [ { held | session = "s1" } ]
+                in
+                removeQueued False
+                    |> replied 1 (Sync.Refused "unknown session s1") goneBoard
+                    |> Sync.boardShown later
+                    |> Sync.removals later
+                    |> Expect.equal []
+        , test "a queued remove and a refused one saved without where they were pressed read as pressed on a stack" <|
+            \_ ->
+                """{"made":1,"pending":[{"id":"page-1:1","card":"","action":{"type":"remove","session":"s1","name":"Fix fonts","project":"shop","cards":[]},"before":{"status":"open","answer":""},"shows":{"status":"open","answer":""}}],"landed":[],"past":[],"refusals":{},"sendRefusals":{},"wait":0,"failures":0,"paused":false,"removeRefusals":{"s2":{"name":"x","project":"p","why":"no","seq":1}}}"""
+                    |> Decode.decodeString Sync.decoder
+                    |> Result.map (Sync.removals goneBoard)
+                    |> Expect.equal
+                        (Ok
+                            [ removalOfS1 True Nothing False
+                            , { session = "s2", name = "x", project = "p", unsent = False, refused = Just "no", onWork = False }
+                            ]
+                        )
         , test "a queue saved before messages still decodes, with none" <|
             \_ ->
                 """{"made":1,"pending":[],"landed":[],"past":[],"refusals":{},"sendRefusals":{},"wait":0,"failures":0,"paused":false,"removeRefusals":{"s2":{"name":"x","project":"p","why":"no","seq":1}}}"""
@@ -2164,7 +2217,7 @@ messageSuite =
                 (\( title, after ) ->
                     test title <|
                         \_ ->
-                            Sync.removeStack "page-1" { session = "s1", name = "Fix fonts", project = "shop", cards = [] } Sync.empty
+                            Sync.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = False } Sync.empty
                                 |> Tuple.first
                                 |> after
                                 |> Sync.messages goneBoard
@@ -2265,6 +2318,19 @@ messageSuite =
                         , mine "refused" (Sync.MessageRefused "page-1:2" "too long")
                         ]
         ]
+
+
+{-| A queue holding a remove of s1, pressed on the Work tab or on a stack.
+-}
+removeQueued : Bool -> Sync.Queue
+removeQueued onWork =
+    Sync.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = onWork } Sync.empty
+        |> Tuple.first
+
+
+removalOfS1 : Bool -> Maybe String -> Bool -> Sync.Removal
+removalOfS1 unsent why onWork =
+    { session = "s1", name = "Fix fonts", project = "shop", unsent = unsent, refused = why, onWork = onWork }
 
 
 toS1 : String -> { session : String, name : String, project : String, text : String }

@@ -1817,7 +1817,9 @@ input[data-part="find"] {
   color: var(--ink-muted);
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.75em;
+  /* Not the 0.75em of the other rows, at which a bold waiting status wrapped by
+     0.1px at 640px. */
+  gap: 0 0.7em;
   overflow: hidden;
 }
 
@@ -1837,10 +1839,39 @@ input[data-part="find"] {
   font-weight: bold;
 }
 
-/* The buttons of a session's line, messages and box look as a Backlog line's. */
+/* A session that waits for the owner is marked as the flag on a stack is. */
+[data-piece="work-session"] .session-line [data-part="status"][data-marked="true"] {
+  color: var(--error-ink);
+  font-weight: bold;
+}
+
+/* What stands under an idle or removed session's line. */
+[data-piece="work-session"] > [data-part="about"] {
+  overflow-wrap: anywhere;
+}
+
+[data-piece="work-session"] [data-part="removed"] {
+  color: var(--ink-muted);
+}
+
+[data-piece="work-session"] [data-part="about"] > [data-part="remove"],
+[data-piece="work-session"] [data-part="remove-question"] {
+  margin-top: 4px;
+}
+
+[data-piece="work-session"] [data-part="remove-question"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+}
+
+/* The buttons of a session's line, Remove, messages and box look as a Backlog
+   line's. */
 [data-part="message-button"],
 [data-part="message"] button,
-[data-part="message-box"] button {
+[data-part="message-box"] button,
+[data-piece="work-session"] [data-part="about"] button {
   background: none;
   border: 1px solid var(--rule);
   border-radius: 2px;
@@ -2004,7 +2035,8 @@ input[data-part="find"] {
 
   [data-part="message-button"],
   [data-part="message"] button,
-  [data-part="message-box"] button {
+  [data-part="message-box"] button,
+  [data-piece="work-session"] [data-part="about"] button {
     min-height: 32px;
   }
 

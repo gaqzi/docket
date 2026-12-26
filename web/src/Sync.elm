@@ -40,7 +40,7 @@ type Action
     | Send { session : String, cards : List String }
     | Notify { on : Bool, device : Push.Subscription }
     | Close String
-    | Remove { session : String, name : String, project : String, cards : List String }
+    | Remove { session : String, name : String, project : String, cards : List String, onWork : Bool }
     | Message { session : String, name : String, project : String, text : String }
     | Dismiss { session : String }
 
@@ -142,8 +142,9 @@ type alias RefusedMessage =
     }
 
 
-{-| A stack the page shows as removed: whether docket has yet to take the
-remove, and why it was refused.
+{-| A session the page shows as removed, in place of its stack or under its Work
+line: whether docket has yet to take the
+remove, why it was refused, and whether it was pressed on the Work tab.
 -}
 type alias Removal =
     { session : String
@@ -151,6 +152,7 @@ type alias Removal =
     , project : String
     , unsent : Bool
     , refused : Maybe String
+    , onWork : Bool
     }
 
 
@@ -161,6 +163,7 @@ type alias RefusedRemove =
     , project : String
     , why : String
     , seq : Int
+    , onWork : Bool
     }
 
 
@@ -486,11 +489,11 @@ isClose c =
             False
 
 
-{-| Adds the owner's removing of a session, and forgets why its last one was
-refused; returns the queue and the change to send now, if any.
+{-| Adds the owner's removing of a session, and forgets why a remove was refused
+under any id on its line; returns the queue and the change to send now, if any.
 -}
-removeStack : String -> { session : String, name : String, project : String, cards : List String } -> Queue -> ( Queue, Maybe Change )
-removeStack page removed (Queue queue) =
+removeStack : String -> List Board.Running -> { session : String, name : String, project : String, cards : List String, onWork : Bool } -> Queue -> ( Queue, Maybe Change )
+removeStack page running removed (Queue queue) =
     let
         unused : Shown
         unused =
@@ -498,8 +501,12 @@ removeStack page removed (Queue queue) =
 
         ( made, added ) =
             newChange page "" (Remove removed) { before = unused, shows = unused } queue.made
+
+        otherLine : String -> a -> Bool
+        otherLine id _ =
+            Board.lineId running id /= Board.lineId running removed.session
     in
-    enqueue added (Queue { queue | made = made, removeRefusals = Dict.remove removed.session queue.removeRefusals })
+    enqueue added (Queue { queue | made = made, removeRefusals = Dict.filter otherLine queue.removeRefusals })
 
 
 {-| Adds the owner's message to a session; returns the queue and the change to
@@ -817,7 +824,7 @@ removals board (Queue queue) =
         removal unsent c =
             case c.action of
                 Remove removed ->
-                    Just { session = removed.session, name = removed.name, project = removed.project, unsent = unsent, refused = Nothing }
+                    Just { session = removed.session, name = removed.name, project = removed.project, unsent = unsent, refused = Nothing, onWork = removed.onWork }
 
                 _ ->
                     Nothing
@@ -844,7 +851,7 @@ removals board (Queue queue) =
         refused =
             Dict.toList queue.removeRefusals
                 |> List.filter (\( session, _ ) -> not (List.any (\r -> r.session == session) asked))
-                |> List.map (\( session, r ) -> { session = session, name = nameOr session r.name, project = r.project, unsent = False, refused = Just r.why })
+                |> List.map (\( session, r ) -> { session = session, name = nameOr session r.name, project = r.project, unsent = False, refused = Just r.why, onWork = r.onWork })
     in
     asked ++ refused
 
@@ -1236,7 +1243,7 @@ showRefusal board why refused (Queue queue) =
             Queue { queue | notifyRefusal = Just why }
 
         Remove removed ->
-            Queue { queue | removeRefusals = Dict.insert removed.session { name = removed.name, project = removed.project, why = why, seq = board.seq } queue.removeRefusals }
+            Queue { queue | removeRefusals = Dict.insert removed.session { name = removed.name, project = removed.project, why = why, seq = board.seq, onWork = removed.onWork } queue.removeRefusals }
 
         Close session ->
             if List.member session (shownStacks board) then
@@ -1468,9 +1475,9 @@ forgetLog (Queue queue) =
 
 {-| Forgets the landed changes this board shows, the refusals of cards and
 stacks it no longer holds, a refused Remove whose session a later board holds
-with a card, and a refused Dismiss whose session it holds with no message.
-Notes which pending and landed messages it shows, and places the unplaced refused
-messages.
+with a card under its id or its current one, and a refused Dismiss whose session
+it holds with no message. Notes which pending and landed messages it shows, and
+places the unplaced refused messages.
 -}
 boardShown : Board -> Queue -> Queue
 boardShown board (Queue queue) =
@@ -1486,6 +1493,10 @@ boardShown board (Queue queue) =
         shown : List String
         shown =
             shownStacks board
+
+        holdsStack : String -> Bool
+        holdsStack session =
+            List.member session stacks || List.member (Board.lineId board.running session) stacks
 
         landed : List LandedChange
         landed =
@@ -1507,7 +1518,7 @@ boardShown board (Queue queue) =
             | landed = landed
             , refusedMessages = List.map (placeRefused board sent) queue.refusedMessages
             , seen = Set.intersect unsettledMessages (Set.union queue.seen (changesOn board))
-            , removeRefusals = Dict.filter (\session r -> not (board.seq > r.seq && List.member session stacks)) queue.removeRefusals
+            , removeRefusals = Dict.filter (\session r -> not (board.seq > r.seq && holdsStack session)) queue.removeRefusals
             , refusals = Dict.filter (\card _ -> List.member card cards) queue.refusals
             , sendRefusals = Dict.filter (\session _ -> List.member session stacks) queue.sendRefusals
             , closeRefusals = Dict.filter (\session _ -> List.member session shown) queue.closeRefusals
@@ -1851,17 +1862,26 @@ encodeRefusedRemove refused =
         , ( "project", Encode.string refused.project )
         , ( "why", Encode.string refused.why )
         , ( "seq", Encode.int refused.seq )
+        , ( "onWork", Encode.bool refused.onWork )
         ]
 
 
 refusedRemoveDecoder : Decoder RefusedRemove
 refusedRemoveDecoder =
-    Decode.map4 RefusedRemove
+    Decode.map5 RefusedRemove
         -- "" on a queue saved before names
         (Decode.oneOf [ Decode.field "name" Decode.string, Decode.succeed "" ])
         (Decode.field "project" Decode.string)
         (Decode.field "why" Decode.string)
         (Decode.field "seq" Decode.int)
+        onWorkDecoder
+
+
+{-| False for a remove stored before it said where it was pressed.
+-}
+onWorkDecoder : Decoder Bool
+onWorkDecoder =
+    Decode.oneOf [ Decode.field "onWork" Decode.bool, Decode.succeed False ]
 
 
 {-| What a queue keeps of stored changes; nothing for a page that found none.
@@ -1940,7 +1960,7 @@ encodeAction action =
                 [ ( "type", Encode.string "close" ), ( "session", Encode.string session ) ]
 
             Remove removed ->
-                [ ( "type", Encode.string "remove" ), ( "session", Encode.string removed.session ), ( "name", Encode.string removed.name ), ( "project", Encode.string removed.project ), ( "cards", Encode.list Encode.string removed.cards ) ]
+                [ ( "type", Encode.string "remove" ), ( "session", Encode.string removed.session ), ( "name", Encode.string removed.name ), ( "project", Encode.string removed.project ), ( "cards", Encode.list Encode.string removed.cards ), ( "onWork", Encode.bool removed.onWork ) ]
 
             Message message ->
                 [ ( "type", Encode.string "message" ), ( "session", Encode.string message.session ), ( "name", Encode.string message.name ), ( "project", Encode.string message.project ), ( "text", Encode.string message.text ) ]
@@ -2068,12 +2088,13 @@ actionDecoder =
                         Decode.map Close (Decode.field "session" Decode.string)
 
                     "remove" ->
-                        Decode.map4 (\session heading project cards -> Remove { session = session, name = heading, project = project, cards = cards })
+                        Decode.map5 (\session heading project cards onWork -> Remove { session = session, name = heading, project = project, cards = cards, onWork = onWork })
                             (Decode.field "session" Decode.string)
                             -- a change stored before names calls the session by its id
                             (Decode.oneOf [ Decode.field "name" Decode.string, Decode.field "session" Decode.string ])
                             (Decode.field "project" Decode.string)
                             (Decode.field "cards" (Decode.list Decode.string))
+                            onWorkDecoder
 
                     "message" ->
                         Decode.map4 (\session heading project text -> Message { session = session, name = heading, project = project, text = text })

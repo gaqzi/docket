@@ -235,20 +235,23 @@ unmarked name units =
 
 inTerminalSuite : Test
 inTerminalSuite =
-    describe "a project with a session waiting in its terminal is marked blocked, its summary counting units only"
+    describe "a project with a session waiting in its terminal or idle is marked blocked, its header's words counting units only"
         (List.map
-            (\( title, folded ) ->
-                test title <|
+            (\row_ ->
+                test row_.name <|
                     \_ ->
-                        Piece.workProject { name = "docket", units = [ unitIn "working" "" ], folded = folded, waiting = 0, inTerminal = True, onToggle = Toggled, sessions = [] }
+                        Piece.workProject { name = "docket", units = [ unitIn "working" "" ], folded = row_.folded, waiting = 0, inTerminal = row_.inTerminal, idle = row_.idle, onToggle = Toggled, sessions = [] }
                             |> header
                             |> Expect.all
                                 [ Query.has [ attribute (Html.Attributes.attribute "data-blocked" "true") ]
+                                , Query.children [] >> Query.count (Expect.equal 3)
                                 , Query.find [ dataPart "summary" ] >> Query.has [ attribute (Html.Attributes.attribute "aria-label" "1 working") ]
                                 ]
             )
-            [ ( "unfolded", False )
-            , ( "folded", True )
+            [ { name = "waiting in its terminal, unfolded", folded = False, inTerminal = True, idle = False }
+            , { name = "waiting in its terminal, folded", folded = True, inTerminal = True, idle = False }
+            , { name = "idle, unfolded", folded = False, inTerminal = False, idle = True }
+            , { name = "idle, folded", folded = True, inTerminal = False, idle = True }
             ]
         )
 
@@ -286,7 +289,7 @@ sessionSuite =
                     |> Query.has [ exactText "2 threads waiting" ]
         , test "a session with a status and without docket says both" <|
             \_ ->
-                Piece.workSession { label = "Fix fonts", status = "waiting: permission prompt", withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing }
+                Piece.workSession { label = "Fix fonts", status = "waiting: permission prompt", marked = False, about = [], withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.find [ dataPart "status" ] >> Query.has [ exactText "waiting: permission prompt" ]
@@ -322,22 +325,50 @@ sessionSuite =
             \_ ->
                 messaging Nothing
                     |> Query.hasNot [ dataPart "message-button" ]
-        , test "the line comes first, then the messages, the box and the units" <|
+        , test "the line comes first, then what is about the session, the messages, the box and the units" <|
             \_ ->
                 messaging Nothing
                     |> Query.children []
                     |> Expect.all
-                        [ Query.count (Expect.equal 4)
+                        [ Query.count (Expect.equal 5)
                         , Query.index 0 >> Query.has [ class "session-line" ]
-                        , Query.index 1 >> Query.has [ exactText "a message" ]
-                        , Query.index 2 >> Query.has [ exactText "the box" ]
-                        , Query.index 3 >> Query.has [ exactText "a unit" ]
+                        , Query.index 1 >> Query.has [ dataPart "about", exactText "about it" ]
+                        , Query.index 2 >> Query.has [ exactText "a message" ]
+                        , Query.index 3 >> Query.has [ exactText "the box" ]
+                        , Query.index 4 >> Query.has [ exactText "a unit" ]
                         ]
+        , test "with nothing about the session its place stays, empty, so that what follows does not move" <|
+            \_ ->
+                session "Docket dispatch" 0 []
+                    |> Query.fromHtml
+                    |> Query.children []
+                    |> Query.index 1
+                    |> Expect.all
+                        [ Query.has [ tag "div", dataPart "about" ]
+                        , Query.children [] >> Query.count (Expect.equal 0)
+                        ]
+        , describe "the status carries data-marked only when the session is marked"
+            [ test "marked" <|
+                \_ ->
+                    withStatus True
+                        |> Query.find [ dataPart "status" ]
+                        |> Query.has [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+            , test "not marked" <|
+                \_ ->
+                    withStatus False
+                        |> Query.find [ dataPart "status" ]
+                        |> Expect.all
+                            [ Query.hasNot [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+                            , Query.hasNot [ attribute (Html.Attributes.attribute "data-marked" "false") ]
+                            ]
+            ]
         , test "an identified session with a message and an open box has the id on its outermost element, above the line" <|
             \_ ->
                 Piece.identifiedWorkSession "work-line/alpha/S1"
                     { label = "Fix fonts"
                     , status = ""
+                    , marked = False
+                    , about = []
                     , withoutDocket = False
                     , waiting = 0
                     , units = []
@@ -360,6 +391,8 @@ messaging onMessage =
     Piece.workSession
         { label = "Fix fonts"
         , status = ""
+        , marked = False
+        , about = [ Html.div [] [ Html.text "about it" ] ]
         , withoutDocket = False
         , waiting = 2
         , units = [ Html.div [] [ Html.text "a unit" ] ]
@@ -367,6 +400,12 @@ messaging onMessage =
         , messages = [ Html.div [] [ Html.text "a message" ] ]
         , box = Just (Html.div [] [ Html.text "the box" ])
         }
+        |> Query.fromHtml
+
+
+withStatus : Bool -> Query.Single Msg
+withStatus marked =
+    Piece.workSession { label = "Fix fonts", status = "idle since 10:42", marked = marked, about = [], withoutDocket = False, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing }
         |> Query.fromHtml
 
 
@@ -882,7 +921,7 @@ closed given =
 
 session : String -> Int -> List (Html.Html Msg) -> Html.Html Msg
 session label waiting units =
-    Piece.workSession { label = label, status = "", withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing }
+    Piece.workSession { label = label, status = "", marked = False, about = [], withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing }
 
 
 project : String -> Html.Html Msg
@@ -892,7 +931,7 @@ project name =
 
 projectWith : String -> List Board.Unit -> Bool -> Int -> List ( String, Html.Html Msg ) -> Html.Html Msg
 projectWith name units folded waiting sessions =
-    Piece.workProject { name = name, units = units, folded = folded, waiting = waiting, inTerminal = False, onToggle = Toggled, sessions = sessions }
+    Piece.workProject { name = name, units = units, folded = folded, waiting = waiting, inTerminal = False, idle = False, onToggle = Toggled, sessions = sessions }
 
 
 unitIn : String -> String -> Board.Unit

@@ -1,4 +1,4 @@
-module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, followBoxes, places, sessionOn)
+module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, followBoxes, keptIds, places, removalsOf, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run, have units
 or have something to show in them, then those units.
@@ -26,6 +26,8 @@ type alias SessionNode =
     , takesMessages : Bool -- its running line does, and no box of it is open
     , messages : List Sync.SessionMessage
     , box : Maybe Box
+    , idle : Maybe Board.Session -- set when the session counts as idle
+    , removal : Maybe Sync.Removal -- a remove of it pressed on the Work tab
     }
 
 
@@ -35,6 +37,7 @@ type alias Extra =
     { messages : List Sync.SessionMessage
     , boxes : List Box
     , places : Dict String Place
+    , removals : List Sync.Removal
     }
 
 
@@ -67,11 +70,13 @@ type alias KeptLine =
 
 
 {-| Group the board's units and running sessions by project name, then by
-session. A unit, message or box under a running session's former id belongs to
+session. A unit, message, box or removal under a running session's former id belongs to
 that session. A running session with units has a line in each of their projects;
-one with none is in its own project. A session with a message or a box and no
-such line gets one with no status, in the project of its box, else the first of
-its place, else its message's, else that of its board session's folder. A
+one with none is in its own project. A session that is idle or has a message, a
+box or a removal pressed on the Work tab, and no such line, gets one with no
+status, in the project of its box, else the first of its place, else its
+message's, else that of its board session's folder, else of its removal's. A
+session with a remove docket has not refused takes no message. A
 session's messages show on each of its lines, and its box on the line in the
 box's project, or else on its first. Projects are ordered by name. A project's
 sessions with units come first, by where their first unit stands in the board,
@@ -91,21 +96,31 @@ build extra board =
         |> List.map (projectNode extra board kept)
 
 
-{-| The lines of the sessions with a message or a box that neither run nor have
-units.
+{-| The lines of the sessions keptIds names.
 -}
 keptLines : Extra -> Board.Board -> List KeptLine
 keptLines extra board =
+    List.map (keptLine extra board) (keptIds extra board)
+
+
+{-| The sessions that neither run nor have units and get a line for being idle
+or having a message, a box or a removal pressed on the Work tab.
+-}
+keptIds : Extra -> Board.Board -> List String
+keptIds extra board =
     let
         lined : List String
         lined =
             List.map .session board.running ++ List.map (.session >> lineId board.running) board.units
     in
-    (List.map .session extra.boxes ++ List.map .session extra.messages)
+    (List.map .session extra.boxes
+        ++ List.map .session extra.messages
+        ++ List.map .session (Board.idleSessions board)
+        ++ List.map .session (List.filter .onWork extra.removals)
+    )
         |> List.map (lineId board.running)
         |> unique
         |> List.filter (\id -> id /= "" && not (List.member id lined))
-        |> List.map (keptLine extra board)
 
 
 keptLine : Extra -> Board.Board -> String -> KeptLine
@@ -126,6 +141,10 @@ keptLine extra board id =
         session : Maybe Board.Session
         session =
             List.head (List.filter (\s -> s.session == id) board.sessions)
+
+        removal : Maybe Sync.Removal
+        removal =
+            List.head (List.filter (\r -> r.session == id) extra.removals)
     in
     { id = id
     , label =
@@ -134,6 +153,7 @@ keptLine extra board id =
             , Maybe.map .name place
             , Maybe.map .name message
             , Maybe.andThen .name session
+            , Maybe.map .name removal
             ]
             (String.left 8 id)
     , project =
@@ -142,6 +162,7 @@ keptLine extra board id =
             , Maybe.andThen (.projects >> List.head) place
             , Maybe.map .project message
             , Maybe.map (.project >> folderProject) session
+            , Maybe.map (.project >> folderProject) removal
             ]
             ""
     }
@@ -296,6 +317,7 @@ projectNode extra board kept name =
         node id =
             sessionNode board units id
                 |> withMessages extra board
+                |> withRemoval extra board
                 |> withBox extra board (lineProjects board kept id) name
 
         withUnits : List SessionNode
@@ -352,7 +374,7 @@ lineProjects board kept id =
         |> List.sort
 
 
-{-| The line with no message and no box.
+{-| The line with no message, box or removal.
 -}
 sessionNode : Board.Board -> List Board.Unit -> String -> SessionNode
 sessionNode board projectUnits id =
@@ -375,6 +397,8 @@ sessionNode board projectUnits id =
     , takesMessages = Maybe.withDefault False (Maybe.map .takesMessages running)
     , messages = []
     , box = Nothing
+    , idle = List.head (List.filter (\s -> s.session == id) (Board.idleSessions board))
+    , removal = Nothing
     }
 
 
@@ -388,6 +412,30 @@ runningAs running id =
 withMessages : Extra -> Board.Board -> SessionNode -> SessionNode
 withMessages extra board node =
     { node | messages = List.filter (\m -> lineId board.running m.session == node.id) extra.messages }
+
+
+{-| The line with the session's removal, if pressed on the Work tab, and taking
+no message while docket has not refused a remove of it.
+-}
+withRemoval : Extra -> Board.Board -> SessionNode -> SessionNode
+withRemoval extra board node =
+    let
+        removals : List Sync.Removal
+        removals =
+            removalsOf board.running extra.removals node.id
+    in
+    { node
+        | takesMessages = node.takesMessages && List.all (\r -> r.refused /= Nothing) removals
+        , removal = List.head (List.filter .onWork removals)
+    }
+
+
+{-| The removals of the session with this current id, made under it or under a
+former id of it.
+-}
+removalsOf : List Board.Running -> List Sync.Removal -> String -> List Sync.Removal
+removalsOf running removals id =
+    List.filter (\r -> lineId running r.session == id) removals
 
 
 {-| The line in this project with the session's box, if it shows here; an open

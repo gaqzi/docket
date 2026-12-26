@@ -6,14 +6,18 @@
 // one-line headers and unit lines, waiting counts that add no height or box
 // style to their lines, the 800 and 600 pixel widths and the mark's colour and
 // bar in both schemes, and a session line and a unit's progress that wrap on a
-// phone, keeping everything in view.
+// phone, keeping everything in view. Its idle steps alone prove that an idle
+// state posted to the server reaches the session's line, with its mark's colour
+// and weight, that a press there opens the owner's message, and that the line's
+// messages, Remove, Yes and No are whole and high enough on a phone.
 // Tested elsewhere: the records' parsing, scan, standings, order, landed filter
 // and listing once are go test (internal/work/scan_test.go,
 // internal/server/work_test.go and status_test.go), as are running sessions and
 // their claims. The tree's grouping and
 // labels are web/tests/WorkTreeTest.elm; the icons, summary, chevrons, mark and
 // details parts are web/tests/PieceUnitTest.elm; what a standing shows, folding,
-// ask counts and polls are web/tests/MainTest.elm.
+// ask counts, polls and what an idle session's line shows and does are
+// web/tests/MainTest.elm, and the tab's words web/tests/TabsTest.elm.
 
 import { test, expect, Locator, Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
@@ -667,7 +671,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
   }
 });
 
-test("a marked header line has its name and a 3 pixel bar in --error-ink", async ({
+test("a marked header and idle line; a message opens and Remove asks at two widths", async ({
   page,
 }) => {
   const own = await startWithProjects();
@@ -709,6 +713,125 @@ test("a marked header line has its name and a 3 pixel bar in --error-ink", async
         expect(marked.bar.width, "a marked header line should have a 3px bar at its left").toBe("3px");
         expect(marked.bar.style).toBe("solid");
         expect(marked.bar.color, "the bar should be --error-ink").toBe(ink);
+      });
+    }
+
+    const cwd = join(own.dir, "p", "phone");
+    writeFileSync(
+      join(own.sessions, `${process.ppid}.json`),
+      JSON.stringify({ pid: process.ppid, sessionId: "s-fonts", name: "Fix fonts", cwd }),
+    );
+    const phone = projectOf(page, "phone");
+    const session = phone.locator('[data-piece="work-session"]');
+    const status = session.locator('.session-line [data-part="status"]');
+    const prompt = session.locator('[data-part="last-prompt"]');
+    const response = session.locator('[data-part="last-response"]');
+    const remove = session.locator('[data-part="remove"]');
+    const long = "x".repeat(200);
+
+    await test.step("a session goes idle: its line shows the mark and both messages, then Remove", async () => {
+      // The running session is on the page before its state is posted.
+      await expect(session.locator('[data-part="label"]')).toHaveText("Fix fonts");
+      // 404 as the session has asked nothing, and docket is on in it from here.
+      await page.request.post(`${own.url}/api/sessions/s-fonts/claim`, {
+        data: { on: true },
+      });
+      const posted = await page.request.post(
+        `${own.url}/api/sessions/s-fonts/state`,
+        {
+          data: {
+            status: "idle",
+            project: cwd,
+            lastPrompt: `Make the headings smaller\nAnd the footer ${long}`,
+            lastMessage: `Done: the headings are **20 px** now. ${long}`,
+          },
+        },
+      );
+      expect(posted.status(), "POST /api/sessions/s-fonts/state should succeed").toBe(200);
+
+      await expect(status).toHaveText(/^idle since \d\d:\d\d$/);
+      await expect(prompt).toContainText("Make the headings smaller");
+      await expect(response).toContainText("20 px");
+      await expect(remove).toHaveText("Remove");
+      await expect(phone.locator('[data-part="header"]')).toHaveAttribute("data-blocked", "true");
+      await expect(page.locator('[data-piece="tabs"] a[href="/work"]')).toHaveText(
+        "Work (1 blocked, 1 idle)",
+      );
+      const tops: number[] = [];
+      for (const part of [status, prompt, response, remove]) {
+        tops.push((await part.boundingBox())?.y ?? NaN);
+      }
+      expect(tops, "the line, the two messages and Remove should read downwards").toEqual(
+        [...tops].sort((a, b) => a - b),
+      );
+    });
+
+    await test.step("the mark is bold and in --error-ink in both schemes", async () => {
+      for (const [scheme, ink] of [
+        ["light", "rgb(192, 40, 28)"],
+        ["dark", "rgb(204, 147, 147)"],
+      ] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+
+        expect(
+          await status.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return { color: style.color, weight: style.fontWeight };
+          }),
+          `the mark in the ${scheme} scheme`,
+        ).toEqual({ color: ink, weight: "700" });
+      }
+    });
+
+    await test.step("a press opens the owner's message", async () => {
+      await prompt.locator("summary").click();
+
+      await expect(prompt.locator("details")).toHaveAttribute("open", "");
+      await expect(prompt.locator('[data-part="rest"]')).toBeVisible();
+    });
+
+    // Whether each is within the window's width and cuts nothing off sideways.
+    const whole = async (parts: Locator[]) => {
+      const result: boolean[] = [];
+      for (const part of parts) {
+        result.push(
+          await part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return (
+              r.width > 0 &&
+              r.left >= -0.5 &&
+              r.right <= document.documentElement.clientWidth + 0.5 &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          }),
+        );
+      }
+      return result;
+    };
+    const sideways = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    const height = async (button: Locator) => (await button.boundingBox())?.height;
+
+    for (const width of [390, 360]) {
+      await test.step(`an idle line at ${width}`, async () => {
+        await page.setViewportSize({ width, height: 800 });
+
+        expect(await whole([status, prompt, response, remove])).toEqual([true, true, true, true]);
+        expect(await sideways(), "the page should not scroll sideways").toBe(0);
+        expect(await height(remove), "Remove should be at least 32px high").toBeGreaterThanOrEqual(32);
+
+        await remove.click();
+        const question = session.locator('[data-part="remove-question"]');
+        const yes = question.getByRole("button", { name: "Yes" });
+        const no = question.getByRole("button", { name: "No" });
+
+        expect(await whole([question, yes, no])).toEqual([true, true, true]);
+        expect(await height(yes), "Yes should be at least 32px high").toBeGreaterThanOrEqual(32);
+        expect(await height(no), "No should be at least 32px high").toBeGreaterThanOrEqual(32);
+        await no.click();
+        await expect(remove).toBeVisible();
       });
     }
   } finally {

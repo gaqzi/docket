@@ -20,6 +20,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
+import Time
 
 
 suite : Test
@@ -315,6 +316,20 @@ links =
               , msgs = [ waitingRunning ]
               , threads = "Threads"
               , work = "Work (1 blocked)"
+              , current = "/"
+              }
+            , { name = "one idle session reads Work (1 idle) on the threads"
+              , view = "board"
+              , msgs = [ idleBeside [] ]
+              , threads = "Threads"
+              , work = "Work (1 idle)"
+              , current = "/"
+              }
+            , { name = "an idle session beside one waiting in its terminal reads Work (1 blocked, 1 idle)"
+              , view = "board"
+              , msgs = [ idleBeside [ { s2 | status = "waiting", waitingFor = "permission prompt" } ] ]
+              , threads = "Threads"
+              , work = "Work (1 blocked, 1 idle)"
               , current = "/"
               }
             ]
@@ -829,6 +844,33 @@ waitingRunning =
             Fixtures.running "s3"
     in
     Main.BoardLoaded Nothing (Ok { board | running = [ { running | status = "waiting" } ] })
+
+
+{-| A board with session s1 idle, and beside it these running sessions.
+-}
+idleBeside : List Board.Running -> Main.Msg
+idleBeside running =
+    let
+        board : Board.Board
+        board =
+            boardOf []
+    in
+    Main.BoardLoaded Nothing (Ok { board | sessions = [ idleSession ], running = Fixtures.running "s1" :: running })
+
+
+idleSession : Board.Session
+idleSession =
+    let
+        base : Board.Session
+        base =
+            Fixtures.session []
+    in
+    { base | session = "s1", idleSince = Just (Time.millisToPosix 1798194120000) }
+
+
+s2 : Board.Running
+s2 =
+    Fixtures.running "s2"
 
 
 boardWithUnits : Int -> List (List Board.Card) -> List Board.Unit -> Main.Msg

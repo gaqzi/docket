@@ -26,6 +26,7 @@ suite : Test
 suite =
     describe "Main"
         [ earlierCards
+        , idleOnWork
         , test "a new ask shows within 3 seconds: the poll interval is at most 1.5 s, two polls" <|
             \_ ->
                 Main.pollInterval
@@ -3600,3 +3601,812 @@ unitEnterEvent =
                 ]
           )
         ]
+
+
+
+-- AN IDLE SESSION ON THE WORK TAB
+
+
+{-| Session s1 "Fix fonts" runs in project "shop", with docket on and no threads,
+and docket flags it as idle since 10:42 UTC on the day of the page's last reply.
+-}
+idleOnWork : Test
+idleOnWork =
+    describe "an idle session on the Work tab"
+        [ idleLine
+        , idleRemove
+        , idleRemoved
+        , idleQuestion
+        ]
+
+
+idleLine : Test
+idleLine =
+    describe "its line"
+        [ test "below the line stand the owner's message and the session's response with its bold, then Remove, and no words of a stack's flag" <|
+            \_ ->
+                idleStart
+                    |> idleAbout
+                    |> Expect.all
+                        [ Query.find [ dataPart "last-prompt" ] >> Query.has [ text "You:", text "Make the headings smaller" ]
+                        , Query.find [ dataPart "last-response" ] >> Query.has [ text "Session:", text "Done: the headings are " ]
+                        , Query.find [ dataPart "last-response" ] >> Query.find [ tag "strong" ] >> Query.has [ text "20 px" ]
+                        , Query.find [ dataPart "remove" ] >> Query.has [ tag "button", exactText "Remove" ]
+                        , Query.hasNot [ dataPart "idle" ]
+                        ]
+        , test "its project's header is marked" <|
+            \_ ->
+                idleStart
+                    |> headersMarked [ "true" ]
+        , test "with no message and no response only Remove stands under the line" <|
+            \_ ->
+                idleWith [ idleRunning ] [ { idleFlagged | lastPrompt = Nothing, lastMessageDoc = [] } ]
+                    |> idleAbout
+                    |> Expect.all
+                        [ Query.hasNot [ dataPart "last-prompt" ]
+                        , Query.hasNot [ dataPart "last-response" ]
+                        , Query.has [ dataPart "remove" ]
+                        ]
+        , describe "says since when it is idle in the place of the session file's status, marked"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            idleWith [ { idleRunning | status = row.status } ] [ { idleFlagged | idleSince = Just row.since } ]
+                                |> statusReads row.want True
+                )
+                [ { name = "since today, for a file that says idle", status = "idle", since = idleAt 10 42, want = "idle since 10:42" }
+                , { name = "since today, for a file that says busy", status = "busy", since = idleAt 10 42, want = "idle since 10:42" }
+                , { name = "since the day before", status = "idle", since = idleAt -1 59, want = "idle since yesterday 23:59" }
+                ]
+            )
+        , test "a session waiting in its terminal reads waiting with its reason, marked, with no messages and no Remove" <|
+            \_ ->
+                idleWith [ { idleRunning | status = "waiting", waitingFor = "permission prompt" } ] [ idleFlagged ]
+                    |> Expect.all
+                        [ statusReads "waiting: permission prompt" True
+                        , nothingAbout
+                        ]
+        , test "when the session becomes busy the mark, the messages and Remove go, with no reload" <|
+            \_ ->
+                idleStart
+                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "busy" } ] [] [] ]
+                    |> Expect.all
+                        [ statusReads "busy" False
+                        , nothingAbout
+                        , headersMarked [ "false" ]
+                        , workTabReads "Work"
+                        ]
+        , test "a flagged session that no process holds keeps a line under its folder's project, with the mark, both messages and Remove" <|
+            \_ ->
+                idleWith [] [ idleFlagged ]
+                    |> Expect.all
+                        [ pageOf >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "shop" ]
+                        , idleWorkLine >> Query.find [ dataPart "label" ] >> Query.has [ exactText "Fix fonts" ]
+                        , statusReads "idle since 10:42" True
+                        , idleAbout >> Query.has [ dataPart "last-prompt" ]
+                        , idleAbout >> Query.has [ dataPart "last-response" ]
+                        , idleAbout >> Query.has [ dataPart "remove" ]
+                        ]
+        , describe "a message opens on the line as on the stack and stays open while the board refreshes"
+            (List.map
+                (\part ->
+                    test part <|
+                        \_ ->
+                            let
+                                long : Board.Session
+                                long =
+                                    { idleFlagged
+                                        | lastPrompt = Just "Two things:\nthe header"
+                                        , lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Both done." ], RichText.Paragraph [ RichText.Text "The footer too." ] ]
+                                    }
+
+                                opened : Main.Model
+                                opened =
+                                    idleWith [ idleRunning ] [ long ]
+                                        |> appliedTo2 [ Main.LastMessageToggled "s1" part True, idleBoard 2 [ idleRunning ] [ long ] [] ]
+                            in
+                            opened
+                                |> Expect.all
+                                    [ idleAbout
+                                        >> Query.find [ dataPart part ]
+                                        >> Query.find [ tag "details" ]
+                                        >> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool False ) ] ) ]))
+                                        >> Event.expect (Main.LastMessageToggled "s1" part False)
+                                    , idleAbout
+                                        >> Query.findAll [ tag "details", attribute (Html.Attributes.attribute "open" "") ]
+                                        >> Query.count (Expect.equal 1)
+                                    ]
+                )
+                [ "last-prompt", "last-response" ]
+            )
+        , test "a press or a hover on a bead, or a press on a file, in the response is for the session and its project" <|
+            \_ ->
+                let
+                    linked : Board.Session
+                    linked =
+                        { idleFlagged | lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Fixed dk-9 in /w/shop/web/cart.go:12" ] ] }
+
+                    response : Main.Model -> Query.Single Main.Msg
+                    response =
+                        idleAbout >> Query.find [ dataPart "last-response" ]
+                in
+                appliedTo2 [ Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [ idleRunning ], prefixes = [ "dk" ], units = [], sessions = [ linked ] }) ] onWork
+                    |> Expect.all
+                        [ response
+                            >> Query.find [ dataPart "bead-link" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (Main.BeadOpened "dk-9" "/w/shop")
+                        , response
+                            >> Query.find [ dataPart "bead-link" ]
+                            >> Event.simulate (Event.custom "mouseenter" unitEnterEvent)
+                            >> Event.expect (Main.BeadHovered "dk-9" "/w/shop" { left = 10, bottom = 36 })
+                        , response
+                            >> Query.find [ dataPart "file-link" ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (Main.FileOpened "s1" "/w/shop/web/cart.go" (Just 12))
+                        ]
+        , test "the browser's title does not count an idle session" <|
+            \_ ->
+                idleStart
+                    |> Main.document
+                    |> .title
+                    |> Expect.equal "docket"
+        , test "a session with lines in two projects shows the mark, the messages and Remove on both and marks both headers" <|
+            \_ ->
+                idleInTwo
+                    |> Expect.all
+                        [ eachAbout 2 (Query.has [ dataPart "last-prompt" ])
+                        , eachAbout 2 (Query.has [ dataPart "last-response" ])
+                        , eachAbout 2 (Query.has [ dataPart "remove" ])
+                        , pageOf
+                            >> Query.findAll [ dataPart "status", attribute (Html.Attributes.attribute "data-marked" "true") ]
+                            >> Query.count (Expect.equal 2)
+                        , headersMarked [ "true", "true" ]
+                        ]
+        ]
+
+
+idleRemove : Test
+idleRemove =
+    describe "Remove under its line"
+        [ test "a press sends RemovePressed for the session" <|
+            \_ ->
+                idleStart
+                    |> idleAbout
+                    |> Query.find [ dataPart "remove" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.RemovePressed "s1")
+        , describe "the question stands in the button's place, and its answers are wired"
+            (List.map
+                (\( answer, msg ) ->
+                    test answer <|
+                        \_ ->
+                            idleAsked
+                                |> idleAbout
+                                |> Expect.all
+                                    [ Query.find [ dataPart "remove-question" ] >> Query.has [ exactText "Remove Fix fonts from the docket?" ]
+                                    , Query.hasNot [ dataPart "remove" ]
+                                    , Query.find [ tag "button", containing [ exactText answer ] ]
+                                        >> Event.simulate Event.click
+                                        >> Event.expect msg
+                                    ]
+                )
+                [ ( "Yes", Main.RemoveConfirmed "s1" ), ( "No", Main.RemoveDeclined ) ]
+            )
+        , describe "the question and the Removed line call the session what its line does"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                asked : Main.Model
+                                asked =
+                                    idleWith [ { idleRunning | session = "s-1a2b3c4d5e", name = row.running } ]
+                                        [ { idleFlagged | session = "s-1a2b3c4d5e", name = Nothing } ]
+                                        |> appliedTo2 [ Main.RemovePressed "s-1a2b3c4d5e" ]
+                            in
+                            asked
+                                |> Expect.all
+                                    [ idleAbout >> Query.find [ dataPart "remove-question" ] >> Query.has [ exactText ("Remove " ++ row.want ++ " from the docket?") ]
+                                    , appliedTo2 [ Main.RemoveConfirmed "s-1a2b3c4d5e" ]
+                                        >> idleAbout
+                                        >> Query.find [ dataPart "removed" ]
+                                        >> Query.has [ exactText ("Removed " ++ row.want) ]
+                                    ]
+                )
+                [ { name = "its name", running = "Fix fonts", want = "Fix fonts" }
+                , { name = "the first 8 characters of its id when it has no name", running = "", want = "s-1a2b3c" }
+                ]
+            )
+        , test "a press on either line of a session in two projects puts the question under both, each answering it" <|
+            \_ ->
+                let
+                    asked : Main.Model
+                    asked =
+                        appliedTo2 [ Main.RemovePressed "s1" ] idleInTwo
+
+                    yes : Int -> Main.Model -> Expect.Expectation
+                    yes index =
+                        pageOf
+                            >> Query.findAll [ dataPart "about" ]
+                            >> Query.index index
+                            >> Query.find [ tag "button", containing [ exactText "Yes" ] ]
+                            >> Event.simulate Event.click
+                            >> Event.expect (Main.RemoveConfirmed "s1")
+                in
+                asked
+                    |> Expect.all
+                        [ eachAbout 2 (Query.has [ dataPart "remove-question" ])
+                        , yes 0
+                        , yes 1
+                        , appliedTo2 [ Main.RemoveConfirmed "s1" ]
+                            >> eachAbout 2 (Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ])
+                        ]
+        ]
+
+
+idleRemoved : Test
+idleRemoved =
+    describe "once removed"
+        [ test "the line stays, unmarked, with Removed and Not sent yet in place of the messages and Remove, and no Message button" <|
+            \_ ->
+                idleYes
+                    |> Expect.all
+                        [ statusReads "idle" False
+                        , idleWorkLine >> Query.hasNot [ dataPart "message-button" ]
+                        , idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
+                        , idleAbout >> Query.hasNot [ dataPart "last-prompt" ]
+                        , idleAbout >> Query.hasNot [ dataPart "last-response" ]
+                        , idleAbout >> Query.hasNot [ dataPart "remove" ]
+                        , headersMarked [ "false" ]
+                        , workTabReads "Work"
+                        ]
+        , test "Removed goes once the page has a board from after the remove, and the running session keeps its line" <|
+            \_ ->
+                idleYes
+                    |> appliedTo2 [ idleLanded, idleBoard 3 [ { idleRunning | takesMessages = False } ] [] [] ]
+                    |> Expect.all
+                        [ statusReads "idle" False
+                        , nothingAbout
+                        ]
+        , test "the line of a session no process holds goes with Removed" <|
+            \_ ->
+                let
+                    removed : Main.Model
+                    removed =
+                        idleWith [] [ idleFlagged ]
+                            |> appliedTo2 [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ]
+                in
+                removed
+                    |> Expect.all
+                        [ idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts" ]
+                        , appliedTo2 [ idleLanded, idleBoard 3 [] [] [] ]
+                            >> pageOf
+                            >> Query.findAll [ dataPiece "work-session" ]
+                            >> Query.count (Expect.equal 0)
+                        ]
+        , test "a refused remove says why, keeps the mark, the messages and Remove away, and shows Message and the messages not picked up again" <|
+            \_ ->
+                let
+                    written : Board.Session
+                    written =
+                        { idleFlagged | messages = [ { batch = "b1", text = "Skip the docs", change = "" } ] }
+                in
+                idleWith [ idleRunning ] [ written ]
+                    |> appliedTo2
+                        [ Main.RemovePressed "s1"
+                        , Main.RemoveConfirmed "s1"
+                        , Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+                        ]
+                    |> Expect.all
+                        [ idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: unknown session s1" ]
+                        , idleAbout >> Query.hasNot [ dataPart "last-prompt" ]
+                        , idleAbout >> Query.hasNot [ dataPart "remove" ]
+                        , statusReads "idle" False
+                        , idleWorkLine >> Query.has [ dataPart "message-button" ]
+                        , idleWorkLine >> Query.has [ dataPart "message-text" ]
+                        ]
+        , describe "a refused remove stays over later boards until the session posts a new ask"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            idleYes
+                                |> appliedTo2 (Main.ChangeReplied "page-1:1" (Sync.Refused "disk full") :: row.boards)
+                                |> row.expect
+                )
+                [ { name = "stays over a newer board that still has the session idle"
+                  , boards = [ idleBoard 2 [ idleRunning ] [ idleFlagged ] [] ]
+                  , expect = idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: disk full" ]
+                  }
+                , { name = "stays when the session goes on and is idle again"
+                  , boards = [ idleBoard 2 [ { idleRunning | status = "busy" } ] [] [], idleBoard 3 [ idleRunning ] [ idleFlagged ] [] ]
+                  , expect = idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: disk full" ]
+                  }
+                , { name = "goes with a new ask, and the line is drawn as the board has it"
+                  , boards = [ idleBoard 2 [ idleRunning ] [ { idleFlagged | idleSince = Nothing, cards = [ { sentC1 | status = Open } ] } ] [] ]
+                  , expect = Expect.all [ statusReads "idle" False, nothingAbout ]
+                  }
+                ]
+            )
+        , describe "a refused remove goes once the session, gone on under a new id through /clear, posts a new ask"
+            (let
+                cleared : Board.Running
+                cleared =
+                    { idleRunning | session = "s2", formerly = [ "s1" ] }
+
+                asks : List Main.Msg
+                asks =
+                    [ idleBoard 2 [ { cleared | status = "busy" } ] [] []
+                    , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2", idleSince = Nothing, cards = [ { sentC1 | status = Open } ] } ] []
+                    ]
+
+                idlesAgain : List Main.Msg
+                idlesAgain =
+                    asks ++ [ idleBoard 4 [ cleared ] [ { idleFlagged | session = "s2", cards = [ sentC1 ] } ] [] ]
+
+                refused : Main.Msg
+                refused =
+                    Main.ChangeReplied "page-1:1" (Sync.Refused "disk full")
+
+                removedOnStack : Main.Model
+                removedOnStack =
+                    appliedTo2
+                        [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+                        , Main.RemovePressed "s1"
+                        , Main.RemoveConfirmed "s1"
+                        , refused
+                        , Main.TabOpened "work"
+                        ]
+                        model
+
+                markedAndCounted : Main.Model -> Expect.Expectation
+                markedAndCounted =
+                    Expect.all
+                        [ statusReads "idle since 10:42" True
+                        , idleAbout >> Query.has [ dataPart "last-prompt" ]
+                        , idleAbout >> Query.has [ dataPart "last-response" ]
+                        , idleAbout >> Query.has [ dataPart "remove" ]
+                        , idleAbout >> Query.hasNot [ dataPart "removed" ]
+                        , headersMarked [ "true" ]
+                        , workTabReads "Work (1 idle)"
+                        ]
+             in
+             List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            row.from
+                                |> appliedTo2 row.boards
+                                |> row.expect
+                )
+                [ { name = "pressed on Work, the line is drawn as the board has it at the new ask"
+                  , from = appliedTo2 [ refused ] idleYes
+                  , boards = asks
+                  , expect = Expect.all [ statusReads "idle" False, nothingAbout ]
+                  }
+                , { name = "pressed on Work, the session is marked and counted when it idles after the new ask"
+                  , from = appliedTo2 [ refused ] idleYes
+                  , boards = idlesAgain
+                  , expect = markedAndCounted
+                  }
+                , { name = "pressed on a stack, the session is marked and counted when it idles after the new ask"
+                  , from = removedOnStack
+                  , boards = idlesAgain
+                  , expect = markedAndCounted
+                  }
+                ]
+            )
+        , test "a refused remove is gone after a reload, and the line is idle again with Remove" <|
+            \_ ->
+                let
+                    held : List Encode.Value
+                    held =
+                        List.foldl Fixtures.storageWrite
+                            []
+                            (Main.unsentWritesFor idleAsked (Main.RemoveConfirmed "s1")
+                                ++ Main.unsentWritesFor idleYes (Main.ChangeReplied "page-1:1" (Sync.Refused "disk full"))
+                            )
+                in
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+                    |> Tuple.first
+                    |> appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ]
+                    |> Expect.all
+                        [ statusReads "idle since 10:42" True
+                        , idleAbout >> Query.hasNot [ dataPart "removed" ]
+                        , idleAbout >> Query.has [ dataPart "remove" ]
+                        ]
+        , test "a removed session that goes on under a new id through /clear and goes idle is not marked or counted while the remove is pending, with Removed under its line" <|
+            \_ ->
+                let
+                    cleared : Board.Running
+                    cleared =
+                        { idleRunning | session = "s2", formerly = [ "s1" ] }
+                in
+                idleYes
+                    |> appliedTo2
+                        [ idleBoard 2 [ { cleared | status = "busy" } ] [] []
+                        , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2" } ] []
+                        ]
+                    |> Expect.all
+                        [ statusReads "idle" False
+                        , idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
+                        , idleAbout >> Query.hasNot [ dataPart "last-prompt" ]
+                        , idleAbout >> Query.hasNot [ dataPart "remove" ]
+                        , headersMarked [ "false" ]
+                        , workTabReads "Work"
+                        ]
+        , refusedThenCleared
+        , describe "a page decoded from a saved one keeps the line of a session no process holds under the project it was last shown in"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            appliedTo2
+                                (idleBoard 1 [] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1" ]
+                                    :: idleBoard 2 [] [ idleFlagged ] []
+                                    :: row.presses
+                                )
+                                onWork
+                                |> decodedFrom
+                                |> Expect.all
+                                    [ pageOf >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ exactText "docket" ]
+                                    , idleAbout >> Query.has [ dataPart row.shows ]
+                                    ]
+                )
+                [ { name = "an idle line", presses = [], shows = "remove" }
+                , { name = "a Removed line", presses = [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ], shows = "removed" }
+                ]
+            )
+        , test "a removed session that comes to wait in its terminal keeps its mark and is counted as blocked" <|
+            \_ ->
+                idleYes
+                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "waiting", waitingFor = "permission prompt" } ] [ idleFlagged ] [] ]
+                    |> Expect.all
+                        [ statusReads "waiting: permission prompt" True
+                        , idleAbout >> Query.has [ dataPart "removed" ]
+                        , headersMarked [ "true" ]
+                        , workTabReads "Work (1 blocked)"
+                        ]
+        , test "over a reload before docket has the remove, Removed with Not sent yet still stands under the line" <|
+            \_ ->
+                let
+                    held : List Encode.Value
+                    held =
+                        List.foldl Fixtures.storageWrite [] (Main.unsentWritesFor idleAsked (Main.RemoveConfirmed "s1"))
+                in
+                Main.init { page = "page-2", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)), touch = False, connection = Fixtures.connection }
+                    |> Tuple.first
+                    |> appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [] ]
+                    |> idleAbout
+                    |> Query.find [ dataPart "removed" ]
+                    |> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
+        , test "an open message box stays open with its text, and keeps the line when no process holds the session" <|
+            \_ ->
+                let
+                    removed : Main.Model
+                    removed =
+                        idleStart
+                            |> appliedTo2
+                                [ Main.MessagePressed "s1" "shop"
+                                , Main.MessageTyped "s1" "go on"
+                                , Main.RemovePressed "s1"
+                                , Main.RemoveConfirmed "s1"
+                                ]
+
+                    boxHeld : Main.Model -> Expect.Expectation
+                    boxHeld =
+                        pageOf >> Query.find [ id "message-box-s1" ] >> Query.has [ attribute (Html.Attributes.value "go on") ]
+                in
+                removed
+                    |> Expect.all
+                        [ boxHeld
+                        , idleAbout >> Query.has [ dataPart "removed" ]
+                        , appliedTo2 [ idleLanded, idleBoard 3 [] [] [] ] >> boxHeld
+                        ]
+        , describe "a remove pressed on a stack takes the mark, the messages and Remove off the Work tab and adds no Removed line"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            model
+                                |> appliedTo2
+                                    [ idleBoard 1 row.running [ idleFlagged ] []
+                                    , Main.RemovePressed "s1"
+                                    , Main.RemoveConfirmed "s1"
+                                    , Main.TabOpened "work"
+                                    ]
+                                |> appliedTo2 row.boards
+                                |> pageOf
+                                |> Expect.all
+                                    [ Query.findAll [ dataPiece "work-session" ] >> Query.count (Expect.equal row.lines)
+                                    , Query.hasNot [ dataPart "removed" ]
+                                    , Query.hasNot [ dataPart "last-prompt" ]
+                                    , Query.hasNot [ dataPart "remove" ]
+                                    , Query.hasNot [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+                                    , Query.find [ dataPiece "tabs" ] >> Query.find [ attribute (Html.Attributes.href "/work") ] >> Query.has [ exactText "Work" ]
+                                    ]
+                )
+                [ { name = "the running session keeps its plain line", running = [ idleRunning ], boards = [], lines = 1 }
+                , { name = "a session no process holds gets no line", running = [], boards = [], lines = 0 }
+                , { name = "a session that goes on under a new id through /clear has a plain line while the remove is pending"
+                  , running = [ idleRunning ]
+                  , boards =
+                        [ idleBoard 2 [ { idleRunning | session = "s2", formerly = [ "s1" ], status = "busy" } ] [] []
+                        , idleBoard 3 [ { idleRunning | session = "s2", formerly = [ "s1" ] } ] [ { idleFlagged | session = "s2" } ] []
+                        ]
+                  , lines = 1
+                  }
+                ]
+            )
+        ]
+
+
+{-| Docket refuses the remove of s1, which has ended, and the session goes on
+as s2 through /clear, flagged idle.
+-}
+refusedThenCleared : Test
+refusedThenCleared =
+    let
+        cleared : Board.Running
+        cleared =
+            { idleRunning | session = "s2", formerly = [ "s1" ] }
+
+        goesOn : List Main.Msg
+        goesOn =
+            [ Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+            , idleBoard 2 [ { cleared | status = "busy" } ] [] []
+            , idleBoard 3 [ cleared ] [ { idleFlagged | session = "s2" } ] []
+            ]
+
+        fromWork : Main.Model
+        fromWork =
+            appliedTo2 goesOn idleYes
+
+        fromStack : Main.Model
+        fromStack =
+            appliedTo2
+                [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+                , Main.RemovePressed "s1"
+                , Main.RemoveConfirmed "s1"
+                , Main.TabOpened "work"
+                ]
+                model
+                |> appliedTo2 goesOn
+    in
+    describe "a refused remove of the former id does not hide the session that goes on through /clear and goes idle"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        row.from
+                            |> Expect.all
+                                [ statusReads "idle since 10:42" True
+                                , idleAbout >> Query.has [ dataPart "remove" ]
+                                , idleAbout >> Query.has [ dataPart "last-prompt" ]
+                                , idleAbout >> Query.has [ dataPart "last-response" ]
+                                , row.removedLine
+                                , headersMarked [ "true" ]
+                                , workTabReads "Work (1 idle)"
+                                ]
+            )
+            [ { name = "pressed on Work: marked and counted, with the refusal under the line ahead of the messages and Remove"
+              , from = fromWork
+              , removedLine = idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: unknown session s1" ]
+              }
+            , { name = "pressed on a stack: marked and counted, with no Removed line"
+              , from = fromStack
+              , removedLine = pageOf >> Query.hasNot [ dataPart "removed" ]
+              }
+            ]
+            ++ [ test "Remove and Yes on the new id shows Removed with Not sent yet in place of the old refusal, the mark, the messages and Remove" <|
+                    \_ ->
+                        fromWork
+                            |> appliedTo2 [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
+                            |> Expect.all
+                                [ statusReads "idle" False
+                                , idleAbout >> Query.hasNot [ dataPart "last-prompt" ]
+                                , idleAbout >> Query.hasNot [ dataPart "remove" ]
+                                , idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
+                                , idleAbout >> Query.hasNot [ exactText "Not sent: unknown session s1" ]
+                                , headersMarked [ "false" ]
+                                , workTabReads "Work"
+                                ]
+               , test "Remove and Yes on the new id, once docket takes it and a board passes it, leave no Removed line, the old refusal gone too" <|
+                    \_ ->
+                        fromWork
+                            |> appliedTo2
+                                [ Main.RemovePressed "s2"
+                                , Main.RemoveConfirmed "s2"
+                                , Main.ChangeReplied "page-1:2" (Sync.Landed 4)
+                                , idleBoard 5 [ cleared ] [] []
+                                ]
+                            |> Expect.all
+                                [ statusReads "idle" False
+                                , pageOf >> Query.hasNot [ dataPart "removed" ]
+                                , pageOf >> Query.hasNot [ text "Not sent: unknown session s1" ]
+                                ]
+               ]
+        )
+
+
+idleQuestion : Test
+idleQuestion =
+    describe "the question about removing it"
+        [ test "stays over a board that still has the session idle" <|
+            \_ ->
+                idleAsked
+                    |> appliedTo2 [ idleBoard 2 [ idleRunning ] [ idleFlagged ] [] ]
+                    |> idleAbout
+                    |> Query.has [ dataPart "remove-question" ]
+        , describe "goes on No or Escape, with Remove back and nothing removed"
+            (List.map
+                (\( name, msg ) ->
+                    test name <|
+                        \_ ->
+                            idleAsked
+                                |> appliedTo2 [ msg ]
+                                |> idleAbout
+                                |> Expect.all
+                                    [ Query.has [ dataPart "remove" ]
+                                    , Query.hasNot [ dataPart "remove-question" ]
+                                    , Query.hasNot [ dataPart "removed" ]
+                                    ]
+                )
+                [ ( "No", Main.RemoveDeclined ), ( "Escape", Main.EscapePressed ) ]
+            )
+        , describe "goes, and is not asked when the session is idle again"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            idleAsked
+                                |> appliedTo2 [ idleBoard 2 row.running row.sessions [], idleBoard 3 [ idleRunning ] [ idleFlagged ] [] ]
+                                |> idleAbout
+                                |> Expect.all
+                                    [ Query.has [ dataPart "remove" ]
+                                    , Query.hasNot [ dataPart "remove-question" ]
+                                    ]
+                )
+                [ { name = "after it goes on and the board no longer holds it", running = [ { idleRunning | status = "busy" } ], sessions = [] }
+                , { name = "after it goes on and the board still holds it for a sent thread", running = [ { idleRunning | status = "busy" } ], sessions = [ { idleFlagged | idleSince = Nothing, cards = [ sentC1 ] } ] }
+                , { name = "after it comes to wait in its terminal with the flag still held", running = [ { idleRunning | status = "waiting", waitingFor = "permission prompt" } ], sessions = [ idleFlagged ] }
+                ]
+            )
+        ]
+
+
+{-| This time of day, UTC, on 25 December, the day of the page's last reply.
+-}
+idleAt : Int -> Int -> Time.Posix
+idleAt hour minute =
+    Time.millisToPosix (1798156800000 + (hour * 60 + minute) * 60000)
+
+
+idleRunning : Board.Running
+idleRunning =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running "s1"
+    in
+    { base | name = "Fix fonts", project = "shop", takesMessages = True }
+
+
+idleFlagged : Board.Session
+idleFlagged =
+    let
+        base : Board.Session
+        base =
+            Fixtures.session []
+    in
+    { base
+        | project = "/w/shop"
+        , name = Just "Fix fonts"
+        , idleSince = Just (idleAt 10 42)
+        , lastPrompt = Just "Make the headings smaller"
+        , lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Done: the headings are ", RichText.Strong [ RichText.Text "20 px" ], RichText.Text " now." ] ]
+    }
+
+
+idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Main.Msg
+idleBoard seq running sessions units =
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions })
+
+
+idleWith : List Board.Running -> List Board.Session -> Main.Model
+idleWith running sessions =
+    appliedTo2 [ idleBoard 1 running sessions [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ] onWork
+
+
+idleStart : Main.Model
+idleStart =
+    idleWith [ idleRunning ] [ idleFlagged ]
+
+
+{-| s1 with a unit, and so a line, in each of two projects.
+-}
+idleInTwo : Main.Model
+idleInTwo =
+    appliedTo2 [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] ] onWork
+
+
+idleAsked : Main.Model
+idleAsked =
+    appliedTo2 [ Main.RemovePressed "s1" ] idleStart
+
+
+idleYes : Main.Model
+idleYes =
+    appliedTo2 [ Main.RemoveConfirmed "s1" ] idleAsked
+
+
+idleLanded : Main.Msg
+idleLanded =
+    Main.ChangeReplied "page-1:1" (Sync.Landed 2)
+
+
+idleWorkLine : Main.Model -> Query.Single Main.Msg
+idleWorkLine =
+    pageOf >> Query.find [ dataPiece "work-session" ]
+
+
+idleAbout : Main.Model -> Query.Single Main.Msg
+idleAbout =
+    idleWorkLine >> Query.find [ dataPart "about" ]
+
+
+{-| There are this many lines' about slots, and each passes.
+-}
+eachAbout : Int -> (Query.Single Main.Msg -> Expect.Expectation) -> Main.Model -> Expect.Expectation
+eachAbout count want =
+    pageOf
+        >> Query.findAll [ dataPart "about" ]
+        >> Expect.all
+            (Query.count (Expect.equal count)
+                :: List.map (\index -> Query.index index >> want) (List.range 0 (count - 1))
+            )
+
+
+nothingAbout : Main.Model -> Expect.Expectation
+nothingAbout =
+    idleAbout >> Query.children [] >> Query.count (Expect.equal 0)
+
+
+statusReads : String -> Bool -> Main.Model -> Expect.Expectation
+statusReads words marked =
+    idleWorkLine
+        >> Query.find [ dataPart "status" ]
+        >> Expect.all [ Query.has [ exactText words ], markedAs marked ]
+
+
+markedAs : Bool -> Query.Single Main.Msg -> Expect.Expectation
+markedAs marked =
+    if marked then
+        Query.has [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+
+    else
+        Query.hasNot [ attribute (Html.Attributes.attribute "data-marked" "true") ]
+
+
+headersMarked : List String -> Main.Model -> Expect.Expectation
+headersMarked want =
+    pageOf
+        >> Query.findAll [ dataPart "header" ]
+        >> Expect.all
+            (Query.count (Expect.equal (List.length want))
+                :: List.indexedMap
+                    (\index marked -> Query.index index >> Query.has [ attribute (Html.Attributes.attribute "data-blocked" marked) ])
+                    want
+            )
+
+
+workTabReads : String -> Main.Model -> Expect.Expectation
+workTabReads words =
+    pageOf
+        >> Query.find [ dataPiece "tabs" ]
+        >> Query.find [ attribute (Html.Attributes.href "/work") ]
+        >> Query.has [ exactText words ]

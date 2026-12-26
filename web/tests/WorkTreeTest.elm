@@ -7,6 +7,7 @@ import Fixtures exposing (unitIn)
 import RichText
 import Sync
 import Test exposing (Test, describe, test)
+import Time
 import WorkTree
 
 
@@ -33,6 +34,8 @@ suite =
                                   , takesMessages = False
                                   , messages = []
                                   , box = Nothing
+                                  , idle = Nothing
+                                  , removal = Nothing
                                   }
                                 ]
                           }
@@ -114,6 +117,8 @@ suite =
         , runningSuite
         , sessionOnSuite
         , keptSuite
+        , idleSuite
+        , removedSuite
         , attachedSuite
         , placesSuite
         , followBoxesSuite
@@ -227,6 +232,8 @@ runningSuite =
                                   , takesMessages = False
                                   , messages = []
                                   , box = Nothing
+                                  , idle = Nothing
+                                  , removal = Nothing
                                   }
                                 ]
                           }
@@ -320,6 +327,8 @@ runningSuite =
                                   , takesMessages = False
                                   , messages = []
                                   , box = Nothing
+                                  , idle = Nothing
+                                  , removal = Nothing
                                   }
                                 ]
                           }
@@ -349,6 +358,8 @@ runningSuite =
                                   , takesMessages = False
                                   , messages = []
                                   , box = Nothing
+                                  , idle = Nothing
+                                  , removal = Nothing
                                   }
                                 ]
                           }
@@ -493,23 +504,23 @@ keptSuite =
                                 |> Expect.equal [ want ]
                 )
                 [ ( "the box's first"
-                  , ( { messages = [ { note | project = "from-message" } ], boxes = [ { box | project = "from-box" } ], places = placed "from-place" }, "/w/from-folder" )
+                  , ( { messages = [ { note | project = "from-message" } ], boxes = [ { box | project = "from-box" } ], places = placed "from-place", removals = [] }, "/w/from-folder" )
                   , "from-box"
                   )
                 , ( "then the place's"
-                  , ( { messages = [ { note | project = "from-message" } ], boxes = [], places = placed "from-place" }, "/w/from-folder" )
+                  , ( { messages = [ { note | project = "from-message" } ], boxes = [], places = placed "from-place", removals = [] }, "/w/from-folder" )
                   , "from-place"
                   )
                 , ( "then the message's"
-                  , ( { messages = [ { note | project = "from-message" } ], boxes = [], places = Dict.empty }, "/w/from-folder" )
+                  , ( { messages = [ { note | project = "from-message" } ], boxes = [], places = Dict.empty, removals = [] }, "/w/from-folder" )
                   , "from-message"
                   )
                 , ( "then the base name of the session's folder"
-                  , ( { messages = [ boardNote ], boxes = [], places = Dict.empty }, "/w/shop" )
+                  , ( { messages = [ boardNote ], boxes = [], places = Dict.empty, removals = [] }, "/w/shop" )
                   , "shop"
                   )
                 , ( "or of the repository above .claude/worktrees/"
-                  , ( { messages = [ boardNote ], boxes = [], places = Dict.empty }, "/w/shop/.claude/worktrees/agent-1" )
+                  , ( { messages = [ boardNote ], boxes = [], places = Dict.empty, removals = [] }, "/w/shop/.claude/worktrees/agent-1" )
                   , "shop"
                   )
                 ]
@@ -575,6 +586,130 @@ keptSuite =
         ]
 
 
+idleSuite : Test
+idleSuite =
+    describe "a session's idle flag"
+        [ test "gives a session that neither runs nor has units a line, named and placed by the board" <|
+            \_ ->
+                WorkTree.build nothingKept (boardOf [] [ idleFonts ])
+                    |> Expect.equal [ { name = "shop", sessions = [ { keptNode | idle = Just idleFonts } ] } ]
+        , describe "stands on every line of its session, unless it is not idle"
+            (List.map
+                (\( title, board, want ) ->
+                    test title <|
+                        \_ ->
+                            WorkTree.build nothingKept board
+                                |> List.map (\p -> ( p.name, List.map (\s -> ( s.id, s.idle )) p.sessions ))
+                                |> Expect.equal want
+                )
+                [ ( "one that runs and does not wait"
+                  , runningBoard [ fonts ] [] [ idleFonts ]
+                  , [ ( "shop", [ ( "s1", Just idleFonts ) ] ) ]
+                  )
+                , ( "one with units in two projects, on both lines"
+                  , boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [ idleFonts ]
+                  , [ ( "blog", [ ( "s1", Just idleFonts ) ] ), ( "docket", [ ( "s1", Just idleFonts ) ] ) ]
+                  )
+                , ( "one with a unit counted as blocked"
+                  , runningBoard [ fonts ] [ blockedUnit "s1" ] [ idleFonts ]
+                  , [ ( "docket", [ ( "s1", Just idleFonts ) ] ) ]
+                  )
+                , ( "one that waits in its terminal is not idle"
+                  , runningBoard [ { fonts | status = "waiting" } ] [] [ idleFonts ]
+                  , [ ( "shop", [ ( "s1", Nothing ) ] ) ]
+                  )
+                , ( "a flag held for a running session's former id is not on its line and gets no other"
+                  , runningBoard [ { fonts | session = "new", formerly = [ "s1" ] } ] [] [ idleFonts ]
+                  , [ ( "shop", [ ( "new", Nothing ) ] ) ]
+                  )
+                , ( "the no session line never has one"
+                  , boardOf [ unitIn "docket" "" "dk-1" ] [ { idleFonts | session = "" } ]
+                  , [ ( "docket", [ ( "", Nothing ) ] ) ]
+                  )
+                ]
+            )
+        ]
+
+
+removedSuite : Test
+removedSuite =
+    describe "a session with a remove"
+        [ describe "pressed on Work keeps a line though the board no longer holds it"
+            (List.map
+                (\( title, removal ) ->
+                    test title <|
+                        \_ ->
+                            WorkTree.build { nothingKept | removals = [ removal ] } (boardOf [] [])
+                                |> Expect.equal [ { name = "shop", sessions = [ { keptNode | removal = Just removal } ] } ]
+                )
+                [ ( "while it is pending", removedOnWork )
+                , ( "when it is refused", { removedOnWork | unsent = False, refused = Just "disk full" } )
+                ]
+            )
+        , test "pressed on a stack keeps no line" <|
+            \_ ->
+                WorkTree.build { nothingKept | removals = [ { removedOnWork | onWork = False } ] } (boardOf [] [])
+                    |> Expect.equal []
+        , describe "stands where the page last held it, else by the remove's folder and name"
+            (List.map
+                (\( title, extra, want ) ->
+                    test title <|
+                        \_ ->
+                            WorkTree.build { extra | removals = [ { removedOnWork | name = "From remove", project = "/w/from-remove" } ] } (boardOf [] [])
+                                |> List.map (\p -> ( p.name, List.map .label p.sessions ))
+                                |> Expect.equal [ want ]
+                )
+                [ ( "the remove's name and the base name of its folder", nothingKept, ( "from-remove", [ "From remove" ] ) )
+                , ( "the place's before the remove's"
+                  , { nothingKept | places = Dict.singleton "s1" { name = "From place", projects = [ "from-place" ] } }
+                  , ( "from-place", [ "From place" ] )
+                  )
+                , ( "the message's before the remove's"
+                  , { nothingKept | messages = [ { note | name = "From message", project = "from-message" } ] }
+                  , ( "from-message", [ "From message" ] )
+                  )
+                ]
+            )
+        , test "stands under the repository above .claude/worktrees/ in the remove's folder" <|
+            \_ ->
+                WorkTree.build { nothingKept | removals = [ { removedOnWork | project = "/w/shop/.claude/worktrees/agent-1" } ] } (boardOf [] [])
+                    |> List.map .name
+                    |> Expect.equal [ "shop" ]
+        , describe "shows it on its line only when pressed on Work, and takes no message until docket refuses it"
+            (List.map
+                (\( title, removal, want ) ->
+                    test title <|
+                        \_ ->
+                            WorkTree.build { nothingKept | removals = [ removal ] }
+                                (runningBoard [ { fonts | takesMessages = True } ] [] [])
+                                |> List.concatMap .sessions
+                                |> List.map (\s -> ( s.removal, s.takesMessages ))
+                                |> Expect.equal [ want ]
+                )
+                [ ( "pending, pressed on Work", removedOnWork, ( Just removedOnWork, False ) )
+                , ( "taken by docket, pressed on Work"
+                  , { removedOnWork | unsent = False }
+                  , ( Just { removedOnWork | unsent = False }, False )
+                  )
+                , ( "pending, pressed on a stack", { removedOnWork | onWork = False }, ( Nothing, False ) )
+                , ( "refused, pressed on Work"
+                  , { removedOnWork | unsent = False, refused = Just "disk full" }
+                  , ( Just { removedOnWork | unsent = False, refused = Just "disk full" }, True )
+                  )
+                , ( "refused, pressed on a stack"
+                  , { removedOnWork | unsent = False, refused = Just "disk full", onWork = False }
+                  , ( Nothing, True )
+                  )
+                ]
+            )
+        , test "shows it on both lines of a session in two projects" <|
+            \_ ->
+                WorkTree.build { nothingKept | removals = [ removedOnWork ] } (boardOf [ unitIn "docket" "s1" "dk-1", unitIn "blog" "s1" "bl-1" ] [])
+                    |> List.map (\p -> ( p.name, List.map .removal p.sessions ))
+                    |> Expect.equal [ ( "blog", [ Just removedOnWork ] ), ( "docket", [ Just removedOnWork ] ) ]
+        ]
+
+
 attachedSuite : Test
 attachedSuite =
     describe "messages and boxes on the lines there are"
@@ -603,6 +738,8 @@ attachedSuite =
                                   , takesMessages = True
                                   , messages = [ note ]
                                   , box = Nothing
+                                  , idle = Nothing
+                                  , removal = Nothing
                                   }
                                 ]
                           }
@@ -765,7 +902,7 @@ followBoxesSuite =
 
 nothingKept : WorkTree.Extra
 nothingKept =
-    { messages = [], boxes = [], places = Dict.empty }
+    { messages = [], boxes = [], places = Dict.empty, removals = [] }
 
 
 note : Sync.SessionMessage
@@ -797,6 +934,8 @@ keptNode =
     , takesMessages = False
     , messages = []
     , box = Nothing
+    , idle = Nothing
+    , removal = Nothing
     }
 
 
@@ -813,6 +952,33 @@ sessionIn folder =
             sessionWith "s1" []
     in
     { held | project = folder }
+
+
+idleFonts : Board.Session
+idleFonts =
+    let
+        held : Board.Session
+        held =
+            sessionIn "/w/shop"
+    in
+    { held | name = Just "Fix fonts", idleSince = Just (Time.millisToPosix 1798281720000) }
+
+
+blockedUnit : String -> Board.Unit
+blockedUnit session =
+    let
+        u : Board.Unit
+        u =
+            unitIn "docket" session "dk-1"
+    in
+    { u | standing = "blocked", waitingOn = "human" }
+
+
+{-| A pending remove of s1, pressed on the Work tab.
+-}
+removedOnWork : Sync.Removal
+removedOnWork =
+    { session = "s1", name = "Fix fonts", project = "/w/shop", unsent = True, refused = Nothing, onWork = True }
 
 
 fonts : Board.Running

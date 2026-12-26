@@ -57,7 +57,7 @@ view noop =
             [ captioned "bar"
                 (flowing
                     (Piece.bar
-                        { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, ready = Just 12, onOpen = \_ -> noop }
+                        { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, onOpen = \_ -> noop }
                         , hint = True
                         , start = Piece.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
@@ -397,12 +397,15 @@ sampleWorkTree noop =
             , folded = False
             , waiting = 2
             , inTerminal = True
+            , idle = True
             , onToggle = noop
             , sessions =
                 List.indexedMap (\index session -> ( String.fromInt index, session ))
                     [ Piece.workSession
                         { label = "Shop dispatch"
                         , status = "busy"
+                        , marked = False
+                        , about = []
                         , withoutDocket = False
                         , waiting = 2
                         , onMessage = Just noop
@@ -422,6 +425,8 @@ sampleWorkTree noop =
                     , Piece.workSession
                         { label = "Fix fonts"
                         , status = "waiting: permission prompt"
+                        , marked = True
+                        , about = []
                         , withoutDocket = True
                         , waiting = 0
                         , units = []
@@ -430,8 +435,22 @@ sampleWorkTree noop =
                         , box = Just (sampleMessageBox noop)
                         }
                     , Piece.workSession
+                        { label = "Fix footer"
+                        , status = "idle since 10:42"
+                        , marked = True
+                        , about = sampleIdle noop "Fix footer"
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        }
+                    , Piece.workSession
                         { label = "no session"
                         , status = ""
+                        , marked = False
+                        , about = []
                         , withoutDocket = False
                         , waiting = 0
                         , units = []
@@ -447,6 +466,7 @@ sampleWorkTree noop =
             , folded = True
             , waiting = 3
             , inTerminal = False
+            , idle = False
             , onToggle = noop
             , sessions = []
             }
@@ -456,10 +476,35 @@ sampleWorkTree noop =
             , folded = True
             , waiting = 0
             , inTerminal = False
+            , idle = False
             , onToggle = noop
             , sessions = []
             }
         ]
+
+
+{-| What stands under an idle session's line, with both its messages.
+-}
+sampleIdle : msg -> String -> List (Html msg)
+sampleIdle noop name =
+    Piece.workIdle
+        { prefixes = []
+        , onBead = \_ -> noop
+        , onBeadHover = \_ _ -> noop
+        , onBeadLeave = noop
+        , project = "shop"
+        , onFile = \_ _ -> noop
+        }
+        name
+        { words = "idle since 10:42"
+        , lastPrompt = Just "Make the headings smaller"
+        , promptOpen = False
+        , onTogglePrompt = \_ -> noop
+        , response = RichText.fromText "Done: the headings are 20 px now."
+        , responseOpen = False
+        , onToggleResponse = \_ -> noop
+        }
+        { asking = False, onRemove = noop, onYes = noop, onNo = noop }
 
 
 {-| A message in each of its states.

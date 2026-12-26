@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -894,8 +894,8 @@ removableStack about mark remove config =
     stackUnder [] about mark [ ( "remove", viewRemove about.name remove ) ] config
 
 
-{-| What a stack shows of removing it: whether it asks, and the messages of the
-press and of the answers.
+{-| What a session's stack or Work line shows of removing the session: whether it
+asks, and the messages of the press and of the answers.
 -}
 type alias Remove msg =
     { asking : Bool
@@ -1036,8 +1036,8 @@ viewMark mark =
                     marked [ text ("replaced by " ++ successor) ]
 
 
-{-| The button that asks to remove the session's stack, or, while it asks, the
-question with its answers.
+{-| The button that asks to remove the session, on its stack or under its Work
+line, or, while it asks, the question with its answers.
 -}
 viewRemove : String -> Remove msg -> Html msg
 viewRemove name remove =
@@ -1052,8 +1052,8 @@ viewRemove name remove =
         button [ attribute "data-part" "remove", onClick remove.onRemove ] [ text "Remove" ]
 
 
-{-| The line in the place of a removed session's stack, with the mark of a
-remove not yet taken or why it was refused.
+{-| The line that says a session was removed, in the place of its stack or under
+its Work line, with the mark of a remove not yet taken or why it was refused.
 -}
 removedLine : { name : String, unsent : Bool, refused : Maybe String } -> Html msg
 removedLine removal =
@@ -1110,6 +1110,16 @@ viewLastMessages links idle =
             text ""
     , Html.map (fromFoldEvent links idle.onToggleResponse)
         (lazyResponseEvents idle.responseOpen idle.response links.prefixes links.project)
+    ]
+
+
+{-| What stands under the Work line of an idle session: its two messages,
+folded as on its stack, and the button that asks to remove it.
+-}
+workIdle : Links msg -> String -> Idle msg -> Remove msg -> List (Html msg)
+workIdle links name idle remove =
+    [ div [ class "idle-flag" ] (viewLastMessages links idle)
+    , viewRemove name remove
     ]
 
 
@@ -2344,11 +2354,11 @@ summaryLine counts =
 
 {-| The links to the Threads, Work and Backlog tabs, the current screen's marked;
 Threads counts the threads waiting and Work the units and sessions that wait on
-the owner in their terminal, when there are any. Backlog counts the ready beads, none
+the owner in their terminal, then the idle sessions, when there are any. Backlog counts the ready beads, none
 included, unless there is no count yet. A plain click sends
 `onOpen` with the tab's screen; any other click is the browser's.
 -}
-tabs : { current : String, waiting : Maybe Int, blocked : Int, ready : Maybe Int, onOpen : String -> msg } -> Html msg
+tabs : { current : String, waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, onOpen : String -> msg } -> Html msg
 tabs config =
     let
         tab : { screen : String, address : String, name : String } -> Html msg
@@ -2377,13 +2387,20 @@ tabs config =
                 Nothing ->
                     "Threads"
 
+        workCounts : String
+        workCounts =
+            [ ( config.blocked, "blocked" ), ( config.idle, "idle" ) ]
+                |> List.filter (\( count, _ ) -> count > 0)
+                |> List.map (\( count, word ) -> String.fromInt count ++ " " ++ word)
+                |> String.join ", "
+
         workName : String
         workName =
-            if config.blocked == 0 then
+            if workCounts == "" then
                 "Work"
 
             else
-                "Work (" ++ String.fromInt config.blocked ++ " blocked)"
+                "Work (" ++ workCounts ++ ")"
 
         backlogName : String
         backlogName =
@@ -3492,9 +3509,9 @@ work config =
 
 {-| One project in the work section: a header button holding a chevron, the
 name, a summary of its units' states and, when folded, how many asks wait;
-then, unless folded, the given session pieces. The header says whether a
-unit is blocked on the owner or, by `inTerminal`, a session waits in its
-terminal.
+then, unless folded, the given session pieces. The header says whether a unit
+is blocked on the owner, a session waits in its terminal (`inTerminal`) or a
+session is idle (`idle`).
 -}
 workProject :
     { name : String
@@ -3502,6 +3519,7 @@ workProject :
     , folded : Bool
     , waiting : Int
     , inTerminal : Bool
+    , idle : Bool
     , onToggle : msg
     , sessions : List ( String, Html msg )
     }
@@ -3517,7 +3535,7 @@ workProject config =
         , attribute "data-piece" "work-project"
         , attribute "data-state" (ifElse config.folded "folded" "unfolded")
         ]
-        (( "header", projectHeader config (blockedOnOwner || config.inTerminal) )
+        (( "header", projectHeader config (blockedOnOwner || config.inTerminal || config.idle) )
             :: (if config.folded then
                     []
 
@@ -3609,10 +3627,11 @@ workSummary units =
 
 
 {-| One session under a project: a line with its label, its status (shown
-unless empty), whether it runs without docket, how many asks wait on the owner
-(shown only above zero) and, with `onMessage`, the Message button; then the
-given messages, message box and unit pieces. The messages and the box keep
-their places whatever comes and goes, so that the box keeps the cursor.
+unless empty, and with `data-marked` when `marked`), whether it runs without
+docket, how many asks wait on the owner (shown only above zero) and, with
+`onMessage`, the Message button; then the given `about` pieces, messages,
+message box and unit pieces. `about`, the messages and the box keep their places
+whatever comes and goes, so that the box keeps the cursor.
 -}
 workSession : WorkSessionConfig msg -> Html msg
 workSession =
@@ -3622,6 +3641,8 @@ workSession =
 type alias WorkSessionConfig msg =
     { label : String
     , status : String
+    , marked : Bool
+    , about : List (Html msg)
     , withoutDocket : Bool
     , waiting : Int
     , units : List (Html msg)
@@ -3647,7 +3668,7 @@ workSessionWith attributes config =
                         []
 
                     else
-                        [ unitPart "status" config.status ]
+                        [ sessionStatus config.marked config.status ]
                    )
                 ++ (if config.withoutDocket then
                         [ unitPart "no-docket" "without docket" ]
@@ -3669,10 +3690,25 @@ workSessionWith attributes config =
                             []
                    )
             )
+            :: div [ attribute "data-part" "about" ] config.about
             :: div [ attribute "data-part" "messages" ] config.messages
             :: Maybe.withDefault (text "") config.box
             :: config.units
         )
+
+
+sessionStatus : Bool -> String -> Html msg
+sessionStatus marked status =
+    div
+        (attribute "data-part" "status"
+            :: (if marked then
+                    [ attribute "data-marked" "true" ]
+
+                else
+                    []
+               )
+        )
+        [ text status ]
 
 
 messageButton : String -> msg -> Html msg

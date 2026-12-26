@@ -47,7 +47,121 @@ suite =
         , startedSuite
         , runningSuite
         , messagesSuite
+        , idleSuite
         ]
+
+
+idleSuite : Test
+idleSuite =
+    describe "the sessions that count as idle"
+        [ describe "are the flagged ones that do not wait in a terminal, in the board's order"
+            (List.map
+                (\( title, ( running, sessions ), want ) ->
+                    test title <|
+                        \_ ->
+                            Board.idleSessions (idleBoard running [] sessions)
+                                |> Expect.equal want
+                )
+                [ ( "a flagged session with no running process is one", ( [], [ flagged "s1" ] ), [ flagged "s1" ] )
+                , ( "so is one whose process runs and does not wait", ( [ Fixtures.running "s1" ], [ flagged "s1" ] ), [ flagged "s1" ] )
+                , ( "one that waits in its terminal is not", ( [ waitingInTerminal "s1" ], [ flagged "s1" ] ), [] )
+                , ( "a flag held for a running session's former id is not", ( [ goneOnAs "new" "s1" ], [ flagged "s1" ] ), [] )
+                , ( "an unflagged session is left out, and the others keep their order"
+                  , ( [], [ flagged "s2", unflagged "s3", flagged "s1" ] )
+                  , [ flagged "s2", flagged "s1" ]
+                  )
+                ]
+            )
+        , describe "are counted, unless a unit blocked in the terminal already counts them"
+            (List.map
+                (\( title, ( running, units, sessions ), want ) ->
+                    test title <|
+                        \_ ->
+                            Board.idleCount (idleBoard running units sessions)
+                                |> Expect.equal want
+                )
+                [ ( "none when no session is flagged", ( [], [], [ unflagged "s1" ] ), 0 )
+                , ( "each of two", ( [], [], [ flagged "s1", flagged "s2" ] ), 2 )
+                , ( "not one with a blocked unit", ( [], [ blocked "s1" "dk-1" ], [ flagged "s1" ] ), 0 )
+                , ( "not one with a unit blocked under its former id"
+                  , ( [ goneOnAs "new" "old" ], [ blocked "old" "dk-1" ], [ flagged "new" ] )
+                  , 0
+                  )
+                , ( "one whose unit is not blocked", ( [], [ Fixtures.unitIn "docket" "s1" "dk-1" ], [ flagged "s1" ] ), 1 )
+                , ( "one with units in two projects, once"
+                  , ( [], [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "blog" "s1" "bl-1" ], [ flagged "s1" ] )
+                  , 1
+                  )
+                , ( "the one of two that has no blocked unit", ( [], [ blocked "s1" "dk-1" ], [ flagged "s1", flagged "s2" ] ), 1 )
+                , ( "not a running session without docket whose file says idle, which is not flagged", ( [ withoutDocket "s2" ], [], [ flagged "s1" ] ), 1 )
+                ]
+            )
+        ]
+
+
+idleBoard : List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+idleBoard running units sessions =
+    { notifications = Nothing, undo = Nothing, seq = 2, home = "", prefixes = [], units = units, running = running, sessions = sessions }
+
+
+unflagged : String -> Board.Session
+unflagged id =
+    let
+        held : Board.Session
+        held =
+            Fixtures.session []
+    in
+    { held | session = id }
+
+
+flagged : String -> Board.Session
+flagged id =
+    let
+        held : Board.Session
+        held =
+            unflagged id
+    in
+    { held | idleSince = Just (Time.millisToPosix 1798281720000) }
+
+
+waitingInTerminal : String -> Board.Running
+waitingInTerminal id =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running id
+    in
+    { base | status = "waiting" }
+
+
+withoutDocket : String -> Board.Running
+withoutDocket id =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running id
+    in
+    { base | status = "idle", docket = "off" }
+
+
+goneOnAs : String -> String -> Board.Running
+goneOnAs id former =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running id
+    in
+    { base | formerly = [ former ] }
+
+
+blocked : String -> String -> Board.Unit
+blocked session id =
+    let
+        u : Board.Unit
+        u =
+            Fixtures.unitIn "docket" session id
+    in
+    { u | standing = "blocked", waitingOn = "human" }
 
 
 runningSuite : Test

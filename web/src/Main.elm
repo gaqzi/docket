@@ -1672,9 +1672,12 @@ messages not picked up and the open boxes.
 -}
 workTree : Model -> List WorkTree.Project
 workTree model =
-    WorkTree.build
-        { messages = Sync.messages model.board model.sync, boxes = model.messageBoxes, places = model.places }
-        (drawnBoard model)
+    WorkTree.build (workExtra model) (drawnBoard model)
+
+
+workExtra : Model -> WorkTree.Extra
+workExtra model =
+    { messages = Sync.messages model.board model.sync, boxes = model.messageBoxes, places = model.places, removals = Sync.removals model.board model.sync }
 
 
 {-| Brings the open boxes' names and projects and the Work tab's slots up to the
@@ -2318,7 +2321,9 @@ drawnCard model card =
         |> Maybe.withDefault card
 
 
-{-| The board as the page draws it, without the sessions shown as removed.
+{-| The board as the page draws it, without the sessions shown as removed. One
+whose removal was made under a former id stays, but does not count as idle
+while that removal is pending or taken.
 -}
 drawnBoard : Model -> Board
 drawnBoard model =
@@ -2326,12 +2331,24 @@ drawnBoard model =
         board : Board
         board =
             model.board
+
+        removals : List Sync.Removal
+        removals =
+            Sync.removals model.board model.sync
+
+        unflagRemoved : Session -> Session
+        unflagRemoved session =
+            if List.any (\r -> r.refused == Nothing) (WorkTree.removalsOf board.running removals session.session) then
+                { session | idleSince = Nothing }
+
+            else
+                session
     in
     { board
         | sessions =
             board.sessions
                 |> List.filter (\s -> removalOf model s.session == Nothing)
-                |> List.map (drawnSession model)
+                |> List.map (drawnSession model >> unflagRemoved)
     }
 
 
@@ -2937,7 +2954,7 @@ showBoard tag board model =
                 , places = WorkTree.places board model.places
             }
     in
-    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillHeld board model.removing }))))
+    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillAsking model.board board model.removing }))))
 
 
 {-| Ends the wait of a pending scroll, unless the send it waits for is still
@@ -2982,14 +2999,25 @@ removalOf model session =
         |> List.head
 
 
-{-| The question about removing a session, while the board holds that session.
+{-| The question about removing a session, while the new board holds that
+session, and, if it was idle on the old one, has it idle still.
 -}
-stillHeld : Board -> Maybe String -> Maybe String
-stillHeld board removing =
+stillAsking : Board -> Board -> Maybe String -> Maybe String
+stillAsking old new removing =
+    let
+        isIdle : String -> Board -> Bool
+        isIdle session board =
+            List.any (\s -> s.session == session) (Board.idleSessions board)
+
+        holds : String -> Bool
+        holds session =
+            List.any (\s -> s.session == session) new.sessions
+                && (isIdle session new || not (isIdle session old))
+    in
     removing
         |> Maybe.andThen
             (\session ->
-                if List.any (\s -> s.session == session) board.sessions then
+                if holds session then
                     Just session
 
                 else
@@ -4421,21 +4449,47 @@ typedChange model card =
         |> Maybe.andThen (Sync.Typed >> changeCard model card)
 
 
+{-| What the session's Work line calls it; Nothing when it has no line.
+-}
+workLabel : Model -> String -> Maybe String
+workLabel model session =
+    workTree model
+        |> List.concatMap .sessions
+        |> List.filter (\node -> node.id == session)
+        |> List.head
+        |> Maybe.map .label
+
+
 {-| The owner's removing of a session the board holds, with the cards it has
 that are neither sent nor withdrawn.
 -}
 removeChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
 removeChange model session =
+    let
+        onWork : Bool
+        onWork =
+            model.screen == "work"
+
+        calledOnPage : Session -> String
+        calledOnPage held =
+            if onWork then
+                Maybe.withDefault (headingOf held) (workLabel model session)
+
+            else
+                headingOf held
+    in
     model.board.sessions
         |> List.filter (\s -> s.session == session)
         |> List.head
         |> Maybe.map
             (\s ->
                 Sync.removeStack model.page
+                    model.board.running
                     { session = session
-                    , name = headingOf s
+                    , name = calledOnPage s
                     , project = s.project
                     , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
+                    , onWork = onWork
                     }
                     model.sync
             )
@@ -5077,15 +5131,21 @@ messageBoxDecoder =
         (Decode.field "text" Decode.string)
 
 
-{-| The places of the sessions with a message or a box, which may need a line of
-their own; nothing is written when there are none.
+{-| The places of the sessions with a message, a box or a kept line, which may
+need a line of their own; nothing is written when there are none.
 -}
 encodeKeptPlaces : Model -> List ( String, Encode.Value )
 encodeKeptPlaces model =
     let
+        extra : WorkTree.Extra
+        extra =
+            workExtra model
+
         shown : List String
         shown =
-            List.map .session model.messageBoxes ++ List.map .session (Sync.messages model.board model.sync)
+            List.map .session extra.boxes
+                ++ List.map .session extra.messages
+                ++ WorkTree.keptIds extra (drawnBoard model)
 
         lines : List String
         lines =
@@ -7551,6 +7611,7 @@ viewBar model =
                 { current = model.screen
                 , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
                 , blocked = Board.blockedCount (drawnBoard model)
+                , idle = Board.idleCount (drawnBoard model)
                 , ready = Maybe.map readyCount model.backlog
                 , onOpen = TabOpened
                 }
@@ -7656,6 +7717,7 @@ viewWorkProject model order project slots =
             , folded = Set.member project.name model.foldedProjects
             , waiting = List.sum (List.map .waiting project.sessions)
             , inTerminal = List.any .inTerminal project.sessions
+            , idle = List.any (\node -> node.idle /= Nothing) project.sessions
             , onToggle = ProjectToggled project.name
             , sessions =
                 orEmptyNodes
@@ -7680,11 +7742,53 @@ placed order piece =
     div [ style "order" (String.fromInt order) ] [ piece ]
 
 
+{-| What stands under a session's Work line: that it was removed there, then,
+for an idle one, its messages and Remove.
+-}
+viewAbout : Model -> WorkTree.SessionNode -> List (Html Msg)
+viewAbout model node =
+    let
+        removed : List (Html Msg)
+        removed =
+            node.removal
+                |> Maybe.map (\removal -> [ Piece.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused } ])
+                |> Maybe.withDefault []
+
+        idleParts : List (Html Msg)
+        idleParts =
+            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) node.label idle (removeOf model session))
+                node.idle
+                (Maybe.andThen (aboutOf model >> .idle) node.idle)
+                |> Maybe.withDefault []
+    in
+    removed ++ idleParts
+
+
+{-| Where a press in a Work line's messages goes, as one on the session's stack.
+-}
+workLinks : Model -> Session -> Piece.Links Msg
+workLinks model session =
+    { prefixes = model.board.prefixes
+    , onBead = \id -> BeadOpened id session.project
+    , onBeadHover = \id anchor -> BeadHovered id session.project anchor
+    , onBeadLeave = BeadHoverEnded
+    , project = session.project
+    , onFile = FileOpened session.session
+    }
+
+
 viewWorkSession : Model -> String -> WorkTree.SessionNode -> Html Msg
 viewWorkSession model projectName node =
+    let
+        idleWords : Maybe String
+        idleWords =
+            node.idle |> Maybe.andThen (aboutOf model >> .idle) |> Maybe.map .words
+    in
     Piece.identifiedWorkSession (workLineId projectName node.id)
         { label = node.label
-        , status = node.status
+        , status = Maybe.withDefault node.status idleWords
+        , marked = node.idle /= Nothing || node.inTerminal
+        , about = viewAbout model node
         , withoutDocket = node.withoutDocket
         , waiting = node.waiting
         , onMessage =

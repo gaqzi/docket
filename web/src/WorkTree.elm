@@ -4,7 +4,7 @@ module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, follow
 or have something to show in them, then those units.
 -}
 
-import Board exposing (Status(..))
+import Board exposing (Status(..), lineId)
 import Dict exposing (Dict)
 import Sync
 
@@ -279,18 +279,6 @@ withoutUnits board =
             List.map (.session >> lineId board.running) board.units
     in
     List.filter (\r -> not (List.member r.session withUnits)) board.running
-
-
-{-| The id of the line a session id shows on: the running session that has or
-had the id, else the id itself.
--}
-lineId : List Board.Running -> String -> String
-lineId running id =
-    running
-        |> List.filter (\r -> r.session == id || List.member id r.formerly)
-        |> List.head
-        |> Maybe.map .session
-        |> Maybe.withDefault id
 
 
 projectNode : Extra -> Board.Board -> List KeptLine -> String -> Project

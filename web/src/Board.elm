@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, isGone, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -79,6 +79,34 @@ type alias Running =
     }
 
 
+{-| The id of the line a session id shows on: the running session that has or
+had the id, else the id itself.
+-}
+lineId : List Running -> String -> String
+lineId running id =
+    running
+        |> List.filter (\r -> r.session == id || List.member id r.formerly)
+        |> List.head
+        |> Maybe.map .session
+        |> Maybe.withDefault id
+
+
+{-| Whether the card is out of the owner's hands: sent or withdrawn. Any other is
+a thread.
+-}
+isGone : Card -> Bool
+isGone card =
+    card.status == Sent || card.status == Withdrawn
+
+
+{-| Whether the session has a thread: a card open, parked, or answered and not
+yet sent. Give it the session as the page draws it.
+-}
+hasThreads : Session -> Bool
+hasThreads session =
+    not (List.all isGone session.cards)
+
+
 {-| Whether the session waits for the owner in its terminal.
 -}
 waitsInTerminal : Running -> Bool
@@ -124,14 +152,10 @@ docket: one open, parked, or answered and not yet sent.
 blockedInTerminal : Board -> List Unit
 blockedInTerminal board =
     let
-        waits : Card -> Bool
-        waits card =
-            card.status == Open || card.status == Later || card.status == Answered
-
         waitingSessions : List String
         waitingSessions =
             board.sessions
-                |> List.filter (\s -> List.any waits s.cards)
+                |> List.filter hasThreads
                 |> List.map .session
     in
     List.filter (\u -> blockedOnOwner u && not (List.member u.session waitingSessions)) board.units

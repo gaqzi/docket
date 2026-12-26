@@ -1091,17 +1091,26 @@ viewFlag idle config =
 viewIdle : Links msg -> Idle msg -> Html msg
 viewIdle links idle =
     div [ class "idle-flag" ]
-        [ div [ attribute "data-part" "idle" ] [ text idle.words ]
-        , case idle.lastPrompt of
-            Just prompt ->
-                Html.map (fromFoldEvent links idle.onTogglePrompt)
-                    (lazyPromptEvents idle.promptOpen prompt)
+        (div [ attribute "data-part" "idle" ] [ text idle.words ]
+            :: viewLastMessages links idle
+        )
 
-            Nothing ->
-                text ""
-        , Html.map (fromFoldEvent links idle.onToggleResponse)
-            (lazyResponseEvents idle.responseOpen idle.response links.prefixes links.project)
-        ]
+
+{-| The owner's last message and the session's last response; an empty node
+for one there is not.
+-}
+viewLastMessages : Links msg -> Idle msg -> List (Html msg)
+viewLastMessages links idle =
+    [ case idle.lastPrompt of
+        Just prompt ->
+            Html.map (fromFoldEvent links idle.onTogglePrompt)
+                (lazyPromptEvents idle.promptOpen prompt)
+
+        Nothing ->
+            text ""
+    , Html.map (fromFoldEvent links idle.onToggleResponse)
+        (lazyResponseEvents idle.responseOpen idle.response links.prefixes links.project)
+    ]
 
 
 lazyPromptEvents : Bool -> String -> Html FoldEvent

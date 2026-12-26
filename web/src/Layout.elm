@@ -6,7 +6,7 @@ stack, group or card that appears goes after every one of its kind already
 shown, so the card the owner is answering does not move.
 -}
 
-import Board exposing (Status(..))
+import Board
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -102,7 +102,7 @@ updateKeeping keep sessions layout =
                     let
                         cards : List Board.Card
                         cards =
-                            List.filter (\c -> c.status /= Sent && c.status /= Withdrawn) s.cards
+                            List.filter (not << Board.isGone) s.cards
                     in
                     if List.isEmpty cards && s.firstPrompt == Nothing && s.idleSince == Nothing && not (kept s) then
                         Nothing

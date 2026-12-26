@@ -924,7 +924,7 @@ sendKeyed model =
 sendableSessionOf : Model -> String -> Maybe String
 sendableSessionOf model id =
     model.board.sessions
-        |> List.filter (\s -> List.any (\c -> c.id == id && not (isGone (drawnCard model c))) s.cards)
+        |> List.filter (\s -> List.any (\c -> c.id == id && not (Board.isGone (drawnCard model c))) s.cards)
         |> List.map .session
         |> List.filter (\session -> cardsToSend model session /= Nothing)
         |> List.head
@@ -2963,7 +2963,7 @@ isSendOnPage model session =
             Maybe.withDefault [] (Sync.sending session model.sync)
     in
     cardsOf model.board
-        |> List.any (\card -> List.member card.id sending && not (isGone (drawnCard model card)))
+        |> List.any (\card -> List.member card.id sending && not (Board.isGone (drawnCard model card)))
 
 
 {-| The project and session of each stack the queue shows as removed.
@@ -4435,7 +4435,7 @@ removeChange model session =
                     { session = session
                     , name = headingOf s
                     , project = s.project
-                    , cards = s.cards |> List.filter (not << isGone) |> List.map .id
+                    , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
                     }
                     model.sync
             )
@@ -4893,7 +4893,7 @@ isStale changes board =
 
 isEmptyBoard : Board -> Bool
 isEmptyBoard board =
-    List.all (\session -> List.all isGone session.cards) board.sessions
+    not (List.any Board.hasThreads board.sessions)
 
 
 keepWithin : Int -> List Msg -> List Msg
@@ -7608,7 +7608,7 @@ countShown sessions =
     let
         counted : List (List Card)
         counted =
-            List.map (\s -> List.filter (not << isGone) s.cards) sessions
+            List.map (\s -> List.filter (not << Board.isGone) s.cards) sessions
                 |> List.filter (not << List.isEmpty)
 
         withStatus : Status -> Int
@@ -8015,11 +8015,6 @@ lostThread sent model =
 cardsOf : Board -> List Card
 cardsOf board =
     List.concatMap .cards board.sessions
-
-
-isGone : Card -> Bool
-isGone card =
-    card.status == Sent || card.status == Withdrawn
 
 
 {-| The lanes the page draws, in the layout's order: each project with what

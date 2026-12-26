@@ -547,19 +547,11 @@ to the id it has now. A moved one keeps its change id.
 follow : List Board.Running -> Queue -> Queue
 follow running (Queue queue) =
     let
-        current : String -> String
-        current session =
-            running
-                |> List.filter (\r -> List.member session r.formerly)
-                |> List.head
-                |> Maybe.map .session
-                |> Maybe.withDefault session
-
         moved : Change -> Change
         moved c =
             case c.action of
                 Message message ->
-                    { c | action = Message { message | session = current message.session } }
+                    { c | action = Message { message | session = Board.lineId running message.session } }
 
                 _ ->
                     c
@@ -1523,13 +1515,12 @@ boardShown board (Queue queue) =
         }
 
 
-{-| The sessions whose stack the board holds: those with a card that is not sent
-or withdrawn.
+{-| The sessions whose stack the board holds: those with a thread.
 -}
 stacksOn : Board -> List String
 stacksOn board =
     board.sessions
-        |> List.filter (not << List.isEmpty << liveCards)
+        |> List.filter Board.hasThreads
         |> List.map .session
 
 
@@ -1544,12 +1535,7 @@ shownStacks board =
 
 liveCards : { a | cards : List Card } -> List Card
 liveCards session =
-    List.filter (not << isGone) session.cards
-
-
-isGone : Card -> Bool
-isGone card =
-    card.status == Sent || card.status == Withdrawn
+    List.filter (not << Board.isGone) session.cards
 
 
 {-| A report's saved queue on the live page: shown as saved, paused, and
@@ -1676,10 +1662,10 @@ marks cards (Queue queue) =
                 shown =
                     Maybe.withDefault card (Maybe.map (laidOver card) (Dict.get card.id shows))
             in
-            if List.member card.id sent && not (isGone shown) then
+            if List.member card.id sent && not (Board.isGone shown) then
                 { shown | status = Sent }
 
-            else if List.member card.id removed && not (isGone shown) then
+            else if List.member card.id removed && not (Board.isGone shown) then
                 { shown | status = Withdrawn }
 
             else
@@ -1767,7 +1753,7 @@ quoteOf card =
 
 laidOver : Card -> Shown -> Card
 laidOver card shown =
-    if isGone card then
+    if Board.isGone card then
         card
 
     else

@@ -2033,8 +2033,13 @@ viewBeadLabels labels =
 
     else
         [ div [ attribute "data-part" "labels", class "bead-tags" ]
-            (List.map (\label -> span [ attribute "data-part" "label", class "bead-tag" ] [ text label ]) labels)
+            (List.map beadTag labels)
         ]
+
+
+beadTag : String -> Html msg
+beadTag label =
+    span [ attribute "data-part" "label", class "bead-tag" ] [ text label ]
 
 
 viewBeadField : String -> String -> Maybe String -> Maybe (Html msg)
@@ -2961,6 +2966,7 @@ epicHeading config epic =
          , span [ attribute "data-part" "title" ] [ text epic.title ]
          ]
             ++ readyMark epic
+            ++ waitingTags epic
             ++ backlogPriority config epic
         )
 
@@ -2974,6 +2980,7 @@ backlogRow config bead =
          , span [ attribute "data-part" "title" ] [ text bead.title ]
          ]
             ++ readyMark bead
+            ++ waitingTags bead
             ++ (span [ attribute "data-part" "status" ] [ text bead.status ]
                     :: backlogPriority config bead
                )
@@ -3080,6 +3087,22 @@ readyMark bead =
 
     else
         []
+
+
+{-| The labels that say what a bead waits for, in the order its line shows them.
+-}
+waitingLabels : List String
+waitingLabels =
+    [ "triage", "needs-definition", "awaiting-use" ]
+
+
+{-| A tag for each of the bead's labels that says what it waits for.
+-}
+waitingTags : Backlog.Item -> List (Html msg)
+waitingTags bead =
+    waitingLabels
+        |> List.filter (\label -> List.member label bead.labels)
+        |> List.map beadTag
 
 
 {-| The bead's priority button, then its open choices and its marks.

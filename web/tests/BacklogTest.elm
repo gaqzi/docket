@@ -23,6 +23,7 @@ suite =
         , grouping
         , tree
         , typeMarks
+        , labelTags
         , failures
         , recording
         , beside
@@ -625,6 +626,32 @@ snapshots =
         ]
 
 
+labelTags : Test
+labelTags =
+    describe "what follows a line's title, with a tag for each label saying what the bead waits for"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        listing [ row.bead ]
+                            |> viewing
+                            |> Query.find [ part row.line ]
+                            |> followsTitle row.want
+            )
+            [ { name = "a bead labelled \"triage\" shows that tag", bead = labelled [ "triage" ] (item "al-1" 1), line = "bead", want = [ Tag "triage", Status, Priority ] }
+            , { name = "a bead labelled \"needs-definition\" shows that tag", bead = labelled [ "needs-definition" ] (item "al-1" 1), line = "bead", want = [ Tag "needs-definition", Status, Priority ] }
+            , { name = "a bead labelled \"awaiting-use\" and an area shows the first alone", bead = labelled [ "area:cart", "awaiting-use" ] (item "al-1" 1), line = "bead", want = [ Tag "awaiting-use", Status, Priority ] }
+            , { name = "\"triage\" stands ahead of an \"awaiting-use\" listed before it", bead = labelled [ "awaiting-use", "area:cart", "triage" ] (item "al-1" 1), line = "bead", want = [ Tag "triage", Tag "awaiting-use", Status, Priority ] }
+            , { name = "all three tags stand in their own order, not that of the labels", bead = labelled [ "awaiting-use", "needs-definition", "triage" ] (item "al-1" 1), line = "bead", want = [ Tag "triage", Tag "needs-definition", Tag "awaiting-use", Status, Priority ] }
+            , { name = "a bead with only other labels shows no tag", bead = labelled [ "area:cart", "review:below-bar", "triage-me" ] (item "al-1" 1), line = "bead", want = [ Status, Priority ] }
+            , { name = "a bead with no label shows no tag", bead = item "al-1" 1, line = "bead", want = [ Status, Priority ] }
+            , { name = "a ready bead keeps \"ready\" ahead of its tags, and \"ready:dispatch\" is no tag", bead = ready (labelled [ "ready:dispatch", "triage" ] (item "al-1" 1)), line = "bead", want = [ Ready, Tag "triage", Status, Priority ] }
+            , { name = "an epic's heading shows the same tags in the same order", bead = labelled [ "awaiting-use", "area:cart", "triage" ] phoneApp, line = "heading", want = [ Tag "triage", Tag "awaiting-use", Priority ] }
+            , { name = "a ready epic's heading keeps \"ready\" ahead of its tags", bead = ready (labelled [ "needs-definition" ] phoneApp), line = "heading", want = [ Ready, Tag "needs-definition", Priority ] }
+            ]
+        )
+
+
 opened : String -> Maybe String -> Main.Model
 opened view unsent =
     Main.init { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = view, unsent = unsent, touch = False, connection = Fixtures.connection } |> Tuple.first
@@ -710,6 +737,61 @@ under parent child =
 ready : Backlog.Item -> Backlog.Item
 ready bead =
     { bead | ready = True }
+
+
+labelled : List String -> Backlog.Item -> Backlog.Item
+labelled labels bead =
+    { bead | labels = labels }
+
+
+{-| What a line draws after its title.
+-}
+type Follower
+    = Ready
+    | Tag String
+    | Status
+    | Priority
+
+
+{-| After the checkbox, type, id and title, the line holds these and nothing
+else, for an open bead at priority 1.
+-}
+followsTitle : List Follower -> Query.Single msg -> Expect.Expectation
+followsTitle followers line =
+    let
+        isTag : Follower -> Bool
+        isTag follower =
+            case follower of
+                Tag _ ->
+                    True
+
+                _ ->
+                    False
+    in
+    Expect.all
+        ((\_ -> line |> Query.children [] |> Query.count (Expect.equal (4 + List.length followers)))
+            :: (\_ -> line |> Query.findAll [ class "bead-tag" ] |> Query.count (Expect.equal (List.length (List.filter isTag followers))))
+            :: List.indexedMap
+                (\index follower _ -> line |> Query.children [] |> Query.index (4 + index) |> Query.has (drawnFollower follower))
+                followers
+        )
+        ()
+
+
+drawnFollower : Follower -> List Selector
+drawnFollower follower =
+    case follower of
+        Ready ->
+            [ part "ready", exactText "ready" ]
+
+        Tag label ->
+            [ tag "span", part "label", class "bead-tag", exactText label ]
+
+        Status ->
+            [ part "status", exactText "open" ]
+
+        Priority ->
+            [ part "priority", exactText "P1" ]
 
 
 {-| The element carries this many "ready" marks, each a span reading "ready".

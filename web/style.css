@@ -1572,6 +1572,13 @@ body {
   font-weight: bold;
 }
 
+/* A tag looks the same in an epic's heading as on a bead's row, and wraps
+   whole. */
+[data-piece="backlog-project"] .bead-tag {
+  flex: none;
+  font-weight: normal;
+}
+
 [data-piece="backlog-project"] [data-part="status"],
 [data-piece="backlog-project"] [data-part="priority"] {
   color: var(--ink-muted);
@@ -1626,6 +1633,10 @@ body {
 
 [data-piece="backlog-project"] [data-place="focused"] [data-part="type"].tag {
   color: var(--focused-muted);
+  border-color: var(--focused-muted);
+}
+
+[data-piece="backlog-project"] [data-place="focused"] .bead-tag {
   border-color: var(--focused-muted);
 }
 

@@ -148,7 +148,9 @@ func (s *server) watch(ctx context.Context) {
 
 // Poll takes the steps that are now due for each land docket has typed, closes
 // the tab of each landed session that is done with nothing to hand over, and
-// returns when that is done. A failure is written to the server's stderr.
+// returns when that is done. A restart closes the old tab, unless it is split,
+// holding more than one block, or rex cannot list its blocks or close it; such a
+// tab is left to the owner. A failure is written to the server's stderr.
 func (s *Server) Poll(ctx context.Context) {
 	s.server.poll(ctx)
 }
@@ -525,15 +527,17 @@ func (s *server) failRestart(l board.Landing, cause error) error {
 	return err
 }
 
-// replace closes the session's tab, once and unless it is closed, and records
-// that the successor has replaced it. A card posted while the successor opened
-// calls the landing off instead, and a stopped landing keeps its tab.
+// replace closes the session's old tab, once and unless it is closed or was
+// left to the owner, and records that the successor has replaced it. A card
+// posted while the successor opened or the tab's blocks were listed calls the
+// landing off instead, and a stopped landing keeps its tab.
 func (s *server) replace(ctx context.Context, l board.Landing) error {
 	if s.landStoppedSince(l.Session, l.Seq) {
 		return nil
 	}
 	step := landStep{session: l.Session, land: l.Seq, step: "close"}
-	if !l.Closed {
+	settled := l.Closed || l.Left
+	if !settled {
 		if s.tried[step] {
 			return nil
 		}
@@ -541,22 +545,50 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 			return err
 		}
 	}
-	// Taken on for a closed tab too, so that Close waits for the last line.
+	// Taken on for a settled tab too, so that Close waits for the last line.
 	ctx, cancel := s.rex.limited(ctx, "a close")
 	defer cancel()
 	if err := s.refuseStep(); err != nil {
 		return err
 	}
 	replaced := board.Replaced{Tab: l.Next}
-	if !l.Closed {
+	if !settled {
 		s.tried[step] = true
-		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
-			replaced.CloseError = rexText(err)
-		} else if err := s.recordOwnClose(l.Session, l.Started.Window); err != nil {
+		closeError, halted, err := s.closeReplaced(ctx, l)
+		if halted || err != nil {
 			return err
 		}
+		replaced.CloseError = closeError
 	}
 	return s.recordSessionStep(l.Session, board.ActionReplaced, replaced)
+}
+
+// closeReplaced closes the old tab of a restart and records that, or records
+// that a split tab is left to the owner. A tab rex does not find when it lists
+// the blocks is recorded as closed, with no close asked of rex. closeError says
+// why the tab is still open when rex could not list its blocks or close it.
+// halted says that the landing was stopped or called off while rex listed the
+// blocks.
+func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError string, halted bool, err error) {
+	blocks, listErr := s.rex.blockCount(ctx, l.Started.Window)
+	if s.landStoppedSince(l.Session, l.Seq) {
+		return "", true, nil
+	}
+	if off, err := s.callOffIfAsked(l.Session); off || err != nil {
+		return "", true, err
+	}
+	if listErr != nil {
+		return rexText(listErr), false, nil
+	}
+	if blocks > 1 {
+		return "", false, s.recordSessionStep(l.Session, board.ActionCloseLeft, struct{}{})
+	}
+	if blocks > 0 {
+		if err := s.rex.closeWindow(ctx, l.Started.Window); err != nil {
+			return rexText(err), false, nil
+		}
+	}
+	return "", false, s.recordOwnClose(l.Session, l.Started.Window)
 }
 
 // recordOwnClose records that docket closed the session's tab, which was the

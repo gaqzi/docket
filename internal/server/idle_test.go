@@ -414,7 +414,9 @@ func TestServer_the_idle_flag_beside_the_marks_of_a_session_s_land_and_end(t *te
 			e.standIn("fail-close", "Error: no server\n")
 			e.replaced(logDir)
 			idles(e)
-		}, func(e *rexEnv) marks { return marks{"replacedBy": e.openedToken(), "landNote": closeFailed} }},
+		}, func(e *rexEnv) marks {
+			return marks{"replacedBy": e.openedToken(), "landNote": closeFailed, "closable": true}
+		}},
 		{"idle, then ended", func(e *rexEnv, _ string) {
 			callOff(e)
 			idles(e)

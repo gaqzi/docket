@@ -717,11 +717,14 @@ func TestServer_a_poll_step_under_way_when_its_session_is_removed_goes_no_furthe
 		hold  string
 		after time.Duration
 		want  []string
+		// actions are the lines logged from the remove on.
+		actions []string
 	}{
-		{"a restart looking for the docket session", handedOver, "hold-ls", 0, []string{"ls --json"}},
-		{"a restart opening the new tab", handedOver, "hold", 0, []string{"ls --json", "window new"}},
-		{"a request for the hand-off looking for the tab", nothingYet, "hold-window-ls", 10 * time.Minute, []string{"window ls"}},
-		{"a request for the hand-off pasted and not submitted", nothingYet, "hold-send", 10 * time.Minute, []string{"window ls", "send -s"}},
+		{"a restart looking for the docket session", handedOver, "hold-ls", 0, []string{"ls --json"}, []string{"session.removed"}},
+		{"a restart opening the new tab", handedOver, "hold", 0, []string{"ls --json", "window new"}, []string{"session.removed", "session.started"}},
+		{"a restart listing the blocks of the old tab", handedOver, "hold-block-ls", 0, []string{"ls --json", "window new", "block ls"}, []string{"session.removed"}},
+		{"a request for the hand-off looking for the tab", nothingYet, "hold-window-ls", 10 * time.Minute, []string{"window ls"}, []string{"session.removed"}},
+		{"a request for the hand-off pasted and not submitted", nothingYet, "hold-send", 10 * time.Minute, []string{"window ls", "send -s"}, []string{"session.removed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -732,6 +735,7 @@ func TestServer_a_poll_step_under_way_when_its_session_is_removed_goes_no_furthe
 			before, rexCalls := len(e.commands()), len(e.rexCalls())
 			wait := e.pollInBackground(tt.after)
 			e.awaitCalls(rexCalls + len(tt.want))
+			lines := len(e.lines())
 
 			e.removed(removeChange, "claude-1")
 			e.removeStandIn(tt.hold)
@@ -739,10 +743,13 @@ func TestServer_a_poll_step_under_way_when_its_session_is_removed_goes_no_furthe
 			e.poll(time.Hour)
 			e.restarted()
 			e.poll(2 * time.Hour)
-			commands := e.newCommands(before)
+			commands, actions := e.newCommands(before), e.newActions(lines)
+			gone := e.bareSessions("/api/board")
 			e.asks("claude-1", "Which port?")
 
 			require.Equal(t, tt.want, commands, "the rex calls up to the held one and none after it")
+			require.Equal(t, tt.actions, actions, "the lines from the remove on")
+			require.Equal(t, []map[string]any{}, gone, "claude-1 not on the board")
 			require.Equal(t, bare(e.linkedSession("claude-1")), e.bareSessions("/api/board"), "back with no label of the land")
 		})
 	}

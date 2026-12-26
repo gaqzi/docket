@@ -41,9 +41,11 @@ const (
 	// hand-off cannot be taken, or the successor's tab did not open.
 	ActionRestartFailed = "restart.failed"
 	// ActionClosed is docket having closed the tab of a session: of a replaced
-	// one on its own, or of a landed one on its own or when the owner asks.
+	// or a landed one, on its own or when the owner asks.
 	ActionClosed = "session.closed"
 	// ActionReplaced is the successor's tab having taken over from the session.
+	// The session's own tab may still be open: split and left to the owner, or
+	// one rex could not list or close.
 	ActionReplaced = "session.replaced"
 	// ActionEnded is the Claude session having ended.
 	ActionEnded = "session.ended"
@@ -100,7 +102,9 @@ type Closed struct {
 }
 
 // Replaced is the data of a session.replaced line: the successor's token, and
-// why the old tab is still open, if it is.
+// why the old tab is still open, when rex could not list its blocks or close it.
+// A split tab left to the owner has a session.close-left line before this one,
+// and no CloseError.
 type Replaced struct {
 	Tab        string `json:"tab"`
 	CloseError string `json:"closeError,omitempty"`
@@ -128,6 +132,8 @@ type Landing struct {
 	Next string
 	// Closed says that the session's tab is closed.
 	Closed bool
+	// Left says that docket left the session's tab to the owner, as it is split.
+	Left bool
 }
 
 // land is how far the last land of a session has come.
@@ -149,7 +155,8 @@ type land struct {
 	Over, Failed bool
 	// CloseFailed says that docket failed to close the tab of the landed session,
 	// Written that the owner wrote to it since the land, and Left that docket
-	// left the tab to the owner for holding more than one block.
+	// left the tab of a landed session, or of one it restarted, to the owner for
+	// holding more than one block.
 	CloseFailed, Written, Left bool
 }
 
@@ -361,8 +368,9 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 
 // CloseWindow returns the window docket opened for the session, to close it. It
 // returns a Conflict Refusal, the first that applies, for a session docket did
-// not open, one whose tab is already closed, one that has not landed and one
-// with cards neither sent nor withdrawn.
+// not open, one whose tab is already closed, one that has neither landed with
+// nothing to hand over nor been replaced, and one with cards neither sent nor
+// withdrawn.
 func (s *State) CloseWindow(id string) (string, error) {
 	sess := s.session(id)
 	switch {
@@ -370,7 +378,7 @@ func (s *State) CloseWindow(id string) (string, error) {
 		return "", refuse(Conflict, "%s was not opened by docket", id)
 	case sess.Land.Closed:
 		return "", refuse(Conflict, "%s is already closed", id)
-	case !sess.Land.landed():
+	case !sess.Land.succeeded():
 		return "", refuse(Conflict, "%s has not landed", id)
 	}
 	if cards := s.outstanding(id); len(cards) > 0 {
@@ -379,10 +387,16 @@ func (s *State) CloseWindow(id string) (string, error) {
 	return s.Tabs[sess.Tab].Started.Window, nil
 }
 
+// succeeded reports whether the land is over and has not failed: it landed with
+// nothing to hand over, or the session was replaced.
+func (l land) succeeded() bool {
+	return l.Over && !l.Failed
+}
+
 // landed reports whether the land is over with nothing to hand over. A failed
 // restart has not landed, with a hand-off or without one.
 func (l land) landed() bool {
-	return l.Over && !l.Failed && l.HandOff == ""
+	return l.succeeded() && l.HandOff == ""
 }
 
 // startedSession returns the session, or a Conflict Refusal when docket did not
@@ -607,7 +621,7 @@ func (s *sessions) Landings() []Landing {
 			continue
 		}
 		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab].Started,
-			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed})
+			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed, Left: d.Left})
 	}
 	return landings
 }

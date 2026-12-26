@@ -10,6 +10,7 @@ package server_test
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -287,7 +288,50 @@ func TestServer_a_stop_while_the_successors_tab_opens_leaves_the_old_tab_to_the_
 	resumed := stopSeen{Actions: e.newActions(lines), Commands: e.newCommands(calls)}
 
 	require.Equal(t, stopSeen{Actions: []string{"handoff.complete", "restart.opening", "session.started"}, Commands: []string{"ls --json", "window new"}}, stopped, "expected the tab opened and logged, and no close begun")
-	require.Equal(t, stopSeen{Actions: []string{"session.closed", "session.replaced"}, Commands: []string{"window close"}}, resumed, "expected the next start to close the old tab")
+	require.Equal(t, stopSeen{Actions: []string{"session.closed", "session.replaced"}, Commands: []string{"block ls", "window close"}}, resumed, "expected the next start to close the old tab")
+}
+
+func TestServer_docket_stopped_while_a_restart_lists_the_blocks_of_the_old_tab_logs_what_follows_before_it_exits(t *testing.T) {
+	t.Parallel()
+	listed := []string{"ls --json", "window new", "block ls"}
+	logged := []string{"handoff.complete", "restart.opening", "session.started"}
+	tests := []struct {
+		name string
+		// blocks is what rex lists, "" for one block.
+		blocks string
+		want   stopSeen
+	}{
+		{"a split tab", twoBlocks,
+			stopSeen{Actions: slices.Concat(logged, []string{"session.close-left", "session.replaced"}), Commands: listed}},
+		{"a tab of one block", "",
+			stopSeen{Actions: slices.Concat(logged, []string{"session.closed", "session.replaced"}), Commands: restartCommands}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standInUnlessEmpty("blocks.json", tt.blocks)
+			e.standIn("hold-block-ls", "")
+			calls, lines := len(e.commands()), len(e.lines())
+			wait := e.pollInBackground(0)
+			e.awaitCommand("block ls")
+
+			early := e.closeWhileHeld("hold-block-ls")
+			got := stopSeen{Early: early, Actions: e.newActions(lines), Commands: e.newCommands(calls)}
+			wait()
+
+			require.Equal(t, tt.want, got, "expected Close to wait for the list and what follows it")
+		})
+	}
+}
+
+// standInUnlessEmpty is standIn, but writes no file for "".
+func (e *rexEnv) standInUnlessEmpty(name, content string) {
+	e.t.Helper()
+	if content != "" {
+		e.standIn(name, content)
+	}
 }
 
 func TestServer_a_restart_waiting_behind_a_page_start_at_a_stop_takes_no_step(t *testing.T) {

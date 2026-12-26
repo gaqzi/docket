@@ -305,12 +305,14 @@ func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before
 		{"replaced, its tab still open", func(e *rexEnv, logDir string) {
 			e.standIn("fail-close", "Error: no server\n")
 			e.replaced(logDir)
-		}, func(e *rexEnv) marks { return marks{"replacedBy": e.openedToken(), "landNote": closeFailed} }},
+		}, func(e *rexEnv) marks {
+			return marks{"replacedBy": e.openedToken(), "landNote": closeFailed, "closable": true}
+		}},
 		{"replaced with its tab still open, then ends", func(e *rexEnv, logDir string) {
 			e.standIn("fail-close", "Error: no server\n")
 			e.replaced(logDir)
 			e.ends("claude-1")
-		}, (*rexEnv).replacedByTab},
+		}, func(e *rexEnv) marks { return marks{"replacedBy": e.openedToken(), "closable": true} }},
 		{"replaced, then posts an ask", func(e *rexEnv, logDir string) {
 			e.replaced(logDir)
 			e.asks("claude-1", "Which port?")

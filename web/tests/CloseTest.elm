@@ -50,6 +50,13 @@ offered =
                 , ( "not on a session docket did not start", { notClosable | cards = [ card "c4" ], firstPrompt = Nothing, landNote = Nothing }, 0 )
                 ]
             )
+        , test "stands beside \"replaced by\" on a replaced session docket calls closable" <|
+            \_ ->
+                loaded [ { closableSession | landNote = Nothing, replacedBy = Just "s3" } ]
+                    |> Expect.all
+                        [ stackOf "s2" >> Query.has [ Selector.exactText "replaced by s3" ]
+                        , buttons "s2" 1
+                        ]
         , test "pressing it produces ClosePressed with its session" <|
             \_ ->
                 start

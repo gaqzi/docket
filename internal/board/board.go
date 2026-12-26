@@ -263,11 +263,12 @@ type CardDetail struct {
 // SessionView is one session's cards. FirstPrompt is empty unless docket
 // started the session; Landing says docket has typed "land the plane" into it,
 // and LandNote, when not empty, says in its place how the land has gone.
-// Closable says that the session has landed, its tab is still open and each of
-// its cards is sent or withdrawn. Ended says that the session has ended or
-// docket has closed its tab, and it has posted no ask since. ReplacedBy, empty
-// unless a successor replaced the session, is the session that last reported in
-// from the successor's tab, else that tab's token. A replaced session is not
+// Closable says that the session has landed with nothing to hand over or been
+// replaced, its tab is still open and each of its cards is sent or withdrawn.
+// Ended says that the session has ended or docket has closed its tab, and it has
+// posted no ask since. ReplacedBy, empty unless a successor replaced the
+// session, is the session that last reported in from the successor's tab, else
+// that tab's token. A replaced session is not
 // marked Ended and, once it has ended, shows neither Landing nor LandNote; any
 // other ended session shows no Landing, and no LandNote of having landed or of
 // waiting for its hand-off. IdleSince is 0 unless the session is flagged: it
@@ -596,7 +597,7 @@ func (s *State) Projects() []string { return append([]string{}, s.Folders...) }
 func (s *State) view(sess *session, keep func(*entry) bool) SessionView {
 	sv := SessionView{Session: sess.ID, Project: sess.Project, Cards: []Card{}, FirstPrompt: sess.FirstPrompt,
 		Landing: sess.Land.Typed > 0 && !sess.Land.Over && sess.Land.Note == "", LandNote: sess.Land.Note,
-		Closable: sess.Land.landed() && !sess.Land.Closed && len(s.outstanding(sess.ID)) == 0,
+		Closable: sess.Land.succeeded() && !sess.Land.Closed && len(s.outstanding(sess.ID)) == 0,
 		Ended:    sess.Ended && sess.ReplacedTab == ""}
 	// An end takes the place of "landing", "landed" and the wait for the
 	// hand-off, not of a failure; a replacement takes the place of every note.

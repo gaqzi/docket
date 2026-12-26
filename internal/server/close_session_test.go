@@ -197,11 +197,11 @@ func TestServer_refuses_a_close(t *testing.T) {
 			e.standIn("fail-window", "Error: no server\n")
 			landedWith(handOffFile)(e, logDir)
 		}, notLanded},
-		{"replaced with its tab still open", "claude-1", func(e *rexEnv, logDir string) {
-			e.standIn("fail-close", "Error: no server\n")
+		{"replaced with its split tab left, and it has posted a card since", "claude-1", func(e *rexEnv, logDir string) {
+			e.standIn("blocks.json", twoBlocks)
 			landedWith(handOffFile)(e, logDir)
-			e.removeStandIn("fail-close")
-		}, notLanded},
+			e.asks("claude-1", "Which port?")
+		}, "claude-1 has outstanding threads: c1 (open)"},
 		{"replaced and its tab closed", "claude-1", landedWith(handOffFile), alreadyClosed},
 		{"its restart closed the tab and stopped there", "claude-1", func(e *rexEnv, logDir string) {
 			landedWith(handOffFile)(e, logDir)

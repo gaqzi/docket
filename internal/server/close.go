@@ -6,9 +6,9 @@ import (
 	"docket/internal/board"
 )
 
-// postClose closes the tab of a landed session, as the owner asks. A refusal
-// and a rex failure are answered 409. One close runs at a time, and the time
-// limit on rex counts from when this one's turn comes.
+// postClose closes the tab of a landed or replaced session, as the owner asks. A
+// refusal and a rex failure are answered 409. One close runs at a time, and the
+// time limit on rex counts from when this one's turn comes.
 func (s *server) postClose(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")

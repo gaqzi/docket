@@ -1,8 +1,10 @@
 // Black-box budget: none; each test is one server rule of what docket does
 // after it typed a land: the poll of the hand-off file (Server.Poll, which the
 // binary's run is tested to start in cmd/docket), Server.Watch which repeats
-// it, the restart of the session from the file and what the board shows
-// meanwhile.
+// it, the restart of the session from the file, its old tab closed or, split or
+// not closable by rex, left to the owner, and what the board shows meanwhile. A
+// stop of docket during the list of the old tab's blocks is in rex_stop_test.go,
+// a removal then in remove_test.go.
 //
 // rex is the stand-in of start_test.go. The session claude-1 is linked in
 // window:w1 (block:b1), so a restart opens window:w2.
@@ -46,7 +48,7 @@ const (
 )
 
 var (
-	restartCommands = []string{"ls --json", "window new", "window close"}
+	restartCommands = []string{"ls --json", "window new", "block ls", "window close"}
 	typingCommands  = []string{"window ls", "send -s", "send-key -s"}
 )
 
@@ -251,7 +253,7 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 	e.poll(time.Hour)
 
 	require.NotEqual(t, old.Token, token, "expected a token of its own")
-	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", restartPrompt), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, dir, "bypassPermissions", restartPrompt), blockListArgs("window:w1"), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
 		{"claude-1", "restart.opening", map[string]any{"tab": token}},
@@ -300,7 +302,7 @@ func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.lastWindowNew(), "the new tab's prompt")
 		})
 	}
 }
@@ -358,7 +360,7 @@ func TestServer_a_session_that_replaced_another_hands_the_command_on_when_restar
 
 	e.pollAfterLandOf("claude-2", 0)
 
-	require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+	require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.lastWindowNew(), "the new tab's prompt")
 }
 
 func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *testing.T) {
@@ -370,7 +372,7 @@ func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *test
 
 	e.poll(0)
 
-	require.Equal(t, []string{"ls --json", "new docket", "window new", "window close"}, e.newCommands(calls), "the rex calls of the restart")
+	require.Equal(t, []string{"ls --json", "new docket", "window new", "block ls", "window close"}, e.newCommands(calls), "the rex calls of the restart")
 }
 
 func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank_lines(t *testing.T) {
@@ -393,7 +395,7 @@ func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.rexCalls()[len(e.rexCalls())-2], "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedToken(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.lastWindowNew(), "the new tab's prompt")
 			require.Equal(t, loggedLine{"claude-1", "handoff.complete", map[string]any{"handoff": tt.want}}, e.lines()[lines], "the hand-off logged")
 		})
 	}
@@ -1274,6 +1276,14 @@ func TestServer_a_card_posted_during_the_restart_calls_the_landing_off_and_keeps
 			return rexCalls
 		}
 	}
+	// listing posts a card while rex lists the old tab's blocks, and rex then
+	// answers as the stand-in file says.
+	listing := func(file, content string) func(e *rexEnv) int {
+		return func(e *rexEnv) int {
+			e.standIn(file, content)
+			return during("hold-block-ls", 3)(e)
+		}
+	}
 	// stopped posts a card after docket stopped with the action its last line.
 	stopped := func(action string) func(e *rexEnv) int {
 		return func(e *rexEnv) int {
@@ -1303,6 +1313,12 @@ func TestServer_a_card_posted_during_the_restart_calls_the_landing_off_and_keeps
 			[]string{"handoff.complete", "asks.posted", "land.called-off"}},
 		{"while the new tab opens", during("hold", 2), 1, 0,
 			[]string{"handoff.complete", "restart.opening", "asks.posted", "session.started", "land.called-off"}},
+		{"while rex lists the one block of the old tab", during("hold-block-ls", 3), 1, 0,
+			[]string{"handoff.complete", "restart.opening", "session.started", "asks.posted", "land.called-off"}},
+		{"while rex lists the two blocks of the old tab", listing("blocks.json", twoBlocks), 1, 0,
+			[]string{"handoff.complete", "restart.opening", "session.started", "asks.posted", "land.called-off"}},
+		{"while rex fails to list the blocks of the old tab", listing("fail-block-ls", "no server running\n"), 1, 0,
+			[]string{"handoff.complete", "restart.opening", "session.started", "asks.posted", "land.called-off"}},
 		{"after a docket restart before the new tab", stopped("restart.opening"), 0, 0,
 			[]string{"handoff.complete", "restart.opening", "asks.posted", "land.called-off"}},
 		{"after a docket restart before the close", stopped("session.started"), 0, 0,
@@ -1324,7 +1340,7 @@ func TestServer_a_card_posted_during_the_restart_calls_the_landing_off_and_keeps
 			require.Equal(t, []int{tt.opened, tt.closed}, []int{count(commands[before:], "window new"), count(commands[before:], "window close")}, "the tabs opened and closed, got "+strings.Join(commands[before:], ", "))
 			require.Equal(t, tt.actions, e.newActions(lines), "the lines of the restart")
 			require.Equal(t, map[string]any{"card": "c1"}, e.lines()[len(e.lines())-1].Data, "the card that called it off")
-			require.Equal(t, note("landing called off: new thread c1"), e.label("claude-1"), "the landing called off")
+			require.Equal(t, marks{"landNote": "landing called off: new thread c1"}, e.marks("claude-1"), "the landing called off, neither replaced nor closable")
 			require.Equal(t, commands, e.commands(), "no rex call by later polls")
 		})
 	}
@@ -1367,48 +1383,239 @@ func count(commands []string, command string) int {
 
 func TestServer_a_window_rex_no_longer_finds_counts_as_closed(t *testing.T) {
 	t.Parallel()
-	e, logDir := landedEnv(t)
-	e.writeHandOff(logDir, "claude-1", handOffFile)
-	e.standIn("fail-close", "Error: window target \"window:w1\" not found\n")
-	e.standIn("close-status", "3")
-	lines := len(e.lines())
-
-	e.poll(0)
-
-	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "closed and replaced")
-	require.Equal(t, noLabel, e.label("claude-1"), "no failure shown")
-}
-
-func TestServer_a_tab_rex_cannot_close_still_replaces_the_session_and_is_not_retried(t *testing.T) {
-	t.Parallel()
+	const gone = "Error: window target \"window:w1\" not found\n"
 	tests := []struct {
-		name   string
-		status string
-		stderr string
-		want   string
+		name     string
+		given    func(e *rexEnv)
+		commands []string
 	}{
-		{"exit 1", "1", "Error: no server", closeFailed},
-		{"exit 3 with another message", "3", "Error: server busy", "rex could not close the tab: Error: server busy"},
-		{"not found with another exit", "1", "Error: socket not found", "rex could not close the tab: Error: socket not found"},
+		// A close, were one asked for, would fail and not count as closed.
+		{"gone before its blocks are listed", func(e *rexEnv) {
+			e.standIn("fail-block-ls", gone)
+			e.standIn("block-ls-status", "3")
+			e.standIn("fail-close", "Error: no server running\n")
+		}, []string{"ls --json", "window new", "block ls"}},
+		{"gone once its blocks are listed", func(e *rexEnv) {
+			e.standIn("fail-close", gone)
+			e.standIn("close-status", "3")
+		}, restartCommands},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
-			e.standIn("fail-close", tt.stderr+"\n")
-			e.standIn("close-status", tt.status)
+			tt.given(e)
 			calls, lines := len(e.commands()), len(e.lines())
 
 			e.poll(0)
+
+			require.Equal(t, tt.commands, e.newCommands(calls), "no close asked of a tab the list did not find")
+			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "closed and replaced")
+			require.Equal(t, marks{"replacedBy": e.openedToken()}, e.marks("claude-1"), "not closable and no failure shown")
+		})
+	}
+}
+
+func TestServer_a_tab_docket_cannot_list_or_close_at_a_restart_is_replaced_shows_why_and_is_not_tried_again(t *testing.T) {
+	t.Parallel()
+	const cannotList = "rex could not list the blocks of the tab: no server running"
+	listed := []string{"ls --json", "window new", "block ls"}
+	tests := []struct {
+		name string
+		// fails is the stand-in's file that holds stderr, and statusFile that
+		// which holds the exit status.
+		fails, statusFile, status, stderr string
+		commands                          []string
+		want                              string
+	}{
+		{"the blocks cannot be listed", "fail-block-ls", "block-ls-status", "1", "no server running", listed, cannotList},
+		{"exit 1", "fail-close", "close-status", "1", "Error: no server", restartCommands, closeFailed},
+		{"exit 3 with another message", "fail-close", "close-status", "3", "Error: server busy", restartCommands, "rex could not close the tab: Error: server busy"},
+		{"not found with another exit", "fail-close", "close-status", "1", "Error: socket not found", restartCommands, "rex could not close the tab: Error: socket not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standIn(tt.fails, tt.stderr+"\n")
+			e.standIn(tt.statusFile, tt.status)
+			calls, lines := len(e.commands()), len(e.lines())
+
+			e.poll(0)
+			replaced := e.lines()[len(e.lines())-1].Data
+			e.removeStandIn(tt.fails)
+			e.says("claude-1", e.onLandMessage(idle))
 			e.poll(time.Minute)
+			shown := e.marks("claude-1")
 			e.restarted()
 			e.poll(time.Hour)
+			shownBack := e.marks("claude-1")
+			commands, actions := e.newCommands(calls), e.newActions(lines)
+			closed := e.close(closeChange, "claude-1")
 
-			require.Equal(t, restartCommands, e.newCommands(calls), "each tried once")
-			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced"}, e.newActions(lines), "replaced, not closed")
-			require.Equal(t, map[string]any{"tab": e.openedToken(), "closeError": tt.want}, e.lines()[len(e.lines())-1].Data, "the replacement")
-			require.Equal(t, note(tt.want), e.label("claude-1"), "the failure shown")
+			require.Equal(t, tt.commands, commands, "each tried once")
+			require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.replaced", "session.state"}, actions, "replaced, neither closed nor left")
+			require.Equal(t, map[string]any{"tab": e.openedToken(), "closeError": tt.want}, replaced, "the replacement")
+			require.Equal(t, marks{"replacedBy": e.openedToken(), "landNote": tt.want, "closable": true}, shown, "the failure shown, and the tab closable")
+			require.Equal(t, shown, shownBack, "the same after a docket restart")
+			e.requireJSON(`{}`, closed, 200)
+		})
+	}
+}
+
+// splitAndRestarted is a server whose session claude-1 docket has restarted,
+// its old tab split in two, and the log's folder.
+func splitAndRestarted(t *testing.T, change ...func(*rexSetup)) (*rexEnv, string) {
+	t.Helper()
+	e, logDir := landedEnv(t, change...)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.standIn("blocks.json", twoBlocks)
+	e.poll(0)
+	return e, logDir
+}
+
+func TestServer_a_restart_leaves_a_split_old_tab_open_and_closable(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// given runs once the hand-off is written.
+		given func(e *rexEnv)
+	}{
+		{"the old session runs", func(*rexEnv) {}},
+		{"the old session has ended", func(e *rexEnv) { e.ends("claude-1") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t)
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			tt.given(e)
+			e.standIn("blocks.json", twoBlocks)
+			calls := len(e.rexCalls())
+
+			e.poll(0)
+			token := e.openedToken()
+
+			replaced := e.linkedSession("claude-1")
+			replaced["replacedBy"], replaced["closable"] = token, true
+			require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(token, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), blockListArgs("window:w1")},
+				e.rexCallsAfter(calls), "the new tab, then the blocks of the old one, and no close")
+			require.Equal(t, []string{"session.started", "session.close-left", "session.replaced"}, e.actions()[len(e.actions())-3:], "left, then replaced")
+			require.NotContains(t, e.actions(), "session.closed", "no close logged")
+			require.Equal(t, closeLeftLine("claude-1"), e.lines()[len(e.lines())-2], "the line of the tab left")
+			require.Equal(t, loggedLine{"claude-1", "session.replaced", map[string]any{"tab": token}}, e.lines()[len(e.lines())-1], "replaced with no closeError")
+			require.Equal(t, bare(replaced), e.bareSessions("/api/board"), "replaced, closable, not ended and nothing flagged")
+		})
+	}
+}
+
+func TestServer_a_split_tab_left_at_a_restart_stays_left(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		since func(e *rexEnv)
+	}{
+		{"the tab now holds one block", func(e *rexEnv) { e.removeStandIn("blocks.json") }},
+		{"docket was restarted", func(e *rexEnv) { e.restarted() }},
+		{"docket began a new log file and was then restarted", func(e *rexEnv) {
+			e.startNewFile()
+			e.restarted()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			sessions := t.TempDir()
+			runningFile(t, sessions, "claude-1")
+			e, _ := splitAndRestarted(t, dailyRex(sessions))
+			e.says("claude-1", e.onLandMessage(idle))
+			tt.since(e)
+			calls := len(e.rexCalls())
+
+			e.clock.advance(pastStartGrace)
+			e.docket.Poll(t.Context())
+			e.clock.advance(time.Hour)
+			e.docket.Poll(t.Context())
+
+			require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "rex asked nothing about the old tab")
+			require.Equal(t, marks{"replacedBy": e.openedToken(), "closable": true}, e.marks("claude-1"), "still replaced and closable")
+		})
+	}
+}
+
+func TestServer_the_owner_closes_the_split_tab_a_restart_left(t *testing.T) {
+	t.Parallel()
+	e, _ := splitAndRestarted(t)
+	calls, lines := len(e.rexCalls()), len(e.lines())
+
+	got := e.close("p1:9", "claude-1")
+	again := e.close("p1:10", "claude-1")
+
+	e.requireJSON(`{}`, got, 200)
+	require.Equal(t, [][]string{closeArgs("window:w1")}, e.rexCallsAfter(calls), "the whole tab closed once, its blocks not listed")
+	require.Equal(t, []loggedLine{closeLine("p1:9", "claude-1", "window:w1")}, e.newLines(lines), "one line, under the page's id")
+	require.Equal(t, marks{"replacedBy": e.openedToken()}, e.marks("claude-1"), "replaced and not closable")
+	e.requireNotClosed("claude-1 is already closed", again)
+}
+
+// The restart may still be at its own close of the tab.
+func TestServer_a_tab_left_at_a_restart_cannot_be_closed_before_the_session_is_replaced(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.standIn("blocks.json", twoBlocks)
+	e.stopAt(logDir, "session.close-left")
+	calls := len(e.rexCalls())
+
+	got := e.close("p1:9", "claude-1")
+
+	e.requireNotClosed("claude-1 has not landed", got)
+	require.Equal(t, [][]string{}, e.rexCallsAfter(calls), "no rex call")
+	require.Equal(t, []string{}, e.closables(), "nothing offered to close")
+}
+
+func TestServer_the_list_and_the_close_of_a_restart_share_one_time_limit(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.stopAt(logDir, "session.started")
+	// One rex call fits the limit and two do not, each with 2s to spare.
+	e.setup.rex.Limit = 6 * time.Second
+	e.restarted()
+	e.standIn("delay", "4")
+	calls, lines := len(e.commands()), len(e.lines())
+
+	e.poll(time.Minute)
+
+	require.Equal(t, []string{"block ls", "window close"}, e.newCommands(calls), "the list, then the close")
+	require.Equal(t, []string{"session.replaced"}, e.newActions(lines), "the close cut off by the limit the list used up")
+	require.Contains(t, e.label("claude-1")["landNote"], "rex could not close the tab: rex did not answer within", "the overrun shown")
+}
+
+func TestServer_a_new_log_file_lets_a_gone_replaced_session_whose_tab_is_open_leave(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, file, content string
+	}{
+		{"its tab was split", "blocks.json", twoBlocks},
+		{"its blocks could not be listed", "fail-block-ls", "no server running\n"},
+		{"its tab could not be closed", "fail-close", "no server running\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, logDir := landedEnv(t, dailyRex(t.TempDir()))
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+			e.standIn(tt.file, tt.content)
+			e.poll(0)
+			closable := e.closables()
+
+			e.startNewFile()
+
+			require.Equal(t, []string{"claude-1"}, closable, "closable before the new file")
+			require.Equal(t, []string{"log.opened", "session.left"}, e.fileActions(), "expected claude-1 to leave")
 		})
 	}
 }
@@ -1480,26 +1687,38 @@ func (e *rexEnv) openingToken() string {
 func TestServer_a_docket_restart_resumes_a_session_restart_from_the_last_logged_step(t *testing.T) {
 	t.Parallel()
 	all := []string{"session.started", "session.closed", "session.replaced"}
+	open := []string{}
+	left := []string{"claude-1"}
 	tests := []struct {
 		name    string
 		stop    func(e *rexEnv, logDir string)
 		calls   []string
 		actions []string
+		// closable are the sessions then offered "Close tab".
+		closable []string
 	}{
 		{"after the hand-off", func(e *rexEnv, logDir string) { e.stopWithNoTab(logDir, "handoff.complete") },
-			[]string{"window new", "window close"}, all},
+			[]string{"window new", "block ls", "window close"}, all, open},
 		{"with the new tab asked for and open", func(e *rexEnv, logDir string) { e.stopAt(logDir, "restart.opening") },
-			[]string{"window ls", "window close"}, all},
+			[]string{"window ls", "block ls", "window close"}, all, open},
 		{"with the new tab asked for and not open", func(e *rexEnv, logDir string) { e.stopWithNoTab(logDir, "restart.opening") },
-			[]string{"window ls", "window new", "window close"}, all},
+			[]string{"window ls", "window new", "block ls", "window close"}, all, open},
 		{"with the new tab asked for and the docket session gone", func(e *rexEnv, logDir string) {
 			e.stopWithNoTab(logDir, "restart.opening")
 			e.standIn("ls.json", `{"sessions":[]}`)
-		}, []string{"new docket", "window ls", "window new", "window close"}, all},
+		}, []string{"new docket", "window ls", "window new", "block ls", "window close"}, all, open},
 		{"after the new tab", func(e *rexEnv, logDir string) { e.stopAt(logDir, "session.started") },
-			[]string{"window close"}, []string{"session.closed", "session.replaced"}},
+			[]string{"block ls", "window close"}, []string{"session.closed", "session.replaced"}, open},
 		{"after the close", func(e *rexEnv, logDir string) { e.stopAt(logDir, "session.closed") },
-			[]string{}, []string{"session.replaced"}},
+			[]string{}, []string{"session.replaced"}, open},
+		{"after the new tab, the old one split", func(e *rexEnv, logDir string) {
+			e.stopAt(logDir, "session.started")
+			e.standIn("blocks.json", twoBlocks)
+		}, []string{"block ls"}, []string{"session.close-left", "session.replaced"}, left},
+		{"after the split tab was left", func(e *rexEnv, logDir string) {
+			e.standIn("blocks.json", twoBlocks)
+			e.stopAt(logDir, "session.close-left")
+		}, []string{}, []string{"session.replaced"}, left},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1515,6 +1734,7 @@ func TestServer_a_docket_restart_resumes_a_session_restart_from_the_last_logged_
 			require.Equal(t, tt.calls, without(e.newCommands(calls), "ls --json"), "the rex calls left to make")
 			require.Equal(t, tt.actions, without(e.newActions(lines), "restart.opening"), "the lines left to log")
 			require.Equal(t, map[string]any{"tab": e.openedToken()}, e.lines()[len(e.lines())-1].Data, "replaced by the last tab opened")
+			require.Equal(t, tt.closable, e.closables(), "what is offered to close")
 		})
 	}
 }
@@ -1562,7 +1782,7 @@ func TestServer_a_resumed_restart_that_cannot_list_the_windows_opens_nothing_and
 
 	require.Equal(t, []string{"window ls", "window ls"}, failed, "listed at each poll, nothing opened or closed")
 	require.Equal(t, []string{}, failedLines, "nothing logged")
-	require.Equal(t, []string{"window ls", "window ls", "window ls", "window close"}, without(e.newCommands(calls), "ls --json"), "the tab found once listed")
+	require.Equal(t, []string{"window ls", "window ls", "window ls", "block ls", "window close"}, without(e.newCommands(calls), "ls --json"), "the tab found once listed")
 	require.Equal(t, []string{"session.started", "session.closed", "session.replaced"}, e.newActions(lines), "the lines of the restart")
 }
 
@@ -1602,7 +1822,7 @@ func TestServer_rex_is_not_asked_for_the_new_tab_until_its_token_is_logged(t *te
 	e.poll(time.Minute)
 
 	require.Equal(t, 0, count(whileFailing, "window new"), "no tab asked for before the line")
-	require.Equal(t, []string{"window new", "window close"}, without(e.newCommands(calls), "ls --json"), "restarted once it is logged")
+	require.Equal(t, []string{"window new", "block ls", "window close"}, without(e.newCommands(calls), "ls --json"), "restarted once it is logged")
 	require.Equal(t, []string{"handoff.complete", "restart.opening", "session.started", "session.closed", "session.replaced"}, e.newActions(lines), "the lines of the restart")
 }
 
@@ -1731,7 +1951,7 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 		{"close failed", func(e *rexEnv, logDir string) {
 			e.standIn("fail-close", "Error: no server\n")
 			complete(handOffFile)(e, logDir)
-		}, 8, note(closeFailed), (*rexEnv).replacedByTab},
+		}, 8, map[string]any{"landNote": closeFailed, "closable": true}, (*rexEnv).replacedByTab},
 		{"replaced", complete(handOffFile), 9, noLabel, (*rexEnv).replacedByTab},
 	}
 	for _, tt := range tests {

@@ -11,8 +11,9 @@ type CloseFailed struct {
 	Error string `json:"error"`
 }
 
-// ActionCloseLeft is docket having left the tab of a landed session to the
-// owner, as it holds more than one block. Its data is {}.
+// ActionCloseLeft is docket having left the tab of a session, landed or being
+// restarted, to the owner, as it is split: it holds more than one block. Its
+// data is {}.
 const ActionCloseLeft = "session.close-left"
 
 // Closing is a tab docket is to close on its own: the session, its window and
@@ -50,14 +51,19 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 
 // pendingClose returns the window of the session's tab, and whether docket is
 // still to close it on its own, now or once the session is done. It is not for
-// a tab that is left to the owner, nor while the session's state names no last
-// message, as docket cannot then tell whether the owner wrote to it.
+// a replaced session, for a tab that is left to the owner, nor while the
+// session's state names no last message, as docket cannot then tell whether the
+// owner wrote to it.
 func (s *State) pendingClose(id string) (window string, pending bool) {
 	window, err := s.CloseWindow(id)
 	if err != nil {
 		return "", false
 	}
 	sess := s.session(id)
+	// The owner may close a replaced session's tab; docket does not on its own.
+	if !sess.Land.landed() {
+		return "", false
+	}
 	held, said := s.States[id]
 	if !said || !docketsOwn(id, held.State.LastPrompt) {
 		return "", false

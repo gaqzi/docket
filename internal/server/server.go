@@ -221,9 +221,9 @@ type server struct {
 	startMu   sync.Mutex
 	workspace string
 	rex       rex
-	// closeMu lets one close of a landed session's tab run at a time, the owner's
-	// or docket's own, so that a resend or a second close waits for the first; it
-	// is taken after pollMu and before mu.
+	// closeMu lets one close of a landed or replaced session's tab run at a
+	// time, the owner's or docket's own of a landed one, so that a resend or a
+	// second close waits for the first; it is taken after pollMu and before mu.
 	closeMu sync.Mutex
 	// opening holds, by token, a channel for each start now running, closed
 	// when it ends; guarded by mu.

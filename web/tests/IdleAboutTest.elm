@@ -1,8 +1,9 @@
 module IdleAboutTest exposing (suite)
 
-{-| What a stack says its session was about: the session's name as its heading
-and, while it is flagged idle, the owner's last message and the session's last
-response. The boards are read from the JSON docket serves.
+{-| What the page says a session was about: the session's name as the heading of
+its stack and, while it is flagged idle, the owner's last message and the
+session's last response on its Work line. The boards are read from the JSON docket
+serves.
 -}
 
 import Board
@@ -39,67 +40,29 @@ suite =
 saying : Test
 saying =
     describe "an idle session with a name and both messages"
-        [ test "is headed by its name, without its id, and keeps its element id" <|
+        [ test "shows the owner's message above the response" <|
             \_ ->
-                loaded [ ( idle, said ) ]
-                    |> stack "s1"
-                    |> Expect.all
-                        [ Query.find [ dataPart "session" ] >> Query.has [ Selector.exactText "Fix fonts" ]
-                        , Query.hasNot [ Selector.text "s1" ]
-                        ]
-        , test "shows the flag, then the owner's message, then the response, before the ended mark" <|
-            \_ ->
-                loaded [ ( { idle | ended = True }, said ) ]
-                    |> stack "s1"
+                onWork [ ( idle, said ) ]
+                    |> line "Fix fonts"
+                    |> Query.find [ Selector.class "last-messages" ]
                     |> Query.children []
                     |> Expect.all
-                        [ Query.index 1
-                            >> Query.children []
-                            >> Expect.all
-                                [ Query.index 0 >> Query.has [ dataPart "idle", Selector.exactText "idle since 10:42" ]
-                                , Query.index 1 >> Query.has [ dataPart "last-prompt" ]
-                                , Query.index 2 >> Query.has [ dataPart "last-response" ]
-                                ]
-                        , Query.index 2 >> Query.has [ dataPart "session-mark" ]
+                        [ Query.index 0 >> Query.has [ dataPart "last-prompt" ]
+                        , Query.index 1 >> Query.has [ dataPart "last-response" ]
                         ]
-        , test "keeps what docket started it with between the heading and the flag" <|
+        , test "shows both whole" <|
             \_ ->
-                loaded [ ( { idle | firstPrompt = Just "fix it" }, said ) ]
-                    |> stack "s1"
-                    |> Query.children []
+                onWork [ ( idle, said ) ]
+                    |> line "Fix fonts"
                     |> Expect.all
-                        [ Query.index 1 >> Query.has [ dataPart "first-prompt", Selector.exactText "fix it" ]
-                        , Query.index 2
-                            >> Query.children []
-                            >> Expect.all
-                                [ Query.index 0 >> Query.has [ dataPart "idle" ]
-                                , Query.index 1 >> Query.has [ dataPart "last-prompt" ]
-                                , Query.index 2 >> Query.has [ dataPart "last-response" ]
-                                ]
-                        ]
-        , test "labels both, shows them whole and draws the response as rich text" <|
-            \_ ->
-                loaded [ ( idle, said ) ]
-                    |> stack "s1"
-                    |> Expect.all
-                        [ Query.find [ dataPart "last-prompt" ]
-                            >> Expect.all
-                                [ Query.has [ Selector.text "You:" ]
-                                , Query.has [ Selector.text "Make the headings smaller" ]
-                                , Query.findAll [ Selector.tag "details" ] >> Query.count (Expect.equal 0)
-                                ]
-                        , Query.find [ dataPart "last-response" ]
-                            >> Expect.all
-                                [ Query.has [ Selector.text "Session:" ]
-                                , Query.has [ Selector.text "Done: the headings are " ]
-                                , Query.find [ Selector.tag "strong" ] >> Query.has [ Selector.text "20 px" ]
-                                , Query.findAll [ Selector.tag "details" ] >> Query.count (Expect.equal 0)
-                                ]
+                        [ Query.has [ dataPart "last-prompt" ]
+                        , Query.has [ dataPart "last-response" ]
+                        , Query.findAll [ Selector.tag "details" ] >> Query.count (Expect.equal 0)
                         ]
         , test "shows the owner's message as plain text, markup and all" <|
             \_ ->
-                loaded [ ( idle, { said | prompt = Just "**not bold**" } ) ]
-                    |> stack "s1"
+                onWork [ ( idle, { said | prompt = Just "**not bold**" } ) ]
+                    |> line "Fix fonts"
                     |> Query.find [ dataPart "last-prompt" ]
                     |> Expect.all
                         [ Query.has [ Selector.text "**not bold**" ]
@@ -128,24 +91,20 @@ headed =
 
 shown : Test
 shown =
-    describe "which messages a stack shows"
+    describe "which messages a Work line shows"
         (List.map
             (\row ->
                 test row.label <|
                     \_ ->
-                        loaded [ ( row.session, row.about ) ]
-                            |> stack "s1"
+                        onWork [ ( idle, row.about ) ]
+                            |> line "Fix fonts"
                             |> Expect.all
-                                [ Query.find [ dataPart "session" ] >> Query.has [ Selector.exactText "Fix fonts" ]
-                                , Query.findAll [ dataPart "last-prompt" ] >> Query.count (Expect.equal row.prompts)
+                                [ Query.findAll [ dataPart "last-prompt" ] >> Query.count (Expect.equal row.prompts)
                                 , Query.findAll [ dataPart "last-response" ] >> Query.count (Expect.equal row.responses)
                                 ]
             )
-            [ { label = "no You line with no message from the owner", session = idle, about = { said | prompt = Nothing }, prompts = 0, responses = 1 }
-            , { label = "no Session line with no response", session = idle, about = { said | response = [] }, prompts = 1, responses = 0 }
-            , { label = "the flag alone with neither", session = idle, about = { said | prompt = Nothing, response = [] }, prompts = 0, responses = 0 }
-            , { label = "neither when the session is not flagged idle", session = withCard "c1", about = said, prompts = 0, responses = 0 }
-            , { label = "neither in the flag of a waiting session", session = waiting, about = said, prompts = 0, responses = 0 }
+            [ { label = "no You line with no message from the owner", about = { said | prompt = Nothing }, prompts = 0, responses = 1 }
+            , { label = "no Session line with no response", about = { said | response = [] }, prompts = 1, responses = 0 }
             ]
         )
 
@@ -158,8 +117,8 @@ folded =
                 (\row ->
                     test row.label <|
                         \_ ->
-                            loaded [ ( idle, row.about ) ]
-                                |> stack "s1"
+                            onWork [ ( idle, row.about ) ]
+                                |> line "Fix fonts"
                                 |> Query.find [ dataPart row.part ]
                                 |> Expect.all
                                     [ isClosed
@@ -204,8 +163,8 @@ folded =
             )
         , test "is not folded at exactly 200 characters on one line" <|
             \_ ->
-                loaded [ ( idle, { said | prompt = Just (String.repeat 199 "a" ++ "b") } ) ]
-                    |> stack "s1"
+                onWork [ ( idle, { said | prompt = Just (String.repeat 199 "a" ++ "b") } ) ]
+                    |> line "Fix fonts"
                     |> Query.find [ dataPart "last-prompt" ]
                     |> Expect.all
                         [ Query.has [ Selector.text (String.repeat 199 "a" ++ "b") ]
@@ -217,8 +176,8 @@ folded =
                 (\( label, response, tag ) ->
                     test label <|
                         \_ ->
-                            loaded [ ( idle, { said | response = response } ) ]
-                                |> stack "s1"
+                            onWork [ ( idle, { said | response = response } ) ]
+                                |> line "Fix fonts"
                                 |> Query.find [ dataPart "last-response" ]
                                 |> Expect.all
                                     [ isClosed
@@ -242,49 +201,41 @@ opening =
                 (\row ->
                     test row.label <|
                         \_ ->
-                            loaded [ ( idle, long ), ( { idle | session = "s2" }, { long | name = Just "Other" } ) ]
+                            onWork [ ( idle, long ), ( { idle | session = "Other" }, { long | name = Just "Other" } ) ]
                                 |> row.steps
-                                |> stack row.session
+                                |> line row.session
                                 |> Query.find [ dataPart row.part ]
                                 |> row.expectation
                 )
-                [ { label = "the owner's message opens", steps = press True "s1" "last-prompt", session = "s1", part = "last-prompt", expectation = isOpen }
-                , { label = "the response opens", steps = press True "s1" "last-response", session = "s1", part = "last-response", expectation = isOpen }
-                , { label = "the owner closes it again", steps = press True "s1" "last-prompt" >> press False "s1" "last-prompt", session = "s1", part = "last-prompt", expectation = isClosed }
-                , { label = "opening the owner's message leaves the response folded", steps = press True "s1" "last-prompt", session = "s1", part = "last-response", expectation = isClosed }
-                , { label = "opening the response leaves the owner's message folded", steps = press True "s1" "last-response", session = "s1", part = "last-prompt", expectation = isClosed }
-                , { label = "opening one session's message leaves another's folded", steps = press True "s1" "last-prompt", session = "s2", part = "last-prompt", expectation = isClosed }
+                [ { label = "the owner's message opens", steps = press True "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-prompt", expectation = isOpen }
+                , { label = "the response opens", steps = press True "Fix fonts" "last-response", session = "Fix fonts", part = "last-response", expectation = isOpen }
+                , { label = "the owner closes it again", steps = press True "Fix fonts" "last-prompt" >> press False "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-prompt", expectation = isClosed }
+                , { label = "opening the owner's message leaves the response folded", steps = press True "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-response", expectation = isClosed }
+                , { label = "opening the response leaves the owner's message folded", steps = press True "Fix fonts" "last-response", session = "Fix fonts", part = "last-prompt", expectation = isClosed }
+                , { label = "opening one session's message leaves another's folded", steps = press True "Fix fonts" "last-prompt", session = "Other", part = "last-prompt", expectation = isClosed }
                 ]
             )
-        , describe "stays open over a later poll"
-            (List.map
-                (\( label, poll ) ->
-                    test label <|
-                        \_ ->
-                            loaded [ ( idle, long ) ]
-                                |> press True "s1" "last-prompt"
-                                |> press True "s1" "last-response"
-                                |> apply [ poll ]
-                                |> stack "s1"
-                                |> Expect.all
-                                    [ Query.find [ dataPart "last-prompt" ] >> isOpen
-                                    , Query.find [ dataPart "last-response" ] >> isOpen
-                                    ]
-                )
-                [ ( "a changes reply with the session still idle", changed [ ( idle, { long | name = Just "Renamed" } ) ] )
-                , ( "a whole board that shows it still idle", Main.BoardLoaded Nothing (Ok (boardOf 2 [ ( idle, long ) ])) )
-                ]
-            )
+        , test "stays open over a changes reply with the session still idle" <|
+            \_ ->
+                onWork [ ( idle, long ) ]
+                    |> press True "Fix fonts" "last-prompt"
+                    |> press True "Fix fonts" "last-response"
+                    |> apply [ changed [ ( idle, { long | name = Just "Renamed" } ) ] ]
+                    |> line "Renamed"
+                    |> Expect.all
+                        [ Query.find [ dataPart "last-prompt" ] >> isOpen
+                        , Query.find [ dataPart "last-response" ] >> isOpen
+                        ]
         , describe "is folded again when the session's flag has gone and come back"
             (List.map
                 (\( label, gone ) ->
                     test label <|
                         \_ ->
-                            loaded [ ( idle, long ) ]
-                                |> press True "s1" "last-prompt"
-                                |> press True "s1" "last-response"
+                            onWork [ ( idle, long ) ]
+                                |> press True "Fix fonts" "last-prompt"
+                                |> press True "Fix fonts" "last-response"
                                 |> apply [ gone, Main.BoardChanged Nothing (boardOf 3 [ ( idle, long ) ]) ]
-                                |> stack "s1"
+                                |> line "Fix fonts"
                                 |> Expect.all
                                     [ Query.find [ dataPart "last-prompt" ] >> isClosed
                                     , Query.find [ dataPart "last-response" ] >> isClosed
@@ -299,9 +250,9 @@ opening =
                 let
                     model : Main.Model
                     model =
-                        loaded [ ( idle, long ) ]
+                        onWork [ ( idle, long ) ]
                 in
-                case toggle True "s1" "last-prompt" model of
+                case toggle True "Fix fonts" "last-prompt" model of
                     Ok msg ->
                         ( Main.requestsFor model msg, Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg) )
                             |> Expect.equal ( [], Ok msg )
@@ -314,27 +265,36 @@ opening =
 later : Test
 later =
     describe "a changes reply"
-        (List.map
-            (\row ->
-                test row.label <|
-                    \_ ->
-                        loaded [ ( idle, row.before ) ]
-                            |> apply [ changed [ ( idle, row.after ) ] ]
-                            |> stack "s1"
-                            |> Expect.all
-                                (List.concat
-                                    [ [ Query.find [ dataPart "session" ] >> Query.has [ Selector.exactText row.heading ] ]
-                                    , lineReads "last-prompt" row.prompt
-                                    , lineReads "last-response" row.response
-                                    ]
-                                )
+        [ describe "renames the heading of a stack"
+            (List.map
+                (\( label, after, heading ) ->
+                    test label <|
+                        \_ ->
+                            loaded [ ( withCard "c1", said ) ]
+                                |> apply [ changed [ ( withCard "c1", after ) ] ]
+                                |> stack "s1"
+                                |> Query.find [ dataPart "session" ]
+                                |> Query.has [ Selector.exactText heading ]
+                )
+                [ ( "with a new name", { said | name = Just "Fix footers" }, "Fix footers" )
+                , ( "with no name, back to the id", { said | name = Nothing }, "s1" )
+                ]
             )
-            [ { label = "with a new name replaces the heading", before = said, after = { said | name = Just "Fix footers" }, heading = "Fix footers", prompt = [ "Make the headings smaller" ], response = [ "20 px" ] }
-            , { label = "with no name takes the heading back to the id", before = said, after = { said | name = Nothing }, heading = "s1", prompt = [ "Make the headings smaller" ], response = [ "20 px" ] }
-            , { label = "with new messages replaces both", before = said, after = { said | prompt = Just "Now the footer", response = [ Paragraph [ Text "Footer done." ] ] }, heading = "Fix fonts", prompt = [ "Now the footer" ], response = [ "Footer done." ] }
-            , { label = "with no messages takes both away", before = said, after = { said | prompt = Nothing, response = [] }, heading = "Fix fonts", prompt = [], response = [] }
-            ]
-        )
+        , describe "brings the messages on a Work line up to date"
+            (List.map
+                (\row ->
+                    test row.label <|
+                        \_ ->
+                            onWork [ ( idle, said ) ]
+                                |> apply [ changed [ ( idle, row.after ) ] ]
+                                |> line "Fix fonts"
+                                |> Expect.all (List.concat [ lineReads "last-prompt" row.prompt, lineReads "last-response" row.response ])
+                )
+                [ { label = "with new messages replaces both", after = { said | prompt = Just "Now the footer", response = [ Paragraph [ Text "Footer done." ] ] }, prompt = [ "Now the footer" ], response = [ "Footer done." ] }
+                , { label = "with no messages takes both away", after = { said | prompt = Nothing, response = [] }, prompt = [], response = [] }
+                ]
+            )
+        ]
 
 
 {-| The line is absent for no words, and else holds each of them.
@@ -353,7 +313,7 @@ removing =
                 let
                     asked : Main.Model
                     asked =
-                        apply [ Main.RemovePressed "s1" ] (loaded [ ( idle, said ) ])
+                        apply [ Main.RemovePressed "s1" ] (loaded [ ( withCard "c1", said ) ])
                 in
                 asked
                     |> stack "s1"
@@ -377,7 +337,7 @@ removing =
                             let
                                 asked : Main.Model
                                 asked =
-                                    apply [ Main.RemovePressed "s1" ] (loaded [ ( idle, said ) ])
+                                    apply [ Main.RemovePressed "s1" ] (loaded [ ( withCard "c1", said ) ])
                             in
                             case yes "s1" asked of
                                 Ok msg ->
@@ -482,25 +442,24 @@ saved =
     describe "in a report"
         [ test "the saved page reads back with the name and both messages, folded" <|
             \_ ->
-                loaded [ ( idle, long ) ]
+                onWork [ ( idle, long ) ]
                     |> reread
                     |> Result.map
-                        (stack "s1"
+                        (line "Fix fonts"
                             >> Expect.all
-                                [ Query.find [ dataPart "session" ] >> Query.has [ Selector.exactText "Fix fonts" ]
-                                , Query.find [ dataPart "last-prompt" ] >> isClosed
+                                [ Query.find [ dataPart "last-prompt" ] >> isClosed
                                 , Query.find [ dataPart "last-response" ] >> isClosed
                                 ]
                         )
                     |> Result.withDefault (Expect.fail "the encoded model did not decode")
         , test "the saved page reads back with its opened messages open" <|
             \_ ->
-                loaded [ ( idle, long ) ]
-                    |> press True "s1" "last-prompt"
-                    |> press True "s1" "last-response"
+                onWork [ ( idle, long ) ]
+                    |> press True "Fix fonts" "last-prompt"
+                    |> press True "Fix fonts" "last-response"
                     |> reread
                     |> Result.map
-                        (stack "s1"
+                        (line "Fix fonts"
                             >> Expect.all
                                 [ Query.find [ dataPart "last-prompt" ] >> isOpen
                                 , Query.find [ dataPart "last-response" ] >> isOpen
@@ -579,16 +538,6 @@ withCard cardId =
             Fixtures.card
     in
     Fixtures.session [ { card | id = cardId } ]
-
-
-waiting : Board.Session
-waiting =
-    let
-        base : Board.Session
-        base =
-            withCard "c1"
-    in
-    { base | waiting = Just { waitingFor = "permission prompt", message = "May I?", messageDoc = RichText.fromText "May I?" } }
 
 
 removed : Board.Session
@@ -687,6 +636,18 @@ stack session =
     view >> Query.find [ Selector.id ("stack-" ++ session) ]
 
 
+onWork : List ( Board.Session, About ) -> Main.Model
+onWork sessions =
+    apply [ Main.TabOpened "work" ] (loaded sessions)
+
+
+{-| The Work line that calls its session that.
+-}
+line : String -> Main.Model -> Query.Single Main.Msg
+line name =
+    view >> Query.find [ Selector.attribute (Html.Attributes.attribute "data-piece" "work-session"), Selector.containing [ dataPart "label", Selector.exactText name ] ]
+
+
 yes : String -> Main.Model -> Result String Main.Msg
 yes session =
     stack session
@@ -712,8 +673,8 @@ remove session model =
 {-| What the drawn message sends when its fold is opened or closed.
 -}
 toggle : Bool -> String -> String -> Main.Model -> Result String Main.Msg
-toggle open session part =
-    stack session
+toggle open name part =
+    line name
         >> Query.find [ dataPart part ]
         >> Query.find [ Selector.tag "details" ]
         >> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool open ) ] ) ]))
@@ -724,8 +685,8 @@ toggle open session part =
 nothing.
 -}
 press : Bool -> String -> String -> Main.Model -> Main.Model
-press open session part model =
-    toggle open session part model
+press open name part model =
+    toggle open name part model
         |> Result.map (\msg -> apply [ msg ] model)
         |> Result.withDefault model
 

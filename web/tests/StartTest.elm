@@ -830,17 +830,7 @@ restoredPages =
 linkedSessions : Test
 linkedSessions =
     describe "a session docket started"
-        [ test "has a stack in its project's lane before it posts an ask, headed started by docket over its first prompt" <|
-            \_ ->
-                loaded [ linked [] ]
-                    |> viewing
-                    |> Query.find [ dataPiece "board" ]
-                    |> Expect.all
-                        [ Query.find [ dataPart "project" ] >> Query.has [ exactText "/work/docket" ]
-                        , Query.find [ dataPiece "stack" ] >> Query.has [ exactText "started by docket" ]
-                        , Query.find [ dataPiece "stack" ] >> Query.has [ exactText prompt ]
-                        ]
-        , test "keeps its heading over its cards once it asks" <|
+        [ test "keeps its heading over its cards once it asks" <|
             \_ ->
                 loaded [ linked [ Fixtures.card ] ]
                     |> viewing
@@ -850,37 +840,20 @@ linkedSessions =
                         , Query.has [ exactText prompt ]
                         , Query.has [ id "card-c1" ]
                         ]
-        , test "shows up when a changes reply brings it with no card" <|
-            \_ ->
-                apply [ Main.BoardChanged Nothing (boardOf 2 [ linked [] ]) ] start
-                    |> viewing
-                    |> Query.findAll [ dataPiece "stack" ]
-                    |> Expect.all
-                        [ Query.count (Expect.equal 2)
-                        , Query.index 1 >> Query.has [ exactText prompt ]
-                        ]
         , test "no other session says it was started by docket" <|
             \_ ->
                 viewing start
                     |> Query.hasNot [ text "started by docket" ]
-        , describe "that is landing says so beside started by docket"
-            (List.map
-                (\( name, cards ) ->
-                    test name <|
-                        \_ ->
-                            loaded [ landing cards ]
-                                |> viewing
-                                |> Query.find [ dataPiece "stack" ]
-                                |> Query.find [ dataPart "started" ]
-                                |> Expect.all
-                                    [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by docket" ]
-                                    , Query.find [ dataPart "landing" ] >> Query.has [ exactText "landing" ]
-                                    ]
-                )
-                [ ( "over its cards", [ Fixtures.card ] )
-                , ( "with no card left to show", [] )
-                ]
-            )
+        , test "that is landing says so beside started by docket" <|
+            \_ ->
+                loaded [ landing [ Fixtures.card ] ]
+                    |> viewing
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Query.find [ dataPart "started" ]
+                    |> Expect.all
+                        [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by docket" ]
+                        , Query.find [ dataPart "landing" ] >> Query.has [ exactText "landing" ]
+                        ]
         , test "with a land note shows it word for word where it says landing" <|
             \_ ->
                 loaded [ noted "restart failed: rex could not open the tab: no window" ]
@@ -891,44 +864,25 @@ linkedSessions =
                     |> Query.has [ exactText "restart failed: rex could not open the tab: no window" ]
         , test "that is not landing does not say it is" <|
             \_ ->
-                loaded [ linked [] ]
+                loaded [ linked [ Fixtures.card ] ]
                     |> viewing
                     |> Query.findAll [ dataPart "landing" ]
                     |> Query.count (Expect.equal 0)
-        , test "with no card is left out of the masthead's counts" <|
+        , test "that is waiting is flagged on its stack, under started by docket" <|
             \_ ->
-                loaded [ Fixtures.session [ Fixtures.card ], linked [] ]
+                let
+                    base : Board.Session
+                    base =
+                        linked [ Fixtures.card ]
+                in
+                loaded [ { base | waiting = Just { waitingFor = "permission prompt", message = "I'll run the migration now.", messageDoc = RichText.fromText "I'll run the migration now." } } ]
                     |> viewing
-                    |> Query.find [ dataPiece "masthead" ]
-                    |> Query.find [ dataPart "summary" ]
-                    |> Query.has [ exactText "1 stack: 1 open, 0 answered, 0 parked" ]
-        , describe "that is waiting keeps its stack, flagged only while a card is shown"
-            (List.map
-                (\( name, cards, ( flags, headings ) ) ->
-                    test name <|
-                        \_ ->
-                            let
-                                base : Board.Session
-                                base =
-                                    linked cards
-                            in
-                            loaded [ { base | waiting = Just { waitingFor = "permission prompt", message = "I'll run the migration now.", messageDoc = RichText.fromText "I'll run the migration now." } } ]
-                                |> viewing
-                                |> Query.find [ dataPiece "stack" ]
-                                |> Expect.all
-                                    [ Query.has [ exactText "started by docket" ]
-                                    , Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal flags)
-                                    , \stack ->
-                                        Expect.all
-                                            (List.map (\( place, part ) -> Query.children [] >> Query.index place >> Query.has [ dataPart part ]) headings)
-                                            stack
-                                    ]
-                )
-                [ ( "with no card it is not flagged", [], ( 0, [ ( 1, "started" ) ] ) )
-                , ( "with an open card it is flagged", [ Fixtures.card ], ( 1, [ ( 1, "started" ), ( 2, "waiting" ) ] ) )
-                , ( "with only a sent card it is not flagged", [ sentCard ], ( 0, [ ( 1, "started" ) ] ) )
-                ]
-            )
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.findAll [ dataPart "waiting" ] >> Query.count (Expect.equal 1)
+                        , Query.children [] >> Query.index 1 >> Query.has [ dataPart "started" ]
+                        , Query.children [] >> Query.index 2 >> Query.has [ dataPart "waiting" ]
+                        ]
         ]
 
 
@@ -2415,16 +2369,6 @@ loaded sessions =
     apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 sessions)) ] Fixtures.fresh
 
 
-sentCard : Board.Card
-sentCard =
-    let
-        card : Board.Card
-        card =
-            Fixtures.card
-    in
-    { card | status = Board.Sent, answer = "8080" }
-
-
 linked : List Board.Card -> Board.Session
 linked cards =
     { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
@@ -2445,7 +2389,7 @@ noted note =
     let
         session : Board.Session
         session =
-            linked []
+            linked [ Fixtures.card ]
     in
     { session | landNote = Just note }
 

@@ -519,8 +519,7 @@ body {
   line-height: 1.15;
 }
 
-[data-piece="stack"] > [data-part="waiting"],
-[data-piece="stack"] > .idle-flag {
+[data-piece="stack"] > [data-part="waiting"] {
   margin: 12px 0;
   padding: 8px 12px;
   border-left: 4px solid var(--error-ink);
@@ -529,8 +528,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-[data-part="waiting-for"],
-[data-part="idle"] {
+[data-part="waiting-for"] {
   font-weight: 700;
   color: var(--error-ink);
 }
@@ -545,9 +543,9 @@ body {
   display: block;
 }
 
-/* What an idle session was about, under the flag's words. */
-.idle-flag [data-part="last-prompt"],
-.idle-flag [data-part="last-response"] {
+/* What an idle session was about, under its Work line. */
+.last-messages [data-part="last-prompt"],
+.last-messages [data-part="last-response"] {
   margin-top: 8px;
 }
 
@@ -559,12 +557,12 @@ body {
   white-space: pre-wrap;
 }
 
-.idle-flag summary {
+.last-messages summary {
   cursor: pointer;
 }
 
 /* An opened message is shown whole in place of its first line. */
-.idle-flag details[open] > summary [data-part="first-line"] {
+.last-messages details[open] > summary [data-part="first-line"] {
   display: none;
 }
 
@@ -938,22 +936,6 @@ html:has(#selection-bar) {
   white-space: pre-wrap;
 }
 
-/* As tall as Send, the tallest of the page's other buttons on a phone. */
-[data-part="started"] [data-part="close"] {
-  display: block;
-  margin: 8px 0 0 auto;
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  padding: 4px 10px;
-  min-height: 44px;
-}
-
-[data-part="started"] .unsent,
-[data-part="started"] .refused,
 [data-piece="work-session"] [data-part="about"] > .unsent,
 [data-piece="work-session"] [data-part="about"] > .refused {
   margin-top: 6px;
@@ -964,7 +946,6 @@ html:has(#selection-bar) {
   color: var(--ink-muted);
 }
 
-[data-part="started"] .refused,
 [data-piece="work-session"] [data-part="about"] > .refused {
   color: var(--error-ink);
 }

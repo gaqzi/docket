@@ -3687,38 +3687,6 @@ idleLine =
                         , idleAbout >> Query.has [ dataPart "last-response" ]
                         , idleAbout >> Query.has [ dataPart "remove" ]
                         ]
-        , describe "a message opens on the line as on the stack and stays open while the board refreshes"
-            (List.map
-                (\part ->
-                    test part <|
-                        \_ ->
-                            let
-                                long : Board.Session
-                                long =
-                                    { idleFlagged
-                                        | lastPrompt = Just "Two things:\nthe header"
-                                        , lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Both done." ], RichText.Paragraph [ RichText.Text "The footer too." ] ]
-                                    }
-
-                                opened : Main.Model
-                                opened =
-                                    idleWith [ idleRunning ] [ long ]
-                                        |> appliedTo2 [ Main.LastMessageToggled "s1" part True, idleBoard 2 [ idleRunning ] [ long ] [] ]
-                            in
-                            opened
-                                |> Expect.all
-                                    [ idleAbout
-                                        >> Query.find [ dataPart part ]
-                                        >> Query.find [ tag "details" ]
-                                        >> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool False ) ] ) ]))
-                                        >> Event.expect (Main.LastMessageToggled "s1" part False)
-                                    , idleAbout
-                                        >> Query.findAll [ tag "details", attribute (Html.Attributes.attribute "open" "") ]
-                                        >> Query.count (Expect.equal 1)
-                                    ]
-                )
-                [ "last-prompt", "last-response" ]
-            )
         , test "a press or a hover on a bead, or a press on a file, in the response is for the session and its project" <|
             \_ ->
                 let
@@ -3952,7 +3920,7 @@ idleRemoved =
                 removedOnStack : Main.Model
                 removedOnStack =
                     appliedTo2
-                        [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                        [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
                         , Main.ReplyTimed (Time.millisToPosix 1798207140000)
                         , Main.RemovePressed "s1"
                         , Main.RemoveConfirmed "s1"
@@ -4113,7 +4081,7 @@ idleRemoved =
                         \_ ->
                             model
                                 |> appliedTo2
-                                    [ idleBoard 1 row.running [ idleFlagged ] []
+                                    [ idleBoard 1 row.running [ idleWithThread ] []
                                     , Main.RemovePressed "s1"
                                     , Main.RemoveConfirmed "s1"
                                     , Main.TabOpened "work"
@@ -4168,7 +4136,7 @@ refusedThenCleared =
         fromStack : Main.Model
         fromStack =
             appliedTo2
-                [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
                 , Main.ReplyTimed (Time.millisToPosix 1798207140000)
                 , Main.RemovePressed "s1"
                 , Main.RemoveConfirmed "s1"
@@ -4188,7 +4156,7 @@ refusedThenCleared =
                                 , idleAbout
                                     >> childrenAre
                                         [ row.first
-                                        , Holds (class "idle-flag")
+                                        , Holds (class "last-messages")
                                         , Empty
                                         , Empty
                                         , Empty
@@ -4304,27 +4272,17 @@ idleQuestion =
                 ]
             )
         , describe "asked while idle, stays while the mark does, though the session's process goes or it ends"
-            (List.concatMap
+            (List.map
                 (\row ->
-                    let
-                        after : Main.Model -> Main.Model
-                        after start =
-                            appliedTo2
-                                [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
-                                , Main.RemovePressed "s1"
-                                , idleBoard 2 row.running [ row.then_ ] []
-                                ]
-                                start
-                    in
-                    [ test ("on its Work line, " ++ row.name) <|
+                    test ("on its Work line, " ++ row.name) <|
                         \_ ->
-                            after onWork
+                            onWork
+                                |> appliedTo2
+                                    [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                                    , Main.RemovePressed "s1"
+                                    , idleBoard 2 row.running [ row.then_ ] []
+                                    ]
                                 |> askedOn "work-session"
-                    , test ("on its stack, " ++ row.name) <|
-                        \_ ->
-                            after model
-                                |> askedOn "stack"
-                    ]
                 )
                 [ { name = "when no process is seen holding it", running = [], then_ = idleFlagged }
                 , { name = "when the board has it ended", running = [ idleRunning ], then_ = { idleFlagged | ended = True } }
@@ -4348,36 +4306,21 @@ idleQuestion =
                 ]
             )
         , describe "goes when its mark goes or the session ends, though Remove is still offered"
-            (List.concatMap
+            (List.map
                 (\row ->
-                    let
-                        after : Main.Model -> Main.Model
-                        after start =
-                            appliedTo2
-                                [ idleBoard 1 [ idleRunning ] [ row.asked ] []
-                                , Main.RemovePressed "s1"
-                                , idleBoard 2 row.running [ row.then_ ] []
-                                ]
-                                start
-
-                        unasked : String -> Main.Model -> Expect.Expectation
-                        unasked piece =
-                            pageOf
-                                >> Query.find [ dataPiece piece ]
-                                >> Expect.all
+                    test ("on its Work line, " ++ row.name) <|
+                        \_ ->
+                            onWork
+                                |> appliedTo2
+                                    [ idleBoard 1 [ idleRunning ] [ row.asked ] []
+                                    , Main.RemovePressed "s1"
+                                    , idleBoard 2 row.running [ row.then_ ] []
+                                    ]
+                                |> idleAbout
+                                |> Expect.all
                                     [ Query.has [ dataPart "remove" ]
                                     , Query.hasNot [ dataPart "remove-question" ]
                                     ]
-                    in
-                    [ test ("on its Work line, " ++ row.name) <|
-                        \_ ->
-                            after onWork
-                                |> unasked "work-session"
-                    , test ("on its stack, " ++ row.name) <|
-                        \_ ->
-                            after model
-                                |> unasked "stack"
-                    ]
                 )
                 [ { name = "asked while idle, the session now landing", asked = idleFlagged, running = [ idleRunning ], then_ = landingAsked }
                 , { name = "asked while idle after a failed restart, the session now busy", asked = idleRestartFailed, running = [ { idleRunning | status = "busy" } ], then_ = { idleRestartFailed | idleSince = Nothing } }
@@ -4503,6 +4446,13 @@ askedOn piece =
         >> Query.find [ dataPiece piece ]
         >> Query.find [ dataPart "remove-question" ]
         >> Query.has [ exactText "Remove Fix fonts from the docket?" ]
+
+
+{-| s1 flagged idle and with an open thread, so that it has a stack too.
+-}
+idleWithThread : Board.Session
+idleWithThread =
+    { idleFlagged | cards = [ { sentC1 | status = Open } ] }
 
 
 {-| s1 with an open thread, not idle.

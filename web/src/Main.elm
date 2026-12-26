@@ -1109,14 +1109,13 @@ heldKey field =
     Decode.oneOf [ Decode.field field Decode.bool, Decode.succeed False ]
 
 
-{-| The shown card ids of each non-empty stack, in page order.
+{-| The shown card ids of each stack, in page order.
 -}
 stacks : Model -> List (List String)
 stacks model =
     shownProjects model
         |> List.concatMap Tuple.second
         |> List.map (Tuple.second >> List.concatMap (Tuple.second >> List.map .id))
-        |> List.filter (not << List.isEmpty)
 
 
 {-| The first card of the stack `offset` places from the focused card's stack;
@@ -1625,7 +1624,7 @@ show cards, or the stacks shown as removed, whose line can go with no new board.
 -}
 layoutAgainIfNeeded : Model -> Model -> Model
 layoutAgainIfNeeded before model =
-    if before.marks /= model.marks || removedStacks before.board before.sync /= removedStacks model.board model.sync then
+    if before.marks /= model.marks || removedStacks before /= removedStacks model then
         layoutDrawn model
 
     else
@@ -1641,7 +1640,7 @@ layoutDrawn model =
     let
         layout : Layout
         layout =
-            Layout.updateKeeping (removedStacks model.board model.sync) (List.map (drawnSession model) model.board.sessions) model.layout
+            Layout.updateKeeping (removedStacks model) (List.map (drawnSession model) model.board.sessions) model.layout
     in
     { model | layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout }
 
@@ -3009,9 +3008,23 @@ isSendOnPage model session =
 
 {-| The project and session of each stack the queue shows as removed.
 -}
-removedStacks : Board -> Sync.Queue -> List ( String, String )
-removedStacks board queue =
-    List.map (\removal -> ( removal.project, removal.session )) (Sync.removals board queue)
+removedStacks : Model -> List ( String, String )
+removedStacks model =
+    List.map (\removal -> ( removal.project, removal.session )) (stackRemovals model)
+
+
+{-| The removals that have a line on the Threads tab: not one made on the Work
+tab of a session without threads, as that had no stack.
+-}
+stackRemovals : Model -> List Sync.Removal
+stackRemovals model =
+    let
+        hasThreads : String -> Bool
+        hasThreads session =
+            List.any (\s -> s.session == session && Board.hasThreads (drawnSession model s)) model.board.sessions
+    in
+    Sync.removals model.board model.sync
+        |> List.filter (\removal -> not removal.onWork || hasThreads removal.session)
 
 
 {-| The removal the page shows in the session's place, if it shows one.
@@ -3071,8 +3084,8 @@ stillHeld old new removing =
 
 
 {-| Drops the question about removing a session once what it was asked under is
-gone: the idle mark, the offer of Remove on the session's Work line, or, for
-one asked on its stack, the session.
+gone: the idle mark, the offer of Remove on the session's Work line, or the
+stack.
 -}
 dropStaleQuestion : Model -> Model
 dropStaleQuestion model =
@@ -3087,7 +3100,7 @@ dropStaleQuestion model =
                     howAsked (drawnBoard model) question.session /= OnStack
 
                 OnStack ->
-                    List.any (\s -> s.session == question.session) model.board.sessions
+                    hasStack model question.session
     in
     case model.removing of
         Just question ->
@@ -7907,7 +7920,7 @@ viewAbout model board node held =
 
         idleMessages : Html Msg
         idleMessages =
-            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) idle) held (Maybe.andThen (aboutOf model >> .idle) node.idle)
+            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) (lastMessagesOf model idle)) held node.idle
                 |> Maybe.withDefault (text "")
 
         close : List ( String, Html Msg )
@@ -7935,7 +7948,8 @@ viewAbout model board node held =
     ( "removed", removed ) :: ( "messages", idleMessages ) :: close ++ [ ( "remove", remove ) ]
 
 
-{-| Where a press in a Work line's messages goes, as one on the session's stack.
+{-| Where a press in the messages under a session's Work line goes: a bead opens
+in the session's project, a file for the session.
 -}
 workLinks : Model -> Session -> Piece.Links Msg
 workLinks model session =
@@ -7961,13 +7975,15 @@ viewWorkSession model board projectName node =
             else
                 List.head (List.filter (\s -> s.session == node.id) board.sessions)
 
-        idleWords : Maybe String
-        idleWords =
-            node.idle |> Maybe.andThen (aboutOf model >> .idle) |> Maybe.map .words
+        idleStatus : Maybe String
+        idleStatus =
+            node.idle
+                |> Maybe.andThen .idleSince
+                |> Maybe.map (\since -> "idle since " ++ Connection.timeSince model.connection since)
     in
     Piece.identifiedWorkSession (workLineId projectName node.id)
         { label = node.label
-        , status = Maybe.withDefault node.status idleWords
+        , status = Maybe.withDefault node.status idleStatus
         , marked = node.idle /= Nothing || node.inTerminal
         , about = viewAbout model board node held
         , note = Maybe.andThen Board.landingNote held
@@ -8311,7 +8327,7 @@ shownLanes model =
     let
         removals : List Sync.Removal
         removals =
-            Sync.removals model.board model.sync
+            stackRemovals model
 
         entry : String -> ( String, List ( String, List String ) ) -> Maybe ( String, Entry )
         entry project (( id, _ ) as stack) =
@@ -8352,8 +8368,8 @@ shownProjects model =
         |> List.filter (not << List.isEmpty << Tuple.second)
 
 
-{-| A stack with the cards the page draws; Nothing when the board holds none of
-them in a session docket did not start and that is not flagged idle.
+{-| A stack with the cards the page draws; Nothing when the board no longer holds
+its session.
 -}
 shownStack : Model -> String -> ( String, List ( String, List String ) ) -> Maybe ( Session, List ( Card, List Card ) )
 shownStack model project ( id, groups ) =
@@ -8361,16 +8377,6 @@ shownStack model project ( id, groups ) =
         |> List.filter (\s -> s.session == id && s.project == project)
         |> List.head
         |> Maybe.map (\s -> ( s, List.filterMap (shownGroup s) groups ))
-        |> Maybe.andThen
-            (\( s, shown ) ->
-                -- A session docket started, or one flagged idle, keeps its
-                -- stack with no card.
-                if List.isEmpty shown && s.firstPrompt == Nothing && s.idleSince == Nothing then
-                    Nothing
-
-                else
-                    Just ( s, shown )
-            )
 
 
 shownGroup : Session -> ( String, List String ) -> Maybe ( Card, List Card )
@@ -8481,7 +8487,7 @@ fromHome home path =
         path
 
 
-{-| What a session's stack and Work line show of closing its tab: the button, gone
+{-| What a session's Work line shows of closing its tab: the button, gone
 once a close is asked, the mark of one not yet taken and why one was refused.
 -}
 closeOf : Model -> Session -> { onClose : Maybe Msg, unsent : Bool, refused : Maybe String }
@@ -8528,10 +8534,10 @@ viewSession model session sources slots =
             }
     in
     (session.firstPrompt
-        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote (closeOf model session))
+        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote)
         |> Maybe.withDefault Piece.removableStack
     )
-        (aboutOf model session)
+        (headingOf session)
         (markOf model session)
         (removeOf model session)
         { session = session.session
@@ -8560,14 +8566,7 @@ viewSession model session sources slots =
         , onToggleBriefing = BriefingToggled session.session
         , project = session.project
         , onFile = FileOpened session.session
-
-        -- A stack with no card does not show what its session waits for.
-        , waiting =
-            if List.isEmpty shown then
-                Nothing
-
-            else
-                session.waiting
+        , waiting = session.waiting
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
         }
@@ -8596,26 +8595,21 @@ calledBy model id =
             |> Maybe.withDefault id
 
 
-aboutOf : Model -> Session -> Piece.About Msg
-aboutOf model session =
+{-| An idle session's last messages, with whether each is open.
+-}
+lastMessagesOf : Model -> Session -> Piece.LastMessages Msg
+lastMessagesOf model session =
     let
         isOpen : String -> Bool
         isOpen part =
             Set.member ( session.session, part ) model.openMessages
-
-        flag : Time.Posix -> Piece.Idle Msg
-        flag since =
-            { words = "idle since " ++ Connection.timeSince model.connection since
-            , lastPrompt = session.lastPrompt
-            , promptOpen = isOpen "last-prompt"
-            , onTogglePrompt = LastMessageToggled session.session "last-prompt"
-            , response = session.lastMessageDoc
-            , responseOpen = isOpen "last-response"
-            , onToggleResponse = LastMessageToggled session.session "last-response"
-            }
     in
-    { name = headingOf session
-    , idle = Maybe.map flag session.idleSince
+    { lastPrompt = session.lastPrompt
+    , promptOpen = isOpen "last-prompt"
+    , onTogglePrompt = LastMessageToggled session.session "last-prompt"
+    , response = session.lastMessageDoc
+    , responseOpen = isOpen "last-response"
+    , onToggleResponse = LastMessageToggled session.session "last-response"
     }
 
 

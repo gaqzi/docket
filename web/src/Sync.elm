@@ -1246,7 +1246,7 @@ showRefusal board why refused (Queue queue) =
             Queue { queue | removeRefusals = Dict.insert removed.session { name = removed.name, project = removed.project, why = why, seq = board.seq, onWork = removed.onWork } queue.removeRefusals }
 
         Close session ->
-            if List.member session (shownStacks board) then
+            if List.member session (closeRefusalSessions board) then
                 Queue { queue | closeRefusals = Dict.insert session why queue.closeRefusals }
 
             else
@@ -1296,7 +1296,7 @@ isOnBoard board c =
             True
 
         Close session ->
-            List.member session (shownStacks board)
+            List.member session (closeRefusalSessions board)
 
         _ ->
             List.member c.card (liveCardIds board)
@@ -1490,9 +1490,9 @@ boardShown board (Queue queue) =
         stacks =
             stacksOn board
 
-        shown : List String
-        shown =
-            shownStacks board
+        refusable : List String
+        refusable =
+            closeRefusalSessions board
 
         holdsStack : String -> Bool
         holdsStack session =
@@ -1521,7 +1521,7 @@ boardShown board (Queue queue) =
             , removeRefusals = Dict.filter (\session r -> not (board.seq > r.seq && holdsStack session)) queue.removeRefusals
             , refusals = Dict.filter (\card _ -> List.member card cards) queue.refusals
             , sendRefusals = Dict.filter (\session _ -> List.member session stacks) queue.sendRefusals
-            , closeRefusals = Dict.filter (\session _ -> List.member session shown) queue.closeRefusals
+            , closeRefusals = Dict.filter (\session _ -> List.member session refusable) queue.closeRefusals
             , dismissRefusals = Dict.filter (\session _ -> List.any (\s -> s.session == session && not (List.isEmpty s.messages)) board.sessions) queue.dismissRefusals
         }
 
@@ -1535,11 +1535,11 @@ stacksOn board =
         |> List.map .session
 
 
-{-| The sessions whose stack the page shows: those of stacksOn, and those docket
-started, which keep their stack with no card.
+{-| The sessions for which the page keeps why a close was refused: those of
+stacksOn, and those docket started, whose Work line shows it without a card.
 -}
-shownStacks : Board -> List String
-shownStacks board =
+closeRefusalSessions : Board -> List String
+closeRefusalSessions board =
     stacksOn board
         ++ (board.sessions |> List.filter (\s -> s.firstPrompt /= Nothing) |> List.map .session)
 

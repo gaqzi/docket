@@ -36,7 +36,7 @@
 // stacks left and says so when one of them returns, which is shown below c3.
 // Two more, each with a server and a page load of its own, say the same for
 // what docket's own stacks add ahead of c3: "a heading line that goes ahead",
-// when s3's stack loses its land label and "Close tab" in one board update, and
+// when s3's stack loses its land label in one board update, and
 // "a removed stack ahead goes", when the lines "Removed s1" and "Removed s2"
 // of two stacks ahead go in one.
 // The keyed lists are what move or keep the field, and no Elm test can see that.
@@ -439,9 +439,7 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
       ["s2", "/work/shop", "build"],
     ]);
     const label = stackOf(page, "c3").locator('[data-part="landing"]');
-    const close = stackOf(page, "c3").getByRole("button", { name: "Close tab", exact: true });
     await expect(label, "s3's stack should say it has landed").toHaveText("landed");
-    await expect(close, "s3's stack should offer Close tab").toHaveCount(1);
     await typeInC3(page);
 
     landed = false;
@@ -450,7 +448,6 @@ test("a card from s1 of /work/shop leaves the cursor in the field being typed in
     await page.clock.runFor(1500);
 
     await expect(label, "the land label should be gone").toHaveCount(0);
-    await expect(close, "Close tab should be gone").toHaveCount(0);
     await expectNeverBlurred(page);
     await page.keyboard.type("a");
     await expect(field3(page), "a letter should land at the cursor").toHaveValue("the olda host");

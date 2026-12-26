@@ -5,16 +5,17 @@
 // that rex's failure comes back onto the form with its text editable; that a
 // start whose reply is lost keeps the form frozen, hidden by Escape or a reload,
 // kept in the browser's storage, sent again and opens one tab; and that a
-// session which reports in is shown under its project, also after a server
-// restart; and that keys held or typed into the emptied prompt of a refused
-// start stay on that start, its project and mode, with the next refused one
-// still stored until Escape and the button bring it; and that a reload with a
-// refused start still stored opens the form on it. It alone also proves where
-// the focus is when the form opens: on the first field, on a frozen form itself,
-// where a card's key leaves the board alone and Escape still hides the form, and
-// left on the page when the form opens by itself at a load; only a browser has a
-// focus. The stand-in's recorded arguments are all the test sees of rex: no
-// test runs rex or claude.
+// session which reports in has its line under its project on the Work tab and,
+// once it asks, a stack headed "started by docket" over its first prompt, both
+// also after a server restart; and that keys held or typed into the emptied
+// prompt of a refused start stay on that start, its project and mode, with the
+// next refused one still stored until Escape and the button bring it; and that a
+// reload with a refused start still stored opens the form on it. It alone also
+// proves where the focus is when the form opens: on the first field, on a frozen
+// form itself, where a card's key leaves the board alone and Escape still hides
+// the form, and left on the page when the form opens by itself at a load; only
+// a browser has a focus. The stand-in's recorded arguments are all the test
+// sees of rex: no test runs rex or claude.
 //
 // The other refusals, rex's other failures, the validation rules, the project
 // list's rules, the log lines and a resend's reply are go tests
@@ -97,10 +98,28 @@ test("a session started from the page runs in one tab and is shown once it repor
   const bypass = form.getByRole("radio", { name: "bypassPermissions", exact: true });
   const firstPrompt = form.getByRole("textbox", { name: "First prompt" });
   const submit = form.getByRole("button", { name: "Start", exact: true });
-  const lane = page.locator('[data-piece="board"]', {
-    has: page.locator('[data-part="project"]', { hasText: join(workspace, "docket") }),
-  });
-  const stack = lane.locator('[data-piece="stack"]');
+  const line = page
+    .locator('[data-piece="work-project"]', {
+      has: page.locator('[data-part="name"]', { hasText: /^docket$/ }),
+    })
+    .locator('[data-piece="work-session"]');
+  const label = line.locator('[data-part="label"]');
+  const stack = page
+    .locator('[data-piece="board"]', {
+      has: page.locator('[data-part="project"]', { hasText: join(workspace, "docket") }),
+    })
+    .locator('[data-piece="stack"]');
+  // The session file claude writes while it runs, which the stand-in does not.
+  const running = () =>
+    writeFileSync(
+      join(server.sessions, `${process.pid}.json`),
+      JSON.stringify({
+        pid: process.pid,
+        sessionId: "s-claude-1",
+        name: "Fix the flaky test",
+        cwd: join(workspace, "docket"),
+      }),
+    );
   let token = "";
 
   const expectFrozen = async () => {
@@ -270,11 +289,36 @@ test("a session started from the page runs in one tab and is shown once it repor
     ]);
   });
 
-  await test.step("a session that reports in is shown under its project", async () => {
+  await test.step("a session that reports in is shown under its project, and its ask under started by docket", async () => {
     const started = await request.post(`${server.url}/api/sessions/s-claude-1/started`, {
       data: { tab: token },
     });
     expect(started.status(), "POST .../started should succeed").toBe(200);
+
+    running();
+    await page.goto(`${server.url}/work`);
+
+    await expect(label).toHaveText("Fix the flaky test");
+
+    const asked = await request.post(`${server.url}/api/asks`, {
+      data: {
+        session: "s-claude-1",
+        project: join(workspace, "docket"),
+        source: "story-2",
+        kind: "story",
+        briefing: "the flaky test",
+        asks: [
+          {
+            question: "Which retry?",
+            options: ["none", "one"],
+            recommendation: "none",
+            why: "A retry hides the flake.",
+          },
+        ],
+      },
+    });
+    expect(asked.status(), "POST /api/asks should succeed").toBe(200);
+    await page.goto(`${server.url}/`);
 
     await expect(stack).toContainText("started by docket");
     await expect(stack).toContainText(prompt);
@@ -282,10 +326,15 @@ test("a session started from the page runs in one tab and is shown once it repor
 
   await test.step("the session is still shown after a server restart", async () => {
     await restart();
+    // The stopped server's sessions folder went with it.
+    running();
     await page.reload();
 
     await expect(stack).toContainText("started by docket");
     await expect(stack).toContainText(prompt);
+    await page.goto(`${server.url}/work`);
+    await expect(label).toHaveText("Fix the flaky test");
+    await page.goto(`${server.url}/`);
   });
 
   await test.step("keys typed into an emptied prompt stay on its start, and Escape and the button bring the next", async () => {

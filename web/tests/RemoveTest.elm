@@ -65,7 +65,6 @@ asking =
                 )
                 [ ( "on a plain stack", s1 )
                 , ( "on the stack of a session docket started", Fixtures.closable "s3" [ card "c7" ] )
-                , ( "on the stack of a session docket started with no card", Fixtures.closable "s3" [] )
                 ]
             )
         , test "asks one question at a time: the last one pressed" <|
@@ -527,21 +526,11 @@ unnamed =
                 start
                     |> steps (remove "s1" ++ [ Say (changed 2 [ withNewCard ]), Say (taken 1 3), Say (Main.CardMoved "c3") ])
                         (shifted "S" >> Result.toMaybe >> Expect.equal Nothing)
-        , describe "keeps the line while the board holds no unsent card but the named ones"
-            (List.map
-                (\( name, session, msgs ) ->
-                    test name <|
-                        \_ ->
-                            loaded [ session, s2 ]
-                                |> steps (remove session.session ++ List.map Say msgs) (takenLine session.session)
-                )
-                [ ( "with an unnamed card already sent"
-                  , s1
-                  , [ taken 1 5, whole 5 [ { s1 | cards = [ cardWith Board.Withdrawn "c1", cardWith Board.Withdrawn "c2", cardWith Board.Sent "c3" ] }, s2 ] ]
-                  )
-                , ( "for a session docket started with no card", Fixtures.closable "s3" [], [ taken 1 5 ] )
-                ]
-            )
+        , test "keeps the line while the board holds no unsent card but the named ones, with an unnamed card already sent" <|
+            \_ ->
+                start
+                    |> steps (remove "s1" ++ [ Say (taken 1 5), Say (whole 5 [ { s1 | cards = [ cardWith Board.Withdrawn "c1", cardWith Board.Withdrawn "c2", cardWith Board.Sent "c3" ] }, s2 ]) ])
+                        (takenLine "s1")
         ]
 
 
@@ -609,11 +598,11 @@ partial =
                                     )
                 )
                 [ ( "a plain one", s1 )
-                , ( "a waiting one docket started with no card"
+                , ( "a waiting one docket started"
                   , let
                         started : Board.Session
                         started =
-                            Fixtures.closable "s3" []
+                            Fixtures.closable "s3" [ card "c7" ]
                     in
                     { started | waiting = Just { waitingFor = "permission", message = "", messageDoc = [] } }
                   )
@@ -710,16 +699,6 @@ refusals =
                   )
                 ]
             )
-        , test "keeps the line over a newer board holding the session docket started with no card" <|
-            \_ ->
-                let
-                    started : Board.Session
-                    started =
-                        Fixtures.closable "s3" []
-                in
-                loaded [ started, s2 ]
-                    |> steps (remove "s3" ++ [ Say (replied 1 404 "unknown session s3"), Say (changed 2 [ started ]) ])
-                        (Expect.all [ refusedLine "s3", stacks "s3" 0 ])
         , test "leaves no page notice and nothing to send" <|
             \_ ->
                 start

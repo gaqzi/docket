@@ -6,6 +6,7 @@ import Expect
 import Fixtures
 import Layout exposing (Layout)
 import Test exposing (Test, describe, test)
+import Time
 
 
 suite : Test
@@ -19,25 +20,46 @@ suite =
         , appearSuite
         , goneSuite
         , staySuite
-        , startedSuite
+        , noStackSuite
         , groupKeysSuite
         ]
 
 
-startedSuite : Test
-startedSuite =
-    describe "a session docket started"
+noStackSuite : Test
+noStackSuite =
+    describe "a session with no card to show has no stack"
         (List.map
-            (\( name, cards ) ->
+            (\( name, session ) ->
                 test name <|
                     \_ ->
-                        shownFrom [ { session = "s1", project = "/work/shop", cards = cards, waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
-                            |> Expect.equal [ ( "/work/shop", [ ( "s1", [] ) ] ) ]
+                        shownFrom [ session ]
+                            |> Expect.equal []
             )
-            [ ( "keeps a stack with no card", [] )
-            , ( "keeps a stack once all its cards are sent", [ withStatus Sent "c1" "build" ] )
+            [ ( "though docket started it", started [] )
+            , ( "though docket started it, all its cards sent", started [ withStatus Sent "c1" "build" ] )
+            , ( "though it is flagged as idle", flaggedIdle )
             ]
         )
+
+
+started : List Board.Card -> Board.Session
+started cards =
+    let
+        session : Board.Session
+        session =
+            post "s1" "/work/shop" cards
+    in
+    { session | firstPrompt = Just "fix it" }
+
+
+flaggedIdle : Board.Session
+flaggedIdle =
+    let
+        session : Board.Session
+        session =
+            post "s1" "/work/shop" []
+    in
+    { session | idleSince = Just (Time.millisToPosix 1798195320000) }
 
 
 post : String -> String -> List Board.Card -> Board.Session

@@ -105,8 +105,10 @@ test("following \"replaced by\" scrolls the successor's stack into view and keep
     .poll(replacedLine, { message: "the session should be replaced", timeout: 10_000 })
     .toBeTruthy();
   // Posted before the successor reports in, so that these cards stand between
-  // the two stacks.
+  // the two stacks. A session has a stack only while it has a thread, so the
+  // replaced one asks too, after the card the owner will work in.
   await ask(working, ["Which port?", "Which title?", "Which name?", "Which colour?"]);
+  await ask(replaced, ["Was the flag kept?"]);
   await post(`/api/sessions/${successor}/started`, { tab: replacedLine().data.tab });
   await ask(successor, ["Keep the flag?"]);
 

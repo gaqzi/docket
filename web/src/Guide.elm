@@ -515,8 +515,7 @@ sampleIdle noop name =
             , project = "shop"
             , onFile = \_ _ -> noop
             }
-            { words = "idle since 10:42"
-            , lastPrompt = Just "Make the headings smaller"
+            { lastPrompt = Just "Make the headings smaller"
             , promptOpen = False
             , onTogglePrompt = \_ -> noop
             , response = RichText.fromText "Done: the headings are 20 px now."

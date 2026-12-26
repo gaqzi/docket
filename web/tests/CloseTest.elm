@@ -1,7 +1,7 @@
 module CloseTest exposing (suite)
 
-{-| Closing the tab of a session docket started, from its stack and from its Work
-line: when the button is offered, what a press posts and shows, and what each
+{-| Closing the tab of a session docket started, from its Work line and from no
+stack: when the button is offered, what a press posts and shows, and what each
 reply leaves; and how the Work line says the session's landing goes.
 -}
 
@@ -43,51 +43,22 @@ suite =
 offered : Test
 offered =
     describe "the Close tab button"
-        [ describe "is on the stack of a closable session only"
-            (List.map
-                (\( name, session, want ) ->
-                    test name <|
-                        \_ ->
-                            loaded [ session ]
-                                |> buttons "s2" want
-                )
-                [ ( "once on a closable session with no card", closableSession, 1 )
-                , ( "once on a closable session that ended by itself", { closableSession | ended = True, landNote = Nothing }, 1 )
-                , ( "not on a landed session with an outstanding card, which docket does not call closable", outstanding, 0 )
-                , ( "not on a session docket started that is not closable", notClosable, 0 )
-                , ( "not on a session docket did not start", { notClosable | cards = [ card "c4" ], firstPrompt = Nothing, landNote = Nothing }, 0 )
-                ]
-            )
-        , test "stands beside \"replaced by\" on a replaced session docket calls closable" <|
+        [ test "is on no stack, though the session has a thread and docket calls it closable" <|
             \_ ->
-                loaded [ { closableSession | landNote = Nothing, replacedBy = Just "s3" } ]
-                    |> Expect.all
-                        [ stackOf "s2" >> Query.has [ Selector.exactText "replaced by s3" ]
-                        , buttons "s2" 1
-                        ]
-        , test "pressing it produces ClosePressed with its session" <|
-            \_ ->
-                start
+                loaded [ landedWithC4 ]
                     |> stackOf "s2"
-                    |> Query.find closeButton
-                    |> Event.simulate Event.click
-                    |> Event.expect (Main.ClosePressed "s2")
-        , describe "comes once a changes reply says the session is closable again"
-            (List.map
-                (\( name, status ) ->
-                    test name <|
-                        \_ ->
-                            loaded [ outstanding ]
-                                |> apply [ Main.BoardChanged Nothing (boardOf 2 [ { closableSession | cards = [ cardWith status "c4" ] } ]) ]
-                                |> buttons "s2" 1
-                )
-                [ ( "with its outstanding card sent", Board.Sent )
-                , ( "with its outstanding card withdrawn", Board.Withdrawn )
-                ]
-            )
-        , test "goes once a changes reply no longer says the session is closable" <|
+                    |> Expect.all
+                        [ Query.has [ Selector.id "card-c4" ]
+                        , Query.findAll closeButton >> Query.count (Expect.equal 0)
+                        ]
+        , test "comes on the Work line once a changes reply says the session is closable" <|
             \_ ->
-                apply [ Main.BoardChanged Nothing (boardOf 2 [ notClosable ]) ] start
+                loadedOnWork [ notClosable ]
+                    |> apply [ Main.BoardChanged Nothing (boardOf 2 [ closableSession ]) ]
+                    |> buttons "s2" 1
+        , test "goes from the Work line once a changes reply no longer says the session is closable" <|
+            \_ ->
+                apply [ Main.BoardChanged Nothing (boardOf 2 [ { notClosable | landNote = Just "landed" } ]) ] startOnWork
                     |> buttons "s2" 0
         ]
 
@@ -99,13 +70,9 @@ pressing =
             \_ ->
                 Main.requestsFor start press
                     |> Fixtures.sameRequests [ closeRequest 1 ]
-        , test "takes the button away and marks the stack before any reply" <|
+        , test "leaves another closable session's line with its button and no mark" <|
             \_ ->
-                apply [ press ] start
-                    |> closing
-        , test "leaves another closable stack with its button and no mark" <|
-            \_ ->
-                apply [ press ] (loaded [ closableSession, Fixtures.closable "s3" [] ])
+                apply [ press ] (loadedOnWork [ closableSession, Fixtures.closable "s3" [] ])
                     |> Expect.all [ buttons "s3" 1, unmarked "s3" ]
         , test "marks no card of its stack" <|
             \_ ->
@@ -113,6 +80,13 @@ pressing =
                     |> view
                     |> Query.find [ Selector.id "card-c4" ]
                     |> Expect.all [ Query.has [ Selector.id "card-c4" ], Query.hasNot [ dataPart "unsent" ] ]
+        , test "shows on the session's stack neither that it is not yet sent nor why it was refused" <|
+            \_ ->
+                loaded [ landedWithC4 ]
+                    |> Expect.all
+                        [ apply [ press ] >> stackOf "s2" >> Query.findAll [ dataPart "unsent" ] >> Query.count (Expect.equal 0)
+                        , apply [ press, refused 1 rexFailure ] >> stackOf "s2" >> Query.findAll [ dataPart "refused" ] >> Query.count (Expect.equal 0)
+                        ]
         , test "pressed again while the close is out posts nothing and leaves one change" <|
             \_ ->
                 apply [ press ] start
@@ -123,9 +97,9 @@ pressing =
                             >> Query.find [ dataPiece "sync" ]
                             >> Query.has [ Selector.text "Sending 1 change…" ]
                         ]
-        , test "a failed attempt keeps the button away and the stack marked, and is sent again with its change id" <|
+        , test "a failed attempt keeps the button away and the line marked, and is sent again with its change id" <|
             \_ ->
-                apply [ press, failed 1 ] start
+                apply [ press, failed 1 ] startOnWork
                     |> Expect.all
                         [ closing
                         , \m -> Main.requestsFor m Main.RetryTicked |> Fixtures.sameRequests [ closeRequest 1 ]
@@ -136,7 +110,7 @@ pressing =
                 let
                     both : Main.Model
                     both =
-                        loaded [ closableSession, Fixtures.closable "s3" [] ]
+                        loadedOnWork [ closableSession, Fixtures.closable "s3" [] ]
 
                     restored : Main.Model
                     restored =
@@ -161,7 +135,7 @@ pressing =
 
 inPlace : Test
 inPlace =
-    describe "the land label and the button, above the card c4 the owner types in"
+    describe "the land label, above the card c4 the owner types in"
         (List.map
             (\( name, ( before, after ), ( shownBefore, shownAfter ) ) ->
                 test name <|
@@ -177,21 +151,20 @@ inPlace =
                                 , Tuple.second >> startedStackParts shownAfter
                                 ]
             )
-            [ ( "going at once add and remove no part of the stack", ( landedWithC4, notLandedWithC4 ), ( 1, 0 ) )
-            , ( "coming at once add and remove no part of the stack", ( notLandedWithC4, landedWithC4 ), ( 0, 1 ) )
+            [ ( "going adds and removes no part of the stack", ( landedWithC4, notLandedWithC4 ), ( 1, 0 ) )
+            , ( "coming adds and removes no part of the stack", ( notLandedWithC4, landedWithC4 ), ( 0, 1 ) )
             ]
         )
 
 
 {-| s2's stack with c4, its heading lines inside the one "started" part, showing
-this many land labels and Close tab buttons.
+this many land labels.
 -}
 startedStackParts : Int -> Main.Model -> Expectation
 startedStackParts shown =
     stackOf "s2"
         >> Expect.all
             [ Query.findAll [ dataPart "landing" ] >> Query.count (Expect.equal shown)
-            , Query.findAll closeButton >> Query.count (Expect.equal shown)
             , Query.has [ Selector.id "card-c4" ]
             , Fixtures.childrenAre
                 [ Fixtures.Holds (Selector.class "shead")
@@ -213,12 +186,12 @@ accepted =
                 (\( name, msgs ) ->
                     test name <|
                         \_ ->
-                            apply ([ press, landed 1 5 ] ++ msgs) start
+                            apply ([ press, landed 1 5 ] ++ msgs) startOnWork
                                 |> Expect.all [ buttons "s2" 0, unmarked "s2", unrefused "s2" ]
                 )
                 [ ( "before the board that carries it arrives", [] )
                 , ( "over a board older than it", [ Main.BoardChanged Nothing (boardOf 3 [ closableSession ]) ] )
-                , ( "once the board carries it", [ Main.BoardChanged Nothing (boardOf 5 [ notClosable ]) ] )
+                , ( "once the board carries it", [ Main.BoardChanged Nothing (boardOf 5 [ { notClosable | landNote = Just "landed" } ]) ] )
                 ]
             )
         , test "a press before the board carries it posts nothing" <|
@@ -250,19 +223,10 @@ accepted =
 refusals : Test
 refusals =
     describe "a refused close"
-        [ describe "says why on its stack, which still shows landed and offers the button again"
-            (List.map
-                (\( name, msgs ) ->
-                    test name <|
-                        \_ ->
-                            apply ([ press, refused 1 rexFailure ] ++ msgs) start
-                                |> refusedOnStack
-                )
-                [ ( "at the reply", [] )
-                , ( "after a changes reply", [ Main.BoardChanged Nothing (boardOf 2 [ closableSession ]) ] )
-                , ( "after a whole board", [ Main.BoardLoaded Nothing (Ok (boardOf 2 [ closableSession ])) ] )
-                ]
-            )
+        [ test "says why on its Work line, which still shows landed and offers the button again" <|
+            \_ ->
+                apply [ press, refused 1 rexFailure ] startOnWork
+                    |> refusedOnLine
         , test "leaves no page notice and nothing to send" <|
             \_ ->
                 apply [ press, refused 1 rexFailure ] start
@@ -270,27 +234,36 @@ refusals =
                         [ .notice >> Expect.equal Nothing
                         , view >> Query.findAll [ dataPiece "sync" ] >> Query.count (Expect.equal 0)
                         ]
-        , test "shows on no other stack" <|
+        , test "shows on no other session's line" <|
             \_ ->
-                apply [ press, refused 1 rexFailure ] (loaded [ closableSession, Fixtures.closable "s3" [] ])
+                apply [ press, refused 1 rexFailure ] (loadedOnWork [ closableSession, Fixtures.closable "s3" [] ])
                     |> unrefused "s3"
         , test "goes at the next press, which posts a new close" <|
             \_ ->
-                apply [ press, refused 1 rexFailure ] start
+                apply [ press, refused 1 rexFailure ] startOnWork
                     |> Expect.all
                         [ \m -> Main.requestsFor m press |> Fixtures.sameRequests [ closeRequest 2 ]
                         , apply [ press ] >> closing
                         , apply [ press ] >> unrefused "s2"
                         ]
-        , test "stands beside the stack's send refusal, and the next press drops only its own" <|
+        , test "stands on the Work line beside the stack's send refusal, and the next press drops only its own" <|
             \_ ->
-                apply [ Main.SendPressed "s2", refused 1 "nothing to send", press, refused 2 rexFailure ]
-                    (loaded [ Fixtures.closable "s2" [ answered "c4" ] ])
+                let
+                    both : Main.Model
+                    both =
+                        apply [ Main.SendPressed "s2", refused 1 "nothing to send", press, refused 2 rexFailure ]
+                            (loaded [ Fixtures.closable "s2" [ answered "c4" ] ])
+
+                    onItsLine : Main.Model -> Main.Model
+                    onItsLine =
+                        apply [ Main.TabOpened "work" ]
+                in
+                both
                     |> Expect.all
                         [ refusalLine "Not sent: nothing to send" 1
-                        , refusalLine ("Not applied: " ++ rexFailure) 1
+                        , onItsLine >> lineRefusal ("Not applied: " ++ rexFailure) 1
                         , apply [ press ] >> refusalLine "Not sent: nothing to send" 1
-                        , apply [ press ] >> refusalLine ("Not applied: " ++ rexFailure) 0
+                        , apply [ press ] >> onItsLine >> lineRefusal ("Not applied: " ++ rexFailure) 0
                         ]
         ]
 
@@ -306,19 +279,19 @@ reloading =
                         , Api.boardRequest "page-2" 0 Nothing
                         , Api.backlogRequest "page-2"
                         ]
-        , test "shows no button and marks the stack on the board the new page gets" <|
+        , test "shows no button and marks the line on the board the new page gets" <|
             \_ ->
                 reloaded [ press ]
-                    |> apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])) ]
+                    |> apply [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])), Main.TabOpened "work" ]
                     |> closing
-        , describe "and then refused says why on its stack, with no page notice"
+        , describe "and then refused says why on its line, with no page notice"
             (List.map
                 (\( name, msgs ) ->
                     test name <|
                         \_ ->
                             reloaded [ press ]
-                                |> apply msgs
-                                |> Expect.all [ refusedOnStack, .notice >> Expect.equal Nothing ]
+                                |> apply (msgs ++ [ Main.TabOpened "work" ])
+                                |> Expect.all [ refusedOnLine, .notice >> Expect.equal Nothing ]
                 )
                 [ ( "when the reply follows the board", [ Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])), refused 1 rexFailure ] )
                 , ( "when the reply comes before the board", [ refused 1 rexFailure, Main.BoardLoaded Nothing (Ok (boardOf 1 [ closableSession ])) ] )
@@ -344,11 +317,6 @@ closableSession =
 notClosable : Board.Session
 notClosable =
     { closableSession | closable = False }
-
-
-outstanding : Board.Session
-outstanding =
-    { notClosable | cards = [ card "c4" ] }
 
 
 landedWithC4 : Board.Session
@@ -404,6 +372,18 @@ loaded sessions =
 start : Main.Model
 start =
     loaded [ closableSession ]
+
+
+loadedOnWork : List Board.Session -> Main.Model
+loadedOnWork sessions =
+    apply [ Main.TabOpened "work" ] (loaded sessions)
+
+
+{-| `start` on its Work tab.
+-}
+startOnWork : Main.Model
+startOnWork =
+    loadedOnWork [ closableSession ]
 
 
 {-| A page loaded anew, finding what these messages on `start` left in storage.
@@ -534,7 +514,7 @@ workLandings =
                             |> workAbout
                             |> Fixtures.childrenAre
                                 [ Fixtures.Empty
-                                , Fixtures.Holds (Selector.class "idle-flag")
+                                , Fixtures.Holds (Selector.class "last-messages")
                                 , Fixtures.Empty
                                 , Fixtures.Empty
                                 , Fixtures.Empty
@@ -606,6 +586,12 @@ workOffers =
             , { name = "Close tab and Remove, with no note, for one that landed, ended and can still be closed"
               , running = []
               , session = { landedFonts | ended = True, landNote = Nothing }
+              , buttons = [ "Close tab", "Remove" ]
+              , notes = 0
+              }
+            , { name = "Close tab and Remove for a replaced session docket calls closable"
+              , running = []
+              , session = { landedFonts | landNote = Nothing, replacedBy = Just "s2" }
               , buttons = [ "Close tab", "Remove" ]
               , notes = 0
               }
@@ -956,6 +942,13 @@ stackOf session =
     view >> Query.find [ dataPiece "stack", Selector.containing [ Selector.exactText session ] ]
 
 
+{-| The Work line of the session with that id, which names it when it has no name.
+-}
+lineOf : String -> Main.Model -> Query.Single Main.Msg
+lineOf session =
+    view >> Query.find [ dataPiece "work-session", Selector.containing [ dataPart "label", Selector.exactText session ] ]
+
+
 closeButton : List Selector
 closeButton =
     [ Selector.tag "button", Selector.containing [ Selector.exactText "Close tab" ] ]
@@ -963,37 +956,37 @@ closeButton =
 
 buttons : String -> Int -> Main.Model -> Expectation
 buttons session want =
-    stackOf session >> Query.findAll closeButton >> Query.count (Expect.equal want)
+    lineOf session >> Query.findAll closeButton >> Query.count (Expect.equal want)
 
 
 unmarked : String -> Main.Model -> Expectation
 unmarked session =
-    stackOf session >> Query.hasNot [ dataPart "unsent" ]
+    lineOf session >> Query.hasNot [ dataPart "unsent" ]
 
 
 unrefused : String -> Main.Model -> Expectation
 unrefused session =
-    stackOf session >> Expect.all [ Query.has [ Selector.exactText session ], Query.hasNot [ dataPart "refused" ] ]
+    lineOf session >> Expect.all [ Query.has [ Selector.exactText session ], Query.hasNot [ dataPart "refused" ] ]
 
 
-{-| s2 with its close not yet confirmed: no button, and the stack marked.
+{-| s2 with its close not yet confirmed: no button, and the line marked.
 -}
 closing : Main.Model -> Expectation
 closing =
     Expect.all
         [ buttons "s2" 0
-        , stackOf "s2" >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
+        , lineOf "s2" >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
         ]
 
 
 {-| s2 after its close was refused for rex: the reason, still landed, the button
 back and no mark.
 -}
-refusedOnStack : Main.Model -> Expectation
-refusedOnStack =
+refusedOnLine : Main.Model -> Expectation
+refusedOnLine =
     Expect.all
-        [ stackOf "s2" >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText ("Not applied: " ++ rexFailure) ]
-        , stackOf "s2" >> Query.find [ dataPart "landing" ] >> Query.has [ Selector.exactText "landed" ]
+        [ lineOf "s2" >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText ("Not applied: " ++ rexFailure) ]
+        , lineOf "s2" >> Query.find [ dataPart "landing" ] >> Query.has [ Selector.exactText "landed" ]
         , buttons "s2" 1
         , unmarked "s2"
         ]
@@ -1002,6 +995,13 @@ refusedOnStack =
 refusalLine : String -> Int -> Main.Model -> Expectation
 refusalLine line want =
     stackOf "s2"
+        >> Query.findAll [ dataPart "refused", Selector.containing [ Selector.exactText line ] ]
+        >> Query.count (Expect.equal want)
+
+
+lineRefusal : String -> Int -> Main.Model -> Expectation
+lineRefusal line want =
+    lineOf "s2"
         >> Query.findAll [ dataPart "refused", Selector.containing [ Selector.exactText line ] ]
         >> Query.count (Expect.equal want)
 

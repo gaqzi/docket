@@ -11,6 +11,7 @@ import Expect exposing (Expectation)
 import Fixtures exposing (Child(..), childrenAre)
 import Html.Attributes
 import Main
+import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -42,7 +43,7 @@ marks =
     describe "on the stack of s1"
         (List.map markRow
             [ { name = "ended, on a stack docket started"
-              , sessions = [ ended (startedByDocket "s1" []) ]
+              , sessions = [ ended (startedByDocket "s1" [ card "c1" ]) ]
               , steps = []
               , want = [ Holds (Selector.exactText "ended") ]
               , buttons = 0
@@ -54,37 +55,43 @@ marks =
               , buttons = 0
               }
             , { name = "replaced by a tab no session on the page has reported from, as plain text"
-              , sessions = [ replacedBy "tab-9" (startedByDocket "s1" []) ]
+              , sessions = [ replacedBy "tab-9" (startedByDocket "s1" [ card "c1" ]) ]
               , steps = []
               , want = [ Holds (Selector.exactText "replaced by tab-9") ]
               , buttons = 0
               }
             , { name = "replaced and also ended, which reads replaced only"
-              , sessions = [ ended (replacedBy "tab-9" (startedByDocket "s1" [])) ]
+              , sessions = [ ended (replacedBy "tab-9" (startedByDocket "s1" [ card "c1" ])) ]
               , steps = []
               , want = [ Holds (Selector.exactText "replaced by tab-9") ]
               , buttons = 0
               }
-            , { name = "replaced by a session docket started, with no card, as a button"
+            , { name = "replaced by a session docket started that has no thread, as plain text"
               , sessions = [ replacedBy "s2" (other "s1" [ answered "c1" ]), startedByDocket "s2" [] ]
               , steps = []
-              , want = linked
-              , buttons = 1
+              , want = [ Holds (Selector.exactText "replaced by s2") ]
+              , buttons = 0
+              }
+            , { name = "replaced by a session whose last thread docket has taken the Send of, as plain text"
+              , sessions = [ replacedBy "s2" (other "s1" [ card "c1" ]), startedByDocket "s2" [ answered "c2" ] ]
+              , steps = [ Main.SendPressed "s2", Main.ChangeReplied "page-1:1" (Sync.Landed 2) ]
+              , want = [ Holds (Selector.exactText "replaced by s2") ]
+              , buttons = 0
               }
             , { name = "replaced by a session docket did not start, with a card, as a button"
-              , sessions = [ replacedBy "s2" (startedByDocket "s1" []), other "s2" [ card "c2" ] ]
+              , sessions = [ replacedBy "s2" (startedByDocket "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
               , steps = []
               , want = linked
               , buttons = 1
               }
             , { name = "replaced by a session with no stack, as plain text"
-              , sessions = [ replacedBy "s2" (startedByDocket "s1" []), other "s2" [ sent "c2" ] ]
+              , sessions = [ replacedBy "s2" (startedByDocket "s1" [ card "c1" ]), other "s2" [ sent "c2" ] ]
               , steps = []
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }
             , { name = "replaced by a session the owner removed, shown as its Removed line, as plain text"
-              , sessions = [ replacedBy "s2" (startedByDocket "s1" []), other "s2" [ card "c2" ] ]
+              , sessions = [ replacedBy "s2" (startedByDocket "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
               , steps = [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
@@ -115,7 +122,7 @@ unmarked : Test
 unmarked =
     test "a session neither ended nor replaced has no mark, whether docket started it or not" <|
         \_ ->
-            loaded [ startedByDocket "s1" [], other "s2" [ card "c2" ] ]
+            loaded [ startedByDocket "s1" [ card "c1" ], other "s2" [ card "c2" ] ]
                 |> view
                 |> Expect.all
                     [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 2)
@@ -187,7 +194,7 @@ beside =
                 let
                     base : Board.Session
                     base =
-                        ended (startedByDocket "s1" [])
+                        ended (startedByDocket "s1" [ card "c1" ])
                 in
                 loaded [ { base | landNote = Just "restart failed: rex could not open the tab" } ]
                     |> stackOf "s1"

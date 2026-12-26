@@ -14,6 +14,9 @@ const (
 	// ActionSchedulerStarted is the scheduler having opened a tab for a bead,
 	// which starts its run.
 	ActionSchedulerStarted = "scheduler.started"
+	// ActionSchedulerEnded is docket having found that a run ended before it was
+	// ready to land, which frees its slot.
+	ActionSchedulerEnded = "scheduler.ended"
 	// ActionSchedulerLeft is docket having found that a run is long over, which
 	// takes it out of the state files.
 	ActionSchedulerLeft = "scheduler.left"
@@ -45,6 +48,13 @@ type SchedulerStarted struct {
 	Token   string `json:"token"`
 	Window  string `json:"window"`
 	Session string `json:"session,omitempty"`
+}
+
+// SchedulerEnded is the data of a scheduler.ended line: the bead of the run and
+// why it ended.
+type SchedulerEnded struct {
+	Epic string `json:"epic"`
+	Why  string `json:"why"`
 }
 
 // SchedulerLeft is the data of a scheduler.left line.
@@ -110,6 +120,21 @@ func (r run) landed() bool { return r.Status.Standing == "landed" }
 // over reports whether the run has landed or ended.
 func (r run) over() bool { return r.landed() || !r.Ended.IsZero() }
 
+// unfinished reports whether the run has neither finished nor ended.
+func (r run) unfinished() bool { return !r.Finished && r.Ended.IsZero() }
+
+// UnfinishedRun is what tells whether a run that has neither finished nor ended
+// is to end.
+type UnfinishedRun struct {
+	Epic string
+	// Window is that of the run's last tab.
+	Window string
+	// Failed says that the last status of the run's unit has the state failed,
+	// and Why is that status's why.
+	Failed bool
+	Why    string
+}
+
 // SchedulerOn reports whether the scheduler was last switched on. It is off
 // before any switch.
 func (s *State) SchedulerOn() bool {
@@ -127,10 +152,23 @@ func (s *State) IsRunTab(token string) bool {
 	return s.scheduler.runOfTab(token) != nil
 }
 
-// HasUnfinishedRun reports whether a run has had no status line with the
-// standing done or landed for its unit since it started.
+// HasUnfinishedRun reports whether a run has not ended and has had no status
+// line with the standing done or landed for its unit since it started.
 func (s *State) HasUnfinishedRun() bool {
-	return slices.ContainsFunc(s.scheduler.Runs, func(r run) bool { return !r.Finished })
+	return slices.ContainsFunc(s.scheduler.Runs, run.unfinished)
+}
+
+// UnfinishedRuns returns the runs that HasUnfinishedRun counts, in the order
+// they started.
+func (s *State) UnfinishedRuns() []UnfinishedRun {
+	var runs []UnfinishedRun
+	for _, r := range s.scheduler.Runs {
+		if r.unfinished() {
+			runs = append(runs, UnfinishedRun{Epic: r.Epic, Window: r.Tabs[len(r.Tabs)-1].Window,
+				Failed: r.Status.State == "failed", Why: r.Status.Why})
+		}
+	}
+	return runs
 }
 
 // runOfTab returns the run one of whose tabs has the token, nil when there is
@@ -249,6 +287,19 @@ func (s *scheduler) planStatus(l log.Line) (func(), error) {
 		s.Runs[i].Status = status
 		s.Runs[i].Finished = s.Runs[i].Finished || status.Standing == "done" || status.Standing == "landed"
 	}, nil
+}
+
+// planEnded takes a scheduler.ended line.
+func (s *scheduler) planEnded(l log.Line) (func(), error) {
+	var d SchedulerEnded
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic })
+	if i < 0 {
+		return nil, nil
+	}
+	return func() { s.Runs[i].Ended, s.Runs[i].Why = l.At, d.Why }, nil
 }
 
 // planLeft takes a scheduler.left line.

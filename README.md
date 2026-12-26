@@ -109,7 +109,8 @@ one JSON file for each kind of thing:
 - `resends.json`: the ids that keep a request sent twice from counting
   twice, those of the current log file and of the one before it.
 - `scheduler.json`: whether the scheduler is on, each bead it has ever
-  started and its runs.
+  started and its runs, with when and why a run ended. A run that is not
+  yet done ends when its work has failed or its tab is gone.
 
 A line of the log puts an entry in and a later line takes it out;
 nothing else changes them, so the same lines always give the same files.

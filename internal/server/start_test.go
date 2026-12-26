@@ -12,7 +12,8 @@
 // rex is a stand-in shell script, testdata/rex, that prints what the installed rex prints and
 // records the arguments of every call. In its directory, a "fail-ls",
 // "fail-new", "fail-window" or "fail-window-ls" file holds the stderr text of that
-// failing call, "hang-window" makes "window new" open its window and not answer,
+// failing call, with exit status 1 or, for "window ls", the one in
+// "window-ls-status", "hang-window" makes "window new" open its window and not answer,
 // "ls.json" replaces the session list, "hold-ls" keeps "ls" running until it is
 // removed, "slow-ls" makes ls outlast the server's rex time limit, "delay" holds
 // the seconds each call takes and "hold" keeps "window new" running until it is

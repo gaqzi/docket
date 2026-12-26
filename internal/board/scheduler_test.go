@@ -6,7 +6,6 @@ package board_test
 import (
 	"encoding/json"
 	"maps"
-	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +72,12 @@ func switched(seq int, on string) log.Line {
 	return line(seq, "p1", board.ActionSchedulerSwitched, `{"on":`+on+`}`)
 }
 
+func runEnded(seq int, bead, why string) log.Line {
+	l := line(seq, "scheduler", "scheduler.ended", `{"epic":"`+bead+`","why":"`+why+`"}`)
+	l.At = minute(seq)
+	return l
+}
+
 func runLeft(seq int, bead string) log.Line {
 	return line(seq, "scheduler", "scheduler.left", `{"epic":"`+bead+`"}`)
 }
@@ -99,6 +104,8 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 	landedRun := aRun(1, "dk-2", "dk-30", "s9")
 	landedRun.Status, landedRun.Finished = runStatus{Standing: "landed"}, true
 	started := runStarted(1, "dk-2", "dk-30", "s9")
+	ended := aRun(1, "dk-2", "dk-30", "s9")
+	ended.Ended, ended.Why = minute(2), "failed: suite fails on main"
 	tests := []struct {
 		name  string
 		lines []log.Line
@@ -121,6 +128,8 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 			inFile(3, false, dk2, doneThenWorking)},
 		{"finished once landed", []log.Line{started, status(2, "dk-2", "landed")},
 			inFile(2, false, dk2, landedRun)},
+		{"ended, when and why", []log.Line{started, runEnded(2, "dk-2", "failed: suite fails on main")},
+			inFile(2, false, dk2, ended)},
 		{"a run that left, its bead kept", []log.Line{started, runStarted(2, "dk-8", "dk-31", "s1"), runLeft(3, "dk-2")},
 			inFile(3, false, []string{"dk-2", "dk-8"}, aRun(2, "dk-8", "dk-31", "s1"))},
 		{"a new log file", []log.Line{started, line(2, "", log.ActionOpened, `{}`)},
@@ -138,28 +147,26 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 	}
 }
 
-// boardOf is the board of the lines, with each of its runs ended when ended is
-// true.
-func boardOf(t *testing.T, lines []log.Line, ended bool) *board.State {
-	t.Helper()
-	if ended {
-		return endedRuns(t, lines)
+func TestState_HasUnfinishedRun_counts_no_ended_run(t *testing.T) {
+	t.Parallel()
+	started := runStarted(1, "dk-2", "dk-30", "s9")
+	tests := []struct {
+		name  string
+		lines []log.Line
+		want  bool
+	}{
+		{"its only run ended", []log.Line{started, runEnded(2, "dk-2", "tab gone")}, false},
+		{"one ended and another under way", []log.Line{started, runStarted(2, "dk-8", "dk-31", "s1"), runEnded(3, "dk-2", "tab gone")}, true},
 	}
-	return apply(t, lines...)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, tt.lines...)
 
-// endedRuns is the board of the lines with each of its runs ended, which no line
-// of this docket does yet.
-func endedRuns(t *testing.T, lines []log.Line) *board.State {
-	t.Helper()
-	files := texts(t, apply(t, lines...))
-	const not = `"Ended":"0001-01-01T00:00:00Z"`
-	require.Contains(t, string(files["scheduler"]), not, "setup: expected a run not ended")
-	files["scheduler"] = []byte(strings.ReplaceAll(string(files["scheduler"]), not, `"Ended":"2020-01-01T10:00:00Z"`))
-	s, _, err := board.Load(files, 0, lines[len(lines)-1].Seq)
-	require.NoError(t, err, "setup: read the state files")
-	require.NotNil(t, s, "setup: expected whole state files")
-	return s
+			got := s.HasUnfinishedRun()
+
+			require.Equal(t, tt.want, got, "expected HasUnfinishedRun to report only runs still under way")
+		})
+	}
 }
 
 func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run_out(t *testing.T) {
@@ -179,27 +186,26 @@ func TestState_Leaving_keeps_the_session_of_a_run_under_way_and_takes_an_old_run
 	tests := []struct {
 		name  string
 		lines []log.Line
-		ended bool
 		runs  []string
 		now   time.Time
 		want  []string
 	}{
-		{"a gone session of a run under way", onPage, false, nil, later, []string{}},
-		{"of a run ready to land", with(onPage, status(4, "al-e", "done")), false, nil, later, []string{}},
-		{"of a run that landed, within seven days", with(onPage, status(4, "al-e", "landed")), false, nil, week, []string{sessionLeft}},
-		{"of a run that ended, within seven days", onPage, true, nil, week, []string{sessionLeft}},
-		{"a landed run past seven days, its session leaving now", with(onPage, status(4, "al-e", "landed")), false, nil, later, []string{sessionLeft, runGone}},
-		{"an ended run past seven days", onPage, true, nil, later, []string{sessionLeft, runGone}},
-		{"an old landed run whose session is on the page", with(onPage, status(4, "al-e", "landed")), false, []string{"s6"}, later, []string{}},
-		{"an old landed run whose running session the owner removed", with(onPage, status(4, "al-e", "landed"), removed(5, "s6")), false, []string{"s6"}, later, []string{runGone}},
+		{"a gone session of a run under way", onPage, nil, later, []string{}},
+		{"of a run ready to land", with(onPage, status(4, "al-e", "done")), nil, later, []string{}},
+		{"of a run that landed, within seven days", with(onPage, status(4, "al-e", "landed")), nil, week, []string{sessionLeft}},
+		{"of a run that ended, within seven days", with(onPage, runEnded(4, "al-e", "tab gone")), nil, week, []string{sessionLeft}},
+		{"a landed run past seven days, its session leaving now", with(onPage, status(4, "al-e", "landed")), nil, later, []string{sessionLeft, runGone}},
+		{"an ended run past seven days", with(onPage, runEnded(4, "al-e", "tab gone")), nil, later, []string{sessionLeft, runGone}},
+		{"an old landed run whose session is on the page", with(onPage, status(4, "al-e", "landed")), []string{"s6"}, later, []string{}},
+		{"an old landed run whose running session the owner removed", with(onPage, status(4, "al-e", "landed"), removed(5, "s6")), []string{"s6"}, later, []string{runGone}},
 		{"an old landed run whose successor is on the page", []log.Line{start, opened(2, "s6", "dk-31"), linked(3, "s7", "dk-31"), asked(4, "s7", "c1"), withdrawn(5, "s7", `["c1"]`), status(6, "al-e", "landed")},
-			false, []string{"s7"}, later, []string{}},
-		{"an old landed run with no session on the page", []log.Line{start, status(2, "al-e", "landed")}, false, nil, later, []string{runGone}},
-		{"an old run under way with no session on the page", []log.Line{start}, false, nil, later, []string{}},
+			[]string{"s7"}, later, []string{}},
+		{"an old landed run with no session on the page", []log.Line{start, status(2, "al-e", "landed")}, nil, later, []string{runGone}},
+		{"an old run under way with no session on the page", []log.Line{start}, nil, later, []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := boardOf(t, tt.lines, tt.ended)
+			s := apply(t, tt.lines...)
 
 			got := leavingOf(t, s, outside{runs: tt.runs, found: found, now: tt.now})
 

@@ -70,7 +70,7 @@ func (s *State) subscribe() []*subscriber {
 			log.ActionOpened: planNothing, ActionStatus: s.scheduler.planStatus,
 			ActionStarted: s.scheduler.planSuccessor, ActionLinked: s.scheduler.planLinked,
 			ActionSchedulerSwitched: s.scheduler.planSwitched, ActionSchedulerStarted: s.scheduler.planStarted,
-			ActionSchedulerLeft: s.scheduler.planLeft,
+			ActionSchedulerEnded: s.scheduler.planEnded, ActionSchedulerLeft: s.scheduler.planLeft,
 		}},
 	}
 }

@@ -6,7 +6,8 @@
 // id is not of its project's prefix, control characters on stderr, a stop, the
 // switch, the board, what a new log file and a restart keep, when a run leaves,
 // what the successor of a run's session is told and marked with, and a tab whose
-// start was not fully logged. What each line puts in scheduler.json is a rule of
+// start was not fully logged. The runs that end before they are ready to land are
+// in scheduler_ended_test.go. What each line puts in scheduler.json is a rule of
 // internal/board.
 //
 // rex is the stand-in of start_test.go and bd that of beads_test.go. A test
@@ -293,6 +294,15 @@ func promptFor(id string) string {
 
 func dispatched(dir, id string) opening {
 	return opening{Dir: dir, Mode: "bypassPermissions", Prompt: promptFor(id)}
+}
+
+// dispatchedIn is the tabs of the beads of the project in dir.
+func dispatchedIn(dir string, beads []string) []opening {
+	openings := []opening{}
+	for _, id := range beads {
+		openings = append(openings, dispatched(dir, id))
+	}
+	return openings
 }
 
 // windowsAsked is the arguments of each "window new" rex was asked.
@@ -1097,10 +1107,13 @@ func TestScheduler_logs_the_missing_lines_of_a_tab_it_had_opened_and_opens_no_ot
 		lost string
 		// meanwhile is what changes before the next pass.
 		meanwhile func(e *schedEnv)
+		// opened are the beads a tab was opened for, in all.
+		opened []string
 	}{
-		{"neither line logged, its bead worked on and no longer ready", "session.started", workedOnAndNotReady},
-		{"only session.started logged, its bead worked on and no longer ready", "scheduler.started", workedOnAndNotReady},
-		{"only session.started logged, its tab gone", "scheduler.started", func(e *schedEnv) { e.removeStandIn("windows") }},
+		{"neither line logged, its bead worked on and no longer ready", "session.started", workedOnAndNotReady, []string{"al-e"}},
+		{"only session.started logged, its bead worked on and no longer ready", "scheduler.started", workedOnAndNotReady, []string{"al-e"}},
+		// The run logged late has lost its tab, so it ends and al-f has its slot.
+		{"only session.started logged, its tab gone", "scheduler.started", func(e *schedEnv) { e.listsTabs("window:w2") }, []string{"al-e", "al-f"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1113,8 +1126,8 @@ func TestScheduler_logs_the_missing_lines_of_a_tab_it_had_opened_and_opens_no_ot
 			e.settle()
 			e.settle()
 
-			require.Equal(t, want, e.startLines(), "expected the start logged as it would have been")
-			require.Equal(t, []opening{dispatched(e.alpha, "al-e")}, e.openings(), "expected no further tab")
+			require.Equal(t, want, e.startLines()[:len(want)], "expected the start logged as it would have been")
+			require.Equal(t, dispatchedIn(e.alpha, tt.opened), e.openings(), "expected tabs for %v only", tt.opened)
 		})
 	}
 }

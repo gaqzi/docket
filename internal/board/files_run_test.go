@@ -166,6 +166,7 @@ func nextDay() []log.Line {
 		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
 		reportFiled(0, "r3"),
 		status(0, "dk-2", "blocked"),
+		line(0, "scheduler", board.ActionSchedulerEnded, `{"epic":"dk-2","why":"tab gone"}`),
 		asked(0, "s16", "c10"),
 		later(0, "c10"),
 

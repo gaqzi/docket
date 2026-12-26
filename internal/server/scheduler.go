@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -70,11 +71,19 @@ func (s *server) schedule(ctx context.Context) {
 	}
 }
 
-// pass logs what the units now show and, with the scheduler on, logs the runs
-// whose tabs are open with their start not fully logged, then starts the next
-// ready bead if no run is unfinished.
+// pass logs what the units now show and ends the runs that failed or lost their
+// tab. Then, with the scheduler on, it logs the runs whose tabs are open with
+// their start not fully logged, and starts the next ready bead if no run is
+// unfinished. It does no more than the first of these when it cannot check the
+// tabs of the runs.
 func (s *server) pass(ctx context.Context) {
 	s.observeUnits(ctx)
+	if err := s.endRuns(ctx); err != nil {
+		if ctx.Err() == nil && !errors.Is(err, errStopping) {
+			errout.Printf(s.stderr, "scheduler cannot check the tabs of its runs: %s\n", escapeControl(rexText(err)))
+		}
+		return
+	}
 	if !s.schedulerOn() {
 		return
 	}
@@ -148,6 +157,68 @@ func (s *server) schedulerOn() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.board.SchedulerOn()
+}
+
+// endRuns logs the end of each unfinished run that has failed or whose tab rex no
+// longer lists. It asks rex only while a run is unfinished. It ends none when rex
+// cannot list its windows, and fails with errStopping once the server is
+// stopping.
+func (s *server) endRuns(ctx context.Context) error {
+	// Held so that no tab of a successor is logged between the listing and the
+	// decision.
+	s.startMu.Lock()
+	defer s.startMu.Unlock()
+	if !s.hasUnfinishedRun() {
+		return nil
+	}
+	ctx, cancel := s.rex.limited(ctx, "a check of the tabs of runs")
+	defer cancel()
+	if err := s.refuseStep(); err != nil {
+		return err
+	}
+	windows, err := s.rex.windows(ctx)
+	// Without the session there is none of its windows.
+	if err != nil && !notFound(err) {
+		return err
+	}
+	return s.logEndedRuns(windows)
+}
+
+// hasUnfinishedRun is board.State.HasUnfinishedRun. It takes mu.
+func (s *server) hasUnfinishedRun() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.HasUnfinishedRun()
+}
+
+// logEndedRuns logs the end of each unfinished run that has ended, given the
+// windows rex lists. It takes mu. The caller is between rex.limited and the call
+// of its func.
+func (s *server) logEndedRuns(windows []window) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.board.UnfinishedRuns() {
+		why, ended := whyEnded(r, windows)
+		if !ended {
+			continue
+		}
+		if _, err := s.recordStep(board.SchedulerSession, board.ActionSchedulerEnded, board.SchedulerEnded{Epic: r.Epic, Why: why}); err != nil {
+			return fmt.Errorf("log the end of the run of %s: %w", r.Epic, err)
+		}
+	}
+	return nil
+}
+
+// whyEnded reports whether the run has ended, its unit failed or its window not
+// among windows, and why.
+func whyEnded(r board.UnfinishedRun, windows []window) (why string, ended bool) {
+	if r.Failed {
+		return r.Why, true
+	}
+	if !slices.ContainsFunc(windows, func(w window) bool { return w.ID == r.Window }) {
+		return "tab gone", true
+	}
+	return "", false
 }
 
 // projectBead is a bead and the directory of its project.

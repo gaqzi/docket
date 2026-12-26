@@ -335,6 +335,7 @@ sessions =
       , name = Nothing
       , lastPrompt = Nothing
       , lastMessageDoc = []
+      , scheduledFor = Nothing
       , messages = []
       }
     , { session = "orm-post"
@@ -355,6 +356,7 @@ sessions =
       , name = Nothing
       , lastPrompt = Nothing
       , lastMessageDoc = []
+      , scheduledFor = Nothing
       , messages = []
       }
     ]

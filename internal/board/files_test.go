@@ -312,6 +312,8 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 			line(2, "docket", board.ActionForgotten, `{"endpoint":"https://push.example/a"}`), `push.example`},
 		{"a resend id two log files on", "resends", []log.Line{changed(asked(1, "s1", "c1"), "k1"), withdrawn(2, "s1", `["c1"]`), line(3, "", log.ActionOpened, `{}`)},
 			line(4, "", log.ActionOpened, `{}`), `"k1"`},
+		{"a run long over", "scheduler", []log.Line{line(1, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1"}`)},
+			line(2, "scheduler", "scheduler.left", `{"epic":"dk-2"}`), `"dk-30"`},
 		{"notifications off", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
 			line(2, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},
 	}
@@ -429,7 +431,8 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 // A sample written by the docket that first had state files, with every file in
 // format 1. It is never changed: a later format comes with a sample of its own.
 // The lines of the next file, a line of today's among them, apply to what it
-// holds.
+// holds. It has no scheduler.json: the scheduler is empty, and takes the lines
+// of the next file.
 func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-1")
@@ -458,7 +461,7 @@ func applyBoth(t *testing.T, want, got *board.State, lines []log.Line) {
 // state-2 was written from everyAction by the docket that first let a session
 // that landed have its tab closed, with every file in format 2. It is never
 // changed. answers.json and sessions.json are since written in format 3, and the
-// other four as here.
+// other four as here. It has no scheduler.json.
 func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-2")
@@ -470,6 +473,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "answers")
 	delete(wantTexts, "sessions")
+	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "answers")
 	delete(sampleTexts, "sessions")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files of format 2 in the shape of the sample")
@@ -480,13 +484,34 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 // state-3 was written by the docket that first sent messages to a session, with
 // answers.json and sessions.json in format 3: from everyAction, whose answer to
 // s2 is not picked up, a message to s14 sent with a change id, and s8, removed
-// there, leaving. It is never changed either.
+// there, leaving. It is never changed either. It has no scheduler.json.
 func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-3")
 	message := changed(messaged(len(everyAction())+1, "s14", "b3", "Continue"), "k9")
 	left := leftRemoved(message.Seq+1, "s8")
 	want := apply(t, append(everyAction(), message, left)...)
+
+	got, _, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	wantTexts := asText(texts(t, want))
+	delete(wantTexts, "scheduler")
+	require.Equal(t, wantTexts, asText(sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-4 was written by the docket that first had the scheduler, with
+// scheduler.json in format 2: from everyAction, then the scheduler switched on
+// and two runs started. It is never changed either.
+func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-4")
+	n := len(everyAction())
+	want := apply(t, append(everyAction(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -597,7 +622,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-3/fields.txt")
+	want := linesOf(t, "testdata/state-4/fields.txt")
 
 	got := stateFields(board.New())
 

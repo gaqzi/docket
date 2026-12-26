@@ -118,7 +118,8 @@ type window struct {
 	Focused string `json:"focused_block_id"`
 }
 
-// windows lists the windows of the Rex session "docket".
+// windows lists the windows of the Rex session "docket". It fails on a reply
+// with no window list, which is not an empty one, or with a window that has no id.
 func (x rex) windows(ctx context.Context) ([]window, error) {
 	out, err := x.run(ctx, "window", "ls", "-s", rexSession, "--json")
 	if err != nil {
@@ -130,7 +131,27 @@ func (x rex) windows(ctx context.Context) ([]window, error) {
 	if err := json.Unmarshal(out, &list); err != nil {
 		return nil, fmt.Errorf("cannot read the window list %q: %w", out, err)
 	}
+	if list.Windows == nil {
+		return nil, actionFailed(fmt.Errorf("list the windows of session %s: no window list in %q", rexSession, out))
+	}
+	if slices.ContainsFunc(list.Windows, func(w window) bool { return w.ID == "" }) {
+		return nil, actionFailed(fmt.Errorf("list the windows of session %s: a window with no id in %q", rexSession, out))
+	}
 	return list.Windows, nil
+}
+
+// labelledWindows returns the id of each window of the Rex session "docket" by
+// its label. There is none when rex does not find the session.
+func (x rex) labelledWindows(ctx context.Context) (map[string]string, error) {
+	windows, err := x.windows(ctx)
+	if err != nil && !notFound(err) {
+		return nil, err
+	}
+	labelled := map[string]string{}
+	for _, w := range windows {
+		labelled[w.Label] = w.ID
+	}
+	return labelled, nil
 }
 
 // focusedBlock returns the focused block of the window in the Rex session

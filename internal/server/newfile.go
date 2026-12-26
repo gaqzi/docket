@@ -67,7 +67,7 @@ func (s *server) startNewFileIfDue(last log.Line) {
 		errout.Printf(s.stderr, "docket could not start a new log file: %v\n", err)
 		return
 	}
-	if err := s.takeOutWhatIsOver(last); err != nil {
+	if err := s.takeOutWhatIsOver(last, now); err != nil {
 		errout.Printf(s.stderr, "docket could not log what is over: %v\n", err)
 	}
 	// A page that has seen none of the new file is sent the whole board.
@@ -151,9 +151,9 @@ func (s *server) tryRestart(opened log.Line) (*board.State, error) {
 	return restarted, nil
 }
 
-// takeOutWhatIsOver logs, as a new file starts, what takes out of the state files
-// what is over with. The caller holds s.mu.
-func (s *server) takeOutWhatIsOver(last log.Line) error {
+// takeOutWhatIsOver logs, as a new file dated now starts, what takes out of the
+// state files what is over with. The caller holds s.mu.
+func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 	// Only a look: no status is logged, so the next board request still scans.
 	if !s.scanned && s.sessionsDir != "" {
 		_, unreadable := s.scanUnits()
@@ -162,7 +162,7 @@ func (s *server) takeOutWhatIsOver(last log.Line) error {
 	if err := s.logReviewed(); err != nil {
 		return err
 	}
-	for _, over := range s.board.Leaving(s.outsideLog(last)) {
+	for _, over := range s.board.Leaving(s.outsideLog(last, now)) {
 		if _, err := s.record(over.Session, over.Action, over.Data); err != nil {
 			return err
 		}
@@ -201,7 +201,7 @@ func (s *server) deleteOld() error {
 // outsideLog returns what Leaving asks of the server, which may be called only
 // while the caller holds s.mu. The session whose line was just written runs,
 // unless that line is its end.
-func (s *server) outsideLog(last log.Line) board.Outside {
+func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 	held, told, unreadable := work.HeldSessions(s.sessionsDir)
 	s.reportUnreadable(unreadable)
 	if last.Action != board.ActionEnded {
@@ -220,6 +220,7 @@ func (s *server) outsideLog(last log.Line) board.Outside {
 		Landing:  func(session string) bool { return s.landings[session] },
 		Found:    func(project, unit string) bool { return found[[2]string{project, unit}] },
 		Projects: projects,
+		Now:      now,
 	}
 }
 

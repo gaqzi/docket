@@ -19,6 +19,8 @@ type outside struct {
 	runs, landing []string
 	found         [][2]string
 	projects      []string
+	// now is the time of the new log file.
+	now time.Time
 	// blind says that the session files cannot tell which sessions run.
 	blind bool
 }
@@ -29,6 +31,7 @@ func (o outside) board() board.Outside {
 		Landing:  func(session string) bool { return slices.Contains(o.landing, session) },
 		Found:    func(project, unit string) bool { return slices.Contains(o.found, [2]string{project, unit}) },
 		Projects: o.projects,
+		Now:      o.now,
 	}
 }
 

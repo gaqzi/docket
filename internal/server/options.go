@@ -24,6 +24,8 @@ type options struct {
 	zone        *time.Location
 	stateFiles  StateFiles
 	removeLog   func(path string) error
+	passes      <-chan time.Time
+	goos        string
 }
 
 type buildOption string
@@ -117,3 +119,19 @@ func (d dailyLogOption) apply(o *options) {
 func WithDailyLog(zone *time.Location, files StateFiles, remove func(path string) error) Option {
 	return dailyLogOption{zone: zone, files: files, remove: remove}
 }
+
+type passesOption struct{ passes <-chan time.Time }
+
+func (p passesOption) apply(o *options) { o.passes = p.passes }
+
+// WithPasses has the scheduler pass on each value received from passes; nil, the
+// default, means every 30 seconds.
+func WithPasses(passes <-chan time.Time) Option { return passesOption{passes: passes} }
+
+type osOption string
+
+func (s osOption) apply(o *options) { o.goos = string(s) }
+
+// WithOS names the operating system, as runtime.GOOS does, that sets the mode of
+// the sessions the scheduler starts; blank, the default, means runtime.GOOS.
+func WithOS(goos string) Option { return osOption(goos) }

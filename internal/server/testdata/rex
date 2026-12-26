@@ -6,7 +6,11 @@ d="${0%/*}"
 { printf '%s\037' "$@"; printf '\036'; } >> "$d/calls"
 if [ -f "$d/hang" ]; then echo $$ >> "$d/pids"; exec sleep 30; fi
 fail() {
-  if [ -f "$d/fail-$1" ]; then cat "$d/fail-$1" >&2; exit 1; fi
+  if [ -f "$d/fail-$1" ]; then
+    cat "$d/fail-$1" >&2
+    if [ -f "$d/$1-status" ]; then exit "$(cat "$d/$1-status")"; fi
+    exit 1
+  fi
 }
 # A child in the script's process group, which holds none of the pipes.
 if [ -f "$d/child" ]; then sleep 30 </dev/null >/dev/null 2>&1 & echo $! >> "$d/pids"; wait $!; fi

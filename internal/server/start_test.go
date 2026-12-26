@@ -88,6 +88,9 @@ type rexSetup struct {
 	stderr    io.Writer
 	// sessions is the folder of the session files, "" for none.
 	sessions string
+	// bd is the server's bd, a program that does not exist when its path is
+	// blank, so no test runs the real one.
+	bd server.Bd
 	// logNow dates the log's lines, nil for the system's time.
 	logNow func() time.Time
 	// opts are further options of the server.
@@ -95,7 +98,7 @@ type rexSetup struct {
 }
 
 // startRex starts a server whose rex is the stand-in, after change has altered
-// the setup. bd is a program that does not exist, so no test runs the real one.
+// the setup.
 func startRex(t *testing.T, change ...func(*rexSetup)) *rexEnv {
 	t.Helper()
 	root := t.TempDir()
@@ -142,8 +145,11 @@ func (e *rexEnv) serve() {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	noBd := server.Bd{Path: bd, Limit: pathBd.Limit}
-	h, err := server.New(e.log, e.clock, docketURL, e.reports, noBd, pathGit, e.setup.rex, http.DefaultClient,
+	run := server.Bd{Path: bd, Limit: pathBd.Limit}
+	if e.setup.bd.Path != "" {
+		run = e.setup.bd
+	}
+	h, err := server.New(e.log, e.clock, docketURL, e.reports, run, pathGit, e.setup.rex, http.DefaultClient,
 		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{e.srv.Listener.Addr().String()}),
 			server.WithHome(e.setup.home), server.WithWorkspace(e.setup.workspace), server.WithLogDir(e.setup.logDir), server.WithStderr(e.setup.stderr), server.WithSessionsDir(e.setup.sessions)}, e.setup.opts...)...)
 	if err != nil {
@@ -311,7 +317,7 @@ func (e *rexEnv) load() reply { return e.do("GET", "/api/board", "", "") }
 // loadedBoard is the JSON of a first load at seq with the sessions.
 func (e *rexEnv) loadedBoard(seq int, sessions ...map[string]any) string {
 	return mustJSONString(map[string]any{"seq": seq, "sessions": append([]map[string]any{}, sessions...),
-		"home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}, "whole": true})
+		"home": e.home, "units": []any{}, "running": []any{}, "scheduler": map[string]any{"on": false}, "prefixes": []any{}, "whole": true})
 }
 
 func (e *rexEnv) linkedSession(session string) map[string]any {
@@ -967,7 +973,7 @@ func TestServer_a_changes_reply_carries_a_session_linked_after_the_seq(t *testin
 			got := e.do("GET", "/api/board?since="+tt.since, "", "")
 
 			sessions := e.shownSessions(tt.shown, "claude-1")
-			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "running": []any{}, "prefixes": []any{}}), got, 200)
+			e.requireJSON(mustJSONString(map[string]any{"seq": 2, "sessions": sessions, "home": e.home, "units": []any{}, "running": []any{}, "scheduler": map[string]any{"on": false}, "prefixes": []any{}}), got, 200)
 		})
 	}
 }

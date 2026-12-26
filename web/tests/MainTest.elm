@@ -3226,7 +3226,7 @@ session cards =
 
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
-    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
 
 
 {-| Session s1 waiting for this, with these cards.

@@ -309,12 +309,14 @@ type SessionView struct {
 	LastPrompt     string           `json:"lastPrompt,omitempty"`
 	LastMessageDoc []richtext.Block `json:"lastMessageDoc,omitempty"`
 	FirstPrompt    string           `json:"firstPrompt,omitempty"`
-	Landing        bool             `json:"landing,omitempty"`
-	LandNote       string           `json:"landNote,omitempty"`
-	Closable       bool             `json:"closable,omitempty"`
-	Ended          bool             `json:"ended,omitempty"`
-	ReplacedBy     string           `json:"replacedBy,omitempty"`
-	Messages       []Message        `json:"messages,omitempty"`
+	// ScheduledFor is the bead the scheduler opened the session's tab for.
+	ScheduledFor string    `json:"scheduledFor,omitempty"`
+	Landing      bool      `json:"landing,omitempty"`
+	LandNote     string    `json:"landNote,omitempty"`
+	Closable     bool      `json:"closable,omitempty"`
+	Ended        bool      `json:"ended,omitempty"`
+	ReplacedBy   string    `json:"replacedBy,omitempty"`
+	Messages     []Message `json:"messages,omitempty"`
 	// Removed says that the owner removed the session; it then carries no cards
 	// and nothing else but its id, name and project.
 	Removed bool `json:"removed,omitempty"`
@@ -458,10 +460,13 @@ type current struct {
 	changes []change
 	// lineIDs holds the LineID of each line applied, by seq.
 	lineIDs map[int]string
+	// runMarks holds, by session, the seq of the scheduler.started line that
+	// named it, which changed what is shown of it.
+	runMarks map[string]int
 }
 
 func newCurrent() current {
-	return current{cards: map[string]*entry{}, lineIDs: map[int]string{}}
+	return current{cards: map[string]*entry{}, lineIDs: map[int]string{}, runMarks: map[string]int{}}
 }
 
 // New returns an empty state.
@@ -584,8 +589,8 @@ func (s *State) Shown() View {
 // ChangedSince returns the cards changed by a line after seq, or quoting a card
 // so changed, whatever their status, under their sessions; a session with none
 // is left out unless its state changed, it was linked, or what is shown of its
-// land, its end or its replacement changed after seq, or a message of it was
-// added, claimed or dropped after it.
+// land, its end or its replacement changed after seq, a message of it was added,
+// claimed or dropped after it, or a scheduler.started line after it named it.
 // A removed session is listed, marked Removed and with no cards, only when it
 // was removed after seq. A session the board does not hold is also listed, after
 // the others: flagged as idle when its state changed after seq, without
@@ -601,7 +606,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || sess.Changed > seq {
+		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || sess.Changed > seq || s.runMarks[sess.ID] > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -614,6 +619,7 @@ func (s *State) withMarks(sess *session, sv SessionView) SessionView {
 	sv.Waiting = s.waiting(sess.ID)
 	sv.ReplacedBy = s.replacedBy(sess)
 	sv.IdleSince = s.idleSince(sess, sv)
+	sv.ScheduledFor = s.scheduler.scheduledFor(sess.Tab)
 	return s.withAbout(sv)
 }
 
@@ -851,6 +857,19 @@ func (s *State) planCardsRemoved(l log.Line) (func(), error) {
 		withdrawing = slices.DeleteFunc(withdrawing, func(e *entry) bool { return !slices.Contains(d.Cards, e.card.ID) })
 	}
 	return func() { s.settle(withdrawing, "withdrawn") }, nil
+}
+
+// planRunMarked takes a scheduler.started line, which changes what is shown of
+// the session it names.
+func (s *State) planRunMarked(l log.Line) (func(), error) {
+	var d SchedulerStarted
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	if d.Session == "" {
+		return nil, nil
+	}
+	return func() { s.runMarks[d.Session] = l.Seq }, nil
 }
 
 // planOpened takes a log.opened line, which starts a log file, for the cards.

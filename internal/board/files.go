@@ -58,9 +58,11 @@ func (s *State) StateFiles() []StateFile {
 // stands unless from is 0, as for the copy from the start of a log file, so that
 // it is built again from the log, which can hold lines whose effect it does not
 // show. One of a later format is used as it stands: no line of the docket that
-// wrote it sets a field added since. It fails when a text says something this docket
-// or its log, which stops at the line at last, does not know of: a format, a
-// field or a line. Neither damaged nor an error quotes what a file holds.
+// wrote it sets a field added since. SchedulerFile alone may be left out of texts
+// that hold others, and its projection is then empty. A SchedulerFile with a run
+// that is not whole is damaged too. It fails when a text says something this
+// docket or its log, which stops at the line at last, does not know of: a format,
+// a field or a line. Neither damaged nor an error quotes what a file holds.
 func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
 	s := New()
 	behind := false
@@ -68,7 +70,12 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 		if sub.name == "" {
 			continue
 		}
-		text := texts[sub.name]
+		text, found := texts[sub.name]
+		// A docket from before the scheduler wrote no file for it: beside the
+		// others, the scheduler starts empty.
+		if !found && sub.name == SchedulerFile && len(texts) > 0 {
+			continue
+		}
 		var e envelope
 		switch {
 		case len(text) == 0:
@@ -86,6 +93,9 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 		}
 		sub.seq = e.Seq
 		behind = behind || e.Seq < from || e.Format == firstFormat && from > 0
+	}
+	if !s.scheduler.runsAreWhole() {
+		damaged = append(damaged, SchedulerFile+".json holds a run that is not whole")
 	}
 	if behind || len(damaged) > 0 {
 		return nil, damaged, nil

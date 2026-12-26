@@ -895,15 +895,25 @@ type alias Remove msg =
     }
 
 
-{-| The stack of a session docket started: under its heading it says so and shows
+{-| The stack of a session docket started: under its heading it says so, or that
+the scheduler started it for `scheduledFor` when that names a bead, and shows
 the first prompt. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. What it calls its session, its mark and what is under its send
 button are as removableStack has them.
 -}
-startedStack : String -> Bool -> Maybe String -> String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-startedStack firstPrompt landing landNote name mark remove config =
+startedStack : String -> Maybe String -> Bool -> Maybe String -> String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack firstPrompt scheduledFor landing landNote name mark remove config =
     let
+        startedBy : String
+        startedBy =
+            case scheduledFor of
+                Just bead ->
+                    "started by the scheduler for " ++ bead
+
+                Nothing ->
+                    "started by docket"
+
         label : Maybe String
         label =
             Board.landingNote { landing = landing, landNote = landNote }
@@ -911,7 +921,7 @@ startedStack firstPrompt landing landNote name mark remove config =
     stackUnder
         [ ( "started"
           , div [ attribute "data-part" "started" ]
-                (div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
+                (div [ attribute "data-part" "started-label" ] [ text startedBy ]
                     :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
                     ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
                 )

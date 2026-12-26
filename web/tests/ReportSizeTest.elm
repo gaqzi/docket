@@ -351,7 +351,7 @@ titledOnScreen =
             , running = []
             , prefixes = [ "sh" ]
             , units = []
-            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
+            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] } ]
             }
 
         bead : Bead
@@ -1031,6 +1031,7 @@ fullBoardReport =
             , name = Nothing
             , lastPrompt = Nothing
             , lastMessageDoc = []
+            , scheduledFor = Nothing
             , messages = []
             }
 

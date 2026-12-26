@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"time"
 
 	"docket/internal/log"
 )
@@ -62,16 +63,28 @@ type Outside struct {
 	Found func(project, unit string) bool
 	// Projects are folders docket knows that the log may not show.
 	Projects []string
+	// Now is the time of the new log file.
+	Now time.Time
 }
 
 // Leaving returns the lines that take out of the state files what is over with,
-// and that keep the folders of o.Projects.
+// and that keep the folders of o.Projects. A run long over leaves once no session
+// of it stays on the board.
 func (s *State) Leaving(o Outside) []log.Entry {
 	var lines []log.Entry
+	left := map[string]bool{}
 	for _, id := range s.everySession() {
 		if s.isGone(id, o) && !s.hasOpen(id, o) {
+			left[id] = true
 			lines = append(lines, log.Entry{Session: id, Action: ActionSessionLeft, Data: s.leftData(id)})
 		}
+	}
+	onPage := func(id string) bool {
+		sess := s.session(id)
+		return sess != nil && sess.Removed == 0 && !left[id]
+	}
+	for _, bead := range s.scheduler.longOver(o.Now, onPage) {
+		lines = append(lines, log.Entry{Session: SchedulerSession, Action: ActionSchedulerLeft, Data: SchedulerLeft{Epic: bead}})
 	}
 	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
 		for _, unit := range slices.Sorted(maps.Keys(s.units.Statuses[project])) {
@@ -129,11 +142,11 @@ func (s *sessions) isGone(id string, o Outside) bool {
 	return told || s.showsEnded(id)
 }
 
-// hasOpen reports whether an answer or a message waits for the session, docket is
-// landing or restarting it, its restart failed and the owner has not removed it,
-// or docket is still to close its tab.
+// hasOpen reports whether an answer or a message waits for the session, its run is
+// under way, docket is landing or restarting it, its restart failed and the owner
+// has not removed it, or docket is still to close its tab.
 func (s *State) hasOpen(id string, o Outside) bool {
-	if _, waits := s.NextBatch(id); waits {
+	if _, waits := s.NextBatch(id); waits || s.scheduler.isUnderWay(id) {
 		return true
 	}
 	sess := s.session(id)

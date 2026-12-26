@@ -830,7 +830,21 @@ restoredPages =
 linkedSessions : Test
 linkedSessions =
     describe "a session docket started"
-        [ test "keeps its heading over its cards once it asks" <|
+        [ test "that the scheduler started is headed started by the scheduler for its bead, in place of started by docket" <|
+            \_ ->
+                let
+                    base : Board.Session
+                    base =
+                        linked [ Fixtures.card ]
+                in
+                loaded [ { base | scheduledFor = Just "al-e" } ]
+                    |> viewing
+                    |> Query.find [ dataPiece "stack" ]
+                    |> Expect.all
+                        [ Query.find [ dataPart "started-label" ] >> Query.has [ exactText "started by the scheduler for al-e" ]
+                        , Query.hasNot [ text "started by docket" ]
+                        ]
+        , test "keeps its heading over its cards once it asks" <|
             \_ ->
                 loaded [ linked [ Fixtures.card ] ]
                     |> viewing
@@ -2371,7 +2385,7 @@ loaded sessions =
 
 linked : List Board.Card -> Board.Session
 linked cards =
-    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+    { session = "s2", project = "/work/docket", cards = cards, waiting = Nothing, firstPrompt = Just prompt, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], scheduledFor = Nothing, messages = [] }
 
 
 landing : List Board.Card -> Board.Session

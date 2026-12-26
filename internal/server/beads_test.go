@@ -18,7 +18,9 @@
 // ".list.json" ([] without one) when asked for JSON with no limit, and a
 // ".listfail" file holds the stderr text of a failing list. ready answers
 // ".ready.json" the same way. A ".holdprefix", ".holdlist" or ".holdready" file
-// holds the lookup, the list or ready until the file is removed. update
+// holds the lookup, the list or ready until the file is removed. A ".hanglist"
+// file makes list start a child, add its own process id and the child's to
+// ".hunglists" and hang. update
 // succeeds; an ".updatefail" file holds the stderr text of a failing one, which
 // exits with the status in ".updatestatus" (1 without one), and a
 // ".holdupdate" file holds it until the file is removed. A ".hangupdate" file
@@ -84,6 +86,7 @@ fi
 if [ "$1" = list ]; then
   case " $* " in *" --json "*) ;; *) echo "Error: list without --json" >&2; exit 2 ;; esac
   case " $* " in *" --limit 0 "*) ;; *) echo "Error: list without --limit 0" >&2; exit 2 ;; esac
+  if [ -f .hanglist ]; then sleep 30 & echo "$$ $!" >> .hunglists; wait; fi
   while [ -f .holdlist ]; do sleep 0.02; done
   if [ -f .listslow ]; then exec sleep 3; fi
   if [ -f .listfail ]; then cat .listfail >&2; exit 1; fi
@@ -755,7 +758,7 @@ func TestBeads_answers_502_naming_no_path_when_bd_could_not_be_started(t *testin
 	t.Parallel()
 	stderr := &syncBuffer{}
 	b := startBeadWithStderr(t, "", stderr)
-	shop := b.project("shop", "sh")
+	shop := b.project("sh\x1bop", "sh")
 	b.ask("s1", shop)
 	b.awaitPrefixes("sh")
 	require.NoError(t, os.RemoveAll(shop), "setup: remove the project")
@@ -764,7 +767,8 @@ func TestBeads_answers_502_naming_no_path_when_bd_could_not_be_started(t *testin
 
 	b.requireError(got, 502, "bd show --json -- sh-7 failed: bd could not be started")
 	require.NotContains(t, got.body, b.root, "expected the body to name neither the project dir nor the bd path")
-	require.Equal(t, "bd show --json -- sh-7 in "+shop+": chdir "+shop+": no such file or directory\n", stderr.String(), "expected the bd failure on the stderr option")
+	shown := strings.Replace(shop, "\x1b", `\x1b`, 1)
+	require.Equal(t, "bd show --json -- sh-7 in "+shown+": chdir "+shown+": no such file or directory\n", stderr.String(), "expected the bd failure on the stderr option, its path escaped")
 }
 
 func TestBeads_the_asks_own_project_wins_on_a_shared_prefix_and_otherwise_the_first_by_path(t *testing.T) {

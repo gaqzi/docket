@@ -30,6 +30,9 @@ const (
 	// maxPromptBytes is the longest first prompt that holds a hand-off: rex is
 	// given it as one argument, and Linux takes at most 128 KiB in one.
 	maxPromptBytes = 102_400
+	// unattendedEnding ends the first prompt of the session that replaces one of
+	// a scheduled run.
+	unattendedEnding = "\n\nRun unattended."
 )
 
 // The lines a hand-off file is read by.
@@ -127,10 +130,12 @@ type landStep struct {
 }
 
 // Watch starts following the lands docket has typed, at once and then every 2
-// seconds, and returns. The following keeps the values of ctx and outlives it:
-// Close ends it and waits for it. After Close, Watch does nothing.
+// seconds, and starts the scheduler's passes, and returns. Both keep the values
+// of ctx and outlive it: Close ends them and waits for them. After Close, Watch
+// does nothing.
 func (s *Server) Watch(ctx context.Context) {
 	s.background.start(ctx, s.server.watch)
+	s.background.start(ctx, s.server.schedule)
 }
 
 // watch polls until ctx ends.
@@ -442,7 +447,8 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
-	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session))}
+	start := board.Started{Token: token, Window: window, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
+		Prompt: successorPrompt(old.Prompt, l.HandOff, handOffPath(s.logDir, l.Session), s.successorEnding(old.Token))}
 	if start.Window == "" {
 		if off, err := s.announceOpening(l, token); off || err != nil {
 			// Rex was not asked: a line that failed is tried at the next poll.
@@ -461,13 +467,24 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 	return token, nil
 }
 
+// successorEnding is what ends the first prompt of the session that replaces
+// the one in the tab of token. It takes mu.
+func (s *server) successorEnding(token string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.board.IsRunTab(token) {
+		return unattendedEnding
+	}
+	return ""
+}
+
 // successorPrompt is the first prompt of the session that replaces one started
 // with first: the hand-off, after the slash command first begins with, if any.
 // With no such command, a hand-off that begins with a slash gets a lead-in, so
-// that it runs no command of its own. When that is over maxPromptBytes, a
-// request to read file, which holds the hand-off, stands in the hand-off's
-// place.
-func successorPrompt(first, handOff, file string) string {
+// that it runs no command of its own. It ends with ending. When that is over
+// maxPromptBytes, a request to read file, which holds the hand-off, stands in
+// the hand-off's place.
+func successorPrompt(first, handOff, file, ending string) string {
 	command := ""
 	words := strings.FieldsFunc(first, isJavaScriptSpace)
 	if len(words) > 0 && strings.HasPrefix(words[0], "/") && words[0] != "/" {
@@ -477,10 +494,10 @@ func successorPrompt(first, handOff, file string) string {
 	if command == "" && strings.HasPrefix(strings.TrimLeftFunc(handOff, isJavaScriptSpace), "/") {
 		lead = "First prompt: "
 	}
-	if len(lead)+len(handOff) > maxPromptBytes {
-		return command + "Your hand-off is in " + file + ". Read it and carry on from it."
+	if len(lead)+len(handOff)+len(ending) > maxPromptBytes {
+		return command + "Your hand-off is in " + file + ". Read it and carry on from it." + ending
 	}
-	return lead + handOff
+	return lead + handOff + ending
 }
 
 // isJavaScriptSpace reports whether r is a space to JavaScript's \s and

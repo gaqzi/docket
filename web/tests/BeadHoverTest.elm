@@ -322,6 +322,7 @@ linking =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , scheduledFor = Nothing
           , messages = []
           }
         ]

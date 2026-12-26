@@ -1,0 +1,261 @@
+package board
+
+import (
+	"slices"
+	"time"
+
+	"docket/internal/log"
+)
+
+// The actions of the scheduler.
+const (
+	// ActionSchedulerSwitched is the owner turning the scheduler on or off.
+	ActionSchedulerSwitched = "scheduler.switched"
+	// ActionSchedulerStarted is the scheduler having opened a tab for a bead,
+	// which starts its run.
+	ActionSchedulerStarted = "scheduler.started"
+	// ActionSchedulerLeft is docket having found that a run is long over, which
+	// takes it out of the state files.
+	ActionSchedulerLeft = "scheduler.left"
+)
+
+const (
+	// SchedulerSession tags the lines the scheduler logs.
+	SchedulerSession = "scheduler"
+	// SchedulerFile is the name of the state file of the scheduler.
+	SchedulerFile = "scheduler"
+	// runKept is how long after its start a run that is over is kept.
+	runKept = 7 * 24 * time.Hour
+)
+
+// SchedulerSwitched is the data of a scheduler.switched line.
+type SchedulerSwitched struct {
+	Mark
+
+	On bool `json:"on"`
+}
+
+// SchedulerStarted is the data of a scheduler.started line: the bead and its
+// title, the directory of its project, the token and window of the run's tab
+// and the session that has reported in from it, "" when none has.
+type SchedulerStarted struct {
+	Epic    string `json:"epic"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+	Token   string `json:"token"`
+	Window  string `json:"window"`
+	Session string `json:"session,omitempty"`
+}
+
+// SchedulerLeft is the data of a scheduler.left line.
+type SchedulerLeft struct {
+	Epic string `json:"epic"`
+}
+
+// scheduler is what the scheduler has to remember.
+type scheduler struct {
+	// On is what the last scheduler.switched line says.
+	On bool
+	// Started holds each bead ever started.
+	Started []string
+	// Runs holds the runs not yet taken out, in the order they started.
+	Runs []run
+}
+
+// run is one bead the scheduler started.
+type run struct {
+	Epic, Title, Project string
+	StartedAt            time.Time
+	// Tabs are the run's first tab and those of its successors.
+	Tabs     []runTab
+	Sessions []string
+	// Status is what the last status line of the run's unit says.
+	Status runStatus
+	// Finished says that a status line after the start gave the run's unit the
+	// standing done or landed.
+	Finished bool
+	// The file has its whole shape, so that later stories add only the lines
+	// that set these: CardSinceDone says that a card was posted since the unit
+	// was done, Pasted and Block hold the text pasted with its Enter held back
+	// and the block it is in, and Nudged and Resumed say when docket last did
+	// so.
+	CardSinceDone bool
+	Pasted, Block string
+	Nudged        time.Time
+	Resumed       time.Time
+	Ended         time.Time
+	Why           string
+}
+
+// runsAreWhole reports whether each run has an epic, a project and a tab, each of
+// its tabs has a token and a window, and its epic is among those started.
+func (s *scheduler) runsAreWhole() bool {
+	return !slices.ContainsFunc(s.Runs, func(r run) bool {
+		return r.Epic == "" || r.Project == "" || len(r.Tabs) == 0 || !slices.Contains(s.Started, r.Epic) ||
+			slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == "" || t.Window == "" })
+	})
+}
+
+type runTab struct {
+	Token, Window string
+}
+
+type runStatus struct {
+	Standing, State, Why string
+}
+
+// landed reports whether the last status of the run's unit is landed.
+func (r run) landed() bool { return r.Status.Standing == "landed" }
+
+// over reports whether the run has landed or ended.
+func (r run) over() bool { return r.landed() || !r.Ended.IsZero() }
+
+// SchedulerOn reports whether the scheduler was last switched on. It is off
+// before any switch.
+func (s *State) SchedulerOn() bool {
+	return s.scheduler.On
+}
+
+// Scheduled reports whether the scheduler has ever started the bead.
+func (s *State) Scheduled(bead string) bool {
+	return slices.Contains(s.scheduler.Started, bead)
+}
+
+// IsRunTab reports whether token is that of a tab of a run the scheduler holds:
+// the run's first tab or one of a successor.
+func (s *State) IsRunTab(token string) bool {
+	return s.scheduler.runOfTab(token) != nil
+}
+
+// HasUnfinishedRun reports whether a run has had no status line with the
+// standing done or landed for its unit since it started.
+func (s *State) HasUnfinishedRun() bool {
+	return slices.ContainsFunc(s.scheduler.Runs, func(r run) bool { return !r.Finished })
+}
+
+// runOfTab returns the run one of whose tabs has the token, nil when there is
+// none.
+func (s *scheduler) runOfTab(token string) *run {
+	for i, r := range s.Runs {
+		if slices.ContainsFunc(r.Tabs, func(t runTab) bool { return t.Token == token }) {
+			return &s.Runs[i]
+		}
+	}
+	return nil
+}
+
+// scheduledFor returns the bead the scheduler opened the tab of the token for,
+// "" for any other tab.
+func (s *scheduler) scheduledFor(token string) string {
+	if r := s.runOfTab(token); r != nil {
+		return r.Epic
+	}
+	return ""
+}
+
+// isUnderWay reports whether the session is of a run that has neither ended nor
+// landed.
+func (s *scheduler) isUnderWay(session string) bool {
+	return slices.ContainsFunc(s.Runs, func(r run) bool { return !r.over() && slices.Contains(r.Sessions, session) })
+}
+
+// longOver returns the bead of each run that is over, started more than runKept
+// before now and with no session that onPage reports.
+func (s *scheduler) longOver(now time.Time, onPage func(session string) bool) []string {
+	var beads []string
+	for _, r := range s.Runs {
+		if r.over() && now.Sub(r.StartedAt) > runKept && !slices.ContainsFunc(r.Sessions, onPage) {
+			beads = append(beads, r.Epic)
+		}
+	}
+	return beads
+}
+
+// planSwitched takes a scheduler.switched line.
+func (s *scheduler) planSwitched(l log.Line) (func(), error) {
+	var d SchedulerSwitched
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.On = d.On }, nil
+}
+
+// planStarted takes a scheduler.started line.
+func (s *scheduler) planStarted(l log.Line) (func(), error) {
+	var d SchedulerStarted
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	if d.Epic == "" || d.Project == "" || d.Token == "" {
+		return nil, refuse(Invalid, "data of %s needs an epic, a project and a token", l.Action)
+	}
+	started := run{Epic: d.Epic, Title: d.Title, Project: d.Project, StartedAt: l.At, Tabs: []runTab{{d.Token, d.Window}}}
+	if d.Session != "" {
+		started.Sessions = []string{d.Session}
+	}
+	return func() {
+		if !slices.Contains(s.Started, d.Epic) {
+			s.Started = append(s.Started, d.Epic)
+		}
+		s.Runs = append(s.Runs, started)
+	}, nil
+}
+
+// planLinked takes a session.linked line, which puts the session in the run of
+// its tab.
+func (s *scheduler) planLinked(l log.Line) (func(), error) {
+	var d Linked
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	r := s.runOfTab(d.Tab)
+	if r == nil || slices.Contains(r.Sessions, l.Session) {
+		return nil, nil
+	}
+	return func() { r.Sessions = append(r.Sessions, l.Session) }, nil
+}
+
+// planSuccessor takes a session.started line, which under the session of a run
+// is the tab of its successor.
+func (s *scheduler) planSuccessor(l log.Line) (func(), error) {
+	var d Started
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return slices.Contains(r.Sessions, l.Session) })
+	if i < 0 || s.runOfTab(d.Token) != nil {
+		return nil, nil
+	}
+	return func() { s.Runs[i].Tabs = append(s.Runs[i].Tabs, runTab{d.Token, d.Window}) }, nil
+}
+
+// planStatus takes a status line, which can finish the run of its unit.
+func (s *scheduler) planStatus(l log.Line) (func(), error) {
+	var d map[string]any
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	// A field that is not text names no run and no standing.
+	text := func(name string) string {
+		value, _ := d[name].(string)
+		return value
+	}
+	i := slices.IndexFunc(s.Runs, func(r run) bool { return r.Project == text("project") && r.Epic == text("unit") })
+	if i < 0 {
+		return nil, nil
+	}
+	status := runStatus{Standing: text("standing"), State: text("state"), Why: text("why")}
+	return func() {
+		s.Runs[i].Status = status
+		s.Runs[i].Finished = s.Runs[i].Finished || status.Standing == "done" || status.Standing == "landed"
+	}, nil
+}
+
+// planLeft takes a scheduler.left line.
+func (s *scheduler) planLeft(l log.Line) (func(), error) {
+	var d SchedulerLeft
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.Runs = slices.DeleteFunc(s.Runs, func(r run) bool { return r.Epic == d.Epic }) }, nil
+}

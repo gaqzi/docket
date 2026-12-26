@@ -423,6 +423,7 @@ linking =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , scheduledFor = Nothing
           , messages = []
           }
         , { session = "s2"
@@ -440,6 +441,7 @@ linking =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , scheduledFor = Nothing
           , messages = []
           }
         ]

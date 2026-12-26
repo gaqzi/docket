@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -235,7 +236,10 @@ type server struct {
 	// opening holds, by token, a channel for each start now running, closed
 	// when it ends; guarded by mu.
 	opening map[string]chan struct{}
-	logDir  string
+	// earlyReports holds, by token, the last report of a tab the log did not
+	// have; guarded by mu.
+	earlyReports map[string]earlyReport
+	logDir       string
 	// landings holds each session whose land is now running, and each that docket
 	// has typed into since it started and whose landing has not been stopped
 	// since: called off, removed or ended; guarded by mu.
@@ -253,6 +257,13 @@ type server struct {
 	// heldEnter holds, by the step, the block a request was pasted into with its
 	// Enter held back. It covers a handoff.pasted line that could not be logged.
 	heldEnter map[landStep]string
+
+	// passes times the scheduler's passes, nil for one every passInterval.
+	passes <-chan time.Time
+	// kick asks for a pass at once; it holds one, so that asking never waits.
+	kick chan struct{}
+	// goos is the operating system, which sets the mode of a scheduled session.
+	goos string
 }
 
 // Server is docket's HTTP handler. It is safe for concurrent use.
@@ -274,9 +285,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 func (s *Server) Stopping() { s.stopping.Store(true) }
 
 // Close ends the prefix lookups, every other bd run, the landing watcher, the
-// sends to push devices and the colouring of files still running or waiting, and
-// returns once they have. It does not end the rex runs of a step under way: it
-// waits for the step, each run within its limit, and for the lines it logs. Call
+// scheduler, the sends to push devices and the colouring of files still running
+// or waiting, and returns once they have. It does not end the rex runs of a step
+// under way: it waits for the step, each run within its limit, and for the lines it logs. Call
 // Stopping first: it is Stopping that has a start, a land or a close of a tab
 // sent later get no answer and take no step, and without it a priority change
 // waiting its turn may still start its bd. Nothing else starts afterwards, and
@@ -362,6 +373,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		workspace:    workspace,
 		rex:          rex{program: rexRuns.Path, timeout: rexRuns.Limit, work: owner},
 		opening:      map[string]chan struct{}{},
+		earlyReports: map[string]earlyReport{},
 		logDir:       logDir,
 		started:      clk.Start(),
 		landings:     map[string]bool{},
@@ -369,6 +381,9 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		tried:        map[landStep]bool{},
 		heldEnter:    map[landStep]string{},
 		docket:       newDocketUse(),
+		passes:       set.passes,
+		kick:         make(chan struct{}, 1),
+		goos:         cmp.Or(set.goos, runtime.GOOS),
 	}
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
@@ -419,6 +434,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/cards/{id}/answer", s.postAnswer)
 	mux.HandleFunc("POST /api/cards/{id}/later", s.postLater)
 	mux.HandleFunc("POST /api/undo", s.postUndo)
+	mux.HandleFunc("POST /api/scheduler", s.postScheduler)
 	mux.HandleFunc("GET /api/projects", s.getProjects)
 	mux.HandleFunc("POST /api/sessions/start", s.postStart)
 	mux.HandleFunc("POST /api/sessions/{session}/started", s.postStarted)
@@ -593,9 +609,16 @@ func servePNG(image []byte) http.HandlerFunc {
 	}
 }
 
+// schedulerReply is what GET /api/board says of the scheduler.
+type schedulerReply struct {
+	On bool `json:"on"`
+}
+
 // boardReply is the body of GET /api/board.
 type boardReply struct {
 	board.View
+
+	Scheduler schedulerReply `json:"scheduler"`
 
 	Units    []work.Unit   `json:"units"`
 	Running  []runningLine `json:"running"`
@@ -730,6 +753,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
 	body.Undo, _ = s.board.LastChange()
+	body.Scheduler.On = s.board.SchedulerOn()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
@@ -896,7 +920,7 @@ func (s *server) logStatuses() {
 			continue
 		}
 		if _, err := s.record(u.Session, board.ActionStatus, standing); err != nil {
-			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", u.Unit, u.ProjectPath, err)
+			errout.Printf(s.stderr, "cannot log status of unit %s in %s: %v\n", escapeControl(u.Unit), escapeControl(u.ProjectPath), err)
 			continue
 		}
 		s.logged[[2]string{u.ProjectPath, u.Unit}] = standing

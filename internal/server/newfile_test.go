@@ -151,7 +151,7 @@ func TestServer_the_log_from_before_daily_files_is_closed_under_its_first_day(t 
 	require.True(t, strings.HasPrefix(readText(t, filepath.Join(filepath.Dir(path), "log-2026-03-06.jsonl")), old), "expected the closed file to hold the 2700 lines")
 	require.Equal(t, 2702, seq, "expected the seq of the new file's first line")
 	require.Equal(t, map[string]string{"c1": "open"}, got, "expected the ask on the board after a restart")
-	require.Len(t, atStart, 6, "expected the state files written at the first start")
+	require.Len(t, atStart, 7, "expected the state files written at the first start")
 }
 
 func TestServer_goes_on_in_the_same_log_file(t *testing.T) {
@@ -750,6 +750,8 @@ func everyRow() []row {
 		{"docket", "status", `{"unit":"dk-1","project":"/work/shop","standing":"working"}`},
 		{"p1", "file.opened", `{"session":"s1","project":"/work/shop","path":"a.go","status":200}`},
 		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`},
+		{"p1", "scheduler.switched", `{"on":true}`},
+		{"scheduler", "scheduler.started", `{"epic":"al-9","title":"A story","project":"/work/shop","token":"dk-30","window":"window:w1","session":"s13"}`},
 	})
 }
 
@@ -763,7 +765,7 @@ var actionConstant = regexp.MustCompile(`(?m)^(?:const|\s)\s*Action\w+\s*=\s*"([
 func requireEveryAction(t *testing.T, rows []row) {
 	t.Helper()
 	var logged []string
-	used := []string{"log.opened", "report.reviewed", "session.left", "unit.left", "project.known"}
+	used := []string{"log.opened", "report.reviewed", "session.left", "unit.left", "project.known", "scheduler.left"}
 	for _, pattern := range []string{"../board/*.go", "../log/*.go"} {
 		files, err := filepath.Glob(pattern)
 		require.NoError(t, err, "expected to list %s", pattern)

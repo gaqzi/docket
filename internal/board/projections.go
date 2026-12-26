@@ -22,6 +22,7 @@ type projections struct {
 	units         units
 	notifications notifications
 	resends       resends
+	scheduler     scheduler
 }
 
 func newProjections() projections {

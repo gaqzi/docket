@@ -108,6 +108,8 @@ one JSON file for each kind of thing:
   notifications.
 - `resends.json`: the ids that keep a request sent twice from counting
   twice, those of the current log file and of the one before it.
+- `scheduler.json`: whether the scheduler is on, each bead it has ever
+  started and its runs.
 
 A line of the log puts an entry in and a later line takes it out;
 nothing else changes them, so the same lines always give the same files.
@@ -169,8 +171,10 @@ points to rows of older files in its first line, and keeps those too.)
 2. Start docket on that log:
    `go run ./cmd/docket -rex false -log /tmp/r1/log.jsonl`. `-rex false`
    keeps this docket off your real tabs, which it would otherwise type
-   into, open and close for the landings in the copied log. It says that
-   it built its state files again, as the copy has no `projection`.
+   into, open and close for the landings in the copied log, and would
+   open unattended agents on your real epics if that log has the
+   scheduler switched on. It says that it built its state files again,
+   as the copy has no `projection`.
 
 3. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and

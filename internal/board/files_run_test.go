@@ -131,6 +131,12 @@ func nextDay() []log.Line {
 		leftRemoved(0, "s8"),
 		plain(0, "s12", board.ActionSessionLeft),
 		leftRemoved(0, "s13"),
+		// Two runs, the first of s9, whose successor is opened below, and one of
+		// them leaving.
+		line(0, "p1", board.ActionSchedulerSwitched, `{"on":true}`),
+		line(0, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w3","session":"s9"}`),
+		line(0, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-8","title":"Fonts","project":"/work/shop","token":"dk-31","window":"window:w4","session":"s1"}`),
+		line(0, "scheduler", "scheduler.left", `{"epic":"dk-8"}`),
 		line(0, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`),
 		line(0, "", board.ActionProjectKnown, `{"dir":"/work/blog"}`),
 

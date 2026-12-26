@@ -318,6 +318,9 @@ func TestServer_builds_a_state_file_it_cannot_use_again_from_the_log(t *testing.
 		{"missing", "answers.json", "", true, "docket built its state files again from the log: answers.json is missing or empty\n"},
 		{"of zero bytes", "answers.json", "", false, "docket built its state files again from the log: answers.json is missing or empty\n"},
 		{"cut off in the middle", "sessions.json", `{"format":2,"se`, false, "docket built its state files again from the log: sessions.json is not whole JSON\n"},
+		{"the scheduler's missing, with the copy holding it", "scheduler.json", "", true, "docket built its state files again from the log: scheduler.json is missing or empty\n"},
+		{"the scheduler's of zero bytes", "scheduler.json", "", false, "docket built its state files again from the log: scheduler.json is missing or empty\n"},
+		{"the scheduler's cut off", "scheduler.json", `{"format":2,"se`, false, "docket built its state files again from the log: scheduler.json is not whole JSON\n"},
 		// As a kill at the start of a log file leaves it.
 		{"from before the log file", "units.json", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, false, ""},
 	}
@@ -431,6 +434,7 @@ func TestServer_refuses_to_start_when_open_things_would_be_lost(t *testing.T) {
 			"cannot build the state files again, as no log file kept leads up to line 6: in the copy from the start of the log file at line 6, ",
 			"reports.json is missing or empty", "answers.json is missing or empty", "sessions.json is missing or empty",
 			"units.json is missing or empty", "notifications.json is missing or empty", "resends.json is missing or empty",
+			"scheduler.json is missing or empty",
 		}},
 		{"with the log gone and its state files left", []string{"log.jsonl"}, []string{empty}},
 		{"with the log gone and only a copy left", []string{"log.jsonl", "projection"}, []string{empty}},
@@ -573,7 +577,7 @@ func TestServer_writes_a_state_file_deleted_while_it_runs_again_for_the_next_new
 
 	e.startNewFile()
 
-	require.Len(t, projectionOf(t, folder), 6, "expected all six files again")
+	require.Len(t, projectionOf(t, folder), 7, "expected all seven files again")
 }
 
 func TestServer_stopped_before_its_first_line_starts_again(t *testing.T) {
@@ -859,10 +863,202 @@ func TestServer_starts_on_a_log_from_before_the_state_files_and_keeps_what_it_ho
 
 	require.NoError(t, err, "expected docket to start on FILE, projection/ and the report's file alone")
 	require.Equal(t, "docket built its state files again from the log: there were none\n", told, "expected the first start to say so")
-	require.Len(t, atStart, 6, "expected the state files written at the first start")
+	require.Len(t, atStart, 7, "expected the state files written at the first start")
 	require.Empty(t, again, "expected nothing to tell")
 	require.Equal(t, 200, got.do("GET", "/api/reports/r3", "p1", "").status, "expected r3")
 	got.requireJSON(`{"batch":"b5","text":"c12: Port 8080\n"}`, got.claim("s1"), 200)
+}
+
+// scheduledFolder is the folder of a docket that was switched on and started
+// al-e, with its state files written, and the board it showed. With newFile it
+// has gone on in a second log file, else it is still in its first.
+func scheduledFolder(t *testing.T, newFile bool) (folder string, shown map[string]any) {
+	t.Helper()
+	path := datedLog(t,
+		row{"p1", "scheduler.switched", `{"on":true}`},
+		row{"scheduler", "scheduler.started", `{"epic":"al-e","title":"Phone app","project":"/work/alpha","token":"dk-0a1b2c3d","window":"window:w9"}`})
+	at := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	if newFile {
+		at = dayAfter
+	}
+	e := startDaily(t, path, heldAt(at))
+	e.trigger()
+	shown, _ = e.boardAndSeq()
+	return filepath.Dir(path), shown
+}
+
+// Only a copy that is there and whole but for scheduler.json tells of a docket
+// from before the scheduler.
+func TestServer_builds_a_missing_scheduler_json_again_from_the_log(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		newFile bool
+		// gone is what is missing from the log's folder.
+		gone []string
+	}{
+		{"with the copy gone and an older log file kept", true, []string{"projection/scheduler.json", "log.from-*"}},
+		{"with the copy lacking another file too and an older log file kept", true, []string{"projection/scheduler.json", "log.from-*/scheduler.json", "log.from-*/units.json"}},
+		{"in the first log file, which never had a copy", false, []string{"projection/scheduler.json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			folder, want := scheduledFolder(t, tt.newFile)
+			before := projectionOf(t, folder)
+			remove(t, folder, tt.gone)
+
+			e, stderr, err := tryStart(t, folder)
+			require.NoError(t, err, "expected docket to start")
+			shown, _ := e.boardAndSeq()
+
+			require.Equal(t, "docket built its state files again from the log: scheduler.json is missing or empty\n", stderr, "expected stderr to say so")
+			require.Equal(t, want, shown, "expected the scheduler as before")
+			require.Equal(t, before, projectionOf(t, folder), "expected every state file as it was, with what the scheduler remembers")
+		})
+	}
+}
+
+func TestServer_refuses_to_start_when_what_the_scheduler_remembers_would_be_lost(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// gone is what is missing from the log's folder.
+		gone []string
+	}{
+		{"with the copy gone and no older log file", []string{"projection/scheduler.json", "log.from-*", "log-*.jsonl"}},
+		{"with the copy lacking another file too and no older log file", []string{"projection/scheduler.json", "log.from-*/scheduler.json", "log.from-*/units.json", "log-*.jsonl"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			folder, _ := scheduledFolder(t, true)
+			remove(t, folder, tt.gone)
+			before := keptIn(t, folder)
+
+			_, _, err := tryStart(t, folder)
+
+			require.ErrorContains(t, err, "cannot build the state files again, as no log file kept leads up to line 4", "expected docket to say what is missing")
+			require.Equal(t, before, keptIn(t, folder), "expected no log line and no state file changed")
+		})
+	}
+}
+
+// The state files a new log file starts with, scheduler.json among them, are
+// enough to start docket on it.
+func TestServer_starts_on_a_new_log_file_with_the_scheduler_as_it_was_with_no_older_file(t *testing.T) {
+	t.Parallel()
+	folder, want := scheduledFolder(t, true)
+	before := projectionOf(t, folder)
+	remove(t, folder, []string{"log.from-*", "log-*.jsonl"})
+
+	requireStartsAsItWas(t, folder, want, before)
+}
+
+func TestServer_starts_on_a_new_log_file_with_the_scheduler_as_it_was_written_under_format_1(t *testing.T) {
+	t.Parallel()
+	folder, want := scheduledFolder(t, true)
+	before := projectionOf(t, folder)
+	asFirstSchedulerFormat(t, folder)
+
+	requireStartsAsItWas(t, folder, want, before)
+}
+
+// requireStartsAsItWas requires docket to start on the folder with nothing told,
+// the board it showed and the state files it had.
+func requireStartsAsItWas(t *testing.T, folder string, want map[string]any, files map[string]string) {
+	t.Helper()
+	e, stderr, err := tryStart(t, folder)
+	require.NoError(t, err, "expected docket to start")
+	shown, _ := e.boardAndSeq()
+
+	require.Empty(t, stderr, "expected nothing told")
+	require.Equal(t, want, shown, "expected the scheduler still on")
+	require.Equal(t, files, projectionOf(t, folder), "expected every state file as it was, with the run")
+}
+
+// asFirstSchedulerFormat rewrites projection/scheduler.json of the log's folder
+// as one of format 1.
+func asFirstSchedulerFormat(t *testing.T, folder string) {
+	t.Helper()
+	text := readText(t, filepath.Join(folder, "projection", "scheduler.json"))
+	_, rest, found := strings.Cut(text, ",")
+	require.True(t, found, "setup: expected a format in scheduler.json")
+	replaceState(t, folder, "scheduler.json", `{"format":1,`+rest)
+}
+
+// A docket from before the scheduler, still in its first log file, leaves no
+// copy and no scheduler.json.
+func TestServer_starts_silently_on_a_first_log_file_from_before_the_scheduler(t *testing.T) {
+	t.Parallel()
+	path := datedLog(t, otherRows(1)...)
+	folder := filepath.Dir(path)
+	startDaily(t, path, heldAt(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC))).trigger()
+	remove(t, folder, []string{"projection/scheduler.json"})
+
+	e, stderr, err := tryStart(t, folder)
+	require.NoError(t, err, "expected docket to start")
+	shown := e.visible()["scheduler"]
+
+	require.Empty(t, stderr, "expected nothing told")
+	require.Equal(t, map[string]any{"on": false}, shown, "expected the scheduler off")
+}
+
+// A docket from before the scheduler wrote no scheduler.json, neither in
+// projection/ nor in the copy from the start of a log file. No older log file is
+// kept here, so docket can go on only from that copy.
+func TestServer_takes_a_copy_without_scheduler_json_as_whole_and_starts_a_new_log_file_on_it(t *testing.T) {
+	t.Parallel()
+	nothing := func(*env) {}
+	switchOn := func(e *env) {
+		e.t.Helper()
+		e.requireOK(e.exec(changed("p1:s1", pageRequest("/api/scheduler", `{"on":true}`))))
+	}
+	tests := []struct {
+		name string
+		// since is what is done in the log file of the copy.
+		since func(e *env)
+		gone  []string
+		on    bool
+	}{
+		{"nor does projection/ hold one", nothing, []string{"projection/scheduler.json", "log.from-*/scheduler.json"}, false},
+		{"though projection/ holds one", nothing, []string{"log.from-*/scheduler.json"}, false},
+		{"with a switch logged since the copy", switchOn, []string{"projection/scheduler.json", "log.from-*/scheduler.json"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := freshDaily(t)
+			e.post("s1", "story-1", "Which port?")
+			e.requireOK(e.withdraw("s1", `["c1"]`))
+			e.startNewFile()
+			folder := filepath.Dir(e.path)
+			tt.since(e)
+			e.srv.Close()
+			removeAny(t, folder, append(tt.gone, "log-*.jsonl"))
+			stderr := &syncBuffer{}
+
+			got := e.restartDaily(server.WithStderr(stderr))
+			shown := got.visible()["scheduler"]
+			got.startNewFile()
+
+			require.Equal(t, map[string]any{"on": tt.on}, shown, "expected the scheduler as the log says")
+			require.Contains(t, projectionOf(t, folder)["scheduler"], `"On":`+strconv.FormatBool(tt.on), "expected scheduler.json written")
+			require.Empty(t, stderr.String(), "expected nothing told")
+		})
+	}
+}
+
+// removeAny removes from the folder what the patterns match, if anything.
+func removeAny(t *testing.T, folder string, patterns []string) {
+	t.Helper()
+	for _, pattern := range patterns {
+		found, err := filepath.Glob(filepath.Join(folder, pattern))
+		require.NoError(t, err, "setup: list %s", pattern)
+		for _, path := range found {
+			require.NoError(t, os.RemoveAll(path), "setup: remove %s", path)
+		}
+	}
 }
 
 // closedNow is the name FILE gets when it is closed, in UTC.

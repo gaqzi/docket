@@ -56,6 +56,11 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 	if err != nil {
 		return nil, err
 	}
+	if first.Action == log.ActionOpened {
+		if err := s.markLostSchedulerFile(texts, first.Seq); err != nil {
+			return nil, err
+		}
+	}
 	lines := s.log.Lines()
 	state, damaged, err := board.Load(texts, first.Seq, lines[len(lines)-1].Seq)
 	if err != nil {
@@ -67,13 +72,50 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 	if state, err = s.rebuild(); err != nil {
 		return nil, err
 	}
-	if len(texts) == 0 {
+	switch {
+	case len(texts) == 0:
 		damaged = []string{"there were none"}
+	// The first log file has no copy that could tell whether the file was lost:
+	// it was if the log has lines for it.
+	case first.Action != log.ActionOpened && texts[board.SchedulerFile] == nil && hasTakenLine(state, board.SchedulerFile):
+		damaged = append(damaged, board.SchedulerFile+".json is missing or empty")
 	}
 	for _, why := range damaged {
 		errout.Printf(s.stderr, "docket built its state files again from the log: %s\n", why)
 	}
 	return state, nil
+}
+
+// hasTakenLine reports whether a line has changed what the named state file of
+// state holds.
+func hasTakenLine(state *board.State, name string) bool {
+	return slices.ContainsFunc(state.StateFiles(), func(f board.StateFile) bool { return f.Name == name && f.Seq > 0 })
+}
+
+// markLostSchedulerFile makes the scheduler's file, when texts lack it, an empty
+// one, which is then built again as any other damaged file. It leaves it out when
+// the copy from the start of the log file at seq lacks it too and is otherwise
+// whole, as a docket from before the scheduler leaves it. texts of no file at all
+// are left as they are. It fails when the copy cannot be read.
+func (s *server) markLostSchedulerFile(texts map[string][]byte, seq int) error {
+	if _, found := texts[board.SchedulerFile]; found || len(texts) == 0 {
+		return nil
+	}
+	start, err := s.stateFiles.ReadStart(seq)
+	if err != nil {
+		return err
+	}
+	if _, held := start[board.SchedulerFile]; !held {
+		whole, _, err := board.Load(start, 0, seq-1)
+		if err != nil {
+			return fmt.Errorf("cannot read the copy of the state files from line %d: %w", seq, err)
+		}
+		if whole != nil {
+			return nil
+		}
+	}
+	texts[board.SchedulerFile] = nil
+	return nil
 }
 
 // rebuild returns the state that the log alone gives: it goes back to the newest log

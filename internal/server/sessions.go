@@ -322,11 +322,40 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	linked := s.board.IsLinked(session, req.Tab)
 	if !s.board.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, board.ActionLinked, req); err != nil {
+			s.rememberIfTabUnknown(err, req.Tab, earlyReport{session: session, arrived: arrived})
 			s.writeFailure(w, err)
 			return
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
+// earlyReport is a session that reported in from a tab before the log had it,
+// and the seq of the board's last line when the report arrived.
+type earlyReport struct {
+	session string
+	arrived int
+}
+
+// rememberIfTabUnknown keeps the report when err says that the log does not have
+// its tab. The mod takes that answer as final, so a scheduled run whose tab is
+// logged later would otherwise never get its session. The caller holds s.mu.
+func (s *server) rememberIfTabUnknown(err error, token string, report earlyReport) {
+	if refusal, ok := errors.AsType[*board.RefusalError](err); ok && refusal.Kind == board.NotFound {
+		s.earlyReports[token] = report
+	}
+}
+
+// linkEarlyReport logs the link of the session that reported in from the tab of
+// the token before the log had it, unless none did or it has ended since. The
+// caller holds s.mu, and is between rex.limited and the call of its func.
+func (s *server) linkEarlyReport(token string) error {
+	report, found := s.earlyReports[token]
+	if !found || s.board.EndedSince(report.session, report.arrived) {
+		return nil
+	}
+	_, err := s.recordStep(report.session, board.ActionLinked, board.Linked{Tab: token})
+	return err
 }
 
 // seqNow returns the seq of the board's last line. It takes mu, and so waits for

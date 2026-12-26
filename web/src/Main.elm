@@ -8534,7 +8534,7 @@ viewSession model session sources slots =
             }
     in
     (session.firstPrompt
-        |> Maybe.map (\prompt -> Piece.startedStack prompt session.landing session.landNote)
+        |> Maybe.map (\prompt -> Piece.startedStack prompt session.scheduledFor session.landing session.landNote)
         |> Maybe.withDefault Piece.removableStack
     )
         (headingOf session)

@@ -18,14 +18,14 @@ func TestServer_a_status_that_cannot_be_logged_is_written_to_the_stderr_option(t
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
 	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-9"),
-		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/docket\ntitle: Style guide\n"+liveRecord)
+		"version: 1\nunit: dk-9\nstanding: working\nproject: /p/do\x1b[31mcket\ntitle: Style guide\n"+liveRecord)
 	stderr := &syncBuffer{}
 	srv, fl := startWithSessionsAndStderr(t, sessions, stderr)
 	fl.fail = true
 
 	boardUnits(t, srv)
 
-	require.Equal(t, "cannot log status of unit dk-9 in /p/docket: cannot write the log: disk full\n", stderr.String(), "expected the status failure on the stderr option")
+	require.Equal(t, `cannot log status of unit dk-9 in /p/do\x1b[31mcket: cannot write the log: disk full`+"\n", stderr.String(), "expected the status failure on the stderr option, its project escaped")
 }
 
 func TestServer_a_filed_report_whose_seq_cannot_be_written_into_its_folder_writes_the_failure_to_the_stderr_option(t *testing.T) {

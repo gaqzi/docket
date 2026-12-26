@@ -232,6 +232,7 @@ type alias Session =
     , name : Maybe String -- the session's name; its id stands for none
     , lastPrompt : Maybe String -- the owner's last message, sent while idle
     , lastMessageDoc : RichText.Doc -- its last response, sent while idle; [] for none
+    , scheduledFor : Maybe String -- the bead the scheduler started it for
     , messages : List Message -- the owner's, not picked up, oldest first
     }
 
@@ -353,6 +354,7 @@ mergeSession changed sessions =
                     , name = changed.name
                     , lastPrompt = changed.lastPrompt
                     , lastMessageDoc = keepEqual old.lastMessageDoc changed.lastMessageDoc
+                    , scheduledFor = changed.scheduledFor
                     , messages = changed.messages
                 }
             )
@@ -496,6 +498,7 @@ sessionDecoder =
         |> andMap (Decode.maybe (Decode.field "name" Decode.string))
         |> andMap (Decode.maybe (Decode.field "lastPrompt" Decode.string))
         |> andMap lastMessageDocDecoder
+        |> andMap (Decode.maybe (Decode.field "scheduledFor" Decode.string))
         |> andMap (Decode.oneOf [ Decode.field "messages" (Decode.list messageDecoder), Decode.succeed [] ])
 
 
@@ -838,6 +841,7 @@ encodeSession cardEncoder session =
                 else
                     [ ( "lastMessageDoc", RichText.encode session.lastMessageDoc ) ]
                )
+            ++ (session.scheduledFor |> Maybe.map (\bead -> [ ( "scheduledFor", Encode.string bead ) ]) |> Maybe.withDefault [])
             ++ (if List.isEmpty session.messages then
                     []
 

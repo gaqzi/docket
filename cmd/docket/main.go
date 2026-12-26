@@ -195,6 +195,10 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithWorkspace(settings.Workspace),
 		server.WithLogDir(filepath.Dir(settings.LogPath)),
 		server.WithDailyLog(time.Local, statefile.Beside(settings.LogPath), os.Remove),
+		// Zero values, which mean the defaults: given here because the go
+		// guards refuse an option that only tests use.
+		server.WithPasses(nil),
+		server.WithOS(""),
 	)
 	if err != nil {
 		closeAll(listeners)

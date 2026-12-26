@@ -178,6 +178,13 @@ type Started struct {
 	Prompt  string `json:"prompt"`
 }
 
+// StartedTab returns the data of the session.started line of the tab, and
+// whether the state holds it.
+func (s *sessions) StartedTab(token string) (Started, bool) {
+	t, ok := s.Tabs[token]
+	return t.Started, ok
+}
+
 // Linked is the data of a session.linked line, logged under the Claude session
 // id: the token of the tab the session runs in.
 type Linked struct {
@@ -303,10 +310,16 @@ func (s *sessions) replacedBy(sess *session) string {
 	if sess.ReplacedTab == "" {
 		return ""
 	}
-	id, linked := sess.ReplacedTab, 0
-	for _, next := range s.Board {
-		if next.Tab == sess.ReplacedTab && next.Linked > linked {
-			id, linked = next.ID, next.Linked
+	return cmp.Or(s.LinkedFrom(sess.ReplacedTab), sess.ReplacedTab)
+}
+
+// LinkedFrom returns the session that last reported in from the tab, "" when
+// none has.
+func (s *sessions) LinkedFrom(tab string) string {
+	id, linked := "", 0
+	for _, sess := range s.Board {
+		if sess.Tab == tab && sess.Linked > linked {
+			id, linked = sess.ID, sess.Linked
 		}
 	}
 	return id

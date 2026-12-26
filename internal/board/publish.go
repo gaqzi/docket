@@ -33,6 +33,7 @@ func (s *State) subscribe() []*subscriber {
 			ActionPosted:     s.planPosted, ActionAnswered: s.planAnswered, ActionLater: s.planLater, ActionUndone: s.planUndone,
 			ActionSent: s.planSent, ActionWithdrawn: s.planWithdrawn, ActionRemoved: s.planCardsRemoved,
 			ActionFileOpened: planNothing, ActionPrioritized: planNothing,
+			ActionSchedulerStarted: s.planRunMarked,
 		}},
 		{name: "reports", format: 2, holds: &s.reports, takes: map[string]planner{
 			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
@@ -64,6 +65,13 @@ func (s *State) subscribe() []*subscriber {
 			ActionNotifyOff: s.notifications.planOff, ActionForgotten: s.notifications.planOff,
 		}},
 		{name: "resends", format: 2, holds: &s.resends, takes: map[string]planner{log.ActionOpened: s.resends.planOpened}, every: s.resends.planMarked},
+		// Its first format is 2, as Load does not use one of firstFormat as it stands.
+		{name: SchedulerFile, format: 2, holds: &s.scheduler, takes: map[string]planner{
+			log.ActionOpened: planNothing, ActionStatus: s.scheduler.planStatus,
+			ActionStarted: s.scheduler.planSuccessor, ActionLinked: s.scheduler.planLinked,
+			ActionSchedulerSwitched: s.scheduler.planSwitched, ActionSchedulerStarted: s.scheduler.planStarted,
+			ActionSchedulerLeft: s.scheduler.planLeft,
+		}},
 	}
 }
 

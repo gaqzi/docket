@@ -95,6 +95,22 @@ func pathsIn(folder string, names []string) []string {
 	return paths
 }
 
+func TestLog_Before_is_nil_when_the_nearest_older_closed_file_does_not_end_just_before_the_line(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	// The file that held lines 3 and 4 is gone.
+	writeFiles(t, folder, map[string]string{
+		"log-2026-03-01.jsonl": logLine(1) + "\n" + logLine(2) + "\n",
+		"log.jsonl":            startedLine(5, 4, "[]", "[]") + "\n",
+	})
+	l := openLog(t, filepath.Join(folder, "log.jsonl"))
+
+	got, err := l.Before(5)
+
+	require.NoError(t, err, "expected Before to read the folder")
+	require.Nil(t, got, "expected no file to lead up to line 5")
+}
+
 func TestClosedFiles_fails_when_it_cannot_look(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

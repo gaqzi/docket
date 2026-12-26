@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"docket/internal/log/internal/datedname"
@@ -25,15 +24,13 @@ type Entry struct {
 	Data            any
 }
 
-// Next is a file that can follow the current one: its lines, and the rows its
-// first line names, those to apply and those of repeats, each in seq order.
+// Next is a file that can follow the current one: its one line, and the name the
+// current one is closed under.
 type Next struct {
-	Apply, Repeats []Row
-	Lines          []Line
-	// started is the data of the first line, and text the lines as the new file
-	// holds them.
-	started Started
-	text    []byte
+	Line   Line
+	closed string
+	// text is the line as the new file holds it.
+	text []byte
 }
 
 // First returns the file's first line, and whether it has one.
@@ -73,63 +70,14 @@ func (l *Log) ClosedName(zone *time.Location) (string, error) {
 	}
 }
 
-// Next returns the file that starts with a log.started line of started and then
-// the entries, all dated at and with the seqs that run on. It writes nothing.
-// It fails when started names a row that neither the current file, as
-// started.Closed, holds nor its own first line names to apply, and when data
-// cannot be encoded.
-func (l *Log) Next(at time.Time, started Started, entries []Entry) (Next, error) {
-	next := Next{started: started}
-	var err error
-	if next.Apply, err = l.rowsHeld(started.Closed, started.Apply); err != nil {
-		return Next{}, fmt.Errorf("cannot name the rows to apply: %w", err)
+// Next returns the file that holds a log.opened line, dated at and with the seq
+// after the last, and that closes the current one as closed. It writes nothing.
+func (l *Log) Next(at time.Time, closed string) (Next, error) {
+	line, text, err := encodeLine(1, l.nextSeq(), at, Entry{Action: ActionOpened, Data: struct{}{}})
+	if err != nil {
+		return Next{}, fmt.Errorf("cannot build the new log: %w", err)
 	}
-	if next.Repeats, err = l.rowsHeld(started.Closed, started.Repeats); err != nil {
-		return Next{}, fmt.Errorf("cannot name the rows of repeats: %w", err)
-	}
-	first := Entry{Action: ActionStarted, Data: started}
-	for i, entry := range append([]Entry{first}, entries...) {
-		line, text, err := encodeLine(i+1, l.nextSeq()+i, at, entry)
-		if err != nil {
-			return Next{}, fmt.Errorf("cannot build the new log: %w", err)
-		}
-		next.Lines = append(next.Lines, line)
-		next.text = append(next.text, text...)
-	}
-	return next, nil
-}
-
-// rowsHeld returns the rows named, in seq order, from the lines held, which are
-// those of the file closed, and from the rows to apply.
-func (l *Log) rowsHeld(closed string, named []Rows) ([]Row, error) {
-	var rows []Row
-	for _, of := range named {
-		for _, seq := range of.Seqs {
-			row, ok := l.rowHeld(closed, of.File, seq)
-			if !ok {
-				return nil, fmt.Errorf("the log does not hold seq %d of %q", seq, of.File)
-			}
-			rows = append(rows, row)
-		}
-	}
-	slices.SortFunc(rows, func(a, b Row) int { return cmp.Compare(a.Seq, b.Seq) })
-	return rows, nil
-}
-
-// rowHeld returns the row of file with the seq, and whether the Log holds it.
-func (l *Log) rowHeld(closed, file string, seq int) (Row, bool) {
-	if file == closed {
-		place, found := slices.BinarySearchFunc(l.lines, seq, func(line Line, seq int) int { return cmp.Compare(line.Seq, seq) })
-		if !found {
-			return Row{}, false
-		}
-		return Row{File: file, Line: l.lines[place]}, true
-	}
-	place, found := slices.BinarySearchFunc(l.apply, seq, func(r Row, seq int) int { return cmp.Compare(r.Seq, seq) })
-	if !found || l.apply[place].File != file {
-		return Row{}, false
-	}
-	return l.apply[place], true
+	return Next{Line: line, closed: closed, text: text}, nil
 }
 
 // Start closes the current file under the name next was built with and goes on
@@ -153,7 +101,7 @@ func (l *Log) Start(next Next) error {
 	if err != nil {
 		return fmt.Errorf("cannot write the new log %s: %w", fresh, err)
 	}
-	if err := replace(l.path, fresh, filepath.Join(filepath.Dir(l.path), next.started.Closed)); err != nil {
+	if err := replace(l.path, fresh, filepath.Join(filepath.Dir(l.path), next.closed)); err != nil {
 		return errors.Join(err, discard(file, fresh))
 	}
 	l.goOnIn(file, next)
@@ -242,8 +190,7 @@ func (l *Log) goOnIn(file File, next Next) {
 	}
 	*l = Log{
 		file: file, path: l.path, now: l.now, dropped: l.dropped,
-		size: int64(len(next.text)), lines: slices.Clone(next.Lines),
-		started: next.started, apply: slices.Clone(next.Apply), repeats: slices.Clone(next.Repeats),
+		size: int64(len(next.text)), lines: []Line{next.Line},
 		unsyncedFolder: true,
 	}
 }

@@ -90,6 +90,9 @@ func startListening(t *testing.T, cmd *exec.Cmd) string {
 	reading.Go(func() {
 		out := bufio.NewReader(stderr)
 		line, err := out.ReadString('\n')
+		if strings.HasPrefix(line, "docket built its state files again") {
+			line, err = out.ReadString('\n')
+		}
 		if err != nil && !errors.Is(err, io.EOF) {
 			t.Errorf("expected to read the binary's first line: %v", err)
 		}

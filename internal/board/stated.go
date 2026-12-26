@@ -5,11 +5,11 @@ package board
 // while the board does not.
 type statedSession struct {
 	ID, Project string
-	// Unflagged is the seq of the last line that took the idle flag of its state
-	// away, Removed that of the line that removed it while the board did not
+	// unflagged is the seq of the last line that took the idle flag of its state
+	// away, removed that of the line that removed it while the board did not
 	// hold it; 0 for none.
 	Unflagged, Removed int
-	// Closed says that its tab was closed while the board did not hold it.
+	// closed says that its tab was closed while the board did not hold it.
 	Closed bool
 }
 
@@ -52,7 +52,7 @@ func (s *sessions) changeState(id string, seq int, change func()) {
 // 0 unless its state flags it and it has no card neither sent nor withdrawn, is
 // not replaced, and is not landing, landed or waiting for its hand-off.
 func (s *State) idleSince(sess *session, sv SessionView) int64 {
-	if len(sess.outstandingCards()) > 0 || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote {
+	if len(s.outstandingCards(sess.ID)) > 0 || sess.ReplacedTab != "" || sv.Landing || sv.LandNote == landedNote || sv.LandNote == waitingNote {
 		return 0
 	}
 	return s.States[sess.ID].idleFlag()

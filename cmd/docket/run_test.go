@@ -719,6 +719,7 @@ func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *te
 			err := r.stop(t)
 
 			want := []string{
+				"docket built its state files again from the log: there were none",
 				"log line 2 was cut off: dropped its 40 bytes",
 				"docket on http://127.0.0.1:" + port + "/",
 			}

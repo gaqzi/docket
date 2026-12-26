@@ -2,7 +2,6 @@ package board
 
 import (
 	"encoding/json"
-	"slices"
 	"strconv"
 	"time"
 
@@ -66,23 +65,19 @@ type SessionStateLine struct {
 
 type heldState struct {
 	State SessionState
-	// Changed is the seq of the line that last changed the state, messageSeq and
-	// promptSeq those of the lines that hold its message and its prompt, which a
-	// sameMessage or a samePrompt line does not.
-	Changed, messageSeq, promptSeq int
-	// stateSeq is that of the state line, and idleRows those a replay needs to
-	// begin the current run of idle states as it began, the lines they keep a
-	// message or a prompt from aside; none when the state is not idle.
-	stateSeq int
-	idleRows []int
+	// Changed is the seq of the line that last changed the state.
+	Changed int
 	// IdleSince is the time, in unix ms, of the state line that began the
 	// current run of idle states, 0 when the state is not idle. Off says that
 	// docket was turned off in the session since the state.
 	IdleSince int64
 	Off       bool
-	// messageDoc is the last message rendered, nil until a view first needs it,
-	// so that replaying a log renders none.
-	messageDoc []richtext.Block
+}
+
+// messageDoc is a session's last message and its trees.
+type messageDoc struct {
+	message string
+	doc     []richtext.Block
 }
 
 // SessionState returns the state the session's last session.state line left,
@@ -114,7 +109,7 @@ func (s *sessions) OffSinceLand(id string) bool {
 	return s.Off[id]
 }
 
-// planDocketOff is planAction for a session.docket-off line. It keeps what the
+// planDocketOff takes a session.docket-off line. It keeps what the
 // session last said it is doing, marked as from before docket was turned off.
 func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 	var d map[string]any
@@ -144,7 +139,7 @@ func readStateMark(l log.Line) (Mark, error) {
 	return readMark(l)
 }
 
-// planSessionState is planAction for a session.state line.
+// planSessionState takes a session.state line.
 func (s *sessions) planSessionState(l log.Line) (func(), error) {
 	var d SessionStateLine
 	if err := decode(l, &d); err != nil {
@@ -163,19 +158,14 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 		return nil, refuse(NotFound, "session %s holds no message for samePrompt to keep", l.Session)
 	}
 	return func() {
-		state, messageSeq, promptSeq := d.SessionState, l.Seq, l.Seq
+		state := d.SessionState
 		if d.SamePrompt {
-			state.LastPrompt, promptSeq = held.LastPrompt, s.States[l.Session].promptSeq
+			state.LastPrompt = held.LastPrompt
 		}
 		if d.SameMessage {
-			state.LastMessage, messageSeq = held.LastMessage, s.States[l.Session].messageSeq
+			state.LastMessage = held.LastMessage
 		}
-		previous := s.States[l.Session]
-		next := &heldState{State: state, Changed: l.Seq, messageSeq: messageSeq, promptSeq: promptSeq, stateSeq: l.Seq,
-			IdleSince: idleRunStart(previous, state.Status, l.At)}
-		if state.Status == statusIdle {
-			next.idleRows = idleRunRows(previous, d.SameMessage || d.SamePrompt, l.Seq)
-		}
+		next := &heldState{State: state, Changed: l.Seq, IdleSince: idleRunStart(s.States[l.Session], state.Status, l.At)}
 		s.noteStated(l.Session, state.Project)
 		s.changeState(l.Session, l.Seq, func() { s.States[l.Session] = next })
 	}, nil
@@ -191,27 +181,6 @@ func idleRunStart(previous *heldState, status string, at time.Time) int64 {
 		return since
 	}
 	return at.UnixMilli()
-}
-
-// idleRunRows returns the idleRows of an idle state said by the line at seq,
-// following previous, nil for a session that holds no state. A run begun by a
-// line that keeps a message or a prompt also takes the line that changed the
-// state before the run, without which the run would reach back to the line kept
-// from.
-func idleRunRows(previous *heldState, keeps bool, seq int) []int {
-	switch {
-	case previous.idleFlag() != 0:
-		return previous.idleRows
-	case keeps:
-		return []int{previous.Changed, seq}
-	}
-	return []int{seq}
-}
-
-// needs reports whether a replay needs the line at seq to hold the state as it
-// is, the lines that the needed ones keep a message or a prompt from aside.
-func (h *heldState) needs(seq int) bool {
-	return seq == h.stateSeq || seq == h.Changed || slices.Contains(h.idleRows, seq)
 }
 
 // idleFlag returns since when a session with nothing else to show for itself is
@@ -239,14 +208,16 @@ func (s *State) waiting(id string) *Waiting {
 	if w.Message == "" {
 		return w
 	}
-	w.MessageDoc = held.renderedMessage()
+	w.MessageDoc = s.renderedMessage(id)
 	return w
 }
 
-// renderedMessage is the last message parsed as markdown.
-func (h *heldState) renderedMessage() []richtext.Block {
-	if h.messageDoc == nil {
-		h.messageDoc = richtext.Markdown(h.State.LastMessage)
+// renderedMessage is the last message of the session, which holds a state,
+// parsed as markdown.
+func (s *State) renderedMessage(id string) []richtext.Block {
+	message := s.States[id].State.LastMessage
+	if rendered := s.messageDocs[id]; rendered.message != message {
+		s.messageDocs[id] = messageDoc{message, richtext.Markdown(message)}
 	}
-	return h.messageDoc
+	return s.messageDocs[id].doc
 }

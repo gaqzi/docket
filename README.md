@@ -92,23 +92,53 @@ record holds no text of a card, an answer or a message.
 
 Closed log files lie beside the log, each named by the day of its first
 line (`log-2026-03-10.jsonl`), with a number added when the name is
-taken (`log-2026-03-10-2.jsonl`). A new file is started by the first
-line written after midnight in the server's timezone while the board is
-empty. Docket keeps the last 8 log files, the current one included, and
-an older one for as long as one of those 8 points to it (names a row of
-it in its first line); the others are deleted when a new file is
-started. An older file kept that way may have lost the files it points
-to itself, so docket may not start on it alone, and the block below
-stops at the first of them that is gone.
+taken (`log-2026-03-10-2.jsonl`). A new file is started after a line
+written on a later day than the file's first, in the server's timezone,
+that leaves the board empty of cards.
+
+What is still open is also in the folder `projection` beside the log,
+one JSON file for each kind of thing:
+
+- `reports.json`: reports not reviewed.
+- `answers.json`: answers no session has picked up.
+- `sessions.json`: sessions, their tabs and earlier threads, and the
+  project folders.
+- `units.json`: the last status of each piece of work.
+- `notifications.json`: the devices signed up, and the key that signs
+  notifications.
+- `resends.json`: the ids that keep a request sent twice from counting
+  twice, those of the current log file and of the one before it.
+
+A line of the log puts an entry in and a later line takes it out;
+nothing else changes them, so the same lines always give the same files.
+A file with no entries means that nothing is open. Docket starts from
+these files and the current log file. Beside the log, `log.from-41`
+holds the same files as they were when the log file whose first line has
+seq 41 was started.
+
+You can delete `projection`, or any file in it: at its next start docket
+builds them again from the newest log file whose `log.from-` folder is
+whole, or from one that starts at seq 1, and says so on stderr. A file
+that is empty (zero bytes) counts as missing. Do not delete the
+`log.from-` folders: what they hold may be in no log file any more. Keep
+each log in a folder of its own, as `projection` and `reports` belong to
+one log.
+
+Docket keeps the last 8 log files, the current one included, and any
+older one that holds the line of a report not reviewed. The others are
+deleted when a new file is started. (A log file from before `projection`
+points to rows of older files in its first line, and keeps those too.)
 
 1. Run the block below with `sh` or `bash` (in fish, start `bash`
    first). In a new folder that only you can enter, it copies the
-   report's folder to where docket looks for it and, beside it, cuts the
-   file that holds the report's line at that line, as `log.jsonl`, and
-   copies the files its first line points to, leaving out the key that
-   signs notifications (the copy still holds the addresses and keys of
-   the devices they are on for). Where `/tmp/r1` already exists this
-   stops and writes nothing: remove it, or use another name throughout.
+   report's folder to where docket looks for it (without its `reviewed`
+   file, as docket lets go of a reviewed report) and, beside it, cuts
+   the file that holds the report's line at that line, as `log.jsonl`,
+   and copies the state files from the start of that log file, or the
+   files its first line points to, leaving out the key that signs
+   notifications (the copy still holds the addresses and keys of the
+   devices they are on for). Where `/tmp/r1` already exists this stops
+   and writes nothing: remove it, or use another name throughout.
 
    ```sh
    (
@@ -116,6 +146,7 @@ stops at the first of them that is gone.
      mkdir -m 700 /tmp/r1
      mkdir /tmp/r1/reports
      cp -r ~/.local/state/docket/reports/r1 /tmp/r1/reports/r1
+     rm -f /tmp/r1/reports/r1/reviewed
      seq=$(cat /tmp/r1/reports/r1/seq)
      cd ~/.local/state/docket
      # The report's file starts at the highest seq that is not past its line.
@@ -124,6 +155,11 @@ stops at the first of them that is gone.
        done | awk -v seq="$seq" '$1 <= seq' | sort -rn | head -n 1 | cut -d ' ' -f 2)
      nokey='s/"private":"[^"]*"/"private":"left-out"/'
      sed "/^{\"seq\":$seq,/q" "$file" | sed "$nokey" > /tmp/r1/log.jsonl
+     from=log.from-$(head -n 1 /tmp/r1/log.jsonl | sed 's/^{"seq":\([0-9]*\).*/\1/')
+     if [ -d "$from" ]; then
+       mkdir "/tmp/r1/$from"
+       (cd "$from" && for kind in *.json; do sed "$nokey" "$kind" > "/tmp/r1/$from/$kind"; done)
+     fi
      head -n 1 /tmp/r1/log.jsonl | grep '"action":"log.started"' |
        grep -o '"file":"[^"]*"' | cut -d '"' -f 4 | sort -u |
        while read -r named; do sed "$nokey" "$named" > "/tmp/r1/$named"; done
@@ -133,7 +169,8 @@ stops at the first of them that is gone.
 2. Start docket on that log:
    `go run ./cmd/docket -rex false -log /tmp/r1/log.jsonl`. `-rex false`
    keeps this docket off your real tabs, which it would otherwise type
-   into, open and close for the landings in the copied log.
+   into, open and close for the landings in the copied log. It says that
+   it built its state files again, as the copy has no `projection`.
 
 3. Open `/?report=r1`. The page folds the messages the report recorded
    through its update, sends no request but the report fetch, and

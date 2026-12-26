@@ -1,13 +1,6 @@
 package board_test
 
 import (
-	"encoding/json"
-	"maps"
-	"slices"
-	"testing"
-
-	"github.com/stretchr/testify/require"
-
 	"docket/internal/board"
 	"docket/internal/log"
 )
@@ -22,7 +15,7 @@ import (
 // name too.
 func everyAction() []log.Line {
 	return timed(numbered(
-		line(0, "", log.ActionStarted, `{"closed":"log-2026-03-10.jsonl","seq":0,"apply":[],"repeats":[]}`),
+		line(0, "", log.ActionOpened, `{}`),
 		line(0, "docket", board.ActionKeys, `{"private":"abc"}`),
 		line(0, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`),
 		line(0, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`),
@@ -32,7 +25,7 @@ func everyAction() []log.Line {
 		answered(0, "c1", "8080"),
 		later(0, "c2"),
 		undone(0, "c2"),
-		sent(0, "s1", "b1"),
+		sentWith(0, "s1", "b1", "c1", "8080", "a"),
 		claimed(0, "s1", "b1"),
 		withdrawn(0, "s1", `["c2"]`),
 		said(0, "s1", `{"status":"busy","lastMessage":"Running"}`),
@@ -40,7 +33,7 @@ func everyAction() []log.Line {
 
 		asked(0, "s2", "c3"),
 		answered(0, "c3", "9090"),
-		sent(0, "s2", "b2"),
+		sentWith(0, "s2", "b2", "c3", "9090", "b"),
 		ended(0, "s2"),
 
 		opened(0, "p1", "dk-3"),
@@ -125,69 +118,44 @@ func everyAction() []log.Line {
 	)...)
 }
 
-// kept is what a restart on a new file is to show as one on the whole file does.
-type kept struct {
-	next                []string
-	batches             map[string]board.Batch
-	report              string
-	sessions            map[string]held
-	pages               map[string]held
-	landings            []board.Landing
-	off, stopped, ended map[string]bool
-}
+// nextDay is the file after that of everyAction, from the line after its last.
+// It takes out what is over with, and changes what it kept.
+func nextDay() []log.Line {
+	lines := []log.Line{
+		line(0, "", log.ActionOpened, `{}`),
+		line(0, "", board.ActionReviewed, `{"id":"r1"}`),
+		plain(0, "s1", board.ActionSessionLeft),
+		plain(0, "s4", board.ActionSessionLeft),
+		plain(0, "s6", board.ActionSessionLeft),
+		plain(0, "s12", board.ActionSessionLeft),
+		line(0, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`),
+		line(0, "", board.ActionProjectKnown, `{"dir":"/work/blog"}`),
 
-func keptOf(s *board.State) kept {
-	report, _ := s.Report("r2")
-	k := kept{
-		next:     append(s.NextCardIDs(1), s.NextBatchID(), s.NextReportID()),
-		batches:  map[string]board.Batch{},
-		report:   string(report),
-		sessions: heldOf(s, []string{"s2", "s3", "s4", "s5", "s7", "s9"}),
-		pages:    pageOf(s, []string{"s10", "s11", "s12", "s13", "s14"}),
-		landings: s.Landings(),
-		off:      map[string]bool{},
-		stopped:  map[string]bool{},
-		ended:    map[string]bool{},
+		changed(asked(0, "s2", "c7", "c8"), "k7"),
+		changed(answered(0, "c7", "8080"), "k8"),
+		claimed(0, "s2", "b2"),
+		sentWith(0, "s2", "b3", "c7", "8080", "a"),
+		removedCards(0, "s2", `["c8"]`),
+		asked(0, "s7", "c9"),
+		answered(0, "c9", "Port 1"),
+		answered(0, "c9", "Port 2"),
+		undone(0, "c9"),
+		sentWith(0, "s7", "b4", "c9", "Port 1", "Port 1"),
+		complete(0, "s9", "go on"),
+		opening(0, "s9", "dk-10"),
+		opened(0, "s9", "dk-10"),
+		closedByDocket(0, "s9"),
+		replacedBy(0, "s9", "dk-10"),
+		linked(0, "s15", "dk-10"),
+		removed(0, "s5"),
+		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
+		reportFiled(0, "r3"),
+		status(0, "dk-2", "blocked"),
+		asked(0, "s16", "c10"),
+		later(0, "c10"),
 	}
-	k.sessions["s1"] = stateOnly(s, "s1")
-	for _, id := range []string{"s1", "s2", "s3"} {
-		k.batches[id], _ = s.NextBatch(id)
+	for i := range lines {
+		lines[i].Seq = len(everyAction()) + 1 + i
 	}
-	for _, id := range []string{"s3", "s4", "s5", "s7", "s9"} {
-		k.off[id] = s.OffSinceLand(id)
-		k.stopped[id] = s.LandStoppedSince(id, 0)
-		k.ended[id] = s.EndedSince(id, 0)
-	}
-	return k
-}
-
-// stateOnly is what is kept of a session docket did not start that no row puts
-// on the board.
-func stateOnly(s *board.State, id string) held {
-	h := held{name: s.Name(id)}
-	h.state, h.hasState = s.SessionState(id)
-	return h
-}
-
-// actionsOf is each action of the lines, once.
-func actionsOf(lines []log.Line) []string {
-	used := map[string]bool{}
-	for _, l := range lines {
-		used[l.Action] = true
-	}
-	return slices.Collect(maps.Keys(used))
-}
-
-func TestNextFile_after_every_action_the_named_rows_show_all_that_is_still_in_use(t *testing.T) {
-	t.Parallel()
-	lines := everyAction()
-	o := outside{runs: []string{"s1", "s3", "s4", "s5", "s7", "s10", "s11", "s12", "s13", "s14"}, reviewed: []string{"r1"}, shown: [][2]string{{"/work/shop", "dk-1"}}}
-
-	got, whole, replayed := nextFile(t, board.Closing{Name: closingName, Lines: lines}, o)
-	data, err := json.Marshal(got)
-	require.NoError(t, err, "expected the first line's data to encode")
-	require.NoError(t, replayed.Apply(line(got.Seq+1, "", log.ActionStarted, string(data))), "expected the first line to apply after the named rows")
-
-	require.ElementsMatch(t, slices.Collect(maps.Values(loggedActions(t))), actionsOf(lines), "expected the run to use every action")
-	require.Equal(t, keptOf(whole), keptOf(replayed), "expected the named rows to show what the whole file does")
+	return timed(lines...)
 }

@@ -48,42 +48,37 @@ func (s *sessions) LandStoppedSince(id string, seq int) bool {
 	return sess != nil && sess.LastStopped > seq
 }
 
-// planRemoved is plan for a session.removed line. Of a session the board does
-// not hold it forgets what the session last said and keeps it removed, as a new
-// file may not hold what it removes.
-func (s *State) planRemoved(l log.Line) (func(), error) {
+// planRemoved takes a session.removed line. It withdraws the cards named, every
+// one of the session when none is, and ends a land still in progress. When that
+// leaves no card neither sent nor withdrawn, the session is taken off the board and
+// what it last said it is doing is forgotten; its tab is kept. Of a session the
+// board does not hold it forgets what the session last said and keeps it removed.
+func (s *sessions) planRemoved(l log.Line) (func(), error) {
 	var d Removed
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
-	sess := s.session(d.Session)
-	if sess == nil {
-		return func() { s.removeStated(d.Session) }, nil
-	}
-	named := slices.Clone(d.Cards)
-	return func() { s.remove(sess, named) }, nil
-}
-
-// removeStated removes a session the board does not hold, whether or not it
-// holds a state.
-func (s *State) removeStated(id string) {
-	delete(s.States, id)
-	s.keptStated(id).Removed = s.seq
-}
-
-// remove withdraws those of the named cards of the session that are neither
-// sent nor withdrawn, all of them when named is nil, and ends a land still in
-// progress. When that leaves no such card, the session is taken off the board
-// and what it last said it is doing is forgotten. Its tab is kept.
-func (s *State) remove(sess *session, named []string) {
-	withdrawing := sess.outstandingCards()
-	if named != nil {
-		withdrawing = slices.DeleteFunc(withdrawing, func(e *entry) bool { return !slices.Contains(named, e.card.ID) })
-	}
-	s.withdraw(withdrawing)
-	sess.stopLand(s.seq, "")
-	if len(sess.outstandingCards()) == 0 {
-		delete(s.States, sess.ID)
-		sess.Removed = s.seq
-	}
+	return func() {
+		sess := s.session(d.Session)
+		if sess == nil {
+			delete(s.States, d.Session)
+			s.keptStated(d.Session).Removed = l.Seq
+			return
+		}
+		left := false
+		for i, t := range sess.Threads {
+			switch {
+			case t.Settled != "":
+			case d.Cards == nil || slices.Contains(d.Cards, t.ID):
+				sess.Threads[i].Settled = "withdrawn"
+			default:
+				left = true
+			}
+		}
+		sess.stopLand(l.Seq, "")
+		if !left {
+			delete(s.States, sess.ID)
+			sess.Removed = l.Seq
+		}
+	}, nil
 }

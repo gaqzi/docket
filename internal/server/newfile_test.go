@@ -1,7 +1,7 @@
 // When docket starts a new log file, and what a restart from the new file
-// shows. Which day is a later one is a rule of internal/log, and which rows are
-// named are rules of internal/board; here is one test for each thing the server
-// wires. A session's rows, a land and a restart of a session are in
+// shows. Which day is a later one is a rule of internal/log, and what the state
+// files hold is a rule of internal/board; here is one test for each thing the
+// server wires. A session's rows, a land and a restart of a session are in
 // newfile_sessions_test.go.
 
 package server_test
@@ -19,8 +19,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/statefile"
 )
 
 // headRow is the first line of a file whose earlier files gave the last ids.
@@ -28,7 +28,7 @@ func headRow(last string) row {
 	return row{"", "log.started", `{"closed":"log-2026-03-09.jsonl","seq":0,` + last + `"apply":[],"repeats":[]}`}
 }
 
-func TestServer_the_first_line_written_with_the_board_empty_goes_to_a_new_file(t *testing.T) {
+func TestServer_the_first_line_written_with_the_board_empty_is_the_last_of_its_file(t *testing.T) {
 	t.Parallel()
 	rows := append([]row{headRow(`"card":"c11","batch":"b4","report":"r2",`)}, otherRows(33)...)
 	rows = append(rows, askRow("c12"),
@@ -40,16 +40,48 @@ func TestServer_the_first_line_written_with_the_board_empty_goes_to_a_new_file(t
 	old := readText(t, path)
 	e := startDaily(t, path, heldAt(dayAfter))
 
+	e.trigger()
+	actions, opened := e.fileActions(), e.logged()[0]
+	e = e.restartDaily()
 	posted := e.post("s1", "story-1", "Which port?")
+	e.requireOK(e.answer("c13", "8080"))
+	sent := e.send("s1")
+	filed := e.fileReport(text("again"), page(pageJSON))
 
-	e.requireJSON(`{"ids":["c13"],"url":"`+docketURL+`"}`, posted, 200)
 	require.Equal(t, []string{"log-2026-03-10.jsonl", "log.jsonl"}, e.logFiles(), "expected FILE closed under its day")
-	require.Equal(t, old, readText(t, filepath.Join(filepath.Dir(path), closedName)), "expected the closed file to hold the old lines, byte for byte")
-	require.Equal(t, []string{"log.started", "asks.posted"}, e.fileActions(), "expected the ask in the new file")
-	require.Equal(t, []int{41, 42}, []int{e.logged()[0].Seq, e.logged()[1].Seq}, "expected the seqs to run on")
-	got := e.first()
-	got.Apply, got.Repeats, got.Projects = nil, nil, nil
-	require.Equal(t, firstLine{Closed: closedName, Seq: 40, Card: "c12", Batch: "b5", Report: "r3"}, got, "expected the first line to say where the old file ends")
+	closed := readText(t, filepath.Join(filepath.Dir(path), closedName))
+	require.True(t, strings.HasPrefix(closed, old), "expected the closed file to hold the old lines, byte for byte")
+	require.Contains(t, strings.TrimPrefix(closed, old), "session.docket-off", "expected the line after them")
+	require.Equal(t, []string{"log.opened"}, actions, "expected nothing but the first line in the new file")
+	require.Equal(t, 42, opened.Seq, "expected the seqs to run on")
+	require.JSONEq(t, `{}`, string(opened.Data), "expected no state in the first line")
+	e.requireJSON(`{"ids":["c13"],"url":"`+docketURL+`"}`, posted, 200)
+	e.requireJSON(`{"batch":"b6"}`, sent, 200)
+	e.requireJSON(`{"id":"r4"}`, filed, 200)
+}
+
+func TestServer_sending_the_last_answer_starts_the_new_file(t *testing.T) {
+	t.Parallel()
+	rows := append(otherRows(38), askRow("c12"), row{"p1", "card.answered", `{"card":"c12","answer":"Port 8080"}`})
+	path := datedLog(t, rows...)
+	sessions := t.TempDir()
+	runningFile(t, sessions, "s1")
+	e := startDaily(t, path, heldAt(dayAfter), server.WithSessionsDir(sessions))
+
+	sent := e.send("s1")
+
+	e.requireJSON(`{"batch":"b1"}`, sent, 200)
+	closed := loggedIn(t, filepath.Join(filepath.Dir(path), closedName))
+	last := closed[len(closed)-1]
+	require.Equal(t, []any{41, "session.sent"}, []any{last.Seq, last.Action}, "expected the closed file to end with the send")
+	var data struct {
+		Answers []map[string]string `json:"answers"`
+	}
+	require.NoError(t, json.Unmarshal(last.Data, &data), "expected the data of the send to decode")
+	require.Equal(t, []map[string]string{{"card": "c12", "answer": "Port 8080", "reply": "Port 8080"}}, data.Answers, "expected the answers in the line")
+	require.Equal(t, []string{"log.opened"}, e.fileActions(), "expected the new file to hold its first line alone")
+	require.Equal(t, 42, e.logged()[0].Seq, "expected the seqs to run on")
+	require.JSONEq(t, `{}`, string(e.logged()[0].Data), "expected no data in the first line")
 }
 
 func TestServer_a_day_of_the_log_ends_at_midnight_in_the_server_s_zone(t *testing.T) {
@@ -59,7 +91,7 @@ func TestServer_a_day_of_the_log_ends_at_midnight_in_the_server_s_zone(t *testin
 	// Its one line was written on 03-10 in the zone and on 03-09 in UTC.
 	writeFile(t, path, `{"seq":1,"at":"2026-03-09T23:00:00Z","session":"other","action":"session.docket-off","data":{}}`+"\n")
 	clk := &testClock{}
-	e := startDaily(t, path, clk, server.WithDailyLog(zone))
+	e := startDaily(t, path, clk, server.WithDailyLog(zone, statefile.Beside(path)))
 
 	// Each line switches another session off, as a repeat writes none.
 	clk.hold(time.Date(2026, 3, 10, 21, 59, 59, 0, time.UTC))
@@ -71,6 +103,25 @@ func TestServer_a_day_of_the_log_ends_at_midnight_in_the_server_s_zone(t *testin
 	require.Len(t, lines, 2, "expected the line a second before midnight to be written")
 	require.Equal(t, []string{"log.jsonl"}, before, "expected no file closed a second before midnight in the zone")
 	require.Equal(t, []string{"log-2026-03-10.jsonl", "log.jsonl"}, e.logFiles(), "expected FILE closed at midnight, under its day in the zone")
+}
+
+// A header may hold bytes that are not text, which the log does not keep.
+func TestServer_starts_a_new_file_after_a_change_from_a_page_whose_id_is_not_text(t *testing.T) {
+	t.Parallel()
+	stderr := &syncBuffer{}
+	e := freshDaily(t, server.WithStderr(stderr))
+	e.post("s1", "story-1", "Which port?")
+	answer := changed("p1:1", answerRequest("c1", "8080"))
+	answer.headers["Docket-Page"] = "p\xff"
+
+	got := e.exec(answer)
+	e.requireOK(e.send("s1"))
+	e.clock.advance(aDayOn)
+	e.trigger()
+
+	e.requireJSON(`{}`, got, 200)
+	require.Empty(t, stderr.String(), "expected nothing to tell")
+	e.requireNewFile()
 }
 
 // fiveDays writes a log of 2700 lines from 2026-03-06 to 2026-03-10.
@@ -90,14 +141,17 @@ func TestServer_the_log_from_before_daily_files_is_closed_under_its_first_day(t 
 	path := fiveDays(t)
 	old := readText(t, path)
 	e := startDaily(t, path, heldAt(dayAfter))
+	atStart := projectionOf(t, filepath.Dir(path))
 
+	e.trigger()
 	e.post("s1", "story-1", "Which port?")
 	seq := e.logged()[0].Seq
 	got := e.restartDaily().statuses()
 
-	require.Equal(t, old, readText(t, filepath.Join(filepath.Dir(path), "log-2026-03-06.jsonl")), "expected the closed file to hold the 2700 lines")
-	require.Equal(t, 2701, seq, "expected the seq of the new file's first line")
+	require.True(t, strings.HasPrefix(readText(t, filepath.Join(filepath.Dir(path), "log-2026-03-06.jsonl")), old), "expected the closed file to hold the 2700 lines")
+	require.Equal(t, 2702, seq, "expected the seq of the new file's first line")
 	require.Equal(t, map[string]string{"c1": "open"}, got, "expected the ask on the board after a restart")
+	require.Len(t, atStart, 6, "expected the state files written at the first start")
 }
 
 func TestServer_goes_on_in_the_same_log_file(t *testing.T) {
@@ -284,12 +338,10 @@ func TestServer_after_a_new_file_a_restart_keeps_the_latest_status_of_work_still
 	got := e.units()
 
 	require.Equal(t, []unitStanding{{"dk-1", "blocked"}}, got, "expected dk-1 as blocked")
-	// dk-2's row is not named, so the look after the restart logs it again.
-	require.Equal(t, []string{"dk-2 landed"}, e.statusesLogged(), "expected no status line of dk-1 in the new file")
-	require.Equal(t, []string{"dk-1 blocked"}, standings(t, e.namedToApply()), "expected dk-1's blocked row alone to be named")
+	require.Empty(t, e.statusesLogged(), "expected no status line in the new file")
 }
 
-func TestServer_a_docket_that_has_not_scanned_looks_for_units_before_it_names_the_rows(t *testing.T) {
+func TestServer_a_docket_that_has_not_scanned_looks_for_units_before_it_starts_a_new_file(t *testing.T) {
 	t.Parallel()
 	sessions, cwd, record := workFolders(t)
 	// The unit has changed since docket last logged it.
@@ -298,11 +350,11 @@ func TestServer_a_docket_that_has_not_scanned_looks_for_units_before_it_names_th
 	e := startDaily(t, path, heldAt(dayAfter), server.WithSessionsDir(sessions))
 
 	e.trigger()
-	named, atFirst := standings(t, e.namedToApply()), e.statusesLogged()
+	atFirst := e.fileActions()
 	e.units()
 
-	require.Equal(t, []string{"dk-1 working"}, named, "expected the unit's last row to be named")
-	require.Empty(t, atFirst, "expected the look for the new file to log nothing")
+	require.NotContains(t, atFirst, "unit.left", "expected the unit found")
+	require.NotContains(t, atFirst, "status", "expected the look for the new file to log no status")
 	require.Equal(t, []string{"dk-1 blocked"}, e.statusesLogged(), "expected the next board request to log the change")
 }
 
@@ -325,7 +377,7 @@ func TestServer_a_unit_no_look_finds_as_the_file_starts_is_logged_anew_when_foun
 	require.Equal(t, []string{"dk-1 working"}, e.statusesLogged(), "expected the status to be logged in the new file")
 }
 
-func TestServer_the_first_line_lists_the_folders_of_the_sessions_and_of_the_scanned_units(t *testing.T) {
+func TestServer_a_new_file_keeps_the_folders_of_the_scanned_units(t *testing.T) {
 	t.Parallel()
 	sessions, cwd, record := workFolders(t)
 	writeRecord(t, record, unitRecord("dk-1", cwd, "standing: working\n"))
@@ -339,50 +391,94 @@ func TestServer_the_first_line_lists_the_folders_of_the_sessions_and_of_the_scan
 
 	e.startNewFile()
 
-	require.Equal(t, []string{"/work/shop", cwd}, e.first().Projects, "expected the project folders docket knows")
+	known := slices.DeleteFunc(e.logged(), func(l logged) bool { return l.Action != "project.known" })
+	require.Len(t, known, 1, "expected one folder, as s1's is kept already")
+	require.JSONEq(t, mustJSONString(map[string]string{"dir": cwd}), string(known[0].Data), "expected the folder of dk-1")
+}
+
+// afterANewFile is what a page finds: the docket that started the file, or one
+// restarted since.
+var afterANewFile = []struct {
+	name  string
+	after func(e *env) *env
+}{
+	{"of the docket that started the file", func(e *env) *env { return e }},
+	{"after a restart", func(e *env) *env { return e.restartDaily() }},
 }
 
 func TestServer_a_page_open_since_before_the_new_file_drops_the_cards_that_are_gone(t *testing.T) {
 	t.Parallel()
-	e := freshDaily(t)
-	e.post("s1", "story-1", "Which port?")
-	e.given(changed("k1", answerRequest("c1", "8080")))
-	e.requireOK(e.send("s1"))
-	e.requireOK(e.claim("s1"))
-	e.startNewFile()
-	e = e.restartDaily()
+	for _, tt := range afterANewFile {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := freshDaily(t)
+			e.post("s1", "story-1", "Which port?")
+			e.given(changed("k1", answerRequest("c1", "8080")))
+			e.requireOK(e.send("s1"))
+			e.requireOK(e.claim("s1"))
+			e.startNewFile()
+			e = tt.after(e)
 
-	got := e.shape(e.getBoard("?since=2", ""))
+			got := e.shape(e.getBoard("?since=2", ""))
 
-	require.Equal(t, sinceBoard{Whole: true, Seq: 6, Sessions: []sinceSession{}}, got, "expected the whole board, without c1")
+			require.Equal(t, sinceBoard{Whole: true, Seq: 6, Sessions: []sinceSession{session("s1")}}, got, "expected the whole board, without c1")
+		})
+	}
 }
 
-func TestServer_a_page_at_the_last_seq_as_docket_restarts_gets_the_whole_board_once(t *testing.T) {
+func TestServer_a_page_at_the_last_seq_of_a_new_file_gets_the_changes_alone(t *testing.T) {
 	t.Parallel()
-	e, _ := answeredAndPickedUp(t)
-	e.startNewFile()
-	held := e.getBoard("", "")
-	e = e.restartDaily()
+	for _, tt := range afterANewFile {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e, _ := answeredAndPickedUp(t)
+			e.startNewFile()
+			held := e.getBoard("", "")
+			e = tt.after(e)
 
-	first := e.getBoard("?since=6", held.etag)
-	idle := e.getBoard("?since=6", first.etag)
-	e.post("s1", "story-1", "Which port?")
-	later := e.getBoard("?since=6", first.etag)
+			idle := e.getBoard("?since=6", held.etag)
+			e.post("s1", "story-1", "Which port?")
+			later := e.getBoard("?since=6", held.etag)
 
-	require.Equal(t, sinceBoard{Whole: true, Seq: 6, Sessions: []sinceSession{}}, e.shape(first), "expected the whole board, without c1")
-	require.NotEqual(t, held.etag, first.etag, "expected a tag the page does not hold already")
-	require.Equal(t, 304, idle.status, "expected 304 while nothing changes, got %s", idle.body)
-	added := session("s1", sinceCard{ID: "c2", Status: "open"})
-	require.Equal(t, sinceBoard{Seq: 7, Sessions: []sinceSession{added}}, e.shape(later), "expected the change alone")
+			require.Equal(t, 304, idle.status, "expected 304 while nothing changes, got %s", idle.body)
+			added := session("s1", sinceCard{ID: "c2", Status: "open"})
+			require.Equal(t, sinceBoard{Seq: 7, Sessions: []sinceSession{added}}, e.shape(later), "expected the change alone")
+		})
+	}
 }
 
-func dailyNotifying(s *notifySetup) { s.opts = append(s.opts, daily()) }
+func TestBacklog_after_a_new_file_and_a_restart_lists_the_folder_of_a_session_that_left(t *testing.T) {
+	t.Parallel()
+	root := standInBdRoot(t)
+	path := filepath.Join(root, "log.jsonl")
+	shop := filepath.Join(root, "projects", "shop")
+	writeFile(t, path, logText(1, "2026-03-10", []row{
+		{"s1", "asks.posted", `{"project":"` + shop + `","source":"story-1","briefing":"b","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"r","why":"w","details":[]}]}`},
+		{"s1", "cards.withdrawn", `{"cards":["c1"]}`},
+	}))
+	// Its files tell that no session runs.
+	sessions := t.TempDir()
+	b := serveBeadWith(t, root, sessions, nil, bdLimit, []server.Option{daily(path)})
+	b.project("shop", "sh")
+	b.requireOK(b.do("POST", "/api/sessions/s2/off", "", `{}`))
+	left := loggedIn(t, path)
+
+	restarted := serveBeadWith(t, root, sessions, nil, bdLimit, []server.Option{daily(path)})
+
+	require.Contains(t, actionsLogged(left), "session.left", "expected s1 to have left")
+	restarted.awaitBacklog(backlogOf(listedProject(shop)))
+}
+
+func dailyNotifying(path string) func(*notifySetup) {
+	return func(s *notifySetup) { s.opts = append(s.opts, daily(path)) }
+}
 
 func TestServer_notifications_go_on_after_a_new_file_without_a_new_sign_up(t *testing.T) {
 	t.Parallel()
 	p := newPushService(t)
 	clk := &testClock{}
-	e := startNotifying(t, filepath.Join(t.TempDir(), "log.jsonl"), p, withClock(clk), dailyNotifying)
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	e := startNotifying(t, path, p, withClock(clk), dailyNotifying(path))
 	on, off := p.device(t, "on"), p.device(t, "off")
 	e.turnOn("p1:1", on)
 	e.turnOn("p1:2", off)
@@ -390,24 +486,22 @@ func TestServer_notifications_go_on_after_a_new_file_without_a_new_sign_up(t *te
 	key := e.notifications().Key
 	clk.advance(aDayOn)
 	e.trigger()
-	copied, actions := e.logged(), e.fileActions()
-	e = e.restartNotifying(p, withClock(clk), dailyNotifying)
+	actions := e.fileActions()
+	e = e.restartNotifying(p, withClock(clk), dailyNotifying(path))
 
 	e.ask("s1", "story-1", "Which port?")
 
 	signedClaims(t, p.messages(t, on)[on.path], key)
-	require.Equal(t, []string{"log.started", "notifications.keys", "notifications.on", "session.docket-off"}, actions,
-		"expected the key and the device still on right after the first line")
-	require.NotContains(t, string(copied[2].Data), "p1:1", "expected the copy to carry no change id")
+	require.Equal(t, []string{"log.opened"}, actions, "expected no copy of the key or of a device in the new file")
 }
 
-func TestServer_a_signing_key_logged_as_docket_starts_after_midnight_starts_the_new_file(t *testing.T) {
+func TestServer_a_signing_key_logged_as_docket_starts_after_midnight_ends_the_old_file(t *testing.T) {
 	t.Parallel()
 	path := datedLog(t, otherRows(1)...)
 
-	e := startNotifying(t, path, newPushService(t), withClock(heldAt(dayAfter)), dailyNotifying)
+	e := startNotifying(t, path, newPushService(t), withClock(heldAt(dayAfter)), dailyNotifying(path))
 
-	require.Equal(t, []string{"log.started", "notifications.keys"}, e.fileActions(), "expected the key in a new file")
+	require.Equal(t, []string{"log.opened"}, e.fileActions(), "expected a new file after the key")
 }
 
 // answeredAndPickedUp is a docket where the answer to c1, sent with the change
@@ -425,14 +519,7 @@ func answeredAndPickedUp(t *testing.T) (*env, request) {
 
 func TestServer_a_repeat_after_a_new_file_is_answered_as_the_first_time(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name  string
-		after func(e *env) *env
-	}{
-		{"by the docket that started the file", func(e *env) *env { return e }},
-		{"after a restart", func(e *env) *env { return e.restartDaily() }},
-	}
-	for _, tt := range tests {
+	for _, tt := range afterANewFile {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e, answer := answeredAndPickedUp(t)
@@ -474,12 +561,10 @@ func TestServer_after_a_new_file_a_restart_serves_reports_that_name_their_pages_
 	e.requireJSON(`{"id":"r2"}`, e.fileReport(text("tab is blank"), page(committedPage)), 200)
 	before := []reply{e.do("GET", "/api/reports/r1", "p1", ""), e.do("GET", "/api/reports/r2", "p1", "")}
 	e.startNewFile()
-	first := e.first()
 
 	e = e.restartDaily()
 	got := []reply{e.do("GET", "/api/reports/r1", "p1", ""), e.do("GET", "/api/reports/r2", "p1", "")}
 
-	require.Equal(t, []fileRows{{File: first.Closed, Seqs: []int{1, 2}}}, first.Apply, "expected both reports' rows named")
 	require.Contains(t, before[0].body, `"pageCommit":"abc123"`, "expected r1 served with its page's commit")
 	require.Contains(t, before[1].body, `"pageCommit":"abc123"`, "expected r2 served with its page's commit")
 	require.Equal(t, before, got, "expected both reports answered as before")
@@ -527,7 +612,7 @@ func TestServer_a_resent_report_after_new_files_is_answered_as_the_first_time(t 
 	}
 }
 
-func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_card_picked_up_as_sent_or_withdrawn(t *testing.T) {
+func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_card_picked_up_with_its_answer(t *testing.T) {
 	t.Parallel()
 	e, _ := answeredAndPickedUp(t)
 	e.startNewFile()
@@ -535,7 +620,7 @@ func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_card_picked_up_
 
 	got := e.withdraw("s1", `["c1"]`)
 
-	e.requireJSON(`{"error":"thread c1 was already sent or withdrawn"}`, got, 409)
+	e.requireJSON(`{"error":"thread c1 was already answered: a"}`, got, 409)
 }
 
 func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_card_not_picked_up_with_its_answer(t *testing.T) {
@@ -554,115 +639,17 @@ func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_card_not_picked
 	e.requireJSON(`{"batch":"b1","text":"c1: Port 8080\n"}`, claimed, 200)
 }
 
-func TestServer_a_new_file_that_cannot_be_started_costs_no_ask(t *testing.T) {
+func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_withdrawn_card_as_such(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		rows []row
-		// spoil makes the start of a new file fail.
-		spoil func(t *testing.T, e *env)
-		why   string
-	}{
-		{"its folder takes no new file", otherRows(1), func(t *testing.T, e *env) {
-			t.Helper()
-			skipAsRoot(t)
-			readOnly(t, filepath.Dir(e.path))
-		}, "permission denied"},
-		{"a row the new file's rows cannot be named from", otherRows(1), func(t *testing.T, e *env) {
-			t.Helper()
-			// A line docket did not write itself, which no rule covers.
-			_, err := e.log.Log.Append("s1", "no.such.action", struct{}{})
-			require.NoError(t, err, "setup: append the line")
-		}, "no.such.action"},
-		{"a row named to apply that a restart would refuse", otherRows(1), func(t *testing.T, e *env) {
-			t.Helper()
-			e.log.refused = []log.Row{{File: closedName, Line: log.Line{Seq: 1, Session: "s1", Action: "no.such.action", Data: json.RawMessage(`{}`)}}}
-		}, "a restart on the new file would fail"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			stderr := &syncBuffer{}
-			e := startDaily(t, datedLog(t, tt.rows...), heldAt(dayAfter), server.WithStderr(stderr))
-			tt.spoil(t, e)
-			old := readText(t, e.path)
+	e := freshDaily(t)
+	e.post("s1", "story-1", "Which port?")
+	e.requireOK(e.withdraw("s1", `["c1"]`))
+	e.startNewFile()
+	e = e.restartDaily()
 
-			posted := e.post("s1", "story-1", "Which port?")
+	got := e.withdraw("s1", `["c1"]`)
 
-			e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-			require.True(t, strings.HasPrefix(readText(t, e.path), old), "expected the old lines to stay in FILE")
-			require.Equal(t, "asks.posted", e.fileActions()[len(e.fileActions())-1], "expected the ask's line in FILE")
-			require.Equal(t, []string{"log.jsonl"}, e.logFiles(), "expected no file closed")
-			require.Contains(t, stderr.String(), "docket could not start a new log file", "expected stderr to say so")
-			require.Contains(t, stderr.String(), tt.why, "expected stderr to say why")
-		})
-	}
-}
-
-// unpickedRows leave the batch b5 with the answer to c12 not picked up.
-func unpickedRows() []row {
-	return []row{
-		headRow(`"card":"c11","batch":"b4",`),
-		askRow("c12"),
-		{"p1", "card.answered", `{"card":"c12","answer":"8080"}`},
-		{"p1", "session.sent", `{"session":"s1","batch":"b5"}`},
-	}
-}
-
-// newFileText is the whole new file that follows a datedLog of unpickedRows.
-func newFileText() string {
-	return logText(5, "2026-03-11", []row{{"", "log.started",
-		`{"closed":"` + closedName + `","seq":4,"card":"c12","batch":"b5","apply":` + named(2, 3, 4) + `,"repeats":[]}`}})
-}
-
-// A crash is shown by the folder it leaves.
-func TestServer_after_a_crash_while_a_new_file_was_started_nothing_is_lost_or_doubled(t *testing.T) {
-	t.Parallel()
-	link := func(t *testing.T, path string) {
-		t.Helper()
-		require.NoError(t, os.Link(path, filepath.Join(filepath.Dir(path), closedName)), "setup: link the closed name")
-	}
-	tests := []struct {
-		name  string
-		crash func(t *testing.T, path string)
-	}{
-		{"with the new file half written", func(t *testing.T, path string) {
-			t.Helper()
-			writeFile(t, path+".new", newFileText()[:40])
-		}},
-		{"with the new file whole and FILE still the old one", func(t *testing.T, path string) {
-			t.Helper()
-			writeFile(t, path+".new", newFileText())
-		}},
-		{"with the old lines under both names", func(t *testing.T, path string) {
-			t.Helper()
-			writeFile(t, path+".new", newFileText())
-			link(t, path)
-		}},
-		{"with the new file in place and the ask not written", func(t *testing.T, path string) {
-			t.Helper()
-			require.NoError(t, os.Rename(path, filepath.Join(filepath.Dir(path), closedName)), "setup: close the old file")
-			writeFile(t, path, newFileText())
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			path := datedLog(t, unpickedRows()...)
-			old := readText(t, path)
-			tt.crash(t, path)
-			e := onTheDayAfter(t, path)
-
-			posted := e.post("s1", "story-1", "Which port?")
-			claimed := e.claim("s1")
-
-			e.requireJSON(`{"ids":["c13"],"url":"`+docketURL+`"}`, posted, 200)
-			e.requireJSON(`{"batch":"b5","text":"c12: a\n"}`, claimed, 200)
-			require.Equal(t, []string{closedName, "log.jsonl"}, e.logFiles(), "expected one closed file and FILE")
-			require.Equal(t, old, readText(t, filepath.Join(filepath.Dir(path), closedName)), "expected the old lines in the closed file")
-			require.Equal(t, []string{"log.started", "asks.posted", "batch.claimed"}, e.fileActions(), "expected FILE to hold no old line")
-		})
-	}
+	e.requireJSON(`{"error":"thread c1 was already withdrawn"}`, got, 409)
 }
 
 // everyRow is a log that uses every action and leaves no card unsettled. s1 and
@@ -765,9 +752,12 @@ var actionConstant = regexp.MustCompile(`(?m)^(?:const|\s)\s*Action\w+\s*=\s*"([
 
 // requireEveryAction requires the rows to use each action docket logs: each
 // Action constant of internal/board and internal/log.
+// The lines docket writes only as it starts a new file are not asked for: the
+// log is of one file, and internal/board takes each of them.
 func requireEveryAction(t *testing.T, rows []row) {
 	t.Helper()
-	var logged, used []string
+	var logged []string
+	used := []string{"log.opened", "report.reviewed", "session.left", "unit.left", "project.known"}
 	for _, pattern := range []string{"../board/*.go", "../log/*.go"} {
 		files, err := filepath.Glob(pattern)
 		require.NoError(t, err, "expected to list %s", pattern)
@@ -818,7 +808,6 @@ func TestServer_after_every_action_a_new_file_and_a_restart_show_the_board_as_be
 
 	e.requireOK(e.state("s3", `{"status":"waiting","waitingFor":"input needed","lastMessage":"May I?","project":"/work/shop"}`))
 	e.requireOK(e.reportIn("s10", "dk-5"))
-	e.requireJSON(`{"error":"no session was started as tab dk-4"}`, e.reportIn("s4", "dk-4"), 404)
 	e.landed("s7")
 	e.requireNotLanded("Already landing.", e.land("s9"))
 	e.requireOK(e.close("p1:21", "s11"))
@@ -832,10 +821,7 @@ func TestServer_after_every_action_a_new_file_and_a_restart_show_the_board_as_be
 	e.requireOK(e.undo())
 	e.requireOK(e.later("c7"))
 	e.requireOK(e.withdraw("s12", `["c8"]`))
-	// What goes, each a session with no card left to show and no answer waiting
-	// that is not in use: s1, which docket did not start and no session file
-	// names; s4, closed and ended; s6, replaced and ended.
-	want, report := e.visible("s1", "s4", "s6"), e.do("GET", "/api/reports/r1", "p1", "")
+	want, report := e.visible(), e.do("GET", "/api/reports/r1", "p1", "")
 	e.restarted()
 
 	got := e.visible()

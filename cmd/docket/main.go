@@ -23,6 +23,7 @@ import (
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/statefile"
 )
 
 // programLimit ends each run of bd and of git.
@@ -192,7 +193,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithHome(os.Getenv("HOME")),
 		server.WithWorkspace(settings.Workspace),
 		server.WithLogDir(filepath.Dir(settings.LogPath)),
-		server.WithDailyLog(time.Local),
+		server.WithDailyLog(time.Local, statefile.Beside(settings.LogPath)),
 	)
 	if err != nil {
 		closeAll(listeners)

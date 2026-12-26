@@ -11,9 +11,15 @@ import (
 	"slices"
 )
 
-// ActionStarted is the action of the first line of a file that follows a closed
-// one. Its data is a Started.
-const ActionStarted = "log.started"
+// The actions of the first line of a file that follows a closed one.
+const (
+	// ActionOpened says no more than that the state files hold what the log held
+	// before it.
+	ActionOpened = "log.opened"
+	// ActionStarted is that of a file from before the state files. Its data is a
+	// Started.
+	ActionStarted = "log.started"
+)
 
 // Started is the data of a log.started line.
 type Started struct {
@@ -54,9 +60,13 @@ func (l *Log) Named() (apply, repeats []Row) {
 
 // readStarted returns the data of the file's first line, the zero Started when
 // that is no log.started line. It fails when a log.started line's seq is not one
-// past the seq it follows, and, for any other line, when its seq is not 1.
+// past the seq it follows, and, for any other line but a log.opened one, when its
+// seq is not 1.
 func readStarted(first Line) (Started, error) {
 	var started Started
+	if first.Action == ActionOpened {
+		return started, nil
+	}
 	if first.Action == ActionStarted {
 		if err := json.Unmarshal(first.Data, &started); err != nil {
 			return Started{}, fmt.Errorf("data of %s is not valid: %w", ActionStarted, err)

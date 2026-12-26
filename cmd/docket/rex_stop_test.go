@@ -178,7 +178,9 @@ func TestRun_stopped_while_Enter_is_pressed_for_the_hand_off_request_logs_it(t *
 	r.stopWhileHeld(t, port, hold)
 
 	type outcome struct{ Typed, Logged int }
-	got := outcome{Typed: requireRexRan(t, rexDir, "send -s"), Logged: strings.Count(readLog(t, landed.log), `"handoff.asked-again"`)}
+	// The line is the last of its log file, as that is of an earlier day.
+	closed := filepath.Join(filepath.Dir(landed.log), "log-2026-01-01.jsonl")
+	got := outcome{Typed: requireRexRan(t, rexDir, "send -s"), Logged: strings.Count(readLog(t, closed), `"handoff.asked-again"`)}
 	require.Equal(t, outcome{Typed: 1, Logged: 1}, got, "expected the request typed once and logged before the stop ended")
 }
 

@@ -1432,6 +1432,8 @@ func (e *rexEnv) cutAfter(action string) {
 		e.t.Fatal(err)
 	}
 	writeFile(e.t, e.path, strings.Join(strings.SplitAfter(string(raw), "\n")[:keep], ""))
+	// They cover the lines cut off.
+	require.NoError(e.t, os.RemoveAll(filepath.Join(filepath.Dir(e.path), "projection")), "setup: remove the state files")
 	e.serve()
 }
 

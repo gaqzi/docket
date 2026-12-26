@@ -85,14 +85,30 @@ func TestServer_a_new_file_that_cannot_be_started_deletes_no_old_file(t *testing
 	t.Parallel()
 	stderr := &syncBuffer{}
 	e := startDaily(t, marchLog(t, 9, "[]"), heldAt(onMarch(11)), server.WithStderr(stderr))
-	// A line docket did not write itself, which no new file can be named from.
-	_, err := e.log.Log.Append("s1", "no.such.action", struct{}{})
-	require.NoError(t, err, "setup: append the line")
+	// A folder is where a state file goes.
+	resends := filepath.Join(filepath.Dir(e.path), "projection", "resends.json")
+	require.NoError(t, os.Remove(resends), "setup: remove the state file")
+	require.NoError(t, os.Mkdir(resends, 0o700), "setup: make the folder")
 
 	e.trigger()
 
 	require.Contains(t, stderr.String(), "docket could not start a new log file", "expected the start to fail")
 	require.Equal(t, marchFiles(1, 9, "log.jsonl"), e.logFiles(), "expected no file deleted")
+}
+
+func TestServer_a_new_file_beside_a_closed_file_it_cannot_read_deletes_no_state_files(t *testing.T) {
+	t.Parallel()
+	const unread = "log-2026-02-01.jsonl"
+	stderr := &syncBuffer{}
+	e := startDaily(t, datedLog(t, otherRows(1)...), heldAt(dayAfter), server.WithStderr(stderr))
+	e.trigger()
+	writeFile(t, filepath.Join(filepath.Dir(e.path), unread), "not a line\n")
+
+	e.clock.hold(dayAfter.Add(aDayOn))
+	e.trigger()
+
+	require.Equal(t, []string{"log.from-3", "log.from-5"}, startNames(t, filepath.Dir(e.path)), "expected the state files from the start of each file kept")
+	require.Contains(t, stderr.String(), unread, "expected stderr to name the file")
 }
 
 func TestServer_a_file_that_cannot_be_deleted_costs_nothing_and_goes_with_the_next_new_file(t *testing.T) {
@@ -108,8 +124,9 @@ func TestServer_a_file_that_cannot_be_deleted_costs_nothing_and_goes_with_the_ne
 	stderr := &syncBuffer{}
 	e := startDaily(t, marchLog(t, 8, "[]"), heldAt(onMarch(10)), server.WithStderr(stderr), server.WithLogRemover(remove))
 
-	posted := e.post("s1", "story-1", "Which port?")
+	e.trigger()
 	left := e.logFiles()
+	posted := e.post("s1", "story-1", "Which port?")
 	stuck.Store(false)
 	e.requireOK(e.withdraw("s1", `["c1"]`))
 	e.clock.hold(onMarch(11))
@@ -120,24 +137,4 @@ func TestServer_a_file_that_cannot_be_deleted_costs_nothing_and_goes_with_the_ne
 	require.Contains(t, stderr.String(), "the file is busy", "expected stderr to say why")
 	require.Equal(t, append([]string{marchFile(1)}, marchFiles(3, 9, "log.jsonl")...), left, "expected the other old file deleted")
 	require.Equal(t, marchFiles(4, 10, "log.jsonl"), e.logFiles(), "expected the file deleted with the next new file")
-}
-
-func TestServer_a_line_refused_as_it_started_a_new_file_is_refused_though_a_deletion_fails(t *testing.T) {
-	t.Parallel()
-	stderr := &syncBuffer{}
-	busy := func(string) error { return errors.New("the file is busy") }
-	e := startRex(t, dailyRex(""), func(s *rexSetup) {
-		s.stderr = stderr
-		s.opts = append(s.opts, server.WithLogRemover(busy))
-		for n := 1; n <= 8; n++ {
-			writeFile(t, filepath.Join(filepath.Dir(s.home), fmt.Sprintf("log-2025-01-%02d.jsonl", n)), logText(1, "2025-01-01", otherRows(1)))
-		}
-	})
-	token := e.linked("claude-1").Token
-	e.clock.advance(aDayOn)
-
-	got := e.reportIn("claude-2", token)
-
-	e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + token}), got, 404)
-	require.Contains(t, stderr.String(), "the file is busy", "expected the failed deletion on stderr")
 }

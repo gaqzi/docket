@@ -85,6 +85,18 @@ suite =
                         |> viewing
                         |> Query.find [ id "report-text" ]
                         |> Query.has [ attribute (Html.Attributes.value "too small") ]
+            , test "a whole board with a higher seq, as after a new log file, keeps the typed text" <|
+                \_ ->
+                    fresh
+                        |> update (Main.BoardLoaded Nothing (Ok (shopBoard 1 [ sentCard ])))
+                        |> update Main.ReportOpened
+                        |> update (Main.ReportTyped "x")
+                        |> update (Main.BoardLoaded Nothing (Ok (shopBoard 2 [ openCard ])))
+                        |> viewing
+                        |> Expect.all
+                            [ Query.has [ id "card-c2" ]
+                            , Query.find [ id "report-text" ] >> Query.has [ attribute (Html.Attributes.value "x") ]
+                            ]
             , test "closing and opening again drops the typed text" <|
                 \_ ->
                     update Main.ReportOpened fresh

@@ -17,13 +17,13 @@ type Named struct {
 
 type sessionName struct {
 	Name string
-	// Changed is the seq of the line that gave the name.
+	// changed is the seq of the line that gave the name.
 	Changed int
-	// At is the time of that line.
+	// at is the time of that line.
 	At time.Time
 }
 
-// planNamed is planAction for a session.named line.
+// planNamed takes a session.named line.
 func (s *sessions) planNamed(l log.Line) (func(), error) {
 	var d Named
 	if err := decode(l, &d); err != nil {
@@ -76,7 +76,7 @@ func (s *State) withAbout(sv SessionView) SessionView {
 	held := s.States[sv.Session]
 	sv.LastPrompt = held.State.LastPrompt
 	if held.State.LastMessage != "" {
-		sv.LastMessageDoc = held.renderedMessage()
+		sv.LastMessageDoc = s.renderedMessage(sv.Session)
 	}
 	return sv
 }

@@ -295,9 +295,7 @@ func newToken() string {
 // arrives while the tab's start is running or pending waits as awaitOpening
 // does, and gets no answer when that wait runs out: the mod posts again only
 // when it gets none. A session that ends during the wait is not linked, and its
-// report is still answered 200. A session already linked is logged again when a
-// restart would not show the link, and refused when a restart would not know the
-// tab.
+// report is still answered 200.
 func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -320,7 +318,7 @@ func (s *server) postStarted(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	linked := s.board.IsLinked(session, req.Tab) && s.restarted.IsLinked(session, req.Tab)
+	linked := s.board.IsLinked(session, req.Tab)
 	if !s.board.EndedSince(session, arrived) && !linked {
 		if _, err := s.record(session, board.ActionLinked, req); err != nil {
 			s.writeFailure(w, err)

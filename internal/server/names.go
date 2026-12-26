@@ -16,13 +16,13 @@ func (s *server) logNames(names work.Names) {
 }
 
 // logName appends a session.named line when name is one and differs from the
-// last one logged for the session, or a restart would not hold that one. A
-// former name counts only if the session was still called it after that line,
-// or has no such line. A line that cannot be written is reported on stderr and
-// tried again at the next look. The caller holds s.mu.
+// last one logged for the session. A former name counts only if the session was
+// still called it after that line, or has no such line. A line that cannot be
+// written is reported on stderr and tried again at the next look. The caller
+// holds s.mu.
 func (s *server) logName(session string, found work.Name) {
 	name := found.Text
-	if name == "" || name == s.board.Name(session) && name == s.restarted.Name(session) {
+	if name == "" || name == s.board.Name(session) {
 		return
 	}
 	if !found.FormerUntil.IsZero() && !found.FormerUntil.After(s.board.NamedAt(session)) {

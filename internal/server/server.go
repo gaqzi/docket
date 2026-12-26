@@ -45,15 +45,29 @@ type Log interface {
 	Lines() []log.Line
 	Named() (apply, repeats []log.Row)
 	Append(session, action string, data any) (log.Line, error)
-	// Mend makes the log whole and keeps a new file under its name.
-	Mend() error
 	// First, ClosedName, Next and Start are what starting a new file takes.
 	First() (log.Line, bool)
 	ClosedName(zone *time.Location) (string, error)
-	Next(at time.Time, started log.Started, entries []log.Entry) (log.Next, error)
+	Next(at time.Time, closed string) (log.Next, error)
+	// Before returns the closed file that the line with the seq follows, nil for none.
+	Before(seq int) (*log.Log, error)
 	Start(next log.Next) error
-	// DeleteOld deletes the closed files that are no longer kept.
-	DeleteOld(remove func(path string) error) error
+	// DeleteOld deletes the closed files that are no longer kept, and returns the
+	// seq of the first line of those that are.
+	DeleteOld(remove func(path string) error, needed []int) ([]int, error)
+}
+
+// StateFiles are the files that hold what is still open, by name, and what they
+// held when each log file was started, by the seq of its first line;
+// statefile.Folder satisfies it.
+type StateFiles interface {
+	Read() (map[string][]byte, error)
+	ReadStart(seq int) (map[string][]byte, error)
+	Write(name string, text []byte) error
+	KeepStart(seq int) error
+	Starts() ([]int, error)
+	DropStart(seq int) error
+	DropStarts(kept []int) error
 }
 
 // Clock tells the server the time; clock.System satisfies it. Handlers call it
@@ -116,11 +130,12 @@ type server struct {
 	build      string
 	log        Log
 	board      *board.State
-	// restarted is what a restart on the log's file would build: board itself
-	// until a new file is started. Guarded by mu.
-	restarted *board.State
-	// zone is where a day of the log ends, nil for a log kept in one file.
-	zone *time.Location
+	// zone is where a day of the log ends, and stateFiles what a start reads
+	// beside the current log file; nil for a log kept in one file.
+	zone       *time.Location
+	stateFiles StateFiles
+	// saved is the seq each state file was last written at; guarded by mu.
+	saved map[string]int
 	// removeLog deletes an old log file.
 	removeLog func(path string) error
 	scans     recorder
@@ -192,8 +207,9 @@ type server struct {
 	// ancestor of a record found there, or, after a replay, one that still
 	// holds a record of the unit logged for it.
 	trusted map[string]bool
-	// startSeq is the board's seq once New had replayed a file that starts with
-	// log.started, 0 for any other file. See fromBeforeStart.
+	// startSeq is the seq of the last line a new log file was started with, or the
+	// board's seq once New had replayed a file that starts with log.started, 0 for
+	// any other file. See fromBeforeStart.
 	startSeq uint64
 
 	// doneUnlogged holds, by change id, the seq each change that logged no line,
@@ -265,11 +281,13 @@ func (s *Server) Close() {
 	s.colours.Close()
 }
 
-// New replays the log into a board and returns the handler: the rows its first
-// line names to apply, then those of repeats, then its lines. It fails with
-// "cannot read log line <n>: <reason>" on a line the board cannot apply, and
-// naming the file and the seq on a named row it cannot take. With WithDailyLog
-// a line written, here or by a request, can start a new log file first.
+// New builds the board and returns the handler. A log file that starts with
+// log.opened gives it the state files and then the file's lines, each state file
+// taking those it does not cover. Any other gives it the rows its first line
+// names to apply, those of repeats, and its lines. New fails with "cannot read
+// log line <n>: <reason>" on a line the board cannot apply, and naming the file
+// and the seq on a named row it cannot take. With WithDailyLog a line written,
+// here or by a request, can start a new log file.
 //
 // clk tells the handler the time.
 // pageURL is the address of the page, given back to a session that posts asks.
@@ -310,6 +328,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		log:              sessionLog,
 		board:            board.New(),
 		zone:             set.zone,
+		stateFiles:       set.stateFiles,
+		saved:            map[string]int{},
 		removeLog:        set.removeLog,
 		scans:            prom,
 		backgroundStderr: set.stderr,
@@ -345,7 +365,6 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		heldEnter:    map[landStep]string{},
 		docket:       newDocketUse(),
 	}
-	s.restarted = s.board
 	s.files = projectfile.NewReader(projectfile.OS{}, s.runGit)
 	s.stderr = requestStderr{w: set.stderr, stopping: &s.stopping}
 	s.unitsScanned.Store(set.sessionsDir == "")
@@ -363,6 +382,13 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 			return nil, err
 		}
 		s.signer = signer
+	}
+	// Beside a log with no line there is nothing to keep, and checkNoState would
+	// take the files for those of a lost log.
+	if s.board.Seq() > 0 {
+		s.mu.Lock()
+		s.saveState()
+		s.mu.Unlock()
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.serveBoardShell)
@@ -694,6 +720,9 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 			s.logStatuses()
 			s.logNames(names)
 			s.endGoneSessions()
+			if err := s.logReviewed(); err != nil {
+				_, _ = fmt.Fprintf(s.stderr, "cannot log that a report is reviewed: %v\n", err) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+			}
 		}
 		body.Units = work.Shown(s.units)
 		body.Running = s.docket.lines(s.running, s.clock)
@@ -1094,7 +1123,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, board.ActionSent, board.Sent{Mark: mark, Session: r.PathValue("session"), Batch: s.board.NextBatchID()})
+	s.applyChange(w, page, board.ActionSent, board.Sent{Mark: board.SentMarkOf(mark.Change), Session: r.PathValue("session"), Batch: s.board.NextBatchID(), Answers: s.board.Answers(r.PathValue("session"))})
 }
 
 func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
@@ -1212,18 +1241,7 @@ func (s *server) writeChangeReply(w http.ResponseWriter, line log.Line) {
 // first made and when it is resent. url is the page's address, which the reply
 // to posted asks carries.
 func changeReply(line log.Line, url string) (map[string]any, error) {
-	var d struct {
-		Card  string   `json:"card"`
-		Cards []string `json:"cards"`
-		Batch string   `json:"batch"`
-		ID    string   `json:"id"`
-		Asks  []struct {
-			ID string `json:"id"`
-		} `json:"asks"`
-		// Token and Window are those of a started session.
-		Token  string `json:"token"`
-		Window string `json:"window"`
-	}
+	var d board.Reply
 	if err := json.Unmarshal(line.Data, &d); err != nil {
 		return nil, fmt.Errorf("cannot read the data of logged line %d: %w", line.Seq, err)
 	}
@@ -1275,34 +1293,18 @@ func (s *server) recordStep(session, action string, data any) (log.Line, error) 
 // checkLine tells why the line cannot be logged: data does not encode, or the
 // board refuses it. The caller holds s.mu.
 func (s *server) checkLine(session, action string, data any) error {
-	return checkOn(s.board, session, action, data)
-}
-
-// checkOn is checkLine against the state given.
-func checkOn(state *board.State, session, action string, data any) error {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("cannot encode %s data: %w", action, err)
 	}
-	return state.Check(log.Line{Session: session, Action: action, Data: raw})
+	return s.board.Check(log.Line{Session: session, Action: action, Data: raw})
 }
 
 // appendLine appends a line that checkLine passed to the log, and only then
-// applies it. It first starts a new log file when one is due. After a new file
-// it also fails, writing no line, with the refusal a restart on the file would
-// give the line, once the log is mended, as the line may have started the file.
-// The caller holds s.mu.
+// publishes it to the board, whose projections each write their state file. No
+// projection writes a line, so each has a line before the next is written. It
+// then starts a new log file when one is due. The caller holds s.mu.
 func (s *server) appendLine(session, action string, data any) (log.Line, error) {
-	s.startNewFileIfDue()
-	data = s.wholeState(session, data)
-	if s.restarted != s.board {
-		if err := checkOn(s.restarted, session, action, data); err != nil {
-			if mendErr := s.log.Mend(); mendErr != nil {
-				return log.Line{}, &logWriteError{mendErr}
-			}
-			return log.Line{}, err
-		}
-	}
 	line, err := s.log.Append(session, action, data)
 	if err != nil {
 		return log.Line{}, &logWriteError{err}
@@ -1310,12 +1312,9 @@ func (s *server) appendLine(session, action string, data any) (log.Line, error) 
 	if err := s.board.Apply(line); err != nil {
 		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
 	}
-	if s.restarted != s.board {
-		if err := s.restarted.Apply(line); err != nil {
-			return log.Line{}, fmt.Errorf("cannot apply logged line %d as a restart would: %w", line.Seq, err)
-		}
-	}
 	s.lastSeq.Store(int64(line.Seq))
+	s.saveState()
+	s.startNewFileIfDue(line)
 	return line, nil
 }
 

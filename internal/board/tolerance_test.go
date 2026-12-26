@@ -27,14 +27,14 @@ func TestState_Apply_a_removal_or_a_close_of_an_unknown_session_only_forgets_wha
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, said(1, "s1", `{"status":"waiting","waitingFor":"input needed"}`))
-			want := heldOf(s, []string{"s1"})["s1"]
+			want := shownOf(s, []string{"s1"})["s1"]
 			want.state, want.hasState = board.SessionState{}, false
 			want.removedSeq = c.removedSeq
 
 			err := s.Apply(c.line)
 
 			require.NoError(t, err, "expected Apply to take the line")
-			require.Equal(t, want, heldOf(s, []string{"s1"})["s1"], "expected only what the session said to be forgotten")
+			require.Equal(t, want, shownOf(s, []string{"s1"})["s1"], "expected only what the session said to be forgotten")
 			require.False(t, s.EndedSince("s1", 0), "expected no end of the session")
 			require.Equal(t, c.changed, s.ChangedSince(8).Sessions, "expected the page to be told of a removal alone")
 		})
@@ -87,14 +87,14 @@ func TestState_Apply_a_close_with_no_typed_land_ends_a_session_on_the_board(t *t
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			s := apply(t, c.lines...)
-			want := heldOf(s, []string{"s1"})["s1"]
+			want := shownOf(s, []string{"s1"})["s1"]
 			want.state, want.hasState = board.SessionState{}, false
 			want.stack.Waiting, want.stack.Ended = nil, true
 
 			err := s.Apply(c.line)
 
 			require.NoError(t, err, "expected Apply to take the line")
-			require.Equal(t, want, heldOf(s, []string{"s1"})["s1"], "expected the session ended and what it said forgotten")
+			require.Equal(t, want, shownOf(s, []string{"s1"})["s1"], "expected the session ended and what it said forgotten")
 			require.Len(t, s.ChangedSince(8).Sessions, 1, "expected the page to be told of s1")
 		})
 	}

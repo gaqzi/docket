@@ -47,9 +47,12 @@ func TestReports_lists_the_reports_of_every_log_file_there_is(t *testing.T) {
 		logLine(7, "2026-03-10T09:00:07Z", "report.filed", committedReportData("r3", "The list jumps", "def456", `"change":"p1:r3","format":"page-commit-change"`)),
 	)
 	writeLog(t, logFile,
-		logLine(8, "2026-03-11T09:00:08Z", "log.started", `{"closed":"`+closedName+`","seq":7,"report":"r3","apply":[],"repeats":[]}`),
-		logLine(9, "2026-03-11T09:00:09Z", "step.nine", `{"n":9}`),
-		logLine(10, "2026-03-11T09:00:10Z", "report.filed", committedReportData("r4", "The tab is blank", "abc123", `"format":"page-commit"`)),
+		logLine(8, "2026-03-11T09:00:08Z", "log.opened", `{}`),
+		logLine(9, "2026-03-11T09:00:09Z", "session.left", `{}`),
+		logLine(10, "2026-03-11T09:00:10Z", "unit.left", `{"project":"/work/shop","unit":"dk-1"}`),
+		logLine(11, "2026-03-11T09:00:11Z", "project.known", `{"dir":"/work/shop"}`),
+		logLine(12, "2026-03-11T09:00:12Z", "report.reviewed", `{"id":"r2"}`),
+		logLine(13, "2026-03-11T09:00:13Z", "report.filed", committedReportData("r4", "The tab is blank", "abc123", `"format":"page-commit"`)),
 	)
 	writeFile(t, filepath.Join(dir, "reports", "r2", "reviewed"), "dk-7\n")
 	pagePath := filepath.Join(dir, "reports", "r3", "page.json")
@@ -72,17 +75,20 @@ func TestReports_lists_the_reports_of_every_log_file_there_is(t *testing.T) {
 		"  4 2026-03-10T09:00:04Z notifications.keys s1 (keys left out)",
 		"  5 2026-03-10T09:00:05Z report.filed s1 "+reportData("r2", "The total is off"),
 		`  6 2026-03-10T09:00:06Z step.six s1 {"n":6}`,
-		"r4 2026-03-11T09:00:10Z abc123 The tab is blank",
+		"r4 2026-03-11T09:00:13Z abc123 The tab is blank",
 		"page commit: abc123 (same as the server's)",
 		"connection: not recorded",
 		"actions before it:",
-		`  8 2026-03-11T09:00:08Z log.started s1 {"closed":"`+closedName+`","seq":7,"report":"r3","apply":[],"repeats":[]}`,
-		`  9 2026-03-11T09:00:09Z step.nine s1 {"n":9}`,
+		`  8 2026-03-11T09:00:08Z log.opened s1 {}`,
+		`  9 2026-03-11T09:00:09Z session.left s1 {}`,
+		`  10 2026-03-11T09:00:10Z unit.left s1 {"project":"/work/shop","unit":"dk-1"}`,
+		`  11 2026-03-11T09:00:11Z project.known s1 {"dir":"/work/shop"}`,
+		`  12 2026-03-11T09:00:12Z report.reviewed s1 {"id":"r2"}`,
 	)
 	requireStdout(t, all,
 		"r2 2026-03-10T09:00:05Z dk-7 The total is off",
 		"r3 2026-03-10T09:00:07Z unreviewed The list jumps",
-		"r4 2026-03-11T09:00:10Z unreviewed The tab is blank",
+		"r4 2026-03-11T09:00:13Z unreviewed The tab is blank",
 	)
 	require.Equal(t, result{}, done, "expected done on a report of a closed file to succeed")
 	reviewed, err := os.ReadFile(filepath.Join(dir, "reports", "r3", "reviewed"))

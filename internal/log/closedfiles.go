@@ -102,3 +102,39 @@ func groupByFile(names []closedName) [][]string {
 	}
 	return files
 }
+
+// Name returns the base name of the log file, "." for a Log made by New.
+func (l *Log) Name() string {
+	return filepath.Base(l.path)
+}
+
+// Before returns the closed file whose last line comes just before the line with
+// the seq, only to be read, or nil when there is none beside the log. It fails when
+// the first line of a closed file, or any line of that one, cannot be read.
+func (l *Log) Before(seq int) (*Log, error) {
+	closed, err := readStarts(l.path)
+	if err != nil {
+		return nil, err
+	}
+	var last *closedStart
+	for i, file := range closed {
+		if file.seq < seq && (last == nil || file.seq > last.seq) {
+			last = &closed[i]
+		}
+	}
+	if last == nil {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(last.names[0])
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the closed file: %w", err)
+	}
+	before, err := read(last.names[0], nil, raw, func(int, int) {})
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the closed file %s: %w", filepath.Base(last.names[0]), err)
+	}
+	if before.nextSeq() != seq {
+		return nil, nil
+	}
+	return before, nil
+}

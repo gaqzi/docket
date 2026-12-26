@@ -1,7 +1,8 @@
 package board_test
 
 import (
-	"cmp"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -13,74 +14,26 @@ import (
 	"docket/internal/log"
 )
 
-// closingName is the name the file under test is closed under, earlierName and
-// olderName those of files before it.
-const (
-	olderName   = "log-2026-03-09.jsonl"
-	earlierName = "log-2026-03-10.jsonl"
-	closingName = "log-2026-03-11.jsonl"
-)
-
 // outside lists what is true outside the log; all else is false.
 type outside struct {
-	runs, landing, reviewed []string
-	shown                   [][2]string
-	projects                []string
+	runs, landing []string
+	found         [][2]string
+	projects      []string
+	// blind says that the session files cannot tell which sessions run.
+	blind bool
 }
 
 func (o outside) board() board.Outside {
 	return board.Outside{
-		Runs:     func(session string) bool { return slices.Contains(o.runs, session) },
+		Runs:     func(session string) (bool, bool) { return slices.Contains(o.runs, session), !o.blind },
 		Landing:  func(session string) bool { return slices.Contains(o.landing, session) },
-		Shown:    func(project, unit string) bool { return slices.Contains(o.shown, [2]string{project, unit}) },
-		Reviewed: func(report string) bool { return slices.Contains(o.reviewed, report) },
+		Found:    func(project, unit string) bool { return slices.Contains(o.found, [2]string{project, unit}) },
 		Projects: o.projects,
 	}
 }
 
-// nextFile returns the first line's data for the file that follows c, the state
-// a replay of the whole of c builds, and the state the named rows build: those
-// to apply applied in seq order to an empty one, those of repeats remembered.
-func nextFile(t *testing.T, c board.Closing, o outside) (got log.Started, whole, replayed *board.State) {
-	t.Helper()
-	got, err := board.NextFile(c, o.board())
-	require.NoError(t, err, "expected NextFile to name the rows")
-
-	rows := slices.Clone(c.Applied)
-	for _, l := range c.Lines {
-		rows = append(rows, log.Row{File: c.Name, Line: l})
-	}
-	whole = board.New()
-	for _, row := range rows {
-		require.NoError(t, whole.Apply(row.Line), "expected seq %d of the closing file to apply", row.Seq)
-	}
-	replayed = board.New()
-	for _, row := range namedRows(t, rows, got.Apply) {
-		require.NoError(t, replayed.Apply(row.Line), "expected the named seq %d to apply", row.Seq)
-	}
-	for _, row := range namedRows(t, rows, got.Repeats) {
-		require.NoError(t, replayed.Remember(row.Line), "expected the named seq %d to be remembered", row.Seq)
-	}
-	return got, whole, replayed
-}
-
-// namedRows returns the rows named, in seq order.
-func namedRows(t *testing.T, rows []log.Row, named []log.Rows) []log.Row {
-	t.Helper()
-	var found []log.Row
-	for _, of := range named {
-		for _, seq := range of.Seqs {
-			i := slices.IndexFunc(rows, func(r log.Row) bool { return r.File == of.File && r.Seq == seq })
-			require.GreaterOrEqual(t, i, 0, "expected %s to hold seq %d", of.File, seq)
-			found = append(found, rows[i])
-		}
-	}
-	slices.SortFunc(found, func(a, b log.Row) int { return cmp.Compare(a.Seq, b.Seq) })
-	return found
-}
-
-// held is what a state shows of one session.
-type held struct {
+// shown is what a state shows of one session.
+type shown struct {
 	name     string
 	namedAt  time.Time
 	stack    board.SessionView
@@ -93,10 +46,10 @@ type held struct {
 	removedSeq int
 }
 
-func heldOf(s *board.State, sessions []string) map[string]held {
-	of := map[string]held{}
+func shownOf(s *board.State, sessions []string) map[string]shown {
+	of := map[string]shown{}
 	for _, id := range sessions {
-		h := held{name: s.Name(id), namedAt: s.NamedAt(id), newAsk: s.NewAsk(id), off: s.OffSinceLand(id), stateOff: s.StateOff(id)}
+		h := shown{name: s.Name(id), namedAt: s.NamedAt(id), newAsk: s.NewAsk(id), off: s.OffSinceLand(id), stateOff: s.StateOff(id)}
 		h.removedSeq, _ = s.RemovedAt(id)
 		h.state, h.hasState = s.SessionState(id)
 		for _, stack := range s.Shown().Sessions {
@@ -104,17 +57,6 @@ func heldOf(s *board.State, sessions []string) map[string]held {
 				h.stack = stack
 			}
 		}
-		of[id] = h
-	}
-	return of
-}
-
-// pageOf is what the page shows of the sessions: their names, stacks, what they last
-// said and whether docket was turned off in them or they were removed.
-func pageOf(s *board.State, sessions []string) map[string]held {
-	of := heldOf(s, sessions)
-	for id, h := range of {
-		h.newAsk, h.off = "", false
 		of[id] = h
 	}
 	return of
@@ -129,46 +71,6 @@ func timed(lines ...log.Line) []log.Line {
 		lines[i].At = minute(lines[i].Seq)
 	}
 	return lines
-}
-
-// rowsOf is the list naming the seqs of one file, nil for none.
-func rowsOf(file string, seqs []int) []log.Rows {
-	if len(seqs) == 0 {
-		return nil
-	}
-	return []log.Rows{{File: file, Seqs: seqs}}
-}
-
-type named struct {
-	apply, repeats []log.Rows
-}
-
-// namedCase is a closing file of its own lines and the seqs named of it. same
-// lists the sessions the named rows show as the whole file does, shown those
-// they give the same page of, though not all else that is kept of them.
-type namedCase struct {
-	name    string
-	lines   []log.Line
-	outside outside
-	apply   []int
-	repeats []int
-	same    []string
-	shown   []string
-}
-
-func runNamedCases(t *testing.T, cases []namedCase) {
-	t.Helper()
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, whole, replayed := nextFile(t, board.Closing{Name: closingName, Lines: c.lines}, c.outside)
-
-			require.Equal(t, named{rowsOf(closingName, c.apply), rowsOf(closingName, c.repeats)}, named{got.Apply, got.Repeats},
-				"expected these rows to apply and as repeats")
-			require.Equal(t, heldOf(whole, c.same), heldOf(replayed, c.same), "expected the named rows to show the sessions as the file does")
-			require.Equal(t, pageOf(whole, c.shown), pageOf(replayed, c.shown), "expected the named rows to give the page of the file")
-			require.Equal(t, whole.Landings(), replayed.Landings(), "expected the named rows to give the lands of the file")
-		})
-	}
 }
 
 // changed gives the line the change id the page or a session sent it with.
@@ -248,6 +150,11 @@ func replacedBy(seq int, session, token string) log.Line {
 	return line(seq, session, board.ActionReplaced, `{"tab":"`+token+`"}`)
 }
 
+// sentWith is a send of the one answer, as docket now logs it.
+func sentWith(seq int, session, batch, card, answer, reply string) log.Line {
+	return line(seq, "p1", board.ActionSent, `{"session":"`+session+`","batch":"`+batch+`","format":"answers","answers":[{"card":"`+card+`","answer":"`+answer+`","reply":"`+reply+`"}]}`)
+}
+
 // removed removes the session with all its cards, removedCards with those in
 // the JSON list.
 func removed(seq int, session string) log.Line {
@@ -269,4 +176,18 @@ func said(seq int, session, data string) log.Line {
 
 func status(seq int, unit, standing string) log.Line {
 	return line(seq, "docket", board.ActionStatus, `{"unit":"`+unit+`","project":"/work/shop","standing":"`+standing+`"}`)
+}
+
+// readSample is the text of each state file in the folder.
+func readSample(t *testing.T, folder string) map[string][]byte {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(folder, "*.json"))
+	require.NoError(t, err, "expected to list %s", folder)
+	sample := map[string][]byte{}
+	for _, path := range paths {
+		text, err := os.ReadFile(path)
+		require.NoError(t, err, "expected %s to be read", path)
+		sample[strings.TrimSuffix(filepath.Base(path), ".json")] = text
+	}
+	return sample
 }

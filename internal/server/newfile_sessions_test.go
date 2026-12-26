@@ -6,9 +6,10 @@ package server_test
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -114,7 +115,7 @@ func TestServer_after_a_new_file_a_restart_shows_what_an_idle_session_was_about_
 	}
 }
 
-func TestServer_a_state_a_restart_would_not_hold_is_written_again_with_both_messages_whole(t *testing.T) {
+func TestServer_the_state_of_a_session_that_left_is_written_again_with_both_messages_whole(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -129,7 +130,7 @@ func TestServer_a_state_a_restart_would_not_hold_is_written_again_with_both_mess
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			e := freshDaily(t)
+			e := freshDaily(t, server.WithSessionsDir(t.TempDir()))
 			e.requireOK(e.state("s1", askedRed))
 			e.startNewFile()
 
@@ -163,44 +164,30 @@ func (e *env) namesLogged() []string {
 	return got
 }
 
-func TestServer_a_name_a_restart_would_not_hold_is_written_again_once(t *testing.T) {
+func TestServer_the_name_of_a_session_that_left_is_written_again_once(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		// look has docket find the name again.
-		look func(e *env)
-	}{
-		{"at a state post", func(e *env) { e.requireOK(e.state("s1", askedRed)) }},
-		{"at a scan", func(e *env) {
-			e.clock.advance(pastScanAge)
-			e.shownSessions()
-		}},
+	sessions := t.TempDir()
+	onlyNamed := func(name string) {
+		writeFile(t, filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json"), mustJSONString(map[string]any{"sessionId": "s1", "name": name}))
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			sessions := t.TempDir()
-			namedFile(t, sessions, "s1", "Fix fonts")
-			e := freshDaily(t, server.WithSessionsDir(sessions))
-			e.requireOK(e.state("s1", askedRed))
-			require.NoError(t, os.Remove(filepath.Join(sessions, "s1.json")), "expected the session file to be removed")
-			e.startNewFile()
-			namedFile(t, sessions, "s1", "Fix fonts")
+	onlyNamed("Fix fonts")
+	e := freshDaily(t, server.WithSessionsDir(sessions))
+	e.requireOK(e.state("s1", askedRed))
+	require.NoError(t, os.Remove(filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")), "setup: remove the session file")
+	e.startNewFile()
+	onlyNamed("Fix fonts")
 
-			tt.look(e)
-			tt.look(e)
-			logged := e.namesLogged()
-			require.NoError(t, os.Remove(filepath.Join(sessions, "s1.json")), "expected the session file to be removed")
-			namedFile(t, sessions, "s1", "")
-			e = e.restartDaily(server.WithSessionsDir(sessions))
-			e.requireOK(e.state("s1", askedRed))
-			got := e.shownSessions()
+	e.requireOK(e.state("s1", askedRed))
+	e.requireOK(e.state("s1", askedRed))
+	logged := e.namesLogged()
+	onlyNamed("")
+	e = e.restartDaily(server.WithSessionsDir(sessions))
+	e.requireOK(e.state("s1", askedRed))
+	got := e.shownSessions()
 
-			require.Equal(t, []string{"s1: Fix fonts"}, logged, "expected the name written once")
-			require.Len(t, got, 1, "expected the stack of s1")
-			require.Equal(t, "Fix fonts", got[0]["name"], "expected the name after a restart")
-		})
-	}
+	require.Equal(t, []string{"s1: Fix fonts"}, logged, "expected the name written once")
+	require.Len(t, got, 1, "expected the stack of s1")
+	require.Equal(t, "Fix fonts", got[0]["name"], "expected the name after a restart")
 }
 
 // statesLogged is each session.state line of FILE, by its session.
@@ -238,16 +225,15 @@ func (e *env) waitingOf(session string) waitingDoc {
 	return waitingDoc{}
 }
 
-func TestServer_a_running_session_keeps_its_last_state_and_one_left_behind_is_written_whole_again(t *testing.T) {
+func TestServer_a_running_session_keeps_its_last_state_and_one_that_left_is_written_whole_again(t *testing.T) {
 	t.Parallel()
 	sessions := t.TempDir()
-	runningFile(t, sessions, "s1")
+	onlyRunning(t, sessions, "s1", nil)
 	e := freshDaily(t, server.WithSessionsDir(sessions))
 	e.requireOK(e.state("s1", busyState))
 	e.requireOK(e.state("s1", waitingState))
 	e.requireOK(e.state("s2", idleState))
 	e.startNewFile()
-	named := e.first().Apply
 
 	e.requireOK(e.state("s1", waitingState))
 	e.requireOK(e.state("s2", idleState))
@@ -256,46 +242,39 @@ func TestServer_a_running_session_keeps_its_last_state_and_one_left_behind_is_wr
 	e.post("s1", "story-1", "Which port?")
 	got := e.waitingOf("s1")
 
-	require.Equal(t, []fileRows{{File: e.first().Closed, Seqs: []int{1, 2}}}, named, "expected the rows of s1's state alone")
 	require.Equal(t, map[string][]stateData{"s2": {{Status: "idle", LastMessage: "Done"}}}, logged,
 		"expected s2's state written whole, and s1's not written")
 	require.Equal(t, []string{"permission prompt", "Running the migration"}, []string{got.WaitingFor, got.Message},
 		"expected s1 as waiting after a restart")
 }
 
-func TestServer_a_session_that_comes_back_with_the_same_message_is_written_whole(t *testing.T) {
+func TestServer_a_state_that_ends_the_old_file_is_held_after_a_restart(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name string
-		// comeBack starts a new file and posts s2's state, in either order.
-		comeBack func(e *env)
-	}{
-		{"after the new file", func(e *env) {
-			e.startNewFile()
-			e.requireOK(e.state("s2", inputState))
-		}},
-		{"as the line that starts the new file", func(e *env) {
-			e.clock.advance(aDayOn)
-			e.requireOK(e.state("s2", inputState))
-			e.requireNewFile()
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := freshDaily(t)
-			e.requireOK(e.state("s2", idleState))
-			tt.comeBack(e)
-			logged := e.statesLogged()
-			e = e.restartDaily()
+	e := freshDaily(t, server.WithSessionsDir(t.TempDir()))
+	e.requireOK(e.state("s2", idleState))
+	e.clock.advance(aDayOn)
+	e.requireOK(e.state("s2", inputState))
+	e.requireNewFile()
+	e = e.restartDaily()
 
-			e.post("s2", "story-2", "Which port?")
-			got := e.waiting()
+	e.post("s2", "story-2", "Which port?")
+	got := e.waiting()
 
-			require.Equal(t, map[string][]stateData{"s2": {{Status: "waiting", LastMessage: "Done"}}}, logged, "expected the state written whole")
-			require.Equal(t, []string{"input needed", "Done"}, []string{got.WaitingFor, got.Message}, "expected s2 as waiting after a restart")
-		})
-	}
+	require.Equal(t, []string{"input needed", "Done"}, []string{got.WaitingFor, got.Message}, "expected s2 as waiting after a restart")
+}
+
+// The session whose line was just written is running, unless that line is its
+// end.
+func TestServer_a_session_whose_end_is_the_last_line_of_a_file_leaves_with_the_new_one(t *testing.T) {
+	t.Parallel()
+	e := freshDaily(t, server.WithSessionsDir(t.TempDir()))
+	e.requireOK(e.state("s1", idle))
+	e.clock.advance(aDayOn)
+
+	e.requireOK(e.exec(endedRequest("s1")))
+
+	require.Equal(t, []string{"log.opened", "session.left"}, e.fileActions(), "expected s1 to leave")
+	require.Empty(t, e.shownSessions(), "expected no stack of s1")
 }
 
 // dailyRex has a rex server start a new log file each day, with the sessions of
@@ -303,7 +282,7 @@ func TestServer_a_session_that_comes_back_with_the_same_message_is_written_whole
 func dailyRex(sessions string) func(*rexSetup) {
 	return func(s *rexSetup) {
 		s.sessions = sessions
-		s.opts = append(s.opts, daily())
+		s.opts = append(s.opts, daily(filepath.Join(filepath.Dir(s.home), "log.jsonl")))
 	}
 }
 
@@ -324,7 +303,6 @@ func TestServer_after_a_new_file_a_restart_keeps_the_tab_of_a_running_session_al
 	e.linkedAs("p1:2", "claude-2")
 	e.ends("claude-2")
 	e.startNewFile()
-	first := e.first()
 
 	e.restarted()
 	got := e.bareSessions("/api/board")
@@ -332,54 +310,31 @@ func TestServer_after_a_new_file_a_restart_keeps_the_tab_of_a_running_session_al
 	want := e.linkedSession("claude-1")
 	delete(want, "cards")
 	require.Equal(t, []map[string]any{want}, got, "expected claude-1 with the same start and link")
-	require.Equal(t, []fileRows{{File: first.Closed, Seqs: []int{1, 2, 5}}}, first.Apply,
-		"expected of the ended session its end alone")
 }
 
-func TestServer_after_a_new_file_refuses_a_report_from_a_tab_whose_start_it_does_not_name(t *testing.T) {
+func TestServer_refuses_a_report_from_a_tab_only_after_a_second_new_file_with_no_session_in_it(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name    string
-		session string
-		newFile func(e *rexEnv)
-	}{
-		{"of the session linked to it", "claude-1", func(e *rexEnv) { e.startNewFile() }},
-		{"of another session", "claude-2", func(e *rexEnv) { e.startNewFile() }},
-		{"as the line that starts the new file", "claude-2", func(e *rexEnv) { e.clock.advance(aDayOn) }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := startRex(t, dailyRex(""))
-			token := e.linked("claude-1").Token
-			tt.newFile(e)
-
-			got := e.reportIn(tt.session, token)
-			actions := e.fileActions()
-			e.restarted()
-
-			e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + token}), got, 404)
-			require.NotContains(t, actions[len(actions)-1:], "session.linked", "expected no link written")
-		})
-	}
-}
-
-func TestServer_answers_a_refused_line_that_started_a_new_file_only_once_the_log_is_mended(t *testing.T) {
-	t.Parallel()
-	e := startRex(t, dailyRex(""))
+	e := startRex(t, dailyRex(t.TempDir()))
 	token := e.linked("claude-1").Token
+	e.startNewFile()
+	e.restarted()
+	afterOne := e.reportIn("claude-2", token)
+	// The restart has set the clock back.
 	e.clock.advance(aDayOn)
-	e.log.mendFails = errors.New("the folder is not synced")
+	e.startNewFiles(3)
+	e.restarted()
 
-	got := e.reportIn("claude-2", token)
+	afterMore := e.reportIn("claude-3", token)
 
-	e.requireJSON(`{"error":"cannot write the log: the folder is not synced"}`, got, 500)
+	e.requireJSON(`{}`, afterOne, 200)
+	e.requireJSON(mustJSONString(map[string]string{"error": "no session was started as tab " + token}), afterMore, 404)
+	require.NotContains(t, e.fileActions(), "session.linked", "expected no link written")
 }
 
-func TestServer_after_a_new_file_writes_a_link_it_holds_the_start_of_and_not_the_link(t *testing.T) {
+func TestServer_after_a_new_file_writes_the_link_of_a_session_that_left_again(t *testing.T) {
 	t.Parallel()
 	sessions := t.TempDir()
-	runningFile(t, sessions, "claude-1")
+	onlyRunning(t, sessions, "claude-1", nil)
 	e := startRex(t, dailyRex(sessions))
 	token := e.linked("claude-1").Token
 	e.requireOK(e.reportIn("claude-2", token))
@@ -390,12 +345,12 @@ func TestServer_after_a_new_file_writes_a_link_it_holds_the_start_of_and_not_the
 	e.restarted()
 
 	e.requireJSON(`{}`, got, 200)
-	require.Equal(t, []string{"log.started", "session.docket-off", "session.linked"}, actions, "expected the link written again")
+	require.Equal(t, []string{"log.opened", "session.left", "session.linked"}, actions, "expected the link written again")
 }
 
-func TestServer_after_a_new_file_refuses_to_land_a_session_whose_link_it_does_not_name(t *testing.T) {
+func TestServer_after_a_new_file_refuses_to_land_a_session_that_left(t *testing.T) {
 	t.Parallel()
-	e, _ := startLand(t, dailyRex(""))
+	e, _ := startLand(t, dailyRex(t.TempDir()))
 	e.linked("claude-1")
 	e.startNewFile()
 	calls, lines := e.rexCalls(), e.logged()
@@ -409,37 +364,43 @@ func TestServer_after_a_new_file_refuses_to_land_a_session_whose_link_it_does_no
 	require.NotContains(t, commandsOf(e.rexCalls()[len(calls):]), "send", "expected nothing typed")
 }
 
-func TestServer_after_a_new_file_writes_a_close_and_a_removal_of_a_session_it_names_no_row_of(t *testing.T) {
+// A page can still show it, as it asks for the board only every few seconds.
+func TestServer_after_a_new_file_refuses_a_close_and_a_removal_of_a_session_that_left(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name   string
-		act    func(e *rexEnv) reply
-		action string
-	}{
-		{"the Close tab button", func(e *rexEnv) reply { return e.close(closeChange, "claude-1") }, "session.closed"},
-		{"the Remove button", func(e *rexEnv) reply { return e.remove(removeChange, "claude-1") }, "session.removed"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := closableEnv(t, dailyRex(""))
-			e.startNewFile()
+	e := closableEnv(t, dailyRex(t.TempDir()))
+	e.startNewFile()
+	lines := e.logged()
 
-			got := tt.act(e)
-			actions := e.fileActions()
-			e.restarted()
+	closed := e.close(closeChange, "claude-1")
+	removed := e.remove(removeChange, "claude-1")
 
-			e.requireJSON(`{}`, got, 200)
-			require.Equal(t, []string{"log.started", "session.docket-off", tt.action}, actions, "expected the line written")
-		})
-	}
+	e.requireJSON(`{"error":"claude-1 was not opened by docket"}`, closed, 409)
+	e.requireJSON(`{"error":"unknown session claude-1"}`, removed, 404)
+	require.Equal(t, lines, e.logged(), "expected no line written")
 }
 
-// Each line here starts the new file in the middle of a land of claude-1, or of
+func TestServer_after_a_new_file_lands_a_session_that_left_and_came_back_in_a_new_tab(t *testing.T) {
+	t.Parallel()
+	e, logDir := startLand(t, dailyRex(t.TempDir()))
+	e.linked("claude-1")
+	e.landed("claude-1")
+	e.writeHandOff(logDir, "claude-1", nothingFile)
+	e.poll(0)
+	e.startNewFile()
+	require.Equal(t, []string{"log.opened", "session.left"}, e.fileActions(), "setup: expected claude-1 to leave")
+	start := e.started(startRequest("p1:2", "docket", "auto", firstPrompt))
+	e.requireOK(e.reportIn("claude-1", start.Token))
+
+	got := e.land("claude-1")
+
+	e.requireJSON(`{}`, got, 200)
+}
+
+// Each line here is the last of its file in the middle of a land of claude-1, or of
 // its restart, and docket goes on with it.
 func TestServer_a_new_file_started_in_the_middle_of_a_land_or_a_restart_goes_on_with_it(t *testing.T) {
 	t.Parallel()
-	restartLines := []string{"log.started", "restart.opening", "session.started", "session.closed", "session.replaced"}
+	restartLines := []string{"log.opened", "session.started", "session.closed", "session.replaced"}
 	tests := []struct {
 		name string
 		act  func(e *rexEnv, logDir string)
@@ -449,18 +410,18 @@ func TestServer_a_new_file_started_in_the_middle_of_a_land_or_a_restart_goes_on_
 			e.linked("claude-1")
 			e.clock.advance(aDayOn)
 			e.landed("claude-1")
-		}, []string{"log.started", "land.requested", "land.typed"}},
+		}, []string{"log.opened", "land.typed"}},
 		{"land.typed", func(e *rexEnv, _ string) {
 			e.linked("claude-1")
 			e.log.onAppend = func() { e.clock.advance(aDayOn); e.log.onAppend = nil }
 			e.landed("claude-1")
-		}, []string{"log.started", "land.typed"}},
+		}, []string{"log.opened", "land.typed"}},
 		{"handoff.complete", func(e *rexEnv, logDir string) {
 			e.linked("claude-1")
 			e.landed("claude-1")
 			e.writeHandOff(logDir, "claude-1", nothingFile)
 			e.poll(aDayOn)
-		}, []string{"log.started", "handoff.complete"}},
+		}, []string{"log.opened"}},
 		{"restart.opening", func(e *rexEnv, logDir string) {
 			e.linked("claude-1")
 			e.landed("claude-1")
@@ -476,7 +437,7 @@ func TestServer_a_new_file_started_in_the_middle_of_a_land_or_a_restart_goes_on_
 			e.stopAt(logDir, "session.started")
 			e.clock.advance(aDayOn)
 			e.docket.Poll(e.t.Context())
-		}, []string{"log.started", "session.closed", "session.replaced"}},
+		}, []string{"log.opened", "session.replaced"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -487,10 +448,30 @@ func TestServer_a_new_file_started_in_the_middle_of_a_land_or_a_restart_goes_on_
 			actions, shown := e.fileActions(), e.bareSessions("/api/board")
 			e.restarted()
 
-			require.Equal(t, tt.want, actions, "expected the new file to start at this line and docket to go on")
+			require.Equal(t, tt.want, actions, "expected the new file to start after this line and docket to go on")
 			require.Equal(t, shown, e.bareSessions("/api/board"), "expected the same after a docket restart")
 		})
 	}
+}
+
+func TestServer_after_a_new_file_and_a_restart_opens_the_tab_of_a_landed_session_with_its_hand_off(t *testing.T) {
+	t.Parallel()
+	e, logDir := startLand(t, dailyRex(""))
+	e.linked("claude-1")
+	e.landed("claude-1")
+	e.writeHandOff(logDir, "claude-1", "carry on with dk-7\nEND OF HANDOVER\n")
+	// Nothing can be logged after the hand-off, so no tab is asked for.
+	e.log.onAppend = func() { e.log.fail = true }
+	e.poll(aDayOn)
+	e.requireNewFile()
+	e.restarted()
+	calls := len(e.rexCalls())
+
+	e.docket.Poll(e.t.Context())
+
+	opened := slices.DeleteFunc(commandsOf(e.rexCalls()[calls:]), func(command string) bool { return command != "window new" })
+	require.Len(t, opened, 1, "expected one tab opened")
+	require.Contains(t, e.newTabPrompt(), "carry on with dk-7", "expected the hand-off in its first prompt")
 }
 
 // runningFiles writes a session file for each of the sessions.
@@ -505,7 +486,7 @@ func TestServer_after_a_new_file_a_restart_shows_the_idle_flags_of_running_sessi
 	t.Parallel()
 	const idleDone = `{"status":"idle","lastMessage":"Done.","project":"/work/shop"}`
 	sessions := t.TempDir()
-	runningFiles(t, sessions, "s1", "s2", "s3", "s4")
+	onlyRunning(t, sessions, "s1", []string{"s2", "s3", "s4"})
 	clock, setup := dated()
 	e := startRex(t, dailyRex(sessions), setup)
 	e.says("s1", idle)
@@ -558,7 +539,7 @@ func (e *env) endedFlags() []endedFlag {
 func TestServer_after_a_new_file_a_restart_keeps_the_ended_mark_of_a_session_idle_only_after_the_file(t *testing.T) {
 	t.Parallel()
 	sessions := t.TempDir()
-	runningFile(t, sessions, "s1")
+	onlyRunning(t, sessions, "s1", nil)
 	e := freshDaily(t, server.WithSessionsDir(sessions))
 	e.requireOK(e.state("s1", idle))
 	e.requireOK(e.exec(endedRequest("s1")))
@@ -577,11 +558,14 @@ func TestServer_after_a_new_file_a_restart_keeps_the_ended_mark_of_a_session_idl
 
 func TestServer_a_session_removed_after_a_new_file_gets_no_stack_when_idle_after_a_restart(t *testing.T) {
 	t.Parallel()
-	e := freshDaily(t)
+	sessions := t.TempDir()
+	runningFile(t, sessions, "s1")
+	e := freshDaily(t, server.WithSessionsDir(sessions))
 	e.requireOK(e.state("s1", busy))
 	e.startNewFile()
 	e.requireOK(e.exec(removeRequest(removeChange, "s1")))
-	e = e.restartDaily()
+	e.startNewFile()
+	e = e.restartDaily(server.WithSessionsDir(sessions))
 
 	e.requireOK(e.state("s1", idle))
 	got := e.shape(e.getBoard("", ""))

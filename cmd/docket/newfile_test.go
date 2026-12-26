@@ -123,7 +123,7 @@ func TestDocket_after_a_new_file_and_a_restart_hands_out_the_answer_and_knows_th
 
 	closed, err := os.ReadFile(filepath.Join(filepath.Dir(logFile), "log-2026-03-11.jsonl"))
 	require.NoError(t, err, "expected a new file to have been started")
-	require.Equal(t, old, string(closed), "expected the old lines in the closed file")
+	require.True(t, strings.HasPrefix(string(closed), old), "expected the old lines in the closed file, got %q", closed)
 	require.Equal(t, http.StatusOK, claimed.status, "expected the claim to be answered 200, got %q", claimed.body)
 	require.JSONEq(t, `{"batch":"b5","text":"c12: Port 8080\n"}`, claimed.body, "expected the batch not picked up")
 	require.Equal(t, changeAnswer{http.StatusOK, "3", `{}`}, repeated, "expected the first reply to the repeat")
@@ -159,6 +159,7 @@ func TestDocket_writes_the_ask_to_FILE_when_it_cannot_start_a_new_file(t *testin
 	require.NoError(t, os.Chmod(folder, 0o500), "setup: forbid new files in the log's folder")
 	t.Cleanup(func() { require.NoError(t, os.Chmod(folder, 0o700), "cleanup: allow new files") })
 
+	require.Equal(t, http.StatusOK, post(t, d.base+"/api/sessions/other/off", `{}`).status, "expected a line to be written")
 	posted := post(t, d.base+"/api/asks", `{"session":"s1","project":"/work/shop","source":"story-1","kind":"story","briefing":"b",`+
 		`"asks":[{"question":"Q?","options":["a","b"],"recommendation":"a","why":"w"}]}`)
 	stderr := d.stopCleanly(t)

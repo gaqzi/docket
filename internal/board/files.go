@@ -1,0 +1,116 @@
+package board
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+)
+
+// stateFormat is the format of the state files this docket writes.
+const stateFormat = 1
+
+type envelope struct {
+	Format int             `json:"format"`
+	Seq    int             `json:"seq"`
+	State  json.RawMessage `json:"state"`
+}
+
+// StateFile is what one state file is to hold: Seq is that of the last line that
+// changed it.
+type StateFile struct {
+	Name string
+	Seq  int
+
+	holds any
+}
+
+// Text returns the text of the file.
+func (f StateFile) Text() ([]byte, error) {
+	state, err := json.Marshal(f.holds)
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode the state file %s.json: %w", f.Name, err)
+	}
+	text, err := json.Marshal(envelope{Format: stateFormat, Seq: f.Seq, State: state})
+	return append(text, '\n'), err
+}
+
+// StateFiles returns each state file as the last line left it. Its text is to be
+// taken before the next line.
+func (s *State) StateFiles() []StateFile {
+	var files []StateFile
+	for _, sub := range s.subscribers {
+		if sub.name != "" {
+			files = append(files, StateFile{Name: sub.name, Seq: sub.seq, holds: sub.holds})
+		}
+	}
+	return files
+}
+
+// Load returns the state the texts of the state files hold, to which the lines
+// after them are to be applied. It returns nil when one of them cannot be used:
+// damaged tells of each that is missing or not whole, and one may stop before the
+// line at from, as a crash leaves it. It fails when a text says something this
+// docket or its log, which stops at the line at last, does not know of: a format, a
+// field or a line. Neither damaged nor an error quotes what a file holds.
+func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
+	s := New()
+	behind := false
+	for _, sub := range s.subscribers {
+		if sub.name == "" {
+			continue
+		}
+		text := texts[sub.name]
+		var e envelope
+		switch {
+		case len(text) == 0:
+			damaged = append(damaged, sub.name+".json is missing or empty")
+			continue
+		case json.Unmarshal(text, &e) != nil:
+			damaged = append(damaged, sub.name+".json is not whole JSON")
+			continue
+		case e.Format != stateFormat:
+			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.name, e.Format)
+		case e.Seq > last:
+			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.name, e.Seq, last)
+		case decodeKnown(text, &envelope{}) != nil, decodeKnown(e.State, sub.holds) != nil:
+			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", sub.name)
+		}
+		sub.seq = e.Seq
+		behind = behind || e.Seq < from
+	}
+	if behind || len(damaged) > 0 {
+		return nil, damaged, nil
+	}
+	return s, nil, nil
+}
+
+// decodeKnown decodes the text into v, and fails on a field v does not have.
+func decodeKnown(text []byte, v any) error {
+	decoder := json.NewDecoder(bytes.NewReader(text))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(v)
+}
+
+// CheckSame fails unless other holds the same as s, the cards included. The error
+// names the state files that differ and no value, as one is the key that signs
+// notifications.
+func (s *State) CheckSame(other *State) error {
+	var names []string
+	for i, sub := range s.subscribers {
+		if sub.name != "" && !reflect.DeepEqual(sub.holds, other.subscribers[i].holds) {
+			names = append(names, sub.name+".json")
+		}
+	}
+	if len(names) > 0 {
+		return fmt.Errorf("the state files would lose or change what is in %v", names)
+	}
+	// What follows from the rest, or how far each projection has come, may differ.
+	want := *s
+	want.subscribers, want.texts, want.messageDocs = other.subscribers, other.texts, other.messageDocs
+	if !reflect.DeepEqual(&want, other) {
+		return errors.New("the state files would lose or change something no state file holds")
+	}
+	return nil
+}

@@ -1,0 +1,533 @@
+// What the state files hold, and what a start makes of them and of the log.
+
+package board_test
+
+import (
+	"cmp"
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"docket/internal/board"
+	"docket/internal/log"
+)
+
+// loggedActions returns, by package and name, each constant named Action* with a string
+// literal in the non-test files of this package and of internal/log.
+func loggedActions(t *testing.T) map[string]string {
+	t.Helper()
+	actions := map[string]string{}
+	for pkg, pattern := range map[string]string{"board": "*.go", "log": "../log/*.go"} {
+		files, err := filepath.Glob(pattern)
+		require.NoError(t, err, "expected to list %s", pattern)
+		for _, path := range files {
+			if !strings.HasSuffix(path, "_test.go") {
+				addActions(t, path, pkg, actions)
+			}
+		}
+	}
+	return actions
+}
+
+func addActions(t *testing.T, path, pkg string, actions map[string]string) {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	require.NoError(t, err, "expected %s to parse", path)
+	var specs []*ast.ValueSpec
+	ast.Inspect(file, func(n ast.Node) bool {
+		if spec, ok := n.(*ast.ValueSpec); ok {
+			specs = append(specs, spec)
+		}
+		return true
+	})
+	for _, spec := range specs {
+		for i, name := range spec.Names {
+			if !strings.HasPrefix(name.Name, "Action") || i >= len(spec.Values) {
+				continue
+			}
+			if literal, ok := spec.Values[i].(*ast.BasicLit); ok && literal.Kind == token.STRING {
+				value, err := strconv.Unquote(literal.Value)
+				require.NoError(t, err, "expected the value of %s to unquote", name.Name)
+				actions[pkg+"."+name.Name] = value
+			}
+		}
+	}
+}
+
+func actionsOf(lines []log.Line) []string {
+	var actions []string
+	for _, l := range lines {
+		actions = append(actions, l.Action)
+	}
+	return actions
+}
+
+// texts is the text of each state file for the board as it is.
+func texts(t *testing.T, s *board.State) map[string][]byte {
+	t.Helper()
+	got := map[string][]byte{}
+	for _, file := range s.StateFiles() {
+		text, err := file.Text()
+		require.NoError(t, err, "expected %s to encode", file.Name)
+		got[file.Name] = text
+	}
+	return got
+}
+
+// written is the state files after each line of a file, the first before any.
+func written(t *testing.T, s *board.State, lines []log.Line) []map[string][]byte {
+	t.Helper()
+	after := []map[string][]byte{texts(t, s)}
+	for _, l := range lines {
+		require.NoError(t, s.Apply(l), "expected line %d, %s, to apply", l.Seq, l.Action)
+		after = append(after, texts(t, s))
+	}
+	return after
+}
+
+// begun is the board a start gives on the state files and the lines.
+func begun(t *testing.T, files map[string][]byte, lines []log.Line) *board.State {
+	t.Helper()
+	s, damaged, err := board.Load(files, 0, lines[len(lines)-1].Seq)
+	require.NoError(t, err, "expected the state files to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	for _, l := range lines {
+		require.NoError(t, s.Apply(l), "expected line %d, %s, to apply on a start", l.Seq, l.Action)
+	}
+	return s
+}
+
+// requireSameBoard requires a start to give the board docket had, in what the
+// state files hold and in what a page is shown.
+func requireSameBoard(t *testing.T, want, got *board.State, how string) {
+	t.Helper()
+	require.NoError(t, want.CheckSame(got), "expected the same state, %s", how)
+	require.Equal(t, want.Shown(), got.Shown(), "expected the same board, %s", how)
+	require.Equal(t, want.ChangedSince(0), got.ChangedSince(0), "expected the same cards, sent ones too, %s", how)
+	require.Equal(t, want.Landings(), got.Landings(), "expected the same landings, %s", how)
+	require.Equal(t, want.LineID(want.Seq()), got.LineID(want.Seq()), "expected the same line id, %s", how)
+	wantUndo, _ := want.LastChange()
+	gotUndo, _ := got.LastChange()
+	require.Equal(t, wantUndo, gotUndo, "expected the same undo, %s", how)
+}
+
+// day is one file of a log that uses every action.
+type day struct {
+	name  string
+	lines []log.Line
+	// before is the board the file starts from.
+	before func(t *testing.T) *board.State
+}
+
+func twoDays() []day {
+	return []day{
+		{"the first file", everyAction(), func(*testing.T) *board.State { return board.New() }},
+		{"the file after it", nextDay(), func(t *testing.T) *board.State {
+			t.Helper()
+			return apply(t, everyAction()...)
+		}},
+	}
+}
+
+func TestEveryAction_is_used_by_the_two_days(t *testing.T) {
+	t.Parallel()
+	actions := loggedActions(t)
+	delete(actions, "log.ActionStarted")
+
+	require.Subset(t, actionsOf(append(everyAction(), nextDay()...)), slices.Collect(maps.Values(actions)), "expected the lines to use every action")
+}
+
+// This is what docket rests on: the state files are projections of the log. Those
+// from the start of a log file and that file give them as they were at its end.
+func TestState_the_state_files_from_the_start_of_a_log_file_and_its_lines_give_those_at_its_end(t *testing.T) {
+	t.Parallel()
+	for _, tt := range twoDays() {
+		t.Run(tt.name, func(t *testing.T) {
+			live := tt.before(t)
+			after := written(t, live, tt.lines)
+
+			replayed := begun(t, after[0], tt.lines)
+
+			require.Equal(t, asText(after[len(tt.lines)]), asText(texts(t, replayed)), "expected each state file as docket wrote it")
+			requireSameBoard(t, live, replayed, "at the end of the file")
+		})
+	}
+}
+
+func asText(files map[string][]byte) map[string]string {
+	got := map[string]string{}
+	for name, text := range files {
+		got[name] = string(text)
+	}
+	return got
+}
+
+// A state file can stay behind: a kill comes before its write, or it cannot be
+// written for a while.
+func TestState_a_state_file_behind_at_any_line_catches_up_by_itself(t *testing.T) {
+	t.Parallel()
+	for _, tt := range twoDays() {
+		t.Run(tt.name, func(t *testing.T) {
+			live := tt.before(t)
+			after := written(t, live, tt.lines)
+
+			requireCatchUp(t, live, after, tt.lines)
+		})
+	}
+}
+
+// requireCatchUp requires the board docket had from a start with any one state file
+// as it was after any earlier line.
+func requireCatchUp(t *testing.T, live *board.State, after []map[string][]byte, lines []log.Line) {
+	t.Helper()
+	for name := range after[0] {
+		for n := range lines {
+			now := maps.Clone(after[len(lines)])
+			now[name] = after[n][name]
+			requireSameBoard(t, live, begun(t, now, lines), "with "+name+" as after "+strconv.Itoa(n)+" lines")
+		}
+	}
+}
+
+// A line from before the answers were in it gives what a line of today does.
+func TestState_a_send_logged_without_its_answers_changes_the_same(t *testing.T) {
+	t.Parallel()
+	before := []log.Line{asked(1, "s1", "c1", "c2"), answered(2, "c1", "8080"), later(3, "c2")}
+
+	old := apply(t, append(slices.Clone(before), sent(4, "s1", "b1"))...)
+	today := apply(t, append(slices.Clone(before), sentWith(4, "s1", "b1", "c1", "8080", "a"))...)
+
+	require.Contains(t, held(t, old, "answers"), `"c1: a\n"`, "expected the answer to wait")
+	requireSameBoard(t, today, old, "after an old line")
+}
+
+// The page's id is any text its header holds, and a line holds it as it was sent
+// until the log file is read again, where each invalid byte is U+FFFD.
+func TestState_Apply_takes_the_session_of_a_line_as_it_reads_back_from_a_file(t *testing.T) {
+	t.Parallel()
+	marked := changed(answered(2, "c1", "8080"), "k1")
+	marked.Session = "p\xff\xfe"
+	raw, err := json.Marshal(marked)
+	require.NoError(t, err, "setup: encode the line")
+	var readBack log.Line
+	require.NoError(t, json.Unmarshal(raw, &readBack), "setup: read the line back")
+	want := apply(t, asked(1, "s1", "c1"), readBack)
+
+	got := apply(t, asked(1, "s1", "c1"), marked)
+
+	require.NoError(t, want.CheckSame(got), "expected the state of the line read back from a file")
+}
+
+func TestState_IsEmpty(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		lines []log.Line
+		want  bool
+	}{
+		{"no card", nil, true},
+		{"an open card", []log.Line{asked(1, "s1", "c1")}, false},
+		{"a parked card", []log.Line{asked(1, "s1", "c1"), later(2, "c1")}, false},
+		{"an answered card not sent", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080")}, false},
+		{"a sent card not picked up", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, true},
+		{"a withdrawn card", []log.Line{asked(1, "s1", "c1"), withdrawn(2, "s1", `["c1"]`)}, true},
+		{"one card withdrawn and one open", []log.Line{asked(1, "s1", "c1", "c2"), withdrawn(2, "s1", `["c1"]`)}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := apply(t, c.lines...)
+
+			got := s.IsEmpty()
+
+			require.Equal(t, c.want, got, "expected IsEmpty")
+		})
+	}
+}
+
+// The error is written to stderr, and one state file holds the key that signs
+// notifications.
+func TestState_CheckSame_names_the_state_files_that_differ_and_nothing_they_hold(t *testing.T) {
+	t.Parallel()
+	s := apply(t, line(1, "docket", board.ActionKeys, `{"private":"abc"}`))
+	other := apply(t, line(1, "docket", board.ActionKeys, `{"private":"def"}`))
+
+	err := s.CheckSame(other)
+
+	require.ErrorContains(t, err, "the state files would lose or change what is in [notifications.json]", "expected the file named")
+	require.NotContains(t, err.Error(), "abc", "expected no key quoted")
+	require.NotContains(t, err.Error(), "def", "expected no key quoted")
+}
+
+// held is what the state file holds, as JSON.
+func held(t *testing.T, s *board.State, name string) string {
+	t.Helper()
+	return string(texts(t, s)[name])
+}
+
+func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, file string
+		opening    []log.Line
+		closing    log.Line
+		// entry is a text the file holds until the closing line.
+		entry string
+	}{
+		{"a report reviewed", "reports", []log.Line{reportFiled(1, "r1")}, line(2, "", board.ActionReviewed, `{"id":"r1"}`), `"r1"`},
+		{"an answer picked up", "answers", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, claimed(4, "s1", "b1"), `"b1"`},
+		{"a session gone", "sessions", []log.Line{asked(1, "s1", "c1"), withdrawn(2, "s1", `["c1"]`), called(3, "s1", "Fix fonts"),
+			said(4, "s1", `{"status":"idle"}`), turnedOff(5, "s1"), ended(6, "s1")}, plain(7, "s1", board.ActionSessionLeft), `"s1"`},
+		{"work gone", "units", []log.Line{status(1, "dk-1", "working")}, line(2, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`), `dk-1`},
+		{"a device found gone", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
+			line(2, "docket", board.ActionForgotten, `{"endpoint":"https://push.example/a"}`), `push.example`},
+		{"a resend id two log files on", "resends", []log.Line{changed(asked(1, "s1", "c1"), "k1"), withdrawn(2, "s1", `["c1"]`), line(3, "", log.ActionOpened, `{}`)},
+			line(4, "", log.ActionOpened, `{}`), `"k1"`},
+		{"notifications off", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
+			line(2, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, tt.opening...)
+			before := held(t, s, tt.file)
+
+			require.NoError(t, s.Apply(tt.closing), "expected the closing line to apply")
+
+			require.Contains(t, before, tt.entry, "expected the entry after its opening line")
+			require.NotContains(t, held(t, s, tt.file), tt.entry, "expected the entry gone after its closing line")
+		})
+	}
+}
+
+func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t *testing.T) {
+	t.Parallel()
+	good := texts(t, apply(t, everyAction()...))
+	last := len(everyAction())
+	at := strconv.Itoa(last)
+	tests := []struct {
+		name, file, text string
+		damaged          []string
+		err              string
+	}{
+		{"an empty one", "answers", "", []string{"answers.json is missing or empty"}, ""},
+		{"one cut off", "notifications", string(good["notifications"][:50]), []string{"notifications.json is not whole JSON"}, ""},
+		{"one that stops before the line asked for", "units", `{"format":1,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
+		{"one of a later docket", "reports", `{"format":2,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 2"},
+		{"one with a field docket does not know", "notifications", `{"format":1,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
+		{"one ahead of the log", "reports", `{"format":1,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := maps.Clone(good)
+			files[tt.file] = []byte(tt.text)
+
+			s, damaged, err := board.Load(files, 3, last)
+
+			require.Nil(t, s, "expected no state")
+			require.Equal(t, tt.damaged, damaged, "expected each damaged one named")
+			require.Equal(t, tt.err, errorText(err), "expected the file named, and nothing it holds")
+		})
+	}
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
+	t.Parallel()
+	files := texts(t, apply(t, reportFiled(1, "r1")))
+	files["reports"] = []byte(`{"format":1,"seq":1,"state":{"Last":1,"Open":{}}}`)
+
+	s, damaged, err := board.Load(files, 0, 1)
+
+	require.NoError(t, err, "expected the files to be read")
+	require.Empty(t, damaged, "expected none damaged")
+	require.Empty(t, s.OpenReports(), "expected no report open")
+}
+
+// A sample written by the docket that first had state files. It is never
+// changed: a later format comes with a sample of its own.
+func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-1")
+	want := apply(t, everyAction()...)
+
+	got, _, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// fieldsOf adds to fields the path of each field encoding/json writes of a value
+// of the type, with its omitempty when it has one. seen holds the types the walk
+// is inside of.
+func fieldsOf(of reflect.Type, path string, seen []reflect.Type, fields *[]string) {
+	if of == reflect.TypeFor[json.RawMessage]() || of == reflect.TypeFor[time.Time]() || slices.Contains(seen, of) {
+		return
+	}
+	seen = append(seen, of)
+	switch of.Kind() {
+	case reflect.Pointer:
+		fieldsOf(of.Elem(), path, seen, fields)
+	case reflect.Slice, reflect.Array:
+		fieldsOf(of.Elem(), path+"[]", seen, fields)
+	case reflect.Map:
+		fieldsOf(of.Elem(), path+"{}", seen, fields)
+	case reflect.Struct:
+		for field := range of.Fields() {
+			fieldOf(field, path, seen, fields)
+		}
+	}
+}
+
+// fieldOf is fieldsOf for one field of a struct. The fields of an embedded struct
+// with no name of its own are those of the struct that embeds it.
+func fieldOf(field reflect.StructField, path string, seen []reflect.Type, fields *[]string) {
+	tag := field.Tag.Get("json")
+	name, options, _ := strings.Cut(tag, ",")
+	embedded := field.Anonymous && name == ""
+	if tag == "-" || !field.IsExported() && !embedded {
+		return
+	}
+	if embedded {
+		fieldsOf(field.Type, path, seen, fields)
+		return
+	}
+	at := path + "." + cmp.Or(name, field.Name)
+	written := at
+	if strings.Contains(options, "omitempty") {
+		written += ",omitempty"
+	}
+	*fields = append(*fields, written)
+	fieldsOf(field.Type, at, seen, fields)
+}
+
+// stateFields is the fields of what each state file holds, one a line, sorted.
+func stateFields(s *board.State) []string {
+	var fields []string
+	for _, file := range s.StateFiles() {
+		// The projection is reached by its type, which the board does not export.
+		fieldsOf(reflect.ValueOf(file).FieldByName("holds").Elem().Type(), file.Name, nil, &fields)
+	}
+	slices.Sort(fields)
+	return fields
+}
+
+// linesOf is the lines of the file.
+func linesOf(t *testing.T, path string) []string {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	require.NoError(t, err, "expected %s to be read", path)
+	return strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
+}
+
+// The sample shows only the fields its lines set, so one that is left out when
+// empty would pass it unseen. A changed list comes with a new format, and a
+// sample and a list of its own.
+func TestState_StateFiles_hold_the_fields_of_the_first_format(t *testing.T) {
+	t.Parallel()
+	want := linesOf(t, "testdata/state-1/fields.txt")
+
+	got := stateFields(board.New())
+
+	require.Equal(t, want, got, "expected no field added, renamed or removed without a new format")
+}
+
+// leavingOf is the lines that take out of the state files what is over
+// with, as "<action> <session or data>".
+func leavingOf(t *testing.T, s *board.State, o outside) []string {
+	t.Helper()
+	got := []string{}
+	for _, e := range s.Leaving(o.board()) {
+		data, err := json.Marshal(e.Data)
+		require.NoError(t, err, "expected the data to encode")
+		got = append(got, strings.TrimSpace(e.Action+" "+e.Session+" "+strings.TrimPrefix(string(data), "{}")))
+	}
+	return got
+}
+
+func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
+	t.Parallel()
+	started := []log.Line{opened(1, "p1", "dk-9"), linked(2, "s6", "dk-9"), requested(3, "s6"), typed(4, "s6")}
+	failed := append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10"), line(7, "s6", board.ActionRestartFailed, `{"error":"no tab"}`))
+	onBoard := []log.Line{asked(1, "s6", "c1"), withdrawn(2, "s6", `["c1"]`)}
+	const left = "session.left s6"
+	tests := []struct {
+		name    string
+		lines   []log.Line
+		outside outside
+		want    []string
+	}{
+		{"a session no process holds", onBoard, outside{}, []string{left}},
+		{"a running one", onBoard, outside{runs: []string{"s6"}}, []string{}},
+		{"a running one whose end is logged", append(slices.Clone(onBoard), ended(3, "s6")), outside{runs: []string{"s6"}}, []string{}},
+		{"one with an answer not picked up", []log.Line{asked(1, "s6", "c1"), answered(2, "c1", "8080"), sent(3, "s6", "b1")}, outside{}, []string{}},
+		{"one docket is landing", started, outside{}, []string{}},
+		{"one docket is typing a land into", started[:3], outside{landing: []string{"s6"}}, []string{}},
+		{"one docket is restarting", append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10")), outside{}, []string{}},
+		{"one whose restart failed", failed, outside{}, []string{}},
+		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left}},
+		{"files that cannot tell, and no end logged", onBoard, outside{blind: true}, []string{}},
+		{"files that cannot tell, and its end logged", append(slices.Clone(onBoard), ended(3, "s6")), outside{blind: true}, []string{left}},
+		{"one with nothing but a state", []log.Line{said(1, "s6", `{"status":"idle"}`)}, outside{}, []string{left}},
+		{"one with nothing but an end", []log.Line{ended(1, "s6")}, outside{}, []string{left}},
+		{"one with nothing but docket off", []log.Line{turnedOff(1, "s6")}, outside{}, []string{left}},
+		{"work no look finds, and work found", []log.Line{status(1, "dk-1", "working"), status(2, "dk-2", "working")}, outside{found: [][2]string{{"/work/shop", "dk-2"}}},
+			[]string{`unit.left  {"project":"/work/shop","unit":"dk-1"}`}},
+		{"a project folder not kept yet", onBoard, outside{runs: []string{"s6"}, projects: []string{"/work/shop", "/work/blog", "/work/blog"}}, []string{`project.known  {"dir":"/work/blog"}`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := leavingOf(t, apply(t, tt.lines...), tt.outside)
+
+			require.Equal(t, tt.want, got, "expected these lines at the start of the new file")
+		})
+	}
+}
+
+// A successor's tab is opened before its session reports in.
+func TestState_a_tab_no_session_uses_goes_with_the_second_new_file(t *testing.T) {
+	t.Parallel()
+	s := apply(t, opened(1, "p1", "dk-1"), line(2, "", log.ActionOpened, `{}`))
+	afterOne := s.Check(linked(0, "s1", "dk-1"))
+	require.NoError(t, s.Apply(line(3, "", log.ActionOpened, `{}`)), "expected a second new file")
+
+	afterTwo := s.Check(linked(0, "s1", "dk-1"))
+
+	require.NoError(t, afterOne, "expected the tab known after one new file")
+	require.Error(t, afterTwo, "expected the tab gone after two")
+}
+
+func TestState_a_follow_up_quotes_a_card_settled_in_an_earlier_file(t *testing.T) {
+	t.Parallel()
+	s := apply(t, asked(1, "s1", "c1", "c2"), answered(2, "c1", "8080"), sent(3, "s1", "b1"), withdrawn(4, "s1", `["c2"]`), line(5, "", log.ActionOpened, `{}`))
+
+	settled, err := s.FinalQuote("s1", "c1")
+	require.NoError(t, err, "expected the quote of c1")
+	dropped, err := s.FinalQuote("s1", "c2")
+	require.NoError(t, err, "expected the quote of c2")
+	_, others := s.FinalQuote("s2", "c1")
+
+	require.Equal(t, &board.Quote{Question: "Which port?", Answer: "8080"}, settled, "expected the answer in the option's words")
+	require.Equal(t, &board.Quote{Question: "Which port?"}, dropped, "expected no answer of a withdrawn card")
+	require.Error(t, others, "expected another session's card refused")
+}

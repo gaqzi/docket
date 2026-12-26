@@ -56,24 +56,8 @@ const (
 // newAt is when the new file is started, 09:00 UTC.
 var newAt = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC).In(time.FixedZone("", 2*60*60))
 
-// The lines of the file that follows threeLines, started with afterThree and
-// oneEntry at newAt.
-const (
-	newFirst = `{"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.started","data":{"closed":"log-2026-12-17.jsonl","seq":3,"card":"c2","apply":[{"file":"log-2026-12-17.jsonl","seqs":[1,3]}],"repeats":[{"file":"log-2026-12-17.jsonl","seqs":[2]}]}}` + "\n"
-	newEntry = `{"seq":5,"at":"2026-12-18T09:00:00Z","session":"","action":"notifications.off","data":{"endpoint":"a"}}` + "\n"
-	newLines = newFirst + newEntry
-)
-
-func afterThree() log.Started {
-	return log.Started{Closed: firstClosed, Seq: 3, Card: "c2",
-		Apply:   []log.Rows{{File: firstClosed, Seqs: []int{1, 3}}},
-		Repeats: []log.Rows{{File: firstClosed, Seqs: []int{2}}},
-	}
-}
-
-func oneEntry() []log.Entry {
-	return []log.Entry{{Session: "", Action: "notifications.off", Data: map[string]string{"endpoint": "a"}}}
-}
+// The line of the file that follows threeLines, started at newAt.
+const newLines = `{"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.opened","data":{}}` + "\n"
 
 func openLog(t *testing.T, path string) *log.Log {
 	t.Helper()
@@ -82,11 +66,11 @@ func openLog(t *testing.T, path string) *log.Log {
 	return l
 }
 
-// startNew closes the file of l under started.Closed, and goes on in a file of
-// started and entries.
-func startNew(t *testing.T, l *log.Log, started log.Started, entries []log.Entry) log.Next {
+// startNew closes the file of l under the name, and goes on in a new
+// one.
+func startNew(t *testing.T, l *log.Log, closed string) log.Next {
 	t.Helper()
-	next, err := l.Next(newAt, started, entries)
+	next, err := l.Next(newAt, closed)
 	require.NoError(t, err, "expected Next to build the new file")
 	require.NoError(t, l.Start(next), "expected Start to succeed")
 	return next
@@ -232,49 +216,17 @@ func TestLog_ClosedName_fails_when_there_is_no_name_to_give(t *testing.T) {
 	}
 }
 
-func TestLog_Next_gives_the_new_file_its_lines_and_named_rows_and_writes_nothing(t *testing.T) {
+func TestLog_Next_gives_the_new_file_its_line_and_writes_nothing(t *testing.T) {
 	t.Parallel()
 	path := writeLogFile(t, threeLines)
 	l := openLog(t, path)
 	at := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
 
-	next, err := l.Next(newAt, afterThree(), oneEntry())
+	next, err := l.Next(newAt, firstClosed)
 
 	require.NoError(t, err, "expected Next to build the new file")
-	require.Equal(t, []log.Row{namedRow(firstClosed, 1), namedRow(firstClosed, 3)}, next.Apply, "expected the rows to apply")
-	require.Equal(t, []log.Row{namedRow(firstClosed, 2)}, next.Repeats, "expected the rows of repeats")
-	require.Equal(t, []log.Line{
-		{Seq: 4, At: at, Session: "", Action: "log.started", Data: json.RawMessage(`{"closed":"log-2026-12-17.jsonl","seq":3,"card":"c2","apply":[{"file":"log-2026-12-17.jsonl","seqs":[1,3]}],"repeats":[{"file":"log-2026-12-17.jsonl","seqs":[2]}]}`)},
-		{Seq: 5, At: at, Session: "", Action: "notifications.off", Data: json.RawMessage(`{"endpoint":"a"}`)},
-	}, next.Lines, "expected the first line and the entries, with the seqs that run on")
+	require.Equal(t, log.Line{Seq: 4, At: at, Session: "", Action: "log.opened", Data: json.RawMessage(`{}`)}, next.Line, "expected the seq that runs on")
 	require.Equal(t, map[string]string{path: threeLines}, filesUnder(t, filepath.Dir(path)), "expected nothing written")
-}
-
-func TestLog_Next_refuses_a_row_that_neither_the_file_holds_nor_its_first_line_names_to_apply(t *testing.T) {
-	t.Parallel()
-	const older = "log-2026-12-16.jsonl"
-	cases := []struct {
-		name string
-		rows log.Rows
-	}{
-		{"a seq the file does not hold", log.Rows{File: firstClosed, Seqs: []int{9}}},
-		{"a file it does not name", log.Rows{File: "log-2026-12-15.jsonl", Seqs: []int{1}}},
-		{"a row its first line names for repeats only", log.Rows{File: older, Seqs: []int{2}}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			folder := t.TempDir()
-			writeFiles(t, folder, map[string]string{
-				older:       logLines(1, 2),
-				"log.jsonl": startedLine(3, 2, `[{"file":"`+older+`","seqs":[1]}]`, `[{"file":"`+older+`","seqs":[2]}]`) + "\n",
-			})
-			l := openLog(t, filepath.Join(folder, "log.jsonl"))
-
-			_, err := l.Next(newAt, log.Started{Closed: firstClosed, Seq: 3, Apply: []log.Rows{c.rows}}, nil)
-
-			require.Error(t, err, "expected Next to refuse the row")
-		})
-	}
 }
 
 func TestLog_Start_closes_the_file_as_it_was_and_goes_on_in_the_new_one(t *testing.T) {
@@ -283,19 +235,16 @@ func TestLog_Start_closes_the_file_as_it_was_and_goes_on_in_the_new_one(t *testi
 	folder := filepath.Dir(path)
 	l := openLog(t, path)
 
-	next := startNew(t, l, afterThree(), oneEntry())
+	next := startNew(t, l, firstClosed)
 
 	require.Equal(t, map[string]string{path: newLines, filepath.Join(folder, firstClosed): threeLines}, filesUnder(t, folder),
 		"expected the old lines under the closed name, the new ones under FILE and no other file")
 	requireOwnerOnly(t, path)
 	requireOwnerOnly(t, filepath.Join(folder, firstClosed))
-	apply, repeats := l.Named()
-	require.Equal(t, next.Lines, l.Lines(), "expected the Log to hold the new file's lines")
-	require.Equal(t, next.Apply, apply, "expected the Log to hold the rows to apply")
-	require.Equal(t, next.Repeats, repeats, "expected the Log to hold the rows of repeats")
+	require.Equal(t, []log.Line{next.Line}, l.Lines(), "expected the Log to hold the new file's line")
 	first, ok := l.First()
 	require.True(t, ok, "expected a first line")
-	require.Equal(t, next.Lines[0], first, "expected the new file's first line")
+	require.Equal(t, next.Line, first, "expected the new file's first line")
 }
 
 func TestLog_Append_after_Start_writes_to_the_new_file_and_a_reopened_log_reads_the_same(t *testing.T) {
@@ -303,44 +252,15 @@ func TestLog_Append_after_Start_writes_to_the_new_file_and_a_reopened_log_reads_
 	path := writeLogFile(t, threeLines)
 	folder := filepath.Dir(path)
 	l := openLog(t, path)
-	startNew(t, l, afterThree(), oneEntry())
+	startNew(t, l, firstClosed)
 
 	line, text := appendedText(t, l)
 	reopened := openLog(t, path)
 
-	require.Equal(t, 6, line.Seq, "expected the seq to run on")
+	require.Equal(t, 5, line.Seq, "expected the seq to run on")
 	require.Equal(t, map[string]string{path: newLines + text, filepath.Join(folder, firstClosed): threeLines}, filesUnder(t, folder),
 		"expected the line in FILE and the closed file unchanged")
-	apply, repeats := l.Named()
-	reApply, reRepeats := reopened.Named()
 	require.Equal(t, l.Lines(), reopened.Lines(), "expected the same lines from a reopened log")
-	require.Equal(t, apply, reApply, "expected the same rows to apply from a reopened log")
-	require.Equal(t, repeats, reRepeats, "expected the same rows of repeats from a reopened log")
-}
-
-func TestLog_Start_a_second_time_names_rows_of_both_older_files(t *testing.T) {
-	t.Parallel()
-	path := writeLogFile(t, threeLines)
-	folder := filepath.Dir(path)
-	l := openLog(t, path)
-	startNew(t, l, afterThree(), oneEntry())
-	line, text := appendedText(t, l)
-	second := log.Started{Closed: secondClosed, Seq: 6,
-		Apply: []log.Rows{{File: firstClosed, Seqs: []int{1}}, {File: secondClosed, Seqs: []int{6}}},
-	}
-
-	name, err := l.ClosedName(time.UTC)
-	require.NoError(t, err, "expected ClosedName to find a name")
-	startNew(t, l, second, nil)
-	apply, _ := l.Named()
-	reApply, _ := openLog(t, path).Named()
-
-	want := []log.Row{namedRow(firstClosed, 1), {File: secondClosed, Line: line}}
-	require.Equal(t, secondClosed, name, "expected the name for the new first line's day")
-	require.Equal(t, want, apply, "expected the running Log to hold the rows of both files")
-	require.Equal(t, want, reApply, "expected a reopened log to read the rows of both files")
-	require.Equal(t, newLines+text, readFile(t, filepath.Join(folder, secondClosed)), "expected the second file closed as it was")
-	require.Equal(t, threeLines, readFile(t, filepath.Join(folder, firstClosed)), "expected the first closed file unchanged")
 }
 
 func TestLog_Start_mends_the_file_before_it_closes_it(t *testing.T) {
@@ -361,7 +281,7 @@ func TestLog_Start_mends_the_file_before_it_closes_it(t *testing.T) {
 			l, err := log.Open(path, recordDropped(&dropped))
 			require.NoError(t, err, "setup: open the log")
 
-			startNew(t, l, afterThree(), oneEntry())
+			startNew(t, l, firstClosed)
 			_, text := appendedText(t, l)
 
 			require.Equal(t, c.dropped, dropped, "expected these dropped lines")
@@ -391,7 +311,7 @@ func TestLog_Start_that_fails_leaves_the_files_as_they_were_and_the_log_goes_on(
 			path := writeLogFile(t, threeLines)
 			folder := filepath.Dir(path)
 			l := openLog(t, path)
-			next, err := l.Next(newAt, afterThree(), oneEntry())
+			next, err := l.Next(newAt, firstClosed)
 			require.NoError(t, err, "setup: build the new file")
 			c.prevent(t, folder)
 			before := filesUnder(t, folder)
@@ -411,7 +331,7 @@ func TestLog_Start_that_fails_leaves_the_files_as_they_were_and_the_log_goes_on(
 // Each case leaves the folder as a crash at one point of Start would.
 func TestLog_Start_after_a_crash_loses_and_doubles_no_line(t *testing.T) {
 	t.Parallel()
-	whole := startedLine(4, 3, "[]", "[]") + "\n"
+	whole := newLines
 	cases := []struct {
 		name  string
 		crash func(*testing.T, string)
@@ -439,7 +359,7 @@ func TestLog_Start_after_a_crash_loses_and_doubles_no_line(t *testing.T) {
 
 			name, err := l.ClosedName(time.UTC)
 			require.NoError(t, err, "expected ClosedName to find a name")
-			startNew(t, l, afterThree(), oneEntry())
+			startNew(t, l, firstClosed)
 			_, text := appendedText(t, l)
 
 			require.Equal(t, firstClosed, name, "expected no numbered name")
@@ -450,7 +370,7 @@ func TestLog_Start_after_a_crash_loses_and_doubles_no_line(t *testing.T) {
 	}
 }
 
-func TestLog_Append_after_a_crash_with_the_new_file_in_place_follows_its_first_lines(t *testing.T) {
+func TestLog_Append_after_a_crash_with_the_new_file_in_place_follows_its_first_line(t *testing.T) {
 	t.Parallel()
 	folder := t.TempDir()
 	writeFiles(t, folder, map[string]string{"log.jsonl": newLines, firstClosed: threeLines})
@@ -459,7 +379,7 @@ func TestLog_Append_after_a_crash_with_the_new_file_in_place_follows_its_first_l
 
 	line, text := appendedText(t, l)
 
-	require.Equal(t, 6, line.Seq, "expected the seq after the new file's first lines")
+	require.Equal(t, 5, line.Seq, "expected the seq after the new file's first line")
 	require.Equal(t, map[string]string{path: newLines + text, filepath.Join(folder, firstClosed): threeLines}, filesUnder(t, folder),
 		"expected the line in FILE and no other file")
 }

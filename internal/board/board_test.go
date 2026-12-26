@@ -1041,5 +1041,6 @@ func TestState_Apply_of_a_bead_prioritized_line_leaves_the_board_as_it_was_and_r
 	require.NoError(t, applied, "expected Apply to accept the bead.prioritized line")
 	requireView(t, sessionJSON(2, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "expected the card unchanged and seq at the bead.prioritized line")
 	require.True(t, ok, "expected the line's change id to be remembered")
-	require.Equal(t, l, marked, "expected the line remembered for the change id")
+	l.Data = []byte(`{"id":"al-1"}`)
+	require.Equal(t, l, marked, "expected the line, with what a resend is answered with, remembered for the change id")
 }

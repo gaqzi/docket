@@ -1,8 +1,8 @@
-// Package log is the docket's session log: one JSON line per action, and the
-// server's only state. A file that follows a closed one starts with a
-// log.started line, which names the rows of closed files that are state too. A
-// line once written is never changed; the one exception is a last line cut off
-// while it was written, which Mend and Append drop.
+// Package log is the docket's session log: one JSON line per action. A file that
+// follows a closed one starts with a log.opened line, or, from before the state
+// files, with a log.started line, which names the rows of closed files that are
+// state too. A line once written is never changed; the one exception is a last
+// line cut off while it was written, which Mend and Append drop.
 package log
 
 import (
@@ -80,6 +80,12 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
+	return read(path, file, raw, dropped)
+}
+
+// read returns the Log of the file at path, which holds raw, with the rows its
+// first line names.
+func read(path string, file File, raw []byte, dropped func(line, size int)) (*Log, error) {
 	l, err := New(file, raw, clock.System{}.Now, dropped)
 	if err != nil {
 		return nil, err
@@ -102,8 +108,9 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 // Mend. dropped must not be nil: the Log calls it as soon as it has removed
 // such a line from the file, with the line's number and its size in bytes. The
 // first line's seq is 1, or for a log.started line one past the seq it follows,
-// and only the first line may be one. New reads no other file. It fails naming
-// the line number, its place in the file, of a line it cannot read.
+// or for a log.opened line any, and only the first line may be one of these. New
+// reads no other file. It fails naming the line number, its place in the file,
+// of a line it cannot read.
 func New(file File, raw []byte, now func() time.Time, dropped func(line, size int)) (*Log, error) {
 	cutOff, unterminated := unfinishedEnd(raw)
 	whole := raw[:len(raw)-cutOff]
@@ -136,8 +143,8 @@ func (l *Log) checkNext(line Line) error {
 		l.started = started
 		return err
 	}
-	if line.Action == ActionStarted {
-		return fmt.Errorf("%s is not the first line", ActionStarted)
+	if line.Action == ActionStarted || line.Action == ActionOpened {
+		return fmt.Errorf("%s is not the first line", line.Action)
 	}
 	if want := l.nextSeq(); line.Seq != want {
 		return fmt.Errorf("seq is %d, want %d", line.Seq, want)

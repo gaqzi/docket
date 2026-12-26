@@ -17,35 +17,49 @@ import (
 const keptFiles = 8
 
 // DeleteOld deletes, with remove, each closed file that is older than the last 8
-// log files, the current one counted, and that none of those 8 names a row of.
-// The closed files are those of ClosedFiles, and their age is the seq of their
-// first line. A file under several names counts once, is pointed to when any of
-// its names is, and loses all of them when it is deleted. It first mends the
-// current file, as Mend does, so that after Start the new file is flushed before
-// anything goes.
+// log files, the current one counted, and that nothing needs: it holds none of
+// the lines whose seqs are needed, and no file kept from before the state files
+// names a row of it. The closed files are those of ClosedFiles, and their age is
+// the seq of their first line. A file under several names counts once, is needed
+// when any of its names is, and loses all of them when it is deleted. It first
+// mends the current file, as Mend does, so that after Start the new file is
+// flushed before anything goes. It returns the seq of the first line of each file
+// kept, the current one's last. The seqs are nil only when it looked at nothing
+// and deleted nothing, so a caller must then delete nothing either.
 //
 // It deletes nothing, and fails, for a Log made by New, when Mend fails, when the
 // closed files cannot be listed, and while the first line of one cannot be read;
 // that error names the file and does not quote the line. A failed remove does not
 // stop the others; their errors are joined, each naming the path.
-func (l *Log) DeleteOld(remove func(path string) error) error {
+func (l *Log) DeleteOld(remove func(path string) error, needed []int) ([]int, error) {
 	if l.path == "" {
-		return errors.New("cannot delete old logs: the log has no path")
+		return nil, errors.New("cannot delete old logs: the log has no path")
 	}
 	if err := l.Mend(); err != nil {
-		return fmt.Errorf("cannot mend the log before deleting old ones: %w", err)
+		return nil, fmt.Errorf("cannot mend the log before deleting old ones: %w", err)
 	}
 	closed, err := readStarts(l.path)
 	if err != nil {
-		return fmt.Errorf("cannot delete old logs: %w", err)
+		return nil, fmt.Errorf("cannot delete old logs: %w", err)
 	}
 	var failed []error
-	for _, path := range oldFiles(l.started, closed) {
-		if err := remove(path); err != nil {
-			failed = append(failed, fmt.Errorf("cannot delete the old log %s: %w", path, err))
+	var kept []int
+	current := closedStart{started: l.started}
+	if first, ok := l.First(); ok {
+		current.seq = first.Seq
+	}
+	for _, file := range markKept(closed, current, needed) {
+		if file.kept {
+			kept = append(kept, file.seq)
+			continue
+		}
+		for _, path := range file.names {
+			if err := remove(path); err != nil {
+				failed = append(failed, fmt.Errorf("cannot delete the old log %s: %w", path, err))
+			}
 		}
 	}
-	return errors.Join(failed...)
+	return kept, errors.Join(failed...)
 }
 
 // closedStart is what the first line of a closed file tells, and the paths of
@@ -54,6 +68,7 @@ type closedStart struct {
 	names   []string
 	seq     int
 	started Started
+	kept    bool
 }
 
 // readStarts reads the first line of each closed file beside the log at path,
@@ -102,25 +117,26 @@ func readStart(path string) (closedStart, error) {
 	return closedStart{seq: first.Seq, started: started}, nil
 }
 
-// oldFiles returns the paths of every name of the closed files that are not
-// among the last keptFiles files and that none of those names a row of, by any
-// name. current is the data of the current file's first line.
-func oldFiles(current Started, closed []closedStart) []string {
-	byAge := slices.Clone(closed)
-	slices.SortStableFunc(byAge, func(a, b closedStart) int { return cmp.Compare(a.seq, b.seq) })
-	older := max(len(byAge)-(keptFiles-1), 0)
+// markKept returns the files, closed ones and the current, from the oldest to the
+// newest, with those marked that are kept (see DeleteOld).
+func markKept(closed []closedStart, current closedStart, needed []int) []closedStart {
+	files := slices.Clone(closed)
+	slices.SortStableFunc(files, func(a, b closedStart) int { return cmp.Compare(a.seq, b.seq) })
+	files = append(files, current)
 	pointed := map[string]bool{}
-	markPointed(pointed, current)
-	for _, file := range byAge[older:] {
-		markPointed(pointed, file.started)
-	}
-	var old []string
-	for _, file := range byAge[:older] {
-		if !slices.ContainsFunc(file.names, func(path string) bool { return pointed[filepath.Base(path)] }) {
-			old = append(old, file.names...)
+	// From the newest, so that a file kept marks what it points to before that
+	// older file is looked at.
+	for i := len(files) - 1; i >= 0; i-- {
+		file := &files[i]
+		holds := func(seq int) bool { return seq >= file.seq && (i+1 == len(files) || seq < files[i+1].seq) }
+		isPointedTo := func(path string) bool { return pointed[filepath.Base(path)] }
+		file.kept = i >= len(files)-keptFiles || slices.ContainsFunc(needed, holds)
+		if file.kept {
+			markPointed(pointed, file.started)
 		}
+		file.kept = file.kept || slices.ContainsFunc(file.names, isPointedTo)
 	}
-	return old
+	return files
 }
 
 // markPointed marks the name of each file that started names a row of.

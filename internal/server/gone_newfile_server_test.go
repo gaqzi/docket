@@ -1,11 +1,6 @@
-// What a new log file does with the end docket records for a session whose
-// process is gone. The rows of the new file itself are a rule of
-// internal/board; these start one through the server and restart on it.
-//
-// What a restart on the new file shows of a session with no card depends on
-// whether a session file still names it when the new file starts. If none does,
-// nothing of it is kept. If a dead process's file still does, its start and link
-// are kept, and the end that follows has to hold.
+// What a new log file does with a session whose process is gone. Which sessions
+// leave is a rule of internal/board; these start one through the server and
+// restart on it.
 
 package server_test
 
@@ -19,51 +14,50 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// leftBehind writes the session file of a process that has ended, naming the
-// session.
-func leftBehind(t *testing.T, sessions, session string) {
+// leftBehind writes, when it is there, the session file of a process that has
+// ended, naming the session.
+func leftBehind(t *testing.T, sessions, session string, there bool) {
 	t.Helper()
+	if !there {
+		return
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=NONE")
 	require.NoError(t, cmd.Run(), "setup: run a process to its end")
 	writeFile(t, filepath.Join(sessions, strconv.Itoa(cmd.Process.Pid)+".json"), `{"sessionId":"`+session+`"}`)
 }
 
-func TestServer_an_end_line_that_starts_a_new_file_is_the_only_end_and_a_restart_shows_no_stack(t *testing.T) {
+func TestServer_a_session_whose_process_is_gone_ends_once_and_leaves_with_the_new_file(t *testing.T) {
 	t.Parallel()
-	e := startRex(t, dailyRex(t.TempDir()))
-	e.says("claude-1", idle)
-	e.scan()
+	tests := []struct {
+		name string
+		left bool
+	}{
+		{"with no session file", false},
+		{"with the file of its dead process", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			sessions := t.TempDir()
+			leftBehind(t, sessions, "claude-1", tt.left)
+			e := startRex(t, dailyRex(sessions))
+			e.linked("claude-1")
+			e.says("claude-1", idle)
+			e.scan()
+			e.scan()
+			ends := e.endLines()
 
-	e.clock.advance(aDayOn)
-	e.requireOK(e.load())
-	e.requireNewFile()
-	ends := e.endLines()
-	e.restarted()
-	e.scan()
-	e.scan()
+			e.startNewFile()
+			actions := e.fileActions()
+			e.scan()
+			e.restarted()
+			e.scan()
+			e.scan()
 
-	require.Equal(t, []loggedLine{endedLine("claude-1")}, ends, "expected the end logged in the new file")
-	require.Equal(t, ends, e.endLines(), "expected no second end")
-	require.Equal(t, []map[string]any{}, e.entries("/api/board"), "expected no stack after a docket restart")
-}
-
-func TestServer_a_session_docket_started_whose_dead_process_left_its_session_file_stays_ended_through_a_new_file_and_a_restart(t *testing.T) {
-	t.Parallel()
-	sessions := t.TempDir()
-	leftBehind(t, sessions, "claude-1")
-	e := startRex(t, dailyRex(sessions))
-	e.linked("claude-1")
-	e.says("claude-1", idle)
-	e.scan()
-
-	e.startNewFile()
-	e.scan()
-	ends := e.endLines()
-	e.restarted()
-	e.scan()
-	e.scan()
-
-	require.Equal(t, []loggedLine{endedLine("claude-1")}, ends, "expected the end logged in the new file")
-	require.Equal(t, ends, e.endLines(), "expected no second end")
-	require.Equal(t, []map[string]any{markedEnded(e.linkedSession("claude-1"))}, e.entries("/api/board"), "expected claude-1 ended and unflagged after a docket restart")
+			require.Equal(t, []loggedLine{endedLine("claude-1")}, ends, "expected the end logged before the new file")
+			require.Equal(t, []string{"log.opened", "session.left"}, actions, "expected claude-1 to leave")
+			require.Empty(t, e.endLines(), "expected no second end")
+			require.Equal(t, []map[string]any{}, e.entries("/api/board"), "expected no stack after a docket restart")
+		})
+	}
 }

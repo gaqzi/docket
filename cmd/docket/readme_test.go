@@ -20,6 +20,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/board"
+	"docket/internal/log"
 )
 
 // signingKey is what no copy of the log may hold.
@@ -161,6 +164,22 @@ func reportInAClosedFile() map[string]string {
 	return files
 }
 
+// reportAfterStateFiles is a log whose FILE starts at seq 41 from state files, and
+// holds r1 at seq 43.
+func reportAfterStateFiles(t *testing.T) map[string]string {
+	t.Helper()
+	earlier := board.New()
+	require.NoError(t, earlier.Apply(log.Line{Seq: 40, Session: "docket", Action: board.ActionKeys, Data: json.RawMessage(keysLine()[2])}), "setup: apply the key")
+	files := map[string]string{"log.jsonl": logText(41, [3]string{"", "log.opened", "{}"}, others(1)[0], filedLine("r1", "The list jumps"), filedLine("r2", "Filed later"))}
+	for _, file := range earlier.StateFiles() {
+		text, err := file.Text()
+		require.NoError(t, err, "setup: encode %s", file.Name)
+		files["log.from-41/"+file.Name+".json"] = string(text)
+		files["projection/"+file.Name+".json"] = "newer than r1"
+	}
+	return files
+}
+
 // homeWith is a home whose docket state folder holds the log's files and the
 // folder of report r1, filed at seq. It returns the home and that folder.
 func homeWith(t *testing.T, files map[string]string, seq int) (home, state string) {
@@ -169,18 +188,20 @@ func homeWith(t *testing.T, files map[string]string, seq int) (home, state strin
 	state = filepath.Join(home, ".local", "state", "docket")
 	require.NoError(t, os.MkdirAll(filepath.Join(state, "reports", "r1"), 0o700), "setup: make r1's folder")
 	for name, text := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(state, name)), 0o700), "setup: make the folder of %s", name)
 		require.NoError(t, os.WriteFile(filepath.Join(state, name), []byte(text), 0o600), "setup: write %s", name)
 	}
 	page := `{"model":{"page":"p1"},"messages":[],"scroll":{"x":0,"y":0}}`
 	require.NoError(t, os.WriteFile(filepath.Join(state, "reports", "r1", "page.json"), []byte(page), 0o600), "setup: write the page")
 	require.NoError(t, os.WriteFile(filepath.Join(state, "reports", "r1", "seq"), []byte(strconv.Itoa(seq)+"\n"), 0o600), "setup: write the seq")
+	require.NoError(t, os.WriteFile(filepath.Join(state, "reports", "r1", "reviewed"), []byte("dk-7\n"), 0o600), "setup: write the review")
 	return home, state
 }
 
 // namedFiles lists, sorted, the files the first line of the log points to.
-func namedFiles(t *testing.T, log string) []string {
+func namedFiles(t *testing.T, text string) []string {
 	t.Helper()
-	first, _, _ := strings.Cut(log, "\n")
+	first, _, _ := strings.Cut(text, "\n")
 	type rows struct {
 		File string `json:"file"`
 	}
@@ -199,8 +220,8 @@ func namedFiles(t *testing.T, log string) []string {
 	return slices.Compact(names)
 }
 
-// requireCopied checks that every named file is among the copied ones, and that
-// no copied file holds the signing key.
+// requireCopied checks that every named file is among the copied ones, that no
+// copied file holds the signing key and that r1's review is not copied.
 func requireCopied(t *testing.T, named []string, copied map[string]string) {
 	t.Helper()
 	for _, name := range named {
@@ -208,6 +229,7 @@ func requireCopied(t *testing.T, named []string, copied map[string]string) {
 	}
 	for name, text := range copied {
 		require.NotContains(t, text, signingKey, "expected no signing key in the copied %s", name)
+		require.NotEqual(t, "reviewed", filepath.Base(name), "expected the review left out")
 	}
 }
 
@@ -235,6 +257,7 @@ func TestREADME_steps_reproduce_a_report_of_a_log_file_that_starts_at_any_seq(t 
 			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl", "log-2026-03-10.jsonl"}},
 		{"a report in a closed file with a newer FILE after it", reportInAClosedFile(), 24,
 			[]string{"log-2026-03-08.jsonl", "log-2026-03-09.jsonl"}},
+		{"a report in a file that starts from state files", reportAfterStateFiles(t), 43, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

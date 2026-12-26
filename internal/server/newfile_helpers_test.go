@@ -3,14 +3,14 @@
 package server_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +18,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/server"
+	"docket/internal/statefile"
 )
 
 // aDayOn moves a clock to a later date, whatever the time it shows.
@@ -33,7 +34,10 @@ func heldAt(at time.Time) *testClock {
 	return clk
 }
 
-func daily() server.Option { return server.WithDailyLog(time.UTC) }
+// daily starts a new log file each day in UTC for the log at path.
+func daily(path string) server.Option {
+	return server.WithDailyLog(time.UTC, statefile.Beside(path))
+}
 
 // startDaily starts a server that starts a new log file each day in UTC, told
 // the time by clk.
@@ -45,7 +49,7 @@ func startDaily(t *testing.T, path string, clk *testClock, opts ...server.Option
 	reports := filepath.Join(filepath.Dir(path), "reports")
 	srv := httptest.NewUnstartedServer(nil)
 	h, err := server.New(fl, clk, docketURL, reports, pathBd, pathGit, noRex, http.DefaultClient,
-		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), daily()}, opts...)...)
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), daily(path)}, opts...)...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	srv.Start()
@@ -66,92 +70,61 @@ func (e *env) restartDaily(opts ...server.Option) *env {
 	return startDaily(e.t, e.path, e.clock, opts...)
 }
 
-// trigger writes one line that changes nothing on the board.
+// others counts the sessions trigger has turned off.
+var others atomic.Int64
+
+// trigger writes one line that changes nothing on the board, of a session of its
+// own, as a repeat writes none.
 func (e *env) trigger() {
 	e.t.Helper()
-	e.requireJSON(`{}`, e.do("POST", "/api/sessions/other/off", "", `{}`), 200)
+	e.requireJSON(`{}`, e.do("POST", fmt.Sprintf("/api/sessions/other-%d/off", others.Add(1)), "", `{}`), 200)
 }
 
-// startNewFile writes a line a day on and requires it to have gone to a new
-// file.
+// startNewFile writes a line a day on and requires a new file after it.
 func (e *env) startNewFile() {
 	e.t.Helper()
 	e.clock.advance(aDayOn)
+	before := e.logged()
 	e.trigger()
 	e.requireNewFile()
+	if len(before) > 0 {
+		require.Greater(e.t, e.logged()[0].Seq, before[0].Seq, "expected FILE to be another file")
+	}
 }
 
 func (e *env) requireNewFile() {
 	e.t.Helper()
 	actions := e.fileActions()
 	require.NotEmpty(e.t, actions, "expected FILE to hold lines")
-	require.Equal(e.t, "log.started", actions[0], "expected a new log file, got %v", actions)
+	require.Equal(e.t, "log.opened", actions[0], "expected a new log file, got %v", actions)
 }
 
 // fileActions is the action of each line of FILE.
 func (e *env) fileActions() []string {
 	e.t.Helper()
+	return actionsLogged(e.logged())
+}
+
+func actionsLogged(lines []logged) []string {
 	actions := []string{}
-	for _, l := range e.logged() {
+	for _, l := range lines {
 		actions = append(actions, l.Action)
 	}
 	return actions
 }
 
-// logFiles is the names of the files of the log's folder that begin as the log
-// does.
+// logFiles is the names of the log's own files.
 func (e *env) logFiles() []string {
 	e.t.Helper()
 	entries, err := os.ReadDir(filepath.Dir(e.path))
 	require.NoError(e.t, err, "expected the log's folder to be read")
 	var names []string
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), "log") {
+		if strings.HasPrefix(entry.Name(), "log") && !entry.IsDir() {
 			names = append(names, entry.Name())
 		}
 	}
 	return names
-}
-
-type fileRows struct {
-	File string `json:"file"`
-	Seqs []int  `json:"seqs"`
-}
-
-type firstLine struct {
-	Closed   string     `json:"closed"`
-	Seq      int        `json:"seq"`
-	Card     string     `json:"card"`
-	Batch    string     `json:"batch"`
-	Report   string     `json:"report"`
-	Projects []string   `json:"projects"`
-	Apply    []fileRows `json:"apply"`
-	Repeats  []fileRows `json:"repeats"`
-}
-
-// first is the data of FILE's log.started line.
-func (e *env) first() firstLine {
-	e.t.Helper()
-	e.requireNewFile()
-	var first firstLine
-	require.NoError(e.t, json.Unmarshal(e.logged()[0].Data, &first), "expected the first line's data to decode")
-	return first
-}
-
-// namedToApply is the rows FILE's first line names to apply, read from their
-// files.
-func (e *env) namedToApply() []logged {
-	e.t.Helper()
-	var rows []logged
-	for _, of := range e.first().Apply {
-		closed := &env{t: e.t, path: filepath.Join(filepath.Dir(e.path), of.File)}
-		for _, l := range closed.logged() {
-			if slices.Contains(of.Seqs, l.Seq) {
-				rows = append(rows, l)
-			}
-		}
-	}
-	return rows
 }
 
 // logText is the lines of the rows, from seq first, written on the day.
@@ -183,4 +156,17 @@ func readText(t *testing.T, path string) string {
 func runningFile(t *testing.T, sessions, session string) {
 	t.Helper()
 	writeFile(t, filepath.Join(sessions, session+".json"), `{"sessionId":"`+session+`"}`)
+}
+
+// onlyRunning writes the session file of a process that runs, naming the session
+// and those it was before. Unlike with runningFile, the files tell that no other
+// session runs.
+func onlyRunning(t *testing.T, sessions, session string, before []string) {
+	t.Helper()
+	former := []map[string]any{}
+	for _, id := range before {
+		former = append(former, map[string]any{"sessionId": id, "name": "", "until": 1})
+	}
+	path := filepath.Join(sessions, strconv.Itoa(os.Getpid())+".json")
+	writeFile(t, path, mustJSONString(map[string]any{"sessionId": session, "formerNames": former}))
 }

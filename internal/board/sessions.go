@@ -132,11 +132,11 @@ type Landing struct {
 
 // land is how far the last land of a session has come.
 type land struct {
-	// Requested and Typed are the seqs of the land.requested and land.typed
-	// lines; Typed is 0 unless the session is landing or has landed.
+	// requested and typed are the seqs of the land.requested and land.typed
+	// lines; typed is 0 unless the session is landing or has landed.
 	Requested, Typed int
 	TypedAt          time.Time
-	// Note is what the board shows in place of "landing".
+	// note is what the board shows in place of "landing".
 	Note    string
 	Asked   bool
 	Pasted  string
@@ -144,7 +144,7 @@ type land struct {
 	Opening string
 	Next    string
 	Closed  bool
-	// Over says that docket has nothing more to do, and Failed that this is
+	// over says that docket has nothing more to do, and failed that this is
 	// because the restart failed.
 	Over, Failed bool
 }
@@ -173,6 +173,42 @@ type Linked struct {
 	Tab string `json:"tab"`
 }
 
+func (s *sessions) session(id string) *session {
+	for _, sess := range s.Board {
+		if sess.ID == id {
+			return sess
+		}
+	}
+	return nil
+}
+
+// planOpened takes a log.opened line, with which a tab no session used is
+// forgotten in time.
+func (s *sessions) planOpened(log.Line) (func(), error) { return s.dropUnusedTabs, nil }
+
+// dropUnusedTabs forgets each tab that no session used when the log file before
+// started either. One opened since may still be starting.
+func (s *sessions) dropUnusedTabs() {
+	for token, t := range s.Tabs {
+		used := slices.ContainsFunc(s.Board, func(sess *session) bool {
+			return slices.Contains([]string{sess.Tab, sess.ReplacedTab, sess.Land.Opening, sess.Land.Next}, token)
+		})
+		if !used && t.Unused {
+			delete(s.Tabs, token)
+			continue
+		}
+		t.Unused = !used
+		s.Tabs[token] = t
+	}
+}
+
+// addFolder keeps a project folder.
+func (s *sessions) addFolder(dir string) {
+	if dir != "" && !slices.Contains(s.Folders, dir) {
+		s.Folders = append(s.Folders, dir)
+	}
+}
+
 // IsLinked reports whether the session has reported in from the tab and has not
 // ended since. No session has reported in from the empty tab.
 func (s *sessions) IsLinked(id, tab string) bool {
@@ -186,7 +222,7 @@ func (s *sessions) EndedSince(id string, seq int) bool {
 	return s.EndedAt[id] > seq
 }
 
-// planStarted is plan for a session.started line.
+// planStarted takes a session.started line.
 func (s *sessions) planStarted(l log.Line) (func(), error) {
 	var d Started
 	if err := decode(l, &d); err != nil {
@@ -196,7 +232,7 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 		return nil, refuse(Invalid, "data of %s needs a token and a dir", l.Action)
 	}
 	return func() {
-		s.Tabs[d.Token] = d
+		s.Tabs[d.Token] = tab{Started: d}
 		// A start logged under a session with a hand-off is its successor's.
 		if sess := s.session(l.Session); sess != nil && sess.Land.HandOff != "" {
 			sess.Land.Next = d.Token
@@ -204,7 +240,7 @@ func (s *sessions) planStarted(l log.Line) (func(), error) {
 	}, nil
 }
 
-// planLinked is plan for a session.linked line.
+// planLinked takes a session.linked line.
 func (s *sessions) planLinked(l log.Line) (func(), error) {
 	var d Linked
 	if err := decode(l, &d); err != nil {
@@ -214,7 +250,7 @@ func (s *sessions) planLinked(l log.Line) (func(), error) {
 	if !ok {
 		return nil, refuse(NotFound, "no session was started as tab %s", d.Tab)
 	}
-	return func() { s.link(l.Session, start, l.Seq) }, nil
+	return func() { s.link(l.Session, start.Started, l.Seq) }, nil
 }
 
 // link puts the session of the started tab on the board. A session already
@@ -228,6 +264,7 @@ func (s *sessions) link(sessionID string, start Started, seq int) {
 			sess.Removed = st.Removed
 		}
 		s.Board = append(s.Board, sess)
+		s.addFolder(start.Dir)
 	}
 	sess.Tab, sess.FirstPrompt = start.Token, start.Prompt
 	sess.Linked, sess.Changed = seq, seq
@@ -253,7 +290,7 @@ func (s *sessions) replacedBy(sess *session) string {
 	return id
 }
 
-// planEnded is plan for a session.ended line. It stops a land not yet logged as
+// planEnded takes a session.ended line. It stops a land not yet logged as
 // typed and a landing with no finished hand-off, and forgets what the session
 // last said it is doing. A session not on the board stays off it, but its end
 // is kept for EndedSince.
@@ -312,10 +349,10 @@ func (s *State) LandWindow(id string, underWay bool) (string, error) {
 	if underWay || sess.Land.Typed > 0 {
 		return "", refuse(Conflict, "Already landing.")
 	}
-	if cards := sess.outstanding(); len(cards) > 0 {
+	if cards := s.outstanding(id); len(cards) > 0 {
 		return "", refuse(Conflict, "Not landing: threads %s are still outstanding on the docket.", strings.Join(cards, ", "))
 	}
-	return s.Tabs[sess.Tab].Window, nil
+	return s.Tabs[sess.Tab].Started.Window, nil
 }
 
 // CloseWindow returns the window docket opened for the session, to close it. It
@@ -332,10 +369,10 @@ func (s *State) CloseWindow(id string) (string, error) {
 	case !sess.Land.landed():
 		return "", refuse(Conflict, "%s has not landed", id)
 	}
-	if cards := sess.outstanding(); len(cards) > 0 {
+	if cards := s.outstanding(id); len(cards) > 0 {
 		return "", refuse(Conflict, "%s has outstanding threads: %s", id, strings.Join(cards, ", "))
 	}
-	return s.Tabs[sess.Tab].Window, nil
+	return s.Tabs[sess.Tab].Started.Window, nil
 }
 
 // landed reports whether the land is over with nothing to hand over. A failed
@@ -366,10 +403,10 @@ func (e *entry) outstanding() bool {
 
 // outstandingCards returns, in posting order, the outstanding cards of the
 // session.
-func (s *session) outstandingCards() []*entry {
+func (s *State) outstandingCards(id string) []*entry {
 	var cards []*entry
-	for _, e := range s.cards {
-		if e.outstanding() {
+	for _, e := range s.asked {
+		if e.session == id && e.outstanding() {
 			cards = append(cards, e)
 		}
 	}
@@ -377,16 +414,16 @@ func (s *session) outstandingCards() []*entry {
 }
 
 // outstanding names, as "<id> (<status>)", each card of outstandingCards.
-func (s *session) outstanding() []string {
+func (s *State) outstanding(id string) []string {
 	var cards []string
-	for _, e := range s.outstandingCards() {
+	for _, e := range s.outstandingCards(id) {
 		cards = append(cards, fmt.Sprintf("%s (%s)", e.card.ID, e.card.Status))
 	}
 	return cards
 }
 
-// planLand is plan for a line of a land or of what follows it.
-func (s *State) planLand(l log.Line) (func(), error) {
+// planLand takes a line of a land or of what follows it.
+func (s *sessions) planLand(l log.Line) (func(), error) {
 	sess, err := s.startedSession(l.Session)
 	if err != nil {
 		return nil, err
@@ -394,7 +431,7 @@ func (s *State) planLand(l log.Line) (func(), error) {
 	switch l.Action {
 	case ActionLandRequested:
 		return func() {
-			sess.Land.Requested = l.Seq
+			sess.Land.Requested, sess.FirstAsk = l.Seq, ""
 			delete(s.Off, l.Session)
 		}, nil
 	case ActionLandTyped:
@@ -415,8 +452,8 @@ func (s *State) planLand(l log.Line) (func(), error) {
 	return s.planAfterLand(l, sess)
 }
 
-// planAfterLand is planLand for a line that follows a typed land.
-func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
+// planAfterLand takes a line that follows a typed land.
+func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 	switch l.Action {
 	case ActionLandCalledOff:
 		var d CalledOff
@@ -432,7 +469,7 @@ func (s *State) planAfterLand(l log.Line, sess *session) (func(), error) {
 		if err := decode(l, &d); err != nil {
 			return nil, err
 		}
-		if card := sess.newAsk(); card != "" {
+		if card := sess.FirstAsk; card != "" {
 			return nil, refuse(Conflict, "session %s posted thread %s since its land", l.Session, card)
 		}
 		return func() {
@@ -505,9 +542,9 @@ func (s *sessions) CheckClosing(id string) error {
 	return nil
 }
 
-// planClosed is plan for a session.closed line. It asks for no tab and no typed
-// land, and of a session not on the board it forgets what the session last said
-// and keeps that it was closed, as a new file may not hold what it closes.
+// planClosed takes a session.closed line. It asks for no tab and no typed
+// land, as a log.started file may not name their lines. Of a session not on the
+// board it forgets what the session last said and keeps that it was closed.
 func (s *sessions) planClosed(l log.Line) (func(), error) {
 	var d Closed
 	if err := decode(l, &d); err != nil {
@@ -538,19 +575,9 @@ func (s *sessions) RestartPending(token string) bool {
 
 // NewAsk returns the first card the session posted since it asked to land, or
 // "", also for a session not on the board.
-func (s *State) NewAsk(id string) string {
+func (s *sessions) NewAsk(id string) string {
 	if sess := s.session(id); sess != nil {
-		return sess.newAsk()
-	}
-	return ""
-}
-
-// newAsk returns the first card posted since the session asked to land, or "".
-func (s *session) newAsk() string {
-	for _, e := range s.cards {
-		if e.posted > s.Land.Requested {
-			return e.card.ID
-		}
+		return sess.FirstAsk
 	}
 	return ""
 }
@@ -564,7 +591,7 @@ func (s *sessions) Landings() []Landing {
 		if d.Typed == 0 || d.Over {
 			continue
 		}
-		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab],
+		landings = append(landings, Landing{Session: sess.ID, Seq: d.Typed, TypedAt: d.TypedAt, Started: s.Tabs[sess.Tab].Started,
 			Asked: d.Asked, Pasted: d.Pasted, HandOff: d.HandOff, Opening: d.Opening, Next: d.Next, Closed: d.Closed})
 	}
 	return landings

@@ -51,25 +51,15 @@ type failingLog struct {
 	onFail func()
 	// onAppend, when set, runs after a write succeeds.
 	onAppend func()
-	// refused, when set, is added to the rows a new file's first line names to
-	// apply.
-	refused []log.Row
-	// mendFails, when set, is what Mend fails with. The log's own appends do
-	// not come through here.
-	mendFails error
+	// onStart, when set, runs before a new file is put in place.
+	onStart func()
 }
 
-func (f *failingLog) Mend() error {
-	if f.mendFails != nil {
-		return f.mendFails
+func (f *failingLog) Start(next log.Next) error {
+	if f.onStart != nil {
+		f.onStart()
 	}
-	return f.Log.Mend()
-}
-
-func (f *failingLog) Next(at time.Time, started log.Started, entries []log.Entry) (log.Next, error) {
-	next, err := f.Log.Next(at, started, entries)
-	next.Apply = append(next.Apply, f.refused...)
-	return next, err
+	return f.Log.Start(next)
 }
 
 func (f *failingLog) Append(session, action string, data any) (log.Line, error) {
@@ -334,18 +324,24 @@ type logged struct {
 
 func (e *env) logged() []logged {
 	e.t.Helper()
-	raw, err := os.ReadFile(e.path)
+	return loggedIn(e.t, e.path)
+}
+
+// loggedIn is every line of the file at path, none when it is not there.
+func loggedIn(t *testing.T, path string) []logged {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	require.NoError(e.t, err, "expected the log to be readable")
+	require.NoError(t, err, "expected the log to be readable")
 	if len(raw) == 0 {
 		return nil
 	}
 	var lines []logged
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
-		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
+		require.NoError(t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
 	}
 	return lines

@@ -57,7 +57,9 @@ func (s *State) Devices() []Device { return slices.Clone(s.notifications.Devices
 
 // notifications are the signing key and the devices notifications are on for.
 type notifications struct {
-	Key     string
+	// Key keeps the name it has in a log line, which the README's steps look for
+	// to leave it out of a copy.
+	Key     string `json:"private"`
 	Devices []Device
 }
 

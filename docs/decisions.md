@@ -17,6 +17,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-96j | Every action is logged as an append-only JSON line tagged with its session, in a new file each day | docket |
 | dk-8g7 | Docket ends every bd run it started when it stops | docket |
 | dk-feh | Docket finishes and logs the rex step it has begun before it stops | docket |
+| dk-6bb | The log is the source of truth, and what is still open is kept in state files that only its lines change | docket |
 
 ## Accepted
 
@@ -235,42 +236,6 @@ Text the session mod gives a session on every call or prompt says only what chan
 
 Approved by the owner on 2026-12-24, docket c818.
 
-### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
-
-Areas: docket
-
-\## Context
-The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
-
-The one file was never trimmed. The owner asked for daily files, "this way we don't keep building an ever-long file", and to "just keep a reference of which rows in the old files to tail" and "whatever is needed to make sure notifications work". This replaces dk-ep5.
-\## Decision
-The server appends one JSON line for each action to the current log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
-\- `seq` counts from 1 and runs on from file to file.
-\- `at` is RFC 3339 UTC.
-\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
-
-A line is flushed before its request is answered and is never rewritten.
-
-The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers and the project folders docket knows. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
-
-The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. The one exception is a last line cut off while it was written, one that has no newline and is not JSON: the server drops it and says so on stderr. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
-\## Rationale
-\- Any state in the kept files can be explained line by line and filtered to one session.
-\- Replaying on start gives persistence and the reproduction harness with one mechanism.
-\- A report is a folder an agent can read, and the log up to its seq starts a server on it while its files are kept.
-\## Alternatives Considered
-\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
-\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
-\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
-\- **One file that is never trimmed (dk-ep5):** it grows without end.
-\- **Copying all state into each new file:** the owner preferred a reference to the old rows.
-
-#### How it was decided
-
-Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
-The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
-The owner approved adding the project folders docket knows to what the first line holds on 2026-12-25 (docket card c1003).
-
 ### dk-8g7: Docket ends every bd run it started when it stops
 
 Areas: docket
@@ -314,6 +279,156 @@ A step cut off is done but not logged, so docket does it again after a restart: 
 #### How it was decided
 
 Proposed by dk-mt7's dispatcher at its close-out; the owner approved the text on docket card c995, 2026-12-25, saying: "I don't mind it taking a bit longer as long as it consistently works. But if you we can't make it work consistently we should change to the json mode of running sessions instead".
+
+### dk-6bb: The log is the source of truth, and what is still open is kept in state files that only its lines change
+
+Areas: docket
+
+\## Context
+
+Docket's record is its log. The owner wants reports that "an agent can
+reproduce without asking me", and a log that is not "an ever-long file",
+so docket keeps daily files (dk-96j).
+
+Under dk-96j a new file pointed to the rows of older files still in use.
+Working out which rows those are took a rule for every kind of line. The
+owner asked instead (2026-12-25) to "maintain the 'unfinished reports' in a
+file until they've been acted on and then ack'd out of the file", "and ditto
+for anything else", and (2026-12-26) for "some kind of minimal pubsub": "that
+way we keep to our design rules and we also get to have one file that's the
+source of truth", "the point being that replaying the log should lead to the
+projection looking the same, since the projection only change based on
+events from the log". They had no strong preference "apart from simplicity
+and reducing accidental issues".
+
+\## Decision
+
+The server appends one JSON line for each action to the current log file: a
+session posting asks, the owner answering, setting a card aside or sending,
+a batch claimed, a report filed. Each line is {seq, at, session, action,
+data}:
+
+\- `seq` counts from 1 and runs on from file to file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, the page's id
+  (the `Docket-Page` header) for the owner's. For docket's own it is the
+  session the line is about, a word for the part of docket, or empty.
+
+A line is flushed before its request is answered and is never rewritten.
+
+Whatever must outlive a log file is also in a state file, one for each kind
+of thing, in the folder `projection` beside the log. Cards on the board are in
+none: a new log file waits until there are none. Each is a projection of the log:
+
+\- A line is flushed first, and then handed to every projection that takes
+  its action, in log order and in the same call.
+\- A projection changes by such a line alone, and reads nothing but the line
+  and what it holds itself. No request, timer or look at the disk changes
+  one. What docket has to look up (is the process running, is the report
+  reviewed) it looks up first and writes in a line. A line from before this
+  decision that lacks something gets it on replay from the lines before it.
+\- So the same lines always give the same state files. The state files from
+  the start of a log file and that file's lines give those at its end. A
+  test holds this for every action, and docket checks it before it goes on in
+  a new log file.
+
+One line puts an entry in and a later one takes it out. Something new that
+must outlive a day gets an entry in a state file and, unless it is kept for
+good, a line that takes it out. A log file's first line holds no state and
+points to nothing.
+
+On start the server reads the state files and the current log file, and an
+older one only to build the state files again. A state file holds the seq of the last line that changed it, and
+takes the lines after that. A whole one with no entries means that nothing
+is open. When one is missing, empty (zero bytes) or damaged, the server builds
+them again from the newest kept log file whose copy (below) is whole, or that
+begins at seq 1 or in the old format, and says so. So the folder `projection` can be deleted and
+nothing is lost. With no such log file the server refuses to start, because what
+is older than the kept logs would be lost in silence.
+
+The server refuses to start on a line it cannot read. The one exception is a
+last line cut off while it was written, one that has no newline and is not JSON: the server
+drops it and says so on stderr.
+
+Once a new day has begun in the server's timezone and the board is empty of
+cards, docket starts a new file, checked after each line. When the check
+above fails it stays in the old file and says so.
+
+The last 8 log files are kept, the current one included, and an older one
+for as long as an entry of a state file needs it: today, a report not
+reviewed, so that it can be replayed. With each log file docket keeps a
+copy of the state files as they were at its start, beside it in
+`log.from-&lt;seq of its first line>`, because the lines before them may be
+deleted. A kept file from before this decision keeps the files
+its first line points to.
+
+A request sent twice is recognised in the log file that holds it and in the
+next, and one that filed a report until the report is reviewed.
+This limits dk-sp8's "applies an action id once", as the owner chose ("One
+more file").
+
+dk-2c9 holds for every line and every state file the server reads. A log
+from before this decision, whose first line points to rows of older files,
+is still read with those rows, and the state files are made from it.
+
+The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl`
+(`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE`
+picks another, in a folder of its own. A report's line carries its id, text,
+build and attachment names. The page's model and Elm messages are kept in the report's folder as
+`page.json`, with the seq of its line. Replaying the log file that holds
+that line, up to and including that seq, on the state files kept from its
+start, recreates the server's state, and `page.json` recreates the page.
+
+\## Rationale
+
+\- There is one source of truth. A state file only saves reading old log files,
+  and can be made again from the kept logs and their copies.
+\- What is open can be read in one place, and the log says when each entry
+  came and went.
+\- A kill between the two writes is harmless: the log is ahead, and the state
+  file catches up from it.
+\- The check before a new log file finds a kind nobody gave a state file
+  while the old log file still has everything.
+\- The state files are the list of what an old log file is needed for, so
+  nothing else has to work that out.
+
+\## Alternatives Considered
+
+\- **Pointing to the rows of older files still in use (dk-96j):** a rule for
+  every kind of line, and a missing one loses something or stops docket from
+  starting.
+\- **All state in the first line of each new log file:** one file fewer to
+  read and nothing written between two log files, but the owner asked for
+  separate files, and it does not show what is open now.
+\- **Writing out the whole board after each line and comparing:** nothing
+  shows what put an entry in or took it out, and a change that no line made
+  gets into the files unseen.
+\- **A queue, or publishing in the background:** a reply could then be sent
+  before a state file has its line. No projection writes a line, so a plain
+  call keeps the order.
+\- **Only the state from the start of each log file, none kept up to date:**
+  it would be enough to start docket, as every line since is in the log. It
+  saves a write per line, but nothing would be taken out when its closing
+  line comes, which is what the owner asked for.
+\- **One state file for everything:** each line would rewrite all of it, and
+  the owner asked for several.
+\- **A new file at midnight whatever is on the board:** open cards would
+  need a state file too, and the owner prefers to wait until they have acted
+  on them.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and
+  it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross
+  sessions, so replay would have to merge files to get one order.
+\- **One file that is never trimmed (dk-ep5):** it grows without end.
+
+#### How it was decided
+
+Supersedes dk-96j. The owner asked for state files on 2026-12-25 (docket card
+c1061, "Switch first") and for them to be projections fed by the log's lines
+on 2026-12-26 (card c1070), in a folder `projection` that is built again
+when it is missing (card c1073). Kept from earlier rulings: the cut-off exception
+(c944), every project folder (c1003, dk-sje), resend ids for one more file
+(c884).
 
 ## To decide
 
@@ -374,3 +489,41 @@ A line is flushed before its request is answered and is never rewritten. The log
 #### How it was decided
 
 Superseded dk-1t5 on 2026-12-20: the owner approved the new report passage ('Supersede as proposed') in a majordomo session, for dk-5lb.33.
+
+### dk-96j: Every action is logged as an append-only JSON line tagged with its session, in a new file each day
+
+Areas: docket  
+Closed: accepted  
+Superseded by: dk-6bb
+
+\## Context
+The spike kept its whole state in one JSON snapshot, rewritten on every change. It could not say how a state came about, and a bug report could not carry the state the owner saw. The owner wants reports that "an agent can reproduce without asking me". Shown the shape below, the owner said "yes, append-only json sounds great".
+
+The one file was never trimmed. The owner asked for daily files, "this way we don't keep building an ever-long file", and to "just keep a reference of which rows in the old files to tail" and "whatever is needed to make sure notifications work". This replaces dk-ep5.
+\## Decision
+The server appends one JSON line for each action to the current log file: a session posting asks, the owner answering, setting a card aside or sending, a batch claimed, a report filed. Each line is `{seq, at, session, action, data}`:
+\- `seq` counts from 1 and runs on from file to file.
+\- `at` is RFC 3339 UTC.
+\- `session` is the Claude session id for a session's action, and the page's id (the `Docket-Page` header) for the owner's.
+
+A line is flushed before its request is answered and is never rewritten.
+
+The first line written after midnight in the server's timezone, while the board is empty, starts a new file. The new file's first line names the rows in older files that are still in use, and holds the last card, batch, report and line numbers and the project folders docket knows. The notification lines are copied into the new file. The last 8 files are kept, the current one included, and an older one for as long as one of those 8 points to it.
+
+The log is the server's only state: on start the server applies the rows the first line names and then every line of the current file, in order, and refuses to start on a line it cannot read or a named row it cannot find. The one exception is a last line cut off while it was written, one that has no newline and is not JSON: the server drops it and says so on stderr. dk-2c9 holds for every line the server reads. The current file defaults to `$XDG_STATE_HOME/docket/log.jsonl` (`~/.local/state/docket/log.jsonl` when that is unset), and `-log FILE` picks another. A report's line carries its id, text, build and attachment names. The page's model and Elm messages are kept in the report's folder as page.json, with the seq of its line. Replaying the file that holds that line, up to and including that seq, with the rows its first line names, into a fresh server recreates the server's state for as long as those files are kept, and page.json recreates the page.
+\## Rationale
+\- Any state in the kept files can be explained line by line and filtered to one session.
+\- Replaying on start gives persistence and the reproduction harness with one mechanism.
+\- A report is a folder an agent can read, and the log up to its seq starts a server on it while its files are kept.
+\## Alternatives Considered
+\- **A JSON snapshot rewritten on each change (the spike):** no history, so a report would need a capture of its own.
+\- **SQLite:** a binary file an agent cannot read or cut with text tools, and it needs cgo or a third-party driver, against standard library only.
+\- **One log file per session:** the owner's actions and batches cross sessions, so replay would have to merge files to get one order.
+\- **One file that is never trimmed (dk-ep5):** it grows without end.
+\- **Copying all state into each new file:** the owner preferred a reference to the old rows.
+
+#### How it was decided
+
+Supersedes dk-ep5. Decided by the owner on 2026-12-24 (docket card c883: "Replace it"), who was shown the text as diffs against dk-ep5.
+The owner approved the exception for a last line cut off while it was written on 2026-12-25 (docket card c944).
+The owner approved adding the project folders docket knows to what the first line holds on 2026-12-25 (docket card c1003).

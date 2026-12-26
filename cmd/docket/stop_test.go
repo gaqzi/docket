@@ -137,6 +137,10 @@ func startGroupDocketWithEnv(t *testing.T, env []string, log, hangup, script str
 		defer close(d.ended)
 		out := bufio.NewReader(pipe)
 		line, err := out.ReadString('\n')
+		if strings.HasPrefix(line, "docket built its state files again") {
+			d.stderr.WriteString(line)
+			line, err = out.ReadString('\n')
+		}
 		if err != nil && !errors.Is(err, io.EOF) {
 			t.Errorf("expected to read the binary's first line: %v", err)
 		}

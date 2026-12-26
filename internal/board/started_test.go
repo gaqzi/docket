@@ -114,7 +114,8 @@ func TestState_Remember_keeps_a_line_for_its_change_id_and_changes_nothing_else(
 	require.NoError(t, err, "expected Remember to take the line")
 	got, ok := s.Marked("k1")
 	require.True(t, ok, "expected the change id to be known")
-	require.Equal(t, old, got, "expected the line remembered for the change id")
+	old.Data = []byte(`{"card":"c1"}`)
+	require.Equal(t, old, got, "expected the line, with what a resend is answered with, remembered for the change id")
 	requireView(t, sessionJSON(1, cardJSON("c1", "story-1", "Which port?", "open", "")), s, "the card and the seq unchanged")
 }
 

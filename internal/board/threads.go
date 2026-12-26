@@ -1,0 +1,86 @@
+package board
+
+import (
+	"slices"
+
+	"docket/internal/log"
+)
+
+// settle keeps that the card is sent or withdrawn. The session may have none.
+func (s *sessions) settle(id string, settled thread) {
+	sess := s.session(id)
+	if sess == nil {
+		return
+	}
+	for i, t := range sess.Threads {
+		if t.ID == settled.ID {
+			settled.Question = t.Question
+			sess.Threads[i] = settled
+		}
+	}
+}
+
+// settled returns the session's card settled in an earlier log file, nil for any
+// other.
+func (s *State) settled(session, id string) *thread {
+	sess := s.session(session)
+	if sess == nil || s.cards[id] != nil {
+		return nil
+	}
+	i := slices.IndexFunc(sess.Threads, func(t thread) bool { return t.ID == id && t.Settled != "" })
+	if i < 0 {
+		return nil
+	}
+	return &sess.Threads[i]
+}
+
+// planPosted takes an asks.posted line, which puts its session on the board.
+func (s *sessions) planPosted(l log.Line) (func(), error) {
+	d, err := readPosted(l)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		sess := s.session(l.Session)
+		if sess == nil {
+			sess = &session{ID: l.Session, Project: d.Project}
+			s.Board = append(s.Board, sess)
+			s.addFolder(d.Project)
+		}
+		sess.Removed = 0
+		sess.Ended = false
+		if sess.FirstAsk == "" {
+			sess.FirstAsk = d.Asks[0].ID
+		}
+		for _, a := range d.Asks {
+			sess.Threads = append(sess.Threads, thread{ID: a.ID, Question: a.Question})
+		}
+		s.LastCard += len(d.Asks)
+	}, nil
+}
+
+func (s *sessions) planSent(l log.Line) (func(), error) {
+	d, err := readSent(l)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		for _, a := range d.Answers {
+			s.settle(d.Session, thread{ID: a.Card, Settled: "sent", Answer: a.Answer, Reply: a.Reply})
+		}
+	}, nil
+}
+
+func (s *sessions) planWithdrawn(l log.Line) (func(), error) {
+	var d Withdrawn
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { s.withdraw(l.Session, d.Cards) }, nil
+}
+
+func (s *sessions) withdraw(session string, cards []string) {
+	for _, id := range cards {
+		s.settle(session, thread{ID: id, Settled: "withdrawn"})
+	}
+}

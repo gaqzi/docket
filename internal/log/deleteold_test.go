@@ -112,10 +112,43 @@ func TestLog_DeleteOld_keeps_the_last_8_files_and_those_they_point_to(t *testing
 			writeFiles(t, folder, files)
 			l := openLog(t, filepath.Join(folder, "log.jsonl"))
 
-			err := l.DeleteOld(os.Remove)
+			_, err := l.DeleteOld(os.Remove, nil)
 
 			require.NoError(t, err, "expected DeleteOld to succeed")
 			require.Equal(t, only(folder, files, append(tt.want, "log.jsonl")...), filesUnder(t, folder), "expected these files to be left, unchanged")
+		})
+	}
+}
+
+func TestLog_DeleteOld_keeps_the_file_of_each_line_still_needed_and_tells_which_files_are_left(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		needed []int
+		names  map[string]pointing
+		want   []string
+		starts []int
+	}{
+		{name: "no line", needed: nil, names: nil, want: days(3, 9), starts: []int{5, 7, 9, 11, 13, 15, 17, 19}},
+		{name: "the first line of a file", needed: []int{3}, names: nil, want: days(2, 9), starts: []int{3, 5, 7, 9, 11, 13, 15, 17, 19}},
+		{name: "the last line of a file", needed: []int{2}, names: nil, want: append(days(3, 9), day(1)), starts: []int{1, 5, 7, 9, 11, 13, 15, 17, 19}},
+		{name: "a line of the current file", needed: []int{20}, names: nil, want: days(3, 9), starts: []int{5, 7, 9, 11, 13, 15, 17, 19}},
+		{name: "a line of a file in the old form, which points to another", needed: []int{4}, names: map[string]pointing{day(2): {apply: rowOf(1)}}, want: days(1, 9),
+			starts: []int{1, 3, 5, 7, 9, 11, 13, 15, 17, 19}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			folder := t.TempDir()
+			files := dailyLogs(t, days(1, 9), tt.names)
+			writeFiles(t, folder, files)
+			l := openLog(t, filepath.Join(folder, "log.jsonl"))
+
+			starts, err := l.DeleteOld(os.Remove, tt.needed)
+
+			require.NoError(t, err, "expected DeleteOld to succeed")
+			require.Equal(t, only(folder, files, append(tt.want, "log.jsonl")...), filesUnder(t, folder), "expected these files to be left, unchanged")
+			require.Equal(t, tt.starts, starts, "expected the seq of the first line of each file left")
 		})
 	}
 }
@@ -150,7 +183,7 @@ func TestLog_DeleteOld_counts_the_names_of_a_file_as_one(t *testing.T) {
 			files[second] = files[tt.of]
 			l := openLog(t, filepath.Join(folder, "log.jsonl"))
 
-			err := l.DeleteOld(os.Remove)
+			_, err := l.DeleteOld(os.Remove, nil)
 
 			require.NoError(t, err, "expected DeleteOld to succeed")
 			require.Equal(t, only(folder, files, append(tt.want, "log.jsonl")...), filesUnder(t, folder), "expected these names to be left")
@@ -181,7 +214,7 @@ func TestLog_DeleteOld_keeps_what_a_closed_file_of_the_last_8_points_to(t *testi
 	writeFiles(t, folder, files)
 	l := openLog(t, filepath.Join(folder, "log.jsonl"))
 
-	err := l.DeleteOld(os.Remove)
+	_, err := l.DeleteOld(os.Remove, nil)
 
 	require.NoError(t, err, "expected DeleteOld to succeed")
 	require.Equal(t, only(folder, files, append(days(3, 9), day(1), "log.jsonl")...), filesUnder(t, folder), "expected the pointed to file to stay")
@@ -199,7 +232,7 @@ func TestLog_DeleteOld_deletes_at_once_what_an_earlier_new_file_left_and_Open_no
 
 	l := openLog(t, filepath.Join(folder, "log.jsonl"))
 	opened := filesUnder(t, folder)
-	err := l.DeleteOld(os.Remove)
+	_, err := l.DeleteOld(os.Remove, nil)
 
 	require.Equal(t, only(folder, files, append(days(1, 10), "log.jsonl")...), opened, "expected Open to delete nothing")
 	require.NoError(t, err, "expected DeleteOld to succeed")
@@ -221,7 +254,7 @@ func TestLog_DeleteOld_deletes_only_docket_s_own_closed_files(t *testing.T) {
 	files[secondName] = files["log.jsonl"]
 	l := openLog(t, filepath.Join(folder, "log.jsonl"))
 
-	err := l.DeleteOld(os.Remove)
+	_, err := l.DeleteOld(os.Remove, nil)
 
 	require.NoError(t, err, "expected DeleteOld to succeed")
 	want := append(append(days(3, 9), others...), secondName, "log.jsonl")
@@ -244,9 +277,9 @@ func TestLog_DeleteOld_deletes_the_others_when_a_file_cannot_be_deleted_and_that
 		return os.Remove(path)
 	}
 
-	failed := l.DeleteOld(failFirstTwo)
+	_, failed := l.DeleteOld(failFirstTwo, nil)
 	afterFailure := filesUnder(t, folder)
-	err := l.DeleteOld(os.Remove)
+	_, err := l.DeleteOld(os.Remove, nil)
 
 	require.ErrorContains(t, failed, day(1), "expected the error to name the first file")
 	require.ErrorContains(t, failed, "the first is busy", "expected the error to give the first cause")
@@ -282,7 +315,7 @@ func TestLog_DeleteOld_deletes_nothing_while_a_first_line_cannot_be_read(t *test
 			before := filesUnder(t, folder)
 			l := openLog(t, filepath.Join(folder, "log.jsonl"))
 
-			err := l.DeleteOld(os.Remove)
+			_, err := l.DeleteOld(os.Remove, nil)
 
 			require.ErrorContains(t, err, day(5), "expected the error to name the file")
 			require.NotContains(t, err.Error(), tt.unquoted, "expected the error not to quote the line")
@@ -305,7 +338,7 @@ func TestLog_DeleteOld_deletes_nothing_while_a_closed_file_cannot_be_opened(t *t
 		return nil
 	}
 
-	err := l.DeleteOld(remove)
+	_, err := l.DeleteOld(remove, nil)
 
 	require.ErrorContains(t, err, day(5), "expected the error to name the file")
 	require.Equal(t, []string(nil), removed, "expected remove not to be called")
@@ -326,7 +359,7 @@ func TestLog_DeleteOld_has_dropped_a_cut_off_last_line_before_it_deletes(t *test
 		return nil
 	}
 
-	err := l.DeleteOld(remove)
+	_, err := l.DeleteOld(remove, nil)
 
 	require.NoError(t, err, "expected DeleteOld to succeed")
 	require.Equal(t, []string{whole, whole}, atRemove, "expected FILE mended at each call of remove")
@@ -348,7 +381,7 @@ func TestLog_DeleteOld_deletes_nothing_when_the_current_file_cannot_be_mended(t 
 		return nil
 	}
 
-	err := l.DeleteOld(remove)
+	_, err := l.DeleteOld(remove, nil)
 
 	require.ErrorContains(t, err, "the log changed", "expected DeleteOld to fail as Mend does")
 	require.Equal(t, []string(nil), removed, "expected remove not to be called")

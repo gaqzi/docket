@@ -19,6 +19,9 @@ type CardQuote struct {
 // withdrawn, whose quote changes with it. It returns a *RefusalError of kind
 // NotFound for an unknown card, and of kind Conflict for another session's.
 func (s *State) FinalQuote(session, card string) (*Quote, error) {
+	if c := s.settled(session, card); c != nil {
+		return &Quote{Question: c.Question, Answer: c.Answer}, nil
+	}
 	e, err := s.ownCard(session, card)
 	if err != nil || e.outstanding() {
 		return nil, err

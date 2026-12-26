@@ -22,6 +22,7 @@ type options struct {
 	workspace   string
 	logDir      string
 	zone        *time.Location
+	stateFiles  StateFiles
 	removeLog   func(path string) error
 }
 
@@ -99,14 +100,19 @@ func (d logDirOption) apply(o *options) { o.logDir = string(d) }
 // told to write its hand-off in.
 func WithLogDir(dir string) Option { return logDirOption(dir) }
 
-type dailyLogOption struct{ zone *time.Location }
+type dailyLogOption struct {
+	zone  *time.Location
+	files StateFiles
+}
 
-func (d dailyLogOption) apply(o *options) { o.zone = d.zone }
+func (d dailyLogOption) apply(o *options) { o.zone, o.stateFiles = d.zone, d.files }
 
-// WithDailyLog has a new log file started each day in zone: by the first line
-// written after that day while the board is empty. Nil, the default, keeps the
-// log in one file.
-func WithDailyLog(zone *time.Location) Option { return dailyLogOption{zone: zone} }
+// WithDailyLog keeps what is still open in files, and has a new log file started
+// each day in zone: after the first line written since that day ended that leaves
+// the board empty. Without it the log is kept in one file, with no state files.
+func WithDailyLog(zone *time.Location, files StateFiles) Option {
+	return dailyLogOption{zone: zone, files: files}
+}
 
 type logRemoverOption struct{ remove func(path string) error }
 

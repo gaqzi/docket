@@ -2,11 +2,13 @@ module Guide exposing (view)
 
 import Bead exposing (Bead)
 import Board
+import Connection
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import Piece exposing (Activity(..), Answer(..), Place(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import Time
 
 
 {-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
@@ -243,6 +245,7 @@ sampleUnit standing waitingOn until stopped =
             []
     , session = "s-1a2b3c4d5e"
     , sessionName = "Shop dispatch"
+    , progress = Nothing
     }
 
 
@@ -402,7 +405,7 @@ sampleWorkTree noop =
                         , sampleLine noop False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
                         , sampleLine noop False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
                         , sampleLine noop False (withId "dk-15" (sampleUnit "blocked" "" "" False))
-                        , sampleLine noop False (withId "dk-16" (sampleUnit "working" "" "" False))
+                        , sampleLine noop False (withId "dk-16" (withProgress (sampleUnit "working" "" "" False)))
                         , sampleLine noop False (withId "dk-17" (sampleUnit "landed" "" "" False))
                         , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
                         , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
@@ -454,8 +457,25 @@ sampleLine noop open given =
         , onBead = \_ -> noop
         , onBeadHover = \_ _ -> noop
         , onBeadLeave = noop
+        , connection = Connection.replyTimed (Time.millisToPosix 1798279800000) Connection.initial
         }
         given
+
+
+withProgress : Board.Unit -> Board.Unit
+withProgress given =
+    { given
+        | progress =
+            Just
+                { stories = 4
+                , storiesDone = 1
+                , lastStep = "dk-9.2"
+                , started = Time.millisToPosix 1798268400000
+                , timedTo = Time.millisToPosix 1798279200000
+                , worked = 7200
+                , waited = 1500
+                }
+    }
 
 
 withId : String -> Board.Unit -> Board.Unit

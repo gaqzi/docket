@@ -996,6 +996,7 @@ blockedUnit =
     , leftovers = []
     , session = "s1"
     , sessionName = ""
+    , progress = Nothing
     }
 
 

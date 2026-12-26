@@ -31,6 +31,9 @@ type Record struct {
 	Leftover []string
 	// NoColon holds every line that is not blank and has no colon, in file order.
 	NoColon []Line
+	// Progress is the record's progress group, nil when the record has none
+	// that can be read.
+	Progress *Progress
 }
 
 // Line is one record line as written: its number, counted from 1 at the
@@ -49,6 +52,7 @@ func Parse(text string) (Record, error) {
 		return Record{}, fmt.Errorf("record must start with \"version: 1\", got %q", lines[0])
 	}
 	var r Record
+	values := map[string]string{}
 	for i, line := range lines[1:] {
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
@@ -57,8 +61,11 @@ func Parse(text string) (Record, error) {
 			}
 			continue
 		}
-		r.set(strings.TrimSpace(key), strings.TrimSpace(value))
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		values[key] = value
+		r.set(key, value)
 	}
+	r.Progress = progressOf(values)
 	return r, nil
 }
 

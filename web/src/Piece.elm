@@ -3,6 +3,7 @@ module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..),
 import Backlog
 import Bead exposing (Bead)
 import Board
+import Connection
 import Html exposing (Attribute, Html, a, article, blockquote, br, button, code, details, div, em, fieldset, h1, h2, h3, hr, img, input, label, legend, li, nav, ol, p, pre, s, section, span, strong, summary, table, tbody, td, text, textarea, th, thead, tr, ul)
 import Html.Attributes exposing (attribute, checked, class, cols, disabled, href, id, multiple, name, placeholder, rel, rows, src, start, style, tabindex, target, title, type_, value)
 import Html.Events exposing (custom, on, onClick, onInput, preventDefaultOn, stopPropagationOn)
@@ -12,6 +13,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Keys
 import Linkify exposing (Segment(..))
 import Outbox
+import Progress
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Set exposing (Set)
 
@@ -3447,9 +3449,9 @@ waitingText count =
 
 {-| One unit of work, drawn from its board record: a row holding its icon, its
 id (a bead link when the id has a known prefix) and a button with its title,
-and, when open, its details. A click on the row toggles the details; the bead
-link does not. The state and the icon's accessible name say how the owner
-should read it.
+then its progress when it has one, and, when open, its details. A click on the
+row toggles the details; the bead link does not. The state and the icon's
+accessible name say how the owner should read it.
 -}
 unit :
     { open : Bool
@@ -3458,6 +3460,7 @@ unit :
     , onBead : String -> msg
     , onBeadHover : String -> Anchor -> msg
     , onBeadLeave : msg
+    , connection : Connection.State
     }
     -> Board.Unit
     -> Html msg
@@ -3492,8 +3495,10 @@ unit config u =
                 ]
                 [ span [ attribute "data-part" "title" ] [ text u.title ] ]
             ]
-            :: (if config.open then
-                    [ unitDetails u label ]
+            :: List.filterMap identity
+                [ Progress.shown u |> Maybe.map (Progress.line (Connection.repliedAt config.connection) u >> unitPart "progress") ]
+            ++ (if config.open then
+                    [ unitDetails config.connection u label ]
 
                 else
                     []
@@ -3501,8 +3506,8 @@ unit config u =
         )
 
 
-unitDetails : Board.Unit -> String -> Html msg
-unitDetails u label =
+unitDetails : Connection.State -> Board.Unit -> String -> Html msg
+unitDetails connection u label =
     div [ attribute "data-part" "details" ]
         (unitPart "standing" label
             :: (if u.stopped then
@@ -3517,6 +3522,7 @@ unitDetails u label =
             ++ List.filterMap identity
                 [ unitPartIfPresent "branch" u.branch
                 , unitPartIfPresent "land" u.land
+                , Progress.shown u |> Maybe.map (\progress -> unitPart "started" ("started " ++ Connection.timeSince connection progress.started))
                 ]
             ++ List.map (unitPart "leftover") u.leftovers
         )

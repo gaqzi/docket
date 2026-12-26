@@ -443,97 +443,7 @@ decoderSuite =
                 , ( "bodyDoc", \tree -> cardBoard plainTexts ("\"title\":\"T\",\"body\":\"B\",\"bodyDoc\":" ++ tree) )
                 ]
             )
-        , test "decodes the units with unit, project, title, standing and step" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2"}],"sessions":[]}"""
-                    |> Expect.equal
-                        (Ok
-                            { notifications = Nothing
-                            , undo = Nothing
-                            , seq = 2
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
-                            , sessions = []
-                            }
-                        )
-        , test "decodes a unit's waitingOn, until and why" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-7","project":"docket","title":"T","standing":"blocked","step":"s","waitingOn":"2026-12-18T14:30:00+01:00","until":"14:30","why":"usage pause"}],"sessions":[]}"""
-                    |> Expect.equal
-                        (Ok
-                            { notifications = Nothing
-                            , undo = Nothing
-                            , seq = 2
-                            , home = ""
-                            , running = []
-                            , prefixes = []
-                            , units = [ { unit = "dk-7", project = "docket", title = "T", standing = "blocked", step = "s", waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
-                            , sessions = []
-                            }
-                        )
-        , test "decodes a unit's stopped flag" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"T","standing":"working","step":"s","stopped":true}],"sessions":[]}"""
-                    |> Result.map (.units >> List.map .stopped)
-                    |> Expect.equal (Ok [ True ])
-        , test "decodes a unit's branch and land question" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-3","project":"docket","title":"T","standing":"done","step":"s","branch":"dk-3-thing","land":"Land dk-3 on main?"}],"sessions":[]}"""
-                    |> Result.map (.units >> List.map (\u -> ( u.branch, u.land )))
-                    |> Expect.equal (Ok [ ( "dk-3-thing", "Land dk-3 on main?" ) ])
-        , test "decodes a unit's leftovers" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-4","project":"docket","title":"T","standing":"landed","step":"s","leftovers":["dk-4-x not on main"]}],"sessions":[]}"""
-                    |> Result.map (.units >> List.map .leftovers)
-                    |> Expect.equal (Ok [ [ "dk-4-x not on main" ] ])
-        , test "is the inverse of Board.decoder for a unit with a branch and land question" <|
-            \_ ->
-                let
-                    board : Board.Board
-                    board =
-                        { notifications = Nothing
-                        , undo = Nothing
-                        , seq = 2
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = [ { unit = "dk-3", project = "docket", title = "T", standing = "done", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "dk-3-thing", land = "Land dk-3 on main?", leftovers = [], session = "", sessionName = "" } ]
-                        , sessions = []
-                        }
-                in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok board)
-        , test "decodes a unit's session and sessionName" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-1","project":"docket","title":"T","standing":"working","step":"s","session":"s-1a2b3c4d5e","sessionName":"Docket dispatch"}],"sessions":[]}"""
-                    |> Result.map (.units >> List.map (\u -> ( u.session, u.sessionName )))
-                    |> Expect.equal (Ok [ ( "s-1a2b3c4d5e", "Docket dispatch" ) ])
-        , test "a unit without session and sessionName decodes with both empty" <|
-            \_ ->
-                Decode.decodeString Board.decoder """{"seq":2,"units":[{"unit":"dk-1","project":"docket","title":"T","standing":"working","step":"s"}],"sessions":[]}"""
-                    |> Result.map (.units >> List.map (\u -> ( u.session, u.sessionName )))
-                    |> Expect.equal (Ok [ ( "", "" ) ])
-        , test "is the inverse of Board.decoder for a unit with a session and its name" <|
-            \_ ->
-                let
-                    board : Board.Board
-                    board =
-                        { notifications = Nothing
-                        , undo = Nothing
-                        , seq = 2
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = [ { unit = "dk-1", project = "docket", title = "T", standing = "working", step = "s", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } ]
-                        , sessions = []
-                        }
-                in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok board)
+        , unitDecodeSuite
         , test "decodes a board without units as no units" <|
             \_ ->
                 Decode.decodeString Board.decoder """{"seq":4,"sessions":[]}"""
@@ -795,24 +705,7 @@ encodeSuite =
                         , Encode.encode 0 >> String.contains "\"bodyDoc\":[{\"kind\":\"rule\"}]" >> Expect.equal True
                         , Decode.decodeValue Board.decoder >> Expect.equal (Ok board)
                         ]
-        , test "is the inverse of Board.decoder for units" <|
-            \_ ->
-                let
-                    board : Board.Board
-                    board =
-                        { notifications = Nothing
-                        , undo = Nothing
-                        , seq = 2
-                        , home = ""
-                        , running = []
-                        , prefixes = []
-                        , units = [ { unit = "dk-9", project = "docket", title = "Style guide", standing = "working", step = "review round 2", waitingOn = "", until = "", why = "", stopped = False, branch = "", land = "", leftovers = [], session = "", sessionName = "" } ]
-                        , sessions = []
-                        }
-                in
-                Board.encode board
-                    |> Decode.decodeValue Board.decoder
-                    |> Expect.equal (Ok board)
+        , unitRoundTripSuite
         , test "round trips a detail's option" <|
             \_ ->
                 let
@@ -911,3 +804,75 @@ encodeSuite =
                     |> Decode.decodeValue Board.decoder
                     |> Expect.equal (Ok { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [ "bl", "sh" ], units = [], sessions = [] })
         ]
+
+
+unitDecodeSuite : Test
+unitDecodeSuite =
+    describe "decodes a unit"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        Decode.decodeString Board.decoder ("""{"seq":2,"units":[{"unit":"dk-9","project":"docket","title":"Style guide","standing":"working","step":"review round 2" """ ++ row.fields ++ """}],"sessions":[]}""")
+                            |> Expect.equal (Ok (boardOf row.want))
+            )
+            [ { name = "with only what every unit has, the rest empty and no progress", fields = "", want = bareUnit }
+            , { name = "with its waitingOn, until and why", fields = ",\"waitingOn\":\"2026-12-18T14:30:00+01:00\",\"until\":\"14:30\",\"why\":\"usage pause\"", want = { bareUnit | waitingOn = "2026-12-18T14:30:00+01:00", until = "14:30", why = "usage pause" } }
+            , { name = "that is stopped", fields = ",\"stopped\":true", want = { bareUnit | stopped = True } }
+            , { name = "with its branch and land question", fields = ",\"branch\":\"dk-3-thing\",\"land\":\"Land dk-3 on main?\"", want = { bareUnit | branch = "dk-3-thing", land = "Land dk-3 on main?" } }
+            , { name = "with its leftovers", fields = ",\"leftovers\":[\"dk-4-x not on main\"]", want = { bareUnit | leftovers = [ "dk-4-x not on main" ] } }
+            , { name = "with its session and sessionName", fields = ",\"session\":\"s-1a2b3c4d5e\",\"sessionName\":\"Docket dispatch\"", want = { bareUnit | session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } }
+            , { name = "with its progress", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"lastStep\":\"dk-9.3\",\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500}", want = { bareUnit | progress = Just progress } }
+            , { name = "with progress that has no last step", fields = ",\"progress\":{\"stories\":4,\"storiesDone\":2,\"started\":1798272000000,\"timedTo\":1798286400000,\"worked\":7800,\"waited\":1500}", want = { bareUnit | progress = Just { progress | lastStep = "" } } }
+            ]
+        )
+
+
+unitRoundTripSuite : Test
+unitRoundTripSuite =
+    describe "is the inverse of Board.decoder for a unit"
+        (List.map
+            (\( name, unit ) ->
+                test name <|
+                    \_ ->
+                        Board.encode (boardOf unit)
+                            |> Decode.decodeValue Board.decoder
+                            |> Expect.equal (Ok (boardOf unit))
+            )
+            [ ( "with only what every unit has", bareUnit )
+            , ( "with a branch and land question", { bareUnit | standing = "done", branch = "dk-3-thing", land = "Land dk-3 on main?" } )
+            , ( "with a session and its name", { bareUnit | session = "s-1a2b3c4d5e", sessionName = "Docket dispatch" } )
+            , ( "with progress", { bareUnit | progress = Just progress } )
+            , ( "with progress that has no last step", { bareUnit | progress = Just { progress | lastStep = "" } } )
+            ]
+        )
+
+
+boardOf : Board.Unit -> Board.Board
+boardOf unit =
+    { notifications = Nothing, undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [ unit ], sessions = [] }
+
+
+bareUnit : Board.Unit
+bareUnit =
+    { unit = "dk-9"
+    , project = "docket"
+    , title = "Style guide"
+    , standing = "working"
+    , step = "review round 2"
+    , waitingOn = ""
+    , until = ""
+    , why = ""
+    , stopped = False
+    , branch = ""
+    , land = ""
+    , leftovers = []
+    , session = ""
+    , sessionName = ""
+    , progress = Nothing
+    }
+
+
+progress : Board.Progress
+progress =
+    { stories = 4, storiesDone = 2, lastStep = "dk-9.3", started = Time.millisToPosix 1798272000000, timedTo = Time.millisToPosix 1798286400000, worked = 7800, waited = 1500 }

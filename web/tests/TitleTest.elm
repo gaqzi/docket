@@ -178,4 +178,5 @@ blockedOnYou =
     , leftovers = []
     , session = ""
     , sessionName = ""
+    , progress = Nothing
     }

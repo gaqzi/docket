@@ -522,6 +522,11 @@ suite =
                         , Query.findAll [ piece "work-session" ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ piece "unit" ] >> Query.count (Expect.atLeast 8)
                         ]
+        , test "the Work section shows a unit with progress" <|
+            \_ ->
+                shown
+                    |> Query.findAll [ piece "unit", containing [ part "progress" ] ]
+                    |> Query.count (Expect.atLeast 1)
         , test "the Work section has a unit line for each standing in the icon table" <|
             \_ ->
                 shown

@@ -1,4 +1,4 @@
-module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, replyTimed, success, timeSince, zoneOffset)
+module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeSince, zoneOffset)
 
 {-| Whether the board polls get through, and what the page says when they do
 not. Every function here is pure.
@@ -55,6 +55,13 @@ success (State state) =
 replyTimed : Time.Posix -> State -> State
 replyTimed time (State state) =
     State { state | repliedAt = Just time }
+
+
+{-| When the latest timed reply arrived; Nothing until one is timed.
+-}
+repliedAt : State -> Maybe Time.Posix
+repliedAt (State state) =
+    state.repliedAt
 
 
 {-| How a poll that did not reach docket failed: a network error, a timeout or a
@@ -230,7 +237,7 @@ encodeTime =
 decoder : Decoder State
 decoder =
     Decode.map3
-        (\offset repliedAt failures -> State { offset = offset, repliedAt = repliedAt, failures = failures })
+        (\offset replied failures -> State { offset = offset, repliedAt = replied, failures = failures })
         (Decode.field "offset" Decode.int)
         (Decode.field "repliedAt" timeDecoder)
         (Decode.field "failures" Decode.int)

@@ -116,6 +116,7 @@ unitIn project sessionId id =
     , leftovers = []
     , session = sessionId
     , sessionName = ""
+    , progress = Nothing
     }
 
 

@@ -1053,6 +1053,7 @@ shopUnit =
     , leftovers = []
     , session = ""
     , sessionName = ""
+    , progress = Nothing
     }
 
 

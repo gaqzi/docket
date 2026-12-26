@@ -5,8 +5,8 @@
 // and line button and on a project's header reach their toggles, and the CSS:
 // one-line headers and unit lines, waiting counts that add no height or box
 // style to their lines, the 800 and 600 pixel widths and the mark's colour and
-// bar in both schemes, and a session line that wraps on a phone, keeping every
-// part in view.
+// bar in both schemes, and a session line and a unit's progress that wrap on a
+// phone, keeping everything in view.
 // Tested elsewhere: the records' parsing, scan, standings, order, landed filter
 // and listing once are go test (internal/work/scan_test.go,
 // internal/server/work_test.go and status_test.go), as are running sessions and
@@ -331,6 +331,22 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
     "lg-5": { project: `/p/${long}`, title: "Long", lines: ["standing: blocked"] },
     "lg-6": { project: `/p/${long}`, title: "Long", lines: ["standing: landed"] },
     "lg-7": { project: `/p/${long}`, title: "Long", lines: ["standing: paused"] },
+    // Blocked on other work, so the page adds no time to what the record says.
+    "dk-9": {
+      project: "/p/shop",
+      title: "Dispatch",
+      lines: [
+        "standing: blocked",
+        "stories: 4",
+        "stories done: 1",
+        "last step: dk-9.2",
+        "started: 2026-12-25T07:00:00Z",
+        "timed to: 2026-12-26T10:00:00Z",
+        "worked: 93900",
+        "waited: 7500",
+        "waiting on: work",
+      ],
+    },
   });
   try {
     // Two waiting sessions in a project of their own, there before the page is
@@ -586,6 +602,49 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
           `a long name should end in an ellipsis at ${width}`,
         ).toBe("ellipsis");
       }
+    });
+
+    await test.step("a unit's progress on a phone wraps with nothing cut off", async () => {
+      const progress = unitOf(page, "dk-9").locator('[data-part="progress"]');
+      const titleRow = (id: string) => unitOf(page, id).locator(".unit-line");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect(progress).toHaveText(
+        "dk-9.2 · 1 of 4 stories done · 26 h 5 min worked · 2 h 5 min waiting on you",
+      );
+      const oneProgressLine = (await progress.boundingBox())?.height;
+
+      await page.setViewportSize({ width: 390, height: 800 });
+
+      expect(
+        (await progress.boundingBox())?.height,
+        "the progress should wrap at 390",
+      ).toBeGreaterThan(oneProgressLine as number);
+      const cut = await progress.evaluate((el: HTMLElement) => {
+        const unit = el.closest('[data-piece="unit"]') as HTMLElement;
+        const box = unit.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        return {
+          pastItsUnit: !(
+            r.left >= box.left - 0.5 &&
+            r.right <= box.right + 0.5 &&
+            r.top >= box.top - 0.5 &&
+            r.bottom <= box.bottom + 0.5
+          ),
+          pastTheWindow: box.right > document.documentElement.clientWidth + 0.5,
+          sideways: el.scrollWidth > el.clientWidth,
+          below: el.scrollHeight > el.clientHeight,
+        };
+      });
+      expect(cut, "nothing of the progress should be cut off at 390").toEqual({
+        pastItsUnit: false,
+        pastTheWindow: false,
+        sideways: false,
+        below: false,
+      });
+      expect(
+        (await titleRow("dk-9").boundingBox())?.height,
+        "the title's row should stay one line high at 390",
+      ).toBe((await titleRow("sh-1").boundingBox())?.height);
     });
   } finally {
     own.stop();

@@ -100,6 +100,7 @@ func FuzzParse(f *testing.F) {
 	f.Add("version: 1\nstanding: working\n")
 	f.Add("version: 2\n")
 	f.Add(":\n:::\nversion: 1")
+	f.Add(group)
 	f.Fuzz(func(t *testing.T, text string) {
 		got, err := record.Parse(text)
 

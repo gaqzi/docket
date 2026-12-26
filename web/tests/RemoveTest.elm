@@ -1334,6 +1334,7 @@ unitUnderS1 =
             , leftovers = []
             , session = "s1"
             , sessionName = ""
+            , progress = Nothing
             }
     in
     apply [ Main.BoardLoaded Nothing (Ok { board | units = [ blocked ] }) ] Fixtures.fresh

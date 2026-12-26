@@ -6931,6 +6931,7 @@ viewWorkSession model projectName node =
                         , onBead = \id -> BeadOpened id projectName
                         , onBeadHover = \id anchor -> BeadHovered id projectName anchor
                         , onBeadLeave = BeadHoverEnded
+                        , connection = model.connection
                         }
                         u
                 )

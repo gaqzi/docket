@@ -1,6 +1,7 @@
 module PieceUnitTest exposing (suite)
 
 import Board
+import Connection
 import Expect
 import Html
 import Html.Attributes
@@ -10,6 +11,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, tag, text)
+import Time
 
 
 type Msg
@@ -29,6 +31,8 @@ suite =
         , sessionSuite
         , inTerminalSuite
         , lineSuite
+        , progressSuite
+        , startedSuite
         , idSuite
         , iconSuite
         , detailsSuite
@@ -398,7 +402,7 @@ idSuite =
                         ]
         , test "with no prefixes known no id is a link" <|
             \_ ->
-                Piece.unit { open = False, onToggle = Toggled, prefixes = [], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left } base
+                Piece.unit { open = False, onToggle = Toggled, prefixes = [], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) } base
                     |> Query.fromHtml
                     |> Query.hasNot [ dataPart "bead-link" ]
         , test "clicking the id link sends onBead with the id, and not the toggle" <|
@@ -555,9 +559,152 @@ drawsDetails names given =
             )
 
 
-unitConfig : Bool -> { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg }
+unitConfig : Bool -> { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
 unitConfig open =
-    { open = open, onToggle = Toggled, prefixes = [ "dk" ], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left }
+    { open = open, onToggle = Toggled, prefixes = [ "dk" ], onBead = Opened, onBeadHover = Hovered, onBeadLeave = Left, connection = repliedAt 0 (Just (on26 10 10)) }
+
+
+{-| A page whose zone is that many minutes ahead of UTC, its last board reply
+timed at that time.
+-}
+repliedAt : Int -> Maybe Time.Posix -> Connection.State
+repliedAt offset reply =
+    Connection.initial
+        |> Connection.clockRead offset
+        |> (\state -> Maybe.withDefault state (Maybe.map (\time -> Connection.replyTimed time state) reply))
+
+
+{-| A time of 2026-12-26 in UTC; hours past 23 or below 0 are of the days around it.
+-}
+on26 : Int -> Int -> Time.Posix
+on26 hour minute =
+    Time.millisToPosix (1798243200000 + (hour * 60 + minute) * 60000)
+
+
+figures : Board.Progress
+figures =
+    { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = on26 7 0, timedTo = on26 10 0, worked = 7200, waited = 1500 }
+
+
+{-| A working unit whose record has the progress group.
+-}
+dispatch : Board.Unit
+dispatch =
+    { base | progress = Just figures }
+
+
+{-| A done dispatch of one story that worked and waited that many seconds.
+-}
+doneAfter : Int -> Int -> Board.Unit
+doneAfter worked waited =
+    { dispatch | standing = "done", progress = Just { figures | stories = 1, storiesDone = 1, worked = worked, waited = waited } }
+
+
+progressSuite : Test
+progressSuite =
+    describe "a unit's progress"
+        [ describe "says the story it is at, how many are done, the time worked and the time waited on the owner"
+            (List.map
+                (\row_ ->
+                    test row_.name <|
+                        \_ ->
+                            let
+                                config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                                config =
+                                    unitConfig False
+                            in
+                            Piece.unit { config | connection = repliedAt 0 row_.reply } row_.given
+                                |> Query.fromHtml
+                                |> Query.find [ dataPart "progress" ]
+                                |> Query.has [ exactText row_.want ]
+                )
+                [ { name = "working, the time since the record is worked", given = dispatch, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                , { name = "blocked on the owner, it is waited", given = { dispatch | standing = "blocked", waitingOn = "human" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you" }
+                , { name = "blocked on the owner with its session gone, it is still waited", given = { dispatch | standing = "blocked", waitingOn = "human", stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 35 min waiting on you" }
+                , { name = "blocked until a time, it is neither", given = { dispatch | standing = "blocked", waitingOn = "2026-12-26T14:00:00Z", until = "14:00" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "blocked on other work, it is neither", given = { dispatch | standing = "blocked", waitingOn = "work" }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "working with its session gone, it is neither", given = { dispatch | stopped = True }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "a record timed after the last reply adds nothing", given = { dispatch | progress = Just { figures | timedTo = on26 10 11 } }, reply = Just (on26 10 10), want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "before a reply is timed nothing is added", given = dispatch, reply = Nothing, want = "dk-9.2 · 1 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "done, it names no step and adds nothing", given = { dispatch | standing = "done", progress = Just { figures | storiesDone = 4 } }, reply = Just (on26 10 10), want = "4 of 4 stories done · 2 h worked · 25 min waiting on you" }
+                , { name = "in the feature review it names that step", given = { dispatch | progress = Just { figures | storiesDone = 4, lastStep = "feature review round 1", worked = 17400, waited = 0 } }, reply = Just (on26 10 10), want = "feature review round 1 · 4 of 4 stories done · 5 h worked" }
+                , { name = "with no last step it starts at the stories done", given = { dispatch | progress = Just { figures | lastStep = "" } }, reply = Just (on26 10 10), want = "1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                , { name = "under a minute worked is 0 min, and no wait is left out", given = doneAfter 59 0, reply = Just (on26 10 10), want = "1 of 1 story done · 0 min worked" }
+                , { name = "minutes are whole ones, and a wait under a minute is left out", given = doneAfter 2159 59, reply = Just (on26 10 10), want = "1 of 1 story done · 35 min worked" }
+                , { name = "a whole hour has no minutes, and a wait of a minute shows", given = doneAfter 3600 60, reply = Just (on26 10 10), want = "1 of 1 story done · 1 h worked · 1 min waiting on you" }
+                , { name = "hours run past a day", given = doneAfter 93900 7500, reply = Just (on26 10 10), want = "1 of 1 story done · 26 h 5 min worked · 2 h 5 min waiting on you" }
+                ]
+            )
+        , describe "stands below the line, open or closed"
+            (List.map
+                (\row_ ->
+                    test row_.name <|
+                        \_ ->
+                            Piece.unit (unitConfig row_.open) dispatch
+                                |> Query.fromHtml
+                                |> Query.children []
+                                |> Expect.all
+                                    (Query.count (Expect.equal (List.length row_.parts))
+                                        :: List.indexedMap (\i part -> Query.index i >> Query.has [ part ]) row_.parts
+                                    )
+                )
+                [ { name = "closed, after the line", open = False, parts = [ class "unit-line", dataPart "progress" ] }
+                , { name = "open, between the line and the details", open = True, parts = [ class "unit-line", dataPart "progress", dataPart "details" ] }
+                ]
+            )
+        , test "a press on it does nothing" <|
+            \_ ->
+                Piece.unit (unitConfig False) dispatch
+                    |> Query.fromHtml
+                    |> Query.find [ dataPart "progress" ]
+                    |> Event.simulate Event.click
+                    |> Event.toResult
+                    |> Expect.err
+        , describe "is not drawn"
+            (List.map
+                (\row_ ->
+                    test row_.name <|
+                        \_ ->
+                            Piece.unit (unitConfig False) row_.given
+                                |> Query.fromHtml
+                                |> Query.hasNot [ dataPart "progress" ]
+                )
+                [ { name = "for a unit whose record has none", given = base }
+                , { name = "for a landed unit, even with a record that has it", given = { dispatch | standing = "landed" } }
+                ]
+            )
+        ]
+
+
+startedSuite : Test
+startedSuite =
+    describe "an open unit's details say when the dispatch started, in the page's zone"
+        (List.map
+            (\row_ ->
+                test row_.name <|
+                    \_ ->
+                        let
+                            config : { open : Bool, onToggle : Msg, prefixes : List String, onBead : String -> Msg, onBeadHover : String -> Piece.Anchor -> Msg, onBeadLeave : Msg, connection : Connection.State }
+                            config =
+                                unitConfig True
+                        in
+                        Piece.unit { config | connection = repliedAt row_.offset (Just row_.reply) } { dispatch | progress = Just { figures | started = row_.started } }
+                            |> Query.fromHtml
+                            |> Query.find [ dataPart "details" ]
+                            |> Query.find [ dataPart "started" ]
+                            |> Query.has [ exactText row_.want ]
+            )
+            [ { name = "on the day of the last reply", offset = 0, started = on26 7 0, reply = on26 10 10, want = "started 07:00" }
+            , { name = "the day before the last reply", offset = 0, started = on26 7 0, reply = on26 31 0, want = "started yesterday 07:00" }
+            , { name = "east of UTC, on the next day there", offset = 600, started = on26 20 0, reply = on26 21 0, want = "started 06:00" }
+            , { name = "west of UTC, on the day before there", offset = -300, started = on26 3 0, reply = on26 10 10, want = "started yesterday 22:00" }
+            ]
+            ++ [ test "a unit without progress shows no start" <|
+                    \_ ->
+                        openDetails base
+                            |> Query.hasNot [ dataPart "started" ]
+               ]
+        )
 
 
 row : Board.Unit -> Query.Single Msg
@@ -626,6 +773,7 @@ base =
     , leftovers = []
     , session = "s-1a2b3c4d5e"
     , sessionName = "Docket dispatch"
+    , progress = Nothing
     }
 
 

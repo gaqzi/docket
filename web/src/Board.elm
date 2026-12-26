@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, decoder, encode, encodeByRef, encodeStatus, merge, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -42,6 +42,22 @@ type alias Unit =
     , leftovers : List String
     , session : String
     , sessionName : String
+    , progress : Maybe Progress
+    }
+
+
+{-| How far a dispatch has come, as its record says: stories done out of all of
+them, the latest step ("" for none) and the seconds worked and waited on the
+owner from started to timedTo.
+-}
+type alias Progress =
+    { stories : Int
+    , storiesDone : Int
+    , lastStep : String
+    , started : Time.Posix
+    , timedTo : Time.Posix
+    , worked : Int
+    , waited : Int
     }
 
 
@@ -333,9 +349,10 @@ unitDecoder =
         (Decode.oneOf [ Decode.field "leftovers" (Decode.list Decode.string), Decode.succeed [] ])
         (optionalString "session")
         (optionalString "sessionName")
+        |> andMap (Decode.maybe (Decode.field "progress" progressDecoder))
 
 
-unitFieldsDecoder : Decoder (Bool -> String -> String -> List String -> String -> String -> Unit)
+unitFieldsDecoder : Decoder (Bool -> String -> String -> List String -> String -> String -> Maybe Progress -> Unit)
 unitFieldsDecoder =
     Decode.map8 Unit
         (Decode.field "unit" Decode.string)
@@ -346,6 +363,18 @@ unitFieldsDecoder =
         (optionalString "waitingOn")
         (optionalString "until")
         (optionalString "why")
+
+
+progressDecoder : Decoder Progress
+progressDecoder =
+    Decode.map7 Progress
+        (Decode.field "stories" Decode.int)
+        (Decode.field "storiesDone" Decode.int)
+        (optionalString "lastStep")
+        (Decode.field "started" (Decode.map Time.millisToPosix Decode.int))
+        (Decode.field "timedTo" (Decode.map Time.millisToPosix Decode.int))
+        (Decode.field "worked" Decode.int)
+        (Decode.field "waited" Decode.int)
 
 
 optionalString : String -> Decoder String
@@ -601,21 +630,42 @@ encodeRunning running =
 encodeUnit : Unit -> Encode.Value
 encodeUnit unit =
     Encode.object
-        [ ( "unit", Encode.string unit.unit )
-        , ( "project", Encode.string unit.project )
-        , ( "title", Encode.string unit.title )
-        , ( "standing", Encode.string unit.standing )
-        , ( "step", Encode.string unit.step )
-        , ( "waitingOn", Encode.string unit.waitingOn )
-        , ( "until", Encode.string unit.until )
-        , ( "why", Encode.string unit.why )
-        , ( "stopped", Encode.bool unit.stopped )
-        , ( "branch", Encode.string unit.branch )
-        , ( "land", Encode.string unit.land )
-        , ( "leftovers", Encode.list Encode.string unit.leftovers )
-        , ( "session", Encode.string unit.session )
-        , ( "sessionName", Encode.string unit.sessionName )
-        ]
+        ([ ( "unit", Encode.string unit.unit )
+         , ( "project", Encode.string unit.project )
+         , ( "title", Encode.string unit.title )
+         , ( "standing", Encode.string unit.standing )
+         , ( "step", Encode.string unit.step )
+         , ( "waitingOn", Encode.string unit.waitingOn )
+         , ( "until", Encode.string unit.until )
+         , ( "why", Encode.string unit.why )
+         , ( "stopped", Encode.bool unit.stopped )
+         , ( "branch", Encode.string unit.branch )
+         , ( "land", Encode.string unit.land )
+         , ( "leftovers", Encode.list Encode.string unit.leftovers )
+         , ( "session", Encode.string unit.session )
+         , ( "sessionName", Encode.string unit.sessionName )
+         ]
+            ++ (unit.progress |> Maybe.map (\progress -> [ ( "progress", encodeProgress progress ) ]) |> Maybe.withDefault [])
+        )
+
+
+encodeProgress : Progress -> Encode.Value
+encodeProgress progress =
+    Encode.object
+        ([ ( "stories", Encode.int progress.stories )
+         , ( "storiesDone", Encode.int progress.storiesDone )
+         , ( "started", Encode.int (Time.posixToMillis progress.started) )
+         , ( "timedTo", Encode.int (Time.posixToMillis progress.timedTo) )
+         , ( "worked", Encode.int progress.worked )
+         , ( "waited", Encode.int progress.waited )
+         ]
+            ++ (if progress.lastStep == "" then
+                    []
+
+                else
+                    [ ( "lastStep", Encode.string progress.lastStep ) ]
+               )
+        )
 
 
 encodeSession : (Card -> Encode.Value) -> Session -> Encode.Value

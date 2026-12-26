@@ -40,6 +40,9 @@ type Unit struct {
 	// Leftovers are the "<path or branch> not on main" leftovers of a landed
 	// unit; the unit stays listed while it has any.
 	Leftovers []string `json:"leftovers,omitempty"`
+	// Progress is how far a working, blocked or done unit has come, nil when
+	// its record does not say.
+	Progress *Progress `json:"progress,omitempty"`
 	// Session is the id of the session the record names, empty when it names
 	// none; SessionName is the name of the session file that holds that id,
 	// empty when no file does.
@@ -49,6 +52,20 @@ type Unit struct {
 	// docket uses them to log a status line for the unit.
 	ProjectPath string `json:"-"`
 	State       string `json:"-"`
+}
+
+// Progress is how far a unit has come, as its record says. Started, when the
+// record's timing began, and TimedTo, when the record was written, are
+// milliseconds since 1970 in UTC; Worked and Waited are seconds.
+type Progress struct {
+	Stories     int `json:"stories"`
+	StoriesDone int `json:"storiesDone"`
+	// LastStep is empty when the record names no last step.
+	LastStep string `json:"lastStep,omitempty"`
+	Started  int64  `json:"started"`
+	TimedTo  int64  `json:"timedTo"`
+	Worked   int    `json:"worked"`
+	Waited   int    `json:"waited"`
 }
 
 // Line is one record line as written: its number, counted from 1 at the
@@ -296,6 +313,9 @@ func toUnit(file string, r record.Record, stopped bool) Unit {
 	if r.Standing == "landed" {
 		u.Leftovers = notOnMain(r.Leftover)
 	}
+	if r.Progress != nil && slices.Contains([]string{"working", "blocked", "done"}, r.Standing) {
+		u.Progress = toProgress(*r.Progress)
+	}
 	if r.Standing == "blocked" {
 		for _, layout := range []string{time.RFC3339, "2006-01-02T15:04Z07:00"} {
 			if t, err := time.Parse(layout, r.WaitingOn); err == nil {
@@ -305,6 +325,14 @@ func toUnit(file string, r record.Record, stopped bool) Unit {
 		}
 	}
 	return u
+}
+
+func toProgress(p record.Progress) *Progress {
+	return &Progress{
+		Stories: p.Stories, StoriesDone: p.StoriesDone, LastStep: p.LastStep,
+		Started: p.Started.UnixMilli(), TimedTo: p.TimedTo.UnixMilli(),
+		Worked: p.Worked, Waited: p.Waited,
+	}
 }
 
 // notOnMain keeps the leftovers that end in " not on main", in order.

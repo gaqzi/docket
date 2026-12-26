@@ -1094,6 +1094,39 @@ suite =
                     |> Query.fromHtml
                     |> Query.findAll [ dataPiece "work-session", containing [ dataPart "label", exactText "Plan the backlog" ] ]
                     |> Query.count (Expect.equal 1)
+        , describe "a unit's progress on the Work tab counts to the last board reply"
+            (let
+                at : Int -> Time.Posix
+                at minutes =
+                    -- minutes after 2026-12-26T00:00:00Z
+                    Time.millisToPosix (1798243200000 + minutes * 60000)
+
+                dispatch : Board.Unit
+                dispatch =
+                    { unit | progress = Just { stories = 4, storiesDone = 1, lastStep = "dk-9.2", started = at (7 * 60), timedTo = at (10 * 60), worked = 7200, waited = 1500 } }
+
+                dispatchLoaded : List Main.Msg
+                dispatchLoaded =
+                    [ Main.ClockRead 0
+                    , Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [ dispatch ], sessions = [] })
+                    ]
+             in
+             List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            List.foldl (\msg m -> Main.update msg m |> Tuple.first) onWork (dispatchLoaded ++ row.msgs)
+                                |> Main.view
+                                |> Query.fromHtml
+                                |> Query.find [ id "work" ]
+                                |> Query.find [ dataPart "progress" ]
+                                |> Query.has [ exactText row.want ]
+                )
+                [ { name = "the first reply", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.BoardUnchanged, Main.ReplyTimed (at (10 * 60 + 20)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you" }
+                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick (at (10 * 60 + 30)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you" }
+                ]
+            )
         , test "clicking a unit's line sends UnitToggled with its project and unit" <|
             \_ ->
                 closedWorkOf unit
@@ -2910,6 +2943,7 @@ workUnit unitId =
     , leftovers = []
     , session = ""
     , sessionName = ""
+    , progress = Nothing
     }
 
 
@@ -2969,6 +3003,7 @@ unit =
     , leftovers = []
     , session = ""
     , sessionName = ""
+    , progress = Nothing
     }
 
 

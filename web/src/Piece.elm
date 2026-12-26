@@ -918,16 +918,7 @@ startedStack firstPrompt landing landNote close about mark remove config =
     let
         label : Maybe String
         label =
-            case landNote of
-                Just note ->
-                    Just note
-
-                Nothing ->
-                    if landing then
-                        Just "landing"
-
-                    else
-                        Nothing
+            Board.landingNote { landing = landing, landNote = landNote }
     in
     stackUnder
         [ ( "started"

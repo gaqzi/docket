@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -105,6 +105,23 @@ yet sent. Give it the session as the page draws it.
 hasThreads : Session -> Bool
 hasThreads session =
     not (List.all isGone session.cards)
+
+
+{-| What the page says of a session's landing: its land note, else "landing"
+while it is landing.
+-}
+landingNote : { a | landing : Bool, landNote : Maybe String } -> Maybe String
+landingNote session =
+    case session.landNote of
+        Just note ->
+            Just note
+
+        Nothing ->
+            if session.landing then
+                Just "landing"
+
+            else
+                Nothing
 
 
 {-| Whether the session waits for the owner in its terminal.

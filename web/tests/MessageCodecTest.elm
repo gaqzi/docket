@@ -95,7 +95,7 @@ suite =
                 , ( "FieldBlurred", Main.FieldBlurred "c1" )
                 , ( "BeadOpened", Main.BeadOpened "bl-3.1" "/work/blog" )
                 , ( "BeadLoaded Ok with every field", Main.BeadLoaded "sh-12" (Ok fullBead) )
-                , ( "BeadLoaded Ok with only a title and status", Main.BeadLoaded "sh-12" (Ok { fullBead | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing }) )
+                , ( "BeadLoaded Ok with only a title and status", Main.BeadLoaded "sh-12" (Ok { fullBead | description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }) )
                 , ( "BeadLoaded Err", Main.BeadLoaded "sh-99" (Err "sh-99 was not found in /work/shop") )
                 , ( "BeadHovered", Main.BeadHovered "sh-12" "/work/shop" { left = 110.5, bottom = 236 } )
                 , ( "BeadHoverEnded", Main.BeadHoverEnded )
@@ -357,6 +357,7 @@ fullBead =
     , design = Just "Use a cookie."
     , acceptanceCriteria = Just "Survives a reload."
     , notes = Just "Asked Monday."
+    , labels = [ "triage", "area:cart", "ready:dispatch" ]
     }
 
 

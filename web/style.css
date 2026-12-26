@@ -1288,6 +1288,22 @@ body {
   font-weight: 700;
 }
 
+.bead-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.bead-tag {
+  max-width: 100%;
+  padding: 1px 6px;
+  font-size: 13px;
+  border: 1px solid var(--ink-muted);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+}
+
 .bead-status,
 .bead-label {
   color: var(--ink-muted);

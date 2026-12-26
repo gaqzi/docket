@@ -352,7 +352,7 @@ titledOnScreen =
 
         bead : Bead
         bead =
-            { id = "sh-12", title = "Ship the cart", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing }
+            { id = "sh-12", title = "Ship the cart", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] }
     in
     Fixtures.fresh
         |> (\m -> Main.update (Main.BoardLoaded Nothing (Ok linking)) m |> Tuple.first)

@@ -4,7 +4,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 
 
-{-| The parts of a bead the panel shows. A part the bead lacks is Nothing.
+{-| The parts of a bead the panel shows. A part the bead lacks is Nothing, or no labels.
 -}
 type alias Bead =
     { id : String
@@ -14,14 +14,16 @@ type alias Bead =
     , design : Maybe String
     , acceptanceCriteria : Maybe String
     , notes : Maybe String
+    , labels : List String
     }
 
 
-{-| Reads the JSON the server serves for a bead; a missing, null or empty part is Nothing.
+{-| Reads the JSON the server serves for a bead; a missing, null or empty part is Nothing,
+and missing labels are none.
 -}
 decoder : Decoder Bead
 decoder =
-    Decode.map7 Bead
+    Decode.map8 Bead
         (Decode.field "id" Decode.string)
         (Decode.field "title" Decode.string)
         (Decode.field "status" Decode.string)
@@ -29,6 +31,7 @@ decoder =
         (optionalString "design")
         (optionalString "acceptance_criteria")
         (optionalString "notes")
+        (Decode.oneOf [ Decode.field "labels" (Decode.list Decode.string), Decode.succeed [] ])
 
 
 optionalString : String -> Decoder (Maybe String)
@@ -54,6 +57,7 @@ encode bead =
         ([ ( "id", Encode.string bead.id )
          , ( "title", Encode.string bead.title )
          , ( "status", Encode.string bead.status )
+         , ( "labels", Encode.list Encode.string bead.labels )
          ]
             ++ List.filterMap identity
                 [ optionalField "description" bead.description

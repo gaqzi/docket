@@ -2010,10 +2010,10 @@ viewBeadContent content =
             []
 
         BeadShown bead ->
-            [ div [ attribute "data-part" "title", class "bead-title" ] [ text bead.title ]
-            , div [ attribute "data-part" "status", class "bead-status" ] [ text bead.status ]
-            ]
-                ++ List.filterMap identity
+            div [ attribute "data-part" "title", class "bead-title" ] [ text bead.title ]
+                :: viewBeadLabels bead.labels
+                ++ div [ attribute "data-part" "status", class "bead-status" ] [ text bead.status ]
+                :: List.filterMap identity
                     [ viewBeadField "description" "Description" bead.description
                     , viewBeadField "design" "Design" bead.design
                     , viewBeadField "acceptance-criteria" "Acceptance criteria" bead.acceptanceCriteria
@@ -2022,6 +2022,19 @@ viewBeadContent content =
 
         BeadFailed error ->
             [ div [ attribute "data-part" "error", class "bead-error" ] [ text error ] ]
+
+
+{-| The line of a bead's labels, a tag each; nothing when there are none.
+-}
+viewBeadLabels : List String -> List (Html msg)
+viewBeadLabels labels =
+    if List.isEmpty labels then
+        []
+
+    else
+        [ div [ attribute "data-part" "labels", class "bead-tags" ]
+            (List.map (\label -> span [ attribute "data-part" "label", class "bead-tag" ] [ text label ]) labels)
+        ]
 
 
 viewBeadField : String -> String -> Maybe String -> Maybe (Html msg)

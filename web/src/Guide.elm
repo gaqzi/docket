@@ -153,6 +153,7 @@ sampleBead =
     , design = Nothing
     , acceptanceCriteria = Nothing
     , notes = Nothing
+    , labels = [ "area:cart", "ready:dispatch", "triage" ]
     }
 
 

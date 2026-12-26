@@ -360,13 +360,14 @@ func bdReason(stderr io.Writer, failed *bdError, project string, args []string) 
 
 // bead is the part of a bead the page shows.
 type bead struct {
-	ID                 string `json:"id"`
-	Title              string `json:"title"`
-	Status             string `json:"status"`
-	Description        string `json:"description,omitempty"`
-	Design             string `json:"design,omitempty"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
-	Notes              string `json:"notes,omitempty"`
+	ID                 string   `json:"id"`
+	Title              string   `json:"title"`
+	Status             string   `json:"status"`
+	Description        string   `json:"description,omitempty"`
+	Design             string   `json:"design,omitempty"`
+	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty"`
+	Notes              string   `json:"notes,omitempty"`
+	Labels             []string `json:"labels"`
 }
 
 func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
@@ -411,5 +412,8 @@ func (s *server) getBead(w http.ResponseWriter, r *http.Request) {
 		notFound()
 		return
 	}
-	writeJSON(w, http.StatusOK, beads[0])
+	shown := beads[0]
+	// bd prints no labels for a bead without any; the page reads an empty list.
+	shown.Labels = append([]string{}, shown.Labels...)
+	writeJSON(w, http.StatusOK, shown)
 }

@@ -175,6 +175,19 @@ arriving =
                 """{"id":"sh-12","title":"Ship the cart","status":"open","description":"","design":"","acceptance_criteria":"","notes":""}"""
                     |> Decode.decodeString Bead.decoder
                     |> Expect.equal (Ok { shopBead | description = Nothing })
+        , test "a page saved with an open bead that has no labels still shows the bead, without labels" <|
+            \_ ->
+                """{"page":"page-0","board":{"seq":1,"sessions":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":{"id":"sh-12","state":"shown","bead":{"id":"sh-12","title":"Ship the cart","status":"open"}}}"""
+                    |> Decode.decodeString Main.modelDecoder
+                    |> Result.map
+                        (viewing
+                            >> Query.find [ piece "bead-panel" ]
+                            >> Expect.all
+                                [ Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
+                                , Query.hasNot [ part "labels" ]
+                                ]
+                        )
+                    |> Result.withDefault (Expect.fail "the saved page did not decode")
         , test "an error shows the error text in the error state" <|
             \_ ->
                 update (Main.BeadOpened "sh-99" "/work/shop") withBoard
@@ -455,6 +468,7 @@ shopBead =
     , design = Nothing
     , acceptanceCriteria = Nothing
     , notes = Nothing
+    , labels = []
     }
 
 

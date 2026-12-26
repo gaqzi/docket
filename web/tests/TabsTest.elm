@@ -758,7 +758,7 @@ titleShownOnBacklog =
     onBacklog
         |> apply
             [ Main.BeadHovered "al-1" "/w/alpha" { left = 110, bottom = 236 }
-            , Main.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing })
+            , Main.BeadTitled "al-1" (Ok { id = "al-1", title = "Fix the login", status = "open", description = Nothing, design = Nothing, acceptanceCriteria = Nothing, notes = Nothing, labels = [] })
             ]
 
 

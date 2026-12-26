@@ -346,6 +346,7 @@ shopBead =
     , design = Nothing
     , acceptanceCriteria = Nothing
     , notes = Nothing
+    , labels = []
     }
 
 

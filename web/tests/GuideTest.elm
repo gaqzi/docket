@@ -107,6 +107,12 @@ suite =
                     |> Query.index 8
                     |> Query.find [ part "tag" ]
                     |> Query.has [ exactText "Start here" ]
+        , test "the bead shown sample has labels" <|
+            \_ ->
+                shown
+                    |> Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "bead shown") ]
+                    |> Query.findAll [ part "label" ]
+                    |> Query.count (Expect.atLeast 1)
         , test "the Rendered text section is a heading of its own" <|
             \_ ->
                 shown

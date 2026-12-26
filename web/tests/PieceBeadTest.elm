@@ -170,6 +170,36 @@ panelSuite =
                         , Query.find [ part "title" ] >> Query.has [ exactText "Ship the cart" ]
                         , Query.find [ part "status" ] >> Query.has [ exactText "open" ]
                         ]
+        , test "shown it holds each label as a tag of its own, between the title and the status, in the order given" <|
+            \_ ->
+                panel (BeadShown full)
+                    |> Expect.all
+                        [ Query.children []
+                            >> Expect.all
+                                [ Query.index 1 >> Query.has [ part "title" ]
+                                , Query.index 2 >> Query.has [ part "labels" ]
+                                , Query.index 3 >> Query.has [ part "status" ]
+                                ]
+                        , Query.find [ part "labels" ]
+                            >> Query.children []
+                            >> Expect.all
+                                [ Query.count (Expect.equal 3)
+                                , Query.index 0 >> Query.has [ part "label", exactText "triage" ]
+                                , Query.index 1 >> Query.has [ part "label", exactText "area:cart" ]
+                                , Query.index 2 >> Query.has [ part "label", exactText "ready:dispatch" ]
+                                ]
+                        ]
+        , test "a bead with no labels has no element for them, so the status directly follows the title" <|
+            \_ ->
+                panel (BeadShown { full | labels = [] })
+                    |> Expect.all
+                        [ Query.hasNot [ part "labels" ]
+                        , Query.children []
+                            >> Expect.all
+                                [ Query.index 1 >> Query.has [ part "title" ]
+                                , Query.index 2 >> Query.has [ part "status" ]
+                                ]
+                        ]
         , test "shown it holds description, design, acceptance criteria and notes" <|
             \_ ->
                 panel (BeadShown full)
@@ -354,6 +384,7 @@ full =
     , design = Just "Use a cookie."
     , acceptanceCriteria = Just "Cart survives a reload."
     , notes = Just "Asked on Monday."
+    , labels = [ "triage", "area:cart", "ready:dispatch" ]
     }
 
 

@@ -39,7 +39,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -243,11 +242,12 @@ func (b *beadEnv) write(dir, name, content string) {
 	require.NoError(b.t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644), "setup: write %s", name)
 }
 
-// bead stores a bead of the project with a title, status and description.
+// bead stores a bead of the project with a title, status, texts and labels.
 func (b *beadEnv) bead(dir, id, title string) {
 	b.t.Helper()
 	body, err := json.Marshal([]map[string]any{{"id": id, "title": title, "status": "open", "description": "About " + title,
-		"design": "Design of " + title, "acceptance_criteria": "Done when " + title, "notes": "Notes on " + title, "priority": 2}})
+		"design": "Design of " + title, "acceptance_criteria": "Done when " + title, "notes": "Notes on " + title, "priority": 2,
+		"labels": []string{"triage", "area:cart", "ready:dispatch"}}})
 	require.NoError(b.t, err, "setup: marshal the bead %s", id)
 	b.write(dir, id+".json", string(body))
 }
@@ -369,18 +369,20 @@ func (b *beadEnv) show(id, project string) reply {
 }
 
 type beadReply struct {
-	ID                 string `json:"id"`
-	Title              string `json:"title"`
-	Status             string `json:"status"`
-	Description        string `json:"description"`
-	Design             string `json:"design"`
-	AcceptanceCriteria string `json:"acceptance_criteria"`
-	Notes              string `json:"notes"`
+	ID                 string   `json:"id"`
+	Title              string   `json:"title"`
+	Status             string   `json:"status"`
+	Description        string   `json:"description"`
+	Design             string   `json:"design"`
+	AcceptanceCriteria string   `json:"acceptance_criteria"`
+	Notes              string   `json:"notes"`
+	Labels             []string `json:"labels"`
 }
 
 func wantBead(id, title string) beadReply {
 	return beadReply{ID: id, Title: title, Status: "open", Description: "About " + title,
-		Design: "Design of " + title, AcceptanceCriteria: "Done when " + title, Notes: "Notes on " + title}
+		Design: "Design of " + title, AcceptanceCriteria: "Done when " + title, Notes: "Notes on " + title,
+		Labels: []string{"triage", "area:cart", "ready:dispatch"}}
 }
 
 func (b *beadEnv) requireBead(want beadReply, got reply) {
@@ -915,7 +917,7 @@ func TestBeads_looks_a_project_up_once_when_its_bd_prints_an_empty_line_and_it_s
 	require.Equal(t, []string{"sh"}, b.prefixes(), "expected the project that printed an empty line to have no prefix")
 }
 
-func TestBeads_serves_only_the_fields_a_bead_has(t *testing.T) {
+func TestBeads_serves_only_the_fields_a_bead_has_and_an_empty_list_of_labels(t *testing.T) {
 	t.Parallel()
 	b := startBead(t, "")
 	shop := b.project("shop", "sh")
@@ -926,9 +928,9 @@ func TestBeads_serves_only_the_fields_a_bead_has(t *testing.T) {
 	got := b.show("sh-5", shop)
 
 	require.Equal(t, 200, got.status, "expected a JSON bead with status 200, got body %q", got.body)
-	var fields map[string]json.RawMessage
+	var fields map[string]any
 	require.NoError(t, json.Unmarshal([]byte(got.body), &fields), "expected a JSON bead, got %q", got.body)
-	require.Equal(t, []string{"id", "status", "title"}, slices.Sorted(maps.Keys(fields)), "expected the keys of a bead with only the always-present fields")
+	require.Equal(t, map[string]any{"id": "sh-5", "title": "Bare bead", "status": "open", "labels": []any{}}, fields, "expected only the always-present fields, with an empty list of labels")
 }
 
 // awaitLookups waits until the stand-in has logged n prefix lookups.

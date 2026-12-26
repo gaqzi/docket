@@ -15,7 +15,7 @@ suite =
         [ test "the decoder reads every field of a bead" <|
             \_ ->
                 Decode.decodeString Bead.decoder
-                    """{"id":"sh-12","title":"Ship the cart","status":"open","description":"Carts are kept a day.","design":"Use a cookie.","acceptance_criteria":"Cart survives a reload.","notes":"Asked on Monday."}"""
+                    """{"id":"sh-12","title":"Ship the cart","status":"open","description":"Carts are kept a day.","design":"Use a cookie.","acceptance_criteria":"Cart survives a reload.","notes":"Asked on Monday.","labels":["triage","area:cart","ready:dispatch"]}"""
                     |> Expect.equal
                         (Ok
                             { id = "sh-12"
@@ -25,9 +25,10 @@ suite =
                             , design = Just "Use a cookie."
                             , acceptanceCriteria = Just "Cart survives a reload."
                             , notes = Just "Asked on Monday."
+                            , labels = [ "triage", "area:cart", "ready:dispatch" ]
                             }
                         )
-        , test "the decoder leaves a missing field Nothing" <|
+        , test "the decoder leaves a missing field Nothing, and a bead with no labels key has no labels" <|
             \_ ->
                 Decode.decodeString Bead.decoder """{"id":"bl-3.1","title":"Tag the posts","status":"closed","description":"Tags come from the front matter."}"""
                     |> Expect.equal
@@ -39,6 +40,7 @@ suite =
                             , design = Nothing
                             , acceptanceCriteria = Nothing
                             , notes = Nothing
+                            , labels = []
                             }
                         )
         , test "the decoder leaves a null field Nothing" <|
@@ -53,6 +55,7 @@ suite =
                             , design = Nothing
                             , acceptanceCriteria = Nothing
                             , notes = Nothing
+                            , labels = []
                             }
                         )
         , test "the decoder needs a title and a status" <|
@@ -60,6 +63,24 @@ suite =
                 Decode.decodeString Bead.decoder """{"id":"sh-1","status":"open"}"""
                     |> Result.toMaybe
                     |> Expect.equal Nothing
+        , test "an encoded bead decodes to the same bead, its labels in the same order" <|
+            \_ ->
+                let
+                    bead : Bead.Bead
+                    bead =
+                        { id = "sh-12"
+                        , title = "Ship the cart"
+                        , status = "open"
+                        , description = Nothing
+                        , design = Nothing
+                        , acceptanceCriteria = Nothing
+                        , notes = Nothing
+                        , labels = [ "triage", "area:cart", "ready:dispatch" ]
+                        }
+                in
+                Bead.encode bead
+                    |> Decode.decodeValue Bead.decoder
+                    |> Expect.equal (Ok bead)
         , describe "Api.beadResult"
             [ test "a good answer is the bead" <|
                 \_ ->
@@ -73,6 +94,7 @@ suite =
                                 , design = Nothing
                                 , acceptanceCriteria = Nothing
                                 , notes = Nothing
+                                , labels = []
                                 }
                             )
             , test "a 404 answer is the server's error text" <|

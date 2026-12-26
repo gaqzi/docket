@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Group, Item, Node(..), Project, Ref, decoder, encode, groups, inOrder, isEpic)
+module Backlog exposing (Backlog, Group, Item, Node(..), Project, Ref, countText, decoder, encode, groups, inOrder, isEpic)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -68,6 +68,43 @@ name it as their parent.
 -}
 type Node
     = Node Item (List Node)
+
+
+{-| How many beads a project lists and how many of them are ready, epics
+included. It says nothing of ready ones when there are none or bd could not tell
+them.
+-}
+countText : Project -> String
+countText project =
+    if project.error /= Nothing then
+        "beads not listed"
+
+    else if List.isEmpty project.beads then
+        "no beads"
+
+    else
+        let
+            listed : Int
+            listed =
+                List.length project.beads
+
+            ready : Int
+            ready =
+                List.length (List.filter .ready project.beads)
+
+            total : String
+            total =
+                if listed == 1 then
+                    "1 bead"
+
+                else
+                    String.fromInt listed ++ " beads"
+        in
+        if ready == 0 || project.readyError /= Nothing then
+            total
+
+        else
+            total ++ ", " ++ String.fromInt ready ++ " ready"
 
 
 {-| A project's beads as trees: first the group of the beads under no epic, when

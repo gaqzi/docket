@@ -310,8 +310,12 @@ everyField =
         withBead : Main.Model
         withBead =
             Main.update (Main.BeadOpened "bl-3.1" "/work/blog") base |> Tuple.first
+
+        withBacklogFold : Main.Model
+        withBacklogFold =
+            Main.update (Main.BacklogProjectToggled "/work/shop") withBead |> Tuple.first
     in
-    { withBead
+    { withBacklogFold
         | page = "page-9"
         , board = boardWith [ Open ]
         , layout = Layout.update (boardWith [ Open ]).sessions Layout.empty

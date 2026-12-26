@@ -2796,8 +2796,9 @@ reloadOffer onReload =
     ]
 
 
-{-| One project of the backlog: its name over its beads as trees grouped by
-epic, as Backlog.groups has them, or a line that says there is none. The id of
+{-| One project of the backlog: its name line, a button that folds it, over its
+beads as trees grouped by epic, as Backlog.groups has them, or a line that says
+there is none. A folded project is its name line alone. The id of
 each bead and epic is a bead link, a ready one is marked "ready", and each has a
 button that reads its priority and opens the choices. With an error the name is
 over that sentence alone; a readyError's sentence stands over the beads. Each
@@ -2810,6 +2811,9 @@ backlogProject :
     , error : Maybe String
     , readyError : Maybe String
     , cannotStartOutside : Maybe String
+    , count : String
+    , folded : Bool
+    , onToggle : msg
     , rowId : String -> String
     , marksOf : String -> BeadMarks
     , tickOf : String -> BeadTick
@@ -2834,21 +2838,37 @@ backlogProject config =
                     , List.filterMap (Maybe.map backlogFailure) [ config.readyError ]
                         ++ backlogBeads config
                     )
+
+        cannotStart : List (Html msg)
+        cannotStart =
+            case config.cannotStartOutside of
+                Just folder ->
+                    [ p [ attribute "data-part" "cannot-start" ] [ text ("docket can start sessions only in a directory in " ++ folder) ] ]
+
+                Nothing ->
+                    []
     in
     section
         [ attribute "data-piece" "backlog-project"
         , attribute "data-state" state
         ]
-        (h2 [ attribute "data-part" "name" ] [ text config.name ]
-            :: (case config.cannotStartOutside of
-                    Just folder ->
-                        [ p [ attribute "data-part" "cannot-start" ] [ text ("docket can start sessions only in a directory in " ++ folder) ] ]
-
-                    Nothing ->
-                        []
-               )
-            ++ content
+        (h2 [] [ backlogHeader config ]
+            :: ifElse config.folded [] (cannotStart ++ content)
         )
+
+
+backlogHeader : { a | name : String, count : String, folded : Bool, onToggle : msg } -> Html msg
+backlogHeader config =
+    button
+        [ attribute "data-part" "header"
+        , type_ "button"
+        , attribute "aria-expanded" (boolText (not config.folded))
+        , onClick config.onToggle
+        ]
+        [ span [] [ text (ifElse config.folded "▸" "▾") ]
+        , span [ attribute "data-part" "name" ] [ text config.name ]
+        , span [ attribute "data-part" "count" ] [ text config.count ]
+        ]
 
 
 {-| Why bd could not read a project's beads, as the server words it.

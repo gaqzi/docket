@@ -53,6 +53,7 @@ type alias Model =
     , open : Set ( String, String )
     , openUnits : Set ( String, String )
     , foldedProjects : Set String
+    , foldedBacklogProjects : Set String -- project folders, as two projects can have one name
     , optionDetails : Dict String String
     , focused : Maybe String
     , focusedBead : Maybe Backlog.Ref -- the backlog's focus, apart from the board's
@@ -220,6 +221,7 @@ type Msg
     | LastMessageToggled String String Bool
     | UnitToggled String String
     | ProjectToggled String
+    | BacklogProjectToggled String
     | CardFocused String
     | CardMoved String
     | GlideMeasured String (Maybe Float)
@@ -678,11 +680,13 @@ priorityOf model bead =
         |> Maybe.map (Tuple.second >> .priority)
 
 
-{-| The backlog's beads and epics as drawn, top to bottom.
+{-| The backlog's beads and epics as drawn, top to bottom: none of a folded
+project.
 -}
 listedBeads : Model -> List ( Backlog.Ref, Backlog.Item )
 listedBeads model =
     drawnProjects model
+        |> List.filter (\project -> not (Set.member project.project model.foldedBacklogProjects))
         |> List.concatMap
             (\project ->
                 List.map (\item -> ( { project = project.project, id = item.id }, item )) (Backlog.inOrder project.beads)
@@ -1145,6 +1149,7 @@ init flags =
             , open = Set.empty
             , openUnits = Set.empty
             , foldedProjects = Set.empty
+            , foldedBacklogProjects = Set.empty
             , optionDetails = Dict.empty
             , focused = Nothing
             , focusedBead = Nothing
@@ -2852,6 +2857,9 @@ step msg model =
             else
                 ( { model | foldedProjects = Set.insert project model.foldedProjects }, Cmd.none )
 
+        BacklogProjectToggled folder ->
+            ( toggleBacklogFold folder model, Cmd.none )
+
         UnitToggled project unit ->
             if Set.member ( project, unit ) model.openUnits then
                 ( { model | openUnits = Set.remove ( project, unit ) model.openUnits }, Cmd.none )
@@ -3015,6 +3023,36 @@ step msg model =
 
         _ ->
             ( model, commandsFor model msg )
+
+
+{-| Folds or unfolds the backlog's project in the folder. Folding it takes the
+focus and the open choices from its beads; its ticks stay.
+-}
+toggleBacklogFold : String -> Model -> Model
+toggleBacklogFold folder model =
+    if Set.member folder model.foldedBacklogProjects then
+        { model | foldedBacklogProjects = Set.remove folder model.foldedBacklogProjects }
+
+    else
+        { model
+            | foldedBacklogProjects = Set.insert folder model.foldedBacklogProjects
+            , focusedBead = beadOutside folder model.focusedBead
+            , choosing = beadOutside folder model.choosing
+        }
+
+
+{-| The bead, unless it is of the project in the folder.
+-}
+beadOutside : String -> Maybe Backlog.Ref -> Maybe Backlog.Ref
+beadOutside folder =
+    Maybe.andThen
+        (\bead ->
+            if bead.project == folder then
+                Nothing
+
+            else
+                Just bead
+        )
 
 
 toggled : Backlog.Ref -> List Backlog.Ref -> List Backlog.Ref
@@ -4320,7 +4358,8 @@ encodeModelWithBoard board model =
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeOpenWaiting model.openWaiting
             ++ encodeOpenMessages model.openMessages
-            ++ encodeFoldedProjects model.foldedProjects
+            ++ encodeFoldedProjects "foldedProjects" model.foldedProjects
+            ++ encodeFoldedProjects "foldedBacklogProjects" model.foldedBacklogProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
@@ -4496,15 +4535,23 @@ encodeLayout layout =
         [ ( "layout", Layout.encode layout ) ]
 
 
-{-| The folded projects; nothing when none is, as a page saved before folding.
+{-| The folded projects of one tab, under the field's name; nothing when none
+is, as a page saved before folding.
 -}
-encodeFoldedProjects : Set String -> List ( String, Encode.Value )
-encodeFoldedProjects folded =
+encodeFoldedProjects : String -> Set String -> List ( String, Encode.Value )
+encodeFoldedProjects field folded =
     if Set.isEmpty folded then
         []
 
     else
-        [ ( "foldedProjects", Encode.set Encode.string folded ) ]
+        [ ( field, Encode.set Encode.string folded ) ]
+
+
+{-| Reads what encodeFoldedProjects wrote; none when the field is left out.
+-}
+foldedProjectsDecoder : String -> Decoder (Set String)
+foldedProjectsDecoder field =
+    Decode.oneOf [ Decode.field field (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]
 
 
 {-| The units opened in the work tree; nothing when none is, as a page saved before them.
@@ -4875,6 +4922,9 @@ encodeMsg msg =
 
         ProjectToggled project ->
             tagged "ProjectToggled" [ ( "project", Encode.string project ) ]
+
+        BacklogProjectToggled folder ->
+            tagged "BacklogProjectToggled" [ ( "project", Encode.string folder ) ]
 
         UnitToggled project unit ->
             tagged "UnitToggled" [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ]
@@ -5306,6 +5356,9 @@ msgDecoder =
                     "ProjectToggled" ->
                         Decode.map ProjectToggled (Decode.field "project" Decode.string)
 
+                    "BacklogProjectToggled" ->
+                        Decode.map BacklogProjectToggled (Decode.field "project" Decode.string)
+
                     "UnitToggled" ->
                         Decode.map2 UnitToggled (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)
 
@@ -5565,7 +5618,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -5583,6 +5636,7 @@ modelDecoder =
                         , open = open
                         , openUnits = openUnits
                         , foldedProjects = foldedProjects
+                        , foldedBacklogProjects = foldedBacklogProjects
                         , optionDetails = optionDetails
                         , focused = focused
                         , focusedBead = focusedBead
@@ -5641,7 +5695,8 @@ modelDecoder =
                 , Decode.succeed Set.empty
                 ]
             )
-        |> andMap (Decode.oneOf [ Decode.field "foldedProjects" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
+        |> andMap (foldedProjectsDecoder "foldedProjects")
+        |> andMap (foldedProjectsDecoder "foldedBacklogProjects")
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
@@ -6405,6 +6460,9 @@ viewBacklogProject model project =
         , error = project.error
         , readyError = project.readyError
         , cannotStartOutside = startFolderRefusing model.backlog project
+        , count = Backlog.countText project
+        , folded = Set.member project.project model.foldedBacklogProjects
+        , onToggle = BacklogProjectToggled project.project
         , rowId = ref >> beadRowId
         , marksOf = ref >> beadMarks model
         , tickOf = ref >> beadTick model project

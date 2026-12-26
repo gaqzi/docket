@@ -55,6 +55,7 @@ suite =
                 , ( "WaitingToggled closed", Main.WaitingToggled "s1" False )
                 , ( "UnitToggled", Main.UnitToggled "docket" "dk-9" )
                 , ( "ProjectToggled", Main.ProjectToggled "docket" )
+                , ( "BacklogProjectToggled", Main.BacklogProjectToggled "/w/alpha" )
                 , ( "ReportOpened", Main.ReportOpened )
                 , ( "ReportClosed", Main.ReportClosed )
                 , ( "ReportTyped", Main.ReportTyped "too small" )

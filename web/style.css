@@ -1491,6 +1491,37 @@ body {
   max-width: 800px;
 }
 
+[data-piece="backlog-project"] h2 {
+  font-size: 1em;
+  margin: 0.5em 0;
+}
+
+/* The whole name line is the button, as a project's in Work; this selector
+   outranks the one for the bead's buttons. */
+[data-piece="backlog-project"] [data-part="header"] {
+  align-items: baseline;
+  border: 0;
+  display: flex;
+  gap: 0.6em;
+  overflow: hidden;
+  padding: 0.2em 0.5em;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
+}
+
+[data-piece="backlog-project"] [data-part="header"] [data-part="name"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-piece="backlog-project"] [data-part="header"] [data-part="count"] {
+  flex: none;
+  font-weight: normal;
+}
+
 [data-piece="backlog-project"] ul {
   list-style: none;
   margin: 0;

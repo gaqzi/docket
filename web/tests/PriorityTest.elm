@@ -1361,7 +1361,7 @@ heading beadId =
 
 inProject : String -> Query.Single msg -> Query.Single msg
 inProject name =
-    Query.find [ attribute (Html.Attributes.attribute "data-piece" "backlog-project"), containing [ tag "h2", exactText name ] ]
+    Query.find [ attribute (Html.Attributes.attribute "data-piece" "backlog-project"), containing [ part "name", containing [ exactText name ] ] ]
 
 
 priorityButton : (Query.Single msg -> Query.Single msg) -> Query.Single msg -> Query.Single msg

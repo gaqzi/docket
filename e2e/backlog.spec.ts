@@ -1,6 +1,8 @@
 // Browser tests of the backlog page through a real page, server and a stand-in
 // bd on PATH. The first alone proves the wiring from what bd lists in a known
-// project, through GET /api/backlog, to the rows of GET /backlog. The other two
+// project, through GET /api/backlog, to the rows of GET /backlog. The second
+// presses a project's name line twice: it alone proves that a press on the page
+// folds the project and the next one unfolds it. The last two
 // set a bead's priority, by key and by tap: they alone prove the wiring from the
 // page's choice, through POST /api/beads/{id}/priority, to `bd update` in the
 // bead's project and the log. By key: j and k move the focus between beads and
@@ -19,7 +21,7 @@
 // a row's bead, which bead j and k give, the choices' other keys, an epic's
 // priority, the current priority chosen again, a refused change, the order of
 // queued changes and the threads' changes beside them are elm-test (web/tests),
-// as are the tree's order and levels.
+// as are the tree's order and levels, and the fold's rules.
 // The bead panel's own cases are tested as e2e/bead-links.spec.ts says.
 
 import { test, expect, APIRequestContext, Page } from "@playwright/test";
@@ -179,6 +181,49 @@ test.describe("backlog", () => {
           priority: "P2",
         },
       ]);
+  });
+
+  test("a press on a project's name line folds it and a second unfolds it", async ({
+    page,
+    request,
+  }) => {
+    await openBacklog(page, request, docket.server.url);
+    const section = page.locator('section[data-piece="backlog-project"]');
+    const header = section.locator('button[data-part="header"]');
+    const shown = () =>
+      section.evaluate((el) => {
+        const line = el.querySelector('button[data-part="header"]');
+        const text = (part: string) =>
+          line?.querySelector(`[data-part="${part}"]`)?.textContent;
+        return {
+          expanded: line?.getAttribute("aria-expanded"),
+          mark: line?.firstElementChild?.textContent,
+          name: text("name"),
+          count: text("count"),
+          beads: Array.from(
+            el.querySelectorAll('[data-part="bead"] [data-part="id"]'),
+            (id) => id.textContent,
+          ),
+        };
+      });
+    const unfolded = {
+      expanded: "true",
+      mark: "▾",
+      name: "alpha",
+      count: "2 beads",
+      beads: ["al-1", "al-2"],
+    };
+    await expect.poll(shown).toEqual(unfolded);
+
+    await header.click();
+
+    await expect
+      .poll(shown)
+      .toEqual({ ...unfolded, expanded: "false", mark: "▸", beads: [] });
+
+    await header.click();
+
+    await expect.poll(shown).toEqual(unfolded);
   });
 });
 

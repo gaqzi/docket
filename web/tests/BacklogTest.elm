@@ -24,6 +24,7 @@ suite =
         , tree
         , typeMarks
         , labelTags
+        , folding
         , failures
         , recording
         , beside
@@ -409,6 +410,208 @@ typeMarks =
         ]
 
 
+folding : Test
+folding =
+    describe "folding a project"
+        [ test "a press on a project's name line sends BacklogProjectToggled with its folder" <|
+            \_ ->
+                viewing foldable
+                    |> inSection 0
+                    |> Query.find [ tag "button", part "header" ]
+                    |> Event.simulate Event.click
+                    |> Event.expect toggleAlpha
+        , describe "the name line is one button with the mark, the name and the count, folded or not"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listingProjects [ { alphaProject | beads = row.beads, error = row.error, readyError = row.readyError } ]
+                                |> Expect.all
+                                    [ viewing >> inSection 0 >> nameLineReads "▾" "true" "alpha" row.count
+                                    , update toggleAlpha >> viewing >> inSection 0 >> nameLineReads "▸" "false" "alpha" row.count
+                                    ]
+                )
+                [ { name = "several ready beads, an epic among them, are all counted", beads = ready (epic "al-e" "Sync" 1) :: List.map (\n -> ready (item ("al-" ++ String.fromInt n) 1)) (List.range 1 3) ++ List.map (\n -> item ("al-" ++ String.fromInt n) 1) (List.range 4 34), error = Nothing, readyError = Nothing, count = "35 beads, 4 ready" }
+                , { name = "two beads with none ready say nothing of ready ones", beads = [ item "al-1" 1, item "al-2" 2 ], error = Nothing, readyError = Nothing, count = "2 beads" }
+                , { name = "one bead is singular", beads = [ item "al-1" 1 ], error = Nothing, readyError = Nothing, count = "1 bead" }
+                , { name = "one ready bead", beads = [ ready (item "al-1" 1) ], error = Nothing, readyError = Nothing, count = "1 bead, 1 ready" }
+                , { name = "no beads", beads = [], error = Nothing, readyError = Nothing, count = "no beads" }
+                , { name = "beads that could not be listed", beads = [], error = Just "bd could not list the beads: Error: database is locked", readyError = Nothing, count = "beads not listed" }
+                , { name = "beads whose ready ones bd could not tell have no ready part", beads = [ ready (item "al-1" 1) ], error = Nothing, readyError = Just "bd could not tell which beads are ready: Error: database is locked", count = "1 bead" }
+                ]
+            )
+        , describe "a folded project's section holds only its name line"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listingProjects [ row.project ]
+                                |> Expect.all
+                                    [ viewing >> inSection 0 >> Query.has [ row.hidden ]
+                                    , update toggleAlpha
+                                        >> viewing
+                                        >> inSection 0
+                                        >> Expect.all
+                                            [ Query.children [] >> Query.count (Expect.equal 1)
+                                            , Query.hasNot [ row.hidden ]
+                                            ]
+                                    ]
+                )
+                [ { name = "its beads are hidden", project = alphaProject, hidden = part "bead" }
+                , { name = "the sentence saying its beads could not be listed is hidden", project = { alphaProject | beads = [], error = Just "bd could not list the beads: Error: database is locked" }, hidden = part "failure" }
+                , { name = "the sentence saying bd could not tell the ready ones is hidden", project = { alphaProject | readyError = Just "bd could not tell which beads are ready: Error: database is locked" }, hidden = part "failure" }
+                , { name = "the line saying docket cannot start sessions there is hidden", project = { alphaProject | startAs = Nothing }, hidden = part "cannot-start" }
+                , { name = "the line saying there are no unclosed beads is hidden", project = { alphaProject | beads = [] }, hidden = containing [ exactText "No unclosed beads" ] }
+                ]
+            )
+        , test "folding one project leaves the next one unfolded with its beads" <|
+            \_ ->
+                foldable
+                    |> update toggleAlpha
+                    |> viewing
+                    |> inSection 1
+                    |> Expect.all
+                        [ nameLineReads "▾" "true" "beta" "1 bead"
+                        , Query.findAll [ part "bead" ] >> Query.count (Expect.equal 1)
+                        ]
+        , test "a second press unfolds the project with its beads" <|
+            \_ ->
+                foldable
+                    |> update toggleAlpha
+                    |> update toggleAlpha
+                    |> viewing
+                    |> inSection 0
+                    |> Expect.all
+                        [ nameLineReads "▾" "true" "alpha" "3 beads, 1 ready"
+                        , Query.findAll [ part "id" ] >> Query.count (Expect.equal 3)
+                        ]
+        , test "two projects of one name fold apart" <|
+            \_ ->
+                listingProjects [ alphaProject, { alphaProject | project = "/x/alpha" } ]
+                    |> update toggleAlpha
+                    |> viewing
+                    |> Expect.all
+                        [ inSection 0 >> Query.find [ part "header" ] >> Query.has [ ariaExpanded "false" ]
+                        , inSection 1 >> Query.find [ part "header" ] >> Query.has [ ariaExpanded "true" ]
+                        ]
+        , test "a fold outlasts a read of the backlog and a visit to another tab" <|
+            \_ ->
+                foldable
+                    |> update toggleAlpha
+                    |> update (backlogOf [ alphaProject, betaProject ])
+                    |> update (Main.TabOpened "board")
+                    |> update (Main.TabOpened "backlog")
+                    |> viewing
+                    |> inSection 0
+                    |> Query.find [ part "header" ]
+                    |> Query.has [ ariaExpanded "false" ]
+        , test "j skips a folded project" <|
+            \_ ->
+                foldable
+                    |> update toggleAlpha
+                    |> pressJ
+                    |> viewing
+                    |> Query.find [ place "focused" ]
+                    |> Query.find [ part "id" ]
+                    |> Query.has [ exactText "be-1" ]
+        , describe "a fold takes the focus and the open choices from its own project's beads alone"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            foldable
+                                |> update row.before
+                                |> update toggleAlpha
+                                |> update toggleAlpha
+                                |> viewing
+                                |> Query.findAll [ row.shown ]
+                                |> Query.count (Expect.equal row.want)
+                )
+                [ { name = "the focused bead of the folded project is no longer focused", before = Main.BeadFocused { project = "/w/alpha", id = "al-1" }, shown = place "focused", want = 0 }
+                , { name = "a focused bead of another project keeps the focus", before = Main.BeadFocused { project = "/w/beta", id = "be-1" }, shown = place "focused", want = 1 }
+                , { name = "the open choices of a bead of the folded project are closed", before = Main.ChoicesOpened { project = "/w/alpha", id = "al-1" }, shown = part "choices", want = 0 }
+                , { name = "the open choices of a bead of another project stay open", before = Main.ChoicesOpened { project = "/w/beta", id = "be-1" }, shown = part "choices", want = 1 }
+                ]
+            )
+        , test "a fold sends nothing and changes no priority, with a bead's choices open" <|
+            \_ ->
+                let
+                    choosing : Main.Model
+                    choosing =
+                        update (Main.ChoicesOpened { project = "/w/alpha", id = "al-1" }) foldable
+                in
+                choosing
+                    |> Expect.all
+                        [ requested toggleAlpha >> Expect.equal []
+                        , update toggleAlpha
+                            >> update toggleAlpha
+                            >> viewing
+                            >> Query.find [ part "bead", containing [ exactText "al-1" ] ]
+                            >> Expect.all
+                                [ Query.find [ part "priority" ] >> Query.has [ exactText "P1" ]
+                                , Query.hasNot [ part "unsent" ]
+                                ]
+                        ]
+        , test "ticks outlast a fold and a read of the backlog made while folded" <|
+            \_ ->
+                let
+                    folded : Main.Model
+                    folded =
+                        foldable
+                            |> update (Main.BeadTicked { project = "/w/alpha", id = "al-1" })
+                            |> update (Main.BeadTicked { project = "/w/alpha", id = "al-2" })
+                            |> update toggleAlpha
+                            |> update (backlogOf [ alphaProject, betaProject ])
+                in
+                folded
+                    |> Expect.all
+                        [ viewing >> Query.find [ id "start-selected" ] >> Query.has [ exactText "Start work on selected (2)" ]
+                        , update toggleAlpha
+                            >> viewing
+                            >> Query.findAll [ tag "input", attribute (Html.Attributes.checked True) ]
+                            >> Query.count (Expect.equal 2)
+                        ]
+        , test "the folds are not shared with the Work tab's" <|
+            \_ ->
+                let
+                    foldedOnWork : Main.Model
+                    foldedOnWork =
+                        update (Main.ProjectToggled "alpha") foldable
+                in
+                Expect.all
+                    [ \_ -> foldedKey "foldedProjects" (update toggleAlpha foldable) |> Expect.equal (Ok Nothing)
+                    , \_ -> foldedKey "foldedBacklogProjects" foldedOnWork |> Expect.equal (Ok Nothing)
+                    , \_ -> viewing foldedOnWork |> inSection 0 |> Query.find [ part "header" ] |> Query.has [ ariaExpanded "true" ]
+                    ]
+                    ()
+        , test "the snapshot lists the folded projects' folders only while something is folded" <|
+            \_ ->
+                foldable
+                    |> Expect.all
+                        [ foldedKey "foldedBacklogProjects" >> Expect.equal (Ok Nothing)
+                        , update toggleAlpha >> foldedKey "foldedBacklogProjects" >> Expect.equal (Ok (Just [ "/w/alpha" ]))
+                        , update toggleAlpha >> update toggleAlpha >> foldedKey "foldedBacklogProjects" >> Expect.equal (Ok Nothing)
+                        ]
+        , test "a restored report shows the folds its snapshot held" <|
+            \_ ->
+                restoring
+                    |> update (reportArrives [] (update toggleAlpha foldable))
+                    |> viewing
+                    |> inSection 0
+                    |> Query.find [ part "header" ]
+                    |> Query.has [ ariaExpanded "false" ]
+        , test "a snapshot saved without the folds opens with every project unfolded" <|
+            \_ ->
+                foldable
+                    |> update toggleAlpha
+                    |> Main.encodeModel
+                    |> without [ "foldedBacklogProjects" ]
+                    |> Decode.decodeValue Main.modelDecoder
+                    |> Result.map (viewing >> Query.findAll [ part "bead" ] >> Query.count (Expect.equal 3))
+                    |> Result.withDefault (Expect.fail "the snapshot did not decode")
+        ]
+
+
 failures : Test
 failures =
     describe "a project whose beads could not be read"
@@ -669,6 +872,73 @@ listing beads =
     update
         (Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = beads, error = Nothing, readyError = Nothing } ] }))
         (opened "backlog" Nothing)
+
+
+toggleAlpha : Main.Msg
+toggleAlpha =
+    Main.BacklogProjectToggled "/w/alpha"
+
+
+{-| A project of /w a session can be started in, with two beads and a ready epic.
+-}
+alphaProject : Backlog.Project
+alphaProject =
+    { project = "/w/alpha"
+    , name = "alpha"
+    , startAs = Just "alpha"
+    , beads = [ item "al-1" 1, item "al-2" 2, ready (epic "al-3" "Sync" 1) ]
+    , error = Nothing
+    , readyError = Nothing
+    }
+
+
+betaProject : Backlog.Project
+betaProject =
+    { alphaProject | project = "/w/beta", name = "beta", startAs = Just "beta", beads = [ item "be-1" 1 ] }
+
+
+backlogOf : List Backlog.Project -> Main.Msg
+backlogOf projects =
+    Main.BacklogLoaded (Ok { seq = 0, workspace = "/w", projects = projects })
+
+
+listingProjects : List Backlog.Project -> Main.Model
+listingProjects projects =
+    update (backlogOf projects) (opened "backlog" Nothing)
+
+
+foldable : Main.Model
+foldable =
+    listingProjects [ alphaProject, betaProject ]
+
+
+inSection : Int -> Query.Single msg -> Query.Single msg
+inSection index =
+    Query.findAll [ piece "backlog-project" ] >> Query.index index
+
+
+ariaExpanded : String -> Selector
+ariaExpanded value =
+    attribute (Html.Attributes.attribute "aria-expanded" value)
+
+
+{-| A project's name line: a button holding the mark, the name and the count.
+-}
+nameLineReads : String -> String -> String -> String -> Query.Single msg -> Expect.Expectation
+nameLineReads mark expanded name count =
+    Query.find [ tag "button", part "header" ]
+        >> Expect.all
+            [ Query.has [ ariaExpanded expanded, attribute (Html.Attributes.type_ "button") ]
+            , Query.children [] >> Query.count (Expect.equal 3)
+            , Query.children [] >> Query.index 0 >> Query.has [ exactText mark ]
+            , Query.children [] >> Query.index 1 >> Query.has [ part "name", exactText name ]
+            , Query.children [] >> Query.index 2 >> Query.has [ part "count", exactText count ]
+            ]
+
+
+foldedKey : String -> Main.Model -> Result Decode.Error (Maybe (List String))
+foldedKey field =
+    Main.encodeModel >> Decode.decodeValue (Decode.maybe (Decode.field field (Decode.list Decode.string)))
 
 
 item : String -> Int -> Backlog.Item

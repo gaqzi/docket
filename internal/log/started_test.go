@@ -56,10 +56,11 @@ func filesUnder(t *testing.T, root string) map[string]string {
 
 // namedRow is the row logLine(seq) of file.
 func namedRow(file string, seq int) log.Row {
-	return log.Row{File: file, Line: log.Line{
-		Seq: seq, At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC), Session: "s1", Action: "batch.claimed",
+	return log.Row{
+		File: file,
+		Seq:  seq, At: time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC), Session: "s1", Action: "batch.claimed",
 		Data: json.RawMessage(fmt.Sprintf(`{"batch":"b%d"}`, seq)),
-	}}
+	}
 }
 
 func TestOpen_reads_only_the_rows_the_first_line_names(t *testing.T) {

@@ -421,6 +421,7 @@ sampleWorkTree noop =
                             , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
                             , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
                             ]
+                        , note = Nothing
                         }
                     , Piece.workSession
                         { label = "Fix fonts"
@@ -433,6 +434,7 @@ sampleWorkTree noop =
                         , onMessage = Nothing
                         , messages = sampleMessages noop
                         , box = Just (sampleMessageBox noop)
+                        , note = Nothing
                         }
                     , Piece.workSession
                         { label = "Fix footer"
@@ -445,6 +447,22 @@ sampleWorkTree noop =
                         , onMessage = Just noop
                         , messages = []
                         , box = Nothing
+                        , note = Nothing
+                        }
+                    , Piece.workSession
+                        { label = "Fix header"
+                        , status = "idle"
+                        , marked = False
+                        , about =
+                            Piece.viewClose { onClose = Just noop, unsent = False, refused = Nothing }
+                                ++ [ ( "remove", sampleRemove noop "Fix header" ) ]
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        , note = Just "landed"
                         }
                     , Piece.workSession
                         { label = "no session"
@@ -457,6 +475,7 @@ sampleWorkTree noop =
                         , onMessage = Nothing
                         , messages = []
                         , box = Nothing
+                        , note = Nothing
                         }
                     ]
             }
@@ -485,26 +504,33 @@ sampleWorkTree noop =
 
 {-| What stands under an idle session's line, with both its messages.
 -}
-sampleIdle : msg -> String -> List (Html msg)
+sampleIdle : msg -> String -> List ( String, Html msg )
 sampleIdle noop name =
-    Piece.workIdle
-        { prefixes = []
-        , onBead = \_ -> noop
-        , onBeadHover = \_ _ -> noop
-        , onBeadLeave = noop
-        , project = "shop"
-        , onFile = \_ _ -> noop
-        }
-        name
-        { words = "idle since 10:42"
-        , lastPrompt = Just "Make the headings smaller"
-        , promptOpen = False
-        , onTogglePrompt = \_ -> noop
-        , response = RichText.fromText "Done: the headings are 20 px now."
-        , responseOpen = False
-        , onToggleResponse = \_ -> noop
-        }
-        { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+    [ ( "messages"
+      , Piece.workIdle
+            { prefixes = []
+            , onBead = \_ -> noop
+            , onBeadHover = \_ _ -> noop
+            , onBeadLeave = noop
+            , project = "shop"
+            , onFile = \_ _ -> noop
+            }
+            { words = "idle since 10:42"
+            , lastPrompt = Just "Make the headings smaller"
+            , promptOpen = False
+            , onTogglePrompt = \_ -> noop
+            , response = RichText.fromText "Done: the headings are 20 px now."
+            , responseOpen = False
+            , onToggleResponse = \_ -> noop
+            }
+      )
+    , ( "remove", sampleRemove noop name )
+    ]
+
+
+sampleRemove : msg -> String -> Html msg
+sampleRemove noop name =
+    Piece.viewRemove name { asking = False, onRemove = noop, onYes = noop, onNo = noop }
 
 
 {-| A message in each of its states.

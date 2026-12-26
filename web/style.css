@@ -953,12 +953,19 @@ html:has(#selection-bar) {
 }
 
 [data-part="started"] .unsent,
-[data-part="started"] .refused {
+[data-part="started"] .refused,
+[data-piece="work-session"] [data-part="about"] > .unsent,
+[data-piece="work-session"] [data-part="about"] > .refused {
   margin-top: 6px;
   font-size: 12px;
 }
 
-[data-part="started"] .refused {
+[data-piece="work-session"] [data-part="about"] > .unsent {
+  color: var(--ink-muted);
+}
+
+[data-part="started"] .refused,
+[data-piece="work-session"] [data-part="about"] > .refused {
   color: var(--error-ink);
 }
 
@@ -1845,7 +1852,13 @@ input[data-part="find"] {
   font-weight: bold;
 }
 
-/* What stands under an idle or removed session's line. */
+/* A session's landing note reads like the rest of its line. */
+[data-piece="work-session"] .session-line [data-part="landing"] {
+  margin-right: 0;
+  font-size: inherit;
+}
+
+/* What stands under a session's line. */
 [data-piece="work-session"] > [data-part="about"] {
   overflow-wrap: anywhere;
 }
@@ -1854,6 +1867,12 @@ input[data-part="find"] {
   color: var(--ink-muted);
 }
 
+/* "Close tab" has a line of its own, above Remove. */
+[data-piece="work-session"] [data-part="about"] > [data-part="close"] {
+  display: block;
+}
+
+[data-piece="work-session"] [data-part="about"] > [data-part="close"],
 [data-piece="work-session"] [data-part="about"] > [data-part="remove"],
 [data-piece="work-session"] [data-part="remove-question"] {
   margin-top: 4px;

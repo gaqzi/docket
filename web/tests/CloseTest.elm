@@ -1,7 +1,8 @@
 module CloseTest exposing (suite)
 
-{-| Closing the tab of a session docket started, from its stack: when the button
-is offered, what a press posts and shows, and what each reply leaves.
+{-| Closing the tab of a session docket started, from its stack and from its Work
+line: when the button is offered, what a press posts and shows, and what each
+reply leaves; and how the Work line says the session's landing goes.
 -}
 
 import Api
@@ -13,11 +14,13 @@ import Html.Attributes
 import Http
 import Json.Encode as Encode
 import Main
+import RichText
 import Sync
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
+import Time
 
 
 suite : Test
@@ -29,6 +32,11 @@ suite =
         , accepted
         , refusals
         , reloading
+        , workLandings
+        , workOffers
+        , workClosing
+        , workUnsentWindow
+        , workRemoving
         ]
 
 
@@ -453,6 +461,485 @@ refused n why =
                 (Encode.encode 0 (Encode.object [ ( "error", Encode.string why ) ]))
             )
         )
+
+
+
+-- THE WORK TAB
+
+
+{-| Docket started session s1 "Fix fonts" in "/w/shop", which runs and has no
+threads; the owner is on the Work tab.
+-}
+workLandings : Test
+workLandings =
+    describe "the Work line of a session docket started says how its landing goes"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        onWork [ { fontsRunning | status = row.running } ] [ row.session ]
+                            |> Expect.all
+                                [ workLine
+                                    >> Query.find [ Selector.class "session-line" ]
+                                    >> Fixtures.childrenAre
+                                        [ Fixtures.Holds (dataPart "label")
+                                        , Fixtures.Holds (dataPart "status")
+                                        , Fixtures.Holds (dataPart "landing")
+                                        ]
+                                , lineReads "label" "Fix fonts"
+                                , lineReads "status" row.status
+                                , lineReads "landing" row.note
+                                , underButtons row.buttons
+                                ]
+            )
+            [ { name = "busy and told to land: landing, with Remove"
+              , running = "busy"
+              , session = { landedFonts | landing = True, landNote = Nothing, closable = False }
+              , status = "busy"
+              , note = "landing"
+              , buttons = [ "Remove" ]
+              }
+            , { name = "asked for its hand-off: the note in the place of landing, with Remove"
+              , running = "idle"
+              , session = { landedFonts | landing = True, landNote = Just "waiting for hand-off", closable = False }
+              , status = "idle"
+              , note = "waiting for hand-off"
+              , buttons = [ "Remove" ]
+              }
+            , { name = "landed with its tab left open: landed, with Close tab before Remove"
+              , running = "idle"
+              , session = landedFonts
+              , status = "idle"
+              , note = "landed"
+              , buttons = [ "Close tab", "Remove" ]
+              }
+            , { name = "landed and rex could not close its tab: why, with Close tab before Remove"
+              , running = "idle"
+              , session = { landedFonts | landNote = Just "rex could not close the tab: no server running" }
+              , status = "idle"
+              , note = "rex could not close the tab: no server running"
+              , buttons = [ "Close tab", "Remove" ]
+              }
+            , { name = "idle after a failed restart: why beside since when it is idle, with Remove"
+              , running = "idle"
+              , session = restartFailed
+              , status = "idle since 10:42"
+              , note = "restart failed: rex could not open the tab: no such folder"
+              , buttons = [ "Remove" ]
+              }
+            ]
+            ++ [ test "after a failed restart its two messages stand above Remove" <|
+                    \_ ->
+                        onWork [ fontsRunning ] [ restartFailed ]
+                            |> workAbout
+                            |> Fixtures.childrenAre
+                                [ Fixtures.Empty
+                                , Fixtures.Holds (Selector.class "idle-flag")
+                                , Fixtures.Empty
+                                , Fixtures.Empty
+                                , Fixtures.Empty
+                                , Fixtures.Holds (dataPart "remove")
+                                ]
+               , test "a session whose process is gone keeps a line under its folder's project, with its note, no status, Close tab and Remove" <|
+                    \_ ->
+                        onWork [] [ landedFonts ]
+                            |> Expect.all
+                                [ view >> Query.find [ dataPiece "work-project" ] >> Query.find [ dataPart "name" ] >> Query.has [ Selector.exactText "shop" ]
+                                , lineReads "label" "Fix fonts"
+                                , lineReads "landing" "landed"
+                                , workLine >> Query.hasNot [ dataPart "status" ]
+                                , underButtons [ "Close tab", "Remove" ]
+                                ]
+               , test "a session with lines in two projects shows its note and buttons on both" <|
+                    \_ ->
+                        apply
+                            [ Main.BoardLoaded Nothing (Ok (workBoard 1 [ fontsRunning ] [ Fixtures.unitIn "docket" "s1" "dk-1", Fixtures.unitIn "shop" "s1" "dk-2" ] [ landedFonts ]))
+                            , Main.TabOpened "work"
+                            ]
+                            Fixtures.fresh
+                            |> view
+                            |> Query.findAll [ dataPiece "work-session" ]
+                            |> Expect.all
+                                (Query.count (Expect.equal 2)
+                                    :: List.map
+                                        (\index ->
+                                            Query.index index
+                                                >> Expect.all
+                                                    [ Query.find [ dataPart "landing" ] >> Query.has [ Selector.exactText "landed" ]
+                                                    , Query.find [ dataPart "about" ] >> Query.find [ dataPart "close" ] >> Query.has [ Selector.exactText "Close tab" ]
+                                                    , Query.find [ dataPart "about" ] >> Query.has [ dataPart "remove" ]
+                                                    ]
+                                        )
+                                        [ 0, 1 ]
+                                )
+               , test "a landing note marks no project header and adds nothing to the Work tab's name" <|
+                    \_ ->
+                        onWork [ fontsRunning ] [ landedFonts ]
+                            |> Expect.all
+                                [ lineReads "landing" "landed"
+                                , view >> Query.find [ dataPart "header" ] >> Query.has [ Selector.attribute (Html.Attributes.attribute "data-blocked" "false") ]
+                                , view >> Query.find [ dataPiece "tabs" ] >> Query.find [ Selector.attribute (Html.Attributes.href "/work") ] >> Query.has [ Selector.exactText "Work" ]
+                                ]
+               ]
+        )
+
+
+workOffers : Test
+workOffers =
+    describe "what stands under a Work line"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        onWork row.running [ row.session ]
+                            |> Expect.all
+                                [ underButtons row.buttons
+                                , view >> Query.findAll [ dataPart "landing" ] >> Query.count (Expect.equal row.notes)
+                                ]
+            )
+            [ { name = "Remove for a landing note while the session waits in its terminal"
+              , running = [ { fontsRunning | status = "waiting", waitingFor = "permission prompt" } ]
+              , session = { landedFonts | closable = False }
+              , buttons = [ "Remove" ]
+              , notes = 1
+              }
+            , { name = "Close tab and Remove, with no note, for one that landed, ended and can still be closed"
+              , running = []
+              , session = { landedFonts | ended = True, landNote = Nothing }
+              , buttons = [ "Close tab", "Remove" ]
+              , notes = 0
+              }
+            , { name = "nothing for a session that is not idle, has no note and cannot be closed"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | landNote = Nothing, closable = False }
+              , buttons = []
+              , notes = 0
+              }
+            , { name = "the note alone for a session with an open thread"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | closable = False, cards = [ card "c4" ] }
+              , buttons = []
+              , notes = 1
+              }
+            , { name = "the note and Remove for a session with a sent thread that is marked idle"
+              , running = [ fontsRunning ]
+              , session = { restartFailed | cards = [ cardWith Board.Sent "c4" ] }
+              , buttons = [ "Remove" ]
+              , notes = 1
+              }
+            , { name = "Close tab and Remove for a landed session with a sent thread"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | cards = [ cardWith Board.Sent "c4" ] }
+              , buttons = [ "Close tab", "Remove" ]
+              , notes = 1
+              }
+            , { name = "Close tab and Remove for a landed session with a withdrawn thread"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | cards = [ cardWith Board.Withdrawn "c4" ] }
+              , buttons = [ "Close tab", "Remove" ]
+              , notes = 1
+              }
+            , { name = "the note alone for a session with a parked thread"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | closable = False, cards = [ cardWith Board.Later "c4" ] }
+              , buttons = []
+              , notes = 1
+              }
+            , { name = "the note alone for a session with an answered thread not yet sent"
+              , running = [ fontsRunning ]
+              , session = { landedFonts | closable = False, cards = [ cardWith Board.Answered "c4" ] }
+              , buttons = []
+              , notes = 1
+              }
+            , { name = "no note, Close tab or Remove on a running line for what docket holds for its former id"
+              , running = [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ]
+              , session = landedFonts
+              , buttons = []
+              , notes = 0
+              }
+            ]
+            ++ [ test "what docket holds for a former id of a running session gets no line of its own" <|
+                    \_ ->
+                        onWork [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [ landedFonts ]
+                            |> view
+                            |> Query.findAll [ dataPiece "work-session" ]
+                            |> Query.count (Expect.equal 1)
+               , describe "an open thread under a running session's former id takes no Remove off its line"
+                    (List.map
+                        (\row ->
+                            test row.name <|
+                                \_ ->
+                                    onWork [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ]
+                                        [ { landedFonts | landNote = Nothing, closable = False, cards = [ card "c4" ] }
+                                        , row.session
+                                        ]
+                                        |> underButtons row.buttons
+                        )
+                        [ { name = "when the session has landed: Close tab and Remove"
+                          , session = { landedFonts | session = "s2" }
+                          , buttons = [ "Close tab", "Remove" ]
+                          }
+                        , { name = "when the session is landing: Remove"
+                          , session = { landedFonts | session = "s2", landing = True, landNote = Nothing, closable = False }
+                          , buttons = [ "Remove" ]
+                          }
+                        ]
+                    )
+               ]
+        )
+
+
+workClosing : Test
+workClosing =
+    describe "Close tab on a Work line"
+        [ test "a press sends ClosePressed for the session" <|
+            \_ ->
+                onWork [ fontsRunning ] [ landedFonts ]
+                    |> workAbout
+                    |> Query.find closeButton
+                    |> Event.simulate Event.click
+                    |> Event.expect (Main.ClosePressed "s1")
+        , test "after the press Not sent yet stands in the button's place, before Remove" <|
+            \_ ->
+                onWork [ fontsRunning ] [ landedFonts ]
+                    |> apply [ Main.ClosePressed "s1" ]
+                    |> Expect.all
+                        [ underButtons [ "Remove" ]
+                        , workAbout
+                            >> Fixtures.childrenAre
+                                [ Fixtures.Empty
+                                , Fixtures.Empty
+                                , Fixtures.Empty
+                                , Fixtures.Holds (dataPart "unsent")
+                                , Fixtures.Empty
+                                , Fixtures.Holds (dataPart "remove")
+                                ]
+                        , workAbout >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
+                        ]
+        , test "a refused close says why between the button, which is back, and Remove, also after a new board" <|
+            \_ ->
+                onWork [ fontsRunning ] [ landedFonts ]
+                    |> apply
+                        [ Main.ClosePressed "s1"
+                        , refused 1 "rex could not close the tab: no server running"
+                        , Main.BoardLoaded Nothing (Ok (workBoard 2 [ fontsRunning ] [] [ landedFonts ]))
+                        ]
+                    |> Expect.all
+                        [ underButtons [ "Close tab", "Remove" ]
+                        , workAbout
+                            >> Fixtures.childrenAre
+                                [ Fixtures.Empty
+                                , Fixtures.Empty
+                                , Fixtures.Holds (dataPart "close")
+                                , Fixtures.Empty
+                                , Fixtures.Holds (dataPart "refused")
+                                , Fixtures.Holds (dataPart "remove")
+                                ]
+                        , workAbout >> Query.find [ dataPart "refused" ] >> Query.has [ Selector.exactText "Not applied: rex could not close the tab: no server running" ]
+                        , workLine >> Query.hasNot [ dataPart "unsent" ]
+                        ]
+        ]
+
+
+{-| The line of s1, which no process holds, with its close not yet taken when a
+board arrives on which s1 has no note and cannot be closed, as when docket has
+closed the tab and the reply is lost.
+-}
+workUnsentWindow : Test
+workUnsentWindow =
+    let
+        closedUnheard : Main.Msg
+        closedUnheard =
+            Main.BoardLoaded Nothing (Ok (workBoard 2 [] [] [ { landedFonts | closable = False, landNote = Nothing } ]))
+
+        pressed : Main.Model
+        pressed =
+            onWork [] [ landedFonts ]
+                |> apply [ Main.ClosePressed "s1" ]
+    in
+    describe "a line no process holds, while its close is not yet taken"
+        [ test "stands with Not sent yet and Remove over a board that no longer has its tab to close" <|
+            \_ ->
+                pressed
+                    |> apply [ closedUnheard ]
+                    |> Expect.all
+                        [ lineReads "label" "Fix fonts"
+                        , workAbout >> Query.find [ dataPart "unsent" ] >> Query.has [ Selector.exactText "Not sent yet" ]
+                        , underButtons [ "Remove" ]
+                        ]
+        , test "keeps the question about removing it over that board" <|
+            \_ ->
+                pressed
+                    |> apply [ Main.RemovePressed "s1", closedUnheard ]
+                    |> workAbout
+                    |> Query.find [ dataPart "remove-question" ]
+                    |> Query.has [ Selector.exactText "Remove Fix fonts from the docket?" ]
+        , test "takes the question with it when it goes, so the session is not asked about when it is back and idle" <|
+            \_ ->
+                let
+                    tabClosed : Int -> Main.Msg
+                    tabClosed seq =
+                        Main.BoardLoaded Nothing (Ok (workBoard seq [] [] [ { landedFonts | closable = False, landNote = Nothing } ]))
+                in
+                pressed
+                    |> apply
+                        [ Main.RemovePressed "s1"
+                        , tabClosed 2
+                        , landed 1 3
+                        , tabClosed 3
+                        , Main.BoardLoaded Nothing (Ok (workBoard 4 [ fontsRunning ] [] [ { restartFailed | landNote = Nothing } ]))
+                        ]
+                    |> Expect.all
+                        [ underButtons [ "Remove" ]
+                        , workAbout >> Query.hasNot [ dataPart "remove-question" ]
+                        ]
+        ]
+
+
+workRemoving : Test
+workRemoving =
+    describe "from Yes to removing it the line has Removed in place of its note, what a close left, its messages and its mark"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        onWork [ fontsRunning ] [ { restartFailed | closable = True } ]
+                            |> apply (row.before ++ [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ] ++ row.after)
+                            |> Expect.all
+                                [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText row.says ]
+                                , underButtons []
+                                , workLine >> Query.hasNot [ dataPart "landing" ]
+                                , workAbout >> Query.hasNot [ dataPart "last-prompt" ]
+                                , workAbout >> Query.hasNot [ Selector.exactText "Not applied: no server" ]
+                                , workAbout >> Query.findAll [ dataPart "unsent" ] >> Query.count (Expect.equal row.unsent)
+                                , workLine >> Query.find [ dataPart "status" ] >> Query.has [ Selector.exactText "idle" ]
+                                , workLine >> Query.hasNot [ Selector.attribute (Html.Attributes.attribute "data-marked" "true") ]
+                                ]
+            )
+            [ { name = "while a close is not yet taken", before = [ Main.ClosePressed "s1" ], after = [], says = "Not sent yet", unsent = 1 }
+            , { name = "after a refused close", before = [ Main.ClosePressed "s1", refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
+            , { name = "and they do not come back when docket refuses the remove"
+              , before = [ Main.ClosePressed "s1", refused 1 "no server" ]
+              , after = [ Main.ChangeReplied "page-1:2" (Sync.Refused "disk full"), Main.BoardLoaded Nothing (Ok (workBoard 2 [ fontsRunning ] [] [ { restartFailed | closable = True } ])) ]
+              , says = "Not sent: disk full"
+              , unsent = 0
+              }
+            ]
+            ++ [ test "nor does the note of the id the removed session goes on under through /clear show" <|
+                    \_ ->
+                        onWork [ fontsRunning ] [ landedFonts ]
+                            |> apply
+                                [ Main.RemovePressed "s1"
+                                , Main.RemoveConfirmed "s1"
+                                , Main.BoardLoaded Nothing (Ok (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ]))
+                                ]
+                            |> Expect.all
+                                [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts" ]
+                                , workLine >> Query.hasNot [ dataPart "landing" ]
+                                ]
+               , test "once docket refuses the remove, the id it goes on under shows its note, Close tab and Remove beside the refusal" <|
+                    \_ ->
+                        onWork [ fontsRunning ] [ landedFonts ]
+                            |> apply
+                                [ Main.RemovePressed "s1"
+                                , Main.RemoveConfirmed "s1"
+                                , Main.ChangeReplied "page-1:1" (Sync.Refused "unknown session s1")
+                                , Main.BoardLoaded Nothing (Ok (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ]))
+                                ]
+                            |> Expect.all
+                                [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText "Not sent: unknown session s1" ]
+                                , lineReads "landing" "landed"
+                                , underButtons [ "Close tab", "Remove" ]
+                                , workAbout
+                                    >> Fixtures.childrenAre
+                                        [ Fixtures.Holds (dataPart "removed")
+                                        , Fixtures.Empty
+                                        , Fixtures.Holds (dataPart "close")
+                                        , Fixtures.Empty
+                                        , Fixtures.Empty
+                                        , Fixtures.Holds (dataPart "remove")
+                                        ]
+                                ]
+               ]
+        )
+
+
+fontsRunning : Board.Running
+fontsRunning =
+    let
+        base : Board.Running
+        base =
+            Fixtures.running "s1"
+    in
+    { base | name = "Fix fonts", project = "shop" }
+
+
+{-| s1 "Fix fonts", landed, with its tab left open.
+-}
+landedFonts : Board.Session
+landedFonts =
+    let
+        base : Board.Session
+        base =
+            Fixtures.closable "s1" []
+    in
+    { base | project = "/w/shop", name = Just "Fix fonts" }
+
+
+{-| s1 idle since 10:42 UTC on the day of the page's last reply, its restart
+failed.
+-}
+restartFailed : Board.Session
+restartFailed =
+    { landedFonts
+        | landNote = Just "restart failed: rex could not open the tab: no such folder"
+        , closable = False
+        , idleSince = Just (Time.millisToPosix 1798195320000)
+        , lastPrompt = Just "Make the headings smaller"
+        , lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Done." ] ]
+    }
+
+
+workBoard : Int -> List Board.Running -> List Board.Unit -> List Board.Session -> Board.Board
+workBoard seq running units sessions =
+    { notifications = Nothing, undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
+
+
+onWork : List Board.Running -> List Board.Session -> Main.Model
+onWork running sessions =
+    apply
+        [ Main.BoardLoaded Nothing (Ok (workBoard 1 running [] sessions))
+        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+        , Main.TabOpened "work"
+        ]
+        Fixtures.fresh
+
+
+workLine : Main.Model -> Query.Single Main.Msg
+workLine =
+    view >> Query.find [ dataPiece "work-session" ]
+
+
+workAbout : Main.Model -> Query.Single Main.Msg
+workAbout =
+    workLine >> Query.find [ dataPart "about" ]
+
+
+lineReads : String -> String -> Main.Model -> Expectation
+lineReads part words =
+    workLine >> Query.find [ dataPart part ] >> Query.has [ Selector.exactText words ]
+
+
+{-| The buttons under the line, in order.
+-}
+underButtons : List String -> Main.Model -> Expectation
+underButtons want =
+    workAbout
+        >> Query.findAll [ Selector.tag "button" ]
+        >> Expect.all
+            (Query.count (Expect.equal (List.length want))
+                :: List.indexedMap (\index words -> Query.index index >> Query.has [ Selector.exactText words ]) want
+            )
 
 
 

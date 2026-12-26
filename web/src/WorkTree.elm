@@ -1,7 +1,7 @@
-module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, followBoxes, keptIds, places, removalsOf, sessionOn)
+module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, followBoxes, keptIds, offersRemove, places, removalsOf, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run, have units
-or have something to show in them, then those units.
+or have something to show, then those units.
 -}
 
 import Board exposing (Status(..), lineId)
@@ -72,8 +72,9 @@ type alias KeptLine =
 {-| Group the board's units and running sessions by project name, then by
 session. A unit, message, box or removal under a running session's former id belongs to
 that session. A running session with units has a line in each of their projects;
-one with none is in its own project. A session that is idle or has a message, a
-box or a removal pressed on the Work tab, and no such line, gets one with no
+one with none is in its own project. A session that is idle, has a landing note,
+can have its tab closed or has a message, a box or a removal pressed on the
+Work tab, and no such line, gets one with no
 status, in the project of its box, else the first of its place, else its
 message's, else that of its board session's folder, else of its removal's. A
 session with a remove docket has not refused takes no message. A
@@ -103,8 +104,9 @@ keptLines extra board =
     List.map (keptLine extra board) (keptIds extra board)
 
 
-{-| The sessions that neither run nor have units and get a line for being idle
-or having a message, a box or a removal pressed on the Work tab.
+{-| The sessions that neither run nor have units and get a line for being idle,
+having a landing note or a closable tab, or having a message, a box or a removal
+pressed on the Work tab.
 -}
 keptIds : Extra -> Board.Board -> List String
 keptIds extra board =
@@ -116,11 +118,35 @@ keptIds extra board =
     (List.map .session extra.boxes
         ++ List.map .session extra.messages
         ++ List.map .session (Board.idleSessions board)
+        ++ List.map .session (List.filter followsLanding board.sessions)
         ++ List.map .session (List.filter .onWork extra.removals)
     )
         |> List.map (lineId board.running)
         |> unique
         |> List.filter (\id -> id /= "" && not (List.member id lined))
+
+
+{-| Whether docket says how the session's landing goes or that its tab can be
+closed.
+-}
+followsLanding : Board.Session -> Bool
+followsLanding session =
+    Board.landingNote session /= Nothing || session.closable
+
+
+{-| Whether the Work line of the session with this current id offers Remove: it
+counts as idle, or it has a landing note or a closable tab and no thread. A
+thread under a former id does not count.
+-}
+offersRemove : Board.Board -> String -> Bool
+offersRemove board id =
+    let
+        hasThreads : Bool
+        hasThreads =
+            List.any (\s -> s.session == id && Board.hasThreads s) board.sessions
+    in
+    List.any (\s -> s.session == id) (Board.idleSessions board)
+        || (List.any (\s -> s.session == id && followsLanding s) board.sessions && not hasThreads)
 
 
 keptLine : Extra -> Board.Board -> String -> KeptLine

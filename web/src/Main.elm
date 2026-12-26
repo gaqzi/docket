@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -39,6 +39,23 @@ import Task
 import Time
 import Title
 import WorkTree
+
+
+{-| The open question about removing a session, with how it was asked.
+-}
+type alias Removing =
+    { session : String
+    , asked : Asked
+    }
+
+
+{-| What the session showed when the question was asked: the idle mark, else a
+Work line that offers Remove for its landing, else only its stack.
+-}
+type Asked
+    = UnderIdleMark
+    | UnderLanding
+    | OnStack
 
 
 type alias Model =
@@ -99,7 +116,7 @@ type alias Model =
     , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
     , start : Start.State
-    , removing : Maybe String -- the session whose stack asks about removing it
+    , removing : Maybe Removing -- the open question about removing a session
     , lost : Maybe LostThread -- the dialog open since the thread typed in went
 
     -- Nothing on a page that restores a report or shows the style guide.
@@ -1584,7 +1601,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            settleWork (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next)))))
+            dropStaleQuestion (settleWork (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))
 
         timed : Cmd Msg
         timed =
@@ -2352,9 +2369,16 @@ drawnBoard model =
     }
 
 
+{-| The session with its cards as the page draws them. Its tab stays closable
+while a close of it is not yet taken, also when docket has closed it and the
+reply was lost, so that the Work line stays to say the close is not sent.
+-}
 drawnSession : Model -> Session -> Session
 drawnSession model session =
-    { session | cards = List.map (drawnCard model) session.cards }
+    { session
+        | cards = List.map (drawnCard model) session.cards
+        , closable = session.closable || Sync.closeUnsent session.session model.sync
+    }
 
 
 {-| Polling and dragging traffic is left out of the history: a tick, an
@@ -2954,7 +2978,7 @@ showBoard tag board model =
                 , places = WorkTree.places board model.places
             }
     in
-    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillAsking model.board board model.removing }))))
+    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillHeld model.board board model.removing }))))
 
 
 {-| Ends the wait of a pending scroll, unless the send it waits for is still
@@ -2999,30 +3023,82 @@ removalOf model session =
         |> List.head
 
 
-{-| The question about removing a session, while the new board holds that
-session, and, if it was idle on the old one, has it idle still.
+{-| How the question about removing the session is asked now, on this drawn
+board.
 -}
-stillAsking : Board -> Board -> Maybe String -> Maybe String
-stillAsking old new removing =
+howAsked : Board -> String -> Asked
+howAsked board session =
+    if List.any (\s -> s.session == session) (Board.idleSessions board) then
+        UnderIdleMark
+
+    else if WorkTree.offersRemove board session then
+        UnderLanding
+
+    else
+        OnStack
+
+
+{-| The question about removing a session, less one asked under a landing once
+the process that held the session on the old board is gone, or the session has
+ended since. What the new board alone tells is dropStaleQuestion's.
+-}
+stillHeld : Board -> Board -> Maybe Removing -> Maybe Removing
+stillHeld old new removing =
     let
-        isIdle : String -> Board -> Bool
-        isIdle session board =
-            List.any (\s -> s.session == session) (Board.idleSessions board)
+        runs : String -> Board -> Bool
+        runs session board =
+            List.any (\r -> r.session == session) board.running
 
-        holds : String -> Bool
-        holds session =
-            List.any (\s -> s.session == session) new.sessions
-                && (isIdle session new || not (isIdle session old))
+        ended : String -> Board -> Bool
+        ended session board =
+            List.any (\s -> s.session == session && s.ended) board.sessions
+
+        over : String -> Bool
+        over session =
+            (runs session old && not (runs session new))
+                || (ended session new && not (ended session old))
     in
-    removing
-        |> Maybe.andThen
-            (\session ->
-                if holds session then
-                    Just session
+    case removing of
+        Just question ->
+            if question.asked == UnderLanding && over question.session then
+                Nothing
 
-                else
-                    Nothing
-            )
+            else
+                removing
+
+        Nothing ->
+            Nothing
+
+
+{-| Drops the question about removing a session once what it was asked under is
+gone: the idle mark, the offer of Remove on the session's Work line, or, for
+one asked on its stack, the session.
+-}
+dropStaleQuestion : Model -> Model
+dropStaleQuestion model =
+    let
+        stands : Removing -> Bool
+        stands question =
+            case question.asked of
+                UnderIdleMark ->
+                    howAsked (drawnBoard model) question.session == UnderIdleMark
+
+                UnderLanding ->
+                    howAsked (drawnBoard model) question.session /= OnStack
+
+                OnStack ->
+                    List.any (\s -> s.session == question.session) model.board.sessions
+    in
+    case model.removing of
+        Just question ->
+            if stands question then
+                model
+
+            else
+                { model | removing = Nothing }
+
+        Nothing ->
+            model
 
 
 {-| Takes the owner's attention off a card of the session; what is typed stays.
@@ -3333,7 +3409,7 @@ step msg model =
             ( { model | sync = Sync.dropRefusedMessage change model.sync }, Cmd.none )
 
         RemovePressed session ->
-            ( { model | removing = Just session }, Cmd.none )
+            ( { model | removing = Just { session = session, asked = howAsked (drawnBoard model) session } }, Cmd.none )
 
         RemoveDeclined ->
             ( { model | removing = Nothing }, Cmd.none )
@@ -5176,13 +5252,78 @@ placeDecoder =
         (Decode.field "projects" (Decode.list Decode.string))
 
 
-{-| The open question; nothing when none is, as a page saved before it.
+{-| The open question and how it was asked; nothing when none is, as a page saved
+before it.
 -}
-encodeRemoving : Maybe String -> List ( String, Encode.Value )
+encodeRemoving : Maybe Removing -> List ( String, Encode.Value )
 encodeRemoving removing =
     removing
-        |> Maybe.map (\session -> [ ( "removing", Encode.string session ) ])
+        |> Maybe.map
+            (\question ->
+                [ ( "removing", Encode.string question.session )
+                , ( "removingAsked", encodeAsked question.asked )
+                ]
+            )
         |> Maybe.withDefault []
+
+
+encodeAsked : Asked -> Encode.Value
+encodeAsked asked =
+    Encode.string
+        (case asked of
+            UnderIdleMark ->
+                "idle"
+
+            UnderLanding ->
+                "landing"
+
+            OnStack ->
+                "stack"
+        )
+
+
+askedDecoder : Decoder Asked
+askedDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\asked ->
+                case asked of
+                    "idle" ->
+                        Decode.succeed UnderIdleMark
+
+                    "landing" ->
+                        Decode.succeed UnderLanding
+
+                    "stack" ->
+                        Decode.succeed OnStack
+
+                    _ ->
+                        Decode.fail ("unknown removingAsked " ++ asked)
+            )
+
+
+{-| The saved question, given the restored drawn board: a page saved without how
+it was asked takes that from the board.
+-}
+savedRemovingDecoder : Decoder (Maybe (Board -> Removing))
+savedRemovingDecoder =
+    let
+        question : Maybe Asked -> String -> Board -> Removing
+        question asked session board =
+            { session = session
+            , asked = Maybe.withDefault (howAsked board session) asked
+            }
+    in
+    Decode.map2 (\session asked -> Maybe.map (question asked) session)
+        (Decode.oneOf [ Decode.field "removing" (Decode.map Just Decode.string), Decode.succeed Nothing ])
+        (Decode.oneOf [ Decode.field "removingAsked" (Decode.map Just askedDecoder), Decode.succeed Nothing ])
+
+
+{-| The model with the saved question, read against its drawn board.
+-}
+withSavedQuestion : Maybe (Board -> Removing) -> Model -> Model
+withSavedQuestion saved model =
+    { model | removing = Maybe.map (\question -> question (drawnBoard model)) saved }
 
 
 {-| The send a scroll waits for; nothing when none is, as a page saved before
@@ -6509,68 +6650,69 @@ modelDecoder =
             settleWork <|
                 updateSlots <|
                     layoutDrawn <|
-                        markCards
-                            { page = page
-                            , screen = screen
-                            , board = board
-                            , backlog = backlog
-                            , layout = Maybe.withDefault Layout.empty savedLayout
-                            , slots = []
-                            , workSlots = []
-                            , messageBoxes = messageBoxes
-                            , places = places
-                            , groupKeys = Dict.empty
-                            , boardTag = Nothing
-                            , boardRestored = False
-                            , boardArrived = boardArrived || board.seq > 0
-                            , typed = typed
-                            , open = open
-                            , openUnits = openUnits
-                            , foldedProjects = foldedProjects
-                            , foldedBacklogProjects = foldedBacklogProjects
-                            , backlogLabels = backlogLabels
-                            , optionDetails = optionDetails
-                            , earlier = earlier
-                            , focused = focused
-                            , focusedBead = focusedBead
-                            , choosing = choosing
-                            , ticked = ticked
-                            , typing = typing
-                            , pressed = pressed
-                            , history = []
-                            , restoring = Nothing
-                            , notice = Nothing
-                            , reporter = Nothing
-                            , bead = bead
-                            , beadTitles = beadTitles
-                            , beadsInFlight = Set.empty
-                            , beadsTried = Set.empty
-                            , titleAwaited = Nothing
-                            , openBriefings = openBriefings
-                            , openWaiting = openWaiting
-                            , openMessages = openMessages
-                            , beadHover = beadHover
-                            , file = file
-                            , scrollPending = scrollPending
-                            , scrollAwaitsSend = scrollAwaitsSend
-                            , keyList = keyList
-                            , sync = queue
-                            , reports = reports
-                            , marks = Dict.empty
-                            , priorities = priorities
-                            , connection = connection
-                            , push = push
-                            , pageBuild = ""
-                            , pageCommit = ""
-                            , newerPage = False
-                            , touch = False
-                            , shiftHeld = shiftHeld
-                            , shiftPressed = shiftPressed
-                            , start = start
-                            , removing = removing
-                            , lost = lost
-                            , connectionRecord = Nothing
-                            }
+                        withSavedQuestion removing <|
+                            markCards
+                                { page = page
+                                , screen = screen
+                                , board = board
+                                , backlog = backlog
+                                , layout = Maybe.withDefault Layout.empty savedLayout
+                                , slots = []
+                                , workSlots = []
+                                , messageBoxes = messageBoxes
+                                , places = places
+                                , groupKeys = Dict.empty
+                                , boardTag = Nothing
+                                , boardRestored = False
+                                , boardArrived = boardArrived || board.seq > 0
+                                , typed = typed
+                                , open = open
+                                , openUnits = openUnits
+                                , foldedProjects = foldedProjects
+                                , foldedBacklogProjects = foldedBacklogProjects
+                                , backlogLabels = backlogLabels
+                                , optionDetails = optionDetails
+                                , earlier = earlier
+                                , focused = focused
+                                , focusedBead = focusedBead
+                                , choosing = choosing
+                                , ticked = ticked
+                                , typing = typing
+                                , pressed = pressed
+                                , history = []
+                                , restoring = Nothing
+                                , notice = Nothing
+                                , reporter = Nothing
+                                , bead = bead
+                                , beadTitles = beadTitles
+                                , beadsInFlight = Set.empty
+                                , beadsTried = Set.empty
+                                , titleAwaited = Nothing
+                                , openBriefings = openBriefings
+                                , openWaiting = openWaiting
+                                , openMessages = openMessages
+                                , beadHover = beadHover
+                                , file = file
+                                , scrollPending = scrollPending
+                                , scrollAwaitsSend = scrollAwaitsSend
+                                , keyList = keyList
+                                , sync = queue
+                                , reports = reports
+                                , marks = Dict.empty
+                                , priorities = priorities
+                                , connection = connection
+                                , push = push
+                                , pageBuild = ""
+                                , pageCommit = ""
+                                , newerPage = False
+                                , touch = False
+                                , shiftHeld = shiftHeld
+                                , shiftPressed = shiftPressed
+                                , start = start
+                                , removing = Nothing
+                                , lost = lost
+                                , connectionRecord = Nothing
+                                }
         )
         |> andMap (Decode.field "page" Decode.string)
         |> andMap (Decode.field "board" Board.decoder)
@@ -6627,7 +6769,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "choosing" (Decode.map Just beadRefDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
         |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
-        |> andMap (Decode.oneOf [ Decode.field "removing" (Decode.map Just Decode.string), Decode.succeed Nothing ])
+        |> andMap savedRemovingDecoder
         |> andMap (Decode.oneOf [ Decode.field "ticked" (Decode.list beadRefDecoder), Decode.succeed [] ])
         |> andMap
             (Decode.oneOf
@@ -7691,11 +7833,16 @@ viewWork model =
             workTree model
     in
     if not (List.isEmpty tree) then
+        let
+            board : Board
+            board =
+                drawnBoard model
+        in
         Piece.work
             { projects =
                 orEmptyNodes
                     (inSlots model.workSlots
-                        (List.indexedMap (\order project -> ( project.name, viewWorkProject model order project )) tree)
+                        (List.indexedMap (\order project -> ( project.name, viewWorkProject model board order project )) tree)
                     )
             }
 
@@ -7708,8 +7855,8 @@ viewWork model =
 
 {-| The project's piece, placed `order`th by CSS, with its lines in their slots.
 -}
-viewWorkProject : Model -> Int -> WorkTree.Project -> List Slots.Slot -> Html Msg
-viewWorkProject model order project slots =
+viewWorkProject : Model -> Board -> Int -> WorkTree.Project -> List Slots.Slot -> Html Msg
+viewWorkProject model board order project slots =
     placed order
         (Piece.workProject
             { name = project.name
@@ -7725,7 +7872,7 @@ viewWorkProject model order project slots =
                         (List.indexedMap
                             (\index node ->
                                 ( lineName model.messageBoxes node
-                                , \_ -> placed index (viewWorkSession model project.name node)
+                                , \_ -> placed index (viewWorkSession model board project.name node)
                                 )
                             )
                             project.sessions
@@ -7742,26 +7889,50 @@ placed order piece =
     div [ style "order" (String.fromInt order) ] [ piece ]
 
 
-{-| What stands under a session's Work line: that it was removed there, then,
-for an idle one, its messages and Remove.
+{-| What stands under a session's Work line: that it was removed there, then what
+`held`, the board's session the line shows, has: its messages when it is idle,
+what closing its tab shows, and Remove when the line offers it.
 -}
-viewAbout : Model -> WorkTree.SessionNode -> List (Html Msg)
-viewAbout model node =
+viewAbout : Model -> Board -> WorkTree.SessionNode -> Maybe Session -> List ( String, Html Msg )
+viewAbout model board node held =
     let
-        removed : List (Html Msg)
+        removed : Html Msg
         removed =
-            node.removal
-                |> Maybe.map (\removal -> [ Piece.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused } ])
-                |> Maybe.withDefault []
+            case node.removal of
+                Just removal ->
+                    Piece.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
 
-        idleParts : List (Html Msg)
-        idleParts =
-            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) node.label idle (removeOf model session))
-                node.idle
-                (Maybe.andThen (aboutOf model >> .idle) node.idle)
-                |> Maybe.withDefault []
+                Nothing ->
+                    text ""
+
+        idleMessages : Html Msg
+        idleMessages =
+            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) idle) held (Maybe.andThen (aboutOf model >> .idle) node.idle)
+                |> Maybe.withDefault (text "")
+
+        close : List ( String, Html Msg )
+        close =
+            held
+                |> Maybe.map (closeOf model)
+                |> Maybe.withDefault { onClose = Nothing, unsent = False, refused = Nothing }
+                |> Piece.viewClose
+
+        remove : Html Msg
+        remove =
+            case held of
+                Just session ->
+                    if WorkTree.offersRemove board node.id then
+                        Piece.viewRemove node.label (removeOf model session)
+
+                    else
+                        text ""
+
+                Nothing ->
+                    text ""
     in
-    removed ++ idleParts
+    -- Keyed, with a slot for every part and an empty node for one not shown, so
+    -- that a focused or pressed Remove never turns into Close tab.
+    ( "removed", removed ) :: ( "messages", idleMessages ) :: close ++ [ ( "remove", remove ) ]
 
 
 {-| Where a press in a Work line's messages goes, as one on the session's stack.
@@ -7777,9 +7948,19 @@ workLinks model session =
     }
 
 
-viewWorkSession : Model -> String -> WorkTree.SessionNode -> Html Msg
-viewWorkSession model projectName node =
+viewWorkSession : Model -> Board -> String -> WorkTree.SessionNode -> Html Msg
+viewWorkSession model board projectName node =
     let
+        -- Nothing while the line's removal is pending or taken, so that only
+        -- the Removed line stands under it.
+        held : Maybe Session
+        held =
+            if Maybe.map .refused node.removal == Just Nothing then
+                Nothing
+
+            else
+                List.head (List.filter (\s -> s.session == node.id) board.sessions)
+
         idleWords : Maybe String
         idleWords =
             node.idle |> Maybe.andThen (aboutOf model >> .idle) |> Maybe.map .words
@@ -7788,7 +7969,8 @@ viewWorkSession model projectName node =
         { label = node.label
         , status = Maybe.withDefault node.status idleWords
         , marked = node.idle /= Nothing || node.inTerminal
-        , about = viewAbout model node
+        , about = viewAbout model board node held
+        , note = Maybe.andThen Board.landingNote held
         , withoutDocket = node.withoutDocket
         , waiting = node.waiting
         , onMessage =
@@ -8299,7 +8481,7 @@ fromHome home path =
         path
 
 
-{-| What a started session's stack shows of closing its tab: the button, gone
+{-| What a session's stack and Work line show of closing its tab: the button, gone
 once a close is asked, the mark of one not yet taken and why one was refused.
 -}
 closeOf : Model -> Session -> { onClose : Maybe Msg, unsent : Bool, refused : Maybe String }
@@ -8473,7 +8655,7 @@ hasStack model id =
 
 removeOf : Model -> Session -> Piece.Remove Msg
 removeOf model session =
-    { asking = model.removing == Just session.session
+    { asking = Maybe.map .session model.removing == Just session.session
     , onRemove = RemovePressed session.session
     , onYes = RemoveConfirmed session.session
     , onNo = RemoveDeclined

@@ -361,6 +361,20 @@ window.addEventListener("visibilitychange", () => seePageEvent(document.hidden ?
 window.addEventListener("click", (e) => {
   if (e.target.closest("[data-reload]")) seePageEvent("reload");
 }, {capture: true});
+// Close tab asks nothing, and can be drawn under a finger already down, so a
+// pointer's click reaches it only when the press began on it. A key's click
+// (detail 0) has no press. A click with no press before it, as a screen reader
+// may give, is let through; so each click forgets its press.
+let pressedOn = null;
+window.addEventListener("pointerdown", (e) => {
+  pressedOn = e.target;
+}, {capture: true, passive: true});
+window.addEventListener("click", (e) => {
+  if (e.detail === 0) return;
+  const close = e.target.closest('[data-piece="work-session"] [data-part="close"]');
+  if (close && pressedOn && !close.contains(pressedOn)) e.stopPropagation();
+  pressedOn = null;
+}, {capture: true});
 // A click outside an open bead closes it. It is heard in the capture phase, as
 // options and links keep their clicks to themselves. A press that began inside
 // is not such a click, wherever it was let go; a key's click (detail 0) has no

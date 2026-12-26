@@ -3623,7 +3623,7 @@ idleOnWork =
 idleLine : Test
 idleLine =
     describe "its line"
-        [ test "below the line stand the owner's message and the session's response with its bold, then Remove, and no words of a stack's flag" <|
+        [ test "below the line stand the owner's message and the session's response with its bold, then Remove" <|
             \_ ->
                 idleStart
                     |> idleAbout
@@ -3632,7 +3632,6 @@ idleLine =
                         , Query.find [ dataPart "last-response" ] >> Query.has [ text "Session:", text "Done: the headings are " ]
                         , Query.find [ dataPart "last-response" ] >> Query.find [ tag "strong" ] >> Query.has [ text "20 px" ]
                         , Query.find [ dataPart "remove" ] >> Query.has [ tag "button", exactText "Remove" ]
-                        , Query.hasNot [ dataPart "idle" ]
                         ]
         , test "its project's header is marked" <|
             \_ ->
@@ -4045,8 +4044,8 @@ idleRemoved =
                     test row.name <|
                         \_ ->
                             appliedTo2
-                                (idleBoard 1 [] [ idleFlagged ] [ Fixtures.unitIn "docket" "s1" "dk-1" ]
-                                    :: idleBoard 2 [] [ idleFlagged ] []
+                                (idleBoard 1 [] [ row.session ] [ Fixtures.unitIn "docket" "s1" "dk-1" ]
+                                    :: idleBoard 2 [] [ row.session ] []
                                     :: row.presses
                                 )
                                 onWork
@@ -4056,8 +4055,9 @@ idleRemoved =
                                     , idleAbout >> Query.has [ dataPart row.shows ]
                                     ]
                 )
-                [ { name = "an idle line", presses = [], shows = "remove" }
-                , { name = "a Removed line", presses = [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ], shows = "removed" }
+                [ { name = "an idle line", session = idleFlagged, presses = [], shows = "remove" }
+                , { name = "a Removed line", session = idleFlagged, presses = [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ], shows = "removed" }
+                , { name = "a landed line", session = landedClosable, presses = [], shows = "close" }
                 ]
             )
         , test "a removed session that comes to wait in its terminal keeps its mark and is counted as blocked" <|
@@ -4185,7 +4185,15 @@ refusedThenCleared =
                         row.from
                             |> Expect.all
                                 [ statusReads "idle since 10:42" True
-                                , idleAbout >> Query.has [ dataPart "remove" ]
+                                , idleAbout
+                                    >> childrenAre
+                                        [ row.first
+                                        , Holds (class "idle-flag")
+                                        , Empty
+                                        , Empty
+                                        , Empty
+                                        , Holds (dataPart "remove")
+                                        ]
                                 , idleAbout >> Query.has [ dataPart "last-prompt" ]
                                 , idleAbout >> Query.has [ dataPart "last-response" ]
                                 , row.removedLine
@@ -4195,10 +4203,12 @@ refusedThenCleared =
             )
             [ { name = "pressed on Work: marked and counted, with the refusal under the line ahead of the messages and Remove"
               , from = fromWork
+              , first = Holds (dataPart "removed")
               , removedLine = idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent: unknown session s1" ]
               }
             , { name = "pressed on a stack: marked and counted, with no Removed line"
               , from = fromStack
+              , first = Empty
               , removedLine = pageOf >> Query.hasNot [ dataPart "removed" ]
               }
             ]
@@ -4208,8 +4218,7 @@ refusedThenCleared =
                             |> appliedTo2 [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
                             |> Expect.all
                                 [ statusReads "idle" False
-                                , idleAbout >> Query.hasNot [ dataPart "last-prompt" ]
-                                , idleAbout >> Query.hasNot [ dataPart "remove" ]
+                                , idleAbout >> childrenAre [ Holds (dataPart "removed"), Empty, Empty, Empty, Empty, Empty ]
                                 , idleAbout >> Query.find [ dataPart "removed" ] >> Query.has [ exactText "Removed Fix fonts", exactText "Not sent yet" ]
                                 , idleAbout >> Query.hasNot [ exactText "Not sent: unknown session s1" ]
                                 , headersMarked [ "false" ]
@@ -4258,6 +4267,201 @@ idleQuestion =
                 )
                 [ ( "No", Main.RemoveDeclined ), ( "Escape", Main.EscapePressed ) ]
             )
+        , describe "stays over later boards whose line still offers Remove for a landing"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            idleWith row.running [ row.asked ]
+                                |> appliedTo2 (Main.RemovePressed "s1" :: row.boards)
+                                |> idleAbout
+                                |> Query.find [ dataPart "remove-question" ]
+                                |> Query.has [ exactText "Remove Fix fonts from the docket?" ]
+                )
+                [ { name = "asked with a landing note, the tab now only closable"
+                  , running = [ idleRunning ]
+                  , asked = landedClosable
+                  , boards = [ idleBoard 2 [ idleRunning ] [ { landedClosable | landNote = Nothing } ] [] ]
+                  }
+                , { name = "asked on a landing line, which is then marked idle for a failed restart and goes busy"
+                  , running = [ idleRunning ]
+                  , asked = landingAsked
+                  , boards =
+                        [ idleBoard 2 [ idleRunning ] [ idleRestartFailed ] []
+                        , idleBoard 3 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] []
+                        ]
+                  }
+                , { name = "asked while no process held the session"
+                  , running = []
+                  , asked = landedClosable
+                  , boards = [ idleBoard 2 [] [ landedClosable ] [] ]
+                  }
+                , { name = "asked of a landed session which had already ended, its tab still closable"
+                  , running = []
+                  , asked = { landedClosable | ended = True }
+                  , boards = [ idleBoard 2 [] [ { landedClosable | ended = True } ] [], idleBoard 3 [] [ { landedClosable | ended = True } ] [] ]
+                  }
+                ]
+            )
+        , describe "asked while idle, stays while the mark does, though the session's process goes or it ends"
+            (List.concatMap
+                (\row ->
+                    let
+                        after : Main.Model -> Main.Model
+                        after start =
+                            appliedTo2
+                                [ idleBoard 1 [ idleRunning ] [ idleFlagged ] []
+                                , Main.RemovePressed "s1"
+                                , idleBoard 2 row.running [ row.then_ ] []
+                                ]
+                                start
+                    in
+                    [ test ("on its Work line, " ++ row.name) <|
+                        \_ ->
+                            after onWork
+                                |> askedOn "work-session"
+                    , test ("on its stack, " ++ row.name) <|
+                        \_ ->
+                            after model
+                                |> askedOn "stack"
+                    ]
+                )
+                [ { name = "when no process is seen holding it", running = [], then_ = idleFlagged }
+                , { name = "when the board has it ended", running = [ idleRunning ], then_ = { idleFlagged | ended = True } }
+                ]
+            )
+        , describe "asked on the stack of a busy session with threads, stays when the session is over"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            appliedTo2
+                                [ idleBoard 1 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
+                                , Main.RemovePressed "s1"
+                                , idleBoard 2 row.running [ row.then_ ] []
+                                ]
+                                model
+                                |> askedOn "stack"
+                )
+                [ { name = "its process gone", running = [], then_ = busyWithThread }
+                , { name = "ended", running = [ { idleRunning | status = "busy" } ], then_ = { busyWithThread | ended = True } }
+                ]
+            )
+        , describe "goes when its mark goes or the session ends, though Remove is still offered"
+            (List.concatMap
+                (\row ->
+                    let
+                        after : Main.Model -> Main.Model
+                        after start =
+                            appliedTo2
+                                [ idleBoard 1 [ idleRunning ] [ row.asked ] []
+                                , Main.RemovePressed "s1"
+                                , idleBoard 2 row.running [ row.then_ ] []
+                                ]
+                                start
+
+                        unasked : String -> Main.Model -> Expect.Expectation
+                        unasked piece =
+                            pageOf
+                                >> Query.find [ dataPiece piece ]
+                                >> Expect.all
+                                    [ Query.has [ dataPart "remove" ]
+                                    , Query.hasNot [ dataPart "remove-question" ]
+                                    ]
+                    in
+                    [ test ("on its Work line, " ++ row.name) <|
+                        \_ ->
+                            after onWork
+                                |> unasked "work-session"
+                    , test ("on its stack, " ++ row.name) <|
+                        \_ ->
+                            after model
+                                |> unasked "stack"
+                    ]
+                )
+                [ { name = "asked while idle, the session now landing", asked = idleFlagged, running = [ idleRunning ], then_ = landingAsked }
+                , { name = "asked while idle after a failed restart, the session now busy", asked = idleRestartFailed, running = [ { idleRunning | status = "busy" } ], then_ = { idleRestartFailed | idleSince = Nothing } }
+                , { name = "asked of a landed session whose process then goes, its tab still closable", asked = landedClosable, running = [], then_ = landedClosable }
+                , { name = "asked of a landed session which the board then has ended, its tab still closable", asked = landedClosable, running = [ idleRunning ], then_ = { landedClosable | ended = True } }
+                ]
+            )
+        , test "asked while idle and saved with the page, goes on the restored page when the mark goes" <|
+            \_ ->
+                idleWith [ idleRunning ] [ idleRestartFailed ]
+                    |> appliedTo2 [ Main.RemovePressed "s1" ]
+                    |> decodedFrom
+                    |> appliedTo2 [ idleBoard 2 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
+                    |> idleAbout
+                    |> Expect.all
+                        [ Query.has [ dataPart "remove" ]
+                        , Query.hasNot [ dataPart "remove-question" ]
+                        ]
+        , describe "saved without how it was asked, or with a value that is not known, stays on the restored page over a refresh and goes when the mark goes"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            let
+                                restored : Main.Model
+                                restored =
+                                    idleWith [ idleRunning ] [ idleRestartFailed ]
+                                        |> appliedTo2 [ Main.RemovePressed "s1" ]
+                                        |> decodedWithHowAsked row.saved
+                                        |> appliedTo2 [ idleBoard 2 [ idleRunning ] [ idleRestartFailed ] [] ]
+                            in
+                            restored
+                                |> Expect.all
+                                    [ askedOn "work-session"
+                                    , appliedTo2 [ idleBoard 3 [ { idleRunning | status = "busy" } ] [ { idleRestartFailed | idleSince = Nothing } ] [] ]
+                                        >> idleAbout
+                                        >> Expect.all
+                                            [ Query.has [ dataPart "remove" ]
+                                            , Query.hasNot [ dataPart "remove-question" ]
+                                            ]
+                                    ]
+                )
+                [ { name = "no field", saved = [] }
+                , { name = "a value that is not known", saved = [ ( "removingAsked", Encode.string "unheard-of" ) ] }
+                ]
+            )
+        , test "asked on the stack of a busy session with a thread and saved without how, opens with the page and stays over the next board" <|
+            \_ ->
+                let
+                    busy : Main.Msg
+                    busy =
+                        idleBoard 2 [ { idleRunning | status = "busy" } ] [ busyWithThread ] []
+
+                    restored : Main.Model
+                    restored =
+                        appliedTo2 [ busy, Main.RemovePressed "s1" ] model
+                            |> decodedWithHowAsked []
+                in
+                restored
+                    |> Expect.all
+                        [ askedOn "stack"
+                        , appliedTo2 [ busy ] >> askedOn "stack"
+                        ]
+        , describe "asked for a landing note, goes with the offer, and is not asked when Remove is offered again"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            idleWith [ idleRunning ] [ landingAsked ]
+                                |> appliedTo2
+                                    [ Main.RemovePressed "s1"
+                                    , idleBoard 2 [ idleRunning ] [ row.then_ ] []
+                                    , idleBoard 3 [ idleRunning ] [ landingAsked ] []
+                                    ]
+                                |> idleAbout
+                                |> Expect.all
+                                    [ Query.has [ dataPart "remove" ]
+                                    , Query.hasNot [ dataPart "remove-question" ]
+                                    ]
+                )
+                [ { name = "after the note is gone", then_ = { landingAsked | landing = False, landNote = Nothing } }
+                , { name = "after the session posts a thread", then_ = { landingAsked | cards = [ { sentC1 | status = Open } ] } }
+                ]
+            )
         , describe "goes, and is not asked when the session is idle again"
             (List.map
                 (\row ->
@@ -4277,6 +4481,35 @@ idleQuestion =
                 ]
             )
         ]
+
+
+{-| The page decoded from what this one saves, with these fields in the place of
+how its question about removing was asked.
+-}
+decodedWithHowAsked : List ( String, Encode.Value ) -> Main.Model -> Main.Model
+decodedWithHowAsked saved m =
+    Main.encodeModel m
+        |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+        |> Result.map (List.filter (\( name, _ ) -> name /= "removingAsked") >> (\kept -> Encode.object (kept ++ saved)))
+        |> Result.andThen (Decode.decodeValue Main.modelDecoder)
+        |> Result.withDefault model
+
+
+{-| The work line or stack of the one session asks about removing it.
+-}
+askedOn : String -> Main.Model -> Expect.Expectation
+askedOn piece =
+    pageOf
+        >> Query.find [ dataPiece piece ]
+        >> Query.find [ dataPart "remove-question" ]
+        >> Query.has [ exactText "Remove Fix fonts from the docket?" ]
+
+
+{-| s1 with an open thread, not idle.
+-}
+busyWithThread : Board.Session
+busyWithThread =
+    { idleFlagged | idleSince = Nothing, cards = [ { sentC1 | status = Open } ] }
 
 
 {-| This time of day, UTC, on 25 December, the day of the page's last reply.
@@ -4310,6 +4543,27 @@ idleFlagged =
         , lastPrompt = Just "Make the headings smaller"
         , lastMessageDoc = [ RichText.Paragraph [ RichText.Text "Done: the headings are ", RichText.Strong [ RichText.Text "20 px" ], RichText.Text " now." ] ]
     }
+
+
+{-| s1 not idle: asked for its hand-off.
+-}
+landingAsked : Board.Session
+landingAsked =
+    { idleFlagged | idleSince = Nothing, firstPrompt = Just "fix it", landing = True, landNote = Just "waiting for hand-off" }
+
+
+{-| s1 idle, its restart failed.
+-}
+idleRestartFailed : Board.Session
+idleRestartFailed =
+    { idleFlagged | firstPrompt = Just "fix it", landNote = Just "restart failed: rex could not open the tab: no such folder" }
+
+
+{-| s1 landed, not idle, with its tab left open.
+-}
+landedClosable : Board.Session
+landedClosable =
+    { landingAsked | landing = False, landNote = Just "landed", closable = True }
 
 
 idleBoard : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Main.Msg
@@ -4373,7 +4627,7 @@ eachAbout count want =
 
 nothingAbout : Main.Model -> Expect.Expectation
 nothingAbout =
-    idleAbout >> Query.children [] >> Query.count (Expect.equal 0)
+    idleAbout >> childrenAre (List.repeat 6 Empty)
 
 
 statusReads : String -> Bool -> Main.Model -> Expect.Expectation

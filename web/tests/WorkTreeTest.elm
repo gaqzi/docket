@@ -119,6 +119,7 @@ suite =
         , keptSuite
         , idleSuite
         , removedSuite
+        , landingSuite
         , attachedSuite
         , placesSuite
         , followBoxesSuite
@@ -710,6 +711,27 @@ removedSuite =
         ]
 
 
+landingSuite : Test
+landingSuite =
+    describe "a session docket started that neither runs nor has units"
+        (List.map
+            (\( title, session, want ) ->
+                test title <|
+                    \_ ->
+                        WorkTree.build nothingKept (boardOf [] [ session ])
+                            |> List.concatMap (\p -> List.map (\s -> ( p.name, s.label )) p.sessions)
+                            |> Expect.equal want
+            )
+            [ ( "gets a line for a land note", { startedFonts | landNote = Just "landed" }, [ ( "shop", "Fix fonts" ) ] )
+            , ( "gets a line while landing with no note yet", { startedFonts | landing = True }, [ ( "shop", "Fix fonts" ) ] )
+            , ( "gets a line while its tab can be closed", { startedFonts | closable = True }, [ ( "shop", "Fix fonts" ) ] )
+            , ( "gets a line for a note while it has an open thread", { startedFonts | landNote = Just "landed", cards = [ cardWith "c1" Board.Open ] }, [ ( "shop", "Fix fonts" ) ] )
+            , ( "gets none for being ended only", { startedFonts | ended = True }, [] )
+            , ( "gets none for being replaced only", { startedFonts | replacedBy = Just "s2" }, [] )
+            ]
+        )
+
+
 attachedSuite : Test
 attachedSuite =
     describe "messages and boxes on the lines there are"
@@ -962,6 +984,16 @@ idleFonts =
             sessionIn "/w/shop"
     in
     { held | name = Just "Fix fonts", idleSince = Just (Time.millisToPosix 1798281720000) }
+
+
+startedFonts : Board.Session
+startedFonts =
+    let
+        held : Board.Session
+        held =
+            sessionIn "/w/shop"
+    in
+    { held | name = Just "Fix fonts", firstPrompt = Just "fix it" }
 
 
 blockedUnit : String -> Board.Unit

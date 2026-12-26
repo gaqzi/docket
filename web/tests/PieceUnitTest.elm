@@ -289,11 +289,26 @@ sessionSuite =
                     |> Query.has [ exactText "2 threads waiting" ]
         , test "a session with a status and without docket says both" <|
             \_ ->
-                Piece.workSession { label = "Fix fonts", status = "waiting: permission prompt", marked = False, about = [], withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing }
+                Piece.workSession { label = "Fix fonts", status = "waiting: permission prompt", marked = False, about = [], withoutDocket = True, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
                     |> Query.fromHtml
                     |> Expect.all
                         [ Query.find [ dataPart "status" ] >> Query.has [ exactText "waiting: permission prompt" ]
                         , Query.find [ dataPart "no-docket" ] >> Query.has [ exactText "without docket" ]
+                        ]
+        , test "a landing note stands on the line after the status and \"without docket\", before the threads waiting and Message" <|
+            \_ ->
+                Piece.workSession { label = "Fix fonts", status = "busy", marked = False, about = [], withoutDocket = True, waiting = 2, units = [], onMessage = Just Toggled, messages = [], box = Nothing, note = Just "landing" }
+                    |> Query.fromHtml
+                    |> Query.find [ class "session-line" ]
+                    |> Query.children []
+                    |> Expect.all
+                        [ Query.count (Expect.equal 6)
+                        , Query.index 0 >> Query.has [ exactText "Fix fonts" ]
+                        , Query.index 1 >> Query.has [ exactText "busy" ]
+                        , Query.index 2 >> Query.has [ exactText "without docket" ]
+                        , Query.index 3 >> Query.has [ dataPart "landing", exactText "landing" ]
+                        , Query.index 4 >> Query.has [ exactText "2 threads waiting" ]
+                        , Query.index 5 >> Query.has [ dataPart "message-button" ]
                         ]
         , test "a session with no status and not without docket says neither" <|
             \_ ->
@@ -375,6 +390,7 @@ sessionSuite =
                     , onMessage = Nothing
                     , messages = [ Html.div [] [ Html.text "a message" ] ]
                     , box = Just (Html.div [] [ Html.text "the box" ])
+                    , note = Nothing
                     }
                     |> Query.fromHtml
                     |> Expect.all
@@ -392,20 +408,21 @@ messaging onMessage =
         { label = "Fix fonts"
         , status = ""
         , marked = False
-        , about = [ Html.div [] [ Html.text "about it" ] ]
+        , about = [ ( "about", Html.div [] [ Html.text "about it" ] ) ]
         , withoutDocket = False
         , waiting = 2
         , units = [ Html.div [] [ Html.text "a unit" ] ]
         , onMessage = onMessage
         , messages = [ Html.div [] [ Html.text "a message" ] ]
         , box = Just (Html.div [] [ Html.text "the box" ])
+        , note = Nothing
         }
         |> Query.fromHtml
 
 
 withStatus : Bool -> Query.Single Msg
 withStatus marked =
-    Piece.workSession { label = "Fix fonts", status = "idle since 10:42", marked = marked, about = [], withoutDocket = False, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing }
+    Piece.workSession { label = "Fix fonts", status = "idle since 10:42", marked = marked, about = [], withoutDocket = False, waiting = 0, units = [], onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
         |> Query.fromHtml
 
 
@@ -921,7 +938,7 @@ closed given =
 
 session : String -> Int -> List (Html.Html Msg) -> Html.Html Msg
 session label waiting units =
-    Piece.workSession { label = label, status = "", marked = False, about = [], withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing }
+    Piece.workSession { label = label, status = "", marked = False, about = [], withoutDocket = False, waiting = waiting, units = units, onMessage = Nothing, messages = [], box = Nothing, note = Nothing }
 
 
 project : String -> Html.Html Msg

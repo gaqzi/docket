@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -926,7 +926,7 @@ startedStack firstPrompt landing landNote close about mark remove config =
                 (div [ attribute "data-part" "started-label" ] [ text "started by docket" ]
                     :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
                     ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
-                    ++ viewClose close
+                    ++ List.map Tuple.second (viewClose close)
                 )
           )
         ]
@@ -936,17 +936,28 @@ startedStack firstPrompt landing landNote close about mark remove config =
         config
 
 
-viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List (Html msg)
+{-| What closing a session's tab shows, on its stack and under its Work line: the
+button, when `close.onClose` holds its message, the mark of a close not yet
+sent and why the last one was not applied. Always three parts, keyed "close",
+"unsent" and "refused", with an empty node for one not shown.
+-}
+viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List ( String, Html msg )
 viewClose close =
-    List.filterMap identity
-        [ Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose
-        , if close.unsent then
+    let
+        slot : String -> Maybe (Html msg) -> ( String, Html msg )
+        slot key part =
+            ( key, Maybe.withDefault (text "") part )
+    in
+    [ slot "close" (Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose)
+    , slot "unsent"
+        (if close.unsent then
             Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
 
-          else
+         else
             Nothing
-        , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused
-        ]
+        )
+    , slot "refused" (Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused)
+    ]
 
 
 type alias StackConfig msg =
@@ -1105,13 +1116,11 @@ viewLastMessages links idle =
 
 
 {-| What stands under the Work line of an idle session: its two messages,
-folded as on its stack, and the button that asks to remove it.
+folded as on its stack.
 -}
-workIdle : Links msg -> String -> Idle msg -> Remove msg -> List (Html msg)
-workIdle links name idle remove =
-    [ div [ class "idle-flag" ] (viewLastMessages links idle)
-    , viewRemove name remove
-    ]
+workIdle : Links msg -> Idle msg -> Html msg
+workIdle links idle =
+    div [ class "idle-flag" ] (viewLastMessages links idle)
 
 
 lazyPromptEvents : Bool -> String -> Html FoldEvent
@@ -3619,7 +3628,8 @@ workSummary units =
 
 {-| One session under a project: a line with its label, its status (shown
 unless empty, and with `data-marked` when `marked`), whether it runs without
-docket, how many asks wait on the owner (shown only above zero) and, with
+docket, its landing note (with `note`), how many asks wait on the owner (shown
+only above zero) and, with
 `onMessage`, the Message button; then the given `about` pieces, messages,
 message box and unit pieces. `about`, the messages and the box keep their places
 whatever comes and goes, so that the box keeps the cursor.
@@ -3633,13 +3643,14 @@ type alias WorkSessionConfig msg =
     { label : String
     , status : String
     , marked : Bool
-    , about : List (Html msg)
+    , about : List ( String, Html msg ) -- each part under a key of its own
     , withoutDocket : Bool
     , waiting : Int
     , units : List (Html msg)
     , onMessage : Maybe msg
     , messages : List (Html msg)
     , box : Maybe (Html msg)
+    , note : Maybe String
     }
 
 
@@ -3667,6 +3678,13 @@ workSessionWith attributes config =
                     else
                         []
                    )
+                ++ (case config.note of
+                        Just note ->
+                            [ unitPart "landing" note ]
+
+                        Nothing ->
+                            []
+                   )
                 ++ (if config.waiting == 0 then
                         []
 
@@ -3681,7 +3699,7 @@ workSessionWith attributes config =
                             []
                    )
             )
-            :: div [ attribute "data-part" "about" ] config.about
+            :: Keyed.node "div" [ attribute "data-part" "about" ] config.about
             :: div [ attribute "data-part" "messages" ] config.messages
             :: Maybe.withDefault (text "") config.box
             :: config.units

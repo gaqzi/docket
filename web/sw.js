@@ -1,5 +1,6 @@
-// The service worker: it shows a pushed message and handles a press on it, and
-// brings the page up when docket cannot be reached. It keeps the last page files
+// The service worker: it shows a pushed message and handles a press on it, sends
+// the page's requests to docket, and brings the page up when docket cannot be
+// reached. It keeps the last page files
 // that reached the device, never the board's data.
 const cacheName = "docket-page";
 // The addresses the page is loaded from, each with the view it starts at.
@@ -236,11 +237,19 @@ async function keptFile(request) {
   return (await caches.match(request, {cacheName})) || fetch(request);
 }
 
-// Every request but these is left to the browser, /api above all.
+// Every request but these is left to the browser. The worker sends the /api ones
+// itself: an iPhone back in the installed app refuses the page's own until the
+// app is started anew, while the worker's get through (dk-5lb.113). None is sent
+// a second time here; the page does that, with the same change id.
 self.addEventListener("fetch", (event) => {
   const {request} = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(fetch(request));
+    return;
+  }
+  if (request.method !== "GET") return;
   if (request.mode === "navigate" && Object.hasOwn(views, url.pathname) && !url.search) {
     event.respondWith(loadPage(event, url.pathname));
   } else if (["/app.js", "/style.css"].includes(url.pathname) && url.searchParams.has("build")) {

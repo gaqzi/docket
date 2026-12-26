@@ -212,7 +212,7 @@ async function expectHeadingAndSummaryClear(page: Page) {
 // Reloads the page holding a stored start that never gets through, so that the
 // hidden form's mark stays on the start button.
 async function reloadWithUnsentStart(page: Page) {
-  await page.route("**/api/sessions/start", (route) => route.abort());
+  await page.context().route("**/api/sessions/start", (route) => route.abort());
   await page.evaluate(() =>
     localStorage.setItem(
       "docket.unsent",
@@ -376,7 +376,7 @@ async function showLongTabNames(page: Page) {
     labels: [],
     ready: true,
   });
-  await page.route(
+  await page.context().route(
     (url) => url.pathname === "/api/board",
     async (route) => {
       const response = await route.fetch();
@@ -386,7 +386,7 @@ async function showLongTabNames(page: Page) {
       await route.fulfill({ response, json: board });
     },
   );
-  await page.route(
+  await page.context().route(
     (url) => url.pathname === "/api/backlog",
     (route) =>
       route.fulfill({

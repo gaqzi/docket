@@ -142,8 +142,8 @@ test("a session started from the page runs in one tab and is shown once it repor
   await test.step("a start whose reply is lost leaves the form open and frozen", async () => {
     // The first attempt reaches the server and loses its reply; every later one
     // fails until the routes are removed.
-    await page.route("**/api/sessions/start", (route) => route.abort());
-    await page.route(
+    await page.context().route("**/api/sessions/start", (route) => route.abort());
+    await page.context().route(
       "**/api/sessions/start",
       async (route) => {
         await route.fetch();
@@ -228,7 +228,7 @@ test("a session started from the page runs in one tab and is shown once it repor
   });
 
   await test.step("the page's retry closes the form, and one tab has been opened", async () => {
-    await page.unroute("**/api/sessions/start");
+    await page.context().unroute("**/api/sessions/start");
 
     // The wait before the next attempt may have grown to several seconds.
     await expect(form).toHaveCount(0, { timeout: 15_000 });

@@ -121,7 +121,7 @@ test("an open page offers to reload a newer build, and pressing it keeps the uns
   });
   expect(beside.status(), "POST /api/asks for a second project should succeed").toBe(200);
   // The pick cannot be sent, so only the page holds it.
-  await page.route("**/api/cards/c1/answer", (route) => route.abort());
+  await page.context().route("**/api/cards/c1/answer", (route) => route.abort());
   await page.goto(`${url}/`);
   const card = page.locator("#card-c1");
   const unsent = card.locator('[data-part="unsent"]');

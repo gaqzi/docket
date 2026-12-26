@@ -372,7 +372,7 @@ test("the owner switches between the threads, Work and the backlog by tab", { ta
 
   await test.step("a pick not yet sent when /backlog is reloaded is sent once", async () => {
     await page.goto(`${server.url}/`);
-    await page.route("**/api/cards/c1/answer", (route) => route.abort());
+    await page.context().route("**/api/cards/c1/answer", (route) => route.abort());
     await thread(page)
       .getByRole("button", { name: "8080 (suggested)" })
       .click();
@@ -385,7 +385,7 @@ test("the owner switches between the threads, Work and the backlog by tab", { ta
     const sync = page.locator('[data-piece="sync"]');
     await expect(sync).toBeVisible();
     expect(answeredInLog(), "nothing is sent yet").toEqual([]);
-    await page.unroute("**/api/cards/c1/answer");
+    await page.context().unroute("**/api/cards/c1/answer");
     await expect(sync).toHaveCount(0);
     expect(answeredInLog(), "one card.answered line for c1").toEqual(["c1"]);
   });

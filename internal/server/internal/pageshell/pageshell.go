@@ -139,7 +139,8 @@ function askWorker(alive) {
   worker.postMessage("alive?", [channel.port2]);
 }
 // Sends each finding as it happens. The fetch without credentials is the other
-// route: Chromium sends it on another connection than the page's checks.
+// route: the page sends it itself, while its worker, if it has one, sends the
+// checks, and Chromium uses another connection for it.
 function testConnection(run) {
   const found = (finding) => app.ports.connectionTested.send({run, ...finding});
   if (!navigator.onLine) found({offline: true});

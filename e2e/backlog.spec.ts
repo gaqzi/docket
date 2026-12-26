@@ -470,7 +470,7 @@ test.describe("a bead's priority", () => {
     let release = () => {};
     const released = new Promise<void>((done) => (release = done));
     const resent: { status: number; body: unknown }[] = [];
-    await page.route(priorityRequest, async (route) => {
+    await page.context().route(priorityRequest, async (route) => {
       attempts += 1;
       if (attempts === 1) {
         // Held so that the mark is read before the server has the change.
@@ -602,7 +602,7 @@ test.describe("a bead's priority", () => {
   test("a press on the priority and then on a choice sets it", async ({ page, request }) => {
     let failing = true;
     let attempts = 0;
-    await page.route(priorityRequest, (route) => {
+    await page.context().route(priorityRequest, (route) => {
       attempts += 1;
       return failing ? route.abort() : route.continue();
     });

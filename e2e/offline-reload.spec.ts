@@ -5,7 +5,9 @@
 // 4xx reply for the page is shown as it is, and one for another page file alone
 // brings up the kept page, neither replacing it; that the board then comes back
 // by itself; that picks made on such pages reach docket once,
-// also while a new worker's downloads hang; that a reload which reaches docket
+// also while a new worker's downloads hang; that the worker sends the page's
+// requests to docket, so that a browser refusing the page's own does no harm,
+// and a pick whose reply is lost on that way lands once; that a reload which reaches docket
 // brings the newer build and keeps it for later, also when the next reload comes
 // before the late one has arrived, and when an earlier download hangs, while one
 // that is still arriving is let finish however long it takes; that a reload
@@ -53,7 +55,8 @@ import { buildRestyled } from "./restyled";
 import { setHidden } from "./visibility";
 
 // What the proxy does with a request: passes it on, at once or after a wait;
-// drops its connection; answers 502; never says anything; sends the start of a
+// drops its connection, before docket has the request or, "lost", once docket
+// has answered it; answers 502; never says anything; sends the start of a
 // reply and never ends it; passes the reply on in pieces over 13 s, the longest
 // gap 8 s; passes a page on with its flags respelled, or without the text saying
 // how it was served; answers
@@ -74,6 +77,7 @@ type Reply =
   | "unserved"
   | "sign in"
   | "not found"
+  | "lost"
   | { script: string }
   | { held: Held }
   | { build: string };
@@ -143,6 +147,7 @@ async function startProxy(target: string) {
     {
       rewrite = true,
       inPieces = false,
+      lost = false,
       respelled = undefined as [string, string] | undefined,
       build = "",
     } = {},
@@ -154,6 +159,7 @@ async function startProxy(target: string) {
       if (headers.origin) headers.origin = proxy.target;
     }
     const upstream = send(`${proxy.target}${req.url}`, { method: req.method, headers, agent: false }, (reply) => {
+      if (lost) return void reply.resume().on("end", () => res.destroy());
       if (respelled) return void sendRespelled(reply, res, respelled);
       res.writeHead(reply.statusCode!, build ? { ...reply.headers, "docket-page-build": build } : reply.headers);
       if (inPieces) void sendInPieces(reply, res);
@@ -170,6 +176,7 @@ async function startProxy(target: string) {
     if (reply === "pass") return passOn(req, res);
     if (reply === "unrewritten") return passOn(req, res, { rewrite: false });
     if (reply === "in pieces") return passOn(req, res, { inPieces: true });
+    if (reply === "lost") return passOn(req, res, { lost: true });
     if (reply === "respelled") return passOn(req, res, { respelled: ["flags: {page:", "flags: { page:"] });
     if (reply === "unserved") return passOn(req, res, { respelled: ['served: "docket"', 'served:"docket"'] });
     if (reply === "sign in") return void res.writeHead(200, { "content-type": contentType("/") }).end("<p>sign in</p>");
@@ -591,6 +598,43 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
       await expect(page.locator("#card-c1")).toContainText("Which port?");
       await expect(sync(page)).toHaveCount(0);
       expect(await page.evaluate(() => "sameLoad" in window), "with no further reload").toBe(true);
+    },
+
+    "a page whose own requests the browser refuses gets the board and sends picks through the worker": async (device) => {
+      const { page } = device;
+      await openDocket(device);
+      // Loaded with the worker there, as the loads after the first are.
+      await reload(page);
+      await expectDocketsPage(page);
+      // Reaches only what the page sends itself, as an iPhone refuses only that.
+      await page.route("**/api/**", (route) => route.abort());
+      await ask(device, [["Which port?", ["8080", "9090"]]]);
+
+      const card = page.locator("#card-c1");
+      await expect(card).toContainText("Which port?");
+      await card.getByRole("button", { name: "8080 (suggested)" }).click();
+
+      await expect
+        .poll(() => answeredInLog(device.server), { message: "the pick, once" })
+        .toEqual([["c1", "8080"]]);
+      await expect(sync(page)).toHaveCount(0);
+    },
+
+    "a pick sent through the worker whose reply is lost lands once": async (device) => {
+      const { page, proxy } = device;
+      await openDocket(device);
+      await reload(page);
+      await ask(device, [["Which port?", ["8080", "9090"]]]);
+      const card = page.locator("#card-c1");
+      await expect(card).toContainText("Which port?");
+      let sent = 0;
+      proxy.replies = (path) => (path === "/api/cards/c1/answer" && ++sent === 1 ? "lost" : "pass");
+
+      await card.getByRole("button", { name: "8080 (suggested)" }).click();
+
+      await expect.poll(() => sent, { message: "times the pick was sent", timeout: 20_000 }).toBe(2);
+      await expect(sync(page)).toHaveCount(0);
+      expect(answeredInLog(device.server), "the pick once").toEqual([["c1", "8080"]]);
     },
 
     "the first report after a force-close tells what happened before it": async (device) => {

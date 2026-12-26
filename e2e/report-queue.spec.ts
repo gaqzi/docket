@@ -90,7 +90,7 @@ test("a report is filed once over a patchy connection", async ({ page }) => {
   const changes: string[] = [];
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
-  await page.route("**/api/reports", async (route) => {
+  await page.context().route("**/api/reports", async (route) => {
     changes.push(route.request().headers()["docket-change"]);
     if (mode === "fail") return route.abort();
     if (mode === "refuse") {

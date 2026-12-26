@@ -67,7 +67,7 @@ test("Remove takes a session's stack off the page once, though the reply is lost
   let held = 0;
   let deliver = () => {};
   const delivered = new Promise<void>((done) => (deliver = done));
-  await page.route("**/api/sessions/s1/remove", async (route) => {
+  await page.context().route("**/api/sessions/s1/remove", async (route) => {
     changes.push(route.request().headers()["docket-change"]);
     if (link === "down") {
       await route.abort();

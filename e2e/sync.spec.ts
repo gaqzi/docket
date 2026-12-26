@@ -70,7 +70,7 @@ test("a pick whose reply is lost is marked, sent again and applied once", async 
   let attempts = 0;
   let release = () => {};
   const released = new Promise<void>((done) => (release = done));
-  await page.route("**/api/cards/c1/answer", async (route) => {
+  await page.context().route("**/api/cards/c1/answer", async (route) => {
     attempts += 1;
     if (attempts === 1) {
       await route.fetch();
@@ -107,7 +107,7 @@ test("a pick whose reply is lost is marked, sent again and applied once", async 
     const looked = new Promise<void>((done) => (look = done));
     let deliver = () => {};
     const delivered = new Promise<void>((done) => (deliver = done));
-    await page.route("**/api/sessions/s1/send", async (route) => {
+    await page.context().route("**/api/sessions/s1/send", async (route) => {
       sends += 1;
       if (sends === 1) {
         // Held so that the server has not taken it while the card is read.
@@ -221,7 +221,7 @@ test("a pick that cannot be sent is kept across a reload and lands once", { tag:
   request,
 }) => {
   let failing = true;
-  await page.route("**/api/cards/c1/answer", (route) =>
+  await page.context().route("**/api/cards/c1/answer", (route) =>
     failing ? route.abort() : route.continue(),
   );
   await page.goto(`${server.url}/`);
@@ -280,7 +280,7 @@ test("a pick that cannot be sent is kept across a reload and lands once", { tag:
     });
     expect(long.status(), "POST /api/asks should succeed").toBe(200);
     await expect(page.locator("#card-c23")).toBeVisible();
-    await page.route("**/api/**", (route) => route.abort());
+    await page.context().route("**/api/**", (route) => route.abort());
     await page.locator("#card-c2").getByRole("button", { name: "yes (suggested)" }).click();
     const sync = page.locator('[data-piece="sync"]');
     await expect(sync).toContainText("waits to send");

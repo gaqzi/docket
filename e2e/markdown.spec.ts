@@ -225,7 +225,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       let bringPrefix = () => {};
       const prefixDue = new Promise<void>((resolve) => (bringPrefix = resolve));
       let loads = 0;
-      await page.route("**/api/board*", async (route) => {
+      await page.context().route("**/api/board*", async (route) => {
         if (loads++ > 0) {
           await prefixDue;
           return route.continue();
@@ -251,7 +251,7 @@ test("a why with a list and a fenced code block is drawn as a list and highlight
       bringPrefix();
 
       await expect(line).toHaveText("dk-7: Pay by invoice · Blocks dk-7.");
-      await page.unroute("**/api/board*");
+      await page.context().unroute("**/api/board*");
     });
 
     const wide = "```\n" + "wide ".repeat(200) + "\n```";

@@ -8,12 +8,10 @@ import (
 	"reflect"
 )
 
-// stateFormat is the format of the state files this docket writes. It reads
-// firstFormat too, whose files lack the fields added since.
-const (
-	firstFormat = 1
-	stateFormat = 2
-)
+// firstFormat is the format of the first state files, which lack fields added
+// since. The docket that wrote them logged lines whose effect they do not show,
+// such as a message the owner wrote to a session after its land.
+const firstFormat = 1
 
 type envelope struct {
 	Format int             `json:"format"`
@@ -27,7 +25,8 @@ type StateFile struct {
 	Name string
 	Seq  int
 
-	holds any
+	format int
+	holds  any
 }
 
 // Text returns the text of the file.
@@ -36,7 +35,7 @@ func (f StateFile) Text() ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the state file %s.json: %w", f.Name, err)
 	}
-	text, err := json.Marshal(envelope{Format: stateFormat, Seq: f.Seq, State: state})
+	text, err := json.Marshal(envelope{Format: f.format, Seq: f.Seq, State: state})
 	return append(text, '\n'), err
 }
 
@@ -46,7 +45,7 @@ func (s *State) StateFiles() []StateFile {
 	var files []StateFile
 	for _, sub := range s.subscribers {
 		if sub.name != "" {
-			files = append(files, StateFile{Name: sub.name, Seq: sub.seq, holds: sub.holds})
+			files = append(files, StateFile{Name: sub.name, Seq: sub.seq, format: sub.format, holds: sub.holds})
 		}
 	}
 	return files
@@ -57,7 +56,9 @@ func (s *State) StateFiles() []StateFile {
 // damaged tells of each that is missing or not whole, one may stop before the
 // line at from, as a crash leaves it, and one of firstFormat is not used as it
 // stands unless from is 0, as for the copy from the start of a log file, so that
-// it is built again from the log. It fails when a text says something this docket
+// it is built again from the log, which can hold lines whose effect it does not
+// show. One of a later format is used as it stands: no line of the docket that
+// wrote it sets a field added since. It fails when a text says something this docket
 // or its log, which stops at the line at last, does not know of: a format, a
 // field or a line. Neither damaged nor an error quotes what a file holds.
 func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
@@ -76,7 +77,7 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 		case json.Unmarshal(text, &e) != nil:
 			damaged = append(damaged, sub.name+".json is not whole JSON")
 			continue
-		case e.Format != stateFormat && e.Format != firstFormat:
+		case e.Format < firstFormat || e.Format > sub.format:
 			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.name, e.Format)
 		case e.Seq > last:
 			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.name, e.Seq, last)

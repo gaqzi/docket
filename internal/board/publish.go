@@ -14,9 +14,11 @@ type planner func(l log.Line) (func(), error)
 // the same file. The one with no name is the cards of the current log file, which
 // need no state file.
 type subscriber struct {
-	name  string
-	holds any
-	takes map[string]planner
+	name string
+	// format is the format its state file is written in; those before it are read too.
+	format int
+	holds  any
+	takes  map[string]planner
 	// every takes the lines of each action not in takes; it may be nil.
 	every planner
 	// seq is that of the last line it took.
@@ -32,15 +34,15 @@ func (s *State) subscribe() []*subscriber {
 			ActionSent: s.planSent, ActionWithdrawn: s.planWithdrawn, ActionRemoved: s.planCardsRemoved,
 			ActionFileOpened: planNothing, ActionPrioritized: planNothing,
 		}},
-		{name: "reports", holds: &s.reports, takes: map[string]planner{
+		{name: "reports", format: 2, holds: &s.reports, takes: map[string]planner{
 			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
 			ActionReportFiled: s.reports.planFiled, ActionReviewed: s.reports.planReviewed,
 		}},
-		{name: "answers", holds: &s.answers, takes: map[string]planner{
+		{name: "answers", format: 2, holds: &s.answers, takes: map[string]planner{
 			log.ActionOpened: planNothing, log.ActionStarted: s.answers.planLogStarted,
 			ActionSent: s.answers.planSent, ActionClaimed: s.answers.planClaimed,
 		}},
-		{name: "sessions", holds: &s.sessions, takes: map[string]planner{
+		{name: "sessions", format: 2, holds: &s.sessions, takes: map[string]planner{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			ActionClaimed: s.planClaimed,
 			ActionPosted:  s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,
@@ -52,15 +54,15 @@ func (s *State) subscribe() []*subscriber {
 			ActionHandOffComplete: s.planLand, ActionHandOffPasted: s.planLand, ActionHandOffAskedAgain: s.planLand, ActionHandOffAskFailed: s.planLand,
 			ActionRestartOpening: s.planLand, ActionRestartFailed: s.planLand, ActionReplaced: s.planLand, ActionCloseFailed: s.planLand, ActionCloseLeft: s.planLand,
 		}},
-		{name: "units", holds: &s.units, takes: map[string]planner{
+		{name: "units", format: 2, holds: &s.units, takes: map[string]planner{
 			log.ActionOpened: planNothing, ActionStatus: s.units.planStatus, ActionUnitLeft: s.units.planLeft,
 		}},
-		{name: "notifications", holds: &s.notifications, takes: map[string]planner{
+		{name: "notifications", format: 2, holds: &s.notifications, takes: map[string]planner{
 			log.ActionOpened: planNothing,
 			ActionKeys:       s.notifications.planKeys, ActionNotifyOn: s.notifications.planOn,
 			ActionNotifyOff: s.notifications.planOff, ActionForgotten: s.notifications.planOff,
 		}},
-		{name: "resends", holds: &s.resends, takes: map[string]planner{log.ActionOpened: s.resends.planOpened}, every: s.resends.planMarked},
+		{name: "resends", format: 2, holds: &s.resends, takes: map[string]planner{log.ActionOpened: s.resends.planOpened}, every: s.resends.planMarked},
 	}
 }
 

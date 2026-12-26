@@ -50,9 +50,13 @@ const SLEPT: Request = { method: 'RUN', url: 'sleep 5', body: undefined, change:
 // The ids the docket accepts: changePattern in internal/server/guards.go.
 const CHANGE = /^[A-Za-z0-9:-]{1,80}$/
 
+// A claim's reply: the answers the owner sent, or a message they wrote to the
+// session, which alone has a kind.
+type Batch = { batch: string; text: string; kind?: 'message' }
+
 // What the fake docket holds: a batch until s1 claims it, and the failing
 // replies to give the next claims first (a thrown error, or a status).
-type Docket = { batch?: { batch: string; text: string }; failures: Array<'throw' | number>; ids: string[] }
+type Docket = { batch?: Batch; failures: Array<'throw' | number>; ids: string[] }
 
 const docket = (overrides: Partial<Docket> = {}): Docket => ({ failures: [], ids: ['c1'], ...overrides })
 
@@ -165,6 +169,10 @@ type Started = { text: string; asUser: unknown } | { command: string; args: stri
 // A prompt with this text is refused entry beneath the mod.
 const DROPPED = 'Deploy it now'
 
+// Submitting this one fails: the hook beneath throws, so the host skips it and
+// the mod's call rejects. Of several lines, and longer than a kept message.
+const REJECTED = `Run it all\n${'a'.repeat(10_001)}`
+
 // A plugin hooked beneath the mod rewrites these prompts on their way in.
 const TOKEN_PROMPT = 'Log in with tok-4f9a'
 const MASKED_PROMPT = 'Log in with [masked]'
@@ -176,14 +184,25 @@ const REWRITTEN = new Map([
   [PICTURE_AND_TOKEN, '[Image #1] '],
 ])
 
-// Records each prompt that enters the session, as it entered.
-function prompting(on: Parameters<Parameters<typeof test>[1]>[1], prompts: Started[] = []) {
-  on('prompt.submit', (_, e): EventResult<'prompt.submit'> => {
+// Records each prompt that enters the session, as it entered. It enters once
+// `holding` has let it.
+function prompting(
+  on: Parameters<Parameters<typeof test>[1]>[1],
+  prompts: Started[] = [],
+  holding: (text: string) => Promise<void> | void = () => undefined,
+) {
+  on('prompt.submit', (_, e): EventResult<'prompt.submit'> | Promise<EventResult<'prompt.submit'>> => {
     if (e.text === DROPPED) return { drop: 'not now' }
-    const entered = REWRITTEN.get(`${e.text}`) ?? `${e.text}`
-    prompts.push({ text: entered, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
+    if (e.text === REJECTED) throw new Error('refused')
+    const enter = () => {
+      const entered = REWRITTEN.get(`${e.text}`) ?? `${e.text}`
+      prompts.push({ text: entered, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
 
-    return { text: entered }
+      return { text: entered }
+    }
+    const held = holding(`${e.text}`)
+
+    return held === undefined ? enter() : held.then(enter)
   })
 
   return prompts
@@ -771,9 +790,9 @@ async function session(
   fetching?: Parameters<typeof serve>[5],
   lookingUp?: Parameters<typeof serve>[6],
   held?: Conversation,
-  launch: Wire & { env?: Record<string, string>; log?: Started[] } = {},
+  launch: Wire & { env?: Record<string, string>; log?: Started[]; holding?: Parameters<typeof prompting>[2] } = {},
 ) {
-  const prompts = prompting(on, launch.log)
+  const prompts = prompting(on, launch.log, launch.holding)
   const variables = serve(
     on,
     state,
@@ -2685,13 +2704,20 @@ type Hook = ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<u
 // `unreachable` fails every request, `landing` holds each write of the last
 // message until it resolves, and
 // `refused` rejects the read of the first prompt, or the write that clears it.
-// `env` is the process's environment, a docket launch with no tab by default.
+// `env` is the process's environment, a docket launch with no tab by default,
+// and `batch` is what the next claim gets.
 type Holding = {
   landing?: Promise<void>
   refused?: 'read' | 'clear'
   unreachable?: boolean
   env?: Record<string, string>
+  batch?: Batch
 }
+
+// The mod starts its timer once in this process, on the first hand-made host to
+// start a session, so every such host is this one object, filled anew.
+const HOST = {}
+let tick = () => {}
 
 function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, holding: Holding = {}) {
   const prompts: Array<{ text: string; asUser: boolean }> = []
@@ -2699,7 +2725,9 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
   const hooks: Record<string, Hook> = {}
   const deferred: Array<() => void> = []
   const env = holding.env ?? launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
-  const $ = {
+  let { batch } = holding
+  const $ = Object.assign(HOST, {
+    session: { id: async () => 's1', root: async () => '/work/shop' },
     env: {
       get: async (name: string) => env[name],
       set: async (name: string) => {
@@ -2721,16 +2749,25 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
       },
     },
     http: {
-      fetch: async () => {
+      fetch: async (url: string) => {
         if (holding.unreachable) throw new Error('connection refused')
+        if (!url.endsWith('/claim')) return reply(200, {})
+        const claimed = batch
+        batch = undefined
 
-        return reply(200, {})
+        return reply(claimed === undefined ? 204 : 200, claimed).value
       },
     },
-    session: { id: async () => 's1' },
     tool: { register: async () => {} },
     ui: { invalidate: async () => {}, toast: async (text: string) => void toasts.push(text) },
-    clock: { every: () => ({ cancel: () => {} }), after: (_: number, run: () => void) => void deferred.push(run) },
+    clock: {
+      every: (_: number, run: () => void) => {
+        tick = run
+
+        return { cancel: () => {} }
+      },
+      after: (_: number, run: () => void) => void deferred.push(run),
+    },
     command: {
       register: async () => {},
       run: async ({ command }: { command: string }) => {
@@ -2738,7 +2775,7 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
       },
     },
     prompt: { submit: async (prompt: { text: string; asUser: boolean }) => void prompts.push(prompt) },
-  }
+  })
   // A tool.offer hook is kept by its tool, as each tool has its own.
   rules.register(((event: string, ...rest: unknown[]) => {
     const name = event === 'tool.offer' ? `${event} ${(rest[0] as { tool: string }).tool}` : event
@@ -2753,6 +2790,11 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
     await hooks[event]!($, input, e => e)
     await settle()
   }
+  // One poll of the docket, as the mod's timer makes it.
+  const poll = async () => {
+    tick()
+    await settle()
+  }
 
   const offer = (tool: string) => hooks[`tool.offer ${tool}`]!($, {}, e => e)
 
@@ -2761,7 +2803,7 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
     await settle()
   }
 
-  return { prompts, toasts, state, fire, offer, turn }
+  return { prompts, toasts, state, fire, poll, offer, turn }
 }
 
 // This must stay the first test to call handMadeHost. A reload loses module
@@ -3026,6 +3068,314 @@ test('a docket-launched session with no openedTab kept still has the land tool a
     atReload: OFFERED,
     prompts: [TAB_ON_TURN],
     again: OFFERED,
+  })
+})
+
+// Messages: what the owner wrote to the session on the page, claimed like
+// answers and started as a first prompt is.
+
+const messageBatch = (text: string): Docket => docket({ batch: { batch: 'b1', text, kind: 'message' } })
+
+// A started session whose docket holds this. Beneath the mod only /review runs;
+// for any other name the mod's call rejects, though not as for no such command.
+async function claiming($: Mod, on: Hooked, state: Docket, seen: Request[] = []) {
+  const log: Started[] = []
+  on('command.run', (_, e) => {
+    if (e.command !== 'review') throw new Error(`unknown command ${e.command}`)
+    log.push({ command: e.command, args: e.args })
+
+    return { text: '' }
+  })
+
+  return session($, on, state, seen, undefined, undefined, undefined, { log })
+}
+
+const lastPrompts = (writes: unknown[]) =>
+  (writes as Array<{ key: string; value: unknown }>).filter(one => one.key === 'lastPrompt').map(one => one.value)
+
+const messages: Array<{ when: string; message: string; started: Started }> = [
+  { when: 'of words is submitted as it is', message: 'c3: a', started: { text: 'c3: a', asUser: true } },
+  {
+    when: 'that is a slash command runs it',
+    message: '/review the footer',
+    started: { command: 'review', args: 'the footer' },
+  },
+  {
+    when: 'with a slash and no name is submitted after a lead-in',
+    message: '/ nosuch',
+    started: { text: 'Message: / nosuch', asUser: true },
+  },
+]
+
+for (const { when, message, started } of messages) {
+  test(`a claimed message ${when}, and is posted as the owner's last message`, async ($, on) => {
+    engine(on)
+    const seen: Request[] = []
+    const { prompts, clock } = await claiming($, on, messageBatch(message), seen)
+    await run($, 'on')
+    await clock.settle()
+    prompts.splice(0)
+
+    await clock.advance(POLL_MS)
+    await send($, turnEnds(MESSAGE))
+    await clock.settle()
+
+    expect({ prompts, posted: statesOf(seen).at(-1) }).toEqual({
+      prompts: [started],
+      posted: statePost({ status: 'idle', lastMessage: MESSAGE, lastPrompt: message }),
+    })
+  })
+}
+
+const unready: Array<{ when: string; events: Happening[] }> = [
+  { when: 'idle', events: [] },
+  { when: 'busy', events: [BUSY] },
+]
+
+for (const { when, events } of unready) {
+  test(`a session that is ${when} with the docket off claims a message and starts it`, async ($, on) => {
+    engine(on)
+    const { prompts, clock } = await claiming($, on, messageBatch('/review the footer'))
+    for (const one of events) await send($, one)
+
+    await clock.advance(POLL_MS)
+
+    expect(prompts).toEqual([{ command: 'review', args: 'the footer' }])
+  })
+}
+
+const unsubmitted = [
+  { when: 'whose submit is rejected', message: REJECTED },
+  { when: 'whose submit is dropped', message: DROPPED },
+  { when: 'whose command fails', message: '/broken fix it' },
+]
+
+for (const { when, message } of unsubmitted) {
+  test(`a claimed message ${when} is given whole in a toast that says it is a message, and is not kept`, async ($, on) => {
+    const toasts = toasting(on)
+    const { prompts, clock, writes } = await claiming($, on, messageBatch(message))
+
+    await clock.advance(POLL_MS)
+
+    const told = toasts.map(toast => ({ saysMessage: /message/i.test(toast), holdsIt: toast.includes(message) }))
+    expect({ prompts, told, kept: lastPrompts(writes) }).toEqual({
+      prompts: [],
+      told: [{ saysMessage: true, holdsIt: true }],
+      kept: [],
+    })
+  })
+}
+
+// A slash command can run for as long as a turn, so the next claim does not
+// wait for it. Beneath the mod this one ends when the test says.
+function slowCommand(on: Hooked) {
+  let end = () => {}
+  let fail = (_: Error) => {}
+  const running = new Promise<{ text: string }>((resolve, reject) => {
+    end = () => resolve({ text: '' })
+    fail = reject
+  })
+  running.catch(() => {})
+  const started: Started[] = []
+  on('command.run', (_, e, next) => {
+    if (e.command !== 'review') return next(e)
+    started.push({ command: e.command, args: e.args })
+
+    return running
+  })
+
+  return { started, end: () => end(), fail: (why: string) => fail(new Error(why)) }
+}
+
+const SLOW = '/review the footer\nand the header'
+const SLOW_STARTED = { command: 'review', args: 'the footer\nand the header' }
+
+const nextBatches: Array<{ what: string; batch: Batch }> = [
+  { what: 'a second message', batch: { batch: 'b2', text: 'and the docs', kind: 'message' } },
+  { what: "the owner's answers", batch: { batch: 'b2', text: ANSWERS } },
+]
+
+for (const { what, batch } of nextBatches) {
+  test(`while a claimed message's slash command still runs, the next tick claims ${what}`, async ($, on) => {
+    engine(on)
+    const command = slowCommand(on)
+    const state = messageBatch(SLOW)
+    const { prompts, clock } = await session($, on, state)
+    await clock.advance(POLL_MS)
+    state.batch = batch
+
+    await clock.advance(POLL_MS)
+
+    expect({ commands: command.started, prompts }).toEqual({
+      commands: [SLOW_STARTED],
+      prompts: [{ text: batch.text, asUser: true }],
+    })
+    command.end()
+  })
+}
+
+test("a claimed message's slash command that ends later is then kept as the owner's last message", async ($, on) => {
+  engine(on)
+  const command = slowCommand(on)
+  const { clock, writes } = await session($, on, messageBatch(SLOW))
+  await clock.advance(POLL_MS)
+  const keptWhileRunning = lastPrompts(writes)
+
+  command.end()
+  await clock.settle()
+
+  expect({ keptWhileRunning, kept: lastPrompts(writes) }).toEqual({ keptWhileRunning: [], kept: [SLOW] })
+})
+
+const givenMeanwhile: Array<{
+  what: string
+  give: ($: Mod, state: Docket, poll: () => Promise<unknown>) => Promise<unknown>
+  last: string
+}> = [
+  {
+    what: 'a message claimed and submitted',
+    give: (_, state, poll) => {
+      state.batch = { batch: 'b2', text: NEXT_PROMPT, kind: 'message' }
+
+      return poll()
+    },
+    last: NEXT_PROMPT,
+  },
+  { what: 'a prompt the owner typed', give: $ => send($, typed(NEXT_PROMPT)), last: NEXT_PROMPT },
+  {
+    what: 'a message whose submit is dropped',
+    give: (_, state, poll) => {
+      state.batch = { batch: 'b2', text: DROPPED, kind: 'message' }
+
+      return poll()
+    },
+    last: SLOW,
+  },
+]
+
+for (const { what, give, last } of givenMeanwhile) {
+  test(`when a claimed message's slash command ends after ${what}, the owner's last message is the one given last that started`, async ($, on) => {
+    engine(on)
+    toasting(on)
+    const command = slowCommand(on)
+    const state = messageBatch(SLOW)
+    const seen: Request[] = []
+    const { clock, writes } = await session($, on, state, seen)
+    await run($, 'on')
+    await clock.settle()
+    await clock.advance(POLL_MS)
+    await give($, state, () => clock.advance(POLL_MS))
+    await clock.settle()
+
+    command.end()
+    await clock.settle()
+    await send($, turnEnds(MESSAGE))
+    await clock.settle()
+
+    expect({ kept: lastPrompts(writes).at(-1), posted: statesOf(seen).at(-1) }).toEqual({
+      kept: last,
+      posted: statePost({ status: 'idle', lastMessage: MESSAGE, lastPrompt: last }),
+    })
+  })
+}
+
+test("a typed prompt whose submit finishes after a later message was kept does not become the owner's last message", async ($, on) => {
+  engine(on)
+  let enter = () => {}
+  const entering = new Promise<void>(entered => {
+    enter = entered
+  })
+  const holding = (text: string) => (text === NEXT_PROMPT ? entering : undefined)
+  const { clock, writes } = await session($, on, messageBatch('and the docs'), [], undefined, undefined, undefined, { holding })
+  const submitting = send($, typed(NEXT_PROMPT))
+  await clock.advance(POLL_MS)
+
+  enter()
+  await submitting
+  await clock.settle()
+
+  expect(lastPrompts(writes)).toEqual(['and the docs'])
+})
+
+test("a claimed message's slash command that fails later is told in the terminal with the whole message", async ($, on) => {
+  engine(on)
+  const toasts = toasting(on)
+  const command = slowCommand(on)
+  const state = messageBatch(SLOW)
+  const { prompts, clock } = await session($, on, state)
+  await clock.advance(POLL_MS)
+  state.batch = { batch: 'b2', text: ANSWERS }
+  await clock.advance(POLL_MS)
+
+  command.fail('broken')
+  await clock.settle()
+
+  const told = toasts.map(toast => ({ saysMessage: /message/i.test(toast), holdsIt: toast.includes(SLOW) }))
+  expect({ prompts, told }).toEqual({
+    prompts: [{ text: ANSWERS, asUser: true }],
+    told: [{ saysMessage: true, holdsIt: true }],
+  })
+})
+
+test('a claimed message of words is still waited for before the next claim', async ($, on) => {
+  engine(on)
+  let enter = () => {}
+  const entering = new Promise<void>(entered => {
+    enter = entered
+  })
+  const holding = (text: string) => (text === 'Continue' ? entering : undefined)
+  const state = messageBatch('Continue')
+  const { prompts, clock } = await session($, on, state, [], undefined, undefined, undefined, { holding })
+  await clock.advance(POLL_MS)
+  const second: Batch = { batch: 'b2', text: 'and the docs', kind: 'message' }
+  state.batch = second
+
+  await clock.advance(POLL_MS)
+  const unclaimed = state.batch
+  enter()
+  await clock.settle()
+  await clock.advance(POLL_MS)
+
+  expect({ unclaimed, prompts }).toEqual({
+    unclaimed: second,
+    prompts: [
+      { text: 'Continue', asUser: true },
+      { text: 'and the docs', asUser: true },
+    ],
+  })
+})
+
+// By the hand-made host, as only it can say there is no such command.
+test("a claimed message naming no command is submitted whole after a lead-in, and kept as the owner's last message", async () => {
+  const { prompts, toasts, state, fire, poll } = handMadeHost(
+    '',
+    { started: true },
+    { batch: { batch: 'b1', text: '/nosuch fix it', kind: 'message' } },
+  )
+  await fire('session.start')
+
+  await poll()
+
+  expect({ prompts, toasts, kept: state.lastPrompt }).toEqual({
+    prompts: [{ text: 'Message: /nosuch fix it', asUser: true }],
+    toasts: [],
+    kept: '/nosuch fix it',
+  })
+})
+
+// The real host refuses to submit a text beginning with a slash, so only the
+// hand-made one shows that answers are not read as a command.
+test('claimed answers that begin with a slash are submitted as they are, and are not the last message', async () => {
+  const text = '/review the footer'
+  const { prompts, toasts, state, fire, poll } = handMadeHost('', { started: true }, { batch: { batch: 'b1', text } })
+  await fire('session.start')
+
+  await poll()
+
+  expect({ prompts, toasts, kept: state.lastPrompt }).toEqual({
+    prompts: [{ text, asUser: true }],
+    toasts: [],
+    kept: undefined,
   })
 })
 

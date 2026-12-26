@@ -1543,6 +1543,19 @@ body {
   max-width: 800px;
 }
 
+/* The Work tab places its projects and lines by CSS order, so that the page
+   moves no line with an open message box. A flex column collapses no margins,
+   so each project keeps only the one below it, for the same spacing. */
+[data-piece="work"],
+[data-piece="work-project"] {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-piece="work"] [data-piece="work-project"] {
+  margin-top: 0;
+}
+
 [data-piece="work-project"] > [data-part="header"] {
   align-items: baseline;
   background: none;
@@ -1824,6 +1837,72 @@ input[data-part="find"] {
   font-weight: bold;
 }
 
+/* The buttons of a session's line, messages and box look as a Backlog line's. */
+[data-part="message-button"],
+[data-part="message"] button,
+[data-part="message-box"] button {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-width: 2em;
+  padding: 0 0.4em;
+}
+
+/* The button moves to the next line whole, and with its border is no taller
+   than a line of text, except on a phone. Its focus ring is drawn inside it, as
+   the line clips what reaches outside. */
+[data-piece="work-session"] .session-line [data-part="message-button"] {
+  flex: none;
+  line-height: calc(1.45em - 2px);
+  white-space: nowrap;
+}
+
+[data-part="message-button"]:focus-visible {
+  outline-offset: -2px;
+}
+
+[data-part="message"],
+[data-part="message-box"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+[data-part="message-text"] {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+}
+
+[data-part="message"] [data-part="message-state"],
+[data-part="message"] [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+[data-part="message"] [data-part="refused"] {
+  color: var(--error-ink);
+  font-size: 12px;
+}
+
+[data-part="message-box"] textarea {
+  background: var(--field-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  field-sizing: content;
+  flex: 1 1 100%;
+  font: inherit;
+  min-height: 4em;
+  padding: 4px 10px;
+  resize: vertical;
+}
+
 [data-piece="unit"] {
   background: var(--card-ground);
   border: 1px solid var(--rule);
@@ -1921,6 +2000,12 @@ input[data-part="find"] {
 
   [data-piece="work-project"] {
     max-width: 100%;
+  }
+
+  [data-part="message-button"],
+  [data-part="message"] button,
+  [data-part="message-box"] button {
+    min-height: 32px;
   }
 
   .card {

@@ -12,8 +12,9 @@ import (
 
 // postRemove removes the session, as the owner asks: the cards the body names,
 // or all with no list, are withdrawn, and the session leaves the board once none
-// is left unsent. A session already removed is answered as done, with the seq of
-// the line that removed it. Its tab is left as it is.
+// is left unsent. Its messages not claimed are dropped. A session already removed
+// is answered as done, with the seq of the line that removed it. Its tab is left
+// as it is.
 func (s *server) postRemove(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")

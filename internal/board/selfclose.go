@@ -12,8 +12,9 @@ type CloseFailed struct {
 }
 
 // ActionCloseLeft is docket having left the tab of a session, landed or being
-// restarted, to the owner, as it is split: it holds more than one block. Its
-// data is {}.
+// restarted, to the owner, as it is split, holding more than one block, or, at
+// a restart, as the session picked up a message since it asked to land. Its data
+// is {}.
 const ActionCloseLeft = "session.close-left"
 
 // Closing is a tab docket is to close on its own: the session, its window and
@@ -36,7 +37,7 @@ func (s *State) DueClosings() []Closing {
 
 // DueClosing returns the closing of the session's tab, and whether it is due
 // now: still to be made, with the session idle, since it said so docket not
-// turned off in it and no answer picked up, and no answer waiting for it.
+// turned off in it and no answer or message picked up, and none waiting for it.
 func (s *State) DueClosing(id string) (Closing, bool) {
 	window, pending := s.pendingClose(id)
 	if !pending {
@@ -51,7 +52,8 @@ func (s *State) DueClosing(id string) (Closing, bool) {
 
 // pendingClose returns the window of the session's tab, and whether docket is
 // still to close it on its own, now or once the session is done. It is not for
-// a replaced session, for a tab that is left to the owner, nor while the
+// a replaced session, for a tab that is left to the owner, as is that of a
+// session that picked up a message since it asked to land, nor while the
 // session's state names no last message, as docket cannot then tell whether the
 // owner wrote to it.
 func (s *State) pendingClose(id string) (window string, pending bool) {
@@ -68,7 +70,7 @@ func (s *State) pendingClose(id string) (window string, pending bool) {
 	if !said || !docketsOwn(id, held.State.LastPrompt) {
 		return "", false
 	}
-	left := sess.Removed > 0 || sess.Land.CloseFailed || sess.Land.Written || sess.Land.Left || s.OffSinceLand(id) ||
+	left := sess.Removed > 0 || sess.Land.CloseFailed || sess.Land.Written || sess.Land.Left || s.OffSinceLand(id) || sess.claimedMessageSinceLand() ||
 		s.EndedSince(id, sess.Land.Typed) || sess.LastStopped > sess.Land.Typed || s.NewAsk(id) != ""
 	return window, !left
 }

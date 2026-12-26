@@ -41,6 +41,7 @@ func (s *sessions) planPosted(l log.Line) (func(), error) {
 		return nil, err
 	}
 	return func() {
+		delete(s.LeftRemoved, l.Session)
 		sess := s.session(l.Session)
 		if sess == nil {
 			sess = &session{ID: l.Session, Project: d.Project}

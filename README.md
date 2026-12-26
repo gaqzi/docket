@@ -100,9 +100,9 @@ What is still open is also in the folder `projection` beside the log,
 one JSON file for each kind of thing:
 
 - `reports.json`: reports not reviewed.
-- `answers.json`: answers no session has picked up.
-- `sessions.json`: sessions, their tabs and earlier threads, and the
-  project folders.
+- `answers.json`: answers and messages no session has picked up.
+- `sessions.json`: sessions, their tabs and earlier threads, those that
+  left while removed, and the project folders.
 - `units.json`: the last status of each piece of work.
 - `notifications.json`: the devices signed up, and the key that signs
   notifications.

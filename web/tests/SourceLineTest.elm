@@ -191,7 +191,7 @@ askingTitles =
                 asked
                     [ loaded
                         [ stackOf "a" "shop-1" "x"
-                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+                        , { session = "b", project = "/home/ba/workspace/blog", cards = [ cardOf "cb" "shop-2" "x" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
                         , stackOf "c" "shop-3" "x"
                         ]
                     , titled "shop-1" "One"
@@ -209,7 +209,7 @@ askingTitles =
                     card =
                         cardOf "c1" "shop-1" "x"
                 in
-                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] ]
+                asked [ loaded [ { session = "a", project = shop, cards = [ { card | status = Board.Sent } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ] ]
                     |> Expect.equal [ [] ]
         , test "a board that changes while a title is on its way asks nothing, and the reply asks the new source" <|
             \_ ->
@@ -387,7 +387,7 @@ cardOf id source briefing =
 
 stackOf : String -> String -> String -> Board.Session
 stackOf session source briefing =
-    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+    { session = session, project = shop, cards = [ cardOf ("c-" ++ session) source briefing ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
 
 invoiceBriefing : String
@@ -417,6 +417,7 @@ ormPost =
     , name = Nothing
     , lastPrompt = Nothing
     , lastMessageDoc = []
+    , messages = []
     }
 
 
@@ -442,6 +443,7 @@ twoSources =
     , name = Nothing
     , lastPrompt = Nothing
     , lastMessageDoc = []
+    , messages = []
     }
 
 

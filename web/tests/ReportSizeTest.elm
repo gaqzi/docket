@@ -351,7 +351,7 @@ titledOnScreen =
             , running = []
             , prefixes = [ "sh" ]
             , units = []
-            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
+            , sessions = [ { session = "s1", project = "/work/shop", cards = [ { card | id = "c1", question = "Does sh-12 need the flag?" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
             }
 
         bead : Bead
@@ -860,6 +860,14 @@ typingRuns =
               , history = [ Main.TypedChanged "c1" "8", Main.TypedChanged "c1" "80", Main.TypedChanged "c2" "d", Main.TypedChanged "c2" "db" ]
               , want = [ Main.TypedChanged "c1" "80", Main.TypedChanged "c2" "db" ]
               }
+            , { name = "a run of typing in one message box keeps only its last message"
+              , history = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s1" "go", Main.MessageSubmitted "s1" ]
+              , want = [ Main.MessageTyped "s1" "go", Main.MessageSubmitted "s1" ]
+              }
+            , { name = "typing that alternates between message boxes is all kept"
+              , history = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n", Main.MessageTyped "s1" "go" ]
+              , want = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n", Main.MessageTyped "s1" "go" ]
+              }
             , { name = "typing on a card and report text are separate runs"
               , history = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
               , want = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
@@ -1023,6 +1031,7 @@ fullBoardReport =
             , name = Nothing
             , lastPrompt = Nothing
             , lastMessageDoc = []
+            , messages = []
             }
 
         board : Board.Board

@@ -48,6 +48,14 @@ func lineOfS1(docket string) []map[string]any {
 	return []map[string]any{{"session": "s1", "formerly": []any{}, "name": "", "project": "docket", "status": "", "docket": docket}}
 }
 
+// messageableLineOfS1 is lineOfS1 once s1, having posted an ask or a state,
+// takes messages.
+func messageableLineOfS1(docket string) []map[string]any {
+	line := lineOfS1(docket)
+	line[0]["takesMessages"] = true
+	return line
+}
+
 // runningIn is the running list of a board reply.
 func (e *env) runningIn(got boardReply) []map[string]any {
 	e.t.Helper()
@@ -145,21 +153,21 @@ func TestClaim_says_whether_the_session_runs_with_docket_and_is_answered_as_with
 	const notFound, batch = `{"error":"unknown session s1"}` + "\n", `{"batch":"b1","text":"c1: a\n"}` + "\n"
 	ofOneMiB := `{"on":true` + strings.Repeat(" ", 1<<20-len(`{"on":true}`)) + `}`
 	cases := []struct {
-		name       string
-		setup      func(*env)
-		bodies     []string
-		want       reply
-		wantDocket string
+		name     string
+		setup    func(*env)
+		bodies   []string
+		want     reply
+		wantLine []map[string]any
 	}{
-		{"on, for a session with no thread", unknown, []string{`{"on":true}`}, reply{404, notFound}, "on"},
-		{"off, for a session with no thread", unknown, []string{`{"on":false}`}, reply{404, notFound}, "off"},
-		{"off, with nothing sent", asked, []string{`{"on":false}`}, reply{204, ""}, "off"},
-		{"on, with a batch sent", sent, []string{`{"on":true}`}, reply{200, batch}, "on"},
-		{"an empty object", asked, []string{`{}`}, reply{204, ""}, "unknown"},
-		{"a body of exactly 1 MiB", asked, []string{ofOneMiB}, reply{204, ""}, "on"},
-		{"a later claim replaces what is held", asked, []string{`{"on":true}`, `{"on":false}`}, reply{204, ""}, "off"},
-		{"a later claim with no body replaces it", asked, []string{`{"on":false}`, ""}, reply{204, ""}, "unknown"},
-		{"a later empty object replaces it", asked, []string{`{"on":true}`, `{}`}, reply{204, ""}, "unknown"},
+		{"on, for a session with no thread", unknown, []string{`{"on":true}`}, reply{404, notFound}, lineOfS1("on")},
+		{"off, for a session with no thread", unknown, []string{`{"on":false}`}, reply{404, notFound}, lineOfS1("off")},
+		{"off, with nothing sent", asked, []string{`{"on":false}`}, reply{204, ""}, messageableLineOfS1("off")},
+		{"on, with a batch sent", sent, []string{`{"on":true}`}, reply{200, batch}, messageableLineOfS1("on")},
+		{"an empty object", asked, []string{`{}`}, reply{204, ""}, messageableLineOfS1("unknown")},
+		{"a body of exactly 1 MiB", asked, []string{ofOneMiB}, reply{204, ""}, messageableLineOfS1("on")},
+		{"a later claim replaces what is held", asked, []string{`{"on":true}`, `{"on":false}`}, reply{204, ""}, messageableLineOfS1("off")},
+		{"a later claim with no body replaces it", asked, []string{`{"on":false}`, ""}, reply{204, ""}, messageableLineOfS1("unknown")},
+		{"a later empty object replaces it", asked, []string{`{"on":true}`, `{}`}, reply{204, ""}, messageableLineOfS1("unknown")},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -171,7 +179,7 @@ func TestClaim_says_whether_the_session_runs_with_docket_and_is_answered_as_with
 			got := e.running()
 
 			require.Equal(t, c.want, answered, "expected the last claim answered as one with no body")
-			require.Equal(t, lineOfS1(c.wantDocket), got, "expected what the claim said of docket, with no rescan")
+			require.Equal(t, c.wantLine, got, "expected what the claim said of docket, with no rescan")
 		})
 	}
 }
@@ -208,7 +216,7 @@ func TestClaim_refuses_a_body_it_cannot_read_and_claims_and_changes_nothing(t *t
 
 			e.requireRefused(refused, c.status, c.want)
 			require.Equal(t, before, e.logged(), "expected nothing claimed")
-			require.Equal(t, lineOfS1("off"), got, "expected the earlier claim still held")
+			require.Equal(t, messageableLineOfS1("off"), got, "expected the earlier claim still held")
 		})
 	}
 }

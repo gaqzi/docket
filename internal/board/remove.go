@@ -22,7 +22,8 @@ type Removed struct {
 // RemovedAt returns the seq of the line that removed the session, and whether
 // the session is removed: a remove left it no card neither sent nor withdrawn,
 // and it has posted no ask since. A session the board does not hold is removed
-// once a remove named it.
+// once a remove named it. One that has left since is not reported: LeftRemoved holds
+// it until its next ask.
 func (s *sessions) RemovedAt(id string) (int, bool) {
 	removed := 0
 	if sess := s.session(id); sess != nil {
@@ -34,10 +35,11 @@ func (s *sessions) RemovedAt(id string) (int, bool) {
 }
 
 // Removable reports whether a session.removed line of the session has something
-// to remove: the board holds the session, or the state it last said it is in.
-func (s *sessions) Removable(id string) bool {
+// to remove: the board holds the session, the state it last said it is in, or a
+// message not claimed.
+func (s *State) Removable(id string) bool {
 	_, stated := s.States[id]
-	return stated || s.session(id) != nil
+	return stated || s.session(id) != nil || s.answers.hasMessage(id)
 }
 
 // LandStoppedSince reports whether a line after seq stopped the landing of the

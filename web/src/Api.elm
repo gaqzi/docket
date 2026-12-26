@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -106,6 +106,13 @@ docketSeq metadata =
 sendRequest : String -> String -> String -> Request
 sendRequest page changeId session =
     changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
+
+
+{-| Sends the session the owner's message.
+-}
+messageRequest : String -> String -> String -> String -> Request
+messageRequest page changeId session text =
+    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/message") (Just (Encode.object [ ( "text", Encode.string text ) ]))
 
 
 {-| Closes the tab of a session docket started.

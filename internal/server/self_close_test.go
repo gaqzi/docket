@@ -292,6 +292,15 @@ func TestServer_docket_leaves_the_tab_to_the_owner(t *testing.T) {
 			e.removed(removeChange, "claude-1")
 			e.says("claude-1", e.onLandMessage(idle))
 		}, ""},
+		{"it has a message it has not picked up", func(e *rexEnv, _, _ string) {
+			e.says("claude-1", e.onLandMessage(idle))
+			e.messaged("claude-1", "Continue")
+		}, ""},
+		{"it picked up a message, and its states since still name docket's land message", func(e *rexEnv, _, _ string) {
+			e.says("claude-1", e.onLandMessage(idle))
+			e.messaged("claude-1", "/compact")
+			e.claimsAndFinishes("claude-1")
+		}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -620,6 +629,8 @@ func TestServer_what_happens_while_docket_lists_the_blocks_of_a_tab_holds_its_cl
 			[][]string{blockListArgs("window:w1"), blockListArgs("window:w1"), closeArgs("window:w1")}},
 		{"the owner writes to it", func(e *rexEnv) { e.says("claude-1", prompting("idle", "now add a test too")) },
 			[][]string{blockListArgs("window:w1")}},
+		{"the owner sends it a message", func(e *rexEnv) { e.messaged("claude-1", "Continue") },
+			[][]string{blockListArgs("window:w1")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -934,6 +945,11 @@ func TestServer_after_a_new_log_file_and_a_restart_a_tab_left_to_the_owner_is_st
 		{"docket was turned off in it", func(e *rexEnv, _, _ string) {
 			e.turnsOff("claude-1")
 		}, landing},
+		{"it picked up a message", func(e *rexEnv, _, _ string) {
+			e.says("claude-1", e.onLandMessage(idle))
+			e.messaged("claude-1", "/compact")
+			e.claimsAndFinishes("claude-1")
+		}, landing},
 		{"it ended and has linked again", func(e *rexEnv, _, token string) {
 			e.ends("claude-1")
 			e.requireOK(e.reportIn("claude-1", token))
@@ -973,7 +989,8 @@ func TestServer_after_a_new_log_file_and_a_restart_a_tab_left_to_the_owner_is_st
 
 // asFirstFormat rewrites every state file under the log's folder, the kept copies
 // too, as the docket before it closed tabs wrote them: format 1, with nothing of
-// whether the owner wrote or a close failed.
+// whether the owner wrote or a close failed, and nothing of messages or of a
+// removed session that left.
 func (e *rexEnv) asFirstFormat() {
 	e.t.Helper()
 	paths := []string{}
@@ -984,8 +1001,10 @@ func (e *rexEnv) asFirstFormat() {
 		paths = append(paths, found...)
 	}
 	added := regexp.MustCompile(`,"(CloseFailed|Written|Left)":(true|false)`)
+	later := regexp.MustCompile(`,"(LeftRemoved|MessagesChanged)":\{[^}]*\}`)
 	for _, path := range paths {
 		text := added.ReplaceAllString(readText(e.t, path), "")
+		text = later.ReplaceAllString(text, "")
 		text = regexp.MustCompile(`^\{"format":\d+,`).ReplaceAllString(text, `{"format":1,`)
 		e.writeInTemp(path, text)
 	}

@@ -366,6 +366,16 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       );
     waits(process.ppid, "s-backlog", "Plan the backlog", "permission prompt");
     waits(1, "s-fonts", "Fix fonts", "permission prompt");
+    // A name short enough for a count and the Message button beside it at 360px.
+    writeFileSync(
+      join(own.sessions, `${process.pid}.json`),
+      JSON.stringify({
+        pid: process.pid,
+        sessionId: "s-1a2b3c4d5e",
+        name: "Dispatch",
+        cwd: join(own.dir, "p", "docket"),
+      }),
+    );
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${own.url}/work`);
@@ -445,7 +455,10 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       );
     });
 
-    await test.step("a waiting count", async () => {
+    await test.step("a waiting count and the Message button", async () => {
+      // Wider than a phone, where the button is taller than a line of text.
+      await page.setViewportSize({ width: 640, height: 900 });
+
       // docket is still folded, so its header takes a count; shop's session
       // line is in sight.
       const header = docket.locator('[data-part="header"]');
@@ -476,8 +489,9 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       expect(posted.status(), "POST /api/asks should succeed").toBe(200);
       const counts = [header, line].map((of) => of.locator('[data-part="waiting"]'));
       for (const count of counts) await expect(count).toHaveText("1 thread waiting");
+      await expect(line.locator('[data-part="message-button"]')).toBeVisible();
 
-      expect(await heights(), "a count should not make its line taller").toEqual(
+      expect(await heights(), "a count or the button should not make its line taller").toEqual(
         without,
       );
       for (const count of counts) {
@@ -555,7 +569,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
         await page.setViewportSize({ width, height: 800 });
 
         expect(await partsInView(backlog), `Plan the backlog at ${width}`).toEqual({
-          parts: ["label", "status", "waiting"],
+          parts: ["label", "status", "waiting", "message-button"],
           outside: [],
           cut: [],
         });
@@ -564,11 +578,13 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
           outside: [],
           cut: [],
         });
+        const short = projectOf(page, "shop").locator(".session-line");
+        const button = await short.locator('[data-part="message-button"]').boundingBox();
+        expect(button?.height, `the button should be at least 32px high at ${width}`).toBeGreaterThanOrEqual(32);
         expect(
-          (await projectOf(page, "shop").locator(".session-line").boundingBox())
-            ?.height,
-          `a short line should stay one line high at ${width}`,
-        ).toBe(oneLine);
+          (await short.boundingBox())?.height,
+          `a short line should stay one line, as high as its button, at ${width}`,
+        ).toBe(button?.height);
       }
     });
 
@@ -586,7 +602,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
         await page.setViewportSize({ width, height: 800 });
 
         expect(await partsInView(backlog), `a long status at ${width}`).toEqual({
-          parts: ["label", "status", "waiting"],
+          parts: ["label", "status", "waiting", "message-button"],
           outside: [],
           cut: [],
         });

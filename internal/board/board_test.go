@@ -49,6 +49,11 @@ func claimed(seq int, session, batch string) log.Line {
 	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`"}`)
 }
 
+// claimedMessage is the claim of a message, claimed that of answers.
+func claimedMessage(seq int, session, batch string) log.Line {
+	return line(seq, session, "batch.claimed", `{"batch":"`+batch+`","format":"kind","kind":"message"}`)
+}
+
 func ask(id, question string) string {
 	return `{"id":"` + id + `","question":"` + question + `","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.",` +

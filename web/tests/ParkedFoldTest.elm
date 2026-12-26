@@ -334,6 +334,7 @@ sessions =
       , name = Nothing
       , lastPrompt = Nothing
       , lastMessageDoc = []
+      , messages = []
       }
     , { session = "orm-post"
       , project = "/home/ba/workspace/blog"
@@ -353,6 +354,7 @@ sessions =
       , name = Nothing
       , lastPrompt = Nothing
       , lastMessageDoc = []
+      , messages = []
       }
     ]
 

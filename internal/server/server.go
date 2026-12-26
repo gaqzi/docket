@@ -422,6 +422,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/{session}/land", s.postLand)
 	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
 	mux.HandleFunc("POST /api/sessions/{session}/remove", s.postRemove)
+	mux.HandleFunc("POST /api/sessions/{session}/message", s.postMessage)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
@@ -728,6 +729,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		}
 		body.Units = work.Shown(s.units)
 		body.Running = s.docket.lines(s.running, s.clock)
+		markTakingMessages(body.Running, s.board)
 	}
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
@@ -1152,7 +1154,8 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 	s.applyChange(w, r.PathValue("session"), board.ActionWithdrawn, board.Withdrawn{Mark: board.MarkOf(id), Cards: req.Cards})
 }
 
-// postClaim hands the session its next batch. The body is optional and says
+// postClaim hands the session its next batch, of answers or a message, also
+// when the board does not hold the session. The body is optional and says
 // whether the session runs with docket; that is held for any session, known or
 // not. The body is read before mu is taken, so that one that stalls holds up no
 // other request, and one that cannot be read claims and changes nothing.
@@ -1166,20 +1169,30 @@ func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.docket.claimed[session] = said
-	if !s.board.Knows(session) {
+	batch, ok := s.board.NextBatch(session)
+	if !ok && !s.board.Knows(session) {
 		writeError(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
-	batch, ok := s.board.NextBatch(session)
 	if !ok {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if _, err := s.record(session, board.ActionClaimed, board.Claimed{Batch: batch.ID}); err != nil {
+	if _, err := s.record(session, board.ActionClaimed, board.ClaimedOf(batch)); err != nil {
 		s.writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"batch": batch.ID, "text": batch.Text})
+	writeJSON(w, http.StatusOK, claimReply(batch))
+}
+
+// claimReply is the reply that gives out the batch: its kind only for one that
+// has a kind.
+func claimReply(batch board.Batch) map[string]string {
+	reply := map[string]string{"batch": batch.ID, "text": batch.Text}
+	if batch.Kind != "" {
+		reply["kind"] = batch.Kind
+	}
+	return reply
 }
 
 // pageChange reads who sent a change from the page and its mark. It answers,

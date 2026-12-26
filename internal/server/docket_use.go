@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"docket/internal/board"
 	"docket/internal/clock"
 	"docket/internal/work"
 )
@@ -41,6 +42,16 @@ type runningLine struct {
 	work.Running
 
 	Docket string `json:"docket"`
+	// TakesMessages says that docket would take a message for the session now.
+	TakesMessages bool `json:"takesMessages,omitempty"`
+}
+
+// markTakingMessages marks each line whose session the state takes a message
+// for.
+func markTakingMessages(lines []runningLine, state *board.State) {
+	for i := range lines {
+		lines[i].TakesMessages = state.CheckMessage(lines[i].Session) == nil
+	}
 }
 
 // markFound marks now for each session not found running before.

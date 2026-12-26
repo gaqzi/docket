@@ -149,8 +149,9 @@ func (s *server) watch(ctx context.Context) {
 // Poll takes the steps that are now due for each land docket has typed, closes
 // the tab of each landed session that is done with nothing to hand over, and
 // returns when that is done. A restart closes the old tab, unless it is split,
-// holding more than one block, or rex cannot list its blocks or close it; such a
-// tab is left to the owner. A failure is written to the server's stderr.
+// holding more than one block, its session picked up a message since it asked to
+// land, or rex cannot list its blocks or close it; such a tab is left to the
+// owner. A failure is written to the server's stderr.
 func (s *Server) Poll(ctx context.Context) {
 	s.server.poll(ctx)
 }
@@ -564,11 +565,11 @@ func (s *server) replace(ctx context.Context, l board.Landing) error {
 }
 
 // closeReplaced closes the old tab of a restart and records that, or records
-// that a split tab is left to the owner. A tab rex does not find when it lists
-// the blocks is recorded as closed, with no close asked of rex. closeError says
-// why the tab is still open when rex could not list its blocks or close it.
-// halted says that the landing was stopped or called off while rex listed the
-// blocks.
+// that the tab is left to the owner, as it is split or its session picked up a
+// message since it asked to land. A tab rex does not find when it lists the
+// blocks is recorded as closed, with no close asked of rex. closeError says why
+// the tab is still open when rex could not list its blocks or close it. halted
+// says that the landing was stopped or called off while rex listed the blocks.
 func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError string, halted bool, err error) {
 	blocks, listErr := s.rex.blockCount(ctx, l.Started.Window)
 	if s.landStoppedSince(l.Session, l.Seq) {
@@ -580,7 +581,8 @@ func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError
 	if listErr != nil {
 		return rexText(listErr), false, nil
 	}
-	if blocks > 1 {
+	// Asked after the list, so that a message picked up while rex lists counts.
+	if blocks > 1 || blocks > 0 && s.claimedMessageSinceLand(l.Session) {
 		return "", false, s.recordSessionStep(l.Session, board.ActionCloseLeft, struct{}{})
 	}
 	if blocks > 0 {
@@ -589,6 +591,13 @@ func (s *server) closeReplaced(ctx context.Context, l board.Landing) (closeError
 		}
 	}
 	return "", false, s.recordOwnClose(l.Session, l.Started.Window)
+}
+
+// claimedMessageSinceLand is board.State.ClaimedMessageSinceLand. It takes mu.
+func (s *server) claimedMessageSinceLand(session string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.board.ClaimedMessageSinceLand(session)
 }
 
 // recordOwnClose records that docket closed the session's tab, which was the

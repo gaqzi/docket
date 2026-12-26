@@ -1,15 +1,16 @@
 import type { EngineInterface, PromptSubmitInput, Register, SessionState } from 'claude-code'
 
 // The adapter between a session and the docket server: the ask tool posts
-// the asks there and returns at once; a timer claims the answers the owner
-// sent and submits each batch as one prompt. It also tells the docket what the
-// session is doing, so the page can flag one that waits.
+// the asks there and returns at once; a timer claims what the owner sent, and
+// submits a batch of answers as one prompt or starts a message as if the owner
+// had typed it. It also tells the docket what the session is doing, so the page
+// can flag one that waits.
 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
 const LAND = 'mcp__docket__land'
-// How often answers are claimed and an unanswered state or off post is sent
-// again. Docket holds its reminder longer than this after its start:
+// How often answers and messages are claimed and an unanswered state or off post
+// is sent again. Docket holds its reminder longer than this after its start:
 // reminderGrace in internal/server/handoff.go.
 const POLL_MS = 3000
 const RETRIES = 3
@@ -212,8 +213,13 @@ async function poll($: EngineInterface) {
   let answers = claimed.text
   try {
     if (claimed.status !== 200) return
-    answers = JSON.parse(claimed.text).text
-    await $.prompt.submit({ text: answers, asUser: true })
+    const batch = JSON.parse(claimed.text) as { text: string; kind?: 'message' }
+    answers = batch.text
+    // Awaited, so that the next batch is not claimed before this one has started.
+    if (batch.kind !== 'message') await $.prompt.submit({ text: answers, asUser: true })
+    else if (slashCommand(batch.text) === undefined) await startAsTyped($, batch.text, MESSAGE)
+    // A slash command can run for as long as a turn, so it is not waited for.
+    else void startAsTyped($, batch.text, MESSAGE).catch(err => $.ui.toast(notStarted(MESSAGE, err, batch.text)))
   } catch (err) {
     await $.ui.toast(`The docket's answers could not be submitted (${err}). They were: ${answers}`)
   } finally {
@@ -243,6 +249,9 @@ let state: SessionState = { status: 'idle' }
 // The text behind a mark, for an answer too long to keep with the conversation.
 let long: { session: string; mark: string; text: string } | undefined
 let written: Promise<unknown> = Promise.resolve()
+// The turns given to prompts so far, and the turn of the one last kept.
+let givenTurns = 0
+let keptTurn = 0
 let reported: Promise<void> = Promise.resolve()
 // The newest state the docket has not answered, kept to be sent again.
 let unanswered: Awaited<ReturnType<typeof gather>>
@@ -290,7 +299,12 @@ function cutPrompt(prompt: string): string {
 }
 
 // Keeps the owner's message with the transcript, starting the write at once.
-function rememberPrompt($: EngineInterface, prompt: string) {
+// Its turn is its place in the order the prompts were given: one given before a
+// prompt already kept is left out.
+function rememberPrompt($: EngineInterface, prompt: string, turn: number) {
+  if (turn < keptTurn) return
+  keptTurn = turn
+
   return holdReportsFor($.state.set(LAST_PROMPT, cutPrompt(prompt), { lasts: 'transcript' }))
 }
 
@@ -499,36 +513,40 @@ function slashCommand(prompt: string): { command: string; args: string } | undef
   return slash === null ? undefined : { command: slash[1]!, args: slash[2]! }
 }
 
-function withLeadIn(prompt: string): string {
-  return `First prompt: ${prompt}`
-}
+// What a prompt the mod starts for the owner is: its name in a toast, the
+// lead-in it goes in after when it cannot run as a command, and whether the
+// owner is told of a dropped submit.
+type Typed = { name: string; leadIn: string; tellsDrop: boolean }
+
+const FIRST: Typed = { name: 'first prompt', leadIn: 'First prompt: ', tellsDrop: false }
+const MESSAGE: Typed = { name: 'message', leadIn: 'Message: ', tellsDrop: true }
 
 /**
- * The words to submit for a first prompt whose command.run was rejected with
- * failure: the prompt after a lead-in when the host says there is no such
+ * The words to submit for a prompt whose command.run was rejected with
+ * failure: the prompt after leadIn when the host says there is no such
  * command, else undefined, as the command may exist.
  */
-export function leadInFor(prompt: string, failure: unknown): string | undefined {
+export function leadInFor(prompt: string, failure: unknown, leadIn = FIRST.leadIn): string | undefined {
   const name = slashCommand(prompt)?.command
   if (name === undefined) return undefined
   if (!String(failure).includes(`$.command.run: no command named /${name}`)) return undefined
 
-  return withLeadIn(prompt)
+  return `${leadIn}${prompt}`
 }
 
 // Runs a slash command, or submits anything else as the owner's words. Leading
 // whitespace is ignored in telling which. A prompt that begins with a slash but
-// names no command goes in whole after a lead-in. Resolves false when the
-// submit was dropped.
-async function runOrSubmit($: EngineInterface, prompt: string): Promise<boolean> {
+// names no command goes in whole after leadIn. Resolves false when the submit
+// was dropped.
+async function runOrSubmit($: EngineInterface, prompt: string, leadIn: string): Promise<boolean> {
   const submit = async (words: string) => (await $.prompt.submit({ text: words, asUser: true }))?.drop === undefined
   if (!prompt.trimStart().startsWith('/')) return submit(prompt)
   const slash = slashCommand(prompt)
-  if (slash === undefined) return submit(withLeadIn(prompt))
+  if (slash === undefined) return submit(`${leadIn}${prompt}`)
   try {
     await $.command.run(slash)
   } catch (err) {
-    const words = leadInFor(prompt, err)
+    const words = leadInFor(prompt, err, leadIn)
     if (words === undefined) throw err
 
     return submit(words)
@@ -537,19 +555,28 @@ async function runOrSubmit($: EngineInterface, prompt: string): Promise<boolean>
   return true
 }
 
-// Starts the first prompt as if the owner typed it, and tells them when it
-// could not be started.
-async function startAsTyped($: EngineInterface, prompt: string) {
+function notStarted(typed: Typed, why: unknown, prompt: string): string {
+  return `The docket could not start the ${typed.name} (${why}). It was: ${prompt}`
+}
+
+// Starts a prompt as if the owner typed it and keeps it as their last one, unless
+// one given after it is kept already, and tells them when it could not be
+// started; of a dropped submit only when typed says so.
+async function startAsTyped($: EngineInterface, prompt: string, typed: Typed) {
+  const turn = ++givenTurns
   let hasStarted: boolean
   try {
-    hasStarted = await runOrSubmit($, prompt)
+    hasStarted = await runOrSubmit($, prompt, typed.leadIn)
   } catch (err) {
-    await $.ui.toast(`The docket could not start the first prompt (${err}). It was: ${prompt}`)
+    await $.ui.toast(notStarted(typed, err, prompt))
     return
   }
-  if (!hasStarted) return
+  if (!hasStarted) {
+    if (typed.tellsDrop) await $.ui.toast(notStarted(typed, 'the submit was dropped', prompt))
+    return
+  }
   // Submitted by this mod, so the prompt.submit hook does not count it.
-  const write = rememberPrompt($, prompt)
+  const write = rememberPrompt($, prompt, turn)
   report($)
   await write
 }
@@ -560,7 +587,7 @@ async function startFirstPrompt($: EngineInterface) {
   const { value: prompt } = await $.state.get(FIRST_PROMPT)
   if (prompt === undefined || prompt === '') return
   await $.state.set(FIRST_PROMPT, '', { lasts: 'transcript' })
-  $.clock.after(0, () => void startAsTyped($, prompt))
+  $.clock.after(0, () => void startAsTyped($, prompt, FIRST))
 }
 
 export const register: Register = on => {
@@ -590,9 +617,10 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    const turn = ++givenTurns
     const result = await next(e)
     if (!('drop' in result) && isOwnersMessage(e, result.text)) {
-      const write = rememberPrompt($, result.text)
+      const write = rememberPrompt($, result.text, turn)
       report($)
       await write
     }

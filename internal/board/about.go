@@ -66,10 +66,12 @@ func (s *sessions) nameChangedAfter(id string, seq int) bool {
 	return s.Names[id].Changed > seq
 }
 
-// withAbout is the view with the session's name and, while it is flagged as
-// idle, the two messages of its state.
+// withAbout is the view with the session's name, its messages not claimed and,
+// while it is flagged as idle, the last message and the last prompt of its
+// state.
 func (s *State) withAbout(sv SessionView) SessionView {
 	sv.Name = s.Name(sv.Session)
+	sv.Messages = s.answers.messages(sv.Session)
 	if sv.IdleSince == 0 {
 		return sv
 	}

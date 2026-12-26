@@ -1432,11 +1432,11 @@ suite =
                         let
                             shop : Board.Session
                             shop =
-                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+                                { session = "s1", project = "/work/shop", cards = [ open "c1", open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
                             cafe : Board.Session
                             cafe =
-                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+                                { session = "s4", project = "/work/cafe", cards = [ open "c3", open "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
                             arrived : Main.Model
                             arrived =
@@ -1462,8 +1462,8 @@ suite =
                             arrived : Main.Model
                             arrived =
                                 arrivedAfter
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
-                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
+                                    [ { session = "s1", project = "/work/shop", cards = [ build, laterBuild, deploy ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
                         in
                         press (focusedIn arrived "c2") "j"
                             |> Expect.equal (Ok (Main.CardMoved "c3"))
@@ -1475,9 +1475,9 @@ suite =
 sharedProject : Main.Model
 sharedProject =
     withSessions
-        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s2", project = "/work/till", cards = [ open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s3", project = "/work/shop", cards = [ open "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+        [ { session = "s1", project = "/work/shop", cards = [ open "c1" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s2", project = "/work/till", cards = [ open "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s3", project = "/work/shop", cards = [ open "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
         ]
 
 
@@ -1604,17 +1604,17 @@ typingWithBeadAndReport cardId =
 boarded : Main.Model
 boarded =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", later "c2", sent "c3", answered "c4" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s2", project = "/work/q", cards = [ { card | id = "c5", source = "post-7" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
         ]
 
 
 stacked : Main.Model
 stacked =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s2", project = "/work/q", cards = [ sent "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+        [ { session = "s1", project = "/work/p", cards = [ sent "c1", later "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s2", project = "/work/q", cards = [ sent "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s3", project = "/work/r", cards = [ answered "c4", later "c5" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
         , { session = "s4"
           , project = "/work/s"
           , cards = [ { card | id = "c6", source = "story-1" }, { card | id = "c7", source = "story-2" } ]
@@ -1630,6 +1630,7 @@ stacked =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , messages = []
           }
         ]
 
@@ -1647,8 +1648,8 @@ shifted =
 answeredInTwoSessions : Main.Model
 answeredInTwoSessions =
     withSessions
-        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-        , { session = "s2", project = "/work/q", cards = [ answered "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+        [ { session = "s1", project = "/work/p", cards = [ open "c1", answered "c2" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+        , { session = "s2", project = "/work/q", cards = [ answered "c3" ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
         ]
 
 
@@ -1722,7 +1723,7 @@ undoable cardId model =
 
 withCards : List Board.Card -> Main.Model
 withCards cards =
-    withSessions [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
+    withSessions [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
 
 
 withSessions : List Board.Session -> Main.Model
@@ -1843,6 +1844,7 @@ detailed =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , messages = []
           }
         ]
 
@@ -1899,6 +1901,7 @@ optionDetailed =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , messages = []
           }
         ]
 

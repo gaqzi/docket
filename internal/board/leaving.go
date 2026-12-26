@@ -1,8 +1,10 @@
 package board
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 
 	"docket/internal/log"
 )
@@ -24,6 +26,17 @@ const (
 // Reviewed is the data of a report.reviewed line.
 type Reviewed struct {
 	ID string `json:"id"`
+}
+
+// formatRemoved is the SessionLeft.Format of the line of a removed session.
+const formatRemoved = "removed"
+
+// SessionLeft is the data of a session.left line. The line of a session that
+// left while it was removed has Format "removed" and Removed set. That of any
+// other has neither, as has every line from before this format.
+type SessionLeft struct {
+	Format  string `json:"format,omitempty"`
+	Removed bool   `json:"removed,omitempty"`
 }
 
 // UnitLeft is the data of a unit.left line.
@@ -57,7 +70,7 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	var lines []log.Entry
 	for _, id := range s.everySession() {
 		if s.isGone(id, o) && !s.hasOpen(id, o) {
-			lines = append(lines, log.Entry{Session: id, Action: ActionSessionLeft, Data: struct{}{}})
+			lines = append(lines, log.Entry{Session: id, Action: ActionSessionLeft, Data: s.leftData(id)})
 		}
 	}
 	for _, project := range slices.Sorted(maps.Keys(s.units.Statuses)) {
@@ -77,7 +90,16 @@ func (s *State) Leaving(o Outside) []log.Entry {
 	return lines
 }
 
-// everySession returns each session the state files name, each once.
+// leftData is the data of the session.left line of the session.
+func (s *sessions) leftData(id string) SessionLeft {
+	if _, removed := s.RemovedAt(id); removed {
+		return SessionLeft{Format: formatRemoved, Removed: true}
+	}
+	return SessionLeft{}
+}
+
+// everySession returns each session the state files name, each once, except one that
+// has left already and is only in LeftRemoved.
 func (s *sessions) everySession() []string {
 	ids := s.KnownSessions()
 	add := func(id string) {
@@ -107,9 +129,9 @@ func (s *sessions) isGone(id string, o Outside) bool {
 	return told || s.showsEnded(id)
 }
 
-// hasOpen reports whether an answer waits for the session, docket is landing or
-// restarting it, its restart failed and the owner has not removed it, or docket
-// is still to close its tab.
+// hasOpen reports whether an answer or a message waits for the session, docket is
+// landing or restarting it, its restart failed and the owner has not removed it,
+// or docket is still to close its tab.
 func (s *State) hasOpen(id string, o Outside) bool {
 	if _, waits := s.NextBatch(id); waits {
 		return true
@@ -128,10 +150,42 @@ func (s *State) hasOpen(id string, o Outside) bool {
 	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0
 }
 
-// planSessionLeft takes a session.left line.
+// readLeftMark is readMark for a session.left line, which has a format of its
+// own.
+func readLeftMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	format, present := keys["format"]
+	if !present {
+		return Mark{}, nil
+	}
+	if string(format) != strconv.Quote(formatRemoved) {
+		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d SessionLeft
+	if err := decode(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if !d.Removed {
+		return Mark{}, refuse(Invalid, "data of %s has the format %q and no removed", l.Action, d.Format)
+	}
+	return Mark{}, nil
+}
+
+// planSessionLeft takes a session.left line. Whether the session left removed is
+// read from the line alone, so that a replay marks what the writer marked.
 func (s *sessions) planSessionLeft(l log.Line) (func(), error) {
+	var d SessionLeft
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
 	id := l.Session
 	return func() {
+		if d.Removed {
+			s.LeftRemoved[id] = true
+		}
 		s.Board = slices.DeleteFunc(s.Board, func(sess *session) bool { return sess.ID == id })
 		s.Stated = slices.DeleteFunc(s.Stated, func(st *statedSession) bool { return st.ID == id })
 		delete(s.States, id)

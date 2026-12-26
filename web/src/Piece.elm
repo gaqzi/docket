@@ -1,4 +1,4 @@
-module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
+module Piece exposing (About, Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), Idle, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -3440,10 +3440,11 @@ noAgents =
 
 {-| The work section: a heading, then the given project pieces.
 -}
-work : { projects : List (Html msg) } -> Html msg
+work : { projects : List ( String, Html msg ) } -> Html msg
 work config =
-    section [ id "work", attribute "data-piece" "work", attribute "data-state" "default" ]
-        (h2 [] [ text "Work" ] :: config.projects)
+    Keyed.node "section"
+        [ id "work", attribute "data-piece" "work", attribute "data-state" "default" ]
+        (( "heading", h2 [] [ text "Work" ] ) :: config.projects)
 
 
 {-| One project in the work section: a header button holding a chevron, the
@@ -3459,7 +3460,7 @@ workProject :
     , waiting : Int
     , inTerminal : Bool
     , onToggle : msg
-    , sessions : List (Html msg)
+    , sessions : List ( String, Html msg )
     }
     -> Html msg
 workProject config =
@@ -3468,12 +3469,12 @@ workProject config =
         blockedOnOwner =
             List.any (\u -> Tuple.first (unitStanding u) == "blocked on you") config.units
     in
-    div
+    Keyed.node "div"
         [ class "work-project"
         , attribute "data-piece" "work-project"
         , attribute "data-state" (ifElse config.folded "folded" "unfolded")
         ]
-        (projectHeader config (blockedOnOwner || config.inTerminal)
+        (( "header", projectHeader config (blockedOnOwner || config.inTerminal) )
             :: (if config.folded then
                     []
 
@@ -3564,23 +3565,37 @@ workSummary units =
         |> List.filter (\( _, count ) -> count > 0)
 
 
-{-| One session under a project: its label, its status (shown unless empty),
-whether it runs without docket, how many asks wait on the owner (shown only
-above zero), then the given unit pieces.
+{-| One session under a project: a line with its label, its status (shown
+unless empty), whether it runs without docket, how many asks wait on the owner
+(shown only above zero) and, with `onMessage`, the Message button; then the
+given messages, message box and unit pieces. The messages and the box keep
+their places whatever comes and goes, so that the box keeps the cursor.
 -}
-workSession : { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
+workSession : WorkSessionConfig msg -> Html msg
 workSession =
     workSessionWith []
 
 
+type alias WorkSessionConfig msg =
+    { label : String
+    , status : String
+    , withoutDocket : Bool
+    , waiting : Int
+    , units : List (Html msg)
+    , onMessage : Maybe msg
+    , messages : List (Html msg)
+    , box : Maybe (Html msg)
+    }
+
+
 {-| workSession with an element id, for the page to scroll to.
 -}
-identifiedWorkSession : String -> { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
+identifiedWorkSession : String -> WorkSessionConfig msg -> Html msg
 identifiedWorkSession elementId =
     workSessionWith [ id elementId ]
 
 
-workSessionWith : List (Attribute msg) -> { label : String, status : String, withoutDocket : Bool, waiting : Int, units : List (Html msg) } -> Html msg
+workSessionWith : List (Attribute msg) -> WorkSessionConfig msg -> Html msg
 workSessionWith attributes config =
     div (class "work-session" :: attribute "data-piece" "work-session" :: attributes)
         (div [ class "session-line" ]
@@ -3603,9 +3618,88 @@ workSessionWith attributes config =
                     else
                         [ unitPart "waiting" (waitingText config.waiting) ]
                    )
+                ++ (case config.onMessage of
+                        Just onMessage ->
+                            [ messageButton config.label onMessage ]
+
+                        Nothing ->
+                            []
+                   )
             )
+            :: div [ attribute "data-part" "messages" ] config.messages
+            :: Maybe.withDefault (text "") config.box
             :: config.units
         )
+
+
+messageButton : String -> msg -> Html msg
+messageButton label onPress =
+    button
+        [ attribute "data-part" "message-button"
+        , type_ "button"
+        , attribute "aria-label" ("Message " ++ label)
+        , onClick onPress
+        ]
+        [ text "Message" ]
+
+
+{-| A message not picked up, under its session's line: its text, where it is
+(`state`, shown when given), that the page has yet to send it, why docket
+refused it or its Dismiss, and, with `onDismiss`, a Dismiss button.
+-}
+sessionMessage :
+    { text : String
+    , state : Maybe String
+    , unsent : Bool
+    , refused : Maybe String
+    , onDismiss : Maybe msg
+    }
+    -> Html msg
+sessionMessage config =
+    div [ attribute "data-part" "message" ]
+        (div [ attribute "data-part" "message-text" ] [ text ("Message: " ++ config.text) ]
+            :: List.filterMap identity
+                [ Maybe.map (unitPart "message-state") config.state
+                , if config.unsent then
+                    Just (unitPart "unsent" (unsentLabel False))
+
+                  else
+                    Nothing
+                , Maybe.map (\why -> unitPart "refused" ("Not sent: " ++ why)) config.refused
+                , Maybe.map
+                    (\onDismiss -> button [ attribute "data-part" "dismiss", type_ "button", onClick onDismiss ] [ text "Dismiss" ])
+                    config.onDismiss
+                ]
+        )
+
+
+{-| The box a message to the session called `label` is written in, with Send and
+Cancel. Enter sends, as onPlainEnter has it.
+-}
+messageBox :
+    { key : String
+    , label : String
+    , text : String
+    , onType : String -> msg
+    , onSend : msg
+    , onCancel : msg
+    , shift : Maybe (ShiftKey msg)
+    }
+    -> Html msg
+messageBox config =
+    div [ attribute "data-part" "message-box" ]
+        [ textarea
+            ([ id ("message-box-" ++ config.key)
+             , attribute "aria-label" ("Message to " ++ config.label)
+             , value config.text
+             , onInput config.onType
+             ]
+                ++ onPlainEnter config.shift config.onSend
+            )
+            []
+        , button [ attribute "data-part" "send", type_ "button", onClick config.onSend ] [ text "Send" ]
+        , button [ attribute "data-part" "cancel", type_ "button", onClick config.onCancel ] [ text "Cancel" ]
+        ]
 
 
 waitingText : Int -> String

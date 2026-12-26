@@ -38,11 +38,12 @@ func (s *State) subscribe() []*subscriber {
 			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
 			ActionReportFiled: s.reports.planFiled, ActionReviewed: s.reports.planReviewed,
 		}},
-		{name: "answers", format: 2, holds: &s.answers, takes: map[string]planner{
-			log.ActionOpened: planNothing, log.ActionStarted: s.answers.planLogStarted,
-			ActionSent: s.answers.planSent, ActionClaimed: s.answers.planClaimed,
+		{name: "answers", format: 3, holds: &s.answers, takes: map[string]planner{
+			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,
+			ActionSent: s.answers.planSent, ActionMessaged: s.answers.planMessaged, ActionClaimed: s.answers.planClaimed,
+			ActionRemoved: s.answers.planRemoved,
 		}},
-		{name: "sessions", format: 2, holds: &s.sessions, takes: map[string]planner{
+		{name: "sessions", format: 3, holds: &s.sessions, takes: map[string]planner{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			ActionClaimed: s.planClaimed,
 			ActionPosted:  s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,

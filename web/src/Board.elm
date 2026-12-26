@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -75,6 +75,7 @@ type alias Running =
     , status : String
     , waitingFor : String
     , docket : String
+    , takesMessages : Bool -- docket takes a message for it now
     }
 
 
@@ -152,6 +153,17 @@ type alias Session =
     , name : Maybe String -- the session's name; its id stands for none
     , lastPrompt : Maybe String -- the owner's last message, sent while idle
     , lastMessageDoc : RichText.Doc -- its last response, sent while idle; [] for none
+    , messages : List Message -- the owner's, not picked up, oldest first
+    }
+
+
+{-| A message the owner sent a session; batch is its id, change the change id it
+was sent with, empty for one sent without.
+-}
+type alias Message =
+    { batch : String
+    , text : String
+    , change : String
     }
 
 
@@ -262,6 +274,7 @@ mergeSession changed sessions =
                     , name = changed.name
                     , lastPrompt = changed.lastPrompt
                     , lastMessageDoc = keepEqual old.lastMessageDoc changed.lastMessageDoc
+                    , messages = changed.messages
                 }
             )
             changed
@@ -331,7 +344,7 @@ notificationsDecoder =
 
 runningDecoder : Decoder Running
 runningDecoder =
-    Decode.map7 Running
+    Decode.map8 Running
         (Decode.field "session" Decode.string)
         (Decode.oneOf [ Decode.field "formerly" (Decode.list Decode.string), Decode.succeed [] ])
         (Decode.field "name" Decode.string)
@@ -339,6 +352,7 @@ runningDecoder =
         (Decode.field "status" Decode.string)
         (optionalString "waitingFor")
         (Decode.field "docket" Decode.string)
+        (Decode.oneOf [ Decode.field "takesMessages" Decode.bool, Decode.succeed False ])
 
 
 unitDecoder : Decoder Unit
@@ -403,6 +417,15 @@ sessionDecoder =
         |> andMap (Decode.maybe (Decode.field "name" Decode.string))
         |> andMap (Decode.maybe (Decode.field "lastPrompt" Decode.string))
         |> andMap lastMessageDocDecoder
+        |> andMap (Decode.oneOf [ Decode.field "messages" (Decode.list messageDecoder), Decode.succeed [] ])
+
+
+messageDecoder : Decoder Message
+messageDecoder =
+    Decode.map3 Message
+        (Decode.field "batch" Decode.string)
+        (Decode.field "text" Decode.string)
+        (optionalString "change")
 
 
 {-| [] when the field is absent. A tree that is present but unreadable fails.
@@ -633,14 +656,21 @@ encodeNotifications notifications =
 encodeRunning : Running -> Encode.Value
 encodeRunning running =
     Encode.object
-        [ ( "session", Encode.string running.session )
-        , ( "formerly", Encode.list Encode.string running.formerly )
-        , ( "name", Encode.string running.name )
-        , ( "project", Encode.string running.project )
-        , ( "status", Encode.string running.status )
-        , ( "waitingFor", Encode.string running.waitingFor )
-        , ( "docket", Encode.string running.docket )
-        ]
+        ([ ( "session", Encode.string running.session )
+         , ( "formerly", Encode.list Encode.string running.formerly )
+         , ( "name", Encode.string running.name )
+         , ( "project", Encode.string running.project )
+         , ( "status", Encode.string running.status )
+         , ( "waitingFor", Encode.string running.waitingFor )
+         , ( "docket", Encode.string running.docket )
+         ]
+            ++ (if running.takesMessages then
+                    [ ( "takesMessages", Encode.bool True ) ]
+
+                else
+                    []
+               )
+        )
 
 
 encodeUnit : Unit -> Encode.Value
@@ -728,6 +758,25 @@ encodeSession cardEncoder session =
 
                 else
                     [ ( "lastMessageDoc", RichText.encode session.lastMessageDoc ) ]
+               )
+            ++ (if List.isEmpty session.messages then
+                    []
+
+                else
+                    [ ( "messages", Encode.list encodeMessage session.messages ) ]
+               )
+        )
+
+
+encodeMessage : Message -> Encode.Value
+encodeMessage message =
+    Encode.object
+        ([ ( "batch", Encode.string message.batch ), ( "text", Encode.string message.text ) ]
+            ++ (if message.change == "" then
+                    []
+
+                else
+                    [ ( "change", Encode.string message.change ) ]
                )
         )
 

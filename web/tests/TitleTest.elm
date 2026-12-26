@@ -15,6 +15,7 @@ suite =
         , sentSuite
         , blockedSuite
         , waitingSuite
+        , messagedTest
         ]
 
 
@@ -139,7 +140,7 @@ boardWith cards units =
     , running = []
     , prefixes = []
     , units = units
-    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ]
+    , sessions = [ { session = "s1", project = "/work/p", cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ]
     }
 
 
@@ -180,3 +181,20 @@ blockedOnYou =
     , sessionName = ""
     , progress = Nothing
     }
+
+
+messagedTest : Test
+messagedTest =
+    test "a session's messages change neither the title nor the blocked count" <|
+        \_ ->
+            let
+                board : Board.Board
+                board =
+                    boardWith [ cardIn Open ] [ blockedOnYou ]
+
+                messaged : Board.Board
+                messaged =
+                    { board | sessions = List.map (\s -> { s | messages = [ { batch = "b1", text = "Continue", change = "" } ] }) board.sessions }
+            in
+            ( Title.fromBoard messaged, Board.blockedCount messaged )
+                |> Expect.equal ( Title.fromBoard board, Board.blockedCount board )

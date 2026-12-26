@@ -97,16 +97,17 @@ func (s *State) statedViews(pick func(*statedSession) (SessionView, bool)) []Ses
 }
 
 // shownStated is the view of a session the board does not hold, while it is
-// flagged as idle.
+// flagged as idle or has a message not claimed.
 func (s *State) shownStated(st *statedSession) (SessionView, bool) {
 	since := s.States[st.ID].idleFlag()
 	sv := SessionView{Session: st.ID, Project: st.Project, Cards: []Card{}, IdleSince: since}
 	sv.Ended = since != 0 && s.showsEnded(st.ID)
-	return s.withAbout(sv), since != 0 && st.Removed == 0
+	return s.withAbout(sv), st.Removed == 0 && (since != 0 || s.answers.hasMessage(st.ID))
 }
 
 // changedStated is the view of a session the board does not hold, when it was
-// removed, or its idle flag changed or went, after seq.
+// removed, its idle flag changed or went, or a message of it was added, claimed
+// or dropped, after seq.
 func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 	sv, shown := s.shownStated(st)
 	switch {
@@ -114,7 +115,7 @@ func (s *State) changedStated(st *statedSession, seq int) (SessionView, bool) {
 		sv = SessionView{Session: st.ID, Name: s.Name(st.ID), Project: st.Project, Cards: []Card{}, Removed: true}
 		return sv, st.Removed > seq
 	case shown:
-		return sv, s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq)
+		return sv, st.Unflagged > seq || s.stateChangedAfter(st.ID, seq) || s.nameChangedAfter(st.ID, seq) || s.answers.messagesChangedAfter(st.ID, seq)
 	}
-	return sv, st.Unflagged > seq
+	return sv, st.Unflagged > seq || s.answers.messagesChangedAfter(st.ID, seq)
 }

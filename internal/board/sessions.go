@@ -44,8 +44,8 @@ const (
 	// or a landed one, on its own or when the owner asks.
 	ActionClosed = "session.closed"
 	// ActionReplaced is the successor's tab having taken over from the session.
-	// The session's own tab may still be open: split and left to the owner, or
-	// one rex could not list or close.
+	// The session's own tab may still be open: left to the owner, or one rex could
+	// not list or close.
 	ActionReplaced = "session.replaced"
 	// ActionEnded is the Claude session having ended.
 	ActionEnded = "session.ended"
@@ -103,8 +103,8 @@ type Closed struct {
 
 // Replaced is the data of a session.replaced line: the successor's token, and
 // why the old tab is still open, when rex could not list its blocks or close it.
-// A split tab left to the owner has a session.close-left line before this one,
-// and no CloseError.
+// A tab left to the owner has a session.close-left line before this one, and no
+// CloseError.
 type Replaced struct {
 	Tab        string `json:"tab"`
 	CloseError string `json:"closeError,omitempty"`
@@ -132,7 +132,7 @@ type Landing struct {
 	Next string
 	// Closed says that the session's tab is closed.
 	Closed bool
-	// Left says that docket left the session's tab to the owner, as it is split.
+	// Left says that docket left the session's tab to the owner.
 	Left bool
 }
 
@@ -154,9 +154,9 @@ type land struct {
 	// because the restart failed.
 	Over, Failed bool
 	// CloseFailed says that docket failed to close the tab of the landed session,
-	// Written that the owner wrote to it since the land, and Left that docket
-	// left the tab of a landed session, or of one it restarted, to the owner for
-	// holding more than one block.
+	// Written that a state it said since the land holds a message the owner
+	// wrote, and Left that docket left the tab of a landed session, or of one it
+	// restarted, to the owner, as session.close-left says.
 	CloseFailed, Written, Left bool
 }
 
@@ -183,6 +183,17 @@ type Started struct {
 type Linked struct {
 	Tab string `json:"tab"`
 }
+
+// ClaimedMessageSinceLand reports whether the session, if the board holds it,
+// has picked up a message since it last asked to land.
+func (s *sessions) ClaimedMessageSinceLand(id string) bool {
+	sess := s.session(id)
+	return sess != nil && sess.claimedMessageSinceLand()
+}
+
+// claimedMessageSinceLand reports whether the session has picked up a message
+// since it last asked to land, also one picked up while the land was typed.
+func (s *session) claimedMessageSinceLand() bool { return s.MessageClaimed > s.Land.Requested }
 
 func (s *sessions) session(id string) *session {
 	for _, sess := range s.Board {

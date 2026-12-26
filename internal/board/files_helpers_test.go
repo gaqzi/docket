@@ -114,6 +114,11 @@ func linked(seq int, session, token string) log.Line {
 	return line(seq, session, board.ActionLinked, `{"tab":"`+token+`"}`)
 }
 
+// leftRemoved is the line of a session that left while it was removed.
+func leftRemoved(seq int, session string) log.Line {
+	return line(seq, session, board.ActionSessionLeft, `{"format":"removed","removed":true}`)
+}
+
 func requested(seq int, session string) log.Line {
 	return plain(seq, session, board.ActionLandRequested)
 }

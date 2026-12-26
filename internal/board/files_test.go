@@ -300,8 +300,13 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 	}{
 		{"a report reviewed", "reports", []log.Line{reportFiled(1, "r1")}, line(2, "", board.ActionReviewed, `{"id":"r1"}`), `"r1"`},
 		{"an answer picked up", "answers", []log.Line{asked(1, "s1", "c1"), answered(2, "c1", "8080"), sent(3, "s1", "b1")}, claimed(4, "s1", "b1"), `"b1"`},
+		{"a message picked up", "answers", []log.Line{messaged(1, "s1", "b1", "Continue")}, claimedMessage(2, "s1", "b1"), `Continue`},
+		{"a message whose session is removed", "answers", []log.Line{said(1, "s1", `{"status":"idle"}`), messaged(2, "s1", "b1", "Continue")},
+			removed(3, "s1"), `Continue`},
 		{"a session gone", "sessions", []log.Line{asked(1, "s1", "c1"), withdrawn(2, "s1", `["c1"]`), called(3, "s1", "Fix fonts"),
 			said(4, "s1", `{"status":"idle"}`), turnedOff(5, "s1"), ended(6, "s1")}, plain(7, "s1", board.ActionSessionLeft), `"s1"`},
+		{"a removed session that left asking again", "sessions", []log.Line{said(1, "s1", `{"status":"idle"}`), removed(2, "s1"), leftRemoved(3, "s1")},
+			asked(4, "s1", "c1"), `"LeftRemoved":{"s1":true}`},
 		{"work gone", "units", []log.Line{status(1, "dk-1", "working")}, line(2, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`), `dk-1`},
 		{"a device found gone", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
 			line(2, "docket", board.ActionForgotten, `{"endpoint":"https://push.example/a"}`), `push.example`},
@@ -323,6 +328,53 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 	}
 }
 
+func TestState_Apply_keeps_that_a_session_left_removed_by_its_line_alone(t *testing.T) {
+	t.Parallel()
+	const idle = `{"status":"idle"}`
+	tests := []struct {
+		name  string
+		lines []log.Line
+		// want is what sessions.json holds of the sessions that left removed.
+		want string
+	}{
+		{"a line with no data, of a removed session", []log.Line{said(1, "s1", idle), removed(2, "s1"), plain(3, "s1", board.ActionSessionLeft)},
+			`"LeftRemoved":{}`},
+		{"a line with no data after that of one removed", []log.Line{said(1, "s1", idle), removed(2, "s1"), leftRemoved(3, "s1"),
+			said(4, "s1", idle), plain(5, "s1", board.ActionSessionLeft)}, `"LeftRemoved":{"s1":true}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, tt.lines...)
+
+			got := held(t, s, "sessions")
+
+			require.Contains(t, got, tt.want, "expected what sessions.json keeps of s1")
+		})
+	}
+}
+
+func TestState_Apply_refuses_a_session_left_line_of_a_format_it_cannot_read(t *testing.T) {
+	t.Parallel()
+	const noRemoved = `data of session.left has the format "removed" and no removed`
+	tests := []struct {
+		name, data, want string
+	}{
+		{"a format it does not know", `{"format":"nope"}`, `data of session.left has an unknown format "nope"`},
+		{"the format of another line", `{"format":"change"}`, `data of session.left has an unknown format "change"`},
+		{"the format removed with no removed", `{"format":"removed"}`, noRemoved},
+		{"the format removed with removed false", `{"format":"removed","removed":false}`, noRemoved},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := apply(t, said(1, "s1", `{"status":"idle"}`))
+
+			err := s.Apply(line(2, "s1", board.ActionSessionLeft, tt.data))
+
+			require.ErrorContains(t, err, tt.want, "expected the line refused")
+		})
+	}
+}
+
 func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t *testing.T) {
 	t.Parallel()
 	good := texts(t, apply(t, everyAction()...))
@@ -337,6 +389,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"one cut off", "notifications", string(good["notifications"][:50]), []string{"notifications.json is not whole JSON"}, ""},
 		{"one that stops before the line asked for", "units", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
 		{"one of a later docket", "reports", `{"format":3,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 3"},
+		{"answers of a later docket", "answers", `{"format":4,"seq":90,"state":{}}`, nil, "answers.json has the unknown format 4"},
 		{"one with a field docket does not know", "notifications", `{"format":2,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
@@ -373,9 +426,10 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 	require.Empty(t, s.OpenReports(), "expected no report open")
 }
 
-// A sample written by the docket that first had state files. It is never
-// changed: a later format comes with a sample of its own. The lines of the next
-// file, a line of today's among them, apply to what it holds.
+// A sample written by the docket that first had state files, with every file in
+// format 1. It is never changed: a later format comes with a sample of its own.
+// The lines of the next file, a line of today's among them, apply to what it
+// holds.
 func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-1")
@@ -401,10 +455,38 @@ func applyBoth(t *testing.T, want, got *board.State, lines []log.Line) {
 	}
 }
 
+// state-2 was written from everyAction by the docket that first let a session
+// that landed have its tab closed, with every file in format 2. It is never
+// changed. answers.json and sessions.json are since written in format 3, and the
+// other four as here.
 func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-2")
 	want := apply(t, everyAction()...)
+
+	got, _, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "answers")
+	delete(wantTexts, "sessions")
+	delete(sampleTexts, "answers")
+	delete(sampleTexts, "sessions")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files of format 2 in the shape of the sample")
+	applyBoth(t, want, got, nextDay())
+	require.NoError(t, want.CheckSame(got), "expected the board of the older lines and the new ones")
+}
+
+// state-3 was written by the docket that first sent messages to a session, with
+// answers.json and sessions.json in format 3: from everyAction, whose answer to
+// s2 is not picked up, a message to s14 sent with a change id, and s8, removed
+// there, leaving. It is never changed either.
+func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-3")
+	message := changed(messaged(len(everyAction())+1, "s14", "b3", "Continue"), "k9")
+	left := leftRemoved(message.Seq+1, "s8")
+	want := apply(t, append(everyAction(), message, left)...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -414,6 +496,37 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// withoutLeftData takes the data from each session.left line.
+func withoutLeftData(lines []log.Line) []log.Line {
+	for i := range lines {
+		if lines[i].Action == board.ActionSessionLeft {
+			lines[i].Data = []byte(`{}`)
+		}
+	}
+	return lines
+}
+
+// A docket with no format for session.left wrote those lines with no data.
+func TestLoad_the_state_files_of_an_older_docket_take_the_lines_it_wrote_after_them(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, sample string
+	}{
+		{"the first format", "testdata/state-1"},
+		{"the second format", "testdata/state-2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			after := withoutLeftData(nextDay())
+			want := apply(t, append(everyAction(), after...)...)
+
+			got := begun(t, readSample(t, tt.sample), after)
+
+			require.NoError(t, want.CheckSame(got), "expected the state of a replay of every line")
+		})
+	}
 }
 
 // fieldsOf adds to fields the path of each field encoding/json writes of a value
@@ -479,12 +592,12 @@ func linesOf(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(text), "\n"), "\n")
 }
 
-// The sample shows only the fields its lines set, so one that is left out when
+// A sample shows only the fields its lines set, so one that is left out when
 // empty would pass it unseen. A changed list comes with a new format, and a
 // sample and a list of its own.
-func TestState_StateFiles_hold_the_fields_of_the_second_format(t *testing.T) {
+func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-2/fields.txt")
+	want := linesOf(t, "testdata/state-3/fields.txt")
 
 	got := stateFields(board.New())
 
@@ -520,11 +633,14 @@ func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 		{"a running one", onBoard, outside{runs: []string{"s6"}}, []string{}},
 		{"a running one whose end is logged", append(slices.Clone(onBoard), ended(3, "s6")), outside{runs: []string{"s6"}}, []string{}},
 		{"one with an answer not picked up", []log.Line{asked(1, "s6", "c1"), answered(2, "c1", "8080"), sent(3, "s6", "b1")}, outside{}, []string{}},
+		{"one with a message not picked up", []log.Line{said(1, "s6", `{"status":"idle"}`), messaged(2, "s6", "b1", "Continue")}, outside{}, []string{}},
+		{"one whose message is claimed", []log.Line{said(1, "s6", `{"status":"idle"}`), messaged(2, "s6", "b1", "Continue"), claimedMessage(3, "s6", "b1")},
+			outside{}, []string{left}},
 		{"one docket is landing", started, outside{}, []string{}},
 		{"one docket is typing a land into", started[:3], outside{landing: []string{"s6"}}, []string{}},
 		{"one docket is restarting", append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10")), outside{}, []string{}},
 		{"one whose restart failed", failed, outside{}, []string{}},
-		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left}},
+		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left + ` {"format":"removed","removed":true}`}},
 		{"files that cannot tell, and no end logged", onBoard, outside{blind: true}, []string{}},
 		{"files that cannot tell, and its end logged", append(slices.Clone(onBoard), ended(3, "s6")), outside{blind: true}, []string{left}},
 		{"one with nothing but a state", []log.Line{said(1, "s6", `{"status":"idle"}`)}, outside{}, []string{left}},

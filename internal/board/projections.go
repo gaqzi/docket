@@ -28,7 +28,8 @@ func newProjections() projections {
 	return projections{
 		reports: reports{Open: map[string]log.Line{}},
 		States:  map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
-		EndedAt: map[string]int{}, Tabs: map[string]tab{},
+		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{},
+		answers: answers{MessagesChanged: map[string]int{}},
 		units:   units{Statuses: map[string]map[string]json.RawMessage{}},
 		resends: resends{This: map[string]log.Line{}, Last: map[string]log.Line{}},
 	}
@@ -115,16 +116,22 @@ func (s *State) Statuses() []json.RawMessage {
 	return statuses
 }
 
-// answers are the answers no session has picked up.
+// answers are the answers and the messages no session has picked up.
 type answers struct {
 	// Last is the number of the last batch id given.
 	Last int
 	// Waiting are the batches, oldest first.
 	Waiting []batch
+	// MessagesChanged holds the seq of the last line of the current log file that
+	// added, claimed or dropped a message of each session.
+	MessagesChanged map[string]int
 }
 
+// batch is what a claim gives out. Kind and Change, the change id it was sent
+// with, are set for a message only.
 type batch struct {
 	ID, Session, Text string
+	Kind, Change      string
 }
 
 func (a *answers) planLogStarted(l log.Line) (func(), error) {
@@ -147,11 +154,16 @@ func (a *answers) planClaimed(l log.Line) (func(), error) {
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
-	is := func(b batch) bool { return b.ID == d.Batch }
-	if !slices.ContainsFunc(a.Waiting, is) {
+	i := slices.IndexFunc(a.Waiting, func(b batch) bool { return b.ID == d.Batch })
+	if i < 0 {
 		return nil, refuse(NotFound, "unknown batch %s", d.Batch)
 	}
-	return func() { a.Waiting = slices.DeleteFunc(a.Waiting, is) }, nil
+	return func() {
+		if claimed := a.Waiting[i]; claimed.Kind == messageKind {
+			a.MessagesChanged[claimed.Session] = l.Seq
+		}
+		a.Waiting = slices.Delete(a.Waiting, i, i+1)
+	}, nil
 }
 
 // units are the units of work docket has found.

@@ -1395,6 +1395,14 @@ func TestServer_a_window_rex_no_longer_finds_counts_as_closed(t *testing.T) {
 			e.standIn("block-ls-status", "3")
 			e.standIn("fail-close", "Error: no server running\n")
 		}, []string{"ls --json", "window new", "block ls"}},
+		{"gone, when its session picked up a message since the land", func(e *rexEnv) {
+			e.requireOK(e.state("claude-1", busyShop))
+			e.messaged("claude-1", "Continue")
+			e.requireOK(e.claim("claude-1"))
+			e.standIn("fail-block-ls", gone)
+			e.standIn("block-ls-status", "3")
+			e.standIn("fail-close", "Error: no server running\n")
+		}, []string{"ls --json", "window new", "block ls"}},
 		{"gone once its blocks are listed", func(e *rexEnv) {
 			e.standIn("fail-close", gone)
 			e.standIn("close-status", "3")
@@ -1476,15 +1484,25 @@ func splitAndRestarted(t *testing.T, change ...func(*rexSetup)) (*rexEnv, string
 	return e, logDir
 }
 
-func TestServer_a_restart_leaves_a_split_old_tab_open_and_closable(t *testing.T) {
+// A message picked up since the land would be lost with the tab, so the restart
+// leaves it as it does a split one.
+func TestServer_a_restart_leaves_the_old_tab_open_and_closable_when_it_is_split_or_a_message_was_picked_up(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
 		// given runs once the hand-off is written.
 		given func(e *rexEnv)
 	}{
-		{"the old session runs", func(*rexEnv) {}},
-		{"the old session has ended", func(e *rexEnv) { e.ends("claude-1") }},
+		{"split, the old session running", func(e *rexEnv) { e.standIn("blocks.json", twoBlocks) }},
+		{"split, the old session ended", func(e *rexEnv) {
+			e.ends("claude-1")
+			e.standIn("blocks.json", twoBlocks)
+		}},
+		{"a message picked up since the land", func(e *rexEnv) {
+			e.requireOK(e.state("claude-1", busyShop))
+			e.messaged("claude-1", "Continue")
+			e.requireOK(e.claim("claude-1"))
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1492,7 +1510,6 @@ func TestServer_a_restart_leaves_a_split_old_tab_open_and_closable(t *testing.T)
 			e, logDir := landedEnv(t)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			tt.given(e)
-			e.standIn("blocks.json", twoBlocks)
 			calls := len(e.rexCalls())
 
 			e.poll(0)
@@ -1504,11 +1521,32 @@ func TestServer_a_restart_leaves_a_split_old_tab_open_and_closable(t *testing.T)
 				e.rexCallsAfter(calls), "the new tab, then the blocks of the old one, and no close")
 			require.Equal(t, []string{"session.started", "session.close-left", "session.replaced"}, e.actions()[len(e.actions())-3:], "left, then replaced")
 			require.NotContains(t, e.actions(), "session.closed", "no close logged")
+			require.Equal(t, "claude-1", e.lines()[len(e.lines())-3].Session, "the session of the session.started line")
 			require.Equal(t, closeLeftLine("claude-1"), e.lines()[len(e.lines())-2], "the line of the tab left")
 			require.Equal(t, loggedLine{"claude-1", "session.replaced", map[string]any{"tab": token}}, e.lines()[len(e.lines())-1], "replaced with no closeError")
 			require.Equal(t, bare(replaced), e.bareSessions("/api/board"), "replaced, closable, not ended and nothing flagged")
 		})
 	}
+}
+
+func TestServer_a_restart_leaves_the_old_tab_open_when_a_message_is_picked_up_while_rex_lists_its_blocks(t *testing.T) {
+	t.Parallel()
+	e, logDir := landedEnv(t)
+	e.requireOK(e.state("claude-1", busyShop))
+	e.messaged("claude-1", "Continue")
+	e.writeHandOff(logDir, "claude-1", handOffFile)
+	e.standIn("hold-block-ls", "")
+	calls := len(e.rexCalls())
+	wait := e.pollInBackground(0)
+	e.awaitCommand("block ls")
+
+	e.requireOK(e.claim("claude-1"))
+	e.removeStandIn("hold-block-ls")
+	wait()
+
+	require.NotContains(t, e.rexCallsAfter(calls), closeArgs("window:w1"), "rex not asked to close the old tab")
+	require.NotContains(t, e.actions(), "session.closed", "no close logged")
+	require.Equal(t, []string{"session.close-left", "session.replaced"}, e.actions()[len(e.actions())-2:], "left, then replaced")
 }
 
 func TestServer_a_split_tab_left_at_a_restart_stays_left(t *testing.T) {

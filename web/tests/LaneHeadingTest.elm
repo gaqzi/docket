@@ -21,7 +21,7 @@ suite =
     describe "a lane's heading"
         [ test "the mockup board's projects read from the home folder" <|
             \_ ->
-                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] ]
+                after [ loaded "/home/ba" [ stackIn "/home/ba/workspace/shop", { session = "s2", project = "/home/ba/workspace/blog", cards = [ { card | id = "c4" } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ] ]
                     |> Query.findAll [ part "project" ]
                     |> Expect.all
                         [ Query.count (Expect.equal 2)
@@ -82,6 +82,7 @@ suite =
                           , name = Nothing
                           , lastPrompt = Nothing
                           , lastMessageDoc = []
+                          , messages = []
                           }
                         ]
                     ]
@@ -115,7 +116,7 @@ card =
 
 stackIn : String -> Board.Session
 stackIn project =
-    { session = "s1", project = project, cards = [ card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+    { session = "s1", project = project, cards = [ card ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
 
 loaded : String -> List Board.Session -> Main.Msg

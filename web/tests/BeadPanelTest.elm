@@ -423,6 +423,7 @@ linking =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , messages = []
           }
         , { session = "s2"
           , project = "/work/blog"
@@ -439,6 +440,7 @@ linking =
           , name = Nothing
           , lastPrompt = Nothing
           , lastMessageDoc = []
+          , messages = []
           }
         ]
     }

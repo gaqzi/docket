@@ -119,7 +119,8 @@ func everyAction() []log.Line {
 }
 
 // nextDay is the file after that of everyAction, from the line after its last.
-// It takes out what is over with, and changes what it kept.
+// It takes out what is over with, and changes what it kept. s8 and s13, both
+// removed, leave, and s8 then asks again.
 func nextDay() []log.Line {
 	lines := []log.Line{
 		line(0, "", log.ActionOpened, `{}`),
@@ -127,7 +128,9 @@ func nextDay() []log.Line {
 		plain(0, "s1", board.ActionSessionLeft),
 		plain(0, "s4", board.ActionSessionLeft),
 		plain(0, "s6", board.ActionSessionLeft),
+		leftRemoved(0, "s8"),
 		plain(0, "s12", board.ActionSessionLeft),
+		leftRemoved(0, "s13"),
 		line(0, "", board.ActionUnitLeft, `{"project":"/work/shop","unit":"dk-1"}`),
 		line(0, "", board.ActionProjectKnown, `{"dir":"/work/blog"}`),
 
@@ -147,6 +150,12 @@ func nextDay() []log.Line {
 		closedByDocket(0, "s9"),
 		replacedBy(0, "s9", "dk-10"),
 		linked(0, "s15", "dk-10"),
+		// A message never picked up, one claimed and one dropped by a removal.
+		changed(messaged(0, "s14", "b5", "Continue"), "k9"),
+		messaged(0, "s3", "b6", "Carry on"),
+		claimedMessage(0, "s3", "b6"),
+		messaged(0, "s10", "b7", "Stop there"),
+		removed(0, "s10"),
 		removed(0, "s5"),
 		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
 		reportFiled(0, "r3"),
@@ -162,6 +171,7 @@ func nextDay() []log.Line {
 		typed(0, "s15"),
 		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}`),
 		line(0, "s15", "session.close-left", `{}`),
+		asked(0, "s8", "c11"),
 	}
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i

@@ -177,9 +177,25 @@ type Prioritized struct {
 	Priority int    `json:"priority"`
 }
 
-// Claimed is the data of a batch.claimed line.
+// formatClaimedKind is the Claimed.Format value of a batch.claimed line that
+// carries the kind of what is claimed.
+const formatClaimedKind = "kind"
+
+// Claimed is the data of a batch.claimed line. The line of a message has Format
+// formatClaimedKind and Kind "message". That of answers has neither, as has every
+// line from before this format.
 type Claimed struct {
-	Batch string `json:"batch"`
+	Batch  string `json:"batch"`
+	Format string `json:"format,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+}
+
+// ClaimedOf returns the data of the line that claims the batch.
+func ClaimedOf(batch Batch) Claimed {
+	if batch.Kind != messageKind {
+		return Claimed{Batch: batch.ID}
+	}
+	return Claimed{Batch: batch.ID, Format: formatClaimedKind, Kind: batch.Kind}
 }
 
 // PageFolder is the Filed.Page value that says the page as it stood is kept in
@@ -275,8 +291,9 @@ type CardDetail struct {
 // last said it is idle, docket has not been turned off in it since, each of its
 // cards is sent or withdrawn, it is not replaced, and it shows neither Landing
 // nor a LandNote of having landed or of waiting for its hand-off. It is then the
-// time, in unix ms, of the state that began the current run of idle states. A
-// session the board does not hold has only its id, the project it posted and,
+// time, in unix ms, of the state that began the current run of idle states.
+// Messages are those not claimed, oldest first. A session the board does not
+// hold has only its id, its name, the project it posted, its Messages and,
 // while flagged, IdleSince, with Ended if it has ever ended or been closed.
 type SessionView struct {
 	Session string `json:"session"`
@@ -297,6 +314,7 @@ type SessionView struct {
 	Closable       bool             `json:"closable,omitempty"`
 	Ended          bool             `json:"ended,omitempty"`
 	ReplacedBy     string           `json:"replacedBy,omitempty"`
+	Messages       []Message        `json:"messages,omitempty"`
 	// Removed says that the owner removed the session; it then carries no cards
 	// and nothing else but its id, name and project.
 	Removed bool `json:"removed,omitempty"`
@@ -309,10 +327,12 @@ type View struct {
 	Sessions []SessionView `json:"sessions"`
 }
 
-// Batch is a sent set of answers waiting to be claimed, with the prompt text.
+// Batch is a sent set of answers or a message waiting to be claimed, with the
+// prompt text. Kind is "message" for a message and "" for answers.
 type Batch struct {
 	ID   string
 	Text string
+	Kind string
 }
 
 type entry struct {
@@ -360,6 +380,9 @@ type session struct {
 	// the board; LastStopped is that of the last line that stopped its landing:
 	// a remove, or an end with no finished hand-off.
 	Removed, LastStopped int
+	// MessageClaimed is the seq of the last line by which the session picked up
+	// a message, 0 when it never has.
+	MessageClaimed int `json:",omitempty"`
 }
 
 // sessions is what docket keeps of each session.
@@ -384,6 +407,9 @@ type sessions struct {
 	Tabs map[string]tab
 	// Folders are the project folders docket knows.
 	Folders []string
+	// LeftRemoved holds each session that left while it was removed, until its
+	// next ask.
+	LeftRemoved map[string]bool
 }
 
 // tab is a tab docket opened.
@@ -542,7 +568,7 @@ func lineID(l log.Line) string {
 // Shown returns the board as the page first loads it: every session not removed,
 // each with its cards that are neither sent nor withdrawn, then, in the order of
 // their first state line, each session the board does not hold that is flagged
-// as idle. Its lists are never nil.
+// as idle or has a message not claimed. Its Cards and Sessions are never nil.
 func (s *State) Shown() View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.Board {
@@ -558,11 +584,14 @@ func (s *State) Shown() View {
 // ChangedSince returns the cards changed by a line after seq, or quoting a card
 // so changed, whatever their status, under their sessions; a session with none
 // is left out unless its state changed, it was linked, or what is shown of its
-// land, its end or its replacement changed after seq.
+// land, its end or its replacement changed after seq, or a message of it was
+// added, claimed or dropped after it.
 // A removed session is listed, marked Removed and with no cards, only when it
 // was removed after seq. A session the board does not hold is also listed, after
-// the others: flagged as idle when its state changed after seq, and without
-// IdleSince when its flag went after seq. Its lists are never nil.
+// the others: flagged as idle when its state changed after seq, without
+// IdleSince when its flag went after seq, and with what messages it has when
+// one was added, claimed or dropped after seq. Its Cards and Sessions are never
+// nil.
 func (s *State) ChangedSince(seq int) View {
 	v := View{Seq: s.seq, Sessions: []SessionView{}}
 	for _, sess := range s.Board {
@@ -572,7 +601,7 @@ func (s *State) ChangedSince(seq int) View {
 			}
 			continue
 		}
-		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || sess.Changed > seq {
+		if sv := s.view(sess, func(e *entry) bool { return e.changedAfter(seq) }); len(sv.Cards) > 0 || s.stateChangedAfter(sess.ID, seq) || s.nameChangedAfter(sess.ID, seq) || s.answers.messagesChangedAfter(sess.ID, seq) || sess.Changed > seq {
 			v.Sessions = append(v.Sessions, s.withMarks(sess, sv))
 		}
 	}
@@ -635,11 +664,12 @@ func (s *State) Card(id string) (Card, bool) {
 	return e.cardCopy(), true
 }
 
-// NextBatch returns the session's oldest unclaimed batch.
+// NextBatch returns the session's oldest unclaimed batch, of answers or a
+// message, also for a session the board does not hold.
 func (s *State) NextBatch(id string) (Batch, bool) {
 	for _, b := range s.answers.Waiting {
 		if b.Session == id {
-			return Batch{ID: b.ID, Text: b.Text}, true
+			return Batch{ID: b.ID, Text: b.Text, Kind: b.Kind}, true
 		}
 	}
 	return Batch{}, false
@@ -676,6 +706,10 @@ func markOf(l log.Line) (Mark, error) {
 		return readFiledMark(l)
 	case ActionSessionState:
 		return readStateMark(l)
+	case ActionSessionLeft:
+		return readLeftMark(l)
+	case ActionClaimed:
+		return readClaimedMark(l)
 	}
 	return readMark(l)
 }
@@ -695,6 +729,30 @@ func readMark(l log.Line) (Mark, error) {
 		return Mark{}, err
 	}
 	return mark, nil
+}
+
+// readClaimedMark is readMark for a batch.claimed line, which has a format of
+// its own.
+func readClaimedMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	format, present := keys["format"]
+	if !present {
+		return Mark{}, nil
+	}
+	if string(format) != strconv.Quote(formatClaimedKind) {
+		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	var d Claimed
+	if err := decode(l, &d); err != nil {
+		return Mark{}, err
+	}
+	if d.Kind != messageKind {
+		return Mark{}, refuse(Invalid, "data of %s has the format %q and the kind %q, not %q", l.Action, d.Format, d.Kind, messageKind)
+	}
+	return Mark{}, nil
 }
 
 // planPosted takes an asks.posted line for the cards.

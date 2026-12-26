@@ -527,6 +527,29 @@ suite =
                 shown
                     |> Query.findAll [ piece "unit", containing [ part "progress" ] ]
                     |> Query.count (Expect.atLeast 1)
+        , test "the Work section shows the Message button and an open message box" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.findAll [ part "message-button" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ part "message-box" ] >> Query.count (Expect.atLeast 1)
+                        ]
+        , describe "the Work section shows a message in each state"
+            (List.map
+                (\( name, kind, words ) ->
+                    test name <|
+                        \_ ->
+                            shown
+                                |> Query.findAll [ part "message", containing [ part kind, containing [ text words ] ] ]
+                                |> Query.count (Expect.atLeast 1)
+                )
+                [ ( "not picked up yet", "message-state", "not picked up yet" )
+                , ( "the session has ended", "message-state", "not picked up, the session has ended" )
+                , ( "the session was replaced", "message-state", "not picked up, the session was replaced" )
+                , ( "not sent yet", "unsent", "Not sent yet" )
+                , ( "refused", "refused", "Not sent: " )
+                ]
+            )
         , test "the Work section has a unit line for each standing in the icon table" <|
             \_ ->
                 shown

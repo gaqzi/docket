@@ -2321,6 +2321,24 @@ suite =
                             , Query.find [ id "card-c3" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "none") ]
                             , Query.find [ id "card-c3" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 0)
                             ]
+            , describe "a typed answer that holds a colon"
+                (List.map
+                    (\{ name, shown, answer } ->
+                        test name <|
+                            \_ ->
+                                viewAfter
+                                    (Main.BoardLoaded Nothing (Ok { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] })
+                                        :: shown
+                                        ++ [ Main.TypedChanged "c2" answer ]
+                                    )
+                                    |> Query.find [ id "card-c2" ]
+                                    |> Query.find [ tag "textarea" ]
+                                    |> Query.has [ attribute (Html.Attributes.value answer) ]
+                    )
+                    [ { name = "the field holds all of it with no option's details shown", shown = [], answer = "3: use http://x:80" }
+                    , { name = "the field holds all of it beside a shown option whose text holds a colon", shown = [ Main.OptionDetailsKeyed "c2" "use http://y:90" ], answer = "retry" }
+                    ]
+                )
             , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
                 \_ ->
                     let
@@ -3207,7 +3225,7 @@ session cards =
 
 sessionIn : String -> String -> List Board.Card -> Board.Session
 sessionIn id project cards =
-    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+    { session = id, project = project, cards = cards, waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
 
 {-| Session s1 waiting for this, with these cards.

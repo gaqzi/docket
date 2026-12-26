@@ -398,37 +398,47 @@ sampleWorkTree noop =
             , inTerminal = True
             , onToggle = noop
             , sessions =
-                [ Piece.workSession
-                    { label = "Shop dispatch"
-                    , status = "busy"
-                    , withoutDocket = False
-                    , waiting = 2
-                    , units =
-                        [ sampleLine noop True (sampleUnit "done" "" "" False)
-                        , sampleLine noop False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
-                        , sampleLine noop False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
-                        , sampleLine noop False (withId "dk-15" (sampleUnit "blocked" "" "" False))
-                        , sampleLine noop False (withId "dk-16" (withProgress (sampleUnit "working" "" "" False)))
-                        , sampleLine noop False (withId "dk-17" (sampleUnit "landed" "" "" False))
-                        , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
-                        , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
-                        ]
-                    }
-                , Piece.workSession
-                    { label = "Fix fonts"
-                    , status = "waiting: permission prompt"
-                    , withoutDocket = True
-                    , waiting = 0
-                    , units = []
-                    }
-                , Piece.workSession
-                    { label = "no session"
-                    , status = ""
-                    , withoutDocket = False
-                    , waiting = 0
-                    , units = []
-                    }
-                ]
+                List.indexedMap (\index session -> ( String.fromInt index, session ))
+                    [ Piece.workSession
+                        { label = "Shop dispatch"
+                        , status = "busy"
+                        , withoutDocket = False
+                        , waiting = 2
+                        , onMessage = Just noop
+                        , messages = []
+                        , box = Nothing
+                        , units =
+                            [ sampleLine noop True (sampleUnit "done" "" "" False)
+                            , sampleLine noop False (withId "dk-13" (sampleUnit "blocked" "human" "" False))
+                            , sampleLine noop False (withId "dk-14" (sampleUnit "blocked" "" "14:30" False))
+                            , sampleLine noop False (withId "dk-15" (sampleUnit "blocked" "" "" False))
+                            , sampleLine noop False (withId "dk-16" (withProgress (sampleUnit "working" "" "" False)))
+                            , sampleLine noop False (withId "dk-17" (sampleUnit "landed" "" "" False))
+                            , sampleLine noop False (withId "dk-18" (sampleUnit "working" "" "" True))
+                            , sampleLine noop False (withId "dk-19" (sampleUnit "paused" "" "" False))
+                            ]
+                        }
+                    , Piece.workSession
+                        { label = "Fix fonts"
+                        , status = "waiting: permission prompt"
+                        , withoutDocket = True
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Nothing
+                        , messages = sampleMessages noop
+                        , box = Just (sampleMessageBox noop)
+                        }
+                    , Piece.workSession
+                        { label = "no session"
+                        , status = ""
+                        , withoutDocket = False
+                        , waiting = 0
+                        , units = []
+                        , onMessage = Nothing
+                        , messages = []
+                        , box = Nothing
+                        }
+                    ]
             }
         , Piece.workProject
             { name = "blog"
@@ -449,6 +459,37 @@ sampleWorkTree noop =
             , sessions = []
             }
         ]
+
+
+{-| A message in each of its states.
+-}
+sampleMessages : msg -> List (Html msg)
+sampleMessages noop =
+    let
+        waiting : { text : String, state : Maybe String, unsent : Bool, refused : Maybe String, onDismiss : Maybe msg }
+        waiting =
+            { text = "Continue with the tests", state = Just "not picked up yet", unsent = False, refused = Nothing, onDismiss = Nothing }
+    in
+    List.map Piece.sessionMessage
+        [ waiting
+        , { waiting | state = Just "not picked up, the session has ended", onDismiss = Just noop }
+        , { waiting | state = Just "not picked up, the session was replaced", onDismiss = Just noop }
+        , { waiting | state = Nothing, unsent = True }
+        , { waiting | state = Nothing, refused = Just "unknown session s1", onDismiss = Just noop }
+        ]
+
+
+sampleMessageBox : msg -> Html msg
+sampleMessageBox noop =
+    Piece.messageBox
+        { key = "guide"
+        , label = "Fix fonts"
+        , text = "Skip the docs"
+        , onType = \_ -> noop
+        , onSend = noop
+        , onCancel = noop
+        , shift = Nothing
+        }
 
 
 sampleLine : msg -> Bool -> Board.Unit -> Html msg

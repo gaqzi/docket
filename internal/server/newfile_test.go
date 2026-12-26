@@ -658,7 +658,8 @@ func TestServer_after_a_new_file_a_restart_refuses_to_withdraw_a_withdrawn_card_
 // s4 landed and the page closed it; s5's restart failed; s6 was replaced by s7;
 // s9 is landing and could not be asked for its hand-off; s11 and s13 have landed
 // and their tabs are open. s8 is removed. s14 is a session docket did not start,
-// idle with its message and its prompt in different rows. s2 and s14 have names.
+// idle with its message and its prompt in different rows, and has a message not
+// picked up. s2 and s14 have names.
 func everyRow() []row {
 	of := func(session, action string) row { return row{session, action, `{}`} }
 	state := func(session, data string) row { return row{session, "session.state", data} }
@@ -704,6 +705,7 @@ func everyRow() []row {
 		state("s14", `{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","format":"prompt","project":"/work/shop"}`),
 		state("s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","format":"prompt","project":"/work/shop"}`),
 		{"s14", "session.named", `{"name":"Fix colours"}`},
+		{"p1", "session.messaged", `{"session":"s14","batch":"b3","text":"Continue"}`},
 	}, typed("s3", "dk-3"), []row{
 		ask("s3", "c4"),
 		{"s3", "land.called-off", `{"card":"c4"}`},
@@ -833,4 +835,5 @@ func TestServer_after_every_action_a_new_file_and_a_restart_show_the_board_as_be
 	require.Equal(t, want, got, "expected the board of the restarted docket to be the running one's")
 	require.Equal(t, report, e.do("GET", "/api/reports/r1", "p1", ""), "expected the report as before")
 	e.requireJSON(`{"batch":"b2","text":"c3: b\n"}`, e.claim("s2"), 200)
+	e.requireJSON(`{"batch":"b3","text":"Continue","kind":"message"}`, e.claim("s14"), 200)
 }

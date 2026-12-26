@@ -46,6 +46,7 @@ suite =
         , encodeSuite
         , startedSuite
         , runningSuite
+        , messagesSuite
         ]
 
 
@@ -62,7 +63,7 @@ runningSuite =
                     |> Expect.equal
                         (Ok
                             [ fontsSession
-                            , { session = "s2", formerly = [], name = "", project = "docket", status = "", waitingFor = "", docket = "unknown" }
+                            , { session = "s2", formerly = [], name = "", project = "docket", status = "", waitingFor = "", docket = "unknown", takesMessages = False }
                             ]
                         )
         , describe "are kept by the encoding that is read back"
@@ -93,7 +94,7 @@ runningSuite =
 
 fontsSession : Board.Running
 fontsSession =
-    { session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off" }
+    { session = "s1", formerly = [ "s0" ], name = "Fix fonts", project = "shop", status = "waiting", waitingFor = "permission prompt", docket = "off", takesMessages = False }
 
 
 runningBoard : List Board.Running -> Board.Board
@@ -170,7 +171,7 @@ startedSuite =
 
 started : Board.Session
 started =
-    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+    { session = "s2", project = "/work/docket", cards = [], waiting = Nothing, firstPrompt = Just "fix it", landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
 
 
 landing : Board.Session
@@ -268,6 +269,7 @@ decoderSuite =
                               , name = Nothing
                               , lastPrompt = Nothing
                               , lastMessageDoc = []
+                              , messages = []
                               }
                             ]
                         }
@@ -630,8 +632,9 @@ encodeSuite =
                               , name = Nothing
                               , lastPrompt = Nothing
                               , lastMessageDoc = []
+                              , messages = []
                               }
-                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+                            , { session = "s2", project = "/work/q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
                             ]
                         }
                 in
@@ -654,8 +657,8 @@ encodeSuite =
                                     , prefixes = []
                                     , units = []
                                     , sessions =
-                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
-                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] }
+                                        [ { session = "s1", project = "p", cards = [], waiting = Just { waitingFor = "permission prompt", message = "m", messageDoc = [ RichText.Rule ] }, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
+                                        , { session = "s2", project = "q", cards = [], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] }
                                         ]
                                     }
                             in
@@ -667,7 +670,7 @@ encodeSuite =
             )
         , test "writes a card's briefing under briefing and not blocks" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "the server story", briefingDoc = RichText.fromText "the server story", question = "Q", options = [ "x" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"briefing\":\"the server story\"" >> Expect.equal True
@@ -696,7 +699,7 @@ encodeSuite =
 
                     board : Board.Board
                     board =
-                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                        { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ c ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ] }
                 in
                 Board.encode board
                     |> Expect.all
@@ -753,6 +756,7 @@ encodeSuite =
                               , name = Nothing
                               , lastPrompt = Nothing
                               , lastMessageDoc = []
+                              , messages = []
                               }
                             ]
                         }
@@ -762,7 +766,7 @@ encodeSuite =
                     |> Expect.equal (Ok board)
         , test "writes a detail's option only when it has one" <|
             \_ ->
-                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [] } ] }
+                Board.encode { notifications = Nothing, undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [ { session = "s1", project = "p", cards = [ { id = "c1", source = "a", briefing = "b", briefingDoc = RichText.fromText "b", question = "Q", options = [ "x", "y" ], recommendation = "x", why = "w", whyDoc = RichText.fromText "w", details = [ { title = "T", body = "B", bodyDoc = RichText.fromText "B", option = Just "y" }, { title = "U", body = "C", bodyDoc = RichText.fromText "C", option = Nothing } ], status = Open, answer = "", kind = "", follows = Nothing } ], waiting = Nothing, firstPrompt = Nothing, landing = False, landNote = Nothing, closable = False, removed = False, ended = False, replacedBy = Nothing, idleSince = Nothing, name = Nothing, lastPrompt = Nothing, lastMessageDoc = [], messages = [] } ] }
                     |> Encode.encode 0
                     |> Expect.all
                         [ String.contains "\"option\":\"y\"" >> Expect.equal True
@@ -877,3 +881,90 @@ bareUnit =
 progress : Board.Progress
 progress =
     { stories = 4, storiesDone = 2, lastStep = "dk-9.3", started = Time.millisToPosix 1798272000000, timedTo = Time.millisToPosix 1798286400000, worked = 7800, waited = 1500, storyTimes = [ 3000, 4200 ] }
+
+
+messagesSuite : Test
+messagesSuite =
+    describe "a session's messages, and whether its running line takes one"
+        [ test "are read from the reply" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[],"messages":[{"batch":"b1","text":"one","change":"p1:1"},{"batch":"b2","text":"two\\nlines"}]}],"running":[
+                    {"session":"s1","name":"","project":"docket","status":"idle","docket":"on","takesMessages":true}
+                ]}"""
+                    |> Result.map (\board -> ( List.map .takesMessages board.running, List.map .messages board.sessions ))
+                    |> Expect.equal (Ok ( [ True ], [ [ { batch = "b1", text = "one", change = "p1:1" }, { batch = "b2", text = "two\nlines", change = "" } ] ] ))
+        , test "are none in a board saved before them" <|
+            \_ ->
+                Decode.decodeString Board.decoder """{"seq":2,"sessions":[{"session":"s1","project":"p","cards":[]}]}"""
+                    |> Result.map (.sessions >> List.map .messages)
+                    |> Expect.equal (Ok [ [] ])
+        , describe "are kept by the encoding that is read back"
+            (List.map
+                (\( name, encode ) ->
+                    test name <|
+                        \_ ->
+                            encode messagedBoard
+                                |> Decode.decodeValue Board.decoder
+                                |> Expect.equal (Ok messagedBoard)
+                )
+                [ ( "Board.encode", Board.encode )
+                , ( "Board.encodeByRef", Board.encodeByRef )
+                ]
+            )
+        , test "are written only where set" <|
+            \_ ->
+                Board.encode messagedBoard
+                    |> Decode.decodeValue
+                        (Decode.map2 Tuple.pair
+                            (Decode.field "running" (Decode.list (Decode.maybe (Decode.field "takesMessages" Decode.bool))))
+                            (Decode.field "sessions" (Decode.list (Decode.maybe (Decode.map (always True) (Decode.field "messages" Decode.value)))))
+                        )
+                    |> Expect.equal (Ok ( [ Just True, Nothing ], [ Just True, Nothing ] ))
+        , test "are written with a change id only where they have one" <|
+            \_ ->
+                Board.encode messagedBoard
+                    |> Decode.decodeValue
+                        (Decode.field "sessions"
+                            (Decode.index 0
+                                (Decode.field "messages" (Decode.list (Decode.maybe (Decode.field "change" Decode.string))))
+                            )
+                        )
+                    |> Expect.equal (Ok [ Just "p1:1", Nothing ])
+        , describe "of a session are the changes reply's after a merge"
+            (List.map
+                (\( name, held, changed ) ->
+                    test name <|
+                        \_ ->
+                            Board.merge (startedBoard [ changed ]) (startedBoard held)
+                                |> .sessions
+                                |> Expect.equal [ changed ]
+                )
+                [ ( "as a session new to the board", [], messaged )
+                , ( "as a session the board holds that now has a message", [ started ], messaged )
+                , ( "as a session the board holds whose last message went", [ messaged ], started )
+                ]
+            )
+        ]
+
+
+messaged : Board.Session
+messaged =
+    { started | messages = [ { batch = "b1", text = "one", change = "p1:1" }, { batch = "b2", text = "two", change = "" } ] }
+
+
+messagedBoard : Board.Board
+messagedBoard =
+    let
+        taking : Board.Running
+        taking =
+            Fixtures.running "s1"
+    in
+    { notifications = Nothing
+    , undo = Nothing
+    , seq = 2
+    , home = ""
+    , running = [ { taking | takesMessages = True }, Fixtures.running "s2" ]
+    , prefixes = []
+    , units = []
+    , sessions = [ messaged, { started | session = "s3" } ]
+    }

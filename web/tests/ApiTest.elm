@@ -151,6 +151,21 @@ suite =
                 Api.closeRequest "page-1" "page-1:1" "x/../../cards/c3/later?"
                     |> .url
                     |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/close"
+        , test "the message request posts {text} to the session with the page and change ids" <|
+            \_ ->
+                Api.messageRequest "page-1" "page-1:4" "s1" "Continue\nwith the tests"
+                    |> Expect.equal
+                        { method = "POST"
+                        , url = "/api/sessions/s1/message"
+                        , headers = [ ( "Docket-Page", "page-1" ), ( "Docket-Change", "page-1:4" ) ]
+                        , body = Just (Encode.object [ ( "text", Encode.string "Continue\nwith the tests" ) ])
+                        , timeout = Just 10000
+                        }
+        , test "the message request percent-encodes the session id so it stays one path segment" <|
+            \_ ->
+                Api.messageRequest "page-1" "page-1:1" "x/../../cards/c3/later?" "hi"
+                    |> .url
+                    |> Expect.equal "/api/sessions/x%2F..%2F..%2Fcards%2Fc3%2Flater%3F/message"
         , test "the later request posts to the card with the page id header and no body" <|
             \_ ->
                 Api.laterRequest "page-1" "page-1:2" "c2"

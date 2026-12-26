@@ -351,6 +351,7 @@ cardOf change =
         , onFieldBlur = OtherMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = OtherMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""

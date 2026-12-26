@@ -382,6 +382,7 @@ drawn answer content card =
         , onFieldBlur = Other
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = content, onPress = Pressed }
+        , above = ""
         , shift = Nothing
         , optionKeys = []
         , typed = ""

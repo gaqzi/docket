@@ -30,6 +30,7 @@ import Ports
 import Priorities
 import Process
 import Push
+import Repeats
 import Set exposing (Set)
 import Slots
 import Start
@@ -8230,11 +8231,19 @@ viewSession model session sources slots =
 
         viewGroup : ( Card, List Card ) -> List Slots.Slot -> Piece.Source Msg
         viewGroup ( first, members ) cardSlots =
+            let
+                above : Repeats.Above
+                above =
+                    Repeats.above { project = session.project, prefixes = model.board.prefixes }
+                        first.source
+                        (Maybe.withDefault "" (Dict.get first.source model.beadTitles))
+                        first.briefingDoc
+            in
             { name = first.source
             , title = Dict.get first.source model.beadTitles
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) model.openBriefings
-            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
             }
     in
     (session.firstPrompt
@@ -8372,8 +8381,8 @@ removeOf model session =
     }
 
 
-viewCard : Model -> Session -> Int -> Card -> Html Msg
-viewCard model session position card =
+viewCard : Model -> Session -> Repeats.Above -> Int -> Card -> Html Msg
+viewCard model session above position card =
     -- Lazy, with arguments that stay the same values across keystrokes in
     -- another card, so typing redraws only the card typed in.
     let
@@ -8383,7 +8392,7 @@ viewCard model session position card =
 
         inputs : String
         inputs =
-            inputsOf (Dict.get card.id model.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.typed))
+            inputsOf above (Dict.get card.id model.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.typed))
 
         -- The value the model holds, not a new one, so that lazy sees it as is.
         earlier : Piece.Earlier
@@ -8461,22 +8470,41 @@ fromSeat seat =
     )
 
 
-{-| The option whose details a card shows and what is typed on it, as one
-String: lazy takes no more than eight arguments, and compares a String by its
-value. fromInputs reads it back.
+{-| What stands above a card, the option whose details it shows and what is
+typed on it, as one String: lazy takes no more than eight arguments, and
+compares a String by its value. fromInputs reads it back.
 -}
-inputsOf : Maybe String -> String -> String
-inputsOf shownOption typed =
-    case shownOption of
-        Just option ->
-            String.fromInt (String.length option) ++ ":" ++ option ++ typed
+inputsOf : Repeats.Above -> Maybe String -> String -> String
+inputsOf above shownOption typed =
+    String.fromInt (String.length above)
+        ++ ":"
+        ++ above
+        ++ (case shownOption of
+                Just option ->
+                    String.fromInt (String.length option) ++ ":" ++ option ++ typed
 
-        Nothing ->
-            ":" ++ typed
+                Nothing ->
+                    ":" ++ typed
+           )
 
 
-fromInputs : String -> ( Maybe String, String )
+fromInputs : String -> { above : Repeats.Above, shownOption : Maybe String, typed : String }
 fromInputs inputs =
+    let
+        ( above, afterAbove ) =
+            takeSized inputs
+
+        ( shownOption, typed ) =
+            takeSized afterAbove
+    in
+    { above = Maybe.withDefault Repeats.none above, shownOption = shownOption, typed = typed }
+
+
+{-| Takes a part written as its length, ":" and the part off the front; Nothing
+for one written with no length.
+-}
+takeSized : String -> ( Maybe String, String )
+takeSized inputs =
     let
         size : String
         size =
@@ -8532,7 +8560,7 @@ cardConfig session seat card place inputs open earlier prefixes =
         ( position, shift ) =
             fromSeat seat
 
-        ( shownOption, typed ) =
+        { above, shownOption, typed } =
             fromInputs inputs
     in
     { position = position
@@ -8561,6 +8589,7 @@ cardConfig session seat card place inputs open earlier prefixes =
     , project = session.project
     , onFile = FileOpened session.session
     , onPress = pressDecoder
+    , above = above
     , earlier =
         { content = earlier
         , onPress = EarlierPressed card.id (card.follows |> Maybe.map .card |> Maybe.withDefault "")

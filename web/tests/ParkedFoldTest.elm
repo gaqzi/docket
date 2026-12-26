@@ -287,6 +287,7 @@ pieceOf card answer place =
         , onFieldBlur = Other
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = Other }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""

@@ -14,6 +14,7 @@ import Keys
 import Linkify exposing (Segment(..))
 import Outbox
 import Progress
+import Repeats
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Set exposing (Set)
 
@@ -178,6 +179,7 @@ type alias CardConfig msg =
     , onFile : String -> Maybe Int -> msg
     , onPress : Decoder msg
     , earlier : { content : Earlier, onPress : msg }
+    , above : Repeats.Above -- what stands above the card
     }
 
 
@@ -237,6 +239,10 @@ cardWith locked marks config =
         place : Place
         place =
             markedPlace config.place
+
+        texts : Repeats.CardTexts
+        texts =
+            Repeats.card config config.above config.card
     in
     article
         ([ id ("card-" ++ config.card.id)
@@ -260,9 +266,9 @@ cardWith locked marks config =
         [ span [ class "gutter" ]
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
-            (viewFollows config
-                ++ viewHeading config.answer place config.card.kind (textLinks config config.card.question)
-                :: viewContent drawn locked { config | place = place }
+            (viewFollows config texts
+                ++ viewHeading config.answer place config.card.kind (linkedPieces config texts.question)
+                :: viewContent drawn locked texts { config | place = place }
                 ++ marks
             )
         ]
@@ -271,13 +277,18 @@ cardWith locked marks config =
 {-| The earlier ask a card continues, quoted above its own question. A quote
 that names its card is a button that opens that card in its place.
 -}
-viewFollows : CardConfig msg -> List (Html msg)
-viewFollows config =
+viewFollows : CardConfig msg -> Repeats.CardTexts -> List (Html msg)
+viewFollows config texts =
     case config.card.follows of
         Nothing ->
             []
 
-        Just quote ->
+        Just written ->
+            let
+                quote : Board.Quote
+                quote =
+                    { written | question = texts.quoted }
+            in
             -- Keyed so the button keeps its node, and with it the focus, when
             -- the earlier card's own quote comes in above it.
             [ Keyed.node "div"
@@ -350,6 +361,10 @@ option, or stands below the options when it is none of them.
 viewEarlierCard : CardConfig msg -> Board.Quote -> Board.Card -> List ( String, Html msg )
 viewEarlierCard config quote shown =
     let
+        texts : Repeats.EarlierTexts
+        texts =
+            Repeats.earlier config config.above quote.question shown
+
         ownWords : String
         ownWords =
             if List.member quote.answer shown.options then
@@ -357,28 +372,22 @@ viewEarlierCard config quote shown =
 
             else
                 quote.answer
-
-        underNoOption : Board.Detail -> Bool
-        underNoOption detail =
-            detail.option
-                |> Maybe.map (\option -> not (List.member option shown.options))
-                |> Maybe.withDefault True
     in
-    viewEarlierQuote shown.follows
+    viewEarlierQuote (Maybe.map (\earlier -> { earlier | question = texts.quoted }) shown.follows)
         ++ [ viewQuoteButton "true" config.earlier.onPress [ viewFollowsQuestion quote.question ]
-           , ( "briefing", div [ attribute "data-part" "follows-briefing" ] [ lazyRichText (linksOf config) shown.briefingDoc ] )
-           , ( "options", div [ attribute "data-part" "follows-options" ] (List.map (viewEarlierOption config quote.answer shown.details) shown.options) )
+           , ( "briefing", div [ attribute "data-part" "follows-briefing" ] [ lazyRichText (linksOf config) texts.briefing ] )
+           , ( "options", div [ attribute "data-part" "follows-options" ] (List.map (viewEarlierOption config quote.answer) texts.options) )
            ]
         ++ viewFollowsAnswer ownWords
         ++ ( "suggestion"
            , div [ attribute "data-part" "follows-suggestion" ]
-                (lazySuggestion (linksOf config) shown.recommendation shown.whyDoc
-                    :: viewWhyRest (linksOf config) shown.whyDoc
+                (lazySuggestion (linksOf config) texts.recommendation texts.why
+                    :: viewWhyRest (linksOf config) texts.why
                 )
            )
         :: List.indexedMap
             (\index detail -> ( "detail-" ++ String.fromInt index, div [ attribute "data-part" "follows-detail" ] (viewEarlierDetail config detail) ))
-            (List.filter underNoOption shown.details)
+            texts.others
 
 
 viewEarlierQuote : Maybe Board.Quote -> List ( String, Html msg )
@@ -391,38 +400,36 @@ viewEarlierQuote follows =
             [ ( "earlier", Keyed.node "div" [ attribute "data-part" "follows-earlier" ] (viewQuoteLines quote) ) ]
 
 
-viewEarlierOption : CardConfig msg -> String -> List Board.Detail -> String -> Html msg
-viewEarlierOption config answer allDetails option =
+viewEarlierOption : CardConfig msg -> String -> { option : String, words : List String, details : List Repeats.DetailTexts } -> Html msg
+viewEarlierOption config answer shown =
     div
         (attribute "data-part" "follows-option"
-            :: (if option == answer then
+            :: (if shown.option == answer then
                     [ attribute "data-state" "answer" ]
 
                 else
                     []
                )
         )
-        (div [] (textLinks config option)
-            :: List.map
-                (\detail -> div [] (viewEarlierDetail config detail))
-                (List.filter (\detail -> detail.option == Just option) allDetails)
+        (div [] (linkedPieces config shown.words)
+            :: List.map (\detail -> div [] (viewEarlierDetail config detail)) shown.details
         )
 
 
-viewEarlierDetail : CardConfig msg -> Board.Detail -> List (Html msg)
+viewEarlierDetail : CardConfig msg -> Repeats.DetailTexts -> List (Html msg)
 viewEarlierDetail config detail =
-    [ div [ class "detail-title" ] (textLinks config detail.title)
-    , lazyRichText (linksOf config) detail.bodyDoc
+    [ div [ class "detail-title" ] (linkedPieces config detail.title)
+    , lazyRichText (linksOf config) detail.body
     ]
 
 
-viewContent : Drawn -> Bool -> CardConfig msg -> List (Html msg)
-viewContent drawn locked config =
+viewContent : Drawn -> Bool -> Repeats.CardTexts -> CardConfig msg -> List (Html msg)
+viewContent drawn locked texts config =
     if drawn.folded then
         viewSetAside
 
     else
-        viewBody drawn locked config
+        viewBody drawn locked texts config
 
 
 {-| Both lines are drawn; the stylesheet shows the one for the owner's device.
@@ -436,18 +443,18 @@ viewSetAside =
 
 {-| What a card shows unfolded, under its question.
 -}
-viewBody : Drawn -> Bool -> CardConfig msg -> List (Html msg)
-viewBody drawn locked config =
+viewBody : Drawn -> Bool -> Repeats.CardTexts -> CardConfig msg -> List (Html msg)
+viewBody drawn locked texts config =
     let
         focused : Bool
         focused =
             config.place == Focused
     in
-    lazySuggestion (linksOf config) config.card.recommendation config.card.whyDoc
-        :: viewWhyRest (linksOf config) config.card.whyDoc
-        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (textLinks config) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) config.card.options)
+    lazySuggestion (linksOf config) texts.recommendation texts.why
+        :: viewWhyRest (linksOf config) texts.why
+        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (linkedPieces config) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
            ]
-        ++ viewOptionDetails (textLinks config) (lazyRichText (linksOf config)) config.card.id config.card.details config.optionDetails
+        ++ viewOptionDetails (linkedPieces config) (lazyRichText (linksOf config)) config.card.id (Maybe.map (Repeats.optionBox config texts) config.optionDetails)
         ++ viewTyped config.onChip drawn.typed
         -- An empty text stands in for hidden controls, so Elm does not rebuild the
         -- details below them, which would drop a summary's focus.
@@ -457,7 +464,7 @@ viewBody drawn locked config =
              else
                 text ""
            ]
-        ++ List.indexedMap (\index -> viewDetail (textLinks config) (lazyRichText (linksOf config)) (detailId config.card.id index) config.details config.onToggle) config.card.details
+        ++ List.indexedMap (\index -> viewDetail (linkedPieces config) (lazyRichText (linksOf config)) (detailId config.card.id index) config.details config.onToggle) texts.details
 
 
 viewActions : Bool -> Bool -> CardConfig msg -> Html msg
@@ -650,8 +657,8 @@ hasOwnDetails allDetails option =
     List.any (\d -> d.option == Just option) allDetails
 
 
-viewOption : Bool -> Answer -> (String -> msg) -> (String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> String -> Html msg
-viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
+viewOption : Bool -> Answer -> (String -> msg) -> (List String -> List (Html msg)) -> (Int -> Maybe String) -> (String -> Bool) -> (Int -> String) -> Int -> ( String, List String ) -> Html msg
+viewOption locked answer onPick linked keyAt ownDetails buttonId index ( option, words ) =
     let
         keys : List (Html a)
         keys =
@@ -666,24 +673,36 @@ viewOption locked answer onPick linked keyAt ownDetails buttonId index option =
                 Nothing ->
                     []
 
-        label : String
+        label : List String
         label =
             if index == 0 then
-                option ++ " (suggested)"
+                suffixed " (suggested)" words
 
             else
-                option
+                words
     in
     case answer of
         Picked picked ->
             if option == picked then
-                button [ id (buttonId index), class "option option-picked", onPickClick (onPick option), disabled locked ] (keys ++ linked (label ++ " ✓"))
+                button [ id (buttonId index), class "option option-picked", onPickClick (onPick option), disabled locked ] (keys ++ linked (suffixed " ✓" label))
 
             else
                 button [ id (buttonId index), class "option option-dimmed", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
 
         _ ->
             button [ id (buttonId index), class "option", onPickClick (onPick option), disabled locked ] (keys ++ linked label)
+
+
+{-| The pieces with the mark docket adds at the end of the last one.
+-}
+suffixed : String -> List String -> List String
+suffixed mark pieces =
+    case List.reverse pieces of
+        last :: before ->
+            List.reverse ((last ++ mark) :: before)
+
+        [] ->
+            [ mark ]
 
 
 {-| The click goes no further, so a card that takes clicks does not pull the
@@ -719,16 +738,13 @@ optionDetailsId cardId =
     "option-details-" ++ cardId
 
 
-viewOptionDetails : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> List Board.Detail -> Maybe String -> List (Html msg)
-viewOptionDetails linked rich cardId allDetails shown =
+viewOptionDetails : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> Maybe Repeats.Box -> List (Html msg)
+viewOptionDetails linked rich cardId shown =
     case shown of
-        Just option ->
+        Just box ->
             [ div [ id (optionDetailsId cardId), attribute "data-piece" "option-details", class "option-details" ]
-                (h3 [] [ text option ]
-                    :: (allDetails
-                            |> List.filter (\d -> d.option == Just option)
-                            |> List.map (\d -> div [] [ div [ class "detail-title" ] (linked d.title), rich d.bodyDoc ])
-                       )
+                (h3 [] [ text box.heading ]
+                    :: List.map (\d -> div [] [ div [ class "detail-title" ] (linked d.title), rich d.body ]) box.details
                 )
             ]
 
@@ -736,15 +752,15 @@ viewOptionDetails linked rich cardId allDetails shown =
             []
 
 
-viewDetail : (String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> (String -> Bool) -> (String -> Bool -> msg) -> Board.Detail -> Html msg
-viewDetail linked rich elementId isOpen onToggle detail =
+viewDetail : (List String -> List (Html msg)) -> (RichText.Doc -> Html msg) -> String -> (String -> Bool) -> (String -> Bool -> msg) -> Repeats.DetailTexts -> Html msg
+viewDetail linked rich elementId isOpen onToggle shown =
     details
         (id elementId
-            :: openAttributes (isOpen detail.title)
-            ++ [ on "toggle" (Decode.map (onToggle detail.title) toggledOpen) ]
+            :: openAttributes (isOpen shown.detail.title)
+            ++ [ on "toggle" (Decode.map (onToggle shown.detail.title) toggledOpen) ]
         )
-        [ summary [] (linked detail.title)
-        , rich detail.bodyDoc
+        [ summary [] (linked shown.title)
+        , rich shown.body
         ]
 
 
@@ -1383,9 +1399,15 @@ lazyRichTextEvents =
 {-| The labelled recommendation and the why's first paragraph, drawn lazily like
 `lazyRichText`.
 -}
-lazySuggestion : Links msg -> String -> RichText.Doc -> Html msg
+lazySuggestion : Links msg -> List String -> RichText.Doc -> Html msg
 lazySuggestion links recommendation whyDoc =
-    Html.map (fromLinkEvent links) (lazySuggestionEvents recommendation whyDoc links.prefixes links.project)
+    -- One String, as a list made at each draw would defeat the laziness.
+    Html.map (fromLinkEvent links) (lazySuggestionEvents (String.join pieceEnd recommendation) whyDoc links.prefixes links.project)
+
+
+pieceEnd : String
+pieceEnd =
+    "\u{0000}"
 
 
 lazySuggestionEvents : String -> RichText.Doc -> List String -> String -> Html LinkEvent
@@ -1440,7 +1462,7 @@ suggestionEvents recommendation whyDoc prefixes project =
                     []
     in
     div [ class "why", attribute "data-part" "suggestion" ]
-        (strong [] (text "Suggested: " :: textLinks links recommendation) :: why)
+        (strong [] (text "Suggested: " :: linkedPieces links (String.split pieceEnd recommendation)) :: why)
 
 
 whyRestEvents : RichText.Doc -> List String -> String -> Html LinkEvent
@@ -1522,13 +1544,8 @@ briefingEvents name title open briefing prefixes project =
         links =
             eventLinks prefixes project
 
-        ( line, rest ) =
-            case RichText.firstLine briefing of
-                Just ( first, following ) ->
-                    ( Just first, following )
-
-                Nothing ->
-                    ( Nothing, briefing )
+        { line, rest } =
+            Repeats.briefing { project = project, prefixes = prefixes } name title briefing
 
         parts : List (Html FoldEvent)
         parts =
@@ -1638,6 +1655,23 @@ textLinks config text_ =
                     FilePath file ->
                         fileLink config file [ text file.text ]
             )
+
+
+{-| The pieces of a text, each linked on its own.
+-}
+linkedPieces :
+    { a
+        | prefixes : List String
+        , onBead : String -> msg
+        , onBeadHover : String -> Anchor -> msg
+        , onBeadLeave : msg
+        , project : String
+        , onFile : String -> Maybe Int -> msg
+    }
+    -> List String
+    -> List (Html msg)
+linkedPieces config =
+    List.concatMap (textLinks config)
 
 
 beadLink :

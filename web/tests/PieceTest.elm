@@ -1221,6 +1221,7 @@ cardWithoutDetails place =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1266,6 +1267,7 @@ optionDetailsCardAt place =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1312,6 +1314,7 @@ optionDetailsOnDCardAt place =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
@@ -1357,6 +1360,7 @@ optionDetailsOnECardAt place =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d", "e" ]
         , typed = ""
@@ -1411,6 +1415,7 @@ cardConfig place details answer =
     , onFieldBlur = FieldBlurredMsg
     , onPress = Decode.fail "no press is heard"
     , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+    , above = ""
     , shift = Nothing
     , optionKeys = [ "a", "b" ]
     , typed = ""
@@ -1447,6 +1452,7 @@ optionBoxCard shown =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = ""
@@ -1498,6 +1504,7 @@ cardTyped typed place =
         , onFieldBlur = FieldBlurredMsg
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
+        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
         , typed = typed

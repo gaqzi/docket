@@ -195,14 +195,39 @@ func (x rex) pressEnter(ctx context.Context, block string) error {
 // not find is already closed.
 func (x rex) closeWindow(ctx context.Context, window string) error {
 	_, err := x.run(ctx, "window", "close", "-s", rexSession, window)
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 3 && strings.Contains(err.Error(), "not found") {
+	if notFound(err) {
 		return nil
 	}
 	if err != nil {
 		return actionFailed(fmt.Errorf("close the tab: %w", err))
 	}
 	return nil
+}
+
+// blockCount returns how many blocks the window of the Rex session "docket"
+// holds, 0 for a window rex does not find. It fails when rex lists no block.
+func (x rex) blockCount(ctx context.Context, window string) (int, error) {
+	out, err := x.run(ctx, "block", "ls", "-s", rexSession, "-w", window, "--json")
+	if notFound(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, actionFailed(fmt.Errorf("list the blocks of the tab: %w", err))
+	}
+	var list struct {
+		Blocks []struct{} `json:"blocks"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil || len(list.Blocks) == 0 {
+		return 0, actionFailed(fmt.Errorf("list the blocks of the tab: no blocks in %q", out))
+	}
+	return len(list.Blocks), nil
+}
+
+// notFound reports whether the run of rex failed for not finding what it was to
+// act on.
+func notFound(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 3 && strings.Contains(err.Error(), "not found")
 }
 
 // actionError is a rex action that failed. Its text names the action and why;

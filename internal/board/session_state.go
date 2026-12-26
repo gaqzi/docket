@@ -69,9 +69,11 @@ type heldState struct {
 	Changed int
 	// IdleSince is the time, in unix ms, of the state line that began the
 	// current run of idle states, 0 when the state is not idle. Off says that
-	// docket was turned off in the session since the state.
+	// docket was turned off in the session since the state, and Claimed that the
+	// session picked up answers since it.
 	IdleSince int64
 	Off       bool
+	Claimed   bool
 }
 
 // messageDoc is a session's last message and its trees.
@@ -126,6 +128,16 @@ func (s *sessions) planDocketOff(l log.Line) (func(), error) {
 	}, nil
 }
 
+// planClaimed takes a batch.claimed line. It marks what the session last said
+// it is doing as from before the claim.
+func (s *sessions) planClaimed(l log.Line) (func(), error) {
+	held, ok := s.States[l.Session]
+	if !ok {
+		return nil, nil
+	}
+	return func() { held.Claimed = true }, nil
+}
+
 // readStateMark is readMark for a session.state line, which has a format of its
 // own.
 func readStateMark(l log.Line) (Mark, error) {
@@ -166,6 +178,7 @@ func (s *sessions) planSessionState(l log.Line) (func(), error) {
 			state.LastMessage = held.LastMessage
 		}
 		next := &heldState{State: state, Changed: l.Seq, IdleSince: idleRunStart(s.States[l.Session], state.Status, l.At)}
+		s.noteWritten(l.Session, d)
 		s.noteStated(l.Session, state.Project)
 		s.changeState(l.Session, l.Seq, func() { s.States[l.Session] = next })
 	}, nil

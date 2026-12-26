@@ -317,9 +317,9 @@ func TestServer_builds_a_state_file_it_cannot_use_again_from_the_log(t *testing.
 	}{
 		{"missing", "answers.json", "", true, "docket built its state files again from the log: answers.json is missing or empty\n"},
 		{"of zero bytes", "answers.json", "", false, "docket built its state files again from the log: answers.json is missing or empty\n"},
-		{"cut off in the middle", "sessions.json", `{"format":1,"se`, false, "docket built its state files again from the log: sessions.json is not whole JSON\n"},
+		{"cut off in the middle", "sessions.json", `{"format":2,"se`, false, "docket built its state files again from the log: sessions.json is not whole JSON\n"},
 		// As a kill at the start of a log file leaves it.
-		{"from before the log file", "units.json", `{"format":1,"seq":2,"state":{"Statuses":{}}}`, false, ""},
+		{"from before the log file", "units.json", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -376,10 +376,10 @@ func TestServer_refuses_to_start_on_a_state_file_it_does_not_know(t *testing.T) 
 	tests := []struct {
 		name, file, text, want string
 	}{
-		{"of a later docket", "reports.json", `{"format":2,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 2"},
-		{"with a field of a later docket", "units.json", `{"format":1,"seq":7,"state":{"Later":1}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
-		{"with a field of a later docket beside its state", "units.json", `{"format":1,"seq":7,"later":1,"state":{"Statuses":{}}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
-		{"ahead of the log", "units.json", `{"format":1,"seq":70,"state":{"Statuses":{}}}`, "cannot read the state files: units.json covers line 70 and the log stops at line 7"},
+		{"of a later docket", "reports.json", `{"format":3,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 3"},
+		{"with a field of a later docket", "units.json", `{"format":2,"seq":7,"state":{"Later":1}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
+		{"with a field of a later docket beside its state", "units.json", `{"format":2,"seq":7,"later":1,"state":{"Statuses":{}}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
+		{"ahead of the log", "units.json", `{"format":2,"seq":70,"state":{"Statuses":{}}}`, "cannot read the state files: units.json covers line 70 and the log stops at line 7"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

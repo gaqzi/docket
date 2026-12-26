@@ -146,8 +146,9 @@ func (s *server) watch(ctx context.Context) {
 	}
 }
 
-// Poll takes the steps that are now due for each land docket has typed, and
-// returns when they are taken. A failure is written to the server's stderr.
+// Poll takes the steps that are now due for each land docket has typed, closes
+// the tab of each landed session that is done with nothing to hand over, and
+// returns when that is done. A failure is written to the server's stderr.
 func (s *Server) Poll(ctx context.Context) {
 	s.server.poll(ctx)
 }
@@ -160,6 +161,7 @@ func (s *server) poll(ctx context.Context) {
 			_, _ = fmt.Fprintf(s.stderr, "cannot go on with the landing of session %s: %s\n", l.Session, rexText(err)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
 		}
 	}
+	s.closeLanded(ctx)
 }
 
 // openLandings is board.State.Landings. It takes mu.

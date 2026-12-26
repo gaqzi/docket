@@ -153,6 +153,15 @@ func nextDay() []log.Line {
 		status(0, "dk-2", "blocked"),
 		asked(0, "s16", "c10"),
 		later(0, "c10"),
+
+		requested(0, "s7"),
+		typed(0, "s7"),
+		complete(0, "s7", ""),
+		line(0, "s7", board.ActionCloseFailed, `{"error":"rex could not close the tab: no server running"}`),
+		requested(0, "s15"),
+		typed(0, "s15"),
+		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}`),
+		line(0, "s15", "session.close-left", `{}`),
 	}
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i

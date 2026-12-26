@@ -8,8 +8,12 @@ import (
 	"reflect"
 )
 
-// stateFormat is the format of the state files this docket writes.
-const stateFormat = 1
+// stateFormat is the format of the state files this docket writes. It reads
+// firstFormat too, whose files lack the fields added since.
+const (
+	firstFormat = 1
+	stateFormat = 2
+)
 
 type envelope struct {
 	Format int             `json:"format"`
@@ -50,9 +54,11 @@ func (s *State) StateFiles() []StateFile {
 
 // Load returns the state the texts of the state files hold, to which the lines
 // after them are to be applied. It returns nil when one of them cannot be used:
-// damaged tells of each that is missing or not whole, and one may stop before the
-// line at from, as a crash leaves it. It fails when a text says something this
-// docket or its log, which stops at the line at last, does not know of: a format, a
+// damaged tells of each that is missing or not whole, one may stop before the
+// line at from, as a crash leaves it, and one of firstFormat is not used as it
+// stands unless from is 0, as for the copy from the start of a log file, so that
+// it is built again from the log. It fails when a text says something this docket
+// or its log, which stops at the line at last, does not know of: a format, a
 // field or a line. Neither damaged nor an error quotes what a file holds.
 func Load(texts map[string][]byte, from, last int) (state *State, damaged []string, err error) {
 	s := New()
@@ -70,7 +76,7 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 		case json.Unmarshal(text, &e) != nil:
 			damaged = append(damaged, sub.name+".json is not whole JSON")
 			continue
-		case e.Format != stateFormat:
+		case e.Format != stateFormat && e.Format != firstFormat:
 			return nil, nil, fmt.Errorf("%s.json has the unknown format %d", sub.name, e.Format)
 		case e.Seq > last:
 			return nil, nil, fmt.Errorf("%s.json covers line %d and the log stops at line %d", sub.name, e.Seq, last)
@@ -78,7 +84,7 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 			return nil, nil, fmt.Errorf("%s.json does not hold what docket keeps in it", sub.name)
 		}
 		sub.seq = e.Seq
-		behind = behind || e.Seq < from
+		behind = behind || e.Seq < from || e.Format == firstFormat && from > 0
 	}
 	if behind || len(damaged) > 0 {
 		return nil, damaged, nil

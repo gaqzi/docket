@@ -188,6 +188,19 @@ func TestState_a_state_file_behind_at_any_line_catches_up_by_itself(t *testing.T
 	}
 }
 
+// The two days leave no claim without a state after it.
+func TestState_a_state_file_behind_a_claim_catches_up_with_it(t *testing.T) {
+	t.Parallel()
+	live := board.New()
+	lines := numbered(asked(0, "s1", "c1"), said(0, "s1", `{"status":"idle"}`), answered(0, "c1", "8080"),
+		sentWith(0, "s1", "b1", "c1", "8080", "a"), claimed(0, "s1", "b1"))
+
+	after := written(t, live, lines)
+
+	require.Contains(t, held(t, live, "sessions"), `"Claimed":true`, "expected the claim to be kept")
+	requireCatchUp(t, live, after, lines)
+}
+
 // requireCatchUp requires the board docket had from a start with any one state file
 // as it was after any earlier line.
 func requireCatchUp(t *testing.T, live *board.State, after []map[string][]byte, lines []log.Line) {
@@ -322,10 +335,10 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 	}{
 		{"an empty one", "answers", "", []string{"answers.json is missing or empty"}, ""},
 		{"one cut off", "notifications", string(good["notifications"][:50]), []string{"notifications.json is not whole JSON"}, ""},
-		{"one that stops before the line asked for", "units", `{"format":1,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
-		{"one of a later docket", "reports", `{"format":2,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 2"},
-		{"one with a field docket does not know", "notifications", `{"format":1,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
-		{"one ahead of the log", "reports", `{"format":1,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
+		{"one that stops before the line asked for", "units", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
+		{"one of a later docket", "reports", `{"format":3,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 3"},
+		{"one with a field docket does not know", "notifications", `{"format":2,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
+		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -351,7 +364,7 @@ func errorText(err error) string {
 func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 	t.Parallel()
 	files := texts(t, apply(t, reportFiled(1, "r1")))
-	files["reports"] = []byte(`{"format":1,"seq":1,"state":{"Last":1,"Open":{}}}`)
+	files["reports"] = []byte(`{"format":2,"seq":1,"state":{"Last":1,"Open":{}}}`)
 
 	s, damaged, err := board.Load(files, 0, 1)
 
@@ -361,10 +374,36 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 }
 
 // A sample written by the docket that first had state files. It is never
-// changed: a later format comes with a sample of its own.
+// changed: a later format comes with a sample of its own. The lines of the next
+// file, a line of today's among them, apply to what it holds.
 func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-1")
+	want := apply(t, everyAction()...)
+
+	got, _, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	opened := nextDay()[0]
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+	applyBoth(t, want, got, nextDay()[1:])
+	require.NoError(t, want.CheckSame(got), "expected the board of the older lines and the new ones")
+}
+
+// applyBoth applies the lines to the board docket had and to the sample.
+func applyBoth(t *testing.T, want, got *board.State, lines []log.Line) {
+	t.Helper()
+	for _, l := range lines {
+		require.NoError(t, want.Apply(l), "expected line %d, %s, to apply", l.Seq, l.Action)
+		require.NoError(t, got.Apply(l), "expected line %d, %s, to apply on the sample", l.Seq, l.Action)
+	}
+}
+
+func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-2")
 	want := apply(t, everyAction()...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
@@ -443,9 +482,9 @@ func linesOf(t *testing.T, path string) []string {
 // The sample shows only the fields its lines set, so one that is left out when
 // empty would pass it unseen. A changed list comes with a new format, and a
 // sample and a list of its own.
-func TestState_StateFiles_hold_the_fields_of_the_first_format(t *testing.T) {
+func TestState_StateFiles_hold_the_fields_of_the_second_format(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-1/fields.txt")
+	want := linesOf(t, "testdata/state-2/fields.txt")
 
 	got := stateFields(board.New())
 

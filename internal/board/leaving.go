@@ -108,7 +108,8 @@ func (s *sessions) isGone(id string, o Outside) bool {
 }
 
 // hasOpen reports whether an answer waits for the session, docket is landing or
-// restarting it, or its restart failed and the owner has not removed it.
+// restarting it, its restart failed and the owner has not removed it, or docket
+// is still to close its tab.
 func (s *State) hasOpen(id string, o Outside) bool {
 	if _, waits := s.NextBatch(id); waits {
 		return true
@@ -119,6 +120,9 @@ func (s *State) hasOpen(id string, o Outside) bool {
 	}
 	// The server goes on marking a land that is over.
 	if o.Landing(id) && (!sess.Land.Over || sess.Land.Requested > sess.Land.Typed) {
+		return true
+	}
+	if _, pending := s.pendingClose(id); pending {
 		return true
 	}
 	return sess.Land.Typed > 0 && !sess.Land.Over || sess.Land.Failed && sess.Removed == 0

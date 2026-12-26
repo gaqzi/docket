@@ -18,7 +18,10 @@
 // the seconds each call takes and "hold" keeps "window new" running until it is
 // removed. "window close" succeeds unless a "fail-close" file holds its stderr
 // text, with exit status 1 or the one in "close-status"; "hold-close" keeps it
-// running until it is removed. With a "hang" file a call adds its process id to
+// running until it is removed. "block ls" lists one block unless a "blocks.json"
+// file replaces its output; a "fail-block-ls" file holds its stderr text, with
+// exit status 1 or the one in "block-ls-status"; "hold-block-ls" keeps it running
+// until it is removed. With a "hang" file a call adds its process id to
 // "pids" and never answers; with a "child" file it starts a child in its process
 // group, adds the child's id to "pids" and waits for it.
 

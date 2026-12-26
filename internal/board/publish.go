@@ -42,14 +42,15 @@ func (s *State) subscribe() []*subscriber {
 		}},
 		{name: "sessions", holds: &s.sessions, takes: map[string]planner{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
-			ActionPosted: s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,
+			ActionClaimed: s.planClaimed,
+			ActionPosted:  s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,
 			ActionRemoved: s.planRemoved, ActionSessionLeft: s.planSessionLeft,
 			ActionSessionState: s.planSessionState, ActionDocketOff: s.planDocketOff, ActionSessionNamed: s.planNamed,
 			ActionProjectKnown: s.planProjectKnown,
 			ActionStarted:      s.planStarted, ActionLinked: s.planLinked, ActionClosed: s.planClosed, ActionEnded: s.planEnded,
 			ActionLandRequested: s.planLand, ActionLandTyped: s.planLand, ActionLandFailed: s.planLand, ActionLandCalledOff: s.planLand,
 			ActionHandOffComplete: s.planLand, ActionHandOffPasted: s.planLand, ActionHandOffAskedAgain: s.planLand, ActionHandOffAskFailed: s.planLand,
-			ActionRestartOpening: s.planLand, ActionRestartFailed: s.planLand, ActionReplaced: s.planLand,
+			ActionRestartOpening: s.planLand, ActionRestartFailed: s.planLand, ActionReplaced: s.planLand, ActionCloseFailed: s.planLand, ActionCloseLeft: s.planLand,
 		}},
 		{name: "units", holds: &s.units, takes: map[string]planner{
 			log.ActionOpened: planNothing, ActionStatus: s.units.planStatus, ActionUnitLeft: s.units.planLeft,

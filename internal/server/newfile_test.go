@@ -739,6 +739,10 @@ func everyRow() []row {
 		complete("s11", ""),
 	}, typed("s13", "dk-13"), []row{
 		complete("s13", ""),
+		{"s13", "session.close-failed", `{"error":"rex could not close the tab: no server running"}`},
+	}, typed("s15", "dk-15"), []row{
+		complete("s15", ""),
+		{"s15", "session.close-left", `{}`},
 
 		reportRow("r1", "look"),
 		{"docket", "status", `{"unit":"dk-1","project":"/work/shop","standing":"working"}`},

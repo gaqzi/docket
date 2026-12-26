@@ -41,7 +41,7 @@ const (
 	// hand-off cannot be taken, or the successor's tab did not open.
 	ActionRestartFailed = "restart.failed"
 	// ActionClosed is docket having closed the tab of a session: of a replaced
-	// one on its own, or of a landed one when the owner asks.
+	// one on its own, or of a landed one on its own or when the owner asks.
 	ActionClosed = "session.closed"
 	// ActionReplaced is the successor's tab having taken over from the session.
 	ActionReplaced = "session.replaced"
@@ -147,6 +147,10 @@ type land struct {
 	// over says that docket has nothing more to do, and failed that this is
 	// because the restart failed.
 	Over, Failed bool
+	// CloseFailed says that docket failed to close the tab of the landed session,
+	// Written that the owner wrote to it since the land, and Left that docket
+	// left the tab to the owner for holding more than one block.
+	CloseFailed, Written, Left bool
 }
 
 // label sets the note the board shows of the land, as of the line at seq.
@@ -480,6 +484,17 @@ func (s *sessions) planAfterLand(l log.Line, sess *session) (func(), error) {
 			}
 			sess.label(l.Seq, note)
 		}, nil
+	case ActionCloseFailed:
+		var d CloseFailed
+		if err := decode(l, &d); err != nil {
+			return nil, err
+		}
+		return func() {
+			sess.Land.CloseFailed = true
+			sess.label(l.Seq, d.Error)
+		}, nil
+	case ActionCloseLeft:
+		return func() { sess.Land.Left = true }, nil
 	case ActionHandOffPasted:
 		var d HandOffPasted
 		if err := decode(l, &d); err != nil {

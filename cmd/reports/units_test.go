@@ -366,48 +366,72 @@ func (w *failingStdout) Write(p []byte) (int, error) {
 	return len(p), errStdout
 }
 
-func TestRun_succeeds_although_every_write_to_stdout_fails(t *testing.T) {
+// twoReportsLog writes a log holding reports r1 and r2 and returns its path,
+// with no reports folder beside it.
+func twoReportsLog(t *testing.T) string {
+	t.Helper()
+	logPath := filepath.Join(t.TempDir(), "log.jsonl")
+	writeReportFile(t, logPath,
+		`{"seq":1,"at":"2026-12-20T11:09:51Z","session":"s1","action":"report.filed","data":{"id":"r1","build":"abc123","text":"odd"}}`+"\n"+
+			`{"seq":2,"at":"2026-12-20T11:10:00Z","session":"s1","action":"report.filed","data":{"id":"r2","build":"abc123","text":"even"}}`+"\n")
+	return logPath
+}
+
+// requireNoUsageError checks that err is not taken for a mistake in the command
+// line, which would exit with status 2.
+func requireNoUsageError(t *testing.T, err error) {
+	t.Helper()
+	_, isUsage := errors.AsType[usageError](err)
+	require.False(t, isUsage, "expected no usageError, got %v", err)
+}
+
+func TestRun_stops_at_the_first_write_to_stdout_that_fails_and_returns_its_error(t *testing.T) {
 	tests := []struct {
 		name  string
 		flags []string
 		want  []string
 	}{
 		{
-			name:  "the default listing writes every report's block",
+			name:  "the default listing tries only the first report's block",
 			flags: []string{},
 			want: []string{
 				"r1 2026-12-20T11:09:51Z abc123 odd\n" +
 					"page commit: unknown\nconnection: not recorded\n" +
 					"actions before it:\n",
-				"r2 2026-12-20T11:10:00Z abc123 even\n" +
-					"page commit: unknown\nconnection: not recorded\n" +
-					"actions before it:\n" +
-					`  1 2026-12-20T11:09:51Z report.filed s1 {"id":"r1","build":"abc123","text":"odd"}` + "\n",
 			},
 		},
 		{
-			name:  "the --all listing writes every report's line",
+			name:  "the --all listing tries only the first report's line",
 			flags: []string{"--all"},
-			want: []string{
-				"r1 2026-12-20T11:09:51Z unreviewed odd\n",
-				"r2 2026-12-20T11:10:00Z unreviewed even\n",
-			},
+			want:  []string{"r1 2026-12-20T11:09:51Z unreviewed odd\n"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			logPath := filepath.Join(t.TempDir(), "log.jsonl")
-			writeReportFile(t, logPath,
-				`{"seq":1,"at":"2026-12-20T11:09:51Z","session":"s1","action":"report.filed","data":{"id":"r1","build":"abc123","text":"odd"}}`+"\n"+
-					`{"seq":2,"at":"2026-12-20T11:10:00Z","session":"s1","action":"report.filed","data":{"id":"r2","build":"abc123","text":"even"}}`+"\n")
+			logPath := twoReportsLog(t)
 			stdout := &failingStdout{}
 
 			err := run(append([]string{"--log", logPath}, tt.flags...), stdout, io.Discard)
 
-			require.NoError(t, err, "expected run to succeed although stdout fails")
-			require.Equal(t, tt.want, stdout.written, "expected a write of every report to be attempted")
+			require.ErrorIs(t, err, errStdout, "expected run to wrap the error of the write")
+			require.ErrorContains(t, err, "cannot write the listing: ", "expected the error of run to say what failed")
+			requireNoUsageError(t, err)
+			require.Equal(t, tt.want, stdout.written, "expected no write after the one that failed")
 		})
 	}
+}
+
+func TestRun_succeeds_with_nothing_to_list_although_stdout_refuses_every_write(t *testing.T) {
+	logPath := twoReportsLog(t)
+	reports := filepath.Join(filepath.Dir(logPath), "reports")
+	writeReportFile(t, filepath.Join(reports, "r1", "reviewed"), "dk-5lb.40\n")
+	writeReportFile(t, filepath.Join(reports, "r2", "reviewed"), "dk-5lb.41\n")
+	var stderr bytes.Buffer
+
+	err := run([]string{"--log", logPath}, &failingStdout{}, &stderr)
+
+	require.NoError(t, err, "expected run to succeed with nothing to write")
+	require.Empty(t, stderr.String(), "expected nothing on stderr")
 }
 
 func TestPageCommitLine(t *testing.T) {

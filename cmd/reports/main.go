@@ -91,7 +91,7 @@ func main() {
 // run executes one command line, writing the listing to stdout. For -h or
 // -help it writes the flag usage to stderr and returns nil. It returns a
 // usageError for a mistake in the command line and any other error when the
-// request is refused.
+// request is refused or the listing cannot be written.
 func run(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("reports", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -152,14 +152,17 @@ func listing(logPath string, all bool, stdout io.Writer) error {
 }
 
 // list writes the listing of one report of the file with the entries: its
-// summary line with all, and otherwise its block, or nothing once reviewed.
+// summary line with all, and otherwise its block, or nothing once reviewed. It
+// returns an error when the report cannot be read or the listing not written.
 func list(stdout io.Writer, folder string, r report, entries []entry, all bool) error {
 	outcome, err := readOutcome(folder, r)
 	if err != nil {
 		return err
 	}
 	if all {
-		_, _ = fmt.Fprintln(stdout, summaryLine(r, outcome)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+		if _, err := fmt.Fprintln(stdout, summaryLine(r, outcome)); err != nil {
+			return fmt.Errorf("cannot write the listing: %w", err)
+		}
 		return nil
 	}
 	if outcome != unreviewed {
@@ -170,7 +173,9 @@ func list(stdout io.Writer, folder string, r report, entries []entry, all bool) 
 		return err
 	}
 	r.connection = readConnection(folder, r.ID)
-	_, _ = fmt.Fprint(stdout, block(r, files, entries)) //nolint:errcheck // there is nobody left to tell (agreed write-failure-dropped)
+	if _, err := fmt.Fprint(stdout, block(r, files, entries)); err != nil {
+		return fmt.Errorf("cannot write the listing: %w", err)
+	}
 	return nil
 }
 

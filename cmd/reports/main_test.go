@@ -1,9 +1,10 @@
 // The black-box cases of the reports command live here: the listing, the done
-// outline, the already-reviewed refusal, the wrapper and the one escaping case,
-// each by running the built binary against a log and a reports folder in a
-// temp dir. The cut, the window, the filing order, the multi-line text, the
-// outcome rules and the escaping of each value are unit tests in
-// units_test.go, so this file stays small.
+// outline, the already-reviewed refusal, the wrapper, the one escaping case and
+// the listing onto a full disk, each by running the built binary against a log
+// and a reports folder in a temp dir. The cut, the window, the filing order, the
+// multi-line text, the outcome rules, the escaping of each value and the rest of
+// what a failed write of the listing does are unit tests in units_test.go, so
+// this file stays small.
 
 package main_test
 
@@ -191,6 +192,24 @@ func TestReports_lists_unreviewed_reports_with_what_came_before_them(t *testing.
 	requireContains(t, "r2's block", r2, "r2", "report.filed", `{"id":"r1"`)
 	requireLine(t, "r2's block", r2, `  7 `+r1At+` report.filed s1 {"id":"r1","build":"abc123","text":"`+r1Text+`","attachments":["shot.png"]}`)
 	requireOmits(t, "r2's block", r2, filepath.Join(reports, "r2"))
+}
+
+func TestReports_exits_1_saying_why_when_the_listing_goes_to_a_full_disk(t *testing.T) {
+	t.Parallel()
+	logFile, _ := fixture(t)
+
+	// The shell opens /dev/full, which refuses every write for want of space.
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", `exec "$0" "$@" >/dev/full`, reportsBinary, "--log", logFile)
+	cmd.Env = bareEnv(t.TempDir())
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	require.True(t, ok, "expected the binary to run and fail, got %v, stderr %q", err, stderr.String())
+	require.Equal(t, 1, exit.ExitCode(), "expected exit status 1, stderr %q", stderr.String())
+	require.Regexp(t, `\Acannot write the listing: [^\n]*no space left on device\n\z`, stderr.String(), "expected one line on stderr saying why")
 }
 
 func TestReports_leaves_out_a_reviewed_report(t *testing.T) {

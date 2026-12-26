@@ -11,7 +11,7 @@ import Main
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (Selector, attribute, containing, exactText, id, tag)
+import Test.Html.Selector exposing (Selector, attribute, class, containing, exactText, id, tag)
 import Time
 
 
@@ -21,6 +21,7 @@ suite =
         [ reading
         , drawing
         , grouping
+        , typeMarks
         , failures
         , recording
         , beside
@@ -275,6 +276,47 @@ grouping =
                     |> Query.find [ tag "a", part "bead-link", containing [ exactText "al-e" ] ]
                     |> Event.simulate Event.click
                     |> Event.expect (Main.BeadOpened "al-e" "/w/alpha")
+        ]
+
+
+typeMarks : Test
+typeMarks =
+    describe "the mark of a bead's type"
+        [ describe "starts the line, after the checkbox and ahead of the id"
+            (List.map
+                (\row ->
+                    test row.name <|
+                        \_ ->
+                            listing [ ofType row.kind ]
+                                |> viewing
+                                |> Query.find [ part row.line ]
+                                |> Query.children []
+                                |> Expect.all
+                                    [ Query.index 0 >> Query.has [ tag "input", attribute (Html.Attributes.type_ "checkbox") ]
+                                    , Query.index 1 >> isTypeMark row.mark row.typeName
+                                    , Query.index 1 >> drawnAsTag row.asTag
+                                    , Query.index 2 >> Query.has [ part "id" ]
+                                    ]
+                )
+                [ { name = "an epic's heading starts with a package", kind = "epic", line = "heading", mark = "📦", typeName = "epic", asTag = False }
+                , { name = "a feature's row starts with sparkles", kind = "feature", line = "bead", mark = "✨", typeName = "feature", asTag = False }
+                , { name = "a bug's row starts with an insect", kind = "bug", line = "bead", mark = "🐛", typeName = "bug", asTag = False }
+                , { name = "a task's row starts with a wrench", kind = "task", line = "bead", mark = "🔧", typeName = "task", asTag = False }
+                , { name = "a chore's row starts with a broom", kind = "chore", line = "bead", mark = "🧹", typeName = "chore", asTag = False }
+                , { name = "a spike's row starts with a microscope", kind = "spike", line = "bead", mark = "🔬", typeName = "spike", asTag = False }
+                , { name = "a story's row starts with a book", kind = "story", line = "bead", mark = "📖", typeName = "story", asTag = False }
+                , { name = "a decision's row starts with scales", kind = "decision", line = "bead", mark = "⚖️", typeName = "decision", asTag = False }
+                , { name = "a milestone's row starts with a finish flag", kind = "milestone", line = "bead", mark = "🏁", typeName = "milestone", asTag = False }
+                , { name = "a row of a type with no emoji starts with a tag holding the type's name", kind = "incident", line = "bead", mark = "incident", typeName = "incident", asTag = True }
+                ]
+            )
+        , test "the \"No epic\" heading carries no mark" <|
+            \_ ->
+                listing [ crash ]
+                    |> viewing
+                    |> Query.find [ part "heading" ]
+                    |> Query.findAll [ tag "span" ]
+                    |> Query.count (Expect.equal 0)
         ]
 
 
@@ -535,6 +577,41 @@ epic beadId title priority =
             item beadId priority
     in
     { base | title = title, kind = "epic" }
+
+
+ofType : String -> Backlog.Item
+ofType kind =
+    let
+        base : Backlog.Item
+        base =
+            item "al-1" 1
+    in
+    { base | kind = kind }
+
+
+{-| The element is a type's mark: it shows this, and is named for the type to a
+screen reader and in its tooltip.
+-}
+isTypeMark : String -> String -> Query.Single msg -> Expect.Expectation
+isTypeMark shown typeName =
+    Query.has
+        [ tag "span"
+        , attribute (Html.Attributes.attribute "role" "img")
+        , attribute (Html.Attributes.attribute "aria-label" typeName)
+        , attribute (Html.Attributes.title typeName)
+        , exactText shown
+        ]
+
+
+{-| A tag has the class "tag", which tells it from an emoji held to one width.
+-}
+drawnAsTag : Bool -> Query.Single msg -> Expect.Expectation
+drawnAsTag asTag =
+    if asTag then
+        Query.has [ class "tag" ]
+
+    else
+        Query.hasNot [ class "tag" ]
 
 
 under : String -> Backlog.Item -> Backlog.Item

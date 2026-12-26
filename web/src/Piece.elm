@@ -2908,6 +2908,7 @@ backlogGroup config group =
             Just epic ->
                 h3 (attribute "data-part" "heading" :: focusable config epic.id)
                     ([ tickBox config epic.id
+                     , typeMark epic.kind
                      , span [ attribute "data-part" "id" ] [ beadLink config epic.id [ text epic.id ] ]
                      , span [ attribute "data-part" "title" ] [ text epic.title ]
                      ]
@@ -2929,6 +2930,7 @@ backlogRow : BeadConfig a msg -> Backlog.Item -> Html msg
 backlogRow config bead =
     li (attribute "data-part" "bead" :: focusable config bead.id)
         ([ tickBox config bead.id
+         , typeMark bead.kind
          , span [ attribute "data-part" "id" ] [ beadLink config bead.id [ text bead.id ] ]
          , span [ attribute "data-part" "title" ] [ text bead.title ]
          ]
@@ -2937,6 +2939,65 @@ backlogRow config bead =
                     :: backlogPriority config bead
                )
         )
+
+
+{-| A bead's type at the start of its line: its emoji, or a tag holding the
+type's name when it has none.
+-}
+typeMark : String -> Html msg
+typeMark kind =
+    let
+        ( shown, classes ) =
+            case typeEmoji kind of
+                Just emoji ->
+                    ( emoji, [] )
+
+                Nothing ->
+                    ( kind, [ class "tag" ] )
+    in
+    span
+        ([ attribute "data-part" "type"
+         , attribute "role" "img"
+         , attribute "aria-label" kind
+         , Html.Attributes.title kind
+         ]
+            ++ classes
+        )
+        [ text shown ]
+
+
+typeEmoji : String -> Maybe String
+typeEmoji kind =
+    case kind of
+        "epic" ->
+            Just "📦"
+
+        "feature" ->
+            Just "✨"
+
+        "bug" ->
+            Just "🐛"
+
+        "task" ->
+            Just "🔧"
+
+        "chore" ->
+            Just "🧹"
+
+        "spike" ->
+            Just "🔬"
+
+        "story" ->
+            Just "📖"
+
+        "decision" ->
+            Just "⚖️"
+
+        "milestone" ->
+            Just "🏁"
+
+        _ ->
+            Nothing
 
 
 tickBox : BeadConfig a msg -> String -> Html msg

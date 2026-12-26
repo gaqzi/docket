@@ -1537,6 +1537,20 @@ body {
   padding: 0.2em 0;
 }
 
+/* One width for every emoji, so that the ids after them line up. */
+[data-piece="backlog-project"] [data-part="type"] {
+  flex: none;
+  text-align: center;
+  width: 1.75em;
+}
+
+/* A type with no emoji is a tag, as wide as its name. */
+[data-piece="backlog-project"] [data-part="type"].tag {
+  margin-left: 0;
+  white-space: nowrap;
+  width: auto;
+}
+
 [data-piece="backlog-project"] [data-part="id"] {
   flex: none;
 }
@@ -1602,6 +1616,11 @@ body {
 [data-piece="backlog-project"] [data-place="focused"] [data-part="priority"],
 [data-piece="backlog-project"] [data-place="focused"] [data-part="unsent"] {
   color: var(--focused-muted);
+}
+
+[data-piece="backlog-project"] [data-place="focused"] [data-part="type"].tag {
+  color: var(--focused-muted);
+  border-color: var(--focused-muted);
 }
 
 [data-piece="work-session"] {

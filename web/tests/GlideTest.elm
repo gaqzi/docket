@@ -3,7 +3,9 @@ module GlideTest exposing (suite)
 import Board exposing (Status(..))
 import Expect
 import Fixtures
+import Json.Decode as Decode
 import Main exposing (Motion(..))
+import Sync
 import Test exposing (Test, describe, test)
 
 
@@ -142,6 +144,66 @@ suite =
                   , msg = Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 300 }, model = Just openedOnC1 })
                   , want = Nothing
                   }
+                , { name = "a clicked Send that moves on glides to the next stack's card"
+                  , before = onFinishedStack
+                  , msg = Main.SendPressed "s1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a Send by key that moves on glides to the next stack's card"
+                  , before = onFinishedStack
+                  , msg = Main.SendKeyed "s1"
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a clicked Send that leaves the active card scrolls nowhere"
+                  , before = onOtherStack
+                  , msg = Main.SendPressed "s1"
+                  , want = Nothing
+                  }
+                , { name = "a Send by key that leaves the active card scrolls nowhere"
+                  , before = onOpenCardOfStackToSend
+                  , msg = Main.SendKeyed "s1"
+                  , want = Nothing
+                  }
+                , { name = "the board shown after a Send that moved on glides to the new card"
+                  , before = applied [ Main.SendKeyed "s1" ] onFinishedStack
+                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "the board shown after a Send that left the active card scrolls nowhere"
+                  , before = applied [ Main.SendPressed "s1" ] onOtherStack
+                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , want = Nothing
+                  }
+                , { name = "a board that still holds the sent card after a Send that moved on scrolls nowhere"
+                  , before = applied [ Main.SendKeyed "s1" ] onFinishedStack
+                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , want = Nothing
+                  }
+                , { name = "the board without the sent card glides to the new card, also after one that still held it"
+                  , before = applied [ Main.SendKeyed "s1", Main.BoardChanged Nothing boardBeforeSend ] onFinishedStack
+                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a model saved and read back after a Send still glides on the board without the sent card"
+                  , before = applied [ Main.BoardChanged Nothing boardBeforeSend ] (savedAndRead (applied [ Main.SendKeyed "s1" ] onFinishedStack))
+                  , msg = Main.BoardChanged Nothing boardAfterSend
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "the next board after a refused Send glides to the new card, though it still holds the card"
+                  , before = applied [ Main.SendKeyed "s1", refusedSend ] onFinishedStack
+                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , want = Just ( "c2", Glide )
+                  }
+                , { name = "a refused Send does not hold back the scroll of a later answer"
+                  , before = applied [ Main.SendKeyed "s1", refusedSend, Main.OptionKeyed "c2" "8080" ] onFinishedStack
+                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , want = Just ( "c4", Glide )
+                  }
+                , { name = "a Send that leaves the active card does not hold back a pending answer's scroll"
+                  , before = applied [ Main.OptionKeyed "c2" "8080", Main.SendKeyed "s1" ] (onStacks [ answered "c1" ] "c2")
+                  , msg = Main.BoardChanged Nothing boardBeforeSend
+                  , want = Just ( "c4", Glide )
+                  }
                 ]
             )
         , test "the measured glide changes nothing in the model and is not kept in the history" <|
@@ -257,6 +319,73 @@ answeredC1 =
 boardAfterAnswer : Board.Board
 boardAfterAnswer =
     boardOf 2 [ answered "c1", card "c2", card "c3" ]
+
+
+{-| s1's stack of c1, answered or sent, and in the first one the open c3,
+above s2's open c2 and c4.
+-}
+twoStacks : Int -> List Board.Card -> Board.Board
+twoStacks seq first =
+    let
+        base : Board.Board
+        base =
+            Fixtures.board
+
+        second : Board.Session
+        second =
+            Fixtures.session [ card "c2", card "c4" ]
+    in
+    { base | seq = seq, sessions = [ Fixtures.session first, { second | session = "s2" } ] }
+
+
+onStacks : List Board.Card -> String -> Main.Model
+onStacks first focus =
+    applied [ Main.BoardLoaded Nothing (Ok (twoStacks 1 first)), Main.CardFocused focus ] Fixtures.fresh
+
+
+onFinishedStack : Main.Model
+onFinishedStack =
+    onStacks [ answered "c1" ] "c1"
+
+
+onOtherStack : Main.Model
+onOtherStack =
+    onStacks [ answered "c1" ] "c4"
+
+
+onOpenCardOfStackToSend : Main.Model
+onOpenCardOfStackToSend =
+    onStacks [ answered "c1", card "c3" ] "c3"
+
+
+{-| A board that does not show the send of s1 yet.
+-}
+boardBeforeSend : Board.Board
+boardBeforeSend =
+    twoStacks 2 [ answered "c1" ]
+
+
+boardAfterSend : Board.Board
+boardAfterSend =
+    let
+        base : Board.Card
+        base =
+            answered "c1"
+    in
+    twoStacks 3 [ { base | status = Sent } ]
+
+
+{-| Docket's refusal of the first change the page queues.
+-}
+refusedSend : Main.Msg
+refusedSend =
+    Main.ChangeReplied "page-1:1" (Sync.Refused "nothing to send")
+
+
+savedAndRead : Main.Model -> Main.Model
+savedAndRead model =
+    Decode.decodeValue Main.modelDecoder (Main.encodeModel model)
+        |> Result.withDefault Fixtures.fresh
 
 
 lockedC1 : Main.Model

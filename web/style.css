@@ -211,14 +211,12 @@ body {
   color: var(--parked-ink);
 }
 
-.card[data-place="focused"] .follows,
-.card[data-place="start here"] .follows {
+.card[data-place="focused"] .follows {
   color: var(--focused-muted);
   border-color: var(--focused-muted);
 }
 
-.card[data-place="focused"] [data-part="follows-answer"],
-.card[data-place="start here"] [data-part="follows-answer"] {
+.card[data-place="focused"] [data-part="follows-answer"] {
   color: var(--focused-ink);
 }
 
@@ -376,8 +374,7 @@ body {
   cursor: pointer;
 }
 
-.card[data-place="focused"],
-.card[data-place="start here"] {
+.card[data-place="focused"] {
   position: relative;
   z-index: 1;
   background: var(--focused-ground);
@@ -386,25 +383,16 @@ body {
 }
 
 .card[data-place="focused"] .why,
-.card[data-place="focused"] .position,
-.card[data-place="start here"] .why,
-.card[data-place="start here"] .position {
+.card[data-place="focused"] .position {
   color: var(--focused-muted);
 }
 
-.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child,
-.card[data-place="start here"] .why[data-part="suggestion"] > strong:first-child {
+.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child {
   color: var(--focused-ink);
 }
 
-.card[data-place="start here"] .tag {
-  color: var(--focused-line);
-  border-color: var(--focused-line);
-}
-
 /* On the focused ground the kind tag takes that ground's muted colour. */
-.card[data-place="focused"] .kind-tag,
-.card[data-place="start here"] .kind-tag {
+.card[data-place="focused"] .kind-tag {
   color: var(--focused-muted);
   border-color: var(--focused-muted);
 }

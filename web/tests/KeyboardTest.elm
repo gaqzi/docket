@@ -395,18 +395,12 @@ suite =
                 \_ ->
                     Main.requestsFor (focusedOn "c1") (Main.SendKeyed "s1")
                         |> Expect.equal [ Api.sendRequest (focusedOn "c1").page "page-1:1" "s1" ]
-            , test "leaves no card focused, so Start here marks the next card" <|
+            , test "ends typing in an answered card it moves on from" <|
                 \_ ->
-                    Main.update (Main.SendKeyed "s1") (focusedOn "c1")
-                        |> Tuple.first
-                        |> focusedCard
-                        |> Expect.equal (Ok Nothing)
-            , test "ends typing" <|
-                \_ ->
-                    Main.update (Main.SendKeyed "s1") (typingIn "c1")
+                    Main.update (Main.SendKeyed "s1") (typingIn "c4")
                         |> Tuple.first
                         |> focusAndTyping
-                        |> Expect.equal (Ok ( Nothing, Nothing ))
+                        |> Expect.equal (Ok ( Just "c1", Nothing ))
             ]
         , describe "Shift+D opens the focused card's details"
             [ test "gives DetailsKeyed for a focused card with details" <|
@@ -1588,7 +1582,7 @@ emptiedBox =
 
 ledgerLocked : Main.Model
 ledgerLocked =
-    applied [ Main.CardFocused "c1", Main.SendPressed "s1" ] ledgerAnswered
+    applied [ Main.SendPressed "s1", Main.CardFocused "c1" ] ledgerAnswered
 
 
 focusedOn : String -> Main.Model

@@ -1,8 +1,7 @@
 // Browser test of the "Start here" mark: with nothing open in the first
 // stack, the first open card on the page carries it, after picks and parks
 // the server kept and a later session's ask. It alone proves that through a
-// real page and server. Its first step alone proves that the mark's outline
-// shows below the card, above the next card.
+// real page and server.
 //
 // That the first open card is where to start, that no card is once a card is
 // focused and that none is with nothing open are the "start here" rows of
@@ -12,7 +11,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Server, startServer } from "./server";
-import { outlineBelow } from "./outline";
 
 let server: Server;
 const servers: Server[] = [];
@@ -82,12 +80,6 @@ test("the first open card on the page is where to start when the first stack has
   page,
   request,
 }) => {
-  await test.step("the start-here outline shows below the card above the next card", async () => {
-    await page.goto(`${server.url}/`);
-    await expect(tag(page, "c1")).toHaveText("Start here");
-    const { seen, want } = await outlineBelow(page, "c1", 2);
-    expect(seen, "both rows under c1 should be its outline, not c2's ground").toEqual([want, want]);
-  });
   await pickAndReload(page);
   await park(page, "c2").click();
   await expect(page.locator("#card-c2")).toContainText("parked");

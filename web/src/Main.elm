@@ -77,6 +77,7 @@ type alias Model =
     , beadHover : Maybe BeadHover
     , file : Maybe FilePanel
     , scrollPending : Bool
+    , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
     , keyList : Bool
     , sync : Sync.Queue
     , reports : Outbox.Queue
@@ -1192,6 +1193,7 @@ init flags =
             , beadHover = Nothing
             , file = Nothing
             , scrollPending = False
+            , scrollAwaitsSend = Nothing
             , keyList = False
             , sync = Sync.fromStorage (storedAtStart flags)
             , reports = Outbox.empty
@@ -1642,8 +1644,8 @@ type Motion
 
 {-| The card the message has the page scroll to and how, told from the models
 before and after it: the one moved to with a key, answered or set aside, or
-reopened by an undo, or with a section just opened, and the focused one once the
-board an answer waited for is shown.
+reopened by an undo, or with a section just opened, the one a send moved on to,
+and the focused one once the board an answer or such a send waited for is shown.
 -}
 cardToScroll : Msg -> Model -> Model -> Maybe ( String, Motion )
 cardToScroll msg before after =
@@ -1665,6 +1667,14 @@ cardToScroll msg before after =
         movedOn : () -> Maybe ( String, Motion )
         movedOn () =
             changeOf before msg |> Maybe.andThen (\_ -> after.focused) |> glided
+
+        movedBySend : () -> Maybe ( String, Motion )
+        movedBySend () =
+            if before.focused /= after.focused then
+                glided after.focused
+
+            else
+                Nothing
 
         shownAfterAnswer : () -> Maybe ( String, Motion )
         shownAfterAnswer () =
@@ -1695,6 +1705,12 @@ cardToScroll msg before after =
 
         TypedKeyed _ ->
             movedOn ()
+
+        SendPressed _ ->
+            movedBySend ()
+
+        SendKeyed _ ->
+            movedBySend ()
 
         UndoKeyed ->
             undoOf before |> Maybe.andThen Tuple.first |> glided
@@ -2258,6 +2274,87 @@ sendAndMoveOn msg card model =
     ( { moved | sync = queuedBy model msg }, Cmd.batch [ commandsFor model msg, blurButtons card model ] )
 
 
+{-| Sends the session's answered cards. When that changes the card the owner is
+on, it ends any typing, blurs the buttons of the card moved from, as
+sendAndMoveOn does, and has the scroll to the new card wait for a board shown
+once the sent cards have left the page.
+-}
+sendStackAndMoveOn : Msg -> String -> Model -> ( Model, Cmd Msg )
+sendStackAndMoveOn msg session model =
+    let
+        sent : Model
+        sent =
+            { model | sync = queuedBy model msg }
+
+        active : Maybe String
+        active =
+            if cardsToSend model session == Nothing then
+                model.focused
+
+            else
+                activeAfterSend (cardIdsOf session model.board)
+                    (List.map (drawnCard model) (shownCardsInOrder model))
+                    model.focused
+    in
+    if active == model.focused then
+        ( sent, commandsFor model msg )
+
+    else
+        ( { sent | focused = active, typing = Nothing, scrollPending = True, scrollAwaitsSend = Just session }
+        , Cmd.batch
+            [ commandsFor model msg
+            , model.focused
+                |> Maybe.map (\card -> blurButtons card model)
+                |> Maybe.withDefault Cmd.none
+            ]
+        )
+
+
+{-| The card to be on after a send of the stack with these cards, given the
+shown cards as drawn, in page order: the owner's card while it is open or in
+another stack, else the first open card from the top of the sent stack on, going
+on from the top of the page; none when no card is open.
+-}
+activeAfterSend : List String -> List Card -> Maybe String -> Maybe String
+activeAfterSend stackCards shown focused =
+    let
+        isOpen : Card -> Bool
+        isOpen card =
+            card.status == Open
+
+        isInStack : Card -> Bool
+        isInStack card =
+            List.member card.id stackCards
+
+        isKept : Card -> Bool
+        isKept card =
+            Just card.id == focused && (isOpen card || not (isInStack card))
+
+        fromSentStack : () -> List Card
+        fromSentStack () =
+            shown
+                |> List.indexedMap Tuple.pair
+                |> List.filter (Tuple.second >> isInStack)
+                |> List.head
+                |> Maybe.map (\( top, _ ) -> List.drop top shown)
+                |> Maybe.withDefault shown
+    in
+    if List.any isKept shown then
+        focused
+
+    else
+        (fromSentStack () ++ shown)
+            |> List.filter isOpen
+            |> List.head
+            |> Maybe.map .id
+
+
+cardIdsOf : String -> Board -> List String
+cardIdsOf session board =
+    cardsOf { board | sessions = List.filter (\s -> s.session == session) board.sessions }
+        |> List.map .id
+
+
 blurButtons : String -> Model -> Cmd Msg
 blurButtons card model =
     shownCard model card
@@ -2595,10 +2692,10 @@ cardElementId card =
     "card-" ++ card
 
 
-{-| Puts the board on the page, which ends the wait of a scroll pending on it.
-The marks are brought up to the board before it is laid out, so that a card they
-no longer hide takes its place in the same pass as the board's new cards, not
-after them.
+{-| Puts the board on the page, which ends the wait of a scroll pending on it,
+unless the scroll waits for a send whose cards are still on the page. The marks
+are brought up to the board before it is laid out, so that a card they no longer
+hide takes its place in the same pass as the board's new cards, not after them.
 -}
 showBoard : Maybe String -> Board -> Model -> Model
 showBoard tag board model =
@@ -2607,7 +2704,33 @@ showBoard tag board model =
         sync =
             Sync.boardShown board model.sync
     in
-    dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = sync, board = board, boardTag = tag, scrollPending = False, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillHeld board model.removing })))
+    endScrollWait (dropWithdrawnFocus board (layoutDrawn (markCards (noteHeldRefusals { model | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = stillHeld board model.removing }))))
+
+
+{-| Ends the wait of a pending scroll, unless the send it waits for is still
+pending and the page still draws one of its cards.
+-}
+endScrollWait : Model -> Model
+endScrollWait model =
+    if Maybe.map (isSendOnPage model) model.scrollAwaitsSend == Just True then
+        model
+
+    else
+        { model | scrollPending = False, scrollAwaitsSend = Nothing }
+
+
+{-| Whether the session's Send is pending and the page still draws one of its
+cards, neither sent nor withdrawn.
+-}
+isSendOnPage : Model -> String -> Bool
+isSendOnPage model session =
+    let
+        sending : List String
+        sending =
+            Maybe.withDefault [] (Sync.sending session model.sync)
+    in
+    cardsOf model.board
+        |> List.any (\card -> List.member card.id sending && not (isGone (drawnCard model card)))
 
 
 {-| The project and session of each stack the queue shows as removed.
@@ -2890,11 +3013,11 @@ step msg model =
             in
             ( { ticked | sync = queuedBy model msg, priorities = Tuple.first (priorityChange model msg), start = Tuple.first (Start.tick model.start) }, Cmd.batch [ commandsFor model msg, reportCmd ] )
 
-        SendPressed _ ->
-            ( { model | sync = queuedBy model msg }, commandsFor model msg )
+        SendPressed session ->
+            sendStackAndMoveOn msg session model
 
-        SendKeyed _ ->
-            ( { model | sync = queuedBy model msg, focused = Nothing, typing = Nothing }, commandsFor model msg )
+        SendKeyed session ->
+            sendStackAndMoveOn msg session model
 
         ClosePressed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
@@ -4538,6 +4661,7 @@ encodeModelWithBoard board model =
             ++ encodeStart model.start
             ++ encodeTicked model.ticked
             ++ encodeRemoving model.removing
+            ++ encodeScrollAwaitsSend model.scrollAwaitsSend
         )
 
 
@@ -4559,6 +4683,16 @@ encodeRemoving : Maybe String -> List ( String, Encode.Value )
 encodeRemoving removing =
     removing
         |> Maybe.map (\session -> [ ( "removing", Encode.string session ) ])
+        |> Maybe.withDefault []
+
+
+{-| The send a scroll waits for; nothing when none is, as a page saved before
+it.
+-}
+encodeScrollAwaitsSend : Maybe String -> List ( String, Encode.Value )
+encodeScrollAwaitsSend awaited =
+    awaited
+        |> Maybe.map (\session -> [ ( "scrollAwaitsSend", Encode.string session ) ])
         |> Maybe.withDefault []
 
 
@@ -5802,7 +5936,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend ->
             updateSlots <|
                 layoutDrawn <|
                     markCards
@@ -5844,6 +5978,7 @@ modelDecoder =
                         , beadHover = beadHover
                         , file = file
                         , scrollPending = scrollPending
+                        , scrollAwaitsSend = scrollAwaitsSend
                         , keyList = keyList
                         , sync = queue
                         , reports = reports
@@ -5929,6 +6064,7 @@ modelDecoder =
                 ]
             )
         |> andMap (Decode.oneOf [ Decode.field "backlogLabels" Decode.string, Decode.succeed "" ])
+        |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
 
 
 beadHoverDecoder : Decoder BeadHover

@@ -402,7 +402,7 @@ suite =
 
                         unfocused : Main.Model
                         unfocused =
-                            left |> appliedTo2 [ Main.SendKeyed "s3", Main.NoOp ]
+                            left |> appliedTo2 [ Main.CardFocused "gone", Main.NoOp ]
 
                         updated : Main.Model
                         updated =
@@ -425,10 +425,14 @@ suite =
                         answeredC3 =
                             { answeredC1 | id = "c3" }
 
+                        parkedC4 : Board.Card
+                        parkedC4 =
+                            { card | id = "c4", status = Later }
+
                         landed : Main.Model
                         landed =
-                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, cardNamed "c4" ] ]
-                                |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, cardNamed "c4" ] ]
+                            focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, parkedC4 ] ]
+                                |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, parkedC4 ] ]
                                 |> appliedTo2 [ Main.SendPressed "s3", Main.ChangeReplied "page-1:1" (Sync.Landed 3) ]
 
                         updated : Main.Model
@@ -3069,9 +3073,26 @@ orderRow row =
                 |> Expect.all
                     [ pageOf >> cardsDrawn row.want
                     , .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
-                    , pageOf >> placeOn row.startsAt "start here"
+                    , appliedTo2 [ Main.CardFocused "gone" ] >> pressedJ >> Expect.equal (Ok (Main.CardMoved row.startsAt))
                     , decodedFrom >> pageOf >> cardsDrawn row.want
                     ]
+
+
+{-| What j gives: with a focused card that is not shown, the first open card in
+the order the keyboard goes.
+-}
+pressedJ : Main.Model -> Result Decode.Error Main.Msg
+pressedJ m =
+    Decode.decodeValue (Main.cardKeyDecoder m)
+        (Encode.object
+            [ ( "key", Encode.string "j" )
+            , ( "ctrlKey", Encode.bool False )
+            , ( "altKey", Encode.bool False )
+            , ( "metaKey", Encode.bool False )
+            , ( "shiftKey", Encode.bool False )
+            , ( "target", Encode.object [ ( "tagName", Encode.string "BODY" ), ( "isContentEditable", Encode.bool False ) ] )
+            ]
+        )
 
 
 cardsDrawn : List String -> Query.Single msg -> Expect.Expectation

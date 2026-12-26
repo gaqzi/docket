@@ -305,7 +305,7 @@ func declaredFor(css, selector, property string) []string {
 	return out
 }
 
-func TestServer_the_stylesheet_paints_the_suggested_label_the_quoted_answer_and_the_focused_start_here_and_typing_cards_from_their_variables(t *testing.T) {
+func TestServer_the_stylesheet_paints_the_suggested_label_the_quoted_answer_and_the_focused_and_typing_cards_from_their_variables(t *testing.T) {
 	e := fresh(t)
 	css, _ := e.get("/style.css")
 	tests := []struct {
@@ -313,23 +313,14 @@ func TestServer_the_stylesheet_paints_the_suggested_label_the_quoted_answer_and_
 	}{
 		{`.why[data-part="suggestion"] > strong:first-child`, "color", "var(--ink)"},
 		{`.card[data-place="focused"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
-		{`.card[data-place="start here"] .why[data-part="suggestion"] > strong:first-child`, "color", "var(--focused-ink)"},
 		{`[data-part="follows-answer"]`, "color", "var(--ink)"},
 		{`.card[data-state="parked"] [data-part="follows-answer"]`, "color", "var(--parked-ink)"},
 		{`.card[data-place="focused"] [data-part="follows-answer"]`, "color", "var(--focused-ink)"},
-		{`.card[data-place="start here"] [data-part="follows-answer"]`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "background", "var(--focused-ground)"},
 		{`.card[data-place="focused"]`, "color", "var(--focused-ink)"},
 		{`.card[data-place="focused"]`, "outline", "2px solid var(--focused-line)"},
-		{`.card[data-place="start here"]`, "background", "var(--focused-ground)"},
-		{`.card[data-place="start here"]`, "color", "var(--focused-ink)"},
-		{`.card[data-place="start here"]`, "outline", "2px solid var(--focused-line)"},
 		{`.card[data-place="focused"] .why`, "color", "var(--focused-muted)"},
 		{`.card[data-place="focused"] .position`, "color", "var(--focused-muted)"},
-		{`.card[data-place="start here"] .why`, "color", "var(--focused-muted)"},
-		{`.card[data-place="start here"] .position`, "color", "var(--focused-muted)"},
-		{`.card[data-place="start here"] .tag`, "color", "var(--focused-line)"},
-		{`.card[data-place="start here"] .tag`, "border-color", "var(--focused-line)"},
 		{`.card[data-place="typing"]`, "background", "var(--card-ground)"},
 		{`.card[data-place="typing"]`, "outline", "1px solid var(--typing-card-line)"},
 		{`.card[data-place="typing"] input`, "outline", "2px solid var(--typing-field-line)"},
@@ -342,6 +333,29 @@ func TestServer_the_stylesheet_paints_the_suggested_label_the_quoted_answer_and_
 			require.Equal(t, []string{tt.want}, got, "expected "+tt.selector+" sets "+tt.property)
 		})
 	}
+}
+
+// selectorsNaming lists the selectors, across all rules, that contain part.
+func selectorsNaming(css, part string) []string {
+	var out []string
+	css = cssComment.ReplaceAllString(css, "")
+	for _, rule := range ruleBlock.FindAllStringSubmatch(css, -1) {
+		for sel := range strings.SplitSeq(rule[1], ",") {
+			if strings.Contains(sel, part) {
+				out = append(out, strings.Join(strings.Fields(sel), " "))
+			}
+		}
+	}
+	return out
+}
+
+func TestServer_the_stylesheet_paints_nothing_on_a_start_here_card(t *testing.T) {
+	e := fresh(t)
+	css, _ := e.get("/style.css")
+
+	got := selectorsNaming(css.body, "start here")
+
+	require.Equal(t, []any{200, []string(nil)}, []any{css.status, got}, "expected a served stylesheet with no rule for a start here card, which looks as any open card but for its tag")
 }
 
 func TestServer_the_stylesheet_wraps_a_quoted_ask_and_keeps_its_line_breaks(t *testing.T) {

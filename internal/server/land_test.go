@@ -33,8 +33,9 @@ const (
 )
 
 func landMessage(logDir, session string) string {
-	return "land the plane. When the landing is finished, write your hand-off to " + logDir + "/handovers/" + session +
-		".md with the Write tool: what the next session should do, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+	return "land the plane. This approves only the landings and pushes I have said yes to, and their cleanup; " +
+		"a yes to landing on main covers its push unless I said no. When the landing is finished, write your hand-off to " + logDir + "/handovers/" + session +
+		".md with the Write tool: what is left of your task, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
 }
 
 // typingCalls are the rex calls of a land that types message into block.

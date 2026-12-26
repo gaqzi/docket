@@ -380,7 +380,7 @@ test('the land tool is registered with its description and no input fields', asy
     | undefined
   expect({ description: land?.description, inputSchema: land?.inputSchema }).toEqual({
     description:
-      'Asks docket to land the plane in this session. Refused while any of this session\'s threads is still outstanding on the docket; otherwise docket types "land the plane" into this session next.',
+      'Has docket type "land the plane" into this session, which cleans up and ends it. Call it without asking the owner as soon as you are done: a task was given and is finished, or its rest is for a fresh session; nothing you started still runs; no thread of yours is outstanding; the owner has said yes or no to landing and pushing all work of yours that is not on main (ask on the docket first; a yes to landing on main covers its push unless they said no); and their last message here was a task or docket answers, not a question or remark.',
     inputSchema: { type: 'object', properties: {} },
   })
 })
@@ -879,22 +879,28 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
   })
 })
 
-test('the withdraw and land tools are offered exactly when the ask tool is', async ($, on) => {
+const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND) =>
+  $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
+
+const allOffers = async ($: Mod) => ({
+  ask: await offered($),
+  withdraw: await offerOf($, WITHDRAW),
+  land: await offerOf($, LAND),
+})
+
+test('in a session started by hand, the withdraw tool is offered exactly when the ask tool is, and the land tool never', async ($, on) => {
   const { clock } = await session($, on)
-  const offerOf = (tool: typeof WITHDRAW | typeof LAND) =>
-    $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
-  const offers = async () => ({ ask: await offered($), withdraw: await offerOf(WITHDRAW), land: await offerOf(LAND) })
-  const off = await offers()
+  const off = await allOffers($)
   await run($, 'on')
   await clock.settle()
-  const turnedOn = await offers()
+  const turnedOn = await allOffers($)
   await run($, 'off')
   await clock.settle()
-  const turnedOff = await offers()
+  const turnedOff = await allOffers($)
 
   expect({ off, turnedOn, turnedOff }).toEqual({
     off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
-    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: OFFERED },
+    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: WITHDRAWN },
     turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
   })
 })
@@ -2506,7 +2512,7 @@ async function launched(
 
 const bothOffered = async ($: Mod) => ({
   ask: await offered($),
-  withdraw: await $.tool.offer({ tool: WITHDRAW, provider: { plugin: 'engine', tier: 'core' }, for: 'list' }),
+  withdraw: await offerOf($, WITHDRAW),
 })
 
 test('a session started with DOCKET_START_ON 1 has the docket on as its first turn, and submits nothing else before it ends', async ($, on) => {
@@ -2679,14 +2685,20 @@ type Hook = ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<u
 // `unreachable` fails every request, `landing` holds each write of the last
 // message until it resolves, and
 // `refused` rejects the read of the first prompt, or the write that clears it.
-type Holding = { landing?: Promise<void>; refused?: 'read' | 'clear'; unreachable?: boolean }
+// `env` is the process's environment, a docket launch with no tab by default.
+type Holding = {
+  landing?: Promise<void>
+  refused?: 'read' | 'clear'
+  unreachable?: boolean
+  env?: Record<string, string>
+}
 
 function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, holding: Holding = {}) {
   const prompts: Array<{ text: string; asUser: boolean }> = []
   const toasts: string[] = []
   const hooks: Record<string, Hook> = {}
   const deferred: Array<() => void> = []
-  const env = launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
+  const env = holding.env ?? launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
   const $ = {
     env: {
       get: async (name: string) => env[name],
@@ -2715,6 +2727,7 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
         return reply(200, {})
       },
     },
+    session: { id: async () => 's1' },
     tool: { register: async () => {} },
     ui: { invalidate: async () => {}, toast: async (text: string) => void toasts.push(text) },
     clock: { every: () => ({ cancel: () => {} }), after: (_: number, run: () => void) => void deferred.push(run) },
@@ -2726,7 +2739,11 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
     },
     prompt: { submit: async (prompt: { text: string; asUser: boolean }) => void prompts.push(prompt) },
   }
-  rules.register(((event: string, ...rest: unknown[]) => void (hooks[event] = rest.at(-1) as Hook)) as never)
+  // A tool.offer hook is kept by its tool, as each tool has its own.
+  rules.register(((event: string, ...rest: unknown[]) => {
+    const name = event === 'tool.offer' ? `${event} ${(rest[0] as { tool: string }).tool}` : event
+    hooks[name] = rest.at(-1) as Hook
+  }) as never)
   // Runs what the mod deferred and lets its chain of resolved calls finish.
   const settle = async () => {
     for (const run of deferred.splice(0)) run()
@@ -2737,7 +2754,14 @@ function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, 
     await settle()
   }
 
-  return { prompts, toasts, state, fire }
+  const offer = (tool: string) => hooks[`tool.offer ${tool}`]!($, {}, e => e)
+
+  const turn = async (args: 'on' | 'off') => {
+    await hooks['command.run']!($, { command: 'docket', args }, e => e)
+    await settle()
+  }
+
+  return { prompts, toasts, state, fire, offer, turn }
 }
 
 // This must stay the first test to call handMadeHost. A reload loses module
@@ -2942,6 +2966,69 @@ test("a turn's end starts the first prompt though the write of its answer has no
   expect(beforeTheWrite).toEqual([ON_TURN, { text: 'fix the flaky test', asUser: true }])
 })
 
+// A session docket opened a tab for, which alone lands itself.
+
+const TAB_ON_PROMPT =
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. Once done, call the land tool. I will only see what\'s on the docket.'
+const TAB_ON_TURN = { text: TAB_ON_PROMPT, asUser: true }
+
+test('a session docket opened a tab for is told to land once done and offered the land tool, again after /docket off then on', async ($, on) => {
+  const { prompts, clock, complete } = await launched($, on, launchEnv({ DOCKET_TAB: 'dk-b59ae005' }))
+  const atStart = { started: prompts.splice(0), offers: await allOffers($) }
+  await complete()
+  prompts.splice(0)
+
+  await run($, 'off')
+  await clock.settle()
+  const turnedOff = await allOffers($)
+  await run($, 'on')
+  await clock.settle()
+
+  const all = { ask: OFFERED, withdraw: OFFERED, land: OFFERED }
+  expect({ atStart, turnedOff, again: { started: prompts, offers: await allOffers($) } }).toEqual({
+    atStart: { started: [TAB_ON_TURN], offers: all },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
+    again: { started: [TAB_ON_TURN], offers: all },
+  })
+})
+
+// The reloaded mod is the hand-made host's: it has only what the first load
+// kept with the transcript, and no launch variables. A compaction leaves the
+// same kept values.
+test('a session docket opened a tab for still has the land tool and its sentence after a reload of the mod', async ($, on) => {
+  const { writes } = await launched($, on, launchEnv({ DOCKET_TAB: 'dk-b59ae005' }))
+  const transcript = (writes as Array<{ key: string; value: unknown; lasts: unknown }>).filter(
+    one => one.lasts === 'transcript',
+  )
+  const kept = Object.fromEntries(transcript.map(one => [one.key, one.value]))
+  const reloaded = handMadeHost('', kept, { env: {} })
+
+  await reloaded.fire('session.start')
+  const offer = await reloaded.offer(LAND)
+  await reloaded.turn('off')
+  await reloaded.turn('on')
+
+  expect({ offer, prompts: reloaded.prompts }).toEqual({ offer: OFFERED, prompts: [TAB_ON_TURN] })
+})
+
+// A docket session that was running before the mod kept openedTab: only a
+// docket launch kept a first prompt, emptied once it was run.
+test('a docket-launched session with no openedTab kept still has the land tool and its sentence after a reload of the mod', async () => {
+  const reloaded = handMadeHost('', { started: true, firstPrompt: '', on: true }, { env: {} })
+
+  await reloaded.fire('session.start')
+  const atReload = await reloaded.offer(LAND)
+  await reloaded.turn('off')
+  await reloaded.turn('on')
+  const again = await reloaded.offer(LAND)
+
+  expect({ atReload, prompts: reloaded.prompts, again }).toEqual({
+    atReload: OFFERED,
+    prompts: [TAB_ON_TURN],
+    again: OFFERED,
+  })
+})
+
 // The started post: a session in a tab docket opened tells docket, at its
 // start, which tab it is.
 
@@ -3034,7 +3121,7 @@ for (const { how, fetching, posted } of lostPosts) {
 
     expect({ posted: seen, started: prompts, offer: await offered($) }).toEqual({
       posted: attemptsOfOne(posted, seen),
-      started: [ON_TURN],
+      started: [TAB_ON_TURN],
       offer: OFFERED,
     })
   })
@@ -3146,7 +3233,7 @@ const LAUNCH_NAMES = ['DOCKET_FIRST_PROMPT', 'DOCKET_START_ON', 'DOCKET_TAB']
 const INHERITED = { DOCKET_URL: BASE }
 const tabEnv = () => launchEnv({ DOCKET_TAB: TAB, ...INHERITED })
 const tabPost = startedPost(`${BASE}api/sessions/s1/started`)
-const FIRST_TURNS: Started[] = [ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }]
+const FIRST_TURNS: Started[] = [TAB_ON_TURN, { command: 'workflow:majordomo', args: 'fix the flaky test' }]
 // The requests but the state posts, which a turn's end also makes and their own
 // tests pin.
 const butStatePosts = (seen: Request[]) => seen.filter(one => one.url !== `${BASE}api/sessions/s1/state`)

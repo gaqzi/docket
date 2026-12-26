@@ -18,7 +18,9 @@ const (
 // landMessage is what docket types into the tab of a landing session, whose
 // hand-off goes in the handovers folder of logDir.
 func landMessage(logDir, session string) string {
-	return "land the plane. When the landing is finished, write your hand-off to " + handOffPath(logDir, session) + handOffRules
+	return "land the plane. This approves only the landings and pushes I have said yes to, and their cleanup; " +
+		"a yes to landing on main covers its push unless I said no. When the landing is finished, write your hand-off to " +
+		handOffPath(logDir, session) + handOffRules
 }
 
 // errWaiting is why docket types nothing into a session waiting on the owner.

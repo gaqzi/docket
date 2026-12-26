@@ -38,7 +38,7 @@ const (
 )
 
 // handOffRules ends each request for a hand-off, after the file's path.
-const handOffRules = " with the Write tool: what the next session should do, or the single line " + nothingToHand +
+const handOffRules = " with the Write tool: what is left of your task, or the single line " + nothingToHand +
 	" when nothing is left; make its last line exactly: " + handOffEnd
 
 // handOffPath is the file a session is told to write its hand-off in.

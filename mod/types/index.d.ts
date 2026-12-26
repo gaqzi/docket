@@ -7,6 +7,7 @@ declare module 'claude-code' {
 
   // on: whether the docket is on in this session; unset is off.
   // started: whether the session's first session.start has run.
+  // openedTab: whether docket opened the session's tab; unset is no.
   // firstPrompt: the launch's first prompt, still to start; unset or empty is
   // none.
   // lastMessage: the last answer of its main turns, or the mark of one too long
@@ -16,6 +17,7 @@ declare module 'claude-code' {
     docket: {
       on: boolean
       started: boolean
+      openedTab: boolean
       firstPrompt: string
       lastMessage: string | { long: string }
       lastPrompt: string

@@ -52,7 +52,7 @@ var (
 
 func askAgainMessage(logDir, session string) string {
 	return "Write your hand-off to " + logDir + "/handovers/" + session +
-		".md with the Write tool: what the next session should do, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+		".md with the Write tool: what is left of your task, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
 }
 
 func closeArgs(window string) []string {

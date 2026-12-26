@@ -23,6 +23,9 @@ const END_TIMEOUT_MS = 1000
 const DEFAULT_URL = 'http://127.0.0.1:4747/'
 const ON_PROMPT =
   'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
+// For a session in a tab docket opened, which alone lands itself.
+const TAB_ON_PROMPT =
+  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. Once done, call the land tool. I will only see what\'s on the docket.'
 const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
 const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
 const USAGE = 'Usage: /docket [on|off]'
@@ -39,6 +42,7 @@ const PROMPT_MAX = 10_000
 // written to last with the transcript so that a resume brings them back.
 const STARTED = { plugin: 'docket', key: 'started' } as const
 const FIRST_PROMPT = { plugin: 'docket', key: 'firstPrompt' } as const
+const OPENED_TAB = { plugin: 'docket', key: 'openedTab' } as const
 
 const text = { type: 'string' } as const
 
@@ -97,7 +101,7 @@ const WITHDRAW_SPEC = {
 const LAND_SPEC = {
   name: 'land',
   description:
-    'Asks docket to land the plane in this session. Refused while any of this session\'s threads is still outstanding on the docket; otherwise docket types "land the plane" into this session next.',
+    'Has docket type "land the plane" into this session, which cleans up and ends it. Call it without asking the owner as soon as you are done: a task was given and is finished, or its rest is for a fresh session; nothing you started still runs; no thread of yours is outstanding; the owner has said yes or no to landing and pushing all work of yours that is not on main (ask on the docket first; a yes to landing on main covers its push unless they said no); and their last message here was a task or docket answers, not a question or remark.',
   inputSchema: { type: 'object', properties: {} },
   isDeferred: false,
 } as const
@@ -228,6 +232,11 @@ function watch($: EngineInterface) {
 
 async function isOn($: EngineInterface): Promise<boolean> {
   return (await $.state.get(SWITCH)).value === true
+}
+
+// Whether docket opened the tab this session is in.
+async function isInDocketTab($: EngineInterface): Promise<boolean> {
+  return (await $.state.get(OPENED_TAB)).value === true
 }
 
 let state: SessionState = { status: 'idle' }
@@ -414,7 +423,7 @@ async function postEnded($: EngineInterface, session: string): Promise<boolean> 
   }
 }
 
-// Turns the docket on or off; turning it on submits ON_PROMPT, deferred, and
+// Turns the docket on or off; turning it on submits the on prompt, deferred, and
 // turning it off tells docket. Turning it on stops this session's off post from
 // being sent again.
 async function turnDocket($: EngineInterface, on: boolean) {
@@ -422,7 +431,8 @@ async function turnDocket($: EngineInterface, on: boolean) {
   await $.ui.invalidate('tool.offer')
   if (on) {
     if (unansweredOffs.size > 0) unansweredOffs.delete(await $.session.id())
-    $.clock.after(0, () => void $.prompt.submit({ text: ON_PROMPT, asUser: true }))
+    const prompt = (await isInDocketTab($)) ? TAB_ON_PROMPT : ON_PROMPT
+    $.clock.after(0, () => void $.prompt.submit({ text: prompt, asUser: true }))
   } else await reportOff($)
 }
 
@@ -444,13 +454,23 @@ async function takeLaunch($: EngineInterface): Promise<Launch> {
   return launch
 }
 
-// On the session's first start, turns the docket on in a session launched with
-// DOCKET_START_ON=1 and keeps its first prompt for when that turn ends. It does
+// Keeps that docket opened the tab of a session started before openedTab was
+// kept: it has a kept first prompt, even an emptied one, which only a docket
+// launch keeps.
+async function keepEarlierTab($: EngineInterface) {
+  if ((await $.state.get(FIRST_PROMPT)).value === undefined) return
+  await $.state.set(OPENED_TAB, true, { lasts: 'transcript' })
+}
+
+// On the session's first start, keeps whether docket opened its tab, and turns
+// the docket on in a session launched with DOCKET_START_ON=1, keeping its first
+// prompt for when that turn ends. It does
 // not run /docket on: the mod's own command.run hook does not hear a deferred
 // call, and a direct one is documented to reject during session.start.
 async function startOn($: EngineInterface, launch: Launch) {
-  if ((await $.state.get(STARTED)).value === true) return
+  if ((await $.state.get(STARTED)).value === true) return keepEarlierTab($)
   await $.state.set(STARTED, true, { lasts: 'transcript' })
+  if (launch.tab) await $.state.set(OPENED_TAB, true, { lasts: 'transcript' })
   if (launch.startOn !== '1') return
   await $.state.set(FIRST_PROMPT, launch.firstPrompt ?? '', { lasts: 'transcript' })
   await turnDocket($, true)
@@ -628,9 +648,13 @@ export const register: Register = on => {
     return next(e)
   })
 
-  for (const tool of [TOOL, WITHDRAW, LAND]) {
+  for (const tool of [TOOL, WITHDRAW]) {
     on('tool.offer', { tool }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
   }
+  on('tool.offer', { tool: LAND }, async $ => ({
+    isOffered: (await isOn($)) && (await isInDocketTab($)),
+    breakPromptCache: true,
+  }))
 
   on('command.run', { command: 'docket' }, async ($, e) => {
     const was = await isOn($)

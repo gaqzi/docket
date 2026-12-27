@@ -1229,7 +1229,7 @@ cardWith status cardId =
 
 boardOf : Int -> Maybe String -> List Board.Session -> Board.Board
 boardOf seq undo sessions =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = undo, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = undo, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 whole : Int -> List Board.Session -> Main.Msg

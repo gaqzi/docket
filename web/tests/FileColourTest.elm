@@ -334,6 +334,7 @@ board =
     { notifications = Nothing
     , schedulerOn = False
     , schedulerRuns = []
+    , feed = []
     , undo = Nothing
     , seq = 1
     , home = ""

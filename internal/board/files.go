@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 )
 
 // firstFormat is the format of the first state files, which lack fields added
@@ -51,6 +52,10 @@ func (s *State) StateFiles() []StateFile {
 	return files
 }
 
+// AddedFiles are the state files the first docket did not write. A docket from
+// before one of them leaves it out beside the others.
+var AddedFiles = []string{SchedulerFile}
+
 // Load returns the state the texts of the state files hold, to which the lines
 // after them are to be applied. It returns nil when one of them cannot be used:
 // damaged tells of each that is missing or not whole, one may stop before the
@@ -58,7 +63,7 @@ func (s *State) StateFiles() []StateFile {
 // stands unless from is 0, as for the copy from the start of a log file, so that
 // it is built again from the log, which can hold lines whose effect it does not
 // show. One of a later format is used as it stands: no line of the docket that
-// wrote it sets a field added since. SchedulerFile alone may be left out of texts
+// wrote it sets a field added since. Each of AddedFiles may be left out of texts
 // that hold others, and its projection is then empty. A SchedulerFile with a run
 // that is not whole is damaged too. It fails when a text says something this
 // docket or its log, which stops at the line at last, does not know of: a format,
@@ -71,9 +76,9 @@ func Load(texts map[string][]byte, from, last int) (state *State, damaged []stri
 			continue
 		}
 		text, found := texts[sub.name]
-		// A docket from before the scheduler wrote no file for it: beside the
-		// others, the scheduler starts empty.
-		if !found && sub.name == SchedulerFile && len(texts) > 0 {
+		// A docket from before an added file wrote none: beside the others, its
+		// projection starts empty.
+		if !found && len(texts) > 0 && slices.Contains(AddedFiles, sub.name) {
 			continue
 		}
 		var e envelope

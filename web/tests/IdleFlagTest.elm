@@ -306,7 +306,7 @@ on day hour minute =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 

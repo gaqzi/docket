@@ -57,7 +57,7 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 		return nil, err
 	}
 	if first.Action == log.ActionOpened {
-		if err := s.markLostSchedulerFile(texts, first.Seq); err != nil {
+		if err := s.markLostAddedFiles(texts, first.Seq); err != nil {
 			return nil, err
 		}
 	}
@@ -75,10 +75,14 @@ func (s *server) replay(first log.Line) (*board.State, error) {
 	switch {
 	case len(texts) == 0:
 		damaged = []string{"there were none"}
-	// The first log file has no copy that could tell whether the file was lost:
+	// The first log file has no copy that could tell whether a file was lost:
 	// it was if the log has lines for it.
-	case first.Action != log.ActionOpened && texts[board.SchedulerFile] == nil && hasTakenLine(state, board.SchedulerFile):
-		damaged = append(damaged, board.SchedulerFile+".json is missing or empty")
+	case first.Action != log.ActionOpened:
+		for _, name := range board.AddedFiles {
+			if texts[name] == nil && hasTakenLine(state, name) {
+				damaged = append(damaged, name+".json is missing or empty")
+			}
+		}
 	}
 	for _, why := range damaged {
 		errout.Printf(s.stderr, "docket built its state files again from the log: %s\n", why)
@@ -92,29 +96,34 @@ func hasTakenLine(state *board.State, name string) bool {
 	return slices.ContainsFunc(state.StateFiles(), func(f board.StateFile) bool { return f.Name == name && f.Seq > 0 })
 }
 
-// markLostSchedulerFile makes the scheduler's file, when texts lack it, an empty
-// one, which is then built again as any other damaged file. It leaves it out when
+// markLostAddedFiles makes each of board.AddedFiles that texts lack an empty
+// one, which is then built again as any other damaged file. It leaves one out when
 // the copy from the start of the log file at seq lacks it too and is otherwise
-// whole, as a docket from before the scheduler leaves it. texts of no file at all
+// whole, as a docket from before that file leaves it. texts of no file at all
 // are left as they are. It fails when the copy cannot be read.
-func (s *server) markLostSchedulerFile(texts map[string][]byte, seq int) error {
-	if _, found := texts[board.SchedulerFile]; found || len(texts) == 0 {
+func (s *server) markLostAddedFiles(texts map[string][]byte, seq int) error {
+	if len(texts) == 0 {
 		return nil
 	}
-	start, err := s.stateFiles.ReadStart(seq)
-	if err != nil {
-		return err
-	}
-	if _, held := start[board.SchedulerFile]; !held {
-		whole, _, err := board.Load(start, 0, seq-1)
+	for _, name := range board.AddedFiles {
+		if _, found := texts[name]; found {
+			continue
+		}
+		start, err := s.stateFiles.ReadStart(seq)
 		if err != nil {
-			return fmt.Errorf("cannot read the copy of the state files from line %d: %w", seq, err)
+			return err
 		}
-		if whole != nil {
-			return nil
+		if _, held := start[name]; !held {
+			whole, _, err := board.Load(start, 0, seq-1)
+			if err != nil {
+				return fmt.Errorf("cannot read the copy of the state files from line %d: %w", seq, err)
+			}
+			if whole != nil {
+				continue
+			}
 		}
+		texts[name] = nil
 	}
-	texts[board.SchedulerFile] = nil
 	return nil
 }
 

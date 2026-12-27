@@ -347,6 +347,7 @@ titledOnScreen =
             { notifications = Nothing
             , schedulerOn = False
             , schedulerRuns = []
+            , feed = []
             , undo = Nothing
             , seq = 1
             , home = ""
@@ -560,6 +561,7 @@ boardWith statuses =
     { notifications = Nothing
     , schedulerOn = False
     , schedulerRuns = []
+    , feed = []
     , undo = Nothing
     , seq = 1
     , home = ""
@@ -610,7 +612,7 @@ e2 =
 
 bare : Main.Msg
 bare =
-    loaded "bare" { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    loaded "bare" { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 answeredBoard : Main.Msg
@@ -655,7 +657,7 @@ openAtSeq3 =
 
 noChanges : Main.Msg
 noChanges =
-    Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg
@@ -949,7 +951,7 @@ secondTag =
 
 boardOf : Int -> List Board.Card -> Board.Board
 boardOf seq cards =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
 
 
 cardOf : String -> Status -> String -> Board.Card
@@ -1045,7 +1047,7 @@ fullBoardReport =
 
         board : Board.Board
         board =
-            { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+            { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
     in
     applied
         ([ Main.BoardLoaded (Just firstTag) (Ok board)

@@ -1354,6 +1354,7 @@ twoStacks =
                 , notifications = Nothing
                 , schedulerOn = False
                 , schedulerRuns = []
+                , feed = []
                 , undo = Nothing
                 , sessions =
                     [ Fixtures.session [ answered "c1" "8080" ]
@@ -1457,7 +1458,7 @@ answered cardId value =
 
 boardOf : Int -> Maybe String -> List Board.Card -> Board.Board
 boardOf seq undo cards =
-    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = undo, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = undo, sessions = [ Fixtures.session cards ] }
 
 
 {-| The open c2, which follows the card of that id: the board serves its quote
@@ -1514,6 +1515,7 @@ withClosable =
                 , notifications = Nothing
                 , schedulerOn = False
                 , schedulerRuns = []
+                , feed = []
                 , undo = Nothing
                 , sessions = [ Fixtures.session [ open "c1", open "c2", open "c3" ], Fixtures.closable "s2" [] ]
                 }
@@ -2425,7 +2427,7 @@ sentAs change =
 
 messageBoard : Int -> List Board.Running -> List Board.Session -> Board.Board
 messageBoard seq running sessions =
-    { seq = seq, home = "", running = running, prefixes = [], units = [], notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, sessions = sessions }
+    { seq = seq, home = "", running = running, prefixes = [], units = [], notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, sessions = sessions }
 
 
 emptyBoard : Board.Board

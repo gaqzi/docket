@@ -259,6 +259,7 @@ boarded =
             , notifications = Nothing
             , schedulerOn = False
             , schedulerRuns = []
+            , feed = []
             , undo = Nothing
             , sessions = [ Fixtures.session [ Fixtures.card ] ]
             }

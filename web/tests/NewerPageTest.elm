@@ -154,7 +154,7 @@ offering =
 
 noCards : Board.Board
 noCards =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 {-| A reply's metadata naming the page "build-2"; elm/http lowercases header

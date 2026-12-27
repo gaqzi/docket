@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Entry, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -17,6 +17,7 @@ type alias Board =
     , notifications : Maybe Notifications
     , schedulerOn : Bool
     , schedulerRuns : List Run
+    , feed : List Entry -- the unread entries, oldest first
     }
 
 
@@ -26,6 +27,22 @@ nudge, since when.
 type alias Run =
     { epic : String
     , stuckAt : Maybe Time.Posix
+    }
+
+
+{-| An unread entry of the feed. `at` is when it was posted, `name` the
+session's, "" for none, and `project` its folder's whole path.
+-}
+type alias Entry =
+    { id : String
+    , at : Time.Posix
+    , session : String
+    , name : String
+    , project : String
+    , projectName : String
+    , title : String
+    , titleDoc : RichText.Doc
+    , doc : RichText.Doc
     }
 
 
@@ -432,6 +449,7 @@ decoder =
                 ]
             )
         |> Decode.map2 (|>) schedulerRunsDecoder
+        |> Decode.map2 (|>) (Decode.succeed [])
 
 
 {-| [] when the field is absent. Runs that are present but unreadable fail.

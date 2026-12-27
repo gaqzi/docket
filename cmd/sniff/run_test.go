@@ -47,13 +47,20 @@ func symlink(t *testing.T, target, root, path string) {
 func unreadableFolder(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	err := os.Chmod(dir, 0)
-	require.NoError(t, err, "expected the folder to be closed")
-	t.Cleanup(func() {
-		err := os.Chmod(dir, 0o700)
-		require.NoError(t, err, "expected the folder to be opened again")
-	})
+	closeUntilEnd(t, dir)
 	return dir
+}
+
+// closeUntilEnd lets nothing read or look into path until the test ends,
+// unless the tests run as root.
+func closeUntilEnd(t *testing.T, path string) {
+	t.Helper()
+	err := os.Chmod(path, 0)
+	require.NoError(t, err, "expected %s to be closed", path)
+	t.Cleanup(func() {
+		err := os.Chmod(path, 0o700)
+		require.NoError(t, err, "expected %s to be opened again", path)
+	})
 }
 
 // changes is what git log prints for n commits that each touched names.
@@ -586,6 +593,32 @@ func TestRun_refuses_a_path_it_cannot_show(t *testing.T) {
 			err := run(tt.args, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
 
 			requireRefusal(t, err, tt.wants...)
+			require.Empty(t, stdout.String(), "expected nothing on stdout")
+		})
+	}
+}
+
+func TestRun_stops_at_a_tracked_file_it_cannot_read(t *testing.T) {
+	tests := []struct {
+		name   string
+		file   string
+		closed string
+		want   string
+	}{
+		{name: "a file without read permission", file: "a/z.go", closed: "a/z.go", want: "read a/z.go: permission denied"},
+		{name: "a name to quote in a closed folder", file: "a/\nlead.go", closed: "a", want: `read "a/\nlead.go": permission denied`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := newRepo(t)
+			writeFile(t, repo.root, tt.file, "1\n")
+			repo.listed = []string{tt.file}
+			closeUntilEnd(t, filepath.Join(repo.root, tt.closed))
+			var stdout, stderr strings.Builder
+
+			err := run(nil, repo.root, today, repo.git(t, repo.root), &stdout, &stderr)
+
+			requireRefusal(t, err, tt.want)
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 		})
 	}

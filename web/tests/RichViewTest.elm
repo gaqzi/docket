@@ -7,6 +7,7 @@ import Html
 import Html.Attributes
 import Piece exposing (Answer(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -538,6 +539,10 @@ cardAt shown change =
         base : Piece.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.card
         { base
@@ -545,10 +550,13 @@ cardAt shown change =
             , answer = Open
             , details = \_ -> True
             , optionDetails = shown
-            , prefixes = [ "dk" ]
-            , onBead = OpenedBead
-            , project = "/work/shop"
-            , onFile = OpenedFile
+            , links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , onBead = OpenedBead
+                    , project = "/work/shop"
+                    , onFile = OpenedFile
+                }
         }
         |> Query.fromHtml
 
@@ -559,15 +567,22 @@ stackWith briefing =
         base : Piece.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.stack
         { base
             | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
             , total = 1
-            , prefixes = [ "dk" ]
-            , onBead = OpenedBead
-            , project = "/work/shop"
-            , onFile = OpenedFile
+            , links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , onBead = OpenedBead
+                    , project = "/work/shop"
+                    , onFile = OpenedFile
+                }
         }
         |> Query.fromHtml
 

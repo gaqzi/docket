@@ -8,6 +8,7 @@ import Html.Attributes
 import Main
 import Piece exposing (Activity(..))
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -449,11 +450,18 @@ stackWaiting waiting =
         base : Piece.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.stack
         { base
-            | prefixes = [ "dk" ]
-            , project = "/work/p"
+            | links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , project = "/work/p"
+                }
             , waiting = waiting
             , waitingOpen = False
         }

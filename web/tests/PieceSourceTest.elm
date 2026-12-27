@@ -9,6 +9,7 @@ import Html.Attributes
 import Json.Encode as Encode
 import Piece
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -210,6 +211,10 @@ drawnSource source =
         base : Piece.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.stack
         { base
@@ -225,11 +230,14 @@ drawnSource source =
                   )
                 ]
             , total = 1
-            , prefixes = [ "dk" ]
-            , onBead = OpenedBead
+            , links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , onBead = OpenedBead
+                    , project = "/work/shop"
+                    , onFile = OpenedFile
+                }
             , onToggleBriefing = Toggled
-            , project = "/work/shop"
-            , onFile = OpenedFile
         }
         |> Query.fromHtml
         |> Query.find [ dataPart "source" ]

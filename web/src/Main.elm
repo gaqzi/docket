@@ -5795,7 +5795,7 @@ viewAbout model board node held =
 
         idleMessages : Html Msg
         idleMessages =
-            Maybe.map2 (\session idle -> Piece.workIdle (workLinks model session) (lastMessagesOf model idle)) held node.idle
+            Maybe.map2 (\session idle -> Piece.workIdle (sessionLinks model.board.prefixes session) (lastMessagesOf model idle)) held node.idle
                 |> Maybe.withDefault (text "")
 
         close : List ( String, Html Msg )
@@ -5823,12 +5823,12 @@ viewAbout model board node held =
     ( "removed", removed ) :: ( "messages", idleMessages ) :: close ++ [ ( "remove", remove ) ]
 
 
-{-| Where a press in the messages under a session's Work line goes: a bead opens
-in the session's project, a file for the session.
+{-| Where a press on a link in a session's text goes: a bead opens in the
+session's project, a file for the session.
 -}
-workLinks : Model -> Session -> RichView.Links Msg
-workLinks model session =
-    { prefixes = model.board.prefixes
+sessionLinks : List String -> Session -> RichView.Links Msg
+sessionLinks prefixes session =
+    { prefixes = prefixes
     , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
     , onBeadHover = \id anchor -> BeadHovered id session.project anchor
     , onBeadLeave = BeadHoverEnded
@@ -6417,13 +6417,8 @@ viewSession model session sources slots =
         , sending = Maybe.map List.length (Sync.sending session.session model.sync)
         , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals model.sync)
         , onSend = SendPressed session.session
-        , prefixes = model.board.prefixes
-        , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
-        , onBeadHover = \id anchor -> BeadHovered id session.project anchor
-        , onBeadLeave = BeadHoverEnded
+        , links = sessionLinks model.board.prefixes session
         , onToggleBriefing = BriefingToggled session.session
-        , project = session.project
-        , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
         , waiting = session.waiting
         , waitingOpen = Set.member session.session model.openWaiting
         , onToggleWaiting = WaitingToggled session.session
@@ -6701,12 +6696,7 @@ cardConfig session seat card place inputs open earlier prefixes =
     , onFieldBlur = FieldBlurred card.id
     , optionKeys = Keys.optionKeys
     , typed = typed
-    , prefixes = prefixes
-    , onBead = \id -> PanelsMsg (Panels.BeadOpened id session.project)
-    , onBeadHover = \id anchor -> BeadHovered id session.project anchor
-    , onBeadLeave = BeadHoverEnded
-    , project = session.project
-    , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
+    , links = sessionLinks prefixes session
     , onPress = pressDecoder
     , above = above
     , earlier =

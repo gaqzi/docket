@@ -228,16 +228,23 @@ sampleStackConfig noop activity waiting =
     , sending = Nothing
     , refused = Nothing
     , onSend = noop
-    , prefixes = []
-    , onBead = \_ -> noop
-    , onBeadHover = \_ _ -> noop
-    , onBeadLeave = noop
+    , links = sampleLinks noop
     , onToggleBriefing = \_ _ -> noop
-    , project = "/work/shop"
-    , onFile = \_ _ -> noop
     , waiting = waiting
     , waitingOpen = False
     , onToggleWaiting = \_ -> noop
+    }
+
+
+sampleLinks : msg -> RichView.Links msg
+sampleLinks noop =
+    { prefixes = []
+    , onBead = \_ -> noop
+    , onBeadHover = \_ _ -> noop
+    , onBeadLeave = noop
+    , project = "/work/shop"
+    , onFile = \_ _ -> noop
+    , linkFiles = True
     }
 
 
@@ -341,12 +348,7 @@ viewSampleCard noop position answer place detailsOpen kind =
         , shift = Nothing
         , optionKeys = [ "a", "b", "c", "d" ]
         , typed = ""
-        , prefixes = []
-        , onBead = \_ -> noop
-        , onBeadHover = \_ _ -> noop
-        , onBeadLeave = noop
-        , project = "/work/shop"
-        , onFile = \_ _ -> noop
+        , links = sampleLinks noop
         , onPress = Decode.fail "no press is heard"
         , earlier = { content = Piece.EarlierShort, onPress = noop }
         , above = ""

@@ -408,15 +408,22 @@ cardWithPrefixes prefixes change =
         base : Piece.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True
-            , prefixes = prefixes
-            , onBead = OpenedBead
-            , onBeadHover = \id anchor -> HoveredBead id anchor
-            , onBeadLeave = LeftBead
+            , links =
+                { links
+                    | prefixes = prefixes
+                    , onBead = OpenedBead
+                    , onBeadHover = \id anchor -> HoveredBead id anchor
+                    , onBeadLeave = LeftBead
+                }
         }
         |> Query.fromHtml
 
@@ -427,14 +434,21 @@ stackWithBriefing prefixes briefing =
         base : Piece.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.stack
         { base
             | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
             , total = 1
-            , prefixes = prefixes
-            , onBead = OpenedBead
-            , onBeadHover = \id anchor -> HoveredBead id anchor
-            , onBeadLeave = LeftBead
+            , links =
+                { links
+                    | prefixes = prefixes
+                    , onBead = OpenedBead
+                    , onBeadHover = \id anchor -> HoveredBead id anchor
+                    , onBeadLeave = LeftBead
+                }
         }
         |> Query.fromHtml

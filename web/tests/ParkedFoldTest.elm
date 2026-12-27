@@ -12,6 +12,7 @@ import Json.Encode as Encode
 import Main
 import Piece exposing (Answer(..), Place(..))
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -274,6 +275,10 @@ pieceOf card answer place =
         base : Piece.CardConfig Msg
         base =
             ViewFixtures.cardConfig Other
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links Other
     in
     Piece.card
         { base
@@ -283,7 +288,10 @@ pieceOf card answer place =
             , place = place
             , optionDetails = Just "chart"
             , onFocus = Focused_
-            , project = "/home/ba/workspace/blog"
+            , links =
+                { links
+                    | project = "/home/ba/workspace/blog"
+                }
         }
         |> Query.fromHtml
 

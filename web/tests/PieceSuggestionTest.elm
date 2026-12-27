@@ -6,6 +6,7 @@ import Fixtures
 import Html.Attributes
 import Piece
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -332,16 +333,23 @@ cardOf change =
         base : Piece.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True
-            , prefixes = [ "dk" ]
-            , onBead = OpenedBead
-            , onBeadHover = \beadId _ -> HoveredBead beadId
-            , onBeadLeave = LeftBead
-            , project = "/work/shop"
-            , onFile = OpenedFile
+            , links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , onBead = OpenedBead
+                    , onBeadHover = \beadId _ -> HoveredBead beadId
+                    , onBeadLeave = LeftBead
+                    , project = "/work/shop"
+                    , onFile = OpenedFile
+                }
         }
         |> Query.fromHtml

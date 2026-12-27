@@ -1,4 +1,4 @@
-module ViewFixtures exposing (Mods, ReportBoxHears, cardConfig, keycapLabelled, keycapPiece, keydown, keydownWith, noMods, reportBoxWith, stackConfig)
+module ViewFixtures exposing (Mods, ReportBoxHears, cardConfig, keycapLabelled, keycapPiece, keydown, keydownWith, links, noMods, reportBoxWith, stackConfig)
 
 {-| What a card and a stack are drawn from where a test says nothing else: an
 open card and an empty, inactive stack, whose every handler gives the message
@@ -13,6 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
 import Piece exposing (Activity(..), Answer(..), Place(..))
+import RichView
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText)
@@ -43,12 +44,7 @@ cardConfig msg =
     , shift = Nothing
     , optionKeys = [ "a", "b" ]
     , typed = ""
-    , prefixes = []
-    , onBead = \_ -> msg
-    , onBeadHover = \_ _ -> msg
-    , onBeadLeave = msg
-    , project = "/work/p"
-    , onFile = \_ _ -> msg
+    , links = links msg
     }
 
 
@@ -62,16 +58,25 @@ stackConfig msg =
     , sending = Nothing
     , refused = Nothing
     , onSend = msg
-    , prefixes = []
-    , onBead = \_ -> msg
-    , onBeadHover = \_ _ -> msg
-    , onBeadLeave = msg
+    , links = links msg
     , onToggleBriefing = \_ _ -> msg
-    , project = "/work/p"
-    , onFile = \_ _ -> msg
     , waiting = Nothing
     , waitingOpen = False
     , onToggleWaiting = \_ -> msg
+    }
+
+
+{-| The links of that card and that stack.
+-}
+links : msg -> RichView.Links msg
+links msg =
+    { prefixes = []
+    , onBead = \_ -> msg
+    , onBeadHover = \_ _ -> msg
+    , onBeadLeave = msg
+    , project = "/work/p"
+    , onFile = \_ _ -> msg
+    , linkFiles = True
     }
 
 

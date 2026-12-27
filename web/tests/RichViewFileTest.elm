@@ -9,6 +9,7 @@ import Html.Attributes
 import Panels
 import Piece
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -346,14 +347,21 @@ cardWith change =
         base : Piece.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True
-            , prefixes = [ "sh" ]
-            , project = "/work/shop"
-            , onFile = OpenedFile
+            , links =
+                { links
+                    | prefixes = [ "sh" ]
+                    , project = "/work/shop"
+                    , onFile = OpenedFile
+                }
         }
         |> Query.fromHtml
 
@@ -364,12 +372,19 @@ stackWithBriefing briefing =
         base : Piece.StackConfig Msg
         base =
             ViewFixtures.stackConfig OtherMsg
+
+        links : RichView.Links Msg
+        links =
+            ViewFixtures.links OtherMsg
     in
     Piece.stack
         { base
             | sources = [ ( "card-1", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "card-1", Html.p [] [ Html.text "card one" ] ) ] } ) ]
             , total = 1
-            , project = "/work/shop"
-            , onFile = OpenedFile
+            , links =
+                { links
+                    | project = "/work/shop"
+                    , onFile = OpenedFile
+                }
         }
         |> Query.fromHtml

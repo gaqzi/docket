@@ -11,6 +11,7 @@ import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import Piece exposing (Answer(..), Place(..))
 import RichText
+import RichView
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -363,6 +364,10 @@ drawnCard answer content card =
         base : Piece.CardConfig Heard
         base =
             ViewFixtures.cardConfig Other
+
+        links : RichView.Links Heard
+        links =
+            ViewFixtures.links Other
     in
     Piece.card
         { base
@@ -371,8 +376,11 @@ drawnCard answer content card =
             , place = NoPlace
             , earlier = { content = content, onPress = Pressed }
             , optionKeys = []
-            , prefixes = [ "dk" ]
-            , onBead = BeadHeard
-            , project = "/home/ba/workspace/blog"
+            , links =
+                { links
+                    | prefixes = [ "dk" ]
+                    , onBead = BeadHeard
+                    , project = "/home/ba/workspace/blog"
+                }
         }
         |> Query.fromHtml

@@ -157,12 +157,7 @@ type alias CardConfig msg =
     , shift : Maybe (ShiftKey msg) -- Nothing on a computer
     , optionKeys : List String
     , typed : String
-    , prefixes : List String
-    , onBead : String -> msg
-    , onBeadHover : String -> Anchor -> msg
-    , onBeadLeave : msg
-    , project : String
-    , onFile : String -> Maybe Int -> msg
+    , links : Links msg
     , onPress : Decoder msg
     , earlier : { content : Earlier, onPress : msg }
     , above : Repeats.Above -- what stands above the card
@@ -219,7 +214,7 @@ cardWith locked marks config =
 
         texts : Repeats.CardTexts
         texts =
-            Repeats.card config config.above config.card
+            Repeats.card config.links config.above config.card
     in
     article
         ([ id ("card-" ++ config.card.id)
@@ -244,7 +239,7 @@ cardWith locked marks config =
             [ span [ class "position" ] [ text (String.fromInt config.position) ] ]
         , div []
             (viewFollows config texts
-                ++ viewHeading config.answer place config.card.kind (linkedPieces config texts.question)
+                ++ viewHeading config.answer place config.card.kind (linkedPieces config.links texts.question)
                 :: viewContent drawn locked texts { config | place = place }
                 ++ marks
             )
@@ -340,7 +335,7 @@ viewEarlierCard config quote shown =
     let
         texts : Repeats.EarlierTexts
         texts =
-            Repeats.earlier config config.above quote.question shown
+            Repeats.earlier config.links config.above quote.question shown
 
         ownWords : String
         ownWords =
@@ -352,14 +347,14 @@ viewEarlierCard config quote shown =
     in
     viewEarlierQuote (Maybe.map (\earlier -> { earlier | question = texts.quoted }) shown.follows)
         ++ [ viewQuoteButton "true" config.earlier.onPress [ viewFollowsQuestion quote.question ]
-           , ( "briefing", div [ attribute "data-part" "follows-briefing" ] [ lazyRichText (linksOf config) texts.briefing ] )
+           , ( "briefing", div [ attribute "data-part" "follows-briefing" ] [ lazyRichText config.links texts.briefing ] )
            , ( "options", div [ attribute "data-part" "follows-options" ] (List.map (viewEarlierOption config quote.answer) texts.options) )
            ]
         ++ viewFollowsAnswer ownWords
         ++ ( "suggestion"
            , div [ attribute "data-part" "follows-suggestion" ]
-                (lazySuggestion (linksOf config) texts.recommendation texts.why
-                    :: viewWhyRest (linksOf config) texts.why
+                (lazySuggestion config.links texts.recommendation texts.why
+                    :: viewWhyRest config.links texts.why
                 )
            )
         :: List.indexedMap
@@ -388,15 +383,15 @@ viewEarlierOption config answer shown =
                     []
                )
         )
-        (div [] (linkedPieces config shown.words)
+        (div [] (linkedPieces config.links shown.words)
             :: List.map (\detail -> div [] (viewEarlierDetail config detail)) shown.details
         )
 
 
 viewEarlierDetail : CardConfig msg -> Repeats.DetailTexts -> List (Html msg)
 viewEarlierDetail config detail =
-    [ div [ class "detail-title" ] (linkedPieces config detail.title)
-    , lazyRichText (linksOf config) detail.body
+    [ div [ class "detail-title" ] (linkedPieces config.links detail.title)
+    , lazyRichText config.links detail.body
     ]
 
 
@@ -427,11 +422,11 @@ viewBody drawn locked texts config =
         focused =
             config.place == Focused
     in
-    lazySuggestion (linksOf config) texts.recommendation texts.why
-        :: viewWhyRest (linksOf config) texts.why
-        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (linkedPieces config) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
+    lazySuggestion config.links texts.recommendation texts.why
+        :: viewWhyRest config.links texts.why
+        ++ [ div [ class "options" ] (List.indexedMap (viewOption locked config.answer config.onPick (linkedPieces config.links) (optionKeyFor focused config.optionKeys) (hasOwnDetails config.card.details) (optionButtonId config.card.id)) texts.options)
            ]
-        ++ viewOptionDetails (linkedPieces config) (lazyRichText (linksOf config)) config.card.id (Maybe.map (Repeats.optionBox config texts) config.optionDetails)
+        ++ viewOptionDetails (linkedPieces config.links) (lazyRichText config.links) config.card.id (Maybe.map (Repeats.optionBox config.links texts) config.optionDetails)
         ++ viewTyped config.onChip drawn.typed
         -- An empty text stands in for hidden controls, so Elm does not rebuild the
         -- details below them, which would drop a summary's focus.
@@ -441,7 +436,7 @@ viewBody drawn locked texts config =
              else
                 text ""
            ]
-        ++ List.indexedMap (\index -> viewDetail (linkedPieces config) (lazyRichText (linksOf config)) (detailId config.card.id index) config.details config.onToggle) texts.details
+        ++ List.indexedMap (\index -> viewDetail (linkedPieces config.links) (lazyRichText config.links) (detailId config.card.id index) config.details config.onToggle) texts.details
 
 
 viewActions : Bool -> Bool -> CardConfig msg -> Html msg
@@ -958,7 +953,7 @@ startedStack prompt scheduledFor landing landNote naming mark remove config =
           , div [ attribute "data-part" "started" ]
                 (div [ attribute "data-part" "started-label" ] [ text startedBy ]
                     :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
-                    ++ [ Html.map (fromFoldEvent (linksOf config) prompt.onToggle)
+                    ++ [ Html.map (fromFoldEvent config.links prompt.onToggle)
                             (lazyFirstPromptEvents prompt.open prompt.text)
                        ]
                 )
@@ -1003,13 +998,8 @@ type alias StackConfig msg =
     , sending : Maybe Int
     , refused : Maybe String
     , onSend : msg
-    , prefixes : List String
-    , onBead : String -> msg
-    , onBeadHover : String -> Anchor -> msg
-    , onBeadLeave : msg
+    , links : Links msg
     , onToggleBriefing : String -> Bool -> msg
-    , project : String
-    , onFile : String -> Maybe Int -> msg
     , waiting : Maybe Board.Waiting
     , waitingOpen : Bool
     , onToggleWaiting : Bool -> msg
@@ -1061,7 +1051,7 @@ stackUnder heading naming mark foot config =
             :: heading
             ++ viewFlag config
             :: ( "mark", viewMark mark )
-            :: List.map (viewSourceSlot (linksOf config) config.onToggleBriefing) config.sources
+            :: List.map (viewSourceSlot config.links config.onToggleBriefing) config.sources
             ++ [ ( "send", viewSend (config.activity == Active) { answered = config.answered, sending = config.sending, refused = config.refused, onSend = config.onSend } ) ]
             ++ foot
         )
@@ -1135,7 +1125,7 @@ viewFlag config =
     ( "waiting"
     , case config.waiting of
         Just waiting ->
-            lazyWaiting (linksOf config) config.onToggleWaiting config.waitingOpen waiting
+            lazyWaiting config.links config.onToggleWaiting config.waitingOpen waiting
 
         Nothing ->
             text ""
@@ -1423,27 +1413,6 @@ viewActiveLabel activity =
 activeLabel : Html msg
 activeLabel =
     span [ attribute "data-part" "active-label", class "on" ] [ text "active" ]
-
-
-linksOf :
-    { a
-        | prefixes : List String
-        , onBead : String -> msg
-        , onBeadHover : String -> Anchor -> msg
-        , onBeadLeave : msg
-        , project : String
-        , onFile : String -> Maybe Int -> msg
-    }
-    -> Links msg
-linksOf config =
-    { prefixes = config.prefixes
-    , onBead = config.onBead
-    , onBeadHover = config.onBeadHover
-    , onBeadLeave = config.onBeadLeave
-    , project = config.project
-    , onFile = config.onFile
-    , linkFiles = True
-    }
 
 
 {-| A source under its key in the stack; an empty node for Nothing.

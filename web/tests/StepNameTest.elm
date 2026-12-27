@@ -7,6 +7,7 @@ import BacklogTab
 import Browser.Events
 import ConnectionRecord
 import Expect
+import FeedTab
 import Fixtures
 import LastMessages
 import Main
@@ -67,7 +68,7 @@ suite =
                 , ( Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), "MessageSubmitted" )
                 , ( Main.WorkTabMsg (WorkTab.MessageCancelled "s1"), "MessageCancelled" )
                 , ( Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), "MessagesDismissed" )
-                , ( Main.EntryReadPressed "f1", "EntryReadPressed" )
+                , ( Main.FeedTabMsg (FeedTab.EntryReadPressed "f1"), "EntryReadPressed" )
                 , ( Main.WorkTabMsg (WorkTab.RefusedMessageDismissed "page-1:1"), "RefusedMessageDismissed" )
                 , ( Main.RenameMsg (Rename.RenamePressed "s1" "shop"), "RenamePressed" )
                 , ( Main.RenameMsg (Rename.RenameTyped "Beads"), "RenameTyped" )

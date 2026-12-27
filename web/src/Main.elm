@@ -17,6 +17,7 @@ import Controls
 import Dict exposing (Dict)
 import DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, workLineId)
 import Effect exposing (Effect(..))
+import FeedTab
 import File
 import Flags exposing (Flags, startsFromStorage)
 import Guide
@@ -194,7 +195,7 @@ type Msg
     | LastMessagesMsg LastMessages.Msg
     | WorkTabMsg WorkTab.Msg
     | WorkSessionPressed String String
-    | EntryReadPressed String -- the feed entry's id
+    | FeedTabMsg FeedTab.Msg
     | RenameMsg Rename.Msg
     | CardFocused String
     | CardMoved String
@@ -1294,25 +1295,8 @@ updateUnwrapped msg model =
                 cmd
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
-    , holdingFeed model marked timed
+    , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) timed
     )
-
-
-{-| The command, after one that has the shell hold the feed's place when the
-entries the page shows as unread are other ones than before.
--}
-holdingFeed : Model -> Model -> Cmd Msg -> Cmd Msg
-holdingFeed before model cmd =
-    let
-        ids : Model -> List String
-        ids shown =
-            List.map .id (Sync.unreadEntries shown.board.feed shown.sync)
-    in
-    if ids before == ids model then
-        cmd
-
-    else
-        Cmd.batch [ Ports.holdFeed (), cmd ]
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
@@ -1839,8 +1823,8 @@ reportStep model msg =
         WorkSessionPressed _ _ ->
             ReportStep.Listed "WorkSessionPressed"
 
-        EntryReadPressed _ ->
-            ReportStep.Listed "EntryReadPressed"
+        FeedTabMsg tabMsg ->
+            FeedTab.reportStep tabMsg
 
         RenameMsg renameMsg ->
             Rename.reportStep renameMsg
@@ -2615,8 +2599,8 @@ step msg model =
         RenameMsg renameMsg ->
             renameStep renameMsg model
 
-        EntryReadPressed entry ->
-            ( model, [ Made (Change.draft (Change.ReadEntry entry)) ] )
+        FeedTabMsg tabMsg ->
+            ( model, List.map (Effect.map FeedTabMsg) (FeedTab.update tabMsg) )
 
         DetailsKeyed card ->
             let
@@ -4449,7 +4433,18 @@ viewScreen model =
             ]
 
         "feed" ->
-            [ viewFeed model ]
+            [ FeedTab.viewFeed
+                { toMsg = FeedTabMsg
+                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
+                , onBeadHover = BeadHovered
+                , onBeadLeave = BeadHoverEnded
+                , onFile = NoOp
+                , arrived = model.boardArrived
+                , board = model.board
+                , sync = model.sync
+                , connection = model.connection
+                }
+            ]
 
         _ ->
             viewBoard model
@@ -4462,62 +4457,6 @@ viewBoard model =
 
     else
         []
-
-
-{-| The unread entries of the feed; nothing before the page has a board.
--}
-viewFeed : Model -> Html Msg
-viewFeed model =
-    if model.boardArrived then
-        Piece.feed
-            (Sync.unreadEntries model.board.feed model.sync
-                |> List.map
-                    (\entry ->
-                        ( entry.id
-                        , lazyFeedEntry
-                            model.board.prefixes
-                            (Connection.timeOrDate model.connection entry.at)
-                            (Refusals.why (Change.OnEntry entry.id) (Sync.refusals model.sync))
-                            entry
-                        )
-                    )
-            )
-
-    else
-        text ""
-
-
-lazyFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html Msg
-lazyFeedEntry =
-    Html.Lazy.lazy4 (\prefixes time refused entry -> viewFeedEntry prefixes time refused entry)
-
-
-viewFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html Msg
-viewFeedEntry prefixes time refused entry =
-    Piece.feedEntry
-        { links =
-            { prefixes = prefixes
-            , onBead = \id -> PanelsMsg (Panels.BeadOpened id entry.project)
-            , onBeadHover = \id anchor -> BeadHovered id entry.project anchor
-            , onBeadLeave = BeadHoverEnded
-            , project = entry.project
-            , onFile = \_ _ -> NoOp
-            , linkFiles = False
-            }
-        , title = entry.title
-        , titleDoc = entry.titleDoc
-        , session =
-            if entry.name == "" then
-                String.left 8 entry.session
-
-            else
-                entry.name
-        , project = entry.projectName
-        , time = time
-        , doc = entry.doc
-        , refused = refused
-        , onRead = EntryReadPressed entry.id
-        }
 
 
 {-| The scheduler's switch, as the owner's newest press the board does not show
@@ -4589,7 +4528,7 @@ viewBar model =
                 , blocked = Board.blockedCount (drawnBoard model)
                 , idle = Board.idleCount (drawnBoard model)
                 , ready = Maybe.map BacklogTab.readyCount model.backlogTab.backlog
-                , unread = List.length (Sync.unreadEntries model.board.feed model.sync)
+                , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
                 , onOpen = TabOpened
                 }
         , hint = model.typing == Nothing && model.reporter.reporter == Nothing

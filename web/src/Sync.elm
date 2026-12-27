@@ -1,4 +1,4 @@
-module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, notifying, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unreadEntries, unsettled, unshown)
+module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, notifying, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -236,25 +236,6 @@ renameUnsent session queue =
                     False
         )
         (pending queue)
-
-
-{-| The entries the page shows as unread: those of the board without one whose
-ReadEntry is pending, or taken and not yet passed by the board, or was refused as
-docket no longer had it.
--}
-unreadEntries : List Board.Entry -> Queue -> List Board.Entry
-unreadEntries entries (Queue queue) =
-    let
-        changes : List Change
-        changes =
-            unshown (Queue queue)
-
-        isUnread : Board.Entry -> Bool
-        isUnread entry =
-            not (List.any (\c -> c.action == ReadEntry entry.id) changes)
-                && (Refusals.why (Change.OnEntry entry.id) queue.refusals /= Just (Refusals.unknownEntry entry.id))
-    in
-    List.filter isUnread entries
 
 
 {-| Takes the refused message of this change off the page.

@@ -9,6 +9,7 @@ import Api
 import Board
 import Change
 import Expect exposing (Expectation)
+import FeedTab
 import Fixtures
 import Main
 import Removing
@@ -111,7 +112,7 @@ pressesThatAlwaysDrop =
             , { name = "pressing Send on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send, left = 0, asked = [] }
             , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.SendKeyed "s1", left = 0, asked = [] }
             , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
-            , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Main.EntryReadPressed "e1", left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
+            , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Main.FeedTabMsg (FeedTab.EntryReadPressed "e1"), left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
             , { name = "closing a tab drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.ClosePressed "s2"), left = 1, asked = [ Api.closeRequest "page-1" "page-1:1" "s2" ] }
             , { name = "confirming a removal drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.RemoveConfirmed "s2"), left = 1, asked = [ Api.removeRequest "page-1" "page-1:1" "s2" [] ] }
             , { name = "confirming the removal of a session the board does not hold drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.RemoveConfirmed "s9"), left = 0, asked = [] }

@@ -1,14 +1,12 @@
-module Piece exposing (BeadTitle(..), Notifying(..), bar, beadTitle, feed, feedEntry, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, startBox, startButton, syncLine, tabs, threadlessKeyList)
+module Piece exposing (BeadTitle(..), Notifying(..), bar, beadTitle, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, startBox, startButton, syncLine, tabs, threadlessKeyList)
 
 import Controls exposing (keycap, keycapOf, plainClick, unsentLabel)
-import Html exposing (Attribute, Html, a, article, br, button, div, fieldset, h1, h3, input, label, legend, nav, p, span, text, textarea)
+import Html exposing (Attribute, Html, a, br, button, div, fieldset, h1, h3, input, label, legend, nav, p, span, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, disabled, href, id, name, placeholder, style, tabindex, type_, value)
 import Html.Events exposing (onClick, onInput, preventDefaultOn)
-import Html.Keyed as Keyed
 import Keys
 import Reporter
-import RichText
-import RichView exposing (Anchor, Links, richText)
+import RichView exposing (Anchor)
 
 
 {-| What the title box holds: the title read, or why there is none.
@@ -235,62 +233,6 @@ namesLength characters =
 
     else
         "short"
-
-
-{-| The Feed tab: the given entries under their ids, or that there is nothing to
-read.
--}
-feed : List ( String, Html msg ) -> Html msg
-feed entries =
-    let
-        ( state, shown ) =
-            if List.isEmpty entries then
-                ( "empty", [ ( "nothing", p [] [ text "Nothing to read" ] ) ] )
-
-            else
-                ( "default", entries )
-    in
-    Keyed.node "section" [ attribute "data-piece" "feed", attribute "data-state" state ] shown
-
-
-{-| An unread entry of the feed: its title, who posted it and when, its text, why
-docket refused to mark it read, and "Mark read".
--}
-feedEntry :
-    { links : Links msg
-    , title : String
-    , titleDoc : RichText.Doc
-    , session : String
-    , project : String
-    , time : String
-    , doc : RichText.Doc
-    , refused : Maybe String
-    , onRead : msg
-    }
-    -> Html msg
-feedEntry config =
-    article [ attribute "data-piece" "feed-entry", attribute "data-state" "default" ]
-        [ div [ attribute "data-part" "title" ] [ richText config.links config.titleDoc ]
-        , div [ attribute "data-part" "about" ]
-            [ span [] [ text config.session ]
-            , span [] [ text config.project ]
-            , span [] [ text config.time ]
-            ]
-        , richText config.links config.doc
-        , case config.refused of
-            Just why ->
-                div [ attribute "data-part" "refused" ] [ text ("Not sent: " ++ why) ]
-
-            Nothing ->
-                text ""
-        , button
-            [ attribute "data-part" "mark-read"
-            , type_ "button"
-            , attribute "aria-label" ("Mark read " ++ config.title)
-            , onClick config.onRead
-            ]
-            [ text "Mark read" ]
-        ]
 
 
 {-| The hint beside the Report button that names the key which shows the key list.

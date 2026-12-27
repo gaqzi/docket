@@ -165,12 +165,21 @@ func askMessage(source string, count int, first string) ([]byte, error) {
 	if count == 1 {
 		noun = "thread"
 	}
+	message, err := pushMessage(map[string]string{"title": fmt.Sprintf("%d %s from %s", count, noun, source), "body": first})
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode the message of %d asks from %s: %w", count, source, err)
+	}
+	return message, nil
+}
+
+// pushMessage encodes the fields of a message a device gets.
+func pushMessage(fields map[string]string) ([]byte, error) {
 	var message bytes.Buffer
 	encoder := json.NewEncoder(&message)
 	// Escaped as six bytes each, <, > and & could overfill a push record.
 	encoder.SetEscapeHTML(false)
-	if err := encoder.Encode(map[string]string{"title": fmt.Sprintf("%d %s from %s", count, noun, source), "body": first}); err != nil {
-		return nil, fmt.Errorf("cannot encode the message of %d asks from %s: %w", count, source, err)
+	if err := encoder.Encode(fields); err != nil {
+		return nil, err
 	}
 	return message.Bytes(), nil
 }
@@ -181,19 +190,19 @@ func (s *server) notifiable() []board.Device {
 	return slices.DeleteFunc(s.board.Devices(), func(d board.Device) bool { return !s.hosts[d.Host] })
 }
 
-// notify sends the message of the session's asks to each device, each on its
-// own goroutine that outlives ctx and ends within sendTimeout, or when the
-// server is closed. It does not wait for them.
-func (s *server) notify(ctx context.Context, session string, message []byte, devices []board.Device) {
+// notify sends the session's message to each device, each on its own goroutine
+// that outlives ctx and ends within sendTimeout, or when the server is closed.
+// It does not wait for them. about says in a failure what the message tells of.
+func (s *server) notify(ctx context.Context, session, about string, message []byte, devices []board.Device) {
 	for _, d := range devices {
-		s.background.start(ctx, func(ctx context.Context) { s.send(ctx, session, message, d) })
+		s.background.start(ctx, func(ctx context.Context) { s.send(ctx, session, about, message, d) })
 	}
 }
 
 // send sends message to the device. A device the push service no longer knows
 // is forgotten; a send that was cancelled is dropped silently; any other
 // failure is written to stderr, cut short, and not tried again.
-func (s *server) send(ctx context.Context, session string, message []byte, d board.Device) {
+func (s *server) send(ctx context.Context, session, about string, message []byte, d board.Device) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	from := push.Sender{Key: s.signer, Contact: "https://" + d.Host, Tokens: &s.tokens}
@@ -203,7 +212,7 @@ func (s *server) send(ctx context.Context, session string, message []byte, d boa
 	}
 	// Only Close cancels a send, and docket prints nothing more as it stops.
 	if err != nil && !errors.Is(err, context.Canceled) {
-		errout.Printf(s.backgroundStderr, "cannot notify a device of the asks of session %s: %.*q\n", session, sendErrorLimit, err.Error())
+		errout.Printf(s.backgroundStderr, "cannot notify a device of %s %s: %.*q\n", about, session, sendErrorLimit, err.Error())
 	}
 }
 

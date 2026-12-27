@@ -67,6 +67,59 @@ func TestParse_reads_the_progress_group(t *testing.T) {
 	}
 }
 
+func TestParse_returns_the_missing_lines_of_a_progress_group(t *testing.T) {
+	lines := strings.TrimPrefix(group, "version: 1\nstanding: working\n")
+	missing := func(keys ...string) record.Record {
+		return record.Record{Standing: "working", MissingProgress: keys}
+	}
+	allSix := missing("stories", "stories done", "started", "timed to", "worked", "waited")
+	tests := []struct {
+		name string
+		old  string
+		new  string
+		want record.Record
+	}{
+		{name: "no line of the group", old: lines, new: "", want: missing()},
+		{name: "no stories line", old: "stories: 4\n", new: "", want: missing("stories")},
+		{name: "no stories done line", old: "stories done: 1\n", new: "", want: missing("stories done")},
+		{name: "no started line", old: "started: 2026-12-26T07:00:00Z\n", new: "", want: missing("started")},
+		{name: "no timed to line", old: "timed to: 2026-12-26T10:00:00Z\n", new: "", want: missing("timed to")},
+		{name: "no worked line", old: "worked: 7200\n", new: "", want: missing("worked")},
+		{name: "no waited line", old: "waited: 1500\n", new: "", want: missing("waited")},
+		{name: "only a stories line", old: lines, new: "stories: 4\n", want: missing("stories done", "started", "timed to", "worked", "waited")},
+		{name: "only a last step line", old: lines, new: "last step: dk-9.2\n", want: allSix},
+		{name: "only a story times line", old: lines, new: "story times: 3000\n", want: allSix},
+		{
+			name: "a timed to line with no colon", old: "timed to: 2026-12-26T10:00:00Z", new: "timed to 2026-12-26",
+			want: record.Record{
+				Standing: "working", MissingProgress: []string{"timed to"},
+				NoColon: []record.Line{{Number: 7, Text: "timed to 2026-12-26"}},
+			},
+		},
+		{
+			name: "a bad value in a group with a line missing", old: "timed to: 2026-12-26T10:00:00Z\nworked: 7200", new: "worked: ten",
+			want: record.Record{
+				Standing: "working", MissingProgress: []string{"timed to"},
+				UnreadableProgress: []record.Line{{Number: 7, Text: "worked: ten"}},
+			},
+		},
+		{
+			name: "a landed record with a line missing", old: "standing: working\nstories: 4\n", new: "standing: landed\n",
+			want: record.Record{Standing: "landed", MissingProgress: []string{"stories"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text := strings.Replace(group, tt.old, tt.new, 1)
+
+			got, err := record.Parse(text)
+
+			require.NoError(t, err, "expected the record to parse")
+			require.Equal(t, tt.want, got, "expected no progress and the missing lines of %q", text)
+		})
+	}
+}
+
 func TestParse_returns_the_unreadable_values_of_a_progress_group_it_reads_none_from(t *testing.T) {
 	tests := []struct {
 		name string
@@ -74,13 +127,6 @@ func TestParse_returns_the_unreadable_values_of_a_progress_group_it_reads_none_f
 		new  string
 		want []record.Line
 	}{
-		{name: "no line of the group", old: strings.TrimPrefix(group, "version: 1\nstanding: working\n"), new: "", want: nil},
-		{name: "no stories line", old: "stories: 4\n", new: "", want: nil},
-		{name: "no stories done line", old: "stories done: 1\n", new: "", want: nil},
-		{name: "no started line", old: "started: 2026-12-26T07:00:00Z\n", new: "", want: nil},
-		{name: "no timed to line", old: "timed to: 2026-12-26T10:00:00Z\n", new: "", want: nil},
-		{name: "no worked line", old: "worked: 7200\n", new: "", want: nil},
-		{name: "no waited line", old: "waited: 1500\n", new: "", want: nil},
 		{name: "no stories, with 1 done", old: "stories: 4", new: "stories: 0", want: []record.Line{{Number: 3, Text: "stories: 0"}}},
 		{name: "stories not a number, with 5 done", old: "stories: 4\nstories done: 1", new: "stories: four\nstories done: 5", want: []record.Line{{Number: 3, Text: "stories: four"}}},
 		{name: "more stories done than stories", old: "stories done: 1", new: "stories done: 5", want: []record.Line{{Number: 4, Text: "stories done: 5"}}},
@@ -104,7 +150,6 @@ func TestParse_returns_the_unreadable_values_of_a_progress_group_it_reads_none_f
 		{name: "a line with space around its key and value", old: "worked: 7200", new: "\t worked :  ten ", want: []record.Line{{Number: 8, Text: "\t worked :  ten "}}},
 		{name: "two bad values, in the order of their lines", old: "worked: 7200\nwaited: 1500", new: "waited: -5\nworked: ten", want: []record.Line{{Number: 8, Text: "waited: -5"}, {Number: 9, Text: "worked: ten"}}},
 		{name: "more stories done than stories, above a bad value", old: "stories done: 1\nlast step: dk-9.2\nstarted: 2026-12-26T07:00:00Z", new: "stories done: 5\nlast step: dk-9.2\nstarted: yesterday", want: []record.Line{{Number: 4, Text: "stories done: 5"}, {Number: 6, Text: "started: yesterday"}}},
-		{name: "a bad value in a group with a line missing", old: "timed to: 2026-12-26T10:00:00Z\nworked: 7200", new: "worked: ten", want: []record.Line{{Number: 7, Text: "worked: ten"}}},
 		{name: "a key on two lines, only the last unreadable", old: "worked: 7200\n", new: "worked: 7200\nworked: ten\n", want: []record.Line{{Number: 9, Text: "worked: ten"}}},
 	}
 	for _, tt := range tests {

@@ -101,6 +101,9 @@ type recorder interface {
 	// ObserveUnreadableProgressValues adds n to the count of record progress
 	// values that cannot be read.
 	ObserveUnreadableProgressValues(n int)
+	// ObserveIncompleteProgressGroups adds n to the count of reports of a
+	// record progress group that lacks a required line.
+	ObserveIncompleteProgressGroups(n int)
 }
 
 // Bd is the bd program. It reads a bead, a project's issue prefix and its beads
@@ -156,7 +159,8 @@ type server struct {
 	backgroundStderr io.Writer
 	// stopping says the connections are about to be cut.
 	stopping atomic.Bool
-	// reported holds each record line already reported.
+	// reported holds each record line, and each record's set of missing
+	// progress keys, already reported.
 	reported map[[sha256.Size]byte]bool
 	// unreadable holds the folders already reported as ones that cannot be read.
 	unreadable unreadableFolders
@@ -792,6 +796,7 @@ func (s *server) rescanUnits() (reports []string) {
 	// Before anything else reads a folder, so that these lines are written
 	// after the lock is released.
 	reports = append(s.reportColonless(), s.reportUnreadableProgress()...)
+	reports = append(reports, s.reportIncompleteProgress()...)
 	reports = append(reports, s.unreadable.lines(unreadable)...)
 	s.scanned, s.scannedAt = true, s.clock.Start()
 	s.logStatuses()
@@ -896,6 +901,37 @@ func (s *server) reportUnreadableProgress() []string {
 	return reports
 }
 
+// reportIncompleteProgress returns one stderr line for each record progress
+// group that lacks a required line, unless that record was already reported as
+// lacking the same lines, and counts the new ones. The caller holds s.mu.
+func (s *server) reportIncompleteProgress() []string {
+	var reports []string
+	for _, l := range s.located {
+		if len(l.MissingProgress) == 0 {
+			continue
+		}
+		key := missingKey(l.Path, l.MissingProgress)
+		if s.reported[key] {
+			continue
+		}
+		s.reported[key] = true
+		reports = append(reports, incompleteProgressLine(l.Path, l.MissingProgress))
+	}
+	s.scans.ObserveIncompleteProgressGroups(len(reports))
+	return reports
+}
+
+// incompleteProgressLine is the stderr line for the record at path whose
+// progress group lacks the keys of missing.
+func incompleteProgressLine(path string, missing []string) string {
+	quoted := make([]string, len(missing))
+	for i, key := range missing {
+		quoted[i] = strconv.Quote(key)
+	}
+	return fmt.Sprintf("work-status record %s has an incomplete progress group, missing %s\n",
+		escapeControl(path), strings.Join(quoted, ", "))
+}
+
 // newLineReports returns one stderr line, saying complaint, for each record
 // line that linesOf picks and that was not reported before. The caller holds
 // s.mu.
@@ -919,6 +955,13 @@ func (s *server) newLineReports(linesOf func(work.Located) []work.Line, complain
 // line number frame the fields, so no two lines share a key.
 func lineKey(path string, line work.Line) [sha256.Size]byte {
 	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00%d\x00%s", len(path), path, line.Number, line.Text)))
+}
+
+// missingKey is a fixed-size identity for a record's set of missing progress
+// keys: the path's length frames the path, and "missing" stands where lineKey
+// has a line number, so it matches no line's key.
+func missingKey(path string, missing []string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(fmt.Sprintf("%d:%s\x00missing\x00%s", len(path), path, strings.Join(missing, ","))))
 }
 
 // escapeControl writes each control character or line separator of s as a Go escape, so a path

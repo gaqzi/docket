@@ -27,6 +27,13 @@ type Progress struct {
 // secondUTC is the only form of a time in the progress group.
 const secondUTC = "2006-01-02T15:04:05Z"
 
+// requiredProgressKeys are the keys a progress group has to have, in the
+// contract's order; optionalProgressKeys are the others of the group.
+var (
+	requiredProgressKeys = []string{"stories", "stories done", "started", "timed to", "worked", "waited"}
+	optionalProgressKeys = []string{"last step", "story times"}
+)
+
 // progressOf reads the progress group from a record's values by key; written
 // holds the line each value stands on. It returns a nil group for one that lacks
 // a line other than "last step" and "story times", or has a value that breaks
@@ -66,6 +73,26 @@ func progressOf(values map[string]string, written map[string]Line) (*Progress, [
 		Started: started, TimedTo: timedTo, Worked: worked, Waited: waited,
 		StoryTimes: storyTimes,
 	}, nil
+}
+
+// missingProgress returns the required keys of the progress group that stand on
+// no line of written, in the contract's order. It returns nil for a whole group,
+// and for a record with no line of the group.
+func missingProgress(written map[string]Line) []string {
+	present := func(key string) bool {
+		_, ok := written[key]
+		return ok
+	}
+	if !slices.ContainsFunc(slices.Concat(requiredProgressKeys, optionalProgressKeys), present) {
+		return nil
+	}
+	var missing []string
+	for _, key := range requiredProgressKeys {
+		if !present(key) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
 }
 
 // wholeNumber reads a number of 0 or more, and says whether value is one.

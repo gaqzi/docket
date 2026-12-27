@@ -85,6 +85,9 @@ type Located struct {
 	// UnreadableProgress holds the record's lines with a progress value that
 	// cannot be read.
 	UnreadableProgress []Line
+	// MissingProgress holds the keys the record's progress group needs and
+	// lacks, in the contract's order.
+	MissingProgress []string
 	// Modified is the record file's modification time.
 	Modified time.Time
 }
@@ -147,7 +150,8 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			unit := toUnit(filepath.Base(path), parsed, stopped(sessionsDir, parsed))
 			unit.SessionName = sessionNameOf(sessionFiles, parsed.Session)
 			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon,
-				UnreadableProgress: parsed.UnreadableProgress, Modified: info.ModTime()})
+				UnreadableProgress: parsed.UnreadableProgress, MissingProgress: parsed.MissingProgress,
+				Modified: info.ModTime()})
 		}
 	}
 	return found, stats, namesOf(sessionFiles), runningLines(sessionFiles), unreadable

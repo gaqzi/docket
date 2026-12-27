@@ -168,13 +168,6 @@ func TestPrometheus_ObserveLinesWithoutColon_adds_each_count_to_one_counter(t *t
 	}, "expected the exposition to hold each of these lines")
 }
 
-func TestPrometheus_serves_the_lines_without_colon_counter_as_zero_before_any_observation(t *testing.T) {
-	got := exposition(t, metrics.NewPrometheus())
-
-	require.Contains(t, strings.Split(got, "\n"), "docket_work_status_lines_without_colon_total 0",
-		"expected the exposition to hold the counter at 0")
-}
-
 func TestPrometheus_ObserveUnreadableProgressValues_adds_each_count_to_one_counter(t *testing.T) {
 	p := metrics.NewPrometheus()
 
@@ -189,9 +182,20 @@ func TestPrometheus_ObserveUnreadableProgressValues_adds_each_count_to_one_count
 	}, "expected the exposition to hold each of these lines")
 }
 
-func TestPrometheus_serves_the_unreadable_progress_values_counter_as_zero_before_any_observation(t *testing.T) {
-	got := exposition(t, metrics.NewPrometheus())
+func TestPrometheus_serves_each_report_counter_as_zero_before_any_observation(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{name: "lines without colon", want: "docket_work_status_lines_without_colon_total 0"},
+		{name: "unreadable progress values", want: "docket_work_status_unreadable_progress_values_total 0"},
+		{name: "incomplete progress groups", want: "docket_work_status_incomplete_progress_groups_total 0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := exposition(t, metrics.NewPrometheus())
 
-	require.Contains(t, strings.Split(got, "\n"), "docket_work_status_unreadable_progress_values_total 0",
-		"expected the exposition to hold the counter at 0")
+			require.Contains(t, strings.Split(got, "\n"), tt.want, "expected the exposition to hold the counter at 0")
+		})
+	}
 }

@@ -32,11 +32,15 @@ type Record struct {
 	// NoColon holds every line that is not blank and has no colon, in file order.
 	NoColon []Line
 	// Progress is the record's progress group, nil when the record has none
-	// that can be read.
+	// that is whole and can be read.
 	Progress *Progress
 	// UnreadableProgress holds every line of the progress group whose value
 	// cannot be read, in file order.
 	UnreadableProgress []Line
+	// MissingProgress holds the key of every line the progress group needs and
+	// lacks, in the contract's order; nil when the record has no line of the
+	// group.
+	MissingProgress []string
 }
 
 // Line is one record line as written: its number, counted from 1 at the
@@ -51,6 +55,8 @@ type Line struct {
 // colon too, but returns each such line, unless it is blank, in Record.NoColon.
 // It returns each line with a progress value it cannot read in
 // Record.UnreadableProgress; of a key on two lines it judges only the last.
+// For a progress group that lacks a line it needs, it returns the missing keys
+// in Record.MissingProgress.
 func Parse(text string) (Record, error) {
 	lines := strings.Split(text, "\n")
 	if lines[0] != "version: 1" {
@@ -73,6 +79,7 @@ func Parse(text string) (Record, error) {
 		r.set(key, value)
 	}
 	r.Progress, r.UnreadableProgress = progressOf(values, written)
+	r.MissingProgress = missingProgress(written)
 	return r, nil
 }
 

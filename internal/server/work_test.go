@@ -9,11 +9,19 @@
 // line is reported once however often it rescans, again when its text changes,
 // again when its line number changes, and again for the same text in another
 // record; a blank line is not reported; a control character in the record path
-// is escaped so one report stays one line. A progress value that cannot be read
+// is escaped so one report stays one line, checked in the same test for the
+// incomplete-group report below. A progress value that cannot be read
 // is reported and counted the same way, one test. One more covers how that
 // report is wired: two values in one record count two, and are not reported or
 // counted again when it rescans. Which values are refused, and in what order,
-// are cases of internal/work. The shell of /work is one more test.
+// are cases of internal/work. A progress group that lacks a required line is
+// reported and counted, one test. One more covers how that report is wired: it
+// is made once for each record and set of missing lines, so two records lacking
+// the same lines count two; it is not repeated when the record is rescanned, is
+// made again when the set changes, and is not made again for a set already
+// reported, even after the record was whole. Which groups are reported, and how
+// the missing keys are named, are cases of internal/work. The shell of /work is
+// one more test.
 
 package server_test
 
@@ -295,14 +303,16 @@ func TestBoard_escapes_control_characters_in_the_record_path_of_a_report(t *test
 	sessions, cwd := t.TempDir(), t.TempDir()
 	liveSession(t, sessions, cwd)
 	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028")
-	writeRecord(t, path, "version: 1\nunit: dk-9\nstanding working\ntitle: Style guide\n")
+	writeRecord(t, path, strings.Replace(untimedRecord("worked: 7200\n"), "standing: working", "standing working", 1))
 	stderr := &syncBuffer{}
 	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
 
 	boardUnits(t, srv)
 
-	want := "work-status record " + cwd + `/.dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028` + " line 3 has no colon: \"standing working\"\n"
-	require.Equal(t, want, stderr.String(), "expected the path escaped on one line")
+	escaped := cwd + `/.dispatch/run1/work-status/dk-9\nx\x1b[31m\u2028`
+	want := "work-status record " + escaped + " line 3 has no colon: \"standing working\"\n" +
+		"work-status record " + escaped + " has an incomplete progress group, missing \"timed to\"\n"
+	require.Equal(t, want, stderr.String(), "expected the path escaped on one line in each report")
 }
 
 func TestBoard_reports_a_colonless_line_again_when_its_text_changes_between_rescans(t *testing.T) {
@@ -369,6 +379,12 @@ func progressValuesRecord(worked, waited string) string {
 		worked + "\n" + waited + "\nstory times: 3000\n"
 }
 
+type unitProgress struct {
+	Unit     string         `json:"unit"`
+	Title    string         `json:"title"`
+	Progress map[string]any `json:"progress"`
+}
+
 func TestBoard_reports_an_unreadable_progress_value_on_stderr_and_in_metrics_and_lists_the_unit_without_progress(t *testing.T) {
 	t.Parallel()
 	sessions, cwd := t.TempDir(), t.TempDir()
@@ -380,11 +396,6 @@ func TestBoard_reports_an_unreadable_progress_value_on_stderr_and_in_metrics_and
 
 	raw := boardUnits(t, srv)
 
-	type unitProgress struct {
-		Unit     string         `json:"unit"`
-		Title    string         `json:"title"`
-		Progress map[string]any `json:"progress"`
-	}
 	var got []unitProgress
 	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
 	require.Equal(t, []unitProgress{{Unit: "dk-9", Title: "Style guide"}}, got, "expected the unit with no progress")
@@ -419,6 +430,78 @@ func TestBoard_counts_each_unreadable_progress_value_of_a_record_once_however_of
 	got := strings.Split(strings.TrimSuffix(stderr.String(), "\n"), "\n")
 	require.ElementsMatch(t, want, got, "expected each value reported once")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_unreadable_progress_values_total 2")
+}
+
+// untimedRecord is the record of unit dk-9 whose progress group has no "timed to"
+// line; worked is its "worked" line with the newline, or empty to leave it out.
+func untimedRecord(worked string) string {
+	return "version: 1\nunit: dk-9\nstanding: working\ntitle: Style guide\n" +
+		"stories: 4\nstories done: 1\nstarted: 2026-12-26T07:00:00Z\n" +
+		worked + "waited: 1500\nstory times: 3000\n"
+}
+
+func TestBoard_reports_an_incomplete_progress_group_on_stderr_and_in_metrics_and_lists_the_unit_without_progress(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeRecord(t, path, untimedRecord("worked: 7200\n"))
+	stderr := &syncBuffer{}
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+
+	raw := boardUnits(t, srv)
+
+	var got []unitProgress
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+	require.Equal(t, []unitProgress{{Unit: "dk-9", Title: "Style guide"}}, got, "expected the unit with no progress")
+	require.Equal(t, "work-status record "+path+" has an incomplete progress group, missing \"timed to\"\n",
+		stderr.String(), "expected the stderr report")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_incomplete_progress_groups_total 1")
+}
+
+func TestBoard_reports_an_incomplete_progress_group_once_for_each_record_and_set_of_missing_lines(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	other := filepath.Join(cwd, ".dispatch/run1/work-status/dk-7")
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeRecord(t, other, strings.Replace(untimedRecord("worked: 7200\n"), "unit: dk-9", "unit: dk-7", 1))
+	writeRecord(t, path, untimedRecord("worked: 7200\n"))
+	stderr := &syncBuffer{}
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
+	boardUnits(t, srv)
+	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-8"),
+		"version: 1\nunit: dk-8\nstanding: working\ntitle: Other\n"+liveRecord)
+	clk.advance(pastScanAge)
+
+	rescanned := boardUnits(t, srv)
+
+	require.Contains(t, string(rescanned), "Other", "expected the second load to rescan and list the new record")
+	first := "work-status record " + other + " has an incomplete progress group, missing \"timed to\"\n" +
+		"work-status record " + path + " has an incomplete progress group, missing \"timed to\"\n"
+	require.Equal(t, first, stderr.String(), "expected each record's group reported once")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_incomplete_progress_groups_total 2")
+
+	writeRecord(t, path, untimedRecord(""))
+	clk.advance(pastScanAge)
+
+	boardUnits(t, srv)
+
+	want := first + "work-status record " + path + " has an incomplete progress group, missing \"timed to\", \"worked\"\n"
+	require.Equal(t, want, stderr.String(), "expected the group reported again with both missing lines")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_incomplete_progress_groups_total 3")
+
+	writeRecord(t, path, progressValuesRecord("worked: 7200", "waited: 1500"))
+	clk.advance(pastScanAge)
+	boardUnits(t, srv)
+	writeRecord(t, path, untimedRecord("worked: 7200\n"))
+	clk.advance(pastScanAge)
+
+	boardUnits(t, srv)
+
+	require.Equal(t, want, stderr.String(), "expected no new report for a set reported before the record was whole")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_incomplete_progress_groups_total 3")
 }
 
 func secondSession(t *testing.T, sessions, cwd string) {

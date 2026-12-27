@@ -8,6 +8,7 @@ import BacklogTab
 import Dict exposing (Dict)
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyItem, emptyProject)
+import Flags
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -213,7 +214,7 @@ reload page held =
 
 {-| What the board's page is started with when storage holds this.
 -}
-flagsHolding : String -> List Encode.Value -> Main.Flags
+flagsHolding : String -> List Encode.Value -> Flags.Flags
 flagsHolding page held =
     { flags | page = page, unsent = Just (asStored held) }
 

@@ -4,6 +4,7 @@ import Browser.Events
 import ConnectionRecord exposing (Finding(..))
 import Expect
 import Fixtures
+import Flags
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -371,7 +372,7 @@ pagesWithNone =
         )
 
 
-flagsKeeping : Maybe String -> String -> Maybe String -> Main.Flags
+flagsKeeping : Maybe String -> String -> Maybe String -> Flags.Flags
 flagsKeeping report view kept =
     let
         start : { kept : Maybe String, at : Int, how : String, served : String }
@@ -386,7 +387,7 @@ flagsKeeping report view kept =
 pageHolding : String -> List Load -> Main.Model
 pageHolding page kept =
     let
-        start : Main.Flags
+        start : Flags.Flags
         start =
             flagsKeeping Nothing "board" (Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad kept)))
     in

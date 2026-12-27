@@ -438,7 +438,7 @@ window.addEventListener("click", (e) => {
 // Docket takes an empty report for none.
 const onReport = () => Boolean(new URLSearchParams(location.search).get("report"));
 // A report and the style guide keep no record, and read none. This must match
-// startsFromStorage in Main.elm: a page that keeps a record but is given no kept
+// startsFromStorage in Flags.elm: a page that keeps a record but is given no kept
 // text here starts without its earlier loads, and nothing says so.
 const keepsRecord = !onReport() && location.pathname !== "/_internal/style-guide/";
 const app = Elm.Main.init({node: document.getElementById("app"), flags: {page: %s, report: %s, pageCommit: %s, pageBuild: "%s", view: "%s", connection: {kept: keepsRecord ? readConnection() : null, at: Date.now(), how: navigationType(), served: "docket"}, unsent: readUnsent(), touch: matchMedia("not ((hover: hover) and (pointer: fine))").matches}});

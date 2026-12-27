@@ -1,4 +1,4 @@
-module Main exposing (BeadHover, Flags, Held, LostThread, Model, Msg(..), Note, Report, Reporter, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, step, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (BeadHover, Held, LostThread, Model, Msg(..), Note, Report, Reporter, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, step, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -18,6 +18,7 @@ import Dict exposing (Dict)
 import DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, workLineId)
 import Effect exposing (Effect(..))
 import File
+import Flags exposing (Flags, startsFromStorage)
 import Guide
 import Html exposing (Html, div, text)
 import Html.Attributes
@@ -174,23 +175,6 @@ type alias Report =
     { messages : List String
     , scroll : Scroll
     , model : Maybe Model
-    }
-
-
-{-| What the page's shell starts it with: unsent is what storage holds of the
-changes not yet sent, and touch that the device has a touch screen and no mouse.
-connection is what the connection record starts from: the loads storage kept, and
-when, how and from where this one was loaded.
--}
-type alias Flags =
-    { page : String
-    , pageBuild : String
-    , pageCommit : String
-    , report : Maybe String
-    , view : String
-    , unsent : Maybe String
-    , touch : Bool
-    , connection : { kept : Maybe String, at : Int, how : String, served : String }
     }
 
 
@@ -1158,14 +1142,6 @@ reportStoreAtStart flags =
 
     else
         []
-
-
-{-| Whether the page takes up what storage holds: not while it restores a
-report, nor as the style guide. keepsRecord in the page's shell must match this.
--}
-startsFromStorage : Flags -> Bool
-startsFromStorage flags =
-    flags.report == Nothing && flags.view /= "style-guide"
 
 
 {-| The names of the steps the history keeps, oldest first.

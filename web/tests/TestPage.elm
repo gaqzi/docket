@@ -8,6 +8,7 @@ import Api
 import Board
 import Change
 import Expect
+import Flags
 import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
@@ -33,7 +34,7 @@ connection =
 
 {-| What the page is started with when nothing differs.
 -}
-flags : Main.Flags
+flags : Flags.Flags
 flags =
     { page = "page-1", pageBuild = "build-1", pageCommit = "abc123", report = Nothing, view = "board", unsent = Nothing, touch = False, connection = connection }
 

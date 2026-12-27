@@ -326,3 +326,37 @@
 .card[data-place="typing"] textarea {
   outline: 2px solid var(--typing-field-line);
 }
+
+.card .unsent,
+.card .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.card .refused {
+  color: var(--error-ink);
+}
+
+.gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* 600px is a phone. The answer field is reordered first because park comes
+   before it in the DOM, so wrapping alone would leave park above it. */
+@media (max-width: 600px) {
+  .card {
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .actions > textarea {
+    order: -1;
+    flex: 1 1 100%;
+  }
+}

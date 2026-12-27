@@ -34,7 +34,6 @@ var Style = joinStyle()
 //go:embed style/work-about.css
 //go:embed style/stack-mark.css
 //go:embed style/report.css
-//go:embed style/card-unsent.css
 //go:embed style/guide-bar.css
 //go:embed style/report-list.css
 //go:embed style/panels.css
@@ -75,7 +74,6 @@ var StyleNames = []string{
 	"work-about.css",
 	"stack-mark.css",
 	"report.css",
-	"card-unsent.css",
 	"guide-bar.css",
 	"report-list.css",
 	"panels.css",

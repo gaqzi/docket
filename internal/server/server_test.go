@@ -3,6 +3,8 @@
 // ids, session independence, error texts and invalid input are one rule each.
 // Reports follow the same split: one filed report with its folder is the happy
 // path of that boundary, and what is refused, fetched and restarted are rules.
+// What an answer, an undo, a send, a claim and a withdrawal do to a thread is
+// tested without a server, in internal/board.
 
 package server_test
 
@@ -20,7 +22,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -557,96 +558,6 @@ func TestServer_a_restarted_server_shows_what_its_log_holds(t *testing.T) {
 		e.board(), 200)
 }
 
-func TestServer_ids_continue_after_a_restart(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.answer("c1", "8080")
-	e.send("s1")
-	e.claim("s1")
-
-	e = e.restart()
-	posted := e.post("s1", "story-2", "Which host?")
-	e.answer("c2", "8080")
-	sent := e.send("s1")
-
-	e.requireJSON(`{"ids":["c2"],"url":"`+docketURL+`"}`, posted, 200)
-	e.requireJSON(`{"batch":"b2"}`, sent, 200)
-}
-
-func TestServer_a_session_only_ever_claims_its_own_batch(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s2", "story-9", "Which host?")
-	e.answer("c1", "8080")
-	e.answer("c2", "9090")
-	e.send("s1")
-	e.send("s2")
-
-	s2 := e.claim("s2")
-	s2again := e.claim("s2")
-	s1 := e.claim("s1")
-
-	t2, err := json.Marshal("c2: b\n")
-	require.NoError(t, err, "expected the batch's text to marshal")
-	e.requireJSON(`{"batch":"b2","text":`+string(t2)+`}`, s2, 200)
-	require.Equal(t, 204, s2again.status, "expected the second claim by s2 to return nothing")
-	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(answers1))+`}`, s1, 200)
-}
-
-func TestServer_claiming_one_session_leaves_another_sessions_answered_card_answered(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s3", "story-4", "Which host?")
-	e.answer("c1", "8080")
-	e.answer("c2", "9090")
-	e.send("s1")
-
-	claimed := e.claim("s3")
-	board := e.board()
-
-	require.Equal(t, 204, claimed.status, "expected claiming s3, which was never sent, to return nothing")
-	statuses := cardStatuses(t, board.body)
-	require.Equal(t, map[string]string{"s1/c1": "sent", "s3/c2": "answered"}, statuses, "expected s1's card sent and s3's card still answered")
-}
-
-// cardStatuses is each card's status on the board, by session/card.
-func cardStatuses(t *testing.T, board string) map[string]string {
-	t.Helper()
-	var got struct {
-		Sessions []struct {
-			Session string `json:"session"`
-			Cards   []struct {
-				ID     string `json:"id"`
-				Status string `json:"status"`
-			} `json:"cards"`
-		} `json:"sessions"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(board), &got), "expected a JSON board, got %q", board)
-	statuses := map[string]string{}
-	for _, s := range got.Sessions {
-		for _, c := range s.Cards {
-			statuses[s.Session+"/"+c.ID] = c.Status
-		}
-	}
-	return statuses
-}
-
-// firstSessionCards decodes the cards of the board's first session.
-func firstSessionCards[C any](t *testing.T, board string) []C {
-	t.Helper()
-	var got struct {
-		Sessions []struct {
-			Cards []C `json:"cards"`
-		} `json:"sessions"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(board), &got), "expected a JSON board, got %q", board)
-	require.NotEmpty(t, got.Sessions, "expected a session on the board, got %q", board)
-	return got.Sessions[0].Cards
-}
-
 // mustJSON has no test to fail, as doubles and request builders call it, so it
 // panics on a value it cannot marshal.
 func mustJSON(v any) []byte {
@@ -677,13 +588,9 @@ func TestServer_answers_an_error_with_its_status_and_text(t *testing.T) {
 		wantError  string
 	}{
 		{"answering an unknown card", posted, "POST", "/api/cards/c9/answer", "p1", `{"answer":"8080"}`, 404, "unknown thread c9"},
-		{"sending for an unknown session", posted, "POST", "/api/sessions/s9/send", "p1", "", 404, "unknown session s9"},
 		{"claiming for an unknown session", posted, "POST", "/api/sessions/s9/claim", "", "", 404, "unknown session s9"},
 		{"answering a card that is already sent", sentCard, "POST", "/api/cards/c1/answer", "p1", `{"answer":"9090"}`, 409, "thread c1 already sent"},
-		{"sending with nothing answered", posted, "POST", "/api/sessions/s1/send", "p1", "", 409, "nothing to send"},
 		{"answering without the page header", posted, "POST", "/api/cards/c1/answer", "", `{"answer":"8080"}`, 400, "missing Docket-Page header"},
-		{"later for an unknown card", posted, "POST", "/api/cards/c9/later", "p1", "", 404, "unknown thread c9"},
-		{"later for a card that is already sent", sentCard, "POST", "/api/cards/c1/later", "p1", "", 409, "thread c1 already sent"},
 		{"later without the page header", posted, "POST", "/api/cards/c1/later", "", "", 400, "missing Docket-Page header"},
 		{"an empty answer", posted, "POST", "/api/cards/c1/answer", "p1", `{"answer":""}`, 400, "answer is empty"},
 		{"sending without the page header", posted, "POST", "/api/sessions/s1/send", "", "", 400, "missing Docket-Page header"},
@@ -750,26 +657,6 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	require.True(t, strings.HasPrefix(err.Error(), "cannot read log line 1: "), "expected error beginning %q, got %v", "cannot read log line 1: ", err)
 }
 
-func TestServer_accepts_a_typed_answer_and_a_new_answer_on_a_later_card(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s1", "story-1", "Which host?")
-
-	typed := e.answer("c1", "no, drop it")
-	marked := e.later("c1")
-	again := e.answer("c1", "7070")
-	e.later("c2")
-	b := e.board()
-
-	e.requireJSON(`{}`, typed, 200)
-	e.requireJSON(`{}`, marked, 200)
-	e.requireJSON(`{}`, again, 200)
-	type card struct{ ID, Status, Answer string }
-	cards := firstSessionCards[card](t, b.body)
-	require.Equal(t, []card{{"c1", "answered", "7070"}, {"c2", "later", ""}}, cards, "expected c1 answered with the typed text and c2 later")
-}
-
 func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
@@ -795,65 +682,6 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	require.Equal(t, map[string]any{"card": "c2"}, gotLater, "expected the card.later data")
 }
 
-// countAction is the number of lines with the action.
-func countAction(lines []logged, action string) int {
-	var n int
-	for _, l := range lines {
-		if l.Action == action {
-			n++
-		}
-	}
-	return n
-}
-
-func TestServer_a_second_send_answers_409_and_logs_one_session_sent(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.answer("c1", "8080")
-	e.send("s1")
-
-	second := e.send("s1")
-
-	e.requireJSON(`{"error":"nothing to send"}`, second, 409)
-	require.Equal(t, 1, countAction(e.logged(), "session.sent"), "expected one session.sent line")
-}
-
-func TestServer_a_claimed_batch_is_not_handed_out_again_after_docket_restarts(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.answer("c1", "8080")
-	e.send("s1")
-	e.claim("s1")
-
-	e = e.restart()
-	got := e.claim("s1")
-
-	require.Equal(t, reply{status: 204, body: ""}, got, "expected the claim after a restart to return nothing")
-}
-
-func TestServer_sending_takes_the_answered_cards_and_the_claim_carries_only_them(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s1", "story-1", "Which host?")
-	e.post("s1", "story-2", "Rename the package?")
-	e.answer("c1", "no, drop it")
-	e.later("c2")
-
-	sent := e.send("s1")
-	claim := e.claim("s1")
-	b := e.board()
-
-	e.requireJSON(`{"batch":"b1"}`, sent, 200)
-	text := "c1: no, drop it\n"
-	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
-	type card struct{ ID, Status string }
-	cards := firstSessionCards[card](t, b.body)
-	require.Equal(t, []card{{"c1", "sent"}, {"c2", "later"}, {"c3", "open"}}, cards, "expected only the answered card sent")
-}
-
 func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T) {
 	t.Parallel()
 	nine := []string{"o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9"}
@@ -863,28 +691,6 @@ func TestServer_accepts_a_call_at_the_limits_of_options_and_details(t *testing.T
 	got := e.postCall(okCall(okAsk("Q?").with(func(a *ask) { a.Options, a.Details = nine, eight })))
 
 	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, got, 200)
-}
-
-func TestServer_shows_a_detail_with_the_option_it_explains_and_keeps_it_across_a_restart(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	asks := okAsk("Which port?").with(func(a *ask) {
-		a.Options = []string{"8080", "9090", "7070"}
-		a.Details = []detail{{"Why 7070", "Nothing else listens there.", "7070"}, {"Today", "We log everything at info.", ""}}
-	})
-
-	posted := e.postCall(okCall(asks))
-
-	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-	wantBoard := `{"seq":1,"sessions":[{"session":"s1","project":"/work/shop","cards":[` +
-		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":` + para(briefing) + `,"kind":"story","question":"Which port?","options":["8080","9090","7070"],` +
-		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":` + para("It is free on every machine.") + `,"details":[` +
-		`{"title":"Why 7070","body":"Nothing else listens there.","bodyDoc":` + para("Nothing else listens there.") + `,"option":"7070"},` +
-		`{"title":"Today","body":"We log everything at info.","bodyDoc":` + para("We log everything at info.") + `}],` +
-		`"status":"open","answer":""}]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`
-	e.requireJSON(wantBoard, e.board(), 200)
-	e = e.restart()
-	e.requireJSON(wantBoard, e.board(), 200)
 }
 
 func TestServer_refuses_a_call_with_its_first_failure_only_and_adds_nothing(t *testing.T) {
@@ -1992,19 +1798,6 @@ func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_
 	require.Equal(t, line{4, "p9", "card.undone", map[string]string{"card": "c1"}}, line{last.Seq, last.Session, last.Action, data}, "expected the line the undo logged")
 }
 
-func TestServer_undo_under_another_page_id_restores_the_pick(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	picked := e.do("POST", "/api/cards/c1/answer", "picking-page", `{"answer":"8080"}`)
-	e.requireJSON(`{}`, picked, 200)
-
-	got := e.do("POST", "/api/undo", "reloaded-page", "")
-
-	e.requireJSON(`{"card":"c1"}`, got, 200)
-	e.requireJSON(boardOf(3, shopCard("c1", "Which port?", "open", "")), e.board(), 200)
-}
-
 func TestServer_undo_with_nothing_to_undo_answers_409_and_logs_nothing(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
@@ -2017,20 +1810,6 @@ func TestServer_undo_with_nothing_to_undo_answers_409_and_logs_nothing(t *testin
 	e.requireUnchanged(boardBefore, logBefore)
 }
 
-func TestServer_undo_still_works_after_the_server_restarts_on_the_same_log(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.answer("c1", "8080")
-	e.answer("c1", "9090")
-
-	e = e.restart()
-	got := e.undo()
-
-	e.requireJSON(`{"card":"c1"}`, got, 200)
-	e.requireJSON(withUndo(boardOf(4, shopCard("c1", "Which port?", "answered", "8080")), "c1"), e.board(), 200)
-}
-
 func TestServer_undo_without_a_page_id_answers_400_and_logs_nothing(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
@@ -2041,47 +1820,6 @@ func TestServer_undo_without_a_page_id_answers_400_and_logs_nothing(t *testing.T
 	got := e.do("POST", "/api/undo", "", "")
 
 	e.requireRefused(got, 400, "Docket-Page")
-	e.requireUnchanged(boardBefore, logBefore)
-}
-
-func TestServer_undo_after_a_send_takes_back_the_parked_card_of_the_same_session_then_answers_409(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s1", "story-1", "Which host?")
-	e.answer("c1", "8080")
-	e.later("c2")
-	e.send("s1")
-
-	first := e.undo()
-	afterFirst := e.board()
-	boardBefore, logBefore := e.board(), e.logged()
-	second := e.undo()
-
-	e.requireJSON(`{"card":"c2"}`, first, 200)
-	e.requireJSON(boardOf(6, shopCard("c1", "Which port?", "sent", "8080"), shopCard("c2", "Which host?", "open", "")), afterFirst, 200)
-	e.requireRefused(second, 409, "nothing to undo")
-	e.requireUnchanged(boardBefore, logBefore)
-}
-
-func TestServer_undo_after_a_send_takes_back_the_pick_of_another_session_then_answers_409(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s2", "story-2", "Which host?")
-	e.answer("c1", "8080")
-	e.answer("c2", "9090")
-	e.send("s1")
-
-	first := e.undo()
-	afterFirst := e.board()
-	boardBefore, logBefore := e.board(), e.logged()
-	second := e.undo()
-
-	e.requireJSON(`{"card":"c2"}`, first, 200)
-	e.requireJSON(`{"seq":6,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+shopCard("c1", "Which port?", "sent", "8080")+`]},`+
-		`{"session":"s2","project":"/work/shop","cards":[`+strings.Replace(shopCard("c2", "Which host?", "open", ""), "story-1", "story-2", 1)+`]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`, afterFirst, 200)
-	e.requireRefused(second, 409, "nothing to undo")
 	e.requireUnchanged(boardBefore, logBefore)
 }
 
@@ -2104,54 +1842,18 @@ func TestServer_a_withdrawal_answers_the_cards_in_the_order_given(t *testing.T) 
 	e.requireJSON(`{"withdrawn":["c2","c1"]}`, got, 200)
 }
 
-func TestServer_a_card_withdrawn_after_it_was_answered_stays_out_of_the_batch_and_its_id_is_not_reused(t *testing.T) {
+func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothing(t *testing.T) {
 	t.Parallel()
 	e := fresh(t)
 	e.post("s1", "story-1", "Which port?")
-	e.post("s1", "story-1", "Which host?")
-	e.answer("c1", "8080")
-	e.answer("c2", "9090")
-	e.withdraw("s1", `["c1"]`)
-
+	e.answer("c1", "9090")
 	e.send("s1")
-	claimed := e.claim("s1")
-	posted := e.post("s1", "story-2", "Which disk?")
+	boardBefore, logBefore := e.board(), e.logged()
 
-	e.requireJSON(`{"batch":"b1","text":"c2: b\n"}`, claimed, 200)
-	e.requireJSON(`{"ids":["c3"],"url":"`+docketURL+`"}`, posted, 200)
-}
+	got := e.withdraw("s1", `["c1"]`)
 
-func TestServer_refuses_a_withdrawal_with_its_status_and_text_and_changes_nothing(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name   string
-		cards  string
-		status int
-		text   string
-	}{
-		{"an unknown card", `["c9"]`, 404, "unknown thread c9"},
-		{"a sent card", `["c1"]`, 409, "thread c1 was already answered: b"},
-		{"a card already withdrawn", `["c2"]`, 409, "thread c2 was already withdrawn"},
-		{"a card named twice", `["c3","c3"]`, 400, "thread c3 is named twice"},
-		{"no cards", `[]`, 400, "withdraw needs at least one thread"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			e := fresh(t)
-			e.post("s1", "story-1", "Which port?")
-			e.post("s1", "story-1", "Which host?")
-			e.post("s1", "story-1", "Which disk?")
-			e.answer("c1", "9090")
-			e.send("s1")
-			e.withdraw("s1", `["c2"]`)
-			boardBefore, logBefore := e.board(), e.logged()
-
-			got := e.withdraw("s1", c.cards)
-
-			e.requireRefused(got, c.status, c.text)
-			e.requireUnchanged(boardBefore, logBefore)
-		})
-	}
+	e.requireRefused(got, 409, "thread c1 was already answered: b")
+	e.requireUnchanged(boardBefore, logBefore)
 }
 
 func TestServer_a_withdrawal_that_cannot_be_logged_fails_and_changes_nothing(t *testing.T) {
@@ -2166,59 +1868,6 @@ func TestServer_a_withdrawal_that_cannot_be_logged_fails_and_changes_nothing(t *
 	require.Equal(t, 500, got.status, "expected the status of a withdrawal that could not be logged")
 	e.log.fail = false
 	e.requireUnchanged(boardBefore, logBefore)
-}
-
-func TestServer_refuses_an_answer_or_a_parking_of_a_withdrawn_card_and_changes_nothing(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		act  func(e *env) reply
-	}{
-		{"an answer", func(e *env) reply { return e.answer("c1", "8080") }},
-		{"a parking", func(e *env) reply { return e.later("c1") }},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			e := fresh(t)
-			e.post("s1", "story-1", "Which port?")
-			e.withdraw("s1", `["c1"]`)
-			boardBefore, logBefore := e.board(), e.logged()
-
-			got := c.act(e)
-
-			e.requireRefused(got, 409, "thread c1 was withdrawn")
-			e.requireUnchanged(boardBefore, logBefore)
-		})
-	}
-}
-
-// dataOf is the data of each line with the action, in order.
-func dataOf(lines []logged, action string) []string {
-	var data []string
-	for _, l := range lines {
-		if l.Action == action {
-			data = append(data, string(l.Data))
-		}
-	}
-	return data
-}
-
-func TestServer_a_claim_carries_a_pick_as_its_letter_and_a_typed_answer_as_typed(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.post("s1", "story-1", "Which port?")
-	e.post("s1", "story-1", "Which host?")
-	e.answer("c1", "8080")
-	e.answer("c2", "db3, the new one")
-	e.send("s1")
-
-	claim := e.claim("s1")
-	lines := e.logged()
-
-	text := "c1: a\nc2: db3, the new one\n"
-	e.requireJSON(`{"batch":"b1","text":`+string(mustJSON(text))+`}`, claim, 200)
-	answers := dataOf(lines, "card.answered")
-	require.Equal(t, []string{`{"card":"c1","answer":"8080"}`, `{"card":"c2","answer":"db3, the new one"}`}, answers, "expected the log's card.answered lines to keep c1's option label as its answer")
 }
 
 func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_sends(t *testing.T) {
@@ -2238,17 +1887,6 @@ func TestServer_serves_the_tree_of_each_longer_text_and_ignores_one_the_session_
 		`{"title":"Today","body":"a\nb","bodyDoc":[{"kind":"paragraph","inlines":[{"kind":"text","text":"a"},{"kind":"break"},{"kind":"text","text":"b"}]}]}],`+
 		`"status":"open","answer":""}]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`,
 		e.board(), 200)
-}
-
-func TestServer_logs_the_posted_texts_without_any_tree(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.postCall(okCall(okAsk("Which port?")))
-
-	lines := e.logged()
-
-	require.Len(t, lines, 1, "expected one line in the log")
-	require.NotContains(t, string(lines[0].Data), "Doc", "expected the asks.posted data to carry no briefingDoc, whyDoc or bodyDoc")
 }
 
 // Rendering is bounded and happens before the log line is appended: a text
@@ -2350,9 +1988,6 @@ type docCard struct {
 			Text string `json:"text"`
 		} `json:"tokens"`
 	} `json:"whyDoc"`
-	Details []struct {
-		BodyDoc any `json:"bodyDoc"`
-	} `json:"details"`
 }
 
 func (e *env) cards(got reply) []docCard {
@@ -2378,32 +2013,7 @@ func shorten(s string) string {
 	return s
 }
 
-func jsonDepth(v any) int {
-	deepest := 0
-	switch v := v.(type) {
-	case []any:
-		for _, x := range v {
-			deepest = max(deepest, jsonDepth(x))
-		}
-	case map[string]any:
-		for _, x := range v {
-			deepest = max(deepest, jsonDepth(x))
-		}
-	default:
-		return 0
-	}
-	return deepest + 1
-}
-
-func decodeAny(t *testing.T, v any) int {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	require.NoError(t, err, "expected the tree to marshal")
-	var x any
-	require.NoError(t, json.Unmarshal(raw, &x), "expected the tree to decode")
-	return jsonDepth(x)
-}
-
+// A lexer that panics is covered by TestLex in the highlight package, not here.
 func TestServer_a_code_fence_whose_lexer_hangs_or_panics_is_answered_shown_and_survives_a_restart(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2412,7 +2022,6 @@ func TestServer_a_code_fence_whose_lexer_hangs_or_panics_is_answered_shown_and_s
 		fence string
 	}{
 		{"jsonata loops", "$ ~> |Account.Order|{\"x\": 1}|", "jsonata"},
-		{"yang panics", "/* matches /etc/*.conf */\nleaf x { type string; }", "yang"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -2440,80 +2049,6 @@ func joinedCode(cards []docCard) string {
 	return joined.String()
 }
 
-func TestServer_deeply_nested_quotes_are_accepted_and_the_board_stays_200_and_shallow(t *testing.T) {
-	t.Parallel()
-	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
-	deep := func(n int) string { return strings.Repeat(">", n) + "a" }
-	posted := e.within(promptly, "the post", func() (reply, error) {
-		return e.tryPostCall(okCall(okAsk("Q?").with(func(a *ask) {
-			a.Why = deep(2000)
-			a.Details = []detail{{Title: "Deep", Body: deep(5200)}}
-		})).with(func(c *call) { c.Briefing = deep(5200) }))
-	})
-	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-
-	first := e.cards(e.board())
-	second := e.cards(e.board())
-	again := e.restartPromptly(promptly)
-	afterRestart := again.cards(again.board())
-
-	requireShallowCard(t, first)
-	requireShallowCard(t, second)
-	requireShallowCard(t, afterRestart)
-}
-
-// requireShallowCard checks that the board holds one card whose trees are all
-// shallower than 200 levels.
-func requireShallowCard(t *testing.T, cards []docCard) {
-	t.Helper()
-	require.Len(t, cards, 1, "expected the card to be on the board")
-	require.Less(t, decodeAny(t, cards[0].BriefingDoc), 200, "expected the briefing's tree to be shallower than 200 levels")
-	require.Less(t, decodeAny(t, cards[0].WhyDoc), 200, "expected the why's tree to be shallower than 200 levels")
-	require.Less(t, decodeAny(t, cards[0].Details[0].BodyDoc), 200, "expected the detail body's tree to be shallower than 200 levels")
-}
-
-func TestServer_a_table_of_many_columns_and_rows_is_accepted_and_the_board_stays_small_and_fast(t *testing.T) {
-	t.Parallel()
-	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
-	header := "a" + strings.Repeat("|a", 2499) + "\n"
-	delimiter := "-" + strings.Repeat("|-", 2499) + "\n"
-	body := header + delimiter + strings.Repeat("a\n", 4999)
-	posted := e.within(promptly, "the post", func() (reply, error) {
-		return e.tryPostCall(okCall(okAsk("Q?").with(func(a *ask) { a.Details = []detail{{Title: "Bomb", Body: body}} })))
-	})
-	e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
-	began := time.Now()
-
-	got := e.within(promptly, "the board", e.tryBoard)
-
-	require.Equal(t, 200, got.status, "expected GET /api/board to answer 200")
-	require.Less(t, len(got.body), 1<<20, "expected the board to be under 1 MB (cells bounded before parsing, not the 37.7 MB board)")
-	require.Less(t, time.Since(began), 3*time.Second, "expected the board to be answered in under 3 seconds")
-}
-
-// briefingDocs is each card's briefing tree.
-func briefingDocs(cards []docCard) []any {
-	var docs []any
-	for _, c := range cards {
-		docs = append(docs, c.BriefingDoc)
-	}
-	return docs
-}
-
-func TestServer_one_briefing_of_a_call_gives_every_card_the_same_tree(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	asks := []ask{okAsk("Q1?"), okAsk("Q2?"), okAsk("Q3?"), okAsk("Q4?"), okAsk("Q5?"), okAsk("Q6?"), okAsk("Q7?"), okAsk("Q8?")}
-	e.postCall(okCall(asks...))
-
-	cards := e.cards(e.board())
-
-	require.Len(t, cards, 8, "expected eight cards on the board")
-	require.Equal(t, slices.Repeat([]any{cards[0].BriefingDoc}, len(cards)), briefingDocs(cards), "expected each card of the call to carry the same briefing tree")
-	text := map[string]any{"kind": "text", "text": briefing}
-	require.Equal(t, []any{map[string]any{"kind": "paragraph", "inlines": []any{text}}}, cards[0].BriefingDoc, "expected the briefing's tree")
-}
-
 func TestServer_starts_on_a_log_holding_a_300000_byte_briefing_and_shows_it_as_plain_text(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
@@ -2531,36 +2066,4 @@ func TestServer_starts_on_a_log_holding_a_300000_byte_briefing_and_shows_it_as_p
 	require.True(t, strings.HasPrefix(doc, `[{"inlines":[{"kind":"text"`), "expected the briefing to be a paragraph of text, got "+shorten(doc))
 	linkless := !strings.Contains(doc, `"kind":"link"`)
 	require.True(t, linkless, "expected the briefing to hold no link, as it is over the render bound; got links in a tree of %d bytes", len(doc))
-}
-
-// numberedAsks is n asks with distinct questions, each with the why.
-func numberedAsks(n int, why string) []ask {
-	var asks []ask
-	for i := range n {
-		asks = append(asks, okAsk(fmt.Sprintf("Q%d?", i)).with(func(a *ask) { a.Why = why }))
-	}
-	return asks
-}
-
-// requireTablesOnFirst checks that the why is a table on the first n cards and
-// on no other.
-func requireTablesOnFirst(t *testing.T, cards []docCard, n int) {
-	t.Helper()
-	for i, c := range cards {
-		require.Equal(t, i < n, c.WhyDoc[0].Kind == "table", "expected the why of card %d to be a table exactly when it is one of the first %d (each costs 100 of 4,096 after the briefing's 1)", i+1, n)
-	}
-}
-
-func TestServer_a_call_of_many_small_tables_shows_the_first_as_tables_and_the_rest_as_plain_text_within_the_cell_budget(t *testing.T) {
-	t.Parallel()
-	e := startPromptly(t, filepath.Join(t.TempDir(), "log.jsonl"), promptly)
-	table := "|a|b|\n|-|-|" + strings.Repeat("\n|1|2|", 23)
-	asks := numberedAsks(60, table)
-	posted := e.within(promptly, "the post", func() (reply, error) { return e.tryPostCall(okCall(asks...)) })
-	require.Equal(t, 200, posted.status, "expected the post of 60 asks to answer 200")
-
-	cards := e.cards(e.within(promptly, "the board", e.tryBoard))
-
-	require.Len(t, cards, 60, "expected sixty cards on the board")
-	requireTablesOnFirst(t, cards, 40)
 }

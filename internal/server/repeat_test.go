@@ -1,8 +1,8 @@
 // A session's asks sent again with the same Docket-Change id, after their first
 // reply was lost, are queued and notified once. A resent withdraw, asks resent
 // after a restart, the log's format, copies arriving at once and refused ids are
-// rows of the tables in change_test.go, and the lines the server refuses to
-// start on are in kind_test.go.
+// rows of the tables in change_test.go, and the asks.posted lines the board
+// refuses are in internal/board/board_test.go.
 
 package server_test
 

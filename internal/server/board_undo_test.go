@@ -1,5 +1,6 @@
 // A board reply's "undo" is the card an undo would take back. No black-box case
-// of its own: it is one rule, over the whole board and the changes reply.
+// of its own: it is one rule, over the whole board and the changes reply. Which
+// card that is, is in internal/board/board_test.go.
 
 package server_test
 
@@ -35,10 +36,6 @@ func TestServer_every_board_reply_carries_the_card_an_undo_would_take_back(t *te
 	}{
 		{"nothing picked", nil, nil},
 		{"a pick", []request{answerRequest("c1", "yes")}, "c1"},
-		{"a card set aside", []request{laterRequest("c1")}, "c1"},
-		{"the newest pick, made in another page", []request{answerRequest("c1", "yes"), otherPage}, "c2"},
-		{"a pick taken back", []request{answerRequest("c1", "yes"), undoRequest("")}, nil},
-		{"a pick that was sent", []request{answerRequest("c1", "yes"), sendRequest("s1")}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

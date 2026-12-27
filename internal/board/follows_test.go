@@ -1,5 +1,6 @@
-// What a follow-up quotes of the card it follows. The lines of a follow-up and
-// its refusals are in internal/server/follows_test.go.
+// What a follow-up quotes of the card it follows, and which cards it may
+// follow. What the server logs for a follow-up is in
+// internal/server/follows_test.go.
 
 package board_test
 

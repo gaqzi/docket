@@ -13,6 +13,7 @@
 // type-answer.spec.ts.
 
 import { test, expect, Page } from "@playwright/test";
+import { frames, restingY } from "./frames";
 import { Server, startServer } from "./server";
 
 let server: Server;
@@ -217,13 +218,25 @@ test("the report button stays on top of dimmed options and chips", async ({
 }) => {
   await page.setViewportSize({ width: 160, height: 250 });
   await page.goto(`${server.url}/`);
+  const taken = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
   await page
     .locator("#card-c1")
     .getByRole("button", { name: "8080 (suggested)" })
     .click();
   await expect(page.locator("#card-c1")).toContainText("Answered");
+  // The board showing the answer may still scroll the page, and a click on a
+  // moving page can miss.
+  await taken;
+  await page.waitForResponse((r) => r.url().includes("/api/board"));
+  await frames(page, 6);
+  await restingY(page);
   const c3 = page.locator("#card-c3");
   await c3.getByRole("textbox").fill("no, drop it");
+  // Leaving typing mode drops the "Typing" tag, which moves "Use" up at this
+  // width, so a press that begins while the box has focus can be lost.
+  await c3.getByRole("textbox").blur();
+  await expect(c3.locator('[data-part="tag"]', { hasText: "Typing" })).toHaveCount(0);
+  await restingY(page);
   await c3.getByRole("button", { name: "Use", exact: true }).click();
   await expect(c3.locator(".chip-name")).toBeVisible();
 

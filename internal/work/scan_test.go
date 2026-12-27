@@ -549,6 +549,20 @@ func TestScanLocated_carries_each_records_lines_without_a_colon_with_its_path(t 
 	require.Equal(t, want, got[0].NoColon, "expected the record's colonless lines")
 }
 
+func TestScanLocated_carries_each_records_unreadable_progress_values_with_its_path(t *testing.T) {
+	sessions, cwd := t.TempDir(), t.TempDir()
+	session(t, sessions, os.Getpid(), cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeFile(t, path, "version: 1\nunit: dk-9\nworked: ten\n")
+
+	got, _, _, _, _ := work.ScanLocated(sessions)
+
+	require.Len(t, got, 1, "expected one located unit")
+	require.Equal(t, path, got[0].Path, "expected the record path")
+	want := []work.Line{{Number: 3, Text: "worked: ten"}}
+	require.Equal(t, want, got[0].UnreadableProgress, "expected the record's unreadable progress values")
+}
+
 func setMtime(t *testing.T, path string, mtime time.Time) {
 	t.Helper()
 	require.NoError(t, os.Chtimes(path, mtime, mtime), "setup: set the modification time of %s", path)

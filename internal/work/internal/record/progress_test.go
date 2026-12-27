@@ -47,6 +47,8 @@ func TestParse_reads_the_progress_group(t *testing.T) {
 		{name: "story times in the order of their line", old: "waited: 1500\n", new: "waited: 1500\nstory times: 4200 3000\n", want: timed},
 		{name: "a story time of 0", old: "waited: 1500\n", new: "waited: 1500\nstory times: 0\n", want: timedZero},
 		{name: "no last step line", old: "last step: dk-9.2\n", new: "", want: noLastStep},
+		{name: "a last step with no value", old: "last step: dk-9.2", new: "last step:", want: noLastStep},
+		{name: "a key on two lines, only the last readable", old: "worked: 7200\n", new: "worked: ten\nworked: 7200\n", want: full},
 		{name: "no story done", old: "stories done: 1", new: "stories done: 0", want: noneDone},
 		{name: "every story done", old: "stories done: 1", new: "stories done: 4", want: allDone},
 		{name: "one story", old: "stories: 4", new: "stories: 1", want: oneStory},
@@ -59,43 +61,51 @@ func TestParse_reads_the_progress_group(t *testing.T) {
 			got, err := record.Parse(text)
 
 			require.NoError(t, err, "expected the record to parse")
-			require.Equal(t, &tt.want, got.Progress, "expected the progress of %q", text)
+			want := record.Record{Standing: "working", Progress: &tt.want}
+			require.Equal(t, want, got, "expected the progress and no unreadable line from %q", text)
 		})
 	}
 }
 
-func TestParse_reads_a_record_whose_progress_group_breaks_the_contract_as_one_without_it(t *testing.T) {
+func TestParse_returns_the_unreadable_values_of_a_progress_group_it_reads_none_from(t *testing.T) {
 	tests := []struct {
 		name string
 		old  string
 		new  string
+		want []record.Line
 	}{
-		{name: "no line of the group", old: strings.TrimPrefix(group, "version: 1\nstanding: working\n"), new: ""},
-		{name: "no stories line", old: "stories: 4\n", new: ""},
-		{name: "no stories done line", old: "stories done: 1\n", new: ""},
-		{name: "no started line", old: "started: 2026-12-26T07:00:00Z\n", new: ""},
-		{name: "no timed to line", old: "timed to: 2026-12-26T10:00:00Z\n", new: ""},
-		{name: "no worked line", old: "worked: 7200\n", new: ""},
-		{name: "no waited line", old: "waited: 1500\n", new: ""},
-		{name: "no stories", old: "stories: 4\nstories done: 1\n", new: "stories: 0\nstories done: 0\n"},
-		{name: "stories not a number", old: "stories: 4", new: "stories: four"},
-		{name: "more stories done than stories", old: "stories done: 1", new: "stories done: 5"},
-		{name: "stories done below 0", old: "stories done: 1", new: "stories done: -1"},
-		{name: "worked not a number", old: "worked: 7200", new: "worked: ten"},
-		{name: "worked not whole", old: "worked: 7200", new: "worked: 1.5"},
-		{name: "worked below 0", old: "worked: 7200", new: "worked: -1"},
-		{name: "waited below 0", old: "waited: 1500", new: "waited: -5"},
-		{name: "started not a time", old: "started: 2026-12-26T07:00:00Z", new: "started: yesterday"},
-		{name: "started with a fraction of a second", old: "07:00:00Z", new: "07:00:00.5Z"},
-		{name: "started with an offset", old: "07:00:00Z", new: "08:00:00+01:00"},
-		{name: "timed to with a fraction of a second", old: "10:00:00Z", new: "10:00:00.5Z"},
-		{name: "timed to with a zero offset", old: "10:00:00Z", new: "10:00:00+00:00"},
-		{name: "story times with no value", old: "waited: 1500\n", new: "waited: 1500\nstory times:\n"},
-		{name: "a story time below 0", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 -1\n"},
-		{name: "a story time not a number", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 ten\n"},
-		{name: "a story time not whole", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 1.5\n"},
-		{name: "two spaces between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000  4200\n"},
-		{name: "a comma between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000,4200\n"},
+		{name: "no line of the group", old: strings.TrimPrefix(group, "version: 1\nstanding: working\n"), new: "", want: nil},
+		{name: "no stories line", old: "stories: 4\n", new: "", want: nil},
+		{name: "no stories done line", old: "stories done: 1\n", new: "", want: nil},
+		{name: "no started line", old: "started: 2026-12-26T07:00:00Z\n", new: "", want: nil},
+		{name: "no timed to line", old: "timed to: 2026-12-26T10:00:00Z\n", new: "", want: nil},
+		{name: "no worked line", old: "worked: 7200\n", new: "", want: nil},
+		{name: "no waited line", old: "waited: 1500\n", new: "", want: nil},
+		{name: "no stories, with 1 done", old: "stories: 4", new: "stories: 0", want: []record.Line{{Number: 3, Text: "stories: 0"}}},
+		{name: "stories not a number, with 5 done", old: "stories: 4\nstories done: 1", new: "stories: four\nstories done: 5", want: []record.Line{{Number: 3, Text: "stories: four"}}},
+		{name: "more stories done than stories", old: "stories done: 1", new: "stories done: 5", want: []record.Line{{Number: 4, Text: "stories done: 5"}}},
+		{name: "stories done below 0", old: "stories done: 1", new: "stories done: -1", want: []record.Line{{Number: 4, Text: "stories done: -1"}}},
+		{name: "worked not a number", old: "worked: 7200", new: "worked: ten", want: []record.Line{{Number: 8, Text: "worked: ten"}}},
+		{name: "worked not whole", old: "worked: 7200", new: "worked: 1.5", want: []record.Line{{Number: 8, Text: "worked: 1.5"}}},
+		{name: "worked below 0", old: "worked: 7200", new: "worked: -1", want: []record.Line{{Number: 8, Text: "worked: -1"}}},
+		{name: "worked with no value", old: "worked: 7200", new: "worked:", want: []record.Line{{Number: 8, Text: "worked:"}}},
+		{name: "waited below 0", old: "waited: 1500", new: "waited: -5", want: []record.Line{{Number: 9, Text: "waited: -5"}}},
+		{name: "started not a time", old: "started: 2026-12-26T07:00:00Z", new: "started: yesterday", want: []record.Line{{Number: 6, Text: "started: yesterday"}}},
+		{name: "started with a fraction of a second", old: "07:00:00Z", new: "07:00:00.5Z", want: []record.Line{{Number: 6, Text: "started: 2026-12-26T07:00:00.5Z"}}},
+		{name: "started with an offset", old: "07:00:00Z", new: "08:00:00+01:00", want: []record.Line{{Number: 6, Text: "started: 2026-12-26T08:00:00+01:00"}}},
+		{name: "timed to with a fraction of a second", old: "10:00:00Z", new: "10:00:00.5Z", want: []record.Line{{Number: 7, Text: "timed to: 2026-12-26T10:00:00.5Z"}}},
+		{name: "timed to with a zero offset", old: "10:00:00Z", new: "10:00:00+00:00", want: []record.Line{{Number: 7, Text: "timed to: 2026-12-26T10:00:00+00:00"}}},
+		{name: "story times with no value", old: "waited: 1500\n", new: "waited: 1500\nstory times:\n", want: []record.Line{{Number: 10, Text: "story times:"}}},
+		{name: "a story time below 0", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 -1\n", want: []record.Line{{Number: 10, Text: "story times: 3000 -1"}}},
+		{name: "a story time not a number", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 ten\n", want: []record.Line{{Number: 10, Text: "story times: 3000 ten"}}},
+		{name: "a story time not whole", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000 1.5\n", want: []record.Line{{Number: 10, Text: "story times: 3000 1.5"}}},
+		{name: "two spaces between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000  4200\n", want: []record.Line{{Number: 10, Text: "story times: 3000  4200"}}},
+		{name: "a comma between story times", old: "waited: 1500\n", new: "waited: 1500\nstory times: 3000,4200\n", want: []record.Line{{Number: 10, Text: "story times: 3000,4200"}}},
+		{name: "a line with space around its key and value", old: "worked: 7200", new: "\t worked :  ten ", want: []record.Line{{Number: 8, Text: "\t worked :  ten "}}},
+		{name: "two bad values, in the order of their lines", old: "worked: 7200\nwaited: 1500", new: "waited: -5\nworked: ten", want: []record.Line{{Number: 8, Text: "waited: -5"}, {Number: 9, Text: "worked: ten"}}},
+		{name: "more stories done than stories, above a bad value", old: "stories done: 1\nlast step: dk-9.2\nstarted: 2026-12-26T07:00:00Z", new: "stories done: 5\nlast step: dk-9.2\nstarted: yesterday", want: []record.Line{{Number: 4, Text: "stories done: 5"}, {Number: 6, Text: "started: yesterday"}}},
+		{name: "a bad value in a group with a line missing", old: "timed to: 2026-12-26T10:00:00Z\nworked: 7200", new: "worked: ten", want: []record.Line{{Number: 7, Text: "worked: ten"}}},
+		{name: "a key on two lines, only the last unreadable", old: "worked: 7200\n", new: "worked: 7200\nworked: ten\n", want: []record.Line{{Number: 9, Text: "worked: ten"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,7 +114,18 @@ func TestParse_reads_a_record_whose_progress_group_breaks_the_contract_as_one_wi
 			got, err := record.Parse(text)
 
 			require.NoError(t, err, "expected the record to parse")
-			require.Nil(t, got.Progress, "expected no progress from %q", text)
+			want := record.Record{Standing: "working", UnreadableProgress: tt.want}
+			require.Equal(t, want, got, "expected no progress and the unreadable lines of %q", text)
 		})
 	}
+}
+
+func TestParse_returns_an_unreadable_progress_value_whatever_the_standing(t *testing.T) {
+	text := strings.NewReplacer("standing: working", "standing: done", "worked: 7200", "worked: ten").Replace(group)
+
+	got, err := record.Parse(text)
+
+	require.NoError(t, err, "expected the record to parse")
+	want := record.Record{Standing: "done", UnreadableProgress: []record.Line{{Number: 8, Text: "worked: ten"}}}
+	require.Equal(t, want, got, "expected the unreadable line of a done record")
 }

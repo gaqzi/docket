@@ -9,7 +9,11 @@
 // line is reported once however often it rescans, again when its text changes,
 // again when its line number changes, and again for the same text in another
 // record; a blank line is not reported; a control character in the record path
-// is escaped so one report stays one line. The shell of /work is one more test.
+// is escaped so one report stays one line. A progress value that cannot be read
+// is reported and counted the same way, one test. One more covers how that
+// report is wired: two values in one record count two, and are not reported or
+// counted again when it rescans. Which values are refused, and in what order,
+// are cases of internal/work. The shell of /work is one more test.
 
 package server_test
 
@@ -355,6 +359,66 @@ func TestBoard_does_not_report_a_blank_line_in_a_record(t *testing.T) {
 
 	require.Empty(t, stderr.String(), "expected nothing on stderr for a blank line")
 	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_lines_without_colon_total 0")
+}
+
+// progressValuesRecord is the record of unit dk-9 with a progress group whose lines 9
+// and 10 are worked and waited.
+func progressValuesRecord(worked, waited string) string {
+	return "version: 1\nunit: dk-9\nstanding: working\ntitle: Style guide\n" +
+		"stories: 4\nstories done: 1\nstarted: 2026-12-26T07:00:00Z\ntimed to: 2026-12-26T10:00:00Z\n" +
+		worked + "\n" + waited + "\nstory times: 3000\n"
+}
+
+func TestBoard_reports_an_unreadable_progress_value_on_stderr_and_in_metrics_and_lists_the_unit_without_progress(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeRecord(t, path, progressValuesRecord("worked: ten", "waited: 1500"))
+	stderr := &syncBuffer{}
+	srv, _ := startWithSessionsAndStderr(t, sessions, stderr)
+
+	raw := boardUnits(t, srv)
+
+	type unitProgress struct {
+		Unit     string         `json:"unit"`
+		Title    string         `json:"title"`
+		Progress map[string]any `json:"progress"`
+	}
+	var got []unitProgress
+	require.NoError(t, json.Unmarshal(raw, &got), "expected units to be a JSON list, got %s", raw)
+	require.Equal(t, []unitProgress{{Unit: "dk-9", Title: "Style guide"}}, got, "expected the unit with no progress")
+	require.Equal(t, "work-status record "+path+" line 9 has a progress value docket cannot read: \"worked: ten\"\n",
+		stderr.String(), "expected the stderr report")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_unreadable_progress_values_total 1")
+}
+
+func TestBoard_counts_each_unreadable_progress_value_of_a_record_once_however_often_it_rescans(t *testing.T) {
+	t.Parallel()
+	sessions, cwd := t.TempDir(), t.TempDir()
+	liveSession(t, sessions, cwd)
+	path := filepath.Join(cwd, ".dispatch/run1/work-status/dk-9")
+	writeRecord(t, path, progressValuesRecord("worked: ten", "waited: -5"))
+	stderr := &syncBuffer{}
+	clk := &testClock{}
+	srv, _ := startClocked(t, clk, sessions, stderr)
+	boardUnits(t, srv)
+	// Checked before the rescan too, so that counting once per scan cannot pass.
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_unreadable_progress_values_total 2")
+	writeRecord(t, filepath.Join(cwd, ".dispatch/run1/work-status/dk-8"),
+		"version: 1\nunit: dk-8\nstanding: working\ntitle: Other\n"+liveRecord)
+	clk.advance(pastScanAge)
+
+	rescanned := boardUnits(t, srv)
+
+	require.Contains(t, string(rescanned), "Other", "expected the second load to rescan and list the new record")
+	want := []string{
+		"work-status record " + path + " line 9 has a progress value docket cannot read: \"worked: ten\"",
+		"work-status record " + path + " line 10 has a progress value docket cannot read: \"waited: -5\"",
+	}
+	got := strings.Split(strings.TrimSuffix(stderr.String(), "\n"), "\n")
+	require.ElementsMatch(t, want, got, "expected each value reported once")
+	requireMetricLine(t, metricsBody(t, srv), "docket_work_status_unreadable_progress_values_total 2")
 }
 
 func secondSession(t *testing.T, sessions, cwd string) {

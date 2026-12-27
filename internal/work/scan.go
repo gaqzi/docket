@@ -82,6 +82,9 @@ type Located struct {
 	Path string
 	// NoColon holds the record's lines that have no colon.
 	NoColon []Line
+	// UnreadableProgress holds the record's lines with a progress value that
+	// cannot be read.
+	UnreadableProgress []Line
 	// Modified is the record file's modification time.
 	Modified time.Time
 }
@@ -143,7 +146,8 @@ func ScanLocated(sessionsDir string, remembered ...string) ([]Located, ScanStats
 			}
 			unit := toUnit(filepath.Base(path), parsed, stopped(sessionsDir, parsed))
 			unit.SessionName = sessionNameOf(sessionFiles, parsed.Session)
-			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon, Modified: info.ModTime()})
+			found = append(found, Located{Unit: unit, Path: path, NoColon: parsed.NoColon,
+				UnreadableProgress: parsed.UnreadableProgress, Modified: info.ModTime()})
 		}
 	}
 	return found, stats, namesOf(sessionFiles), runningLines(sessionFiles), unreadable

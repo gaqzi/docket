@@ -174,3 +174,24 @@ func TestPrometheus_serves_the_lines_without_colon_counter_as_zero_before_any_ob
 	require.Contains(t, strings.Split(got, "\n"), "docket_work_status_lines_without_colon_total 0",
 		"expected the exposition to hold the counter at 0")
 }
+
+func TestPrometheus_ObserveUnreadableProgressValues_adds_each_count_to_one_counter(t *testing.T) {
+	p := metrics.NewPrometheus()
+
+	p.ObserveUnreadableProgressValues(2)
+	p.ObserveUnreadableProgressValues(3)
+
+	got := exposition(t, p)
+	require.Subset(t, strings.Split(got, "\n"), []string{
+		"# HELP docket_work_status_unreadable_progress_values_total Work-status record progress values docket cannot read, each reported once.",
+		"# TYPE docket_work_status_unreadable_progress_values_total counter",
+		"docket_work_status_unreadable_progress_values_total 5",
+	}, "expected the exposition to hold each of these lines")
+}
+
+func TestPrometheus_serves_the_unreadable_progress_values_counter_as_zero_before_any_observation(t *testing.T) {
+	got := exposition(t, metrics.NewPrometheus())
+
+	require.Contains(t, strings.Split(got, "\n"), "docket_work_status_unreadable_progress_values_total 0",
+		"expected the exposition to hold the counter at 0")
+}

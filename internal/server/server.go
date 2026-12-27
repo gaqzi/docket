@@ -98,6 +98,9 @@ type recorder interface {
 	ObserveScan(d time.Duration, sessionFiles, dirs, records int)
 	// ObserveLinesWithoutColon adds n to the count of record lines with no colon.
 	ObserveLinesWithoutColon(n int)
+	// ObserveUnreadableProgressValues adds n to the count of record progress
+	// values that cannot be read.
+	ObserveUnreadableProgressValues(n int)
 }
 
 // Bd is the bd program. It reads a bead, a project's issue prefix and its beads
@@ -786,7 +789,8 @@ func (s *server) rescanUnits() (reports []string) {
 	names, unreadable := s.scanUnits()
 	// Before anything else reads a folder, so that these lines are written
 	// after the lock is released.
-	reports = append(s.reportColonless(), s.unreadable.lines(unreadable)...)
+	reports = append(s.reportColonless(), s.reportUnreadableProgress()...)
+	reports = append(reports, s.unreadable.lines(unreadable)...)
 	s.scanned, s.scannedAt = true, s.clock.Start()
 	s.logStatuses()
 	s.logNames(names)
@@ -878,6 +882,15 @@ func isProjectDir(path string) bool {
 func (s *server) reportColonless() []string {
 	reports := s.newLineReports(func(l work.Located) []work.Line { return l.NoColon }, "has no colon")
 	s.scans.ObserveLinesWithoutColon(len(reports))
+	return reports
+}
+
+// reportUnreadableProgress returns one stderr line for each record progress
+// value that cannot be read and was not reported before, and counts the new
+// ones. The caller holds s.mu.
+func (s *server) reportUnreadableProgress() []string {
+	reports := s.newLineReports(func(l work.Located) []work.Line { return l.UnreadableProgress }, "has a progress value docket cannot read")
+	s.scans.ObserveUnreadableProgressValues(len(reports))
 	return reports
 }
 

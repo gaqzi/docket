@@ -34,6 +34,9 @@ type Record struct {
 	// Progress is the record's progress group, nil when the record has none
 	// that can be read.
 	Progress *Progress
+	// UnreadableProgress holds every line of the progress group whose value
+	// cannot be read, in file order.
+	UnreadableProgress []Line
 }
 
 // Line is one record line as written: its number, counted from 1 at the
@@ -46,6 +49,8 @@ type Line struct {
 // Parse reads a record whose first line is "version: 1". It fails on any
 // other first line. It ignores unknown fields; it ignores a line without a
 // colon too, but returns each such line, unless it is blank, in Record.NoColon.
+// It returns each line with a progress value it cannot read in
+// Record.UnreadableProgress; of a key on two lines it judges only the last.
 func Parse(text string) (Record, error) {
 	lines := strings.Split(text, "\n")
 	if lines[0] != "version: 1" {
@@ -53,6 +58,7 @@ func Parse(text string) (Record, error) {
 	}
 	var r Record
 	values := map[string]string{}
+	written := map[string]Line{}
 	for i, line := range lines[1:] {
 		key, value, ok := strings.Cut(line, ":")
 		if !ok {
@@ -63,9 +69,10 @@ func Parse(text string) (Record, error) {
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		values[key] = value
+		written[key] = Line{Number: i + 2, Text: line}
 		r.set(key, value)
 	}
-	r.Progress = progressOf(values)
+	r.Progress, r.UnreadableProgress = progressOf(values, written)
 	return r, nil
 }
 

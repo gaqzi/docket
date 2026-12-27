@@ -32,6 +32,7 @@ type Prometheus struct {
 	// latest scan's counts
 	scanSessionFiles, scanDirs, scanRecords int
 	linesWithoutColon                       int
+	unreadableProgressValues                int
 }
 
 // NewPrometheus returns an empty Prometheus.
@@ -52,6 +53,14 @@ func (p *Prometheus) ObserveLinesWithoutColon(n int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.linesWithoutColon += n
+}
+
+// ObserveUnreadableProgressValues adds n to the unreadable-progress-values
+// counter.
+func (p *Prometheus) ObserveUnreadableProgressValues(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.unreadableProgressValues += n
 }
 
 // ObserveRequest counts the request under its route and code.
@@ -91,6 +100,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	scan.buckets = slices.Clone(p.scan.buckets)
 	files, dirs, records := p.scanSessionFiles, p.scanDirs, p.scanRecords
 	noColon := p.linesWithoutColon
+	unreadableValues := p.unreadableProgressValues
 	p.mu.Unlock()
 	slices.SortFunc(all, func(a, b series) int {
 		if c := strings.Compare(a.route, b.route); c != 0 {
@@ -123,6 +133,7 @@ func (p *Prometheus) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	writeGauge(&b, "docket_work_status_scan_dirs", "Work-status directories the latest scan listed.", dirs)
 	writeGauge(&b, "docket_work_status_scan_records", "Records the latest work-status scan read.", records)
 	fmt.Fprintf(&b, "# HELP docket_work_status_lines_without_colon_total Work-status record lines with no colon, each reported once.\n# TYPE docket_work_status_lines_without_colon_total counter\ndocket_work_status_lines_without_colon_total %d\n", noColon)
+	fmt.Fprintf(&b, "# HELP docket_work_status_unreadable_progress_values_total Work-status record progress values docket cannot read, each reported once.\n# TYPE docket_work_status_unreadable_progress_values_total counter\ndocket_work_status_unreadable_progress_values_total %d\n", unreadableValues)
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String())) //nolint:errcheck // the scraper has gone (agreed write-failure-dropped)
 }

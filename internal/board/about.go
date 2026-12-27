@@ -21,6 +21,10 @@ type sessionName struct {
 	Changed int
 	// at is the time of that line.
 	At time.Time
+	// change is the change id of the rename that gave the name, "" for a name
+	// from the session files; unsettled says the session has not run it.
+	Change    string
+	Unsettled bool
 }
 
 // planNamed takes a session.named line.
@@ -35,14 +39,14 @@ func (s *sessions) planNamed(l log.Line) (func(), error) {
 	return func() { s.Names[l.Session] = sessionName{Name: d.Name, Changed: l.Seq, At: l.At} }, nil
 }
 
-// Name returns the name the session's last session.named line gave it, "" when
-// it has none.
+// Name returns the name the session's last session.named or session.renamed
+// line gave it, "" when it has none.
 func (s *sessions) Name(id string) string {
 	return s.Names[id].Name
 }
 
-// NamedAt returns the time of the session's last session.named line, the zero
-// time when it has none.
+// NamedAt returns the time of the session's last session.named or
+// session.renamed line, the zero time when it has none.
 func (s *sessions) NamedAt(id string) time.Time {
 	return s.Names[id].At
 }

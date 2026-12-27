@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, BeadPanel, FilePanel, Flags, Held, LostThread, Model, Motion(..), Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, answerOf, asksReplyTime, backlogInterval, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, cutHistory, document, encodeModel, encodeMsg, escapeIgnoredFor, fileLineScroll, inContentY, init, keyDecoder, main, messages, modelDecoder, msgDecoder, openedScrollTarget, openedSections, outsideClicksHeard, pageEventSeenMsg, placeOf, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, scrollTarget, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -68,6 +68,7 @@ type alias Model =
     , slots : List Slots.Slot -- where the page draws what it shows, not saved
     , workSlots : List Slots.Slot -- and the Work tab's projects and lines, not saved
     , messageBoxes : List WorkTree.Box -- the open message boxes
+    , renameBox : Maybe RenameBox -- the open rename box
     , places : Dict String WorkTree.Place -- what was last shown of each session
     , boardTag : Maybe String
     , boardRestored : Bool
@@ -187,6 +188,16 @@ type alias FilePanel =
     }
 
 
+{-| The open rename box: the session, the project of its Work line, "" for its
+stack, and the text.
+-}
+type alias RenameBox =
+    { session : String
+    , project : String
+    , text : String
+    }
+
+
 {-| The open report box and what is in it.
 -}
 type alias Reporter =
@@ -268,6 +279,10 @@ type Msg
     | MessageCancelled String
     | MessagesDismissed String -- the session
     | RefusedMessageDismissed String -- the change's id
+    | RenamePressed String String -- the session and the project of the line, "" from a stack
+    | RenameTyped String
+    | RenameSubmitted
+    | RenameCancelled
     | CardFocused String
     | CardMoved String
     | GlideMeasured String (Maybe Float)
@@ -1252,6 +1267,7 @@ init flags =
             , slots = []
             , workSlots = []
             , messageBoxes = []
+            , renameBox = Nothing
             , places = Dict.empty
             , groupKeys = Dict.empty
             , boardTag = Nothing
@@ -1601,7 +1617,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            forgetFirstPrompts (dropStaleQuestion (settleWork (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next)))))))
+            forgetFirstPrompts (dropStaleQuestion (settleWork (closeGoneRenameBox (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
 
         timed : Cmd Msg
         timed =
@@ -1673,11 +1689,13 @@ seenProject model ( project, entries ) =
 
 
 {-| Drops the empty slots when the message put a board on the page and found no
-shown card focused: a card that is not drawn has no field to blur.
+shown card focused: a card that is not drawn has no field to blur. With the
+rename box open on a stack they stay, as dropping one would move the stack and
+take the cursor from the box.
 -}
 forgetSlots : Model -> Model -> Model
 forgetSlots before model =
-    if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && before.board /= model.board then
+    if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && Maybe.map .project model.renameBox /= Just "" && before.board /= model.board then
         { model | slots = Slots.forget model.slots }
 
     else
@@ -1689,7 +1707,7 @@ messages not picked up and the open boxes.
 -}
 workTree : Model -> List WorkTree.Project
 workTree model =
-    WorkTree.build (workExtra model) (drawnBoard model)
+    WorkTree.buildKeeping (Sync.refusedRenames model.sync) (workExtra model) (drawnBoard model)
 
 
 workExtra : Model -> WorkTree.Extra
@@ -1698,7 +1716,7 @@ workExtra model =
 
 
 {-| Brings the open boxes' names and projects and the Work tab's slots up to the
-tree the page now shows. With no box open the slots are made anew, so that the
+tree the page now shows. With no box open on the tab the slots are made anew, so that the
 page holds the lines in the order shown; with one, a line stays where it was
 drawn, as moving it would take the cursor from its box.
 -}
@@ -1719,7 +1737,7 @@ settleWork model =
 
         kept : List Slots.Slot
         kept =
-            if List.isEmpty boxes then
+            if List.isEmpty boxes && Maybe.withDefault "" (Maybe.map .project model.renameBox) == "" then
                 []
 
             else
@@ -1756,6 +1774,134 @@ lineName boxes node =
 
             else
                 node.id
+
+
+{-| What the session's stack, or with a project its Work line there, shows of
+its name. The refusal of a former id of the session shows too.
+-}
+namingOf : Model -> { session : String, project : String } -> String -> Piece.Naming Msg
+namingOf model place name =
+    { name = name
+    , onRename =
+        if renamable model place.session then
+            Just (RenamePressed place.session place.project)
+
+        else
+            Nothing
+    , box =
+        model.renameBox
+            |> Maybe.andThen
+                (\box ->
+                    if box.session == place.session && box.project == place.project then
+                        Just
+                            { text = box.text
+                            , onType = RenameTyped
+                            , onSave = RenameSubmitted
+                            , onCancel = RenameCancelled
+                            , shift = shiftKey model renameBoxKey
+                            }
+
+                    else
+                        Nothing
+                )
+    , unsent = Sync.renameUnsent place.session model.sync
+    , refused =
+        Sync.refusedRenames model.sync
+            |> List.filter (\r -> place.session == r.session || (place.project /= "" && place.session == Board.lineId model.board.running r.session))
+            |> List.head
+            |> Maybe.map (\r -> { why = r.why, typed = r.typed })
+    }
+
+
+{-| Whether docket takes a message for the session, and no remove of it is
+pending or taken.
+-}
+renamable : Model -> String -> Bool
+renamable model session =
+    List.any (\r -> r.session == session && r.takesMessages) model.board.running
+        && List.all (\r -> r.refused /= Nothing) (WorkTree.removalsOf model.board.running (Sync.removals model.board model.sync) session)
+
+
+{-| What the session's stack calls it, with the owner's new name for it.
+-}
+calledNow : Model -> Session -> String
+calledNow model session =
+    Maybe.withDefault (headingOf session) (Dict.get session.session (Sync.newNames model.sync))
+
+
+{-| The name the page shows for the session on its stack, or with a project on
+its Work line.
+-}
+shownName : Model -> { a | session : String, project : String } -> String
+shownName model place =
+    let
+        shown : Maybe String
+        shown =
+            if place.project == "" then
+                model.board.sessions
+                    |> List.filter (\s -> s.session == place.session)
+                    |> List.head
+                    |> Maybe.map (calledNow model)
+
+            else
+                workLabel model place.session
+    in
+    Maybe.withDefault place.session shown
+
+
+{-| What submitting the open rename box does: nothing new, for an empty name or
+the one shown; nothing yet, for one that is too long; or that rename.
+-}
+type Submission
+    = NothingNew
+    | TooLong
+    | NewName { session : String, name : String, old : String, project : String }
+
+
+submission : Model -> Maybe Submission
+submission model =
+    model.renameBox
+        |> Maybe.map
+            (\box ->
+                let
+                    typedName : String
+                    typedName =
+                        String.trim box.text
+
+                    old : String
+                    old =
+                        shownName model box
+                in
+                if typedName == "" || typedName == String.trim old then
+                    NothingNew
+
+                else if Piece.nameTooLong typedName then
+                    TooLong
+
+                else
+                    NewName { session = box.session, name = typedName, old = old, project = box.project }
+            )
+
+
+{-| Closes the rename box whose stack or Work line the page no longer shows.
+-}
+closeGoneRenameBox : Model -> Model
+closeGoneRenameBox model =
+    let
+        shows : RenameBox -> Bool
+        shows box =
+            if box.project == "" then
+                hasStack model box.session
+
+            else
+                workTree model
+                    |> List.any (\p -> p.name == box.project && List.any (\n -> n.id == box.session) p.sessions)
+    in
+    if Maybe.map shows model.renameBox == Just False then
+        { model | renameBox = Nothing }
+
+    else
+        model
 
 
 {-| Opens an empty box on the session's line in this project and puts the cursor
@@ -1848,6 +1994,9 @@ boxText box model =
     if box == reportBoxKey then
         Maybe.map .text model.reporter
 
+    else if box == renameBoxKey then
+        Maybe.map .text model.renameBox
+
     else
         case messageBoxOf box model of
             Just open ->
@@ -1863,6 +2012,13 @@ answer field goes by its card's id, and no card has this one.
 reportBoxKey : String
 reportBoxKey =
     "report"
+
+
+{-| What Shift is remembered under for the rename box; no card has this id.
+-}
+renameBoxKey : String
+renameBoxKey =
+    "rename"
 
 
 reportTextId : String
@@ -2283,6 +2439,14 @@ discardRestoredChanges msg model =
         MessagesDismissed _ ->
             discarded ()
 
+        RenameSubmitted ->
+            case submission model of
+                Just (NewName _) ->
+                    discarded ()
+
+                _ ->
+                    model
+
         SendKeyed _ ->
             discarded ()
 
@@ -2350,7 +2514,7 @@ drawnBoard model =
     let
         board : Board
         board =
-            model.board
+            Sync.withNewNames model.sync model.board
 
         removals : List Sync.Removal
         removals =
@@ -3433,6 +3597,24 @@ step msg model =
 
         MessagesDismissed _ ->
             ( { model | sync = queuedBy model msg }, commandsFor model msg )
+
+        RenamePressed session project ->
+            ( { model | renameBox = Just { session = session, project = project, text = shownName model { session = session, project = project } } }
+            , Ports.selectFocus "rename-box-field"
+            )
+
+        RenameTyped typedName ->
+            ( { model | renameBox = Maybe.map (\box -> { box | text = typedName }) model.renameBox }, Cmd.none )
+
+        RenameSubmitted ->
+            if submission model == Just TooLong then
+                ( model, Cmd.none )
+
+            else
+                ( { model | renameBox = Nothing, sync = queuedBy model msg }, commandsFor model msg )
+
+        RenameCancelled ->
+            ( { model | renameBox = Nothing }, Cmd.none )
 
         RefusedMessageDismissed change ->
             ( { model | sync = Sync.dropRefusedMessage change model.sync }, Cmd.none )
@@ -4518,6 +4700,14 @@ changeOf model msg =
         MessagesDismissed session ->
             Just (Sync.dismissMessages model.page session model.sync)
 
+        RenameSubmitted ->
+            case submission model of
+                Just (NewName renamed) ->
+                    Just (Sync.rename model.page renamed model.sync)
+
+                _ ->
+                    Nothing
+
         SchedulerPressed on ->
             Just (Sync.switchScheduler model.page on model.sync)
 
@@ -4581,10 +4771,10 @@ removeChange model session =
         calledOnPage : Session -> String
         calledOnPage held =
             if onWork then
-                Maybe.withDefault (headingOf held) (workLabel model session)
+                Maybe.withDefault (calledNow model held) (workLabel model session)
 
             else
-                headingOf held
+                calledNow model held
     in
     model.board.sessions
         |> List.filter (\s -> s.session == session)
@@ -4678,6 +4868,9 @@ changeRequest page change =
 
         Sync.Dismiss dismissed ->
             Api.removeRequest page change.id dismissed.session []
+
+        Sync.Rename renamed ->
+            Api.renameRequest page change.id renamed.session renamed.name
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -4934,6 +5127,9 @@ retypes later earlier =
         ( MessageTyped key _, MessageTyped before _ ) ->
             key == before
 
+        ( RenameTyped _, RenameTyped _ ) ->
+            True
+
         _ ->
             False
 
@@ -5162,6 +5358,7 @@ encodeModelWithBoard board model =
             ++ encodeLost model.lost
             ++ encodeOpenQuotes model.earlier
             ++ encodeMessageBoxes model.messageBoxes
+            ++ encodeRenameBox model.renameBox
             ++ encodeKeptPlaces model
         )
 
@@ -5242,6 +5439,33 @@ messageBoxDecoder =
         (Decode.field "text" Decode.string)
 
 
+{-| Nothing is written when the box is not open.
+-}
+encodeRenameBox : Maybe RenameBox -> List ( String, Encode.Value )
+encodeRenameBox open =
+    case open of
+        Just box ->
+            [ ( "renameBox"
+              , Encode.object
+                    [ ( "session", Encode.string box.session )
+                    , ( "project", Encode.string box.project )
+                    , ( "text", Encode.string box.text )
+                    ]
+              )
+            ]
+
+        Nothing ->
+            []
+
+
+renameBoxDecoder : Decoder RenameBox
+renameBoxDecoder =
+    Decode.map3 RenameBox
+        (Decode.field "session" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "text" Decode.string)
+
+
 {-| The places of the sessions with a message, a box or a kept line, which may
 need a line of their own; nothing is written when there are none.
 -}
@@ -5256,7 +5480,7 @@ encodeKeptPlaces model =
         shown =
             List.map .session extra.boxes
                 ++ List.map .session extra.messages
-                ++ WorkTree.keptIds extra (drawnBoard model)
+                ++ WorkTree.keptIds (Sync.refusedRenames model.sync) extra (drawnBoard model)
 
         lines : List String
         lines =
@@ -5856,6 +6080,18 @@ encodeMsg msg =
         MessageCancelled key ->
             tagged "MessageCancelled" [ ( "key", Encode.string key ) ]
 
+        RenamePressed session project ->
+            tagged "RenamePressed" [ ( "session", Encode.string session ), ( "project", Encode.string project ) ]
+
+        RenameTyped typedName ->
+            tagged "RenameTyped" [ ( "text", Encode.string typedName ) ]
+
+        RenameSubmitted ->
+            tagged "RenameSubmitted" []
+
+        RenameCancelled ->
+            tagged "RenameCancelled" []
+
         MessagesDismissed session ->
             tagged "MessagesDismissed" [ ( "session", Encode.string session ) ]
 
@@ -6326,6 +6562,18 @@ msgDecoder =
                     "MessageCancelled" ->
                         Decode.map MessageCancelled (Decode.field "key" Decode.string)
 
+                    "RenamePressed" ->
+                        Decode.map2 RenamePressed (Decode.field "session" Decode.string) (Decode.field "project" Decode.string)
+
+                    "RenameTyped" ->
+                        Decode.map RenameTyped (Decode.field "text" Decode.string)
+
+                    "RenameSubmitted" ->
+                        Decode.succeed RenameSubmitted
+
+                    "RenameCancelled" ->
+                        Decode.succeed RenameCancelled
+
                     "MessagesDismissed" ->
                         Decode.map MessagesDismissed (Decode.field "session" Decode.string)
 
@@ -6687,7 +6935,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost earlier messageBoxes places ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost earlier messageBoxes places renameBox ->
             settleWork <|
                 updateSlots <|
                     layoutDrawn <|
@@ -6701,6 +6949,7 @@ modelDecoder =
                                 , slots = []
                                 , workSlots = []
                                 , messageBoxes = messageBoxes
+                                , renameBox = renameBox
                                 , places = places
                                 , groupKeys = Dict.empty
                                 , boardTag = Nothing
@@ -6827,6 +7076,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
         |> andMap (Decode.oneOf [ Decode.field "messageBoxes" (Decode.list messageBoxDecoder), Decode.succeed [] ])
         |> andMap (Decode.oneOf [ Decode.field "places" (Decode.dict placeDecoder), Decode.succeed Dict.empty ])
+        |> andMap (Decode.maybe (Decode.field "renameBox" renameBoxDecoder))
 
 
 {-| Nothing is written when no quote is open.
@@ -7063,6 +7313,9 @@ requestsFor model msg =
             changeRequests model msg
 
         MessagesDismissed _ ->
+            changeRequests model msg
+
+        RenameSubmitted ->
             changeRequests model msg
 
         SendKeyed _ ->
@@ -8068,15 +8321,16 @@ viewWorkSession model board projectName node =
         ( status, draw ) =
             case ( idleStatus, stuckStatus ) of
                 ( Just _, Just stuck ) ->
-                    ( stuck, Piece.identifiedWorkSession )
+                    ( stuck, Piece.renamableWorkSession )
 
                 ( Nothing, Just stuck ) ->
-                    ( node.status, \elementId -> Piece.flaggedWorkSession elementId stuck )
+                    ( node.status, \attributes -> Piece.flaggedWorkSession attributes stuck )
 
                 _ ->
-                    ( Maybe.withDefault node.status idleStatus, Piece.identifiedWorkSession )
+                    ( Maybe.withDefault node.status idleStatus, Piece.renamableWorkSession )
     in
-    draw (workLineId projectName node.id)
+    draw [ Html.Attributes.id (workLineId projectName node.id) ]
+        (namingOf model { session = node.id, project = projectName } node.label)
         { label = node.label
         , status = status
         , marked = node.idle /= Nothing || node.inTerminal
@@ -8642,7 +8896,7 @@ viewSession model session sources slots =
             )
         |> Maybe.withDefault Piece.removableStack
     )
-        (headingOf session)
+        (namingOf model { session = session.session, project = "" } (calledNow model session))
         (markOf model session)
         (removeOf model session)
         { session = session.session
@@ -8696,7 +8950,7 @@ calledBy model id =
         model.board.sessions
             |> List.filter (\s -> s.session == id)
             |> List.head
-            |> Maybe.map headingOf
+            |> Maybe.map (calledNow model)
             |> Maybe.withDefault id
 
 

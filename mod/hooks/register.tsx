@@ -3,8 +3,10 @@ import type { EngineInterface, PromptSubmitInput, Register, SessionState } from 
 // The adapter between a session and the docket server: the ask tool posts
 // the asks there and returns at once; a timer claims what the owner sent, and
 // submits a batch of answers as one prompt or starts a message as if the owner
-// had typed it. It also tells the docket what the session is doing, so the page
-// can flag one that waits.
+// had typed it. A claim also takes the name the owner gave the session on the
+// page, which is run through /rename, and names the last rename run; why Claude
+// refused one is read off the rows /rename prints. It also tells the docket what
+// the session is doing, so the page can flag one that waits.
 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
@@ -197,13 +199,87 @@ async function relay(
 let timer: { cancel: () => void } | undefined
 let busy = false
 
+// The name the owner gave the session on the page, under its change id.
+type Rename = { kind: 'rename'; change: string; name: string }
+
+// The change ids of the last rename claimed and of the last one run.
+let claimedRename: string | undefined
+let ranRename: string | undefined
+// Ends when every claimed rename has run.
+let renames: Promise<void> = Promise.resolve()
+// The name the last command row ran /rename with, so that the next one is its
+// output.
+let namePrintedNext: string | undefined
+// The runs still waiting for what /rename prints for their name, oldest first.
+type Waiter = { name: string; hear: (printed: string) => void }
+const waiting = new Set<Waiter>()
+
+function couldNotRename(why: unknown, name: string): string {
+  return `The docket could not rename this session (${why}). The name was: ${name}`
+}
+
+// A row escapes a closing tag in a name, so names are compared unescaped.
+function unescapeTags(name: string): string {
+  return name.replaceAll('&lt;', '<')
+}
+
+function nameRenamedBy(row: string): string | undefined {
+  if (!row.includes('<command-name>/rename</command-name>')) return undefined
+  const args = /<command-args>([\s\S]*)<\/command-args>/.exec(row)?.[1]
+  return args === undefined ? undefined : unescapeTags(args)
+}
+
+function tellWaiter(name: string, printed: string) {
+  const waiter = [...waiting].find(one => unescapeTags(one.name) === name)
+  if (!waiter) return
+  waiting.delete(waiter)
+  waiter.hear(printed)
+}
+
+function readCommandRow(row: string) {
+  const printed = /<local-command-stdout>([\s\S]*)<\/local-command-stdout>/.exec(row)?.[1]
+  if (namePrintedNext !== undefined && printed !== undefined) tellWaiter(namePrintedNext, printed)
+  namePrintedNext = nameRenamedBy(row)
+}
+
+// Runs one /rename, which waits until the session is idle. A refused one counts
+// as run, so that docket stops giving it.
+async function runRename($: EngineInterface, { change, name }: Rename) {
+  let hear!: Waiter['hear']
+  const printed = new Promise<string>(resolve => {
+    hear = resolve
+  })
+  const waiter = { name, hear }
+  waiting.add(waiter)
+  try {
+    const { context } = await $.command.run({ command: 'rename', args: name })
+    // Claude gives only a taken rename a context. A refusal's rows can come
+    // after the run, so they are not waited for.
+    if (context?.length) waiting.delete(waiter)
+    else void printed.then(why => $.ui.toast(couldNotRename(why, name)))
+  } catch (err) {
+    waiting.delete(waiter)
+    void $.ui.toast(couldNotRename(err, name))
+  }
+  ranRename = change
+}
+
+// Queues a claimed rename behind the earlier ones, once however often docket
+// gives it.
+function queueRename($: EngineInterface, rename: Rename) {
+  if (rename.change === claimedRename) return
+  claimedRename = rename.change
+  renames = renames.then(() => runRename($, rename))
+}
+
 async function poll($: EngineInterface) {
   if (busy) return
   busy = true
   let claimed: { status: number; text: string }
   try {
     const id = await $.session.id()
-    claimed = await post($, `api/sessions/${encodeURIComponent(id)}/claim`, { on: await isOn($) })
+    const body = { on: await isOn($), renames: true, renamed: ranRename }
+    claimed = await post($, `api/sessions/${encodeURIComponent(id)}/claim`, body)
   } catch {
     // The docket is down or restarting, or the session's id or switch could not
     // be read; the next tick tries again.
@@ -213,7 +289,9 @@ async function poll($: EngineInterface) {
   let answers = claimed.text
   try {
     if (claimed.status !== 200) return
-    const batch = JSON.parse(claimed.text) as { text: string; kind?: 'message' }
+    const batch = JSON.parse(claimed.text) as { text: string; kind?: 'message' } | Rename
+    // Not waited for: it can wait as long as a turn.
+    if (batch.kind === 'rename') return queueRename($, batch)
     answers = batch.text
     // Awaited, so that the next batch is not claimed before this one has started.
     if (batch.kind !== 'message') await $.prompt.submit({ text: answers, asUser: true })
@@ -626,6 +704,12 @@ export const register: Register = on => {
     }
 
     return result
+  })
+
+  on('session.append', { door: 'command' }, async ($, e, next) => {
+    readCommandRow(e.message.content.map(block => (block.type === 'text' ? block.text : '')).join(''))
+
+    return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {

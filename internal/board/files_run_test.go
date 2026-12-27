@@ -181,6 +181,10 @@ func nextDay() []log.Line {
 		said(0, "s15", `{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}`),
 		line(0, "s15", "session.close-left", `{}`),
 		asked(0, "s8", "c11"),
+		// A rename not yet run, and one the session has run.
+		renamed(0, "s14", "k10", "Dark theme"),
+		renamed(0, "s2", "k11", "Port talk"),
+		renameSettled(0, "s2", "k11"),
 	}
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i

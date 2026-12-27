@@ -54,6 +54,16 @@ func markTakingMessages(lines []runningLine, state *board.State) {
 	}
 }
 
+// markChosenNames gives each line whose session the owner renamed that name, as
+// the scan the lines come from may be from before the session ran the rename.
+func markChosenNames(lines []runningLine, state *board.State) {
+	for i := range lines {
+		if name := state.ChosenName(lines[i].Session); name != "" {
+			lines[i].Name = name
+		}
+	}
+}
+
 // markFound marks now for each session not found running before.
 func (d docketUse) markFound(running []work.Running, clk Clock) {
 	for _, session := range running {
@@ -85,36 +95,56 @@ func (d docketUse) of(session string, clk Clock) string {
 	return docketUnknown
 }
 
-// readDocketWord reads all of a claim's body and returns what it says of
-// docket. It fails with an *http.MaxBytesError on a body over maxBodyBytes.
-func readDocketWord(w http.ResponseWriter, r *http.Request) (string, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
-	if err != nil {
-		return "", fmt.Errorf("cannot read the body: %w", err)
-	}
-	return docketWord(body)
+// claimWord is what a claim's body says.
+type claimWord struct {
+	// docket says whether the session runs with docket.
+	docket string
+	// renames says that the session runs a rename it is given, and renamed is
+	// the change id of the last one it ran.
+	renames bool
+	renamed string
 }
 
-// docketWord is what a claim's body says of docket: unknown for no body or one
+// readClaimWord reads all of a claim's body and returns what it says. It fails
+// with an *http.MaxBytesError on a body over maxBodyBytes.
+func readClaimWord(w http.ResponseWriter, r *http.Request) (claimWord, error) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		return claimWord{}, fmt.Errorf("cannot read the body: %w", err)
+	}
+	return parseClaimWord(body)
+}
+
+// parseClaimWord is what a claim's body says: docket unknown for no body or one
 // with no "on".
-func docketWord(body []byte) (string, error) {
+func parseClaimWord(body []byte) (claimWord, error) {
+	said := claimWord{docket: docketUnknown}
 	if len(body) == 0 {
-		return docketUnknown, nil
+		return said, nil
 	}
 	var req map[string]any
 	if err := json.Unmarshal(body, &req); err != nil {
-		return "", err
+		return claimWord{}, err
 	}
-	value, ok := req["on"]
-	if !ok {
-		return docketUnknown, nil
+	if value, ok := req["on"]; ok {
+		on, ok := value.(bool)
+		if !ok {
+			return claimWord{}, errors.New(`"on" must be a boolean`)
+		}
+		said.docket = docketOff
+		if on {
+			said.docket = docketOn
+		}
 	}
-	on, ok := value.(bool)
-	if !ok {
-		return "", errors.New(`"on" must be a boolean`)
+	if value, ok := req["renames"]; ok {
+		if said.renames, ok = value.(bool); !ok {
+			return claimWord{}, errors.New(`"renames" must be a boolean`)
+		}
 	}
-	if on {
-		return docketOn, nil
+	if value, ok := req["renamed"]; ok {
+		if said.renamed, ok = value.(string); !ok {
+			return claimWord{}, errors.New(`"renamed" must be a string`)
+		}
 	}
-	return docketOff, nil
+	return said, nil
 }

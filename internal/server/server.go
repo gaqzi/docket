@@ -459,6 +459,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/{session}/close", s.postClose)
 	mux.HandleFunc("POST /api/sessions/{session}/remove", s.postRemove)
 	mux.HandleFunc("POST /api/sessions/{session}/message", s.postMessage)
+	mux.HandleFunc("POST /api/sessions/{session}/name", s.postName)
 	mux.HandleFunc("POST /api/sessions/{session}/send", s.postSend)
 	mux.HandleFunc("POST /api/sessions/{session}/withdraw", s.postWithdraw)
 	mux.HandleFunc("POST /api/sessions/{session}/claim", s.postClaim)
@@ -767,6 +768,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 		body.Units = work.Shown(s.units)
 		body.Running = s.docket.lines(s.running, s.clock)
 		markTakingMessages(body.Running, s.board)
+		markChosenNames(body.Running, s.board)
 	}
 	// After the scan, so that the reply holds what it logged.
 	body.View, body.Whole = s.cardsFor(since, match)
@@ -1248,29 +1250,44 @@ func (s *server) postWithdraw(w http.ResponseWriter, r *http.Request) {
 }
 
 // postClaim hands the session its next batch, of answers or a message, also
-// when the board does not hold the session. The body is optional and says
+// when the board does not hold the session, and with none waiting the rename it
+// has still to run, when it says it renames. The body is optional and says
 // whether the session runs with docket; that is held for any session, known or
-// not. The body is read before mu is taken, so that one that stalls holds up no
-// other request, and one that cannot be read claims and changes nothing.
+// not. It also names the last rename the session ran, which settles it. The body
+// is read before mu is taken, so that one that stalls holds up no other request,
+// and one that cannot be read claims and changes nothing.
 func (s *server) postClaim(w http.ResponseWriter, r *http.Request) {
 	session := r.PathValue("session")
-	said, err := readDocketWord(w, r)
+	said, err := readClaimWord(w, r)
 	if err != nil {
 		writeBodyError(w, err)
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.docket.claimed[session] = said
-	batch, ok := s.board.NextBatch(session)
-	if !ok && !s.board.Knows(session) {
+	s.docket.claimed[session] = said.docket
+	if err := s.settleRename(session, said.renamed); err != nil {
+		s.writeFailure(w, err)
+		return
+	}
+	if batch, ok := s.board.NextBatch(session); ok {
+		s.giveBatch(w, session, batch)
+		return
+	}
+	if rename, waits := s.board.WaitingRename(session); waits && said.renames {
+		writeJSON(w, http.StatusOK, renameReply(rename))
+		return
+	}
+	if !s.board.Knows(session) {
 		writeError(w, http.StatusNotFound, "unknown session "+session)
 		return
 	}
-	if !ok {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// giveBatch logs that the session claimed the batch and answers with it. The
+// caller holds s.mu.
+func (s *server) giveBatch(w http.ResponseWriter, session string, batch board.Batch) {
 	if _, err := s.record(session, board.ActionClaimed, board.ClaimedOf(batch)); err != nil {
 		s.writeFailure(w, err)
 		return

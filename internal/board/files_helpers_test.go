@@ -178,6 +178,15 @@ func called(seq int, session, name string) log.Line {
 	return line(seq, session, board.ActionSessionNamed, `{"name":"`+name+`"}`)
 }
 
+func renamed(seq int, session, change, name string) log.Line {
+	return line(seq, "p1", "session.renamed", `{"change":"`+change+`","format":"change","session":"`+session+`","name":"`+name+`"}`)
+}
+
+// renameSettled is the line of the session having run the rename.
+func renameSettled(seq int, session, change string) log.Line {
+	return line(seq, session, "session.rename-settled", `{"change":"`+change+`"}`)
+}
+
 func said(seq int, session, data string) log.Line {
 	return line(seq, session, board.ActionSessionState, data)
 }

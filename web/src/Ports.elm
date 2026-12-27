@@ -1,4 +1,4 @@
-port module Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, showScreen, storeConnection, storeUnsent, testConnection)
+port module Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
 
 {-| What the page asks of its shell.
 -}
@@ -22,6 +22,11 @@ port clickedOutsideBead : (() -> msg) -> Sub msg
 moved the focus since opening the start form.
 -}
 port focusUnmoved : String -> Cmd msg
+
+
+{-| Focuses the field with this id once it is drawn, with its text selected.
+-}
+port selectFocus : String -> Cmd msg
 
 
 {-| Makes one of Sync.writes', Priorities.writes' or Start.writes' writes to the

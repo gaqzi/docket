@@ -198,6 +198,8 @@ func TestClaim_refuses_a_body_it_cannot_read_and_claims_and_changes_nothing(t *t
 		{"on as a string", "s1", `{"on":"yes"}`, 400, "invalid JSON: "},
 		{"on as a number", "s1", `{"on":1}`, 400, "invalid JSON: "},
 		{"on as null", "s1", `{"on":null}`, 400, "invalid JSON: "},
+		{"renames as a number", "s1", `{"renames":1}`, 400, "invalid JSON: "},
+		{"renamed as a number", "s1", `{"renamed":1}`, 400, "invalid JSON: "},
 		{"for an unknown session", "s9", `{`, 400, "invalid JSON: "},
 		{"over 1 MiB", "s1", `{"on":true` + strings.Repeat(" ", 1<<20+1-len(`{"on":true}`)) + `}`, 413, ""},
 	}

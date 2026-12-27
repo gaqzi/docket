@@ -1,4 +1,4 @@
-module Sync exposing (Action(..), Change, Mark, MessageState(..), Queue, Removal, Reply(..), SessionMessage, Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dismissMessages, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, notifyRefusal, notifying, placeRefusals, progress, removals, removeStack, reply, restored, retryWait, sendMessage, sendRefusal, sendStack, sending, sentence, switchRefusal, switchScheduler, switching, tick, toSend, turnNotifications, undo, unsettled, writes)
+module Sync exposing (Action(..), Change, Mark, MessageState(..), Queue, RefusedRename, Removal, Reply(..), SessionMessage, Shown, boardShown, change, closeAsked, closeRefusal, closeTab, closeUnsent, counting, decoder, discardRestored, dismissMessages, dropLanded, dropRefusedMessage, empty, encode, follow, forgetLog, fromStorage, marks, messages, newNames, notifyRefusal, notifying, placeRefusals, progress, refusedRenames, removals, removeStack, rename, renameUnsent, reply, restored, retryWait, sendMessage, sendRefusal, sendStack, sending, sentence, switchRefusal, switchScheduler, switching, tick, toSend, turnNotifications, undo, unsettled, withNewNames, writes)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -30,7 +30,9 @@ turns notifications on or off for the browser's subscription. SwitchScheduler
 turns the scheduler on or off. Close closes the tab of the named session. Remove
 takes a session, with its cards of that time, off the page; name is what the page called it then. Message sends a session the
 owner's text; name and project are those the page showed it under. Dismiss drops
-a session's messages not picked up.
+a session's messages not picked up. Rename gives a session the owner's name; old
+and project are the name and the Work line's project the page showed it under,
+the project "" for a stack.
 -}
 type Action
     = Pick String
@@ -44,6 +46,19 @@ type Action
     | Remove { session : String, name : String, project : String, cards : List String, onWork : Bool }
     | Message { session : String, name : String, project : String, text : String }
     | Dismiss { session : String }
+    | Rename { session : String, name : String, old : String, project : String }
+
+
+{-| A rename docket refused: the name the owner typed, the one the page showed
+before and the project of the Work line, with docket's reason.
+-}
+type alias RefusedRename =
+    { session : String
+    , typed : String
+    , old : String
+    , project : String
+    , why : String
+    }
 
 
 {-| A message not picked up, as the page shows it. name and project are "" for
@@ -79,8 +94,8 @@ type alias Shown =
 
 
 {-| One change to one card: what the card showed before it and shows with it.
-A Send, a Notify, a SwitchScheduler, a Close, a Remove, a Message or a Dismiss
-names no card here, and shows nothing of its own.
+A Send, a Notify, a SwitchScheduler, a Close, a Remove, a Message, a Dismiss or
+a Rename names no card here, and shows nothing of its own.
 -}
 type alias Change =
     { id : String
@@ -175,7 +190,8 @@ why its last Send was refused; closeRefusals likewise for its last Close and rem
 notifyRefusal is why the last Notify was refused and switchRefusal the last
 SwitchScheduler; refusedMessages holds the
 refused messages, oldest first, and dismissRefusals by session why its last
-Dismiss was refused; stored names the pending changes an earlier load
+Dismiss was refused; renameRefusals by session its last Rename's refusal, until
+the next one; stored names the pending changes an earlier load
 of the page left in storage, and held their refusals not yet placed, oldest
 first. seen names the pending and landed messages that a board has shown; it is
 not saved. A paused queue was restored from a report and never sends its changes.
@@ -194,6 +210,7 @@ type Queue
         , switchRefusal : Maybe String
         , refusedMessages : List RefusedMessage
         , dismissRefusals : Dict String String
+        , renameRefusals : Dict String RefusedRename
         , seen : Set String
         , stored : Set String
         , held : List HeldRefusal
@@ -218,6 +235,7 @@ empty =
         , switchRefusal = Nothing
         , refusedMessages = []
         , dismissRefusals = Dict.empty
+        , renameRefusals = Dict.empty
         , seen = Set.empty
         , stored = Set.empty
         , held = []
@@ -366,6 +384,9 @@ change page card action current (Queue queue) =
                     current
 
                 Dismiss _ ->
+                    current
+
+                Rename _ ->
                     current
 
         ( made, added ) =
@@ -604,6 +625,95 @@ dismissMessages page session (Queue queue) =
             newChange page "" (Dismiss { session = session }) { before = unused, shows = unused } queue.made
     in
     enqueue added (Queue { queue | made = made, dismissRefusals = Dict.remove session queue.dismissRefusals })
+
+
+{-| Adds the owner's renaming of a session, and forgets why its last one was
+refused; returns the queue and the change to send now, if any.
+-}
+rename : String -> { session : String, name : String, old : String, project : String } -> Queue -> ( Queue, Maybe Change )
+rename page renamed (Queue queue) =
+    let
+        unused : Shown
+        unused =
+            { status = Open, answer = "" }
+
+        ( made, added ) =
+            newChange page "" (Rename renamed) { before = unused, shows = unused } queue.made
+    in
+    enqueue added (Queue { queue | made = made, renameRefusals = Dict.remove renamed.session queue.renameRefusals })
+
+
+{-| By session, the last name the owner gave it that the board does not show
+yet.
+-}
+newNames : Queue -> Dict String String
+newNames (Queue queue) =
+    (List.map .change queue.landed ++ queue.pending)
+        |> List.filterMap
+            (\c ->
+                case c.action of
+                    Rename renamed ->
+                        Just ( renamed.session, renamed.name )
+
+                    _ ->
+                        Nothing
+            )
+        |> Dict.fromList
+
+
+{-| The board with its sessions called what newNames gives them.
+-}
+withNewNames : Queue -> Board -> Board
+withNewNames queue board =
+    let
+        names : Dict String String
+        names =
+            newNames queue
+
+        nameOf : String -> String -> String
+        nameOf session before =
+            Maybe.withDefault before (Dict.get session names)
+    in
+    if Dict.isEmpty names then
+        board
+
+    else
+        { board
+            | running = List.map (\r -> { r | name = nameOf r.session r.name }) board.running
+            , sessions = List.map (\s -> { s | name = Maybe.map Just (Dict.get s.session names) |> Maybe.withDefault s.name }) board.sessions
+            , units = List.map (\u -> { u | sessionName = nameOf (Board.lineId board.running u.session) u.sessionName }) board.units
+        }
+
+
+{-| Whether a Rename of the session is one docket has not taken.
+-}
+renameUnsent : String -> Queue -> Bool
+renameUnsent session (Queue queue) =
+    List.any
+        (\c ->
+            case c.action of
+                Rename renamed ->
+                    renamed.session == session
+
+                _ ->
+                    False
+        )
+        queue.pending
+
+
+refusedRenames : Queue -> List RefusedRename
+refusedRenames (Queue queue) =
+    Dict.values queue.renameRefusals
+
+
+isRename : Change -> Bool
+isRename c =
+    case c.action of
+        Rename _ ->
+            True
+
+        _ ->
+            False
 
 
 {-| Takes the refused message of this change off the page.
@@ -1039,7 +1149,7 @@ card. A newest change that is not in flight is removed; otherwise a take back is
 queued. A Send that is waiting to be sent again is removed only if no attempt of
 it has been made, as docket may have taken it; one that was attempted or taken
 cannot be taken back, and it and the cards it took are passed over. A Notify,
-a SwitchScheduler, a Close, a Remove, a Message or a Dismiss is never taken back, and nor is
+a SwitchScheduler, a Close, a Remove, a Message, a Dismiss or a Rename is never taken back, and nor is
 anything on the cards a Remove took. Nothing when there is nothing to take back; otherwise
 the card to move to (none for a removed Send), the queue and the change to send
 now, if any.
@@ -1062,7 +1172,7 @@ undo page boardUndo shownOn (Queue queue) =
 
         changes : List Change
         changes =
-            List.filter (\c -> not (isNotify c || isSwitch c || isClose c || isRemove c || isMessage c || isDismiss c || onRemoved c)) all
+            List.filter (\c -> not (isNotify c || isSwitch c || isClose c || isRemove c || isMessage c || isDismiss c || isRename c || onRemoved c)) all
 
         boardCard : Maybe String
         boardCard =
@@ -1161,7 +1271,7 @@ remove newest (Queue queue) =
         pending =
             without newest.id queue.pending
 
-        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, removeRefusals : Dict String RefusedRemove, notifyRefusal : Maybe String, switchRefusal : Maybe String, refusedMessages : List RefusedMessage, dismissRefusals : Dict String String, seen : Set String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
+        removed : { made : Int, pending : List Change, landed : List LandedChange, past : List Change, refusals : Dict String String, sendRefusals : Dict String String, closeRefusals : Dict String String, removeRefusals : Dict String RefusedRemove, notifyRefusal : Maybe String, switchRefusal : Maybe String, refusedMessages : List RefusedMessage, dismissRefusals : Dict String String, renameRefusals : Dict String RefusedRename, seen : Set String, stored : Set String, held : List HeldRefusal, phase : Phase, failures : Int, paused : Bool }
         removed =
             { queue
                 | pending = pending
@@ -1216,8 +1326,8 @@ without id =
 {-| Applies the reply to the attempt at the change with this id, on a page that
 shows `board`. A refusal drops the Sends it leaves with no card; a refused
 Send's or Close's reason is kept only while the board holds its stack; a stored change's
-refusal is held for placeRefusals, unless it is a Remove's, a Message's or a
-Dismiss's. Nothing when that
+refusal is held for placeRefusals, unless it is a Remove's, a Message's, a
+Dismiss's or a Rename's. Nothing when that
 change is not the one out; otherwise the queue, the change replied to and the
 next change to send, if any.
 -}
@@ -1274,10 +1384,10 @@ reply id outcome board (Queue queue) =
 
                             refused : Queue
                             refused =
-                                -- A removed stack's line and a session's messages
-                                -- stand without the board, so their refusals wait
-                                -- for none.
-                                if Set.member head.id queue.stored && not (isRemove head || isMessage head || isDismiss head) then
+                                -- A removed stack's line, a session's messages
+                                -- and a refused rename's line stand without the
+                                -- board, so their refusals wait for none.
+                                if Set.member head.id queue.stored && not (isRemove head || isMessage head || isDismiss head || isRename head) then
                                     Queue { queue | past = past, held = queue.held ++ [ { change = head, why = why } ] }
 
                                 else
@@ -1291,8 +1401,9 @@ reply id outcome board (Queue queue) =
 
 {-| Keeps why the change was refused: on its card, for a Send or a Close by its
 stack while the board holds that stack, for a Notify or a SwitchScheduler on
-its own, for a Remove on the line in its stack's place, for a Message with its text, or for a Dismiss on
-its session's messages.
+its own, for a Remove on the line in its stack's place, for a Message with its text, for a Dismiss on
+its session's messages, or for a Rename by its session's name, unless a newer
+rename of the session waits.
 -}
 showRefusal : Board -> String -> Change -> Queue -> Queue
 showRefusal board why refused (Queue queue) =
@@ -1335,6 +1446,13 @@ showRefusal board why refused (Queue queue) =
 
         Dismiss dismissed ->
             Queue { queue | dismissRefusals = Dict.insert dismissed.session why queue.dismissRefusals }
+
+        Rename renamed ->
+            if renameUnsent renamed.session (Queue { queue | pending = without refused.id queue.pending }) then
+                Queue queue
+
+            else
+                Queue { queue | renameRefusals = Dict.insert renamed.session { session = renamed.session, typed = renamed.name, old = renamed.old, project = renamed.project, why = why } queue.renameRefusals }
 
         _ ->
             Queue { queue | refusals = Dict.insert refused.card why queue.refusals }
@@ -1522,8 +1640,9 @@ counting (Queue queue) =
             False
 
 
-{-| Forgets every landed change but the Removes, as a whole board shows them
-all; a removed stack's line waits for a board past its seq. Landed messages stay
+{-| Forgets every landed change but the Removes and Renames, as a whole board
+shows them all; a removed stack's line waits for a board past its seq, and a
+new name for one at its seq. Landed messages stay
 while a refused message is unplaced, for boardShown to place it by.
 -}
 dropLanded : Queue -> Queue
@@ -1531,7 +1650,7 @@ dropLanded (Queue queue) =
     let
         kept : Change -> Bool
         kept c =
-            isRemove c || (isMessage c && List.any .unplaced queue.refusedMessages)
+            isRemove c || isRename c || (isMessage c && List.any .unplaced queue.refusedMessages)
     in
     Queue { queue | landed = List.filter (.change >> kept) queue.landed }
 
@@ -1638,7 +1757,7 @@ discardRestored (Queue queue) =
             (Queue fresh) =
                 empty
         in
-        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, removeRefusals = queue.removeRefusals, notifyRefusal = queue.notifyRefusal, switchRefusal = queue.switchRefusal, refusedMessages = queue.refusedMessages, dismissRefusals = queue.dismissRefusals }
+        Queue { fresh | made = queue.made, refusals = queue.refusals, sendRefusals = queue.sendRefusals, closeRefusals = queue.closeRefusals, removeRefusals = queue.removeRefusals, notifyRefusal = queue.notifyRefusal, switchRefusal = queue.switchRefusal, refusedMessages = queue.refusedMessages, dismissRefusals = queue.dismissRefusals, renameRefusals = queue.renameRefusals }
 
     else
         Queue queue
@@ -1923,8 +2042,35 @@ encode whole =
                         else
                             [ ( "dismissRefusals", Encode.dict identity Encode.string queue.dismissRefusals ) ]
                        )
+                    ++ (if Dict.isEmpty queue.renameRefusals then
+                            []
+
+                        else
+                            [ ( "renameRefusals", Encode.dict identity encodeRefusedRename queue.renameRefusals ) ]
+                       )
                 )
             )
+
+
+encodeRefusedRename : RefusedRename -> Encode.Value
+encodeRefusedRename refused =
+    Encode.object
+        [ ( "session", Encode.string refused.session )
+        , ( "typed", Encode.string refused.typed )
+        , ( "old", Encode.string refused.old )
+        , ( "project", Encode.string refused.project )
+        , ( "why", Encode.string refused.why )
+        ]
+
+
+refusedRenameDecoder : Decoder RefusedRename
+refusedRenameDecoder =
+    Decode.map5 RefusedRename
+        (Decode.field "session" Decode.string)
+        (Decode.field "typed" Decode.string)
+        (Decode.field "old" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "why" Decode.string)
 
 
 encodeRefusedRemove : RefusedRemove -> Encode.Value
@@ -2042,6 +2188,9 @@ encodeAction action =
 
             Dismiss dismissed ->
                 [ ( "type", Encode.string "dismiss" ), ( "session", Encode.string dismissed.session ) ]
+
+            Rename renamed ->
+                [ ( "type", Encode.string "rename" ), ( "session", Encode.string renamed.session ), ( "name", Encode.string renamed.name ), ( "old", Encode.string renamed.old ), ( "project", Encode.string renamed.project ) ]
         )
 
 
@@ -2052,12 +2201,12 @@ encodeShown shown =
 
 {-| Reads back what encode wrote, also before it wrote send refusals, stored
 changes, a Notify's refusal, close refusals, remove refusals, refused messages,
-refused Dismisses or a SwitchScheduler's refusal.
+refused Dismisses, a SwitchScheduler's refusal or refused renames.
 -}
 decoder : Decoder Queue
 decoder =
     Decode.map8
-        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals removeRefusals refusedMessages dismissRefusals refusedSwitch ->
+        (\made pending landed past refusals wait failures paused sendRefusals stored held refusedNotify closeRefusals removeRefusals refusedMessages dismissRefusals refusedSwitch renameRefusals ->
             Queue
                 { made = made
                 , pending = pending
@@ -2071,6 +2220,7 @@ decoder =
                 , switchRefusal = refusedSwitch
                 , refusedMessages = refusedMessages
                 , dismissRefusals = dismissRefusals
+                , renameRefusals = renameRefusals
                 , seen = Set.empty
                 , stored = stored
                 , held = held
@@ -2101,6 +2251,7 @@ decoder =
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "refusedMessages" (Decode.list refusedMessageDecoder), Decode.succeed [] ])
         |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "dismissRefusals" (Decode.dict Decode.string), Decode.succeed Dict.empty ])
         |> Decode.map2 (|>) (Decode.maybe (Decode.field "switchRefusal" Decode.string))
+        |> Decode.map2 (|>) (Decode.oneOf [ Decode.field "renameRefusals" (Decode.dict refusedRenameDecoder), Decode.succeed Dict.empty ])
 
 
 heldDecoder : Decoder HeldRefusal
@@ -2186,6 +2337,13 @@ actionDecoder =
                     "dismiss" ->
                         Decode.map (\session -> Dismiss { session = session })
                             (Decode.field "session" Decode.string)
+
+                    "rename" ->
+                        Decode.map4 (\session called old project -> Rename { session = session, name = called, old = old, project = project })
+                            (Decode.field "session" Decode.string)
+                            (Decode.field "name" Decode.string)
+                            (Decode.field "old" Decode.string)
+                            (Decode.field "project" Decode.string)
 
                     _ ->
                         Decode.fail ("unknown change action " ++ name)

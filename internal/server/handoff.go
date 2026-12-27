@@ -457,7 +457,7 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 			}
 			return "", err
 		}
-		if start, err = s.openTab(ctx, start); err != nil {
+		if start, err = s.openTab(ctx, start, s.successorName(l.Session, old.Token)); err != nil {
 			return "", s.failRestart(l, err)
 		}
 	}
@@ -465,6 +465,18 @@ func (s *server) openSuccessor(ctx context.Context, l board.Landing) (string, er
 		return "", err
 	}
 	return token, nil
+}
+
+// successorName is the name the session that takes over from session, which ran
+// in the tab of token, is started with: "" for one with no name but that token.
+// It takes mu.
+func (s *server) successorName(session, token string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if name := s.board.Name(session); name != token {
+		return name
+	}
+	return ""
 }
 
 // successorEnding is what ends the first prompt of the session that replaces

@@ -44,12 +44,13 @@ func (s *State) subscribe() []*subscriber {
 			ActionSent: s.answers.planSent, ActionMessaged: s.answers.planMessaged, ActionClaimed: s.answers.planClaimed,
 			ActionRemoved: s.answers.planRemoved,
 		}},
-		{name: "sessions", format: 3, holds: &s.sessions, takes: map[string]planner{
+		{name: "sessions", format: 4, holds: &s.sessions, takes: map[string]planner{
 			log.ActionOpened: s.sessions.planOpened, log.ActionStarted: s.planLogStarted,
 			ActionClaimed: s.planClaimed,
 			ActionPosted:  s.sessions.planPosted, ActionSent: s.sessions.planSent, ActionWithdrawn: s.sessions.planWithdrawn,
 			ActionRemoved: s.planRemoved, ActionSessionLeft: s.planSessionLeft,
 			ActionSessionState: s.planSessionState, ActionDocketOff: s.planDocketOff, ActionSessionNamed: s.planNamed,
+			ActionRenamed: s.planRenamed, ActionRenameSettled: s.planRenameSettled,
 			ActionProjectKnown: s.planProjectKnown,
 			ActionStarted:      s.planStarted, ActionLinked: s.planLinked, ActionClosed: s.planClosed, ActionEnded: s.planEnded,
 			ActionLandRequested: s.planLand, ActionLandTyped: s.planLand, ActionLandFailed: s.planLand, ActionLandCalledOff: s.planLand,

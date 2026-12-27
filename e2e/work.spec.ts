@@ -370,13 +370,13 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
       );
     waits(process.ppid, "s-backlog", "Plan the backlog", "permission prompt");
     waits(1, "s-fonts", "Fix fonts", "permission prompt");
-    // A name short enough for a count and the Message button beside it at 360px.
+    // A name short enough for a count and the Rename and Message buttons beside it at 360px.
     writeFileSync(
       join(own.sessions, `${process.pid}.json`),
       JSON.stringify({
         pid: process.pid,
         sessionId: "s-1a2b3c4d5e",
-        name: "Dispatch",
+        name: "Q",
         cwd: join(own.dir, "p", "docket"),
       }),
     );
@@ -563,17 +563,20 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
         "without docket",
       );
 
-      for (const line of [backlog, fonts]) {
-        expect(
-          (await line.boundingBox())?.height,
-          "a line whose parts fit should be one line high",
-        ).toBe(oneLine);
-      }
+      expect(
+        (await fonts.boundingBox())?.height,
+        "a line whose parts fit should be one line high",
+      ).toBe(oneLine);
+      await page.setViewportSize({ width: 760, height: 900 });
+      expect(
+        (await backlog.boundingBox())?.height,
+        "a line whose parts fit should be one line high",
+      ).toBe(oneLine);
       for (const width of [390, 375, 360]) {
         await page.setViewportSize({ width, height: 800 });
 
         expect(await partsInView(backlog), `Plan the backlog at ${width}`).toEqual({
-          parts: ["label", "status", "waiting", "message-button"],
+          parts: ["label", "status", "waiting", "rename-button", "message-button"],
           outside: [],
           cut: [],
         });
@@ -606,7 +609,7 @@ test("a Work line is one line high and a project at most 800 wide", { tag: "@lon
         await page.setViewportSize({ width, height: 800 });
 
         expect(await partsInView(backlog), `a long status at ${width}`).toEqual({
-          parts: ["label", "status", "waiting", "message-button"],
+          parts: ["label", "status", "waiting", "rename-button", "message-button"],
           outside: [],
           cut: [],
         });

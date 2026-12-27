@@ -259,17 +259,23 @@ func (s *server) openSessionTab(ctx context.Context, start board.Started, earlie
 		start.Window = window
 		return start, nil
 	}
-	return s.openTab(ctx, start)
+	return s.openTab(ctx, start, "")
 }
 
 // openTab is openSessionTab without the look-up of an earlier tab, for a docket
-// session known to exist.
-func (s *server) openTab(ctx context.Context, start board.Started) (board.Started, error) {
+// session known to exist. Its session is called name, or by its token when name
+// is "".
+func (s *server) openTab(ctx context.Context, start board.Started, name string) (board.Started, error) {
+	naming := []string{"-n", start.Token}
+	if name != "" {
+		// One argument, so that a leading hyphen is no flag.
+		naming = []string{"--name=" + name}
+	}
 	window, err := s.rex.openWindow(ctx, tab{
 		label:   start.Token,
 		dir:     start.Dir,
 		env:     []string{"DOCKET_START_ON=1", "DOCKET_FIRST_PROMPT=" + start.Prompt, "DOCKET_TAB=" + start.Token, "DOCKET_URL=" + s.url},
-		command: []string{"claude", "--permission-mode", start.Mode, "-n", start.Token},
+		command: append([]string{"claude", "--permission-mode", start.Mode}, naming...),
 	})
 	if err != nil {
 		return board.Started{}, err

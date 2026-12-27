@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -850,7 +850,104 @@ button.
 -}
 stack : StackConfig msg -> Html msg
 stack config =
-    stackUnder [] config.session Nothing [] config
+    stackUnder [] (unnamed config.session) Nothing [] config
+
+
+{-| What a session's stack or Work line shows of its name: the name; with
+`onRename`, the Rename button; with `box`, the box in the name's place; that the
+page has yet to send a new name; and why docket refused one, with what was typed.
+-}
+type alias Naming msg =
+    { name : String
+    , onRename : Maybe msg
+    , box : Maybe { text : String, onType : String -> msg, onSave : msg, onCancel : msg, shift : Maybe (ShiftKey msg) }
+    , unsent : Bool
+    , refused : Maybe { why : String, typed : String }
+    }
+
+
+{-| A name with nothing to do with renaming.
+-}
+unnamed : String -> Naming msg
+unnamed name =
+    { name = name, onRename = Nothing, box = Nothing, unsent = False, refused = Nothing }
+
+
+{-| Whether the name, without the white space around it, is over 100 code points.
+-}
+nameTooLong : String -> Bool
+nameTooLong name =
+    List.length (String.toList (String.trim name)) > 100
+
+
+{-| The given element of the name, or the box in its place, then the marks. The
+box stays first, so that the marks coming and going leave it the cursor.
+-}
+nameParts : Html msg -> Naming msg -> List (Html msg)
+nameParts element naming =
+    Maybe.withDefault element (Maybe.map (nameBox naming.name) naming.box)
+        :: List.filterMap identity
+            [ if naming.unsent then
+                Just (span [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
+
+              else
+                Nothing
+            , Maybe.map
+                (\refused ->
+                    div [ attribute "data-part" "rename-refused", class "refused" ]
+                        [ div [] [ text ("Not renamed: " ++ refused.why) ]
+                        , div [] [ text ("Name typed: " ++ refused.typed) ]
+                        ]
+                )
+                naming.refused
+            ]
+
+
+{-| The Rename button; none while the box is open.
+-}
+renameButton : Naming msg -> List (Html msg)
+renameButton naming =
+    case ( naming.onRename, naming.box ) of
+        ( Just onRename, Nothing ) ->
+            [ button
+                [ attribute "data-part" "rename-button"
+                , type_ "button"
+                , attribute "aria-label" ("Rename " ++ naming.name)
+                , onClick onRename
+                ]
+                [ text "Rename" ]
+            ]
+
+        _ ->
+            []
+
+
+{-| The one-line box a new name is typed in, with Save and Cancel. Enter saves,
+as onPlainEnter has it, and Esc cancels.
+-}
+nameBox : String -> { text : String, onType : String -> msg, onSave : msg, onCancel : msg, shift : Maybe (ShiftKey msg) } -> Html msg
+nameBox name box =
+    div [ attribute "data-part" "rename-box" ]
+        ([ input
+            ([ id "rename-box-field"
+             , attribute "aria-label" ("New name for " ++ name)
+             , attribute "autocomplete" "off"
+             , value box.text
+             , onInput box.onType
+             ]
+                ++ onEnterOrEsc box.shift box.onSave box.onCancel
+            )
+            []
+         , button [ attribute "data-part" "save", type_ "button", onClick box.onSave ] [ text "Save" ]
+         , button [ attribute "data-part" "cancel", type_ "button", onClick box.onCancel ] [ text "Cancel" ]
+         ]
+            ++ (if nameTooLong box.text then
+                    [ span [ attribute "data-part" "rename-limit" ] [ text "at most 100 characters" ] ]
+
+                else
+                    []
+               )
+        )
 
 
 {-| What a stack says of a session that is over: that it ended, or what
@@ -879,9 +976,9 @@ type alias LastMessages msg =
 ahead of its sources and, under its
 send button, the button that asks to remove it.
 -}
-removableStack : String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-removableStack name mark remove config =
-    stackUnder [] name mark [ ( "remove", viewRemove name remove ) ] config
+removableStack : Naming msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+removableStack naming mark remove config =
+    stackUnder [] naming mark [ ( "remove", viewRemove naming.name remove ) ] config
 
 
 {-| What a session's stack or Work line shows of removing the session: whether it
@@ -913,8 +1010,8 @@ that docket started it; without one, "landing" stands there while the session
 is landing. What it calls its session, its mark and what is under its send
 button are as removableStack has them.
 -}
-startedStack : FirstPrompt msg -> Maybe String -> Bool -> Maybe String -> String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-startedStack prompt scheduledFor landing landNote name mark remove config =
+startedStack : FirstPrompt msg -> Maybe String -> Bool -> Maybe String -> Naming msg -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack prompt scheduledFor landing landNote naming mark remove config =
     let
         startedBy : String
         startedBy =
@@ -940,9 +1037,9 @@ startedStack prompt scheduledFor landing landNote name mark remove config =
                 )
           )
         ]
-        name
+        naming
         mark
-        [ ( "remove", viewRemove name remove ) ]
+        [ ( "remove", viewRemove naming.name remove ) ]
         config
 
 
@@ -992,8 +1089,32 @@ type alias StackConfig msg =
     }
 
 
-stackUnder : List ( String, Html msg ) -> String -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
-stackUnder heading name mark foot config =
+{-| The stack's heading, with what renaming adds beside or in place of it.
+-}
+stackName : Activity -> Naming msg -> Html msg
+stackName activity naming =
+    let
+        title : Html msg
+        title =
+            h3 []
+                (span [ attribute "data-part" "session" ] [ text naming.name ]
+                    :: viewActiveLabel activity
+                )
+    in
+    case nameParts title naming ++ renameButton naming of
+        [ _ ] ->
+            if naming.box == Nothing then
+                title
+
+            else
+                div [ class "shead-name" ] (nameParts title naming)
+
+        parts ->
+            div [ class "shead-name" ] parts
+
+
+stackUnder : List ( String, Html msg ) -> Naming msg -> Maybe (Mark msg) -> List ( String, Html msg ) -> StackConfig msg -> Html msg
+stackUnder heading naming mark foot config =
     -- Keyed, and a source that left or a flag or mark not shown stays as an empty node:
     -- Elm's keyed diff moves what follows two neighbours that go at once, which
     -- blurs the field typed in. The prefix keeps a source's key apart from
@@ -1006,10 +1127,7 @@ stackUnder heading name mark foot config =
         ]
         (( "head"
          , div [ class "shead" ]
-            [ h3 []
-                (span [ attribute "data-part" "session" ] [ text name ]
-                    :: viewActiveLabel config.activity
-                )
+            [ stackName config.activity naming
             , viewCount { answered = config.answered, total = config.total }
             ]
          )
@@ -3010,6 +3128,23 @@ onPlainEnter shift save =
         :: (Maybe.map onShiftLetGo shift |> Maybe.withDefault [])
 
 
+{-| onPlainEnter, with Esc cancelling and going no further.
+-}
+onEnterOrEsc : Maybe (ShiftKey msg) -> msg -> msg -> List (Attribute msg)
+onEnterOrEsc shift save cancel =
+    let
+        keydown : Maybe String -> Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
+        keydown named =
+            if named == Keys.keyOf Keys.Close then
+                Decode.succeed { message = cancel, stopPropagation = True, preventDefault = True }
+
+            else
+                textKeydown shift save named
+    in
+    custom "keydown" (Keys.event |> Decode.andThen keydown)
+        :: (Maybe.map onShiftLetGo shift |> Maybe.withDefault [])
+
+
 textKeydown : Maybe (ShiftKey msg) -> msg -> Maybe String -> Decode.Decoder { message : msg, stopPropagation : Bool, preventDefault : Bool }
 textKeydown shift save named =
     let
@@ -3722,8 +3857,15 @@ message box and unit pieces. `about`, the messages and the box keep their places
 whatever comes and goes, so that the box keeps the cursor.
 -}
 workSession : WorkSessionConfig msg -> Html msg
-workSession =
-    workSessionWith [] Nothing
+workSession config =
+    workSessionWith [] Nothing (unnamed config.label) config
+
+
+{-| workSession whose label can be renamed as `naming` says.
+-}
+renamableWorkSession : List (Attribute msg) -> Naming msg -> WorkSessionConfig msg -> Html msg
+renamableWorkSession attributes =
+    workSessionWith attributes Nothing
 
 
 type alias WorkSessionConfig msg =
@@ -3744,24 +3886,24 @@ type alias WorkSessionConfig msg =
 {-| workSession with an element id, for the page to scroll to.
 -}
 identifiedWorkSession : String -> WorkSessionConfig msg -> Html msg
-identifiedWorkSession elementId =
-    workSessionWith [ id elementId ] Nothing
+identifiedWorkSession elementId config =
+    workSessionWith [ id elementId ] Nothing (unnamed config.label) config
 
 
-{-| identifiedWorkSession with a flag, marked as a status, right after the
+{-| renamableWorkSession with a flag, marked as a status, right after the
 status.
 -}
-flaggedWorkSession : String -> String -> WorkSessionConfig msg -> Html msg
-flaggedWorkSession elementId flag =
-    workSessionWith [ id elementId ] (Just flag)
+flaggedWorkSession : List (Attribute msg) -> String -> Naming msg -> WorkSessionConfig msg -> Html msg
+flaggedWorkSession attributes flag =
+    workSessionWith attributes (Just flag)
 
 
-workSessionWith : List (Attribute msg) -> Maybe String -> WorkSessionConfig msg -> Html msg
-workSessionWith attributes flag config =
+workSessionWith : List (Attribute msg) -> Maybe String -> Naming msg -> WorkSessionConfig msg -> Html msg
+workSessionWith attributes flag naming config =
     div (class "work-session" :: attribute "data-piece" "work-session" :: attributes)
         (div [ class "session-line" ]
-            (unitPart "label" config.label
-                :: (if config.status == "" then
+            (nameParts (unitPart "label" naming.name) naming
+                ++ (if config.status == "" then
                         []
 
                     else
@@ -3793,6 +3935,7 @@ workSessionWith attributes flag config =
                     else
                         [ unitPart "waiting" (waitingText config.waiting) ]
                    )
+                ++ renameButton naming
                 ++ (case config.onMessage of
                         Just onMessage ->
                             [ messageButton config.label onMessage ]

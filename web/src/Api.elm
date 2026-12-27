@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, renameRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -113,6 +113,13 @@ docketSeq metadata =
 sendRequest : String -> String -> String -> Request
 sendRequest page changeId session =
     changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
+
+
+{-| Gives the session the owner's name.
+-}
+renameRequest : String -> String -> String -> String -> Request
+renameRequest page changeId session name =
+    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/name") (Just (Encode.object [ ( "name", Encode.string name ) ]))
 
 
 {-| Sends the session the owner's message.

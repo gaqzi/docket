@@ -575,6 +575,14 @@ suite =
                         [ Query.findAll [ part "message-button" ] >> Query.count (Expect.atLeast 1)
                         , Query.findAll [ part "message-box" ] >> Query.count (Expect.atLeast 1)
                         ]
+        , test "the guide shows the Rename button, an open rename box and a refused rename" <|
+            \_ ->
+                shown
+                    |> Expect.all
+                        [ Query.findAll [ part "rename-button" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ part "rename-box" ] >> Query.count (Expect.atLeast 1)
+                        , Query.findAll [ part "rename-refused" ] >> Query.count (Expect.atLeast 1)
+                        ]
         , describe "the Work section shows a message in each state"
             (List.map
                 (\( name, kind, words ) ->

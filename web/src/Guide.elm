@@ -196,7 +196,7 @@ sampleStartedStack noop prompt open =
         Nothing
         False
         Nothing
-        "session-a"
+        { name = "session-a", onRename = Nothing, box = Nothing, unsent = False, refused = Nothing }
         Nothing
         { asking = False, onRemove = noop, onYes = noop, onNo = noop }
         (sampleStackConfig noop Inactive Nothing)
@@ -425,7 +425,8 @@ sampleWorkTree noop =
             , onToggle = noop
             , sessions =
                 List.indexedMap (\index session -> ( String.fromInt index, session ))
-                    [ Piece.workSession
+                    [ Piece.renamableWorkSession []
+                        { name = "Shop dispatch", onRename = Just noop, box = Nothing, unsent = False, refused = Nothing }
                         { label = "Shop dispatch"
                         , status = "busy"
                         , marked = False
@@ -447,7 +448,13 @@ sampleWorkTree noop =
                             ]
                         , note = Nothing
                         }
-                    , Piece.workSession
+                    , Piece.renamableWorkSession []
+                        { name = "Fix fonts"
+                        , onRename = Just noop
+                        , box = Just { text = "Fix the fonts", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing }
+                        , unsent = False
+                        , refused = Nothing
+                        }
                         { label = "Fix fonts"
                         , status = "waiting: permission prompt"
                         , marked = True
@@ -460,7 +467,8 @@ sampleWorkTree noop =
                         , box = Just (sampleMessageBox noop)
                         , note = Nothing
                         }
-                    , Piece.workSession
+                    , Piece.renamableWorkSession []
+                        { name = "Fix footer", onRename = Just noop, box = Nothing, unsent = False, refused = Just { why = "unknown session s1", typed = "Footer links" } }
                         { label = "Fix footer"
                         , status = "idle since 10:42"
                         , marked = True

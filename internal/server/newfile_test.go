@@ -706,6 +706,8 @@ func everyRow() []row {
 		state("s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","format":"prompt","project":"/work/shop"}`),
 		{"s14", "session.named", `{"name":"Fix colours"}`},
 		{"p1", "session.messaged", `{"session":"s14","batch":"b3","text":"Continue"}`},
+		{"p1", "session.renamed", `{"change":"p1:7","format":"change","session":"s14","name":"Dark theme"}`},
+		{"s14", "session.rename-settled", `{"change":"p1:7"}`},
 	}, typed("s3", "dk-3"), []row{
 		ask("s3", "c4"),
 		{"s3", "land.called-off", `{"card":"c4"}`},

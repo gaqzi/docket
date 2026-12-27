@@ -1897,8 +1897,10 @@ input[data-part="find"] {
 /* The buttons of a session's line, Remove, messages and box look as a Backlog
    line's. */
 [data-part="message-button"],
+[data-part="rename-button"],
 [data-part="message"] button,
 [data-part="message-box"] button,
+[data-part="rename-box"] button,
 [data-piece="work-session"] [data-part="about"] button {
   background: none;
   border: 1px solid var(--rule);
@@ -1913,14 +1915,74 @@ input[data-part="find"] {
 /* The button moves to the next line whole, and with its border is no taller
    than a line of text, except on a phone. Its focus ring is drawn inside it, as
    the line clips what reaches outside. */
-[data-piece="work-session"] .session-line [data-part="message-button"] {
+[data-piece="work-session"] .session-line [data-part="message-button"],
+[data-piece="work-session"] .session-line [data-part="rename-button"] {
   flex: none;
   line-height: calc(1.45em - 2px);
   white-space: nowrap;
 }
 
-[data-part="message-button"]:focus-visible {
+[data-part="message-button"]:focus-visible,
+.session-line [data-part="rename-button"]:focus-visible,
+.session-line [data-part="rename-box"] :focus-visible {
   outline-offset: -2px;
+}
+
+/* A stack's name with what renaming adds beside it, in the heading's column. */
+.shead-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+  grid-column: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shead-name h3 {
+  min-width: 0;
+}
+
+/* The box takes a line of its own, in the name's place. */
+[data-part="rename-box"] {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+}
+
+[data-part="rename-box"] input {
+  background: var(--field-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  flex: 1 1 12em;
+  font: inherit;
+  min-width: 0;
+  padding: 2px 10px;
+}
+
+[data-part="rename-box"] [data-part="rename-limit"],
+[data-part="rename-refused"] {
+  color: var(--error-ink);
+  font-size: 12px;
+}
+
+[data-part="rename-box"] [data-part="rename-limit"] {
+  flex-basis: 100%;
+}
+
+.shead-name [data-part="unsent"],
+.session-line [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* Why, then what was typed, under the name. */
+.shead-name [data-part="rename-refused"],
+.session-line [data-part="rename-refused"] {
+  flex-basis: 100%;
 }
 
 [data-part="message"],
@@ -2062,8 +2124,10 @@ input[data-part="find"] {
   }
 
   [data-part="message-button"],
+  [data-part="rename-button"],
   [data-part="message"] button,
   [data-part="message-box"] button,
+  [data-part="rename-box"] button,
   [data-piece="work-session"] [data-part="about"] button {
     min-height: 32px;
   }

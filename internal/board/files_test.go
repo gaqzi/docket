@@ -484,7 +484,8 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 // state-3 was written by the docket that first sent messages to a session, with
 // answers.json and sessions.json in format 3: from everyAction, whose answer to
 // s2 is not picked up, a message to s14 sent with a change id, and s8, removed
-// there, leaving. It is never changed either. It has no scheduler.json.
+// there, leaving. It is never changed either. sessions.json is since written in
+// format 4. It has no scheduler.json.
 func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-3")
@@ -495,9 +496,11 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	got, _, err := board.Load(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
-	wantTexts := asText(texts(t, want))
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
-	require.Equal(t, wantTexts, asText(sample), "expected today's state files in the shape of the sample")
+	delete(sampleTexts, "sessions")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
@@ -506,12 +509,37 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 
 // state-4 was written by the docket that first had the scheduler, with
 // scheduler.json in format 2: from everyAction, then the scheduler switched on
-// and two runs started. It is never changed either.
+// and two runs started. It is never changed either. sessions.json is since
+// written in format 4.
 func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-4")
 	n := len(everyAction())
 	want := apply(t, append(everyAction(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))...)
+
+	got, _, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	delete(wantTexts, "sessions")
+	delete(sampleTexts, "sessions")
+	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-5 was written by the docket that first renamed a session, with
+// sessions.json in format 4: the lines of state-4, then s14 renamed, and s2
+// renamed and having run it. It is never changed either.
+func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-5")
+	n := len(everyAction())
+	before := append(everyAction(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
+	want := apply(t, append(before, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
+		renameSettled(n+6, "s2", "k11"))...)...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -622,7 +650,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-4/fields.txt")
+	want := linesOf(t, "testdata/state-5/fields.txt")
 
 	got := stateFields(board.New())
 

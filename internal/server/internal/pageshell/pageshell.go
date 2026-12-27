@@ -284,6 +284,16 @@ function focusUnmoved(id) {
     if (wanted) wanted.focus();
   });
 }
+// Focus with the text selected for a field drawn after the page asked, a frame
+// later as focusUnmoved's is.
+function selectFocus(id) {
+  requestAnimationFrame(() => {
+    const wanted = document.getElementById(id);
+    if (!wanted) return;
+    wanted.focus();
+    wanted.select();
+  });
+}
 function reportPush(done) {
   done
     .then((report) => report && app.ports.pushReported.send(report))
@@ -401,6 +411,7 @@ app.ports.storeUnsent.subscribe(writeUnsent);
 app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
 app.ports.focusUnmoved.subscribe(focusUnmoved);
+app.ports.selectFocus.subscribe(selectFocus);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());
 // Each tab has its own address and keeps the scroll position it was left at,

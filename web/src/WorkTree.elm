@@ -1,4 +1,4 @@
-module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, followBoxes, keptIds, offersRemove, places, removalsOf, sessionOn)
+module WorkTree exposing (Box, Extra, Place, Project, SessionNode, build, buildKeeping, followBoxes, keptIds, offersRemove, places, removalsOf, sessionOn)
 
 {-| The Work section's tree: projects, then the sessions that run, have units
 or have something to show, then those units.
@@ -85,11 +85,19 @@ then those with none by label and id, with the "no session" line last; a
 session's units keep the board's order.
 -}
 build : Extra -> Board.Board -> List Project
-build extra board =
+build =
+    buildKeeping []
+
+
+{-| build, where a session with a refused rename and no stack or line left keeps
+a line too.
+-}
+buildKeeping : List Sync.RefusedRename -> Extra -> Board.Board -> List Project
+buildKeeping refused extra board =
     let
         kept : List KeptLine
         kept =
-            keptLines extra board
+            List.map (keptLine refused extra board) (keptIds refused extra board)
     in
     (List.map .project board.units ++ List.map .project (withoutUnits board) ++ List.map .project kept)
         |> unique
@@ -97,20 +105,17 @@ build extra board =
         |> List.map (projectNode extra board kept)
 
 
-{-| The lines of the sessions keptIds names.
--}
-keptLines : Extra -> Board.Board -> List KeptLine
-keptLines extra board =
-    List.map (keptLine extra board) (keptIds extra board)
-
-
 {-| The sessions that neither run nor have units and get a line for being idle,
 having a landing note or a closable tab, or having a message, a box or a removal
-pressed on the Work tab.
+pressed on the Work tab, and those of the refused renames that have no stack.
 -}
-keptIds : Extra -> Board.Board -> List String
-keptIds extra board =
+keptIds : List Sync.RefusedRename -> Extra -> Board.Board -> List String
+keptIds refused extra board =
     let
+        stacked : String -> Bool
+        stacked id =
+            List.any (\s -> s.session == id && Board.hasThreads s) board.sessions
+
         lined : List String
         lined =
             List.map .session board.running ++ List.map (.session >> lineId board.running) board.units
@@ -120,6 +125,7 @@ keptIds extra board =
         ++ List.map .session (Board.idleSessions board)
         ++ List.map .session (List.filter followsLanding board.sessions)
         ++ List.map .session (List.filter .onWork extra.removals)
+        ++ List.filter (not << stacked) (List.map .session refused)
     )
         |> List.map (lineId board.running)
         |> unique
@@ -149,9 +155,13 @@ offersRemove board id =
         || (List.any (\s -> s.session == id && followsLanding s) board.sessions && not hasThreads)
 
 
-keptLine : Extra -> Board.Board -> String -> KeptLine
-keptLine extra board id =
+keptLine : List Sync.RefusedRename -> Extra -> Board.Board -> String -> KeptLine
+keptLine refused extra board id =
     let
+        renaming : Maybe Sync.RefusedRename
+        renaming =
+            List.head (List.filter (\r -> lineId board.running r.session == id) refused)
+
         box : Maybe Box
         box =
             List.head (List.filter (\b -> b.session == id) extra.boxes)
@@ -180,6 +190,7 @@ keptLine extra board id =
             , Maybe.map .name message
             , Maybe.andThen .name session
             , Maybe.map .name removal
+            , Maybe.map .old renaming
             ]
             (String.left 8 id)
     , project =
@@ -189,6 +200,7 @@ keptLine extra board id =
             , Maybe.map .project message
             , Maybe.map (.project >> folderProject) session
             , Maybe.map (.project >> folderProject) removal
+            , Maybe.map .project renaming
             ]
             ""
     }

@@ -872,6 +872,10 @@ typingRuns =
               , history = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n", Main.MessageTyped "s1" "go" ]
               , want = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n", Main.MessageTyped "s1" "go" ]
               }
+            , { name = "a run of typing in the rename box keeps only its last message"
+              , history = [ Main.RenameTyped "a", Main.RenameTyped "ab" ]
+              , want = [ Main.RenameTyped "ab" ]
+              }
             , { name = "typing on a card and report text are separate runs"
               , history = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]
               , want = [ Main.TypedChanged "c1" "8", Main.ReportTyped "8" ]

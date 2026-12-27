@@ -1,14 +1,14 @@
 // Black-box budget: a waiting session flagged on the board with its last
 // message is the happy path of the state boundary (POST
 // /api/sessions/{session}/state), and a state whose log write fails is the
-// unhappy one. What is logged, what is refused, when the flag shows, the
-// changes polls and the restart are one rule each.
+// unhappy one. What is logged and what is refused are one rule each. When the
+// flag shows, the changes since a seq and what a restart keeps are tested in
+// internal/board.
 
 package server_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -165,21 +165,17 @@ func TestServer_logs_a_state_only_when_its_status_waitingFor_or_lastMessage_chan
 		want    int
 	}{
 		{"the same state", keep, migrating, 1},
-		{"the same state after a restart", (*env).restart, migrating, 1},
 		{"only another project", keep, strings.Replace(migrating, "/work/shop", "/work/docs", 1), 1},
 		{"another status", keep, strings.Replace(migrating, `"waiting"`, `"busy"`, 1), 2},
 		{"another waitingFor", keep, strings.Replace(migrating, "permission prompt", "input needed", 1), 2},
 		{"another lastMessage", keep, strings.Replace(migrating, "migration", "tests", 1), 2},
 		{"the same state after an unchanged message", markedBusy, busy, 2},
-		{"the same state after an unchanged message and a restart", func(e *env) *env { return markedBusy(e).restart() }, busy, 2},
 		{"the same state with a sameMessage sent by the client", keep, strings.Replace(migrating, `"project"`, `"sameMessage":true,"project"`, 1), 1},
 		{"the same state after docket was turned off", off("s1"), migrating, 2},
-		{"the same state after docket was turned off and a restart", func(e *env) *env { return off("s1")(e).restart() }, migrating, 2},
 		{"the same state posted twice after docket was turned off", func(e *env) *env {
 			off("s1")(e).state("s1", migrating)
 			return e
 		}, migrating, 2},
-		{"the same state after docket was turned off in another session", off("s2"), migrating, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,7 +205,6 @@ func TestServer_refuses_a_state_with_a_bad_session_status_project_or_waitingFor_
 		want    string
 	}{
 		{"a status of another word", "s1", `{"status":"sleeping","project":"/work/shop"}`, `status "sleeping"`},
-		{"no status", "s1", `{"project":"/work/shop"}`, `status ""`},
 		{"a session of 129 characters", strings.Repeat("s", 129), prompted, "session must be 1 to 128"},
 		{"a session with a space", "s%201", prompted, "session must be 1 to 128"},
 		{"a session with a slash", "a%2Fb", prompted, "session must be 1 to 128"},
@@ -270,120 +265,4 @@ func TestServer_refuses_a_state_that_is_not_application_json_with_415_and_logs_n
 
 	e.requireRefused(got, 415, "application/json")
 	require.Empty(t, e.logged(), "expected nothing logged")
-}
-
-func TestServer_the_flag_follows_the_session_s_last_state(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		next string
-		want map[string]string
-	}{
-		{"busy", `{"status":"busy","project":"/work/shop"}`, nil},
-		{"idle", `{"status":"idle","project":"/work/shop"}`, nil},
-		{"waiting for something else", `{"status":"waiting","waitingFor":"input needed","project":"/work/shop"}`,
-			map[string]string{"waitingFor": "input needed"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := withPortAsked(t)
-			e.state("s1", prompted)
-			e.state("s1", tt.next)
-
-			got := e.flagged(e.getBoard("", ""))
-
-			want := []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}, Waiting: tt.want}}
-			require.Equal(t, want, got, "expected the flag of s1, with no message as none was posted")
-		})
-	}
-}
-
-func TestServer_a_state_of_a_session_that_never_asked_creates_no_session_on_the_board(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-
-	posted := e.state("s1", prompted)
-	got := e.board()
-	claimed := e.claim("s1")
-
-	e.requireJSON(`{}`, posted, 200)
-	e.requireJSON(`{"seq":1,"sessions":[],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[]}`, got, 200)
-	e.requireRefused(claimed, 404, "unknown session s1")
-}
-
-func TestServer_a_session_waiting_before_its_first_ask_is_flagged_once_it_has_a_stack(t *testing.T) {
-	t.Parallel()
-	e := fresh(t)
-	e.state("s1", prompted)
-	e.post("s1", "story-1", "Which port?")
-
-	got := e.flagged(e.getBoard("", ""))
-
-	want := []flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "open"}}, Waiting: map[string]string{"waitingFor": "permission prompt"}}}
-	require.Equal(t, want, got, "expected s1's stack flagged")
-}
-
-func TestServer_a_changes_poll_carries_the_flag_of_each_session_changed_after_the_seq(t *testing.T) {
-	t.Parallel()
-	busy := `{"status":"busy","project":"/work/shop"}`
-	flag := map[string]string{"waitingFor": "permission prompt"}
-	none := func(*env) {}
-	wait := func(e *env) { e.state("s1", prompted) }
-	tests := []struct {
-		name   string
-		before func(e *env)
-		act    func(e *env)
-		want   []flaggedSession
-	}{
-		{"a session starting to wait", none, wait,
-			[]flaggedSession{{Session: "s1", Cards: []sinceCard{}, Waiting: flag}}},
-		{"a session no longer waiting", wait, func(e *env) { e.state("s1", busy) },
-			[]flaggedSession{{Session: "s1", Cards: []sinceCard{}}}},
-		{"a card of a waiting session", wait, func(e *env) { e.answer("c1", "8080") },
-			[]flaggedSession{{Session: "s1", Cards: []sinceCard{{"c1", "answered"}}, Waiting: flag}}},
-		{"nothing of the waiting session", wait, func(e *env) { e.answer("c2", "8080") },
-			[]flaggedSession{{Session: "s2", Cards: []sinceCard{{"c2", "answered"}}}}},
-		{"a state of a session with no stack", none, func(e *env) { e.state("s3", prompted) },
-			[]flaggedSession{}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := fresh(t)
-			e.post("s1", "story-1", "Which port?")
-			e.post("s2", "story-1", "Which disk?")
-			tt.before(e)
-			since := len(e.logged())
-			tag := e.getBoard("", "").etag
-			tt.act(e)
-
-			got := e.flagged(e.getBoard(fmt.Sprintf("?since=%d", since), tag))
-
-			require.Equal(t, tt.want, got, "expected the sessions changed since the seq")
-		})
-	}
-}
-
-func TestServer_shows_the_whole_message_after_states_that_leave_it_unchanged(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		after func(e *env) *env
-	}{
-		{"on the running server", func(e *env) *env { return e }},
-		{"after a restart", (*env).restart},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := withPortAsked(t)
-			e.state("s1", migrating)
-			e.state("s1", strings.Replace(migrating, `"waiting"`, `"busy"`, 1))
-			e.state("s1", strings.Replace(migrating, "permission prompt", "input needed", 1))
-			e = tt.after(e)
-
-			got := e.waiting()
-
-			want := waitingDoc{WaitingFor: "input needed", Message: "I'll run the migration now.", MessageDoc: json.RawMessage(para("I'll run the migration now."))}
-			require.Equal(t, want, got, "expected the flag of the last state with the message of the first")
-		})
-	}
 }

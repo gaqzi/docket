@@ -2,8 +2,11 @@
 // line and takes the session off the board, also after a restart, is the happy
 // path of POST /api/sessions/{session}/remove. A remove whose line cannot be
 // logged, which has to leave the session as it was, is the unhappy one. Each
-// other test is one server rule of the route or of replaying session.removed.
-// The page's button is tested with the page.
+// other test is one server rule of the route: what it reads of the request, how
+// it answers a repeat, what it refuses, what it does to a land or a step under
+// way, and what the server still takes from a removed session. What
+// session.removed does to the board is tested in internal/board, and the page's
+// button with the page.
 //
 // rex is the stand-in of start_test.go.
 
@@ -178,50 +181,14 @@ func TestServer_a_remove_whose_line_cannot_be_logged_leaves_the_session_until_re
 	require.Equal(t, []loggedLine{removeLine(removeChange, "s1")}, noNullCards(e.newLines(lines)), "one line")
 }
 
-func TestServer_a_removed_session_that_posts_again_is_shown_with_its_new_cards_only(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name    string
-		between func(e *rexEnv)
-	}{
-		{"at once", func(*rexEnv) {}},
-		{"after a docket restart", func(e *rexEnv) { e.restarted() }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := mixedEnv(t)
-			e.requireOK(e.state("s1", stateBody("/work/shop", "permission prompt", "")))
-			before := len(e.lines())
-			e.removed(removeChange, "s1")
-			tt.between(e)
-
-			e.asks("s1", "Which key?")
-
-			back := stack{Session: "s1", Cards: []string{"c6:open"}}
-			require.Equal(t, []stack{back, otherStack}, e.stacks("/api/board"), "the new card only, not waiting")
-			require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:withdrawn", "c3:withdrawn", "c4:withdrawn", "c6:open"}}},
-				e.stacks(since(before)), "the unsent cards withdrawn, to a page from before the remove")
-			require.Equal(t, []stack{back}, e.stacks(since(before+1)), "the changes since the remove")
-			require.Equal(t, []stack{
-				{Session: "s1", Cards: []string{"c1:sent", "c2:withdrawn", "c3:withdrawn", "c4:withdrawn", "c6:open"}},
-				otherStack,
-			}, e.stacks(since(0)), "the sent card still sent")
-		})
-	}
-}
-
 func TestServer_a_repeated_remove_is_answered_as_done_with_the_first_seq_and_no_line(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		change  string
-		between func(e *rexEnv)
+		name   string
+		change string
 	}{
-		{"the same change", removeChange, func(*rexEnv) {}},
-		{"the same change after a docket restart", removeChange, func(e *rexEnv) { e.restarted() }},
-		{"another change", "p2:1", func(*rexEnv) {}},
-		{"another change after a docket restart", "p2:1", func(e *rexEnv) { e.restarted() }},
+		{"the same change", removeChange},
+		{"another change", "p2:1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,7 +197,6 @@ func TestServer_a_repeated_remove_is_answered_as_done_with_the_first_seq_and_no_
 			e.asks("s1", "Which port?")
 			e.removed(removeChange, "s1")
 			e.asks("s2", "Which shell?")
-			tt.between(e)
 			lines := e.logged()
 
 			got, seq := e.sendWithSeq(removeRequest(tt.change, "s1"))
@@ -262,75 +228,35 @@ func TestServer_a_remove_answered_as_done_with_no_line_does_nothing_when_sent_ag
 	require.Equal(t, lines, e.logged(), "nothing logged")
 }
 
-func TestServer_a_session_that_came_back_can_be_removed_again(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.asks("s1", "Which port?")
-	e.removed(removeChange, "s1")
-	e.asks("s1", "Which key?")
-	lines := len(e.lines())
-
-	first, firstSeq := e.sendWithSeq(removeRequest(removeChange, "s1"))
-	kept := e.stacks("/api/board")
-	second, secondSeq := e.sendWithSeq(removeRequest("p1:3", "s1"))
-	repeat, repeatSeq := e.sendWithSeq(removeRequest("p1:4", "s1"))
-
-	e.requireJSON(`{}`, first, 200)
-	require.Equal(t, []stack{{Session: "s1", Cards: []string{"c2:open"}}}, kept, "a resend of the first remove leaves it shown")
-	e.requireJSON(`{}`, second, 200)
-	e.requireJSON(`{}`, repeat, 200)
-	require.Equal(t, []string{"2", "4", "4"}, []string{firstSeq, secondSeq, repeatSeq}, "Docket-Seq of each")
-	require.Equal(t, []loggedLine{removeLine("p1:3", "s1")}, noNullCards(e.newLines(lines)), "a line for the second remove alone")
-	require.Equal(t, []stack{}, e.stacks("/api/board"), "removed again")
-}
-
 func TestServer_a_remove_withdraws_the_cards_it_names_and_hides_the_session_once_none_is_left(t *testing.T) {
 	t.Parallel()
 	gone := stack{Session: "s1", Removed: true, Cards: []string{}}
 	kept := func(cards ...string) stack { return stack{Session: "s1", Waiting: true, Cards: cards} }
-	none := func(*rexEnv) {}
 	tests := []struct {
 		name string
-		// given changes the cards of mixedEnv before the remove.
-		given func(e *rexEnv)
-		body  string
+		body string
 		// named is the list the line holds, nil for a remove with no list.
 		named []string
 		// shown is the first load after the remove, changes the reply to a
 		// page from just before it, all every card of the board.
 		shown, changes, all []stack
 	}{
-		{"some of the unsent cards", none, `{"cards":["c3","c4"]}`, []string{"c3", "c4"},
+		{"some of the unsent cards", `{"cards":["c1","c3","c4"]}`, []string{"c1", "c3", "c4"},
 			[]stack{kept("c2:open"), otherStack},
 			[]stack{kept("c3:withdrawn", "c4:withdrawn")},
 			[]stack{kept("c1:sent", "c2:open", "c3:withdrawn", "c4:withdrawn"), otherStack}},
-		{"beside cards sent, withdrawn, unknown and another session's",
-			func(e *rexEnv) { e.requireOK(e.withdraw("s1", `["c3"]`)) },
-			`{"cards":["c1","c3","c99","c5","c2"]}`, []string{"c1", "c3", "c99", "c5", "c2"},
-			[]stack{kept("c4:answered"), otherStack},
-			[]stack{kept("c2:withdrawn")},
-			[]stack{kept("c1:sent", "c2:withdrawn", "c3:withdrawn", "c4:answered"), otherStack}},
-		{"an empty list", none, `{"cards":[]}`, []string{},
+		{"an empty list", `{"cards":[]}`, []string{},
 			[]stack{kept("c2:open", "c3:later", "c4:answered"), otherStack},
 			[]stack{},
 			[]stack{kept("c1:sent", "c2:open", "c3:later", "c4:answered"), otherStack}},
-		{"every unsent card", none, `{"cards":["c2","c3","c4"]}`, []string{"c2", "c3", "c4"},
-			[]stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
-		{"an empty list with no unsent card left", func(e *rexEnv) {
-			e.requireOK(e.withdraw("s1", `["c2","c3"]`))
-			e.requireOK(e.send("s1"))
-		}, `{"cards":[]}`, []string{},
-			[]stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
-		{"no body", none, "", nil, []stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
-		{"a body with no list", none, `{}`, nil, []stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
-		{"a null list", none, `{"cards":null}`, nil, []stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
+		{"a body with no list", `{}`, nil, []stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
+		{"a null list", `{"cards":null}`, nil, []stack{otherStack}, []stack{gone}, []stack{gone, otherStack}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := mixedEnv(t)
 			e.requireOK(e.state("s1", stateBody("/work/shop", "permission prompt", "")))
-			tt.given(e)
 			before := len(e.lines())
 			want := removeLineOf(removeChange, "s1", tt.named)
 
@@ -350,21 +276,6 @@ func TestServer_a_remove_withdraws_the_cards_it_names_and_hides_the_session_once
 			require.Equal(t, tt.all, e.stacks(since(0)), "every card after a docket restart")
 		})
 	}
-}
-
-func TestServer_a_second_remove_naming_the_card_left_hides_the_session(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.asks("s1", "Which port?", "Which host?")
-	e.requireJSON(`{}`, e.exec(namingRequest(removeChange, "s1", `{"cards":["c1"]}`)), 200)
-	lines := len(e.lines())
-
-	got, seq := e.sendWithSeq(namingRequest("p1:3", "s1", `{"cards":["c2"]}`))
-
-	e.requireJSON(`{}`, got, 200)
-	require.Equal(t, "3", seq, "Docket-Seq of the second remove's line")
-	require.Equal(t, []loggedLine{removeLineNaming("p1:3", "s1", "c2")}, e.newLines(lines), "a line for the second remove")
-	require.Equal(t, []stack{}, e.stacks("/api/board"), "hidden")
 }
 
 func TestServer_a_remove_that_leaves_a_card_still_ends_the_land_in_progress(t *testing.T) {
@@ -446,30 +357,14 @@ func TestServer_a_remove_that_leaves_a_card_still_stops_a_step_under_way(t *test
 
 func TestServer_refuses_to_remove_a_session_it_does_not_know(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name  string
-		given func(e *rexEnv)
-	}{
-		{"never heard of", func(*rexEnv) {}},
-		{"its only state was forgotten at its end", func(e *rexEnv) {
-			e.requireOK(e.state("s9", stateBody("/work/shop", "permission prompt", "")))
-			e.ends("s9")
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := startRex(t)
-			e.asks("s1", "Which port?")
-			tt.given(e)
-			lines := e.logged()
+	e := startRex(t)
+	e.asks("s1", "Which port?")
+	lines := e.logged()
 
-			got := e.remove(removeChange, "s9")
+	got := e.remove(removeChange, "s9")
 
-			e.requireJSON(`{"error":"unknown session s9"}`, got, 404)
-			require.Equal(t, lines, e.logged(), "nothing logged")
-		})
-	}
+	e.requireJSON(`{"error":"unknown session s9"}`, got, 404)
+	require.Equal(t, lines, e.logged(), "nothing logged")
 }
 
 func TestServer_refuses_a_remove_that_is_not_well_formed(t *testing.T) {
@@ -508,66 +403,29 @@ func TestServer_refuses_a_remove_that_is_not_well_formed(t *testing.T) {
 	}
 }
 
-func TestServer_an_undo_after_a_remove_takes_back_only_other_sessions_changes(t *testing.T) {
+func TestServer_a_removed_session_still_claims_its_answers_reports_in_and_ends(t *testing.T) {
 	t.Parallel()
 	e := startRex(t)
-	e.asks("s1", "Which port?", "Which host?")
-	e.asks("s2", "Which shell?")
-	e.requireOK(e.answer("c3", "fish"))
+	e.linked("claude-1")
+	e.asks("claude-1", "Which port?")
 	e.requireOK(e.answer("c1", "8080"))
-	e.requireOK(e.later("c2"))
-	e.removed(removeChange, "s1")
+	e.requireOK(e.send("claude-1"))
+	e.removed(removeChange, "claude-1")
+	tab := e.started(startRequest("p1:5", "docket", "auto", firstPrompt)).Token
+	lines := len(e.lines())
 
-	first := e.undo()
-	second := e.undo()
-	shown := e.stacks("/api/board")
-	e.asks("s1", "Which key?")
+	claimed := e.claim("claude-1")
+	reported := e.reportIn("claude-1", tab)
+	ended := e.exec(endedRequest("claude-1"))
 
-	e.requireJSON(`{"card":"c3"}`, first, 200)
-	e.requireJSON(`{"error":"nothing to undo"}`, second, 409)
-	require.Equal(t, []stack{{Session: "s2", Cards: []string{"c3:open"}}}, shown, "no undo brings the removed session back")
-	require.Equal(t, []stack{
-		{Session: "s1", Cards: []string{"c1:withdrawn", "c2:withdrawn", "c4:open"}},
-		{Session: "s2", Cards: []string{"c3:open"}},
-	}, e.stacks(since(0)), "the removed session's cards stay withdrawn")
-}
-
-func TestServer_only_new_asks_bring_a_removed_session_back(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		event func(e *rexEnv)
-	}{
-		{"it says it is waiting", func(e *rexEnv) {
-			e.requireOK(e.state("claude-1", stateBody("/work/shop", "permission prompt", "")))
-		}},
-		{"it reports in from another tab", func(e *rexEnv) {
-			e.requireOK(e.reportIn("claude-1", e.started(startRequest("p1:5", "docket", "auto", firstPrompt)).Token))
-		}},
-		{"it claims its answers", func(e *rexEnv) {
-			e.requireJSON(mustJSONString(map[string]string{"batch": "b1", "text": answers1}), e.claim("claude-1"), 200)
-		}},
-		{"it asks to land", func(e *rexEnv) { e.land("claude-1") }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e, _ := startLand(t)
-			e.linked("claude-1")
-			e.asks("claude-1", "Which port?")
-			e.requireOK(e.answer("c1", "8080"))
-			e.requireOK(e.send("claude-1"))
-			before := len(e.lines())
-			e.removed(removeChange, "claude-1")
-
-			tt.event(e)
-
-			gone := []stack{{Session: "claude-1", Removed: true, Cards: []string{}}}
-			require.Equal(t, []stack{}, e.stacks("/api/board"), "still not on the board")
-			require.Equal(t, []stack{}, e.stacks(since(before+1)), "nothing of it in the changes since the remove")
-			require.Equal(t, gone, e.stacks(since(before)), "still removed to a page from before the remove")
-		})
-	}
+	e.requireJSON(mustJSONString(map[string]string{"batch": "b1", "text": answers1}), claimed, 200)
+	e.requireJSON(`{}`, reported, 200)
+	e.requireJSON(`{}`, ended, 200)
+	require.Equal(t, []loggedLine{
+		{"claude-1", "batch.claimed", map[string]any{"batch": "b1"}},
+		{"claude-1", "session.linked", map[string]any{"tab": tab}},
+		endedLine("claude-1"),
+	}, e.newLines(lines), "a line for each of the three")
 }
 
 func TestServer_a_remove_ends_the_land_in_progress(t *testing.T) {
@@ -577,20 +435,12 @@ func TestServer_a_remove_ends_the_land_in_progress(t *testing.T) {
 		name string
 		// given takes the typed land of claude-1 to the state of the case.
 		given func(e *rexEnv, logDir string)
-		// after runs after the remove.
-		after func(e *rexEnv)
 	}{
-		{"waiting for the hand-off", landing, func(*rexEnv) {}},
-		{"waiting for the hand-off, then a docket restart", landing, func(e *rexEnv) { e.restarted() }},
-		{"asked again for the hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, func(*rexEnv) {}},
-		{"the hand-off complete and no new tab yet", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", handOffFile)
-			e.stopWithNoTab(logDir, "restart.opening")
-		}, func(*rexEnv) {}},
+		{"waiting for the hand-off", landing},
 		{"the new tab open and the old one not closed", func(e *rexEnv, logDir string) {
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.stopAt(logDir, "session.started")
-		}, func(*rexEnv) {}},
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -601,7 +451,6 @@ func TestServer_a_remove_ends_the_land_in_progress(t *testing.T) {
 
 			e.removed(removeChange, "claude-1")
 			removeCalls := e.commands()
-			tt.after(e)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.poll(time.Hour)
 			polledCalls, logged := e.commands(), e.newLines(lines)

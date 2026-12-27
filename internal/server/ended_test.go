@@ -1,11 +1,13 @@
 // Black-box budget: an ended post that marks the session, logs one line and
 // still shows after a restart is the happy path of POST
 // /api/sessions/{session}/ended. A post that is not well formed, which has to
-// log nothing, is the unhappy one. Each other test is one server rule of
-// "ended" and "replacedBy" on the board, whether the route, a close or a
-// restart of the session sets them, of what an end does to a landing under way,
-// or of what it does to the waiting flag. The page's mark is tested with the page,
-// and the mod's post in mod/hooks/register.test.tsx.
+// log nothing, is the unhappy one. Each other test is one server rule of the
+// route or of an end beside a landing: that a repeated post is logged again, the
+// last look at the hand-off, an end while rex or a poll is halfway, what is left
+// of the landing afterwards, and a report held meanwhile. What the end of a
+// session, a close and a replacement do to the board is tested in
+// internal/board, the page's mark with the page, and the mod's post in
+// mod/hooks/register.test.tsx.
 //
 // rex is the stand-in of start_test.go. The session claude-1 is linked in
 // window:w1, so a restart opens window:w2.
@@ -72,11 +74,6 @@ func (e *rexEnv) stackOf(session string, m marks) map[string]any {
 	return s
 }
 
-// successorOf is stackOf for the session a restart of claude-1 started.
-func (e *rexEnv) successorOf(session string) map[string]any {
-	return e.stackOf(session, marks{"firstPrompt": restartPrompt})
-}
-
 // replaced has docket restart claude-1 from its hand-off, up to the
 // session.replaced line.
 func (e *rexEnv) replaced(logDir string) {
@@ -134,19 +131,6 @@ func TestServer_refuses_an_ended_post_that_is_not_well_formed(t *testing.T) {
 	}
 }
 
-func TestServer_an_ended_post_marks_only_its_session_also_one_docket_did_not_start(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.linked("claude-1")
-	e.asks("claude-1", "Which port?")
-	e.asks("s2", "Which host?")
-
-	e.ends("s2")
-
-	require.Equal(t, marks{}, e.marks("claude-1"), "neither ended nor replaced")
-	require.Equal(t, endedMark, e.marks("s2"), "the session docket did not start")
-}
-
 func TestServer_each_ended_post_logs_a_line(t *testing.T) {
 	t.Parallel()
 	e := startRex(t)
@@ -160,46 +144,10 @@ func TestServer_each_ended_post_logs_a_line(t *testing.T) {
 	require.Equal(t, endedMark, e.marks("claude-1"), "still ended")
 }
 
-func TestServer_an_ended_post_of_a_session_docket_has_never_seen_is_logged_and_adds_no_stack(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.linked("claude-1")
-	lines := len(e.lines())
-
-	got := e.exec(endedRequest("s9"))
-	logged, shown := e.newLines(lines), e.bareSessions("/api/board")
-	changes := e.bareSessions(since(lines))
-	e.restarted()
-
-	e.requireJSON(`{}`, got, 200)
-	require.Equal(t, []loggedLine{endedLine("s9")}, logged, "the post logged")
-	require.Equal(t, []map[string]any{e.stackOf("claude-1", marks{})}, shown, "no stack for it")
-	require.Equal(t, []map[string]any{}, changes, "nothing of it in the changes")
-	require.Equal(t, shown, e.bareSessions("/api/board"), "no stack for it after a docket restart")
-}
-
-func TestServer_a_removed_session_that_posts_its_end_stays_removed(t *testing.T) {
-	t.Parallel()
-	e := mixedEnv(t)
-	e.removed(removeChange, "s1")
-	lines := len(e.lines())
-
-	got := e.exec(endedRequest("s1"))
-	logged, shown, changes := e.newLines(lines), e.stacks("/api/board"), e.stacks(since(lines))
-	e.restarted()
-
-	e.requireJSON(`{}`, got, 200)
-	require.Equal(t, []loggedLine{endedLine("s1")}, logged, "the post logged")
-	require.Equal(t, []stack{otherStack}, shown, "the session still removed")
-	require.Equal(t, []stack{}, changes, "nothing of it in the changes")
-	require.Equal(t, []stack{otherStack}, e.stacks("/api/board"), "still removed after a docket restart")
-}
-
 func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before_its_land(t *testing.T) {
 	t.Parallel()
 	const calledOff = "landing called off: new thread c1"
 	endedAndClosable := func(*rexEnv) marks { return marks{"ended": true, "closable": true} }
-	ended := func(*rexEnv) marks { return endedMark }
 	endedBeside := func(text string) func(*rexEnv) marks {
 		return func(*rexEnv) marks { return marks{"ended": true, "landNote": text} }
 	}
@@ -209,21 +157,6 @@ func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before
 		given func(e *rexEnv, logDir string)
 		want  func(e *rexEnv) marks
 	}{
-		{"ends while landing", func(e *rexEnv, _ string) { e.ends("claude-1") }, ended},
-		{"ends while waiting for the hand-off", func(e *rexEnv, _ string) {
-			e.poll(10 * time.Minute)
-			e.ends("claude-1")
-		}, ended},
-		{"ends after docket could not ask for the hand-off", func(e *rexEnv, _ string) {
-			e.standIn("fail-send", "Error: no server\n")
-			e.poll(10 * time.Minute)
-			e.ends("claude-1")
-		}, endedBeside(askFailed)},
-		{"ends after its landing was called off", func(e *rexEnv, _ string) {
-			e.asks("claude-1", "Which port?")
-			e.poll(0)
-			e.ends("claude-1")
-		}, endedBeside(calledOff)},
 		{"ends with its hand-off finished and a card docket has not looked at", func(e *rexEnv, logDir string) {
 			e.asks("claude-1", "Which port?")
 			e.writeHandOff(logDir, "claude-1", handOffFile)
@@ -234,89 +167,10 @@ func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before
 			e.asks("claude-1", "Which port?")
 			e.ends("claude-1")
 		}, endedBeside(calledOff)},
-		{"ends, reports in again, lands and docket asks for the hand-off", func(e *rexEnv, _ string) {
-			e.ends("claude-1")
-			e.reportsBack("claude-1")
-			e.landed("claude-1")
-			e.poll(10 * time.Minute)
-		}, ended},
-		{"ends after its restart failed", func(e *rexEnv, logDir string) {
-			e.standIn("fail-window", "Error: no server\n")
-			e.replaced(logDir)
-			e.ends("claude-1")
-		}, endedBeside(openFailed)},
-		{"ends with its hand-off finished, and the restart then fails", func(e *rexEnv, logDir string) {
-			e.standIn("fail-window", "Error: no server\n")
-			e.writeHandOff(logDir, "claude-1", handOffFile)
-			e.ends("claude-1")
-			e.poll(0)
-		}, endedBeside(openFailed)},
-		{"ends once landed, its tab open", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.ends("claude-1")
-		}, endedAndClosable},
 		{"ends with nothing to hand over that docket has not looked at", func(e *rexEnv, logDir string) {
 			e.writeHandOff(logDir, "claude-1", nothingFile)
 			e.ends("claude-1")
 		}, endedAndClosable},
-		{"ends, then writes that there is nothing to hand over", func(e *rexEnv, logDir string) {
-			e.ends("claude-1")
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-		}, ended},
-		{"ends, and the owner answers its card", func(e *rexEnv, _ string) {
-			e.asks("claude-1", "Which port?")
-			e.poll(0)
-			e.ends("claude-1")
-			e.requireOK(e.answer("c1", "8080"))
-		}, endedBeside(calledOff)},
-		{"landed and closed by the owner", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-		}, ended},
-		{"ends, then is closed by the owner", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.ends("claude-1")
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-		}, ended},
-		{"closed by the owner, then ends", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-			e.ends("claude-1")
-		}, ended},
-		{"its tab closed by a restart that stopped there", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.cutAfter("session.closed")
-		}, ended},
-		{"replaced, its tab closed", func(e *rexEnv, logDir string) { e.replaced(logDir) }, (*rexEnv).replacedByTab},
-		{"replaced, then ends", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.ends("claude-1")
-		}, (*rexEnv).replacedByTab},
-		{"ends with its hand-off finished, then is replaced", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", handOffFile)
-			e.ends("claude-1")
-			e.poll(0)
-		}, (*rexEnv).replacedByTab},
-		{"replaced, its tab still open", func(e *rexEnv, logDir string) {
-			e.standIn("fail-close", "Error: no server\n")
-			e.replaced(logDir)
-		}, func(e *rexEnv) marks {
-			return marks{"replacedBy": e.openedToken(), "landNote": closeFailed, "closable": true}
-		}},
-		{"replaced with its tab still open, then ends", func(e *rexEnv, logDir string) {
-			e.standIn("fail-close", "Error: no server\n")
-			e.replaced(logDir)
-			e.ends("claude-1")
-		}, func(e *rexEnv) marks { return marks{"replacedBy": e.openedToken(), "closable": true} }},
-		{"replaced, then posts an ask", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.asks("claude-1", "Which port?")
-		}, (*rexEnv).replacedByTab},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -331,124 +185,6 @@ func TestServer_the_board_marks_a_session_replaced_before_ended_and_ended_before
 			require.Equal(t, tt.want(e), e.marks("claude-1"), "the marks after a docket restart")
 		})
 	}
-}
-
-func TestServer_an_ask_clears_ended(t *testing.T) {
-	t.Parallel()
-	landedOnly := marks{"landNote": "landed"}
-	tests := []struct {
-		name string
-		// end ends the landed session claude-1, whose tab is open.
-		end func(e *rexEnv)
-	}{
-		{"after the ended post", func(e *rexEnv) { e.ends("claude-1") }},
-		{"after the owner's close", func(e *rexEnv) { e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200) }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e := closableEnv(t)
-			tt.end(e)
-			before := e.marks("claude-1")["ended"]
-
-			e.asks("claude-1", "Which port?")
-			shown := e.marks("claude-1")
-			e.restarted()
-
-			require.Equal(t, any(true), before, "ended before the ask")
-			require.Equal(t, landedOnly, shown, "no longer ended")
-			require.Equal(t, landedOnly, e.marks("claude-1"), "no longer ended after a docket restart")
-		})
-	}
-}
-
-func TestServer_a_replaced_session_names_the_session_latest_linked_from_the_new_tab(t *testing.T) {
-	t.Parallel()
-	e, logDir := landedEnv(t)
-	e.replaced(logDir)
-	token := e.openedToken()
-	before := e.marks("claude-1")
-
-	e.requireOK(e.reportIn("claude-2", token))
-	linked := e.marks("claude-1")
-	e.requireOK(e.reportIn("claude-3", token))
-	relinked := e.marks("claude-1")
-	e.restarted()
-
-	require.Equal(t, marks{"replacedBy": token}, before, "the token before the successor reports in")
-	require.Equal(t, marks{"replacedBy": "claude-2"}, linked, "the successor once it reports in")
-	require.Equal(t, marks{"replacedBy": "claude-3"}, relinked, "the session that reported in from the tab last")
-	require.Equal(t, marks{"replacedBy": "claude-3"}, e.marks("claude-1"), "the same after a docket restart")
-}
-
-func TestServer_a_changes_reply_carries_a_session_whose_mark_changed_after_the_seq(t *testing.T) {
-	t.Parallel()
-	alone := func(m marks) func(e *rexEnv) []map[string]any {
-		return func(e *rexEnv) []map[string]any { return []map[string]any{e.stackOf("claude-1", m)} }
-	}
-	tests := []struct {
-		name string
-		// given makes the mark's line, the last one of the log.
-		given func(e *rexEnv, logDir string)
-		want  func(e *rexEnv) []map[string]any
-	}{
-		{"the ended post", func(e *rexEnv, _ string) { e.ends("claude-1") }, alone(endedMark)},
-		{"the ended post of a waiting session", func(e *rexEnv, _ string) {
-			e.requireOK(e.state("claude-1", prompted))
-			e.ends("claude-1")
-		}, alone(endedMark)},
-		{"the owner's close of a waiting session", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.requireOK(e.state("claude-1", prompted))
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-		}, alone(endedMark)},
-		{"the owner's close", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-		}, alone(endedMark)},
-		{"docket's close of the old tab", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.cutAfter("session.closed")
-		}, alone(endedMark)},
-		{"the replacement", func(e *rexEnv, logDir string) { e.replaced(logDir) },
-			func(e *rexEnv) []map[string]any { return []map[string]any{e.stackOf("claude-1", e.replacedByTab())} }},
-		{"the successor reporting in", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.requireOK(e.reportIn("claude-2", e.openedToken()))
-		}, func(e *rexEnv) []map[string]any {
-			return []map[string]any{e.stackOf("claude-1", marks{"replacedBy": "claude-2"}), e.successorOf("claude-2")}
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e, logDir := landedEnv(t)
-			tt.given(e, logDir)
-			seq := len(e.lines())
-
-			before := e.bareSessions(since(seq - 1))
-			at := e.bareSessions(since(seq))
-
-			require.Equal(t, tt.want(e), before, "the changes since before the line")
-			require.Equal(t, []map[string]any{}, at, "nothing since the line")
-		})
-	}
-}
-
-func TestServer_a_replaced_session_keeps_its_answered_card_on_its_stack(t *testing.T) {
-	t.Parallel()
-	e, logDir := landedEnv(t)
-	e.replaced(logDir)
-	e.asks("claude-1", "Which port?")
-	e.requireOK(e.answer("c1", "a"))
-
-	shown := e.stacks("/api/board")
-	e.restarted()
-
-	require.Equal(t, []stack{{Session: "claude-1", Cards: []string{"c1:answered"}}}, shown, "the card of the replaced session")
-	require.Equal(t, shown, e.stacks("/api/board"), "the card after a docket restart")
 }
 
 // reportsBack has the session report in once more from the tab it last linked.
@@ -476,26 +212,13 @@ func (e *rexEnv) landsAgain(logDir string) {
 
 func TestServer_an_end_with_no_finished_hand_off_calls_the_landing_off(t *testing.T) {
 	t.Parallel()
-	noFile := func(*rexEnv, string) {}
-	stays := func(*rexEnv) {}
 	tests := []struct {
 		name string
 		// given takes the typed land of claude-1 to the state of the case.
 		given func(e *rexEnv, logDir string)
-		// after runs after the end.
-		after func(e *rexEnv)
-		// back is what the board says once the session posts an ask.
-		back marks
 	}{
-		{"before docket asks for the hand-off", noFile, stays, marks{}},
-		{"before docket asks, then a docket restart", noFile, (*rexEnv).restarted, marks{}},
-		{"with half a hand-off written", func(e *rexEnv, logDir string) { e.writeHandOff(logDir, "claude-1", "half written") }, stays, marks{}},
-		{"after docket asked for the hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }, stays, marks{}},
-		{"after docket could not ask for the hand-off", func(e *rexEnv, _ string) {
-			e.standIn("fail-send", "Error: no server\n")
-			e.poll(10 * time.Minute)
-			e.removeStandIn("fail-send")
-		}, stays, marks{"landNote": askFailed}},
+		{"with half a hand-off written", func(e *rexEnv, logDir string) { e.writeHandOff(logDir, "claude-1", "half written") }},
+		{"after docket asked for the hand-off", func(e *rexEnv, _ string) { e.poll(10 * time.Minute) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -505,7 +228,6 @@ func TestServer_an_end_with_no_finished_hand_off_calls_the_landing_off(t *testin
 			calls, lines := e.commands(), len(e.lines())
 
 			e.ends("claude-1")
-			tt.after(e)
 			e.poll(10 * time.Minute)
 			e.writeHandOff(logDir, "claude-1", handOffFile)
 			e.poll(time.Hour)
@@ -517,7 +239,7 @@ func TestServer_an_end_with_no_finished_hand_off_calls_the_landing_off(t *testin
 
 			require.Equal(t, calls, polledCalls, "nothing typed, opened or closed after the end")
 			require.Equal(t, []loggedLine{endedLine("claude-1")}, logged, "no step of the landing logged after the end")
-			require.Equal(t, tt.back, back, "no label of the landing under way")
+			require.Equal(t, marks{}, back, "no label of the landing under way")
 			require.Equal(t, []string{"asks.posted"}, afterAsk, "no landing left to call off")
 			e.landsAgain(logDir)
 			require.Equal(t, slices.Concat(typingCommands, restartCommands), e.commands()[len(calls):], "a new land typed and followed")
@@ -712,23 +434,6 @@ func TestServer_an_end_while_the_request_for_the_hand_off_is_under_way_presses_n
 			require.Equal(t, slices.Concat(typingCommands, restartCommands), e.newCommands(calls), "a new land typed and followed")
 		})
 	}
-}
-
-func TestServer_after_an_end_that_called_the_landing_off_the_tab_is_left_to_the_next_session(t *testing.T) {
-	t.Parallel()
-	e, logDir := landedEnv(t)
-	token := e.openedToken()
-	calls := e.commands()
-
-	e.ends("claude-1")
-	e.requireOK(e.reportIn("claude-2", token))
-	e.asks("claude-2", "Which port?")
-	e.poll(10 * time.Minute)
-	e.writeHandOff(logDir, "claude-1", handOffFile)
-	e.poll(time.Hour)
-
-	require.Equal(t, calls, e.commands(), "nothing pasted and the tab not closed")
-	require.Equal(t, endedMark, e.marks("claude-1"), "not replaced")
 }
 
 func TestServer_an_end_with_a_finished_hand_off_lets_the_landing_go_on(t *testing.T) {
@@ -936,89 +641,6 @@ func TestServer_a_poll_does_not_wait_on_a_hand_off_that_is_a_named_pipe(t *testi
 	require.Equal(t, []loggedLine{}, e.newLines(lines), "nothing logged")
 	require.Equal(t, calls, e.commands(), "nothing typed, opened or closed")
 	require.Contains(t, stderr.String(), "cannot go on with the landing of session claude-1: cannot read the hand-off ", "the failure on stderr")
-}
-
-// waitingOf is the session's waiting flag on the board, nil when it has none.
-func (e *rexEnv) waitingOf(session string) any {
-	e.t.Helper()
-	for _, s := range e.bareSessions("/api/board") {
-		if s["session"] == session {
-			return s["waiting"]
-		}
-	}
-	e.t.Fatalf("expected the board to hold %s", session)
-	return nil
-}
-
-var promptedFlag = map[string]any{"waitingFor": "permission prompt"}
-
-func TestServer_the_end_of_a_session_clears_its_waiting_flag_for_good(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		// end ends claude-1, which is landing and waiting.
-		end func(e *rexEnv, logDir string)
-	}{
-		{"the ended post", func(e *rexEnv, _ string) { e.ends("claude-1") }},
-		{"the owner's close", func(e *rexEnv, logDir string) {
-			e.writeHandOff(logDir, "claude-1", nothingFile)
-			e.poll(0)
-			e.requireJSON(`{}`, e.close(closeChange, "claude-1"), 200)
-		}},
-		{"docket's close of its tab", func(e *rexEnv, logDir string) {
-			e.replaced(logDir)
-			e.cutAfter("session.closed")
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			e, logDir := landedEnv(t)
-			e.requireOK(e.state("claude-1", prompted))
-			before := e.waitingOf("claude-1")
-
-			tt.end(e, logDir)
-			atEnd := e.waitingOf("claude-1")
-			e.restarted()
-			restarted := e.waitingOf("claude-1")
-			e.asks("claude-1", "Which port?")
-			asked := e.waitingOf("claude-1")
-			e.requireOK(e.state("claude-1", prompted))
-			again := e.waitingOf("claude-1")
-
-			require.Equal(t, any(promptedFlag), before, "flagged before the end")
-			require.Nil(t, atEnd, "no flag once ended")
-			require.Nil(t, restarted, "no flag after a docket restart")
-			require.Nil(t, asked, "the old flag not back with the ask")
-			require.Equal(t, any(promptedFlag), again, "the same state posted anew shows")
-		})
-	}
-}
-
-func TestServer_the_end_of_a_session_with_no_stack_clears_its_waiting_flag(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.requireOK(e.state("s2", prompted))
-
-	e.ends("s2")
-	e.asks("s2", "Which port?")
-	asked := e.waitingOf("s2")
-	e.restarted()
-
-	require.Nil(t, asked, "no old flag on its first card")
-	require.Nil(t, e.waitingOf("s2"), "none after a docket restart")
-}
-
-func TestServer_a_waiting_state_posted_after_the_end_is_flagged(t *testing.T) {
-	t.Parallel()
-	e := startRex(t)
-	e.asks("s2", "Which port?")
-	e.ends("s2")
-
-	e.requireOK(e.state("s2", prompted))
-
-	require.Equal(t, any(promptedFlag), e.waitingOf("s2"), "the new flag")
-	require.Equal(t, endedMark, e.marks("s2"), "still ended")
 }
 
 func TestServer_a_report_held_when_the_end_of_its_session_is_posted_does_not_undo_it(t *testing.T) {

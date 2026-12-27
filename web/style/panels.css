@@ -26,3 +26,161 @@
     -webkit-tap-highlight-color: initial;
   }
 }
+
+.bead-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bead-id {
+  font-weight: 700;
+}
+
+.bead-panel [data-part="close"] {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.bead-title {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.bead-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.bead-tag {
+  max-width: 100%;
+  padding: 1px 6px;
+  font-size: 13px;
+  border: 1px solid var(--ink-muted);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+}
+
+.bead-status,
+.bead-label {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.bead-field {
+  margin-top: 10px;
+}
+
+.bead-panel [data-part="error"] {
+  margin-top: 8px;
+  color: var(--error-ink);
+}
+
+/* panelBorder in web/src/Scroll.elm, which scrolls a line of a file into view,
+   must match the width of .file-panel's top border. */
+.file-panel {
+  position: fixed;
+  top: var(--below-bar);
+  right: 340px;
+  width: 480px;
+  max-width: calc(100vw - 360px);
+  max-height: calc(100vh - var(--below-bar) - var(--sync-room));
+  overflow-y: auto;
+  padding: 8px 12px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  z-index: 10;
+}
+
+.file-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-path {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.file-panel [data-part="close"] {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.file-text {
+  margin-top: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.file-text [data-marked="true"] {
+  background: var(--focused-ground);
+  box-shadow: -3px 0 0 var(--focused-line);
+}
+
+.file-text-coloured {
+  background: var(--code-ground);
+  color: var(--code-ink);
+  padding: 4px 8px;
+}
+
+/* The light scheme's marked ground is unreadable under zenburn's ink. A darker
+   ground keeps every code ink's contrast; the outline and bar make it seen. */
+.file-text-coloured [data-marked="true"] {
+  background: var(--code-marked);
+  box-shadow: -3px 0 0 var(--code-keyword);
+  outline: 1px solid var(--code-keyword);
+}
+
+.file-panel [data-part="error"] {
+  margin-top: 8px;
+  color: var(--error-ink);
+}
+
+.guide-flow .file-panel {
+  position: static;
+  width: auto;
+  max-width: none;
+}
+
+.guide-flow .bead-panel {
+  position: static;
+  width: auto;
+  max-width: none;
+}
+
+/* A tag looks the same in an epic's heading as on a bead's row, and wraps
+   whole. */
+[data-piece="backlog-project"] .bead-tag {
+  flex: none;
+  font-weight: normal;
+}
+
+[data-piece="backlog-project"] [data-place="focused"] .bead-tag {
+  border-color: var(--focused-muted);
+}
+
+@media (max-width: 600px) {
+  .bead-panel,
+  .file-panel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+}

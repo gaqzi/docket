@@ -228,7 +228,7 @@ scrollIntoViewIn containerId id =
 
 
 {-| The width of the scrolled panel's top border, in pixels. It must match the
-top border of .file-panel in web/style/panels-file.css.
+top border of .file-panel in web/style/panels.css.
 -}
 panelBorder : Float
 panelBorder =

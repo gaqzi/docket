@@ -4,9 +4,7 @@
   .report-box,
   .start-box,
   .unsent-reports,
-  .report-list,
-  .bead-panel,
-  .file-panel {
+  .report-list {
     left: 8px;
     right: 8px;
     width: auto;

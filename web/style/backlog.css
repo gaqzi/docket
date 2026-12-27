@@ -265,14 +265,3 @@ input[data-part="find"] {
     padding-left: 16px;
   }
 }
-
-/* A tag looks the same in an epic's heading as on a bead's row, and wraps
-   whole. */
-[data-piece="backlog-project"] .bead-tag {
-  flex: none;
-  font-weight: normal;
-}
-
-[data-piece="backlog-project"] [data-place="focused"] .bead-tag {
-  border-color: var(--focused-muted);
-}

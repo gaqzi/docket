@@ -1,3 +1,32 @@
+// The black-box tests of the command's basics: a start refused on a log line it
+// cannot read, the default log path, the exit status and stderr of -h, a flag
+// mistake and an address it cannot listen on, a served request counted at
+// /metrics, and a session's withdrawal over HTTP, also in a log read at start.
+//
+// The command's other cases are in these files of cmd/docket:
+//   - close_test.go: a cancel ends a bd lookup that never answers
+//   - home_test.go: the board's home, taken from HOME
+//   - listen_test.go: no tests, only a stand-in for net.Listen
+//   - machine_interfaces_test.go: IPv4 addresses are reported as IPv4
+//   - newfile_test.go: the daily log's new file, restart and deletion
+//   - notifications_test.go: at which Host names the board has the key
+//   - programs_test.go: the 5-second limit on a run of bd and of git
+//   - push_test.go: posted asks reach a device's push service
+//   - readme_test.go: the README's steps to reproduce a report
+//   - resolver_test.go: MagicDNS lookups and Tailscale's resolver
+//   - rex_stop_test.go: a stop while rex is in a step, and the start after it
+//   - run_test.go: the addresses, Host names, origins and URL of a run, a
+//     cut-off log line and a landed session's hand-off
+//   - serve_test.go: how serve ends on a cancel or a failing listener
+//   - sessions_test.go: the work-status records found through -sessions
+//   - stop_test.go: what the binary finishes and cuts at a stop signal
+//   - unreadable_test.go: a folder it cannot read
+//
+// internal/cmdline tests the flags: what each sets, the usage text and which
+// command lines are mistakes. internal/listen tests the addresses to listen on,
+// the Host names to accept and the page's URL. internal/server tests what
+// docket serves, logs and runs.
+
 package main_test
 
 import (

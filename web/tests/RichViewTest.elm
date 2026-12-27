@@ -1,11 +1,12 @@
 module RichViewTest exposing (suite)
 
 import Board
+import CardView exposing (Answer(..))
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
-import Piece exposing (Answer(..))
+import Piece
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import Test exposing (Test, describe, test)
@@ -536,7 +537,7 @@ optionBox change shown =
 cardAt : Maybe String -> (Board.Card -> Board.Card) -> Query.Single Msg
 cardAt shown change =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
 
@@ -544,7 +545,7 @@ cardAt shown change =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | card = change Fixtures.card
             , answer = Open

@@ -6,13 +6,14 @@ it is passed. Beside them stand the helpers that several of the drawing tests
 use.
 -}
 
+import CardView exposing (Answer(..), Place(..))
 import Controls
 import Fixtures
 import Html
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Outbox
-import Piece exposing (Activity(..), Answer(..), Place(..))
+import Piece exposing (Activity(..))
 import RichView
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -20,7 +21,7 @@ import Test.Html.Selector exposing (exactText)
 import TestQuery exposing (dataPiece)
 
 
-cardConfig : msg -> Piece.CardConfig msg
+cardConfig : msg -> CardView.CardConfig msg
 cardConfig msg =
     { position = 1
     , card = Fixtures.card
@@ -39,7 +40,7 @@ cardConfig msg =
     , onFieldFocus = msg
     , onFieldBlur = msg
     , onPress = Decode.succeed msg
-    , earlier = { content = Piece.EarlierShort, onPress = msg }
+    , earlier = { content = CardView.EarlierShort, onPress = msg }
     , above = ""
     , shift = Nothing
     , optionKeys = [ "a", "b" ]

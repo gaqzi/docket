@@ -1,4 +1,4 @@
-module PieceFollowsTest exposing (suite)
+module CardFollowsTest exposing (suite)
 
 {-| A card that follows an earlier ask shows that ask's question and answer
 above its own question. The quote is a button that opens the whole earlier
@@ -6,10 +6,10 @@ card in its place.
 -}
 
 import Board
+import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
-import Piece exposing (Answer(..), Place(..))
 import RichText
 import RichView
 import Test exposing (Test, describe, test)
@@ -76,7 +76,7 @@ suite =
                     |> Query.hasNot [ dataPart "follows" ]
         , test "the short quote is one button, closed, holding the question and the answer and nothing else" <|
             \_ ->
-                quoteWith Piece.EarlierShort follower
+                quoteWith CardView.EarlierShort follower
                     |> Expect.all
                         [ childrenAre [ Holds (tag "button") ]
                         , Query.find [ tag "button" ]
@@ -87,13 +87,13 @@ suite =
                         ]
         , test "a press on the short quote sends the press" <|
             \_ ->
-                quoteWith Piece.EarlierShort follower
+                quoteWith CardView.EarlierShort follower
                     |> Query.find [ tag "button" ]
                     |> Event.simulate Event.click
                     |> Event.expect Pressed
         , test "a quote that names no card is not a button" <|
             \_ ->
-                quoteWith Piece.EarlierShort { follower | follows = Just { card = "", question = "Which port?", answer = "9090" } }
+                quoteWith CardView.EarlierShort { follower | follows = Just { card = "", question = "Which port?", answer = "9090" } }
                     |> Expect.all
                         [ Query.findAll [ tag "button" ] >> Query.count (Expect.equal 0)
                         , Query.findAll [ expanded "false" ] >> Query.count (Expect.equal 0)
@@ -117,8 +117,8 @@ suite =
                                     , Query.hasNot [ dataPart "follows-briefing" ]
                                     ]
                 )
-                [ { name = "on its way", content = Piece.EarlierLoading, says = "Loading" }
-                , { name = "refused", content = Piece.EarlierRefused "thread c1 is no longer in docket's log files", says = "thread c1 is no longer in docket's log files" }
+                [ { name = "on its way", content = CardView.EarlierLoading, says = "Loading" }
+                , { name = "refused", content = CardView.EarlierRefused "thread c1 is no longer in docket's log files", says = "thread c1 is no longer in docket's log files" }
                 ]
             )
         , test "the open quote shows the question, briefing, options, suggestion and details in that order" <|
@@ -321,10 +321,10 @@ paragraph words =
 -}
 opened : String -> Board.Card -> Query.Single Heard
 opened answer card =
-    quoteWith (Piece.EarlierShown card) { follower | follows = Just { card = "c1", question = "Which port?", answer = answer } }
+    quoteWith (CardView.EarlierShown card) { follower | follows = Just { card = "c1", question = "Which port?", answer = answer } }
 
 
-quoteWith : Piece.Earlier -> Board.Card -> Query.Single Heard
+quoteWith : CardView.Earlier -> Board.Card -> Query.Single Heard
 quoteWith content card =
     drawnCard Open content card
         |> Query.find [ dataPart "follows" ]
@@ -355,13 +355,13 @@ following question answer =
 
 shown : Answer -> Board.Card -> Query.Single Heard
 shown answer card =
-    drawnCard answer Piece.EarlierShort card
+    drawnCard answer CardView.EarlierShort card
 
 
-drawnCard : Answer -> Piece.Earlier -> Board.Card -> Query.Single Heard
+drawnCard : Answer -> CardView.Earlier -> Board.Card -> Query.Single Heard
 drawnCard answer content card =
     let
-        base : Piece.CardConfig Heard
+        base : CardView.CardConfig Heard
         base =
             ViewFixtures.cardConfig Other
 
@@ -369,7 +369,7 @@ drawnCard answer content card =
         links =
             ViewFixtures.links Other
     in
-    Piece.card
+    CardView.card
         { base
             | card = card
             , answer = answer

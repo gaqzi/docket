@@ -3,6 +3,7 @@ module Guide exposing (view)
 import BacklogTab
 import Bead exposing (Bead)
 import Board
+import CardView exposing (Answer(..), Place(..))
 import Connection
 import Controls
 import FileContent
@@ -10,7 +11,7 @@ import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import Panels
-import Piece exposing (Activity(..), Answer(..), Place(..))
+import Piece exposing (Activity(..))
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import Time
@@ -328,7 +329,7 @@ viewSample noop sample =
 
 viewSampleCard : msg -> Int -> Answer -> Place -> Bool -> String -> Html msg
 viewSampleCard noop position answer place detailsOpen kind =
-    Piece.card
+    CardView.card
         { position = position
         , card = { sampleCard | kind = kind }
         , answer = answer
@@ -350,7 +351,7 @@ viewSampleCard noop position answer place detailsOpen kind =
         , typed = ""
         , links = sampleLinks noop
         , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = noop }
+        , earlier = { content = CardView.EarlierShort, onPress = noop }
         , above = ""
         }
 

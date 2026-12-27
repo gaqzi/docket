@@ -1,6 +1,7 @@
 module RichViewFileTest exposing (suite)
 
 import Board
+import CardView
 import Expect
 import FileContent exposing (FileContent(..))
 import Fixtures exposing (emptyDetail)
@@ -344,7 +345,7 @@ marked =
 cardWith : (Board.Card -> Board.Card) -> Query.Single Msg
 cardWith change =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
 
@@ -352,7 +353,7 @@ cardWith change =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True

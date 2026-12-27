@@ -1,10 +1,10 @@
 module ControlsTest exposing (suite)
 
+import CardView exposing (Answer(..))
 import Controls
 import Expect
 import Fixtures
 import Json.Encode as Encode
-import Piece exposing (Answer(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -96,11 +96,11 @@ textBoxes =
       , draw =
             \shift ->
                 let
-                    config : Piece.CardConfig Msg
+                    config : CardView.CardConfig Msg
                     config =
                         ViewFixtures.cardConfig OtherMsg
                 in
-                Piece.card { config | position = 2, card = Fixtures.cardWithDetail, answer = Open, onEnter = EnteredMsg, shift = shift }
+                CardView.card { config | position = 2, card = Fixtures.cardWithDetail, answer = Open, onEnter = EnteredMsg, shift = shift }
                     |> Query.fromHtml
                     |> Query.find [ tag "textarea" ]
       }

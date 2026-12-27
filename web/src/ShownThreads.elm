@@ -5,12 +5,12 @@ attention is among their cards. Every function here is pure.
 -}
 
 import Board exposing (Board, Card, Session, Status(..))
+import CardView
 import Dict exposing (Dict)
 import DrawnBoard exposing (drawnCard, stackRemovals)
 import Keys
 import Layout exposing (Layout)
 import Marks
-import Piece
 import Removals
 import Sync
 
@@ -171,20 +171,20 @@ hasStack model id =
 {-| Where the owner's attention is on a card, held to the shape the card had when
 a press not yet released began, where that differs.
 -}
-placeOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : Piece.Drawn }) } -> Card -> Piece.Place
+placeOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String, pressed : Maybe (Dict String { held | drawn : CardView.Drawn }) } -> Card -> CardView.Place
 placeOf model card =
     let
-        live : Piece.Place
+        live : CardView.Place
         live =
             livePlaceOf model card
     in
     case Maybe.map .drawn (Maybe.andThen (Dict.get card.id) model.pressed) of
         Just drawn ->
-            if drawn == Piece.drawnAs (answerOf (drawnCard model card)) live then
+            if drawn == CardView.drawnAs (answerOf (drawnCard model card)) live then
                 live
 
             else
-                Piece.Held drawn live
+                CardView.Held drawn live
 
         Nothing ->
             live
@@ -193,19 +193,19 @@ placeOf model card =
 {-| Where the owner's attention is on a card: typing in it, on it, the card to
 start with, or elsewhere.
 -}
-livePlaceOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String } -> Card -> Piece.Place
+livePlaceOf : { page | board : Board, sync : Sync.Queue, marks : Dict String Marks.Mark, layout : Layout, focused : Maybe String, typing : Maybe String, typed : Dict String String } -> Card -> CardView.Place
 livePlaceOf model card =
     if model.typing == Just card.id then
-        Piece.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
+        CardView.Typing (Maybe.withDefault "" (Dict.get card.id model.typed))
 
     else if model.focused == Just card.id then
-        Piece.Focused
+        CardView.Focused
 
     else if model.focused == Nothing && startHere model == Just card.id then
-        Piece.StartHere
+        CardView.StartHere
 
     else
-        Piece.NoPlace
+        CardView.NoPlace
 
 
 {-| The card to start with: the first open card in the order the page draws them.
@@ -221,18 +221,18 @@ startHere model =
 {-| How a card is answered: an answer equal to one of its options is picked,
 any other answer is typed.
 -}
-answerOf : Card -> Piece.Answer
+answerOf : Card -> CardView.Answer
 answerOf card =
     case card.status of
         Later ->
-            Piece.Parked
+            CardView.Parked
 
         Answered ->
             if List.member card.answer card.options then
-                Piece.Picked card.answer
+                CardView.Picked card.answer
 
             else
-                Piece.Typed card.answer
+                CardView.Typed card.answer
 
         _ ->
-            Piece.Open
+            CardView.Open

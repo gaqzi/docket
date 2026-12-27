@@ -2,6 +2,7 @@ module RichViewBeadTest exposing (suite)
 
 import Bead exposing (Bead)
 import Board
+import CardView
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html
@@ -405,7 +406,7 @@ cardWith change =
 cardWithPrefixes : List String -> (Board.Card -> Board.Card) -> Query.Single Msg
 cardWithPrefixes prefixes change =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
 
@@ -413,7 +414,7 @@ cardWithPrefixes prefixes change =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True

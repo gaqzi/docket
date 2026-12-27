@@ -5,12 +5,12 @@ that keeps it open while the mouse is down is ParkedHeldTest.elm.
 -}
 
 import Board
+import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
 import Json.Encode as Encode
 import Main
-import Piece exposing (Answer(..), Place(..))
 import RichText
 import RichView
 import Test exposing (Test, describe, test)
@@ -272,7 +272,7 @@ drawnCard =
 pieceOf : Board.Card -> Answer -> Place -> Query.Single Msg
 pieceOf card answer place =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig Other
 
@@ -280,7 +280,7 @@ pieceOf card answer place =
         links =
             ViewFixtures.links Other
     in
-    Piece.card
+    CardView.card
         { base
             | position = 2
             , card = card

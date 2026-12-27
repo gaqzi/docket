@@ -9,6 +9,7 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
+import CardView
 import Change
 import Connection
 import ConnectionRecord
@@ -94,7 +95,7 @@ type alias Model =
     , openUnits : Set ( String, String )
     , foldedProjects : Set String
     , optionDetails : Dict String String
-    , earlier : Dict String Piece.Earlier -- the open quotes, by the card above which each is
+    , earlier : Dict String CardView.Earlier -- the open quotes, by the card above which each is
     , focused : Maybe String
     , typing : Maybe String
     , pressed : Maybe (Dict String Held)
@@ -150,7 +151,7 @@ type alias LostThread =
 {-| How a press found a card drawn: its shape and its marks.
 -}
 type alias Held =
-    { drawn : Piece.Drawn
+    { drawn : CardView.Drawn
     , note : Note
     }
 
@@ -481,7 +482,7 @@ focusedIsSettled : Model -> Bool
 focusedIsSettled model =
     model.focused
         |> Maybe.andThen (shownCard model)
-        |> Maybe.map (\card -> answerOf (drawnCard model card) /= Piece.Open)
+        |> Maybe.map (\card -> answerOf (drawnCard model card) /= CardView.Open)
         |> Maybe.withDefault False
 
 
@@ -503,7 +504,7 @@ recordPress model =
                 |> List.map
                     (\card ->
                         ( card.id
-                        , { drawn = Piece.drawnAs (answerOf (drawnCard model card)) (placeOf model card)
+                        , { drawn = CardView.drawnAs (answerOf (drawnCard model card)) (placeOf model card)
                           , note = shownNote model card.id
                           }
                         )
@@ -1934,7 +1935,7 @@ openedSections msg before after =
                 |> Maybe.withDefault []
                 |> List.indexedMap Tuple.pair
                 |> List.filter (\( _, detail ) -> Set.member ( card, detail.title ) opened)
-                |> List.map (\( index, _ ) -> Piece.detailId card index)
+                |> List.map (\( index, _ ) -> CardView.detailId card index)
     in
     case msg of
         DetailsKeyed card ->
@@ -1945,7 +1946,7 @@ openedSections msg before after =
 
         OptionDetailsKeyed card option ->
             if Dict.get card after.optionDetails == Just option then
-                [ Piece.optionDetailsId card ]
+                [ CardView.optionDetailsId card ]
 
             else
                 []
@@ -2562,7 +2563,7 @@ cardIdsOf session board =
 blurButtons : String -> Model -> List (Effect msg)
 blurButtons card model =
     shownCard model card
-        |> Maybe.map Piece.buttonIds
+        |> Maybe.map CardView.buttonIds
         |> Maybe.withDefault []
         |> List.map (Dom.blur >> Task.attempt (\_ -> ()) >> Do)
 
@@ -2597,7 +2598,7 @@ fillBox card model =
 
     else
         case Maybe.map (drawnCard model >> answerOf) (shownCard model card) of
-            Just (Piece.Typed answer) ->
+            Just (CardView.Typed answer) ->
                 { model | typed = Dict.insert card answer model.typed }
 
             _ ->
@@ -3309,7 +3310,7 @@ step msg model =
                 ( { model | earlier = Dict.remove card model.earlier }, [] )
 
             else
-                ( { model | earlier = Dict.insert card Piece.EarlierLoading model.earlier }
+                ( { model | earlier = Dict.insert card CardView.EarlierLoading model.earlier }
                 , [ Ask (Api.earlierCardRequest model.page earlier) (Api.earlierCardResult >> EarlierLoaded card) ]
                 )
 
@@ -4716,7 +4717,7 @@ encodeHeld held =
 heldDecoder : Decoder Held
 heldDecoder =
     Decode.map2 Held
-        (Decode.map3 Piece.Drawn
+        (Decode.map3 CardView.Drawn
             (Decode.field "folded" Decode.bool)
             (Decode.field "controls" Decode.bool)
             (Decode.field "typed" (Decode.nullable Decode.string))
@@ -4901,7 +4902,7 @@ modelDecoder =
 
 {-| Nothing is written when no quote is open.
 -}
-encodeOpenQuotes : Dict String Piece.Earlier -> List ( String, Encode.Value )
+encodeOpenQuotes : Dict String CardView.Earlier -> List ( String, Encode.Value )
 encodeOpenQuotes quotes =
     if Dict.isEmpty quotes then
         []
@@ -4910,29 +4911,29 @@ encodeOpenQuotes quotes =
         [ ( "earlier", Encode.dict identity encodeEarlier quotes ) ]
 
 
-encodeEarlier : Piece.Earlier -> Encode.Value
+encodeEarlier : CardView.Earlier -> Encode.Value
 encodeEarlier content =
     case content of
-        Piece.EarlierShort ->
+        CardView.EarlierShort ->
             Encode.null
 
-        Piece.EarlierLoading ->
+        CardView.EarlierLoading ->
             Encode.object [ ( "loading", Encode.bool True ) ]
 
-        Piece.EarlierShown card ->
+        CardView.EarlierShown card ->
             Encode.object [ ( "card", Board.encodeCard card ) ]
 
-        Piece.EarlierRefused why ->
+        CardView.EarlierRefused why ->
             Encode.object [ ( "error", Encode.string why ) ]
 
 
-earlierDecoder : Decoder Piece.Earlier
+earlierDecoder : Decoder CardView.Earlier
 earlierDecoder =
     Decode.oneOf
-        [ Decode.null Piece.EarlierShort
-        , Decode.map (\_ -> Piece.EarlierLoading) (Decode.field "loading" Decode.bool)
-        , Decode.map Piece.EarlierShown (Decode.field "card" Board.cardDecoder)
-        , Decode.map Piece.EarlierRefused (Decode.field "error" Decode.string)
+        [ Decode.null CardView.EarlierShort
+        , Decode.map (\_ -> CardView.EarlierLoading) (Decode.field "loading" Decode.bool)
+        , Decode.map CardView.EarlierShown (Decode.field "card" Board.cardDecoder)
+        , Decode.map CardView.EarlierRefused (Decode.field "error" Decode.string)
         ]
 
 
@@ -6500,7 +6501,7 @@ viewCard model session above position card =
     -- Lazy, with arguments that stay the same values across keystrokes in
     -- another card, so typing redraws only the card typed in.
     let
-        place : Piece.Place
+        place : CardView.Place
         place =
             placeOf model card
 
@@ -6509,9 +6510,9 @@ viewCard model session above position card =
             inputsOf above (Dict.get card.id model.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.typed))
 
         -- The value the model holds, not a new one, so that lazy sees it as is.
-        earlier : Piece.Earlier
+        earlier : CardView.Earlier
         earlier =
-            Maybe.withDefault Piece.EarlierShort (Dict.get card.id model.earlier)
+            Maybe.withDefault CardView.EarlierShort (Dict.get card.id model.earlier)
 
         seat : Int
         seat =
@@ -6639,36 +6640,36 @@ takeSized inputs =
             ( Nothing, rest )
 
 
-lazyCardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+lazyCardView : Session -> Int -> Card -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
 lazyCardView =
     Html.Lazy.lazy8 (\session seat card place inputs open earlier prefixes -> cardView session seat card place inputs open earlier prefixes)
 
 
-cardView : Session -> Int -> Card -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+cardView : Session -> Int -> Card -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
 cardView session seat card place inputs open earlier prefixes =
-    Piece.card (cardConfig session seat card place inputs open earlier prefixes)
+    CardView.card (cardConfig session seat card place inputs open earlier prefixes)
 
 
-lazyMarkedCardView : Session -> Int -> Marks.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+lazyMarkedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
 lazyMarkedCardView =
     Html.Lazy.lazy8 (\session seat mark place inputs open earlier prefixes -> markedCardView session seat mark place inputs open earlier prefixes)
 
 
-markedCardView : Session -> Int -> Marks.Mark -> Piece.Place -> String -> Set ( String, String ) -> Piece.Earlier -> List String -> Html Msg
+markedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
 markedCardView session seat mark place inputs open earlier prefixes =
-    Piece.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
+    CardView.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
 
 
 cardConfig :
     Session
     -> Int
     -> Card
-    -> Piece.Place
+    -> CardView.Place
     -> String
     -> Set ( String, String )
-    -> Piece.Earlier
+    -> CardView.Earlier
     -> List String
-    -> Piece.CardConfig Msg
+    -> CardView.CardConfig Msg
 cardConfig session seat card place inputs open earlier prefixes =
     let
         ( position, shift ) =
@@ -6710,17 +6711,17 @@ cardConfig session seat card place inputs open earlier prefixes =
 folded since it asked stays folded. A good reply also replaces a refusal, as
 the failure may be of an earlier press's request.
 -}
-withEarlierResult : String -> Result String Card -> Dict String Piece.Earlier -> Dict String Piece.Earlier
+withEarlierResult : String -> Result String Card -> Dict String CardView.Earlier -> Dict String CardView.Earlier
 withEarlierResult card result quotes =
     case ( Dict.get card quotes, result ) of
-        ( Just Piece.EarlierLoading, Ok shown ) ->
-            Dict.insert card (Piece.EarlierShown shown) quotes
+        ( Just CardView.EarlierLoading, Ok shown ) ->
+            Dict.insert card (CardView.EarlierShown shown) quotes
 
-        ( Just (Piece.EarlierRefused _), Ok shown ) ->
-            Dict.insert card (Piece.EarlierShown shown) quotes
+        ( Just (CardView.EarlierRefused _), Ok shown ) ->
+            Dict.insert card (CardView.EarlierShown shown) quotes
 
-        ( Just Piece.EarlierLoading, Err why ) ->
-            Dict.insert card (Piece.EarlierRefused why) quotes
+        ( Just CardView.EarlierLoading, Err why ) ->
+            Dict.insert card (CardView.EarlierRefused why) quotes
 
         _ ->
             quotes

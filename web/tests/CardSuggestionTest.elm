@@ -1,10 +1,10 @@
-module PieceSuggestionTest exposing (suite)
+module CardSuggestionTest exposing (suite)
 
 import Board
+import CardView
 import Expect
 import Fixtures
 import Html.Attributes
-import Piece
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import Test exposing (Test, describe, test)
@@ -330,7 +330,7 @@ goesBelow ( name, first, drawn ) =
 cardOf : (Board.Card -> Board.Card) -> Query.Single Msg
 cardOf change =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
 
@@ -338,7 +338,7 @@ cardOf change =
         links =
             ViewFixtures.links OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | card = change Fixtures.card
             , details = \_ -> True

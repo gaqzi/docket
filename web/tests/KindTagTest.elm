@@ -8,11 +8,11 @@ ParkedFoldTest.elm's parked one.
 -}
 
 import Board
+import CardView exposing (Answer(..), Place(..))
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
 import Main
-import Piece exposing (Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id)
@@ -117,11 +117,11 @@ heading answer place =
         card =
             Fixtures.card
 
-        base : Piece.CardConfig ()
+        base : CardView.CardConfig ()
         base =
             ViewFixtures.cardConfig ()
     in
-    Piece.card
+    CardView.card
         { base
             | card = { card | kind = "Spike" }
             , answer = answer

@@ -1,12 +1,12 @@
 module CardViewTest exposing (suite)
 
 import Board
+import CardView exposing (Answer(..), Place(..))
 import Controls
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
 import Json.Encode as Encode
-import Piece exposing (Answer(..), Place(..))
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -316,7 +316,7 @@ cardSuite =
             , test "each detail has an id from the card's id and its place in the card's details, one title or not" <|
                 \_ ->
                     let
-                        config : Piece.CardConfig Msg
+                        config : CardView.CardConfig Msg
                         config =
                             cardConfig NoPlace (\_ -> False) Open
 
@@ -324,7 +324,7 @@ cardSuite =
                         card =
                             Fixtures.cardWithDetail
                     in
-                    Piece.card { config | card = { card | details = card.details ++ card.details } }
+                    CardView.card { config | card = { card | details = card.details ++ card.details } }
                         |> Query.fromHtml
                         |> Query.findAll [ tag "details" ]
                         |> Expect.all
@@ -584,11 +584,11 @@ keycapSuite =
 cardWithoutDetails : Place -> Query.Single Msg
 cardWithoutDetails place =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | position = 2
             , card = Fixtures.card
@@ -604,11 +604,11 @@ optionDetailsCardAt place =
         base =
             Fixtures.card
 
-        config : Piece.CardConfig Msg
+        config : CardView.CardConfig Msg
         config =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { config
             | position = 2
             , card =
@@ -631,11 +631,11 @@ optionDetailsOnDCardAt place =
         base =
             Fixtures.card
 
-        config : Piece.CardConfig Msg
+        config : CardView.CardConfig Msg
         config =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { config
             | position = 2
             , card =
@@ -659,11 +659,11 @@ optionDetailsOnECardAt place =
         base =
             Fixtures.card
 
-        config : Piece.CardConfig Msg
+        config : CardView.CardConfig Msg
         config =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { config
             | position = 2
             , card =
@@ -679,12 +679,12 @@ optionDetailsOnECardAt place =
         |> Query.fromHtml
 
 
-cardIn : Piece.Answer -> Query.Single Msg
+cardIn : CardView.Answer -> Query.Single Msg
 cardIn =
     cardWith (\_ -> False)
 
 
-cardWith : (String -> Bool) -> Piece.Answer -> Query.Single Msg
+cardWith : (String -> Bool) -> CardView.Answer -> Query.Single Msg
 cardWith details answer =
     cardAt NoPlace details answer
 
@@ -694,16 +694,16 @@ cardPlaced place =
     cardAt place (\_ -> False) Open
 
 
-cardAt : Place -> (String -> Bool) -> Piece.Answer -> Query.Single Msg
+cardAt : Place -> (String -> Bool) -> CardView.Answer -> Query.Single Msg
 cardAt place details answer =
-    Piece.card (cardConfig place details answer)
+    CardView.card (cardConfig place details answer)
         |> Query.fromHtml
 
 
-cardConfig : Place -> (String -> Bool) -> Piece.Answer -> Piece.CardConfig Msg
+cardConfig : Place -> (String -> Bool) -> CardView.Answer -> CardView.CardConfig Msg
 cardConfig place details answer =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
     in
@@ -731,11 +731,11 @@ cardConfig place details answer =
 optionBoxCard : Maybe String -> Query.Single Msg
 optionBoxCard shown =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | position = 2
             , card = { cardWithOptionDetails | options = [ "8080", "9090" ] }
@@ -766,11 +766,11 @@ cardWithOptionDetails =
 cardTyped : String -> Place -> Query.Single Msg
 cardTyped typed place =
     let
-        base : Piece.CardConfig Msg
+        base : CardView.CardConfig Msg
         base =
             ViewFixtures.cardConfig OtherMsg
     in
-    Piece.card
+    CardView.card
         { base
             | position = 2
             , card = Fixtures.cardWithDetail

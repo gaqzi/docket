@@ -2,6 +2,7 @@ module AnswerTest exposing (suite)
 
 import Api
 import Board exposing (Status(..))
+import CardView
 import Dict
 import Expect
 import Fixtures exposing (card, emptyBoard, emptyDetail)
@@ -9,7 +10,6 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
-import Piece
 import RichText
 import Set
 import ShownThreads
@@ -31,10 +31,10 @@ suite =
                     test name <|
                         \_ -> ShownThreads.answerOf c |> Expect.equal want
                 )
-                [ ( "an open card is open", card, Piece.Open )
-                , ( "a later card is parked", { card | status = Later }, Piece.Parked )
-                , ( "an answer equal to an option is picked", { card | status = Answered, answer = "9090" }, Piece.Picked "9090" )
-                , ( "an answer that is no option is typed", { card | status = Answered, answer = "no, drop it" }, Piece.Typed "no, drop it" )
+                [ ( "an open card is open", card, CardView.Open )
+                , ( "a later card is parked", { card | status = Later }, CardView.Parked )
+                , ( "an answer equal to an option is picked", { card | status = Answered, answer = "9090" }, CardView.Picked "9090" )
+                , ( "an answer that is no option is typed", { card | status = Answered, answer = "no, drop it" }, CardView.Typed "no, drop it" )
                 ]
             )
         , test "the send button reads Send 0 answers and is disabled when nothing is answered" <|

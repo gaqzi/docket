@@ -265,5 +265,5 @@ openedScrollTarget viewport card sections =
 -}
 cardElementId : String -> String
 cardElementId card =
-    -- "card-" is the prefix Piece.card gives a card's id.
+    -- "card-" is the prefix CardView.card gives a card's id.
     "card-" ++ card

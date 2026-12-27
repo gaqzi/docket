@@ -1,6 +1,6 @@
 module TabsTest exposing (suite)
 
-{-| The Threads, Work and Backlog tabs: switching between them, what each shows,
+{-| The Threads, Work, Backlog and Feed tabs: switching between them, what each shows,
 the Work tab's count, and which one a report restores.
 -}
 
@@ -15,6 +15,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Piece
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -25,7 +26,7 @@ import Time
 
 suite : Test
 suite =
-    describe "the Threads, Work and Backlog tabs"
+    describe "the Threads, Work, Backlog and Feed tabs"
         [ switching
         , screens
         , noAgents
@@ -37,6 +38,7 @@ suite =
         , keys
         , reports
         , waitingSessions
+        , namesRoom
         ]
 
 
@@ -482,6 +484,7 @@ keys =
     describe "keys on the tabs that show no thread"
         (List.map keysOn
             [ { tab = "Work", to = toWork, list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
+            , { tab = "the feed", to = Main.TabOpened "feed", list = { name = "the page's keys only", groups = 1, rows = pageKeys } }
             , { tab = "the backlog"
               , to = toBacklog
               , list =
@@ -677,6 +680,25 @@ waitingSessions =
                 ]
             )
         ]
+
+
+namesRoom : Test
+namesRoom =
+    describe "the room the tabs say their names take"
+        (List.map
+            (\row ->
+                test row.name <|
+                    \_ ->
+                        Piece.tabs { current = "board", waiting = Just row.waiting, blocked = 1, idle = 0, ready = Just 1, unread = row.unread, onOpen = identity }
+                            |> Query.fromHtml
+                            |> Query.has [ attribute (Html.Attributes.attribute "data-names" row.want) ]
+            )
+            [ { name = "names of 48 characters together are short", waiting = 1, unread = 0, want = "short" }
+            , { name = "names of 49 characters together are full", waiting = 10, unread = 0, want = "full" }
+            , { name = "names of 52 characters together are still full", waiting = 1, unread = 1, want = "full" }
+            , { name = "names of 53 characters together are long", waiting = 10, unread = 1, want = "long" }
+            ]
+        )
 
 
 {-| The threads, with the waiting session's message opened by the owner.
@@ -1058,10 +1080,11 @@ tabsRead threads work current =
         [ Query.find [ piece "tabs" ]
             >> Query.findAll [ tag "a" ]
             >> Expect.all
-                [ Query.count (Expect.equal 3)
+                [ Query.count (Expect.equal 4)
                 , Query.index 0 >> Query.has [ attribute (Html.Attributes.href "/"), exactText threads ]
                 , Query.index 1 >> Query.has [ attribute (Html.Attributes.href "/work"), exactText work ]
                 , Query.index 2 >> Query.has [ attribute (Html.Attributes.href "/backlog"), exactText "Backlog" ]
+                , Query.index 3 >> Query.has [ attribute (Html.Attributes.href "/feed"), exactText "Feed" ]
                 ]
         , currentTab current
         ]
@@ -1084,7 +1107,7 @@ currentTab current =
                                 Query.hasNot [ ariaCurrent ]
                            )
                 )
-                [ "/", "/work", "/backlog" ]
+                [ "/", "/work", "/backlog", "/feed" ]
             )
 
 

@@ -195,6 +195,16 @@ func status(seq int, unit, standing string) log.Line {
 	return line(seq, "docket", board.ActionStatus, `{"unit":"`+unit+`","project":"/work/shop","standing":"`+standing+`"}`)
 }
 
+// posting is a session putting an entry on the feed.
+func posting(seq int, session, id, name, title string) log.Line {
+	return line(seq, session, "feed.posted", `{"id":"`+id+`","project":"/work/shop","name":"`+name+`","title":"`+title+`","text":"All green."}`)
+}
+
+// reading is the owner marking the entry read.
+func reading(seq int, id string) log.Line {
+	return line(seq, "p1", "feed.read", `{"id":"`+id+`"}`)
+}
+
 // readSample is the text of each state file in the folder.
 func readSample(t *testing.T, folder string) map[string][]byte {
 	t.Helper()

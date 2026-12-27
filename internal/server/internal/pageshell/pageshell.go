@@ -294,6 +294,43 @@ function selectFocus(id) {
     wanted.select();
   });
 }
+// The page holds the entry being read itself, with the feed's scroll anchoring
+// off, as some browsers have none. The old entries are still drawn here; the
+// frame asked for runs after Elm's draw. The first one still there that reached
+// below the bar moves on screen only by what the owner scrolled in between, or
+// goes under the bar when it started below the window.
+let feedHeld = false;
+function holdFeed() {
+  // Nothing is drawn while a correction waits for its frame, so its measure
+  // still holds, and a second correction would move the page twice.
+  if (feedHeld) return;
+  const drawn = Array.from(document.querySelectorAll('[data-piece="feed-entry"]'), (entry) => {
+    const {top, bottom} = entry.getBoundingClientRect();
+    return {entry, top, bottom, at: window.scrollY};
+  });
+  if (drawn.length === 0) return;
+  const barBottom = document.getElementById("bar").getBoundingClientRect().bottom;
+  feedHeld = true;
+  requestAnimationFrame(() => {
+    feedHeld = false;
+    const read = drawn.find(({entry, bottom}) => entry.isConnected && bottom > barBottom);
+    if (!read) return;
+    const top = read.entry.getBoundingClientRect().top;
+    // How far the draw moved the entry within the page.
+    const moved = top + window.scrollY - (read.top + read.at);
+    // Scrolling anyway would cancel a smooth scroll.
+    if (Math.abs(moved) < 1) return;
+    if (read.top >= window.innerHeight) {
+      window.scrollBy({top: top - barBottom, behavior: "instant"});
+      return;
+    }
+    // A draw that leaves the page shorter than the old scroll has had the
+    // browser clamp it already, so the move counts from the old one.
+    const end = document.documentElement.scrollHeight - window.innerHeight;
+    const from = read.at > end ? read.at : window.scrollY;
+    window.scrollTo({top: from + moved, behavior: "instant"});
+  });
+}
 function reportPush(done) {
   done
     .then((report) => report && app.ports.pushReported.send(report))
@@ -412,13 +449,14 @@ app.ports.reportStore.subscribe(runReportStore);
 app.ports.glide.subscribe(glide);
 app.ports.focusUnmoved.subscribe(focusUnmoved);
 app.ports.selectFocus.subscribe(selectFocus);
+app.ports.holdFeed.subscribe(holdFeed);
 app.ports.push.subscribe((ask) => reportPush(ask.on ? turnOnPush(ask.on) : turnOffPush()));
 reportPush(findPush());
 // Each tab has its own address and keeps the scroll position it was left at,
 // across a reload too. A report's address is no tab's.
 const scrollStoreName = "docket-scroll";
 // The history entry of a report left by a tab says which screen it showed.
-const screenPaths = {board: "/", work: "/work", backlog: "/backlog"};
+const screenPaths = {board: "/", work: "/work", backlog: "/backlog", feed: "/feed"};
 const screenAt = () => (history.state && history.state.screen) ||
   Object.keys(screenPaths).find((screen) => screenPaths[screen] === location.pathname) || "board";
 function readScroll() {
@@ -445,7 +483,7 @@ function returnTo(screen) {
   if (held === null) scrollOnceDrawn(y);
 }
 // The screens that draw each content the page reads.
-const screensDrawing = {board: ["board", "work"], backlog: ["backlog"]};
+const screensDrawing = {board: ["board", "work", "feed"], backlog: ["backlog"]};
 app.ports.screenRead.subscribe((content) => {
   const screens = screensDrawing[content];
   screens.forEach((screen) => readScreens.add(screen));

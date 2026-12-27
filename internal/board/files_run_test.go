@@ -12,8 +12,18 @@ import (
 // second of its states, docket was turned off in s11 while idle, s12 ended and
 // is idle again, and s13 was removed and goes on saying it is idle. s14 has a
 // name, and is idle with its message and its prompt in different rows; s2 has a
-// name too.
+// name too. Its last lines put two entries on the feed, of which f1 is read.
 func everyAction() []log.Line {
+	return timed(numbered(append(beforeTheFeed(),
+		posting(0, "s1", "f1", "", "Landed shop-12 on main"),
+		posting(0, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
+		reading(0, "f1"),
+	)...)...)
+}
+
+// beforeTheFeed is everyAction as it was before docket had a feed: what the
+// state files of the formats 1 to 4 were written from.
+func beforeTheFeed() []log.Line {
 	return timed(numbered(
 		line(0, "", log.ActionOpened, `{}`),
 		line(0, "docket", board.ActionKeys, `{"private":"abc"}`),
@@ -120,7 +130,8 @@ func everyAction() []log.Line {
 
 // nextDay is the file after that of everyAction, from the line after its last.
 // It takes out what is over with, and changes what it kept. s8 and s13, both
-// removed, leave, and s8 then asks again.
+// removed, leave, and s8 then asks again. It reads an entry of its own, so that
+// it follows beforeTheFeed too.
 func nextDay() []log.Line {
 	lines := []log.Line{
 		line(0, "", log.ActionOpened, `{}`),
@@ -185,6 +196,10 @@ func nextDay() []log.Line {
 		renamed(0, "s14", "k10", "Dark theme"),
 		renamed(0, "s2", "k11", "Port talk"),
 		renameSettled(0, "s2", "k11"),
+
+		posting(0, "s2", "f3", "Fix fonts", "Landed shop-14 on main"),
+		posting(0, "s7", "f4", "", "Landed shop-15 on main"),
+		reading(0, "f3"),
 	}
 	for i := range lines {
 		lines[i].Seq = len(everyAction()) + 1 + i

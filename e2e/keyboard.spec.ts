@@ -118,6 +118,7 @@ test("j moves to the next card, k back", async ({ page, request }) => {
       "Threads (9)",
       "Work",
       "Backlog (0 ready)",
+      "Feed",
     ]);
     await expect(bar(page).locator("#report-button")).toBeInViewport();
     await expect(page.locator('[data-part="summary"]')).not.toBeInViewport();

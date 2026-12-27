@@ -51,8 +51,8 @@ func (s *State) subscribe() []*subscriber {
 			ActionRemoved: s.planRemoved, ActionSessionLeft: s.planSessionLeft,
 			ActionSessionState: s.planSessionState, ActionDocketOff: s.planDocketOff, ActionSessionNamed: s.planNamed,
 			ActionRenamed: s.planRenamed, ActionRenameSettled: s.planRenameSettled,
-			ActionProjectKnown: s.planProjectKnown,
-			ActionStarted:      s.planStarted, ActionLinked: s.planLinked, ActionClosed: s.planClosed, ActionEnded: s.planEnded,
+			ActionProjectKnown: s.planProjectKnown, ActionFeedPosted: s.planFeedPosted,
+			ActionStarted: s.planStarted, ActionLinked: s.planLinked, ActionClosed: s.planClosed, ActionEnded: s.planEnded,
 			ActionLandRequested: s.planLand, ActionLandTyped: s.planLand, ActionLandFailed: s.planLand, ActionLandCalledOff: s.planLand,
 			ActionHandOffComplete: s.planLand, ActionHandOffPasted: s.planLand, ActionHandOffAskedAgain: s.planLand, ActionHandOffAskFailed: s.planLand,
 			ActionRestartOpening: s.planLand, ActionRestartFailed: s.planLand, ActionReplaced: s.planLand, ActionCloseFailed: s.planLand, ActionCloseLeft: s.planLand,
@@ -74,6 +74,9 @@ func (s *State) subscribe() []*subscriber {
 			ActionSchedulerEnded: s.scheduler.planEnded, ActionSchedulerLeft: s.scheduler.planLeft,
 			ActionSchedulerPasted: s.scheduler.planPasted, ActionSchedulerNudged: s.scheduler.planNudged,
 			ActionPosted: s.scheduler.planPosted,
+		}},
+		{name: FeedFile, format: 2, holds: &s.feed, takes: map[string]planner{
+			log.ActionOpened: planNothing, ActionFeedPosted: s.feed.planPosted, ActionFeedRead: s.feed.planRead,
 		}},
 	}
 }

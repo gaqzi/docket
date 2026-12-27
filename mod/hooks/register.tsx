@@ -11,6 +11,7 @@ import type { EngineInterface, PromptSubmitInput, Register, SessionState } from 
 const TOOL = 'mcp__docket__ask'
 const WITHDRAW = 'mcp__docket__withdraw'
 const LAND = 'mcp__docket__land'
+const FEED = 'mcp__docket__feed'
 // How often answers and messages are claimed and an unanswered state or off post
 // is sent again. Docket holds its reminder longer than this after its start:
 // reminderGrace in internal/server/handoff.go.
@@ -106,6 +107,18 @@ const LAND_SPEC = {
   description:
     'Has docket type "land the plane" into this session, which cleans up and ends it. Call it without asking the owner as soon as you are done: a task was given and is finished, or its rest is for a fresh session; nothing you started still runs; no thread of yours is outstanding; the owner has said yes or no to landing and pushing all work of yours that is not on main (ask on the docket first; a yes to landing on main covers its push unless they said no); and their last message here was a task or docket answers, not a question or remark.',
   inputSchema: { type: 'object', properties: {} },
+  isDeferred: false,
+} as const
+
+const FEED_SPEC = {
+  name: 'feed',
+  description:
+    "Puts one entry on the owner's feed: something that has happened that they should know about and need not answer, such as a landing. It stays there after this session is gone, until they mark it read. Not for progress, and not for anything they must answer: that is an ask. title: what happened, in one line. text: what they should know of it, in markdown.",
+  inputSchema: {
+    type: 'object',
+    properties: { title: text, text },
+    required: ['title', 'text'],
+  },
   isDeferred: false,
 } as const
 
@@ -673,6 +686,7 @@ export const register: Register = on => {
     await $.tool.register(SPEC)
     await $.tool.register(WITHDRAW_SPEC)
     await $.tool.register(LAND_SPEC)
+    await $.tool.register(FEED_SPEC)
     watch($)
     await $.command.register({
       name: 'docket',
@@ -760,7 +774,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  for (const tool of [TOOL, WITHDRAW]) {
+  for (const tool of [TOOL, WITHDRAW, FEED]) {
     on('tool.offer', { tool }, async $ => ({ isOffered: await isOn($), breakPromptCache: true }))
   }
   on('tool.offer', { tool: LAND }, async $ => ({
@@ -813,6 +827,23 @@ export const register: Register = on => {
       `api/sessions/${encodeURIComponent(await $.session.id())}/withdraw`,
       async () => ({ cards }),
       () => `Withdrew ${cards.join(', ')}. The owner no longer sees them, and their answers never arrive.`,
+    )
+  })
+
+  on('tool.call', { tool: FEED }, async ($, e) => {
+    const input = e as unknown as { title?: unknown; text?: unknown }
+
+    return relay(
+      $,
+      'feed',
+      'api/feed',
+      async () => ({
+        session: await $.session.id(),
+        project: await $.session.root(),
+        title: input.title,
+        text: input.text,
+      }),
+      () => "On the owner's feed.",
     )
   })
 

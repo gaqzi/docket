@@ -114,6 +114,8 @@ one JSON file for each kind of thing:
   on, the scheduler fills its free slots with ready work by priority,
   and has at most half the machine's CPUs, rounded down and at least
   one, in runs not yet done at once.
+- `feed.json`: the unread entries of the owner's feed, and the number of
+  the last entry.
 
 A line of the log puts an entry in and a later line takes it out;
 nothing else changes them, so the same lines always give the same files.

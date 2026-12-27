@@ -314,6 +314,7 @@ func TestState_a_closing_line_takes_the_entry_out_of_its_state_file(t *testing.T
 			line(4, "", log.ActionOpened, `{}`), `"k1"`},
 		{"a run long over", "scheduler", []log.Line{line(1, "scheduler", board.ActionSchedulerStarted, `{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w1"}`)},
 			line(2, "scheduler", "scheduler.left", `{"epic":"dk-2"}`), `"dk-30"`},
+		{"an entry marked read", "feed", []log.Line{posting(1, "s1", "f1", "", "Landed shop-12 on main")}, reading(2, "f1"), `shop-12`},
 		{"notifications off", "notifications", []log.Line{line(1, "p1", board.ActionNotifyOn, `{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}`)},
 			line(2, "p1", board.ActionNotifyOff, `{"endpoint":"https://push.example/a"}`), `push.example`},
 	}
@@ -393,6 +394,9 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"one of a later docket", "reports", `{"format":3,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 3"},
 		{"answers of a later docket", "answers", `{"format":4,"seq":90,"state":{}}`, nil, "answers.json has the unknown format 4"},
 		{"one with a field docket does not know", "notifications", `{"format":2,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
+		{"the feed's empty", "feed", "", []string{"feed.json is missing or empty"}, ""},
+		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
+		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -432,11 +436,11 @@ func TestLoad_trusts_a_whole_state_file_with_no_entries(t *testing.T) {
 // format 1. It is never changed: a later format comes with a sample of its own.
 // The lines of the next file, a line of today's among them, apply to what it
 // holds. It has no scheduler.json: the scheduler is empty, and takes the lines
-// of the next file.
+// of the next file. It has no feed.json either, and the feed starts empty.
 func TestLoad_reads_the_state_files_of_the_first_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-1")
-	want := apply(t, everyAction()...)
+	want := apply(t, beforeTheFeed()...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -465,7 +469,7 @@ func applyBoth(t *testing.T, want, got *board.State, lines []log.Line) {
 func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-2")
-	want := apply(t, everyAction()...)
+	want := apply(t, beforeTheFeed()...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -474,6 +478,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	delete(wantTexts, "answers")
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
+	delete(wantTexts, "feed")
 	delete(sampleTexts, "answers")
 	delete(sampleTexts, "sessions")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files of format 2 in the shape of the sample")
@@ -489,9 +494,9 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-3")
-	message := changed(messaged(len(everyAction())+1, "s14", "b3", "Continue"), "k9")
+	message := changed(messaged(len(beforeTheFeed())+1, "s14", "b3", "Continue"), "k9")
 	left := leftRemoved(message.Seq+1, "s8")
-	want := apply(t, append(everyAction(), message, left)...)
+	want := apply(t, append(beforeTheFeed(), message, left)...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
@@ -499,6 +504,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
+	delete(wantTexts, "feed")
 	delete(sampleTexts, "sessions")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
@@ -514,14 +520,15 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-4")
-	n := len(everyAction())
-	want := apply(t, append(everyAction(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))...)
+	n := len(beforeTheFeed())
+	want := apply(t, append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
 	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
 	delete(wantTexts, "sessions")
+	delete(wantTexts, "feed")
 	delete(sampleTexts, "sessions")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but sessions.json in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
@@ -536,14 +543,40 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-5")
-	n := len(everyAction())
-	before := append(everyAction(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
+	n := len(beforeTheFeed())
+	before := append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
 	want := apply(t, append(before, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
 		renameSettled(n+6, "s2", "k11"))...)...)
 
 	got, _, err := board.Load(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
+	wantTexts := asText(texts(t, want))
+	delete(wantTexts, "feed")
+	require.Equal(t, wantTexts, asText(sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-6 was written by the docket that first had a feed, with feed.json in
+// format 2: the lines of state-5, then the two entries of everyAction and the
+// read of the first. It is never changed either.
+func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-6")
+	n := len(beforeTheFeed())
+	before := append(beforeTheFeed(), switched(n+1, "true"), runStarted(n+2, "dk-2", "dk-30", "s9"), runStarted(n+3, "dk-8", "dk-31", "s1"))
+	want := apply(t, append(before, timed(renamed(n+4, "s14", "k10", "Dark theme"), renamed(n+5, "s2", "k11", "Port talk"),
+		renameSettled(n+6, "s2", "k11"),
+		posting(n+7, "s1", "f1", "", "Landed shop-12 on main"), posting(n+8, "s2", "f2", "Fix fonts", "Landed shop-13 on main"),
+		reading(n+9, "f1"))...)...)
+
+	got, damaged, err := board.Load(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
 	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
@@ -573,7 +606,7 @@ func TestLoad_the_state_files_of_an_older_docket_take_the_lines_it_wrote_after_t
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			after := withoutLeftData(nextDay())
-			want := apply(t, append(everyAction(), after...)...)
+			want := apply(t, append(beforeTheFeed(), after...)...)
 
 			got := begun(t, readSample(t, tt.sample), after)
 
@@ -650,7 +683,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-5/fields.txt")
+	want := linesOf(t, "testdata/state-6/fields.txt")
 
 	got := stateFields(board.New())
 

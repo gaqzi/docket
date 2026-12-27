@@ -1,9 +1,10 @@
-// Browser test of switching between the Threads, Work and Backlog tabs. It
-// alone proves what only a browser shows of the switch: a typed answer still in
+// Browser test of switching between the Threads, Work, Backlog and Feed tabs.
+// It alone proves what only a browser shows of the switch: a typed answer still in
 // its field after a trip to the backlog, the address with Back and Forward, the
 // address when a tab leaves a report reopened on Backlog and Back to it, each
 // tab's scroll position, kept across a reload, and left alone when a list
-// shorter on return grows again, a pick not yet sent kept across a reload of
+// shorter on return grows again, /feed reached by its tab, reloaded and left
+// with Back, a pick not yet sent kept across a reload of
 // /backlog and sent from there, a click outside a bead opened on Work or
 // Backlog, and a glide left for Backlog.
 //
@@ -11,7 +12,8 @@
 // browser, the keys and the key list on Work and Backlog, what each tab shows,
 // when the backlog is read, and reports are tested in web/tests. A pressed
 // notification showing Threads is a step of notifications.spec.ts, what Work
-// lists is work.spec.ts, and what the backlog lists is backlog.spec.ts.
+// lists is work.spec.ts, what the backlog lists is backlog.spec.ts, and reading
+// the feed is feed.spec.ts.
 
 import {
   test,
@@ -156,6 +158,8 @@ const workTab = (page: Page) =>
   tabs(page).getByRole("link", { name: /^Work( \(\d+ blocked\))?$/ });
 const backlogTab = (page: Page) =>
   tabs(page).getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ });
+const feedTab = (page: Page) =>
+  tabs(page).getByRole("link", { name: /^Feed( \(\d+\))?$/ });
 const thread = (page: Page) => page.locator("#card-c1");
 const field = (page: Page) => thread(page).getByRole("textbox");
 const beads = (page: Page) =>
@@ -170,6 +174,7 @@ const where = async (page: Page) => ({
   threads: await thread(page).isVisible(),
   work: await page.locator("#work").isVisible(),
   backlog: await beads(page).isVisible(),
+  feed: await page.locator('[data-piece="feed"]').isVisible(),
 });
 
 const onThreads = {
@@ -178,6 +183,7 @@ const onThreads = {
   threads: true,
   work: false,
   backlog: false,
+  feed: false,
 };
 const onWork = {
   path: "/work",
@@ -185,6 +191,7 @@ const onWork = {
   threads: false,
   work: true,
   backlog: false,
+  feed: false,
 };
 const onBacklog = {
   path: "/backlog",
@@ -192,6 +199,15 @@ const onBacklog = {
   threads: false,
   work: false,
   backlog: true,
+  feed: false,
+};
+const onFeed = {
+  path: "/feed",
+  current: ["Feed"],
+  threads: false,
+  work: false,
+  backlog: false,
+  feed: true,
 };
 
 // A report filed while Backlog showed, reopened.
@@ -368,6 +384,18 @@ test("the owner switches between the threads, Work and the backlog by tab", { ta
     await shows(page, onThreads);
     await page.goForward();
     await shows(page, onWork);
+  });
+
+  await test.step("Feed has its own address", async () => {
+    await page.goto(`${server.url}/`);
+    await shows(page, onThreads);
+    await feedTab(page).click();
+    await shows(page, onFeed);
+
+    await page.reload();
+    await shows(page, onFeed);
+    await page.goBack();
+    await shows(page, onThreads);
   });
 
   await test.step("a pick not yet sent when /backlog is reloaded is sent once", async () => {

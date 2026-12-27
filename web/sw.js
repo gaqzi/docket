@@ -4,7 +4,7 @@
 // that reached the device, never the board's data.
 const cacheName = "docket-page";
 // The addresses the page is loaded from, each with the view it starts at.
-const views = {"/": "board", "/work": "work", "/backlog": "backlog"};
+const views = {"/": "board", "/work": "work", "/backlog": "backlog", "/feed": "feed"};
 // How long a load waits for docket before it shows the kept page.
 const patience = 3000;
 // A download from which nothing has arrived for this long has stopped. It is as

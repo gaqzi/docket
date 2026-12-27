@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -1520,6 +1520,7 @@ type alias Links msg =
     , onBeadLeave : msg
     , project : String
     , onFile : String -> Maybe Int -> msg
+    , linkFiles : Bool -- False draws the names of files as plain text
     }
 
 
@@ -1540,6 +1541,7 @@ linksOf config =
     , onBeadLeave = config.onBeadLeave
     , project = config.project
     , onFile = config.onFile
+    , linkFiles = True
     }
 
 
@@ -1726,6 +1728,7 @@ eventLinks prefixes project =
     , onBeadLeave = LeaveBead
     , project = project
     , onFile = OpenFile
+    , linkFiles = True
     }
 
 
@@ -1838,7 +1841,26 @@ textLinks :
     }
     -> String
     -> List (Html msg)
-textLinks config text_ =
+textLinks config =
+    textSegments (\file -> fileLink config file [ text file.text ]) config
+
+
+{-| The text with its bead ids drawn as links, and each file path as the given
+function draws it.
+-}
+textSegments :
+    ({ text : String, path : String, line : Maybe Int } -> Html msg)
+    ->
+        { a
+            | prefixes : List String
+            , onBead : String -> msg
+            , onBeadHover : String -> Anchor -> msg
+            , onBeadLeave : msg
+            , project : String
+        }
+    -> String
+    -> List (Html msg)
+textSegments viewPath config text_ =
     Linkify.split config.project config.prefixes text_
         |> List.map
             (\segment ->
@@ -1850,8 +1872,25 @@ textLinks config text_ =
                         beadLink config beadId [ text beadId ]
 
                     FilePath file ->
-                        fileLink config file [ text file.text ]
+                        viewPath file
             )
+
+
+{-| A file path in a doc: a link to the file, or its pieces alone where files are
+not linked.
+-}
+docFile : Links msg -> { text : String, path : String, line : Maybe Int } -> List (Html msg) -> Html msg
+docFile links file children =
+    if links.linkFiles then
+        fileLink links file children
+
+    else
+        span [] children
+
+
+docText : Links msg -> String -> List (Html msg)
+docText links =
+    textSegments (\file -> docFile links file [ text file.text ]) links
 
 
 {-| The pieces of a text, each linked on its own.
@@ -2121,10 +2160,10 @@ inlineNode : Links msg -> Inline -> Node Inline msg
 inlineNode links inline =
     case inline of
         Text plain ->
-            Leaf (textLinks links plain)
+            Leaf (docText links plain)
 
         Code plain ->
-            Leaf [ code [] (textLinks links plain) ]
+            Leaf [ code [] (docText links plain) ]
 
         Emphasis inlines ->
             Branch inlines (\inside -> [ em [] inside ])
@@ -2217,7 +2256,7 @@ viewTokens links tokens =
                         [ beadLink links beadId (viewPieces pieces) ]
 
                     FilePath file ->
-                        [ fileLink links file (viewPieces pieces) ]
+                        [ docFile links file (viewPieces pieces) ]
             )
 
 
@@ -2530,13 +2569,14 @@ summaryLine counts =
         ++ " parked"
 
 
-{-| The links to the Threads, Work and Backlog tabs, the current screen's marked;
+{-| The links to the Threads, Work, Backlog and Feed tabs, the current screen's marked;
 Threads counts the threads waiting and Work the units and sessions that wait on
 the owner in their terminal, then the idle sessions, when there are any. Backlog counts the ready beads, none
-included, unless there is no count yet. A plain click sends
+included, unless there is no count yet. Feed counts the unread entries, when
+there are any. A plain click sends
 `onOpen` with the tab's screen; any other click is the browser's.
 -}
-tabs : { current : String, waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, onOpen : String -> msg } -> Html msg
+tabs : { current : String, waiting : Maybe Int, blocked : Int, idle : Int, ready : Maybe Int, unread : Int, onOpen : String -> msg } -> Html msg
 tabs config =
     let
         tab : { screen : String, address : String, name : String } -> Html msg
@@ -2588,11 +2628,96 @@ tabs config =
 
                 Nothing ->
                     "Backlog"
+
+        feedName : String
+        feedName =
+            if config.unread == 0 then
+                "Feed"
+
+            else
+                "Feed (" ++ String.fromInt config.unread ++ ")"
+
+        -- How much room the names take, which the style cannot measure.
+        length : String
+        length =
+            namesLength (String.length (threads ++ workName ++ backlogName ++ feedName))
     in
-    nav [ attribute "data-piece" "tabs", attribute "data-state" "default" ]
+    nav [ attribute "data-piece" "tabs", attribute "data-state" "default", attribute "data-names" length ]
         [ tab { screen = "board", address = "/", name = threads }
         , tab { screen = "work", address = "/work", name = workName }
         , tab { screen = "backlog", address = "/backlog", name = backlogName }
+        , tab { screen = "feed", address = "/feed", name = feedName }
+        ]
+
+
+{-| Which widths the tabs' names, of this many characters together, need a
+second line at: "long" ones on any phone, "full" ones on a narrow phone only.
+-}
+namesLength : Int -> String
+namesLength characters =
+    if characters > 52 then
+        "long"
+
+    else if characters > 48 then
+        "full"
+
+    else
+        "short"
+
+
+{-| The Feed tab: the given entries under their ids, or that there is nothing to
+read.
+-}
+feed : List ( String, Html msg ) -> Html msg
+feed entries =
+    let
+        ( state, shown ) =
+            if List.isEmpty entries then
+                ( "empty", [ ( "nothing", p [] [ text "Nothing to read" ] ) ] )
+
+            else
+                ( "default", entries )
+    in
+    Keyed.node "section" [ attribute "data-piece" "feed", attribute "data-state" state ] shown
+
+
+{-| An unread entry of the feed: its title, who posted it and when, its text, why
+docket refused to mark it read, and "Mark read".
+-}
+feedEntry :
+    { links : Links msg
+    , title : String
+    , titleDoc : RichText.Doc
+    , session : String
+    , project : String
+    , time : String
+    , doc : RichText.Doc
+    , refused : Maybe String
+    , onRead : msg
+    }
+    -> Html msg
+feedEntry config =
+    article [ attribute "data-piece" "feed-entry", attribute "data-state" "default" ]
+        [ div [ attribute "data-part" "title" ] [ richText config.links config.titleDoc ]
+        , div [ attribute "data-part" "about" ]
+            [ span [] [ text config.session ]
+            , span [] [ text config.project ]
+            , span [] [ text config.time ]
+            ]
+        , richText config.links config.doc
+        , case config.refused of
+            Just why ->
+                div [ attribute "data-part" "refused" ] [ text ("Not sent: " ++ why) ]
+
+            Nothing ->
+                text ""
+        , button
+            [ attribute "data-part" "mark-read"
+            , type_ "button"
+            , attribute "aria-label" ("Mark read " ++ config.title)
+            , onClick config.onRead
+            ]
+            [ text "Mark read" ]
         ]
 
 

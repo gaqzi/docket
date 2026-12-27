@@ -1,4 +1,4 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, renameRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, readEntryRequest, removeRequest, renameRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
@@ -72,6 +72,13 @@ changeRequest page changeId url body =
     , body = body
     , timeout = Just 10000
     }
+
+
+{-| Marks the feed's entry read.
+-}
+readEntryRequest : String -> String -> String -> Request
+readEntryRequest page changeId entry =
+    changeRequest page changeId ("/api/feed/" ++ entry ++ "/read") Nothing
 
 
 {-| Reads docket's answer to a change. A 408, a 429 and any failure to get an

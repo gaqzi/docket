@@ -14,6 +14,7 @@ import * as rules from './register'
 const TOOL = 'mcp__docket__ask' as const
 const WITHDRAW = 'mcp__docket__withdraw' as const
 const LAND = 'mcp__docket__land' as const
+const FEED = 'mcp__docket__feed' as const
 const BASE = 'http://127.0.0.1:4747/'
 const POLL_MS = 3000
 const ANSWERS = 'c1: 8080\n'
@@ -138,6 +139,8 @@ function serve(
         return reply(200, {})
       case 'POST api/asks':
         return reply(200, { ids: state.ids, url: base })
+      case 'POST api/feed':
+        return reply(200, { id: 'f1' })
       case 'POST api/sessions/s1/withdraw':
         return reply(200, { withdrawn: (body as { cards: string[] }).cards })
       case 'POST api/sessions/s1/started':
@@ -407,6 +410,57 @@ test('the land tool is registered with its description and no input fields', asy
   })
 })
 
+test('the feed tool is registered with its description, requiring a title and a text', async ($, on) => {
+  const registered: unknown[] = []
+  serve(on, docket(), [])
+  mock.clock(on)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', (_, e) => {
+    registered.push((e as unknown as { spec?: unknown }).spec ?? e)
+
+    return { value: { tool: TOOL } }
+  })
+  on('command.register', () => ({ value: { command: 'docket' } }))
+
+  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
+
+  const feed = registered.find(spec => (spec as { name: string }).name === 'feed') as
+    | { description: string; inputSchema: unknown }
+    | undefined
+  expect({ description: feed?.description, inputSchema: feed?.inputSchema }).toEqual({
+    description:
+      "Puts one entry on the owner's feed: something that has happened that they should know about and need not answer, such as a landing. It stays there after this session is gone, until they mark it read. Not for progress, and not for anything they must answer: that is an ask. title: what happened, in one line. text: what they should know of it, in markdown.",
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string' }, text: { type: 'string' } },
+      required: ['title', 'text'],
+    },
+  })
+})
+
+const ENTRY = {
+  title: 'Landed shop-12 on main',
+  text: '- **20 px** headings over 18 px, because the mockup has them',
+}
+const feedRequest = {
+  method: 'POST',
+  url: `${BASE}api/feed`,
+  body: { session: 's1', project: '/work/shop', ...ENTRY },
+  timeoutMs: 5000,
+}
+const ON_FEED = "On the owner's feed."
+
+test('a feed call posts the entry with the session and project, nothing else, and says it is on the feed', async ($, on) => {
+  const seen: Request[] = []
+  serve(on, docket(), seen)
+  mock.clock(on)
+
+  const result = answer(await $.tool.call({ tool: FEED, ...ENTRY }))
+
+  expect({ result, seen }).toEqual({ result: ON_FEED, seen: [{ ...feedRequest, change: seen[0]?.change }] })
+  expect(seen[0]?.change, 'the post should carry a Docket-Change id the docket accepts').toMatch(CHANGE)
+})
+
 // A land post is never sent again, as a second one could have the docket type
 // its message twice, and is given longer than the server takes to answer, 8 s.
 const landRequest = { method: 'POST', url: `${BASE}api/sessions/s1/land`, body: {}, timeoutMs: 10000 }
@@ -612,6 +666,13 @@ const restarts = [
     request: withdrawRequest,
     result: 'Withdrew c1. The owner no longer sees them, and their answers never arrive.',
   },
+  {
+    name: 'a feed call whose answer is lost is sent again 5 s later with the same change id',
+    input: { tool: FEED, ...ENTRY },
+    failures: 1,
+    request: feedRequest,
+    result: ON_FEED,
+  },
 ]
 
 for (const { name, input, failures, request, result } of restarts) {
@@ -645,6 +706,14 @@ const downs = [
     base: BASE,
     request: withdrawRequest,
     denial: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call withdraw again.',
+  },
+  {
+    name: 'a feed call to a docket that stays down is denied after the third retry, telling how to start it',
+    input: { tool: FEED, ...ENTRY },
+    env: {},
+    base: BASE,
+    request: feedRequest,
+    denial: 'docket is not running at http://127.0.0.1:4747/. Start it with `docket`, then call feed again.',
   },
   {
     name: 'the denial for a docket that stays down names DOCKET_URL with a trailing slash',
@@ -709,6 +778,14 @@ const refusals = [
     status: 409,
     body: { error: 'Already landing.' },
     denial: 'Already landing.',
+  },
+  {
+    name: "a feed call answered 400 is denied with the docket's message and not retried",
+    input: { tool: FEED, ...ENTRY },
+    path: 'api/feed',
+    status: 400,
+    body: { error: 'title is 201 bytes; the limit is 200.' },
+    denial: 'title is 201 bytes; the limit is 200.',
   },
 ]
 
@@ -901,16 +978,17 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
   })
 })
 
-const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND) =>
+const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND | typeof FEED) =>
   $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
 
 const allOffers = async ($: Mod) => ({
   ask: await offered($),
   withdraw: await offerOf($, WITHDRAW),
   land: await offerOf($, LAND),
+  feed: await offerOf($, FEED),
 })
 
-test('in a session started by hand, the withdraw tool is offered exactly when the ask tool is, and the land tool never', async ($, on) => {
+test('in a session started by hand, the withdraw and feed tools are offered exactly when the ask tool is, and the land tool never', async ($, on) => {
   const { clock } = await session($, on)
   const off = await allOffers($)
   await run($, 'on')
@@ -921,9 +999,9 @@ test('in a session started by hand, the withdraw tool is offered exactly when th
   const turnedOff = await allOffers($)
 
   expect({ off, turnedOn, turnedOff }).toEqual({
-    off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
-    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: WITHDRAWN },
-    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
+    off: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
+    turnedOn: { ask: OFFERED, withdraw: OFFERED, land: WITHDRAWN, feed: OFFERED },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
   })
 })
 
@@ -3036,10 +3114,10 @@ test('a session docket opened a tab for is told to land once done and offered th
   await run($, 'on')
   await clock.settle()
 
-  const all = { ask: OFFERED, withdraw: OFFERED, land: OFFERED }
+  const all = { ask: OFFERED, withdraw: OFFERED, land: OFFERED, feed: OFFERED }
   expect({ atStart, turnedOff, again: { started: prompts, offers: await allOffers($) } }).toEqual({
     atStart: { started: [TAB_ON_TURN], offers: all },
-    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN },
+    turnedOff: { ask: WITHDRAWN, withdraw: WITHDRAWN, land: WITHDRAWN, feed: WITHDRAWN },
     again: { started: [TAB_ON_TURN], offers: all },
   })
 })

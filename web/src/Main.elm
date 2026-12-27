@@ -278,6 +278,7 @@ type Msg
     | MessageSubmitted String
     | MessageCancelled String
     | MessagesDismissed String -- the session
+    | EntryReadPressed String -- the feed entry's id
     | RefusedMessageDismissed String -- the change's id
     | RenamePressed String String -- the session and the project of the line, "" from a stack
     | RenameTyped String
@@ -1632,8 +1633,25 @@ updateUnwrapped msg model =
 
       else
         marked
-    , storingFirst (unsentWrites msg model marked) timed
+    , storingFirst (unsentWrites msg model marked) (holdingFeed model marked timed)
     )
+
+
+{-| The command, after one that has the shell hold the feed's place when the
+entries the page shows as unread are other ones than before.
+-}
+holdingFeed : Model -> Model -> Cmd Msg -> Cmd Msg
+holdingFeed before model cmd =
+    let
+        ids : Model -> List String
+        ids shown =
+            List.map .id (Sync.unreadEntries shown.board.feed shown.sync)
+    in
+    if ids before == ids model then
+        cmd
+
+    else
+        Cmd.batch [ Ports.holdFeed (), cmd ]
 
 
 {-| Lays the page out again when the message changed the marks, which hide and
@@ -2446,6 +2464,9 @@ discardRestoredChanges msg model =
 
                 _ ->
                     model
+
+        EntryReadPressed _ ->
+            discarded ()
 
         SendKeyed _ ->
             discarded ()
@@ -3616,6 +3637,9 @@ step msg model =
         RenameCancelled ->
             ( { model | renameBox = Nothing }, Cmd.none )
 
+        EntryReadPressed _ ->
+            ( { model | sync = queuedBy model msg }, commandsFor model msg )
+
         RefusedMessageDismissed change ->
             ( { model | sync = Sync.dropRefusedMessage change model.sync }, Cmd.none )
 
@@ -4207,7 +4231,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && board.feed == model.board.feed && not (tagsDiffer model.boardTag tag) then
                 noteHeldRefusals { held | boardTag = tag }
 
             else
@@ -4708,6 +4732,9 @@ changeOf model msg =
                 _ ->
                     Nothing
 
+        EntryReadPressed entry ->
+            Just (Sync.readEntry model.page entry model.sync)
+
         SchedulerPressed on ->
             Just (Sync.switchScheduler model.page on model.sync)
 
@@ -4871,6 +4898,9 @@ changeRequest page change =
 
         Sync.Rename renamed ->
             Api.renameRequest page change.id renamed.session renamed.name
+
+        Sync.ReadEntry entry ->
+            Api.readEntryRequest page change.id entry
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -6095,6 +6125,9 @@ encodeMsg msg =
         MessagesDismissed session ->
             tagged "MessagesDismissed" [ ( "session", Encode.string session ) ]
 
+        EntryReadPressed entry ->
+            tagged "EntryReadPressed" [ ( "entry", Encode.string entry ) ]
+
         RefusedMessageDismissed change ->
             tagged "RefusedMessageDismissed" [ ( "change", Encode.string change ) ]
 
@@ -6576,6 +6609,9 @@ msgDecoder =
 
                     "MessagesDismissed" ->
                         Decode.map MessagesDismissed (Decode.field "session" Decode.string)
+
+                    "EntryReadPressed" ->
+                        Decode.map EntryReadPressed (Decode.field "entry" Decode.string)
 
                     "RefusedMessageDismissed" ->
                         Decode.map RefusedMessageDismissed (Decode.field "change" Decode.string)
@@ -7318,6 +7354,9 @@ requestsFor model msg =
         RenameSubmitted ->
             changeRequests model msg
 
+        EntryReadPressed _ ->
+            changeRequests model msg
+
         SendKeyed _ ->
             changeRequests model msg
 
@@ -7837,6 +7876,9 @@ viewScreen model =
         "work" ->
             [ viewWork model ]
 
+        "feed" ->
+            [ viewFeed model ]
+
         _ ->
             viewBoard model
 
@@ -7874,6 +7916,62 @@ viewBacklog model =
             :: viewScheduler model
             :: List.map (viewBacklogProject model) searched
             ++ nothing
+
+
+{-| The unread entries of the feed; nothing before the page has a board.
+-}
+viewFeed : Model -> Html Msg
+viewFeed model =
+    if model.boardArrived then
+        Piece.feed
+            (Sync.unreadEntries model.board.feed model.sync
+                |> List.map
+                    (\entry ->
+                        ( entry.id
+                        , lazyFeedEntry
+                            model.board.prefixes
+                            (Connection.timeOrDate model.connection entry.at)
+                            (Sync.feedRefusal entry.id model.sync)
+                            entry
+                        )
+                    )
+            )
+
+    else
+        text ""
+
+
+lazyFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html Msg
+lazyFeedEntry =
+    Html.Lazy.lazy4 (\prefixes time refused entry -> viewFeedEntry prefixes time refused entry)
+
+
+viewFeedEntry : List String -> String -> Maybe String -> Board.Entry -> Html Msg
+viewFeedEntry prefixes time refused entry =
+    Piece.feedEntry
+        { links =
+            { prefixes = prefixes
+            , onBead = \id -> BeadOpened id entry.project
+            , onBeadHover = \id anchor -> BeadHovered id entry.project anchor
+            , onBeadLeave = BeadHoverEnded
+            , project = entry.project
+            , onFile = \_ _ -> NoOp
+            , linkFiles = False
+            }
+        , title = entry.title
+        , titleDoc = entry.titleDoc
+        , session =
+            if entry.name == "" then
+                String.left 8 entry.session
+
+            else
+                entry.name
+        , project = entry.projectName
+        , time = time
+        , doc = entry.doc
+        , refused = refused
+        , onRead = EntryReadPressed entry.id
+        }
 
 
 {-| The scheduler's switch, as the owner's newest press the board does not show
@@ -8075,6 +8173,7 @@ viewBar model =
                 , blocked = Board.blockedCount (drawnBoard model)
                 , idle = Board.idleCount (drawnBoard model)
                 , ready = Maybe.map readyCount model.backlog
+                , unread = List.length (Sync.unreadEntries model.board.feed model.sync)
                 , onOpen = TabOpened
                 }
         , hint = model.typing == Nothing && model.reporter == Nothing
@@ -8266,6 +8365,7 @@ workLinks model session =
     , onBeadLeave = BeadHoverEnded
     , project = session.project
     , onFile = FileOpened session.session
+    , linkFiles = True
     }
 
 

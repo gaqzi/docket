@@ -449,6 +449,8 @@ type State struct {
 	// messageDocs holds the last message of each session a view has shown,
 	// rendered.
 	messageDocs map[string]messageDoc
+	// entryDocs holds each entry of the feed a view has shown, rendered, by id.
+	entryDocs map[string]entryDoc
 }
 
 // current is what is kept of the lines of the current log file only.
@@ -471,7 +473,7 @@ func newCurrent() current {
 
 // New returns an empty state.
 func New() *State {
-	s := &State{projections: newProjections(), current: newCurrent(), texts: cardtext.New(richtext.Markdown), messageDocs: map[string]messageDoc{}}
+	s := &State{projections: newProjections(), current: newCurrent(), texts: cardtext.New(richtext.Markdown), messageDocs: map[string]messageDoc{}, entryDocs: map[string]entryDoc{}}
 	s.subscribers = s.subscribe()
 	return s
 }

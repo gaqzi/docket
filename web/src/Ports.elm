@@ -1,4 +1,4 @@
-port module Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
+port module Ports exposing (clickedOutsideBead, connectionTested, focusUnmoved, glide, holdFeed, pageEventSeen, push, pushReported, reportStore, reportStored, screenAsked, screenRead, selectFocus, showScreen, storeConnection, storeUnsent, testConnection)
 
 {-| What the page asks of its shell.
 -}
@@ -10,6 +10,13 @@ import Json.Encode as Encode
 stops a scroll of this kind under way.
 -}
 port glide : Maybe Float -> Cmd msg
+
+
+{-| Has the shell keep the entry being read where it is through a draw that
+changes which entries the Feed tab holds. Sent while the old entries are still
+drawn.
+-}
+port holdFeed : () -> Cmd msg
 
 
 {-| A click that began and ended outside the bead panel, the report box and the

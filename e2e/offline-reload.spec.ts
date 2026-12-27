@@ -1,7 +1,8 @@
 // Browser test of reloading while docket cannot be reached. It alone proves
 // that the service worker docket serves brings the page up, with its style and
-// on the tab the owner was on, when the real server's replies are refused, 502,
-// missing or late, and waits under 4 s for those missing or late; that docket's
+// on the tab the owner was on, with the last feed staying on the open one, when
+// the real server's replies are refused, 502, missing or late, and waits under
+// 4 s for those missing or late; that docket's
 // 4xx reply for the page is shown as it is, and one for another page file alone
 // brings up the kept page, neither replacing it; that the board then comes back
 // by itself; that picks made on such pages reach docket once,
@@ -83,7 +84,7 @@ type Reply =
   | { build: string };
 type Replies = (path: string) => Reply;
 
-const addresses = ["/", "/work", "/backlog"];
+const addresses = ["/", "/work", "/backlog", "/feed"];
 const isPageFile = (path: string) => [...addresses, "/app.js", "/style.css"].includes(path);
 
 const passAll: Replies = () => "pass";
@@ -253,7 +254,7 @@ const tabs = (page: Page) => page.locator('[data-piece="tabs"]');
 const sync = (page: Page) => page.locator('[data-piece="sync"]');
 const newer = (page: Page) => page.locator('[data-piece="reload"]');
 
-const tabNames: Record<string, RegExp> = { "/": /^Threads/, "/work": /^Work/, "/backlog": /^Backlog/ };
+const tabNames: Record<string, RegExp> = { "/": /^Threads/, "/work": /^Work/, "/backlog": /^Backlog/, "/feed": /^Feed/ };
 const pressTab = async (page: Page, address: string) => {
   await tabs(page).getByRole("link", { name: tabNames[address] }).click();
   await expect(page).toHaveURL(new RegExp(`:\\d+${address}$`));
@@ -347,6 +348,14 @@ const ask = async ({ page, server }: Device, questions: [string, string[]][]) =>
     },
   });
   expect(posted.status(), "POST /api/asks should succeed").toBe(200);
+};
+
+const putOnFeed = async ({ page, server }: Device, title: string) => {
+  const posted = await page.request.post(`${server.url}/api/feed`, {
+    headers: { "Docket-Change": "setup:f1" },
+    data: { session: "s1", project: "/work/shop", title, text: "It is on main." },
+  });
+  expect(posted.status(), "POST /api/feed should succeed").toBe(200);
 };
 
 const answeredInLog = (server: Server) =>
@@ -580,6 +589,19 @@ test("a reload while docket cannot be reached", { tag: "@long" }, async ({
     "connections refused, on /work: the page comes up with the Work tab current": comesUp("/work", refused, "kept-network-error"),
 
     "connections refused, on /backlog: the page comes up with the Backlog tab current": comesUp("/backlog", refused, "kept-network-error"),
+
+    "connections refused, on /feed: the open page keeps the last feed, and comes up with the Feed tab current": async (device) => {
+      await putOnFeed(device, "Landed shop-12 on main");
+      const entries = device.page.locator('[data-piece="feed-entry"]');
+      const refusedWithTheFeedKept = async (proxy: Proxy) => {
+        await expect(entries).toContainText(["Landed shop-12 on main"]);
+        await proxy.refuse();
+        await expect(sync(device.page)).toContainText("No connection", { timeout: 20_000 });
+        await expect(entries, "the last feed the page got").toContainText(["Landed shop-12 on main"]);
+      };
+
+      await comesUp("/feed", refusedWithTheFeedKept, "kept-network-error")(device);
+    },
 
     "the board comes back by itself after such a reload": async (device) => {
       const { page, proxy } = device;

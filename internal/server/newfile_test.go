@@ -151,7 +151,7 @@ func TestServer_the_log_from_before_daily_files_is_closed_under_its_first_day(t 
 	require.True(t, strings.HasPrefix(readText(t, filepath.Join(filepath.Dir(path), "log-2026-03-06.jsonl")), old), "expected the closed file to hold the 2700 lines")
 	require.Equal(t, 2702, seq, "expected the seq of the new file's first line")
 	require.Equal(t, map[string]string{"c1": "open"}, got, "expected the ask on the board after a restart")
-	require.Len(t, atStart, 7, "expected the state files written at the first start")
+	require.Len(t, atStart, 8, "expected the state files written at the first start")
 }
 
 func TestServer_goes_on_in_the_same_log_file(t *testing.T) {
@@ -757,6 +757,9 @@ func everyRow() []row {
 		{"scheduler", "scheduler.pasted", `{"epic":"al-9","block":"block:b1","text":"continue"}`},
 		{"scheduler", "scheduler.nudged", `{"epic":"al-9","token":"dk-30"}`},
 		{"scheduler", "scheduler.ended", `{"epic":"al-9","why":"tab gone"}`},
+		{"s1", "feed.posted", `{"id":"f1","project":"/work/shop","name":"","title":"Landed shop-12 on main","text":"All green."}`},
+		{"s2", "feed.posted", `{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}`},
+		{"p1", "feed.read", `{"id":"f1"}`},
 	})
 }
 

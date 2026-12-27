@@ -449,7 +449,26 @@ decoder =
                 ]
             )
         |> Decode.map2 (|>) schedulerRunsDecoder
-        |> Decode.map2 (|>) (Decode.succeed [])
+        |> Decode.map2 (|>)
+            (Decode.oneOf
+                [ Decode.field "feed" (Decode.list entryDecoder)
+                , Decode.succeed [] -- a board saved before the feed existed
+                ]
+            )
+
+
+entryDecoder : Decoder Entry
+entryDecoder =
+    Decode.succeed Entry
+        |> andMap (Decode.field "id" Decode.string)
+        |> andMap (Decode.field "at" (Decode.map Time.millisToPosix Decode.int))
+        |> andMap (Decode.field "session" Decode.string)
+        |> andMap (Decode.field "name" Decode.string)
+        |> andMap (Decode.field "project" Decode.string)
+        |> andMap (Decode.field "projectName" Decode.string)
+        |> andMap (Decode.field "title" Decode.string)
+        |> andMap (Decode.field "titleDoc" RichText.decoder)
+        |> andMap (Decode.field "doc" RichText.decoder)
 
 
 {-| [] when the field is absent. Runs that are present but unreadable fail.
@@ -905,6 +924,12 @@ encodeWith cardEncoder board =
                 else
                     []
                )
+            ++ (if List.isEmpty board.feed then
+                    []
+
+                else
+                    [ ( "feed", Encode.list encodeEntry board.feed ) ]
+               )
         )
 
 
@@ -920,6 +945,21 @@ encodeRun run =
                         []
                )
         )
+
+
+encodeEntry : Entry -> Encode.Value
+encodeEntry entry =
+    Encode.object
+        [ ( "id", Encode.string entry.id )
+        , ( "at", Encode.int (Time.posixToMillis entry.at) )
+        , ( "session", Encode.string entry.session )
+        , ( "name", Encode.string entry.name )
+        , ( "project", Encode.string entry.project )
+        , ( "projectName", Encode.string entry.projectName )
+        , ( "title", Encode.string entry.title )
+        , ( "titleDoc", RichText.encode entry.titleDoc )
+        , ( "doc", RichText.encode entry.doc )
+        ]
 
 
 encodeNotifications : Notifications -> Encode.Value

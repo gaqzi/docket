@@ -796,9 +796,33 @@ body:has(> div > [data-piece="bar"]) {
   font-size: 11px;
 }
 
-/* The one-row bar with long tab names is wider than a window just past the
+/* Long tab names that one line cannot hold on a phone take a second line, and
+   the bar grows by it. The names are "long" or "full" by their length. */
+@media (max-width: 480px) {
+  :root:has([data-piece="tabs"][data-names="long"]) {
+    --top-bar-height: 102px;
+  }
+
+  [data-piece="tabs"][data-names="long"] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  :root:has([data-piece="tabs"][data-names="full"]) {
+    --top-bar-height: 102px;
+  }
+
+  [data-piece="tabs"][data-names="full"] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* The one-row bar with long tab names is wider than a window well past the
    two-row break. */
-@media (min-width: 801px) and (max-width: 899px) {
+@media (min-width: 801px) and (max-width: 959px) {
   [data-piece="bar"] {
     column-gap: 8px;
   }
@@ -806,6 +830,26 @@ body:has(> div > [data-piece="bar"]) {
   [data-piece="tabs"] {
     gap: 10px;
     font-size: 13px;
+  }
+}
+
+/* Where long tab names only just fit their line, on a phone and just past the
+   two-row break, the bar gives up some of its spacing. */
+@media (max-width: 420px), (min-width: 801px) and (max-width: 849px) {
+  [data-piece="bar"] {
+    padding: 0 4px;
+  }
+
+  [data-piece="tabs"] {
+    gap: 7px;
+    letter-spacing: -0.02em;
+    word-spacing: -1px;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 849px) {
+  [data-piece="bar"] {
+    column-gap: 5px;
   }
 }
 
@@ -2171,6 +2215,58 @@ input[data-part="find"] {
   :root:has(.reload-bar:not(.guide-flow *)) {
     --reload-bar-height: 93px;
   }
+}
+
+/* The Feed tab: the unread entries under each other, their words whole. The
+   page's script holds the entry being read, so the browser must not too. */
+[data-piece="feed"] {
+  max-width: 800px;
+  overflow-anchor: none;
+}
+
+[data-piece="feed-entry"] {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+[data-piece="feed-entry"] [data-part="title"] {
+  font-weight: bold;
+}
+
+[data-piece="feed-entry"] [data-part="title"] p {
+  margin: 0;
+}
+
+[data-piece="feed-entry"] [data-part="about"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75em;
+  margin-bottom: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+[data-piece="feed-entry"] [data-part="refused"] {
+  margin-top: 6px;
+  color: var(--error-ink);
+  font-size: 12px;
+}
+
+[data-piece="feed-entry"] [data-part="mark-read"] {
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 0 0.8em;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+[data-piece="feed-entry"] .path-link {
+  text-decoration: none;
 }
 
 /* Rendered text: the markdown of a card's longer texts. */

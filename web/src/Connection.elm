@@ -1,4 +1,4 @@
-module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeAhead, timeSince, zoneOffset)
+module Connection exposing (State, clockRead, decoder, encode, failure, initial, line, outcome, repliedAt, replyTimed, success, timeAhead, timeOrDate, timeSince, zoneOffset)
 
 {-| Whether the board polls get through, and what the page says when they do
 not. Every function here is pure.
@@ -151,6 +151,18 @@ timeSince (State state) time =
 
         _ ->
             dateAndTime (State state) time
+
+
+{-| HH:MM in the page's zone for a time on the day of the last timed reply,
+else "D Mon HH:MM", which is also the form until a reply is timed.
+-}
+timeOrDate : State -> Time.Posix -> String
+timeOrDate (State state) time =
+    if Maybe.map (dayOf (State state)) state.repliedAt == Just (dayOf (State state) time) then
+        timeOfDay (State state) time
+
+    else
+        dateAndTime (State state) time
 
 
 {-| A coming time in the page's zone: HH:MM on the day of the last timed reply,

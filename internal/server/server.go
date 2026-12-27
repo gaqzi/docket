@@ -434,6 +434,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("GET /{$}", s.serveBoardShell)
 	mux.HandleFunc("GET /work", s.serveWorkShell)
 	mux.HandleFunc("GET /backlog", s.serveBacklogShell)
+	mux.HandleFunc("GET /feed", s.serveFeedShell)
 	mux.HandleFunc("GET /_internal/style-guide/{$}", s.serveGuideShell)
 	mux.HandleFunc("GET /app.js", serveApp)
 	mux.HandleFunc("GET /style.css", serveStyle)
@@ -470,6 +471,8 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	mux.HandleFunc("POST /api/sessions/{session}/state", s.postState)
 	mux.HandleFunc("POST /api/sessions/{session}/off", s.postOff)
 	mux.HandleFunc("POST /api/notifications", s.postNotifications)
+	mux.HandleFunc("POST /api/feed", s.postFeed)
+	mux.HandleFunc("POST /api/feed/{id}/read", s.postFeedRead)
 	mux.Handle("GET /metrics", prom)
 	mux.HandleFunc("GET /debug/pprof/", pprof.Index)
 	mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
@@ -551,6 +554,10 @@ func (s *server) serveWorkShell(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) serveBacklogShell(w http.ResponseWriter, r *http.Request) {
 	s.serveAppShell(w, r, "backlog")
+}
+
+func (s *server) serveFeedShell(w http.ResponseWriter, r *http.Request) {
+	s.serveAppShell(w, r, "feed")
 }
 
 // serveAppShell answers with the shell that starts the page at view, handing it
@@ -647,6 +654,8 @@ type boardReply struct {
 	Running  []runningLine `json:"running"`
 	Prefixes []string      `json:"prefixes"`
 	Home     string        `json:"home"`
+	// Feed holds the unread entries of the feed, all of them in every reply.
+	Feed []board.FeedEntry `json:"feed"`
 	// Whole says the reply replaces the page's board; without it the reply
 	// holds changes to merge into it.
 	Whole bool `json:"whole,omitempty"`
@@ -779,6 +788,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Undo, _ = s.board.LastChange()
 	body.Scheduler.On = s.board.SchedulerOn()
 	body.Scheduler.Runs = s.shownRuns()
+	body.Feed = s.board.Feed()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
@@ -1426,7 +1436,7 @@ func changeReply(line log.Line, url string) (map[string]any, error) {
 		return map[string]any{"card": d.Card}, nil
 	case board.ActionSent:
 		return map[string]any{"batch": d.Batch}, nil
-	case board.ActionReportFiled:
+	case board.ActionReportFiled, board.ActionFeedPosted:
 		return map[string]any{"id": d.ID}, nil
 	case board.ActionStarted:
 		return map[string]any{"token": d.Token, "window": d.Window}, nil

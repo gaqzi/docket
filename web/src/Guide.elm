@@ -57,7 +57,7 @@ view noop =
             [ captioned "bar"
                 (flowing
                     (Piece.bar
-                        { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, onOpen = \_ -> noop }
+                        { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
                         , hint = True
                         , start = Piece.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
@@ -103,7 +103,7 @@ view noop =
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
         , h3 [] [ text "Rendered text" ]
-        , div [ class "samples" ] [ captioned "markdown" (flowing (Piece.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop } renderedSample)) ]
+        , div [ class "samples" ] [ captioned "markdown" (flowing (Piece.richText { prefixes = [ "dk" ], onBead = \_ -> noop, onBeadHover = \_ _ -> noop, onBeadLeave = noop, project = "/work/shop", onFile = \_ _ -> noop, linkFiles = True } renderedSample)) ]
         , h3 [] [ text "Colours" ]
         , div [ class "palette" ] (List.map viewSwatch palette)
         , h3 [] [ text "Connection line" ]
@@ -546,6 +546,7 @@ sampleIdle noop name =
             , onBeadLeave = noop
             , project = "shop"
             , onFile = \_ _ -> noop
+            , linkFiles = True
             }
             { lastPrompt = Just "Make the headings smaller"
             , promptOpen = False

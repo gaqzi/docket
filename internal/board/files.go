@@ -54,7 +54,7 @@ func (s *State) StateFiles() []StateFile {
 
 // AddedFiles are the state files the first docket did not write. A docket from
 // before one of them leaves it out beside the others.
-var AddedFiles = []string{SchedulerFile}
+var AddedFiles = []string{SchedulerFile, FeedFile}
 
 // Load returns the state the texts of the state files hold, to which the lines
 // after them are to be applied. It returns nil when one of them cannot be used:
@@ -130,7 +130,8 @@ func (s *State) CheckSame(other *State) error {
 	}
 	// What follows from the rest, or how far each projection has come, may differ.
 	want := *s
-	want.subscribers, want.texts, want.messageDocs = other.subscribers, other.texts, other.messageDocs
+	want.subscribers, want.texts = other.subscribers, other.texts
+	want.messageDocs, want.entryDocs = other.messageDocs, other.entryDocs
 	if !reflect.DeepEqual(&want, other) {
 		return errors.New("the state files would lose or change something no state file holds")
 	}

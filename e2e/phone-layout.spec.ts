@@ -353,8 +353,70 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
     });
   });
 
+  // Last, as the entries stay on the server and give the Feed tab a count.
+  await test.step("at 390 and 360, with every tab's name long, the tabs and the entries are whole and clear of each other", async () => {
+    for (let i = 1; i <= 10; i++) {
+      const posted = await request.post(`${server.url}/api/feed`, {
+        headers: { "Docket-Change": `setup:f${i}` },
+        data: { session: "s1", project: shop, title: `Landed sh-${i}`, text: "It is on main." },
+      });
+      expect(posted.status(), "POST /api/feed should succeed").toBe(200);
+    }
+
+    for (const width of [390, 360]) {
+      await test.step(`${width}`, async () => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(`${server.url}/feed`);
+
+        await expect(bar(page).locator('[data-piece="tabs"] a')).toHaveText([
+          "Threads (12)",
+          "Work (12 blocked)",
+          "Backlog (123 ready)",
+          "Feed (10)",
+        ]);
+        await expect(page.locator('[data-piece="feed-entry"]')).toHaveCount(10);
+        expect(await longTabsFit(page, width)).toEqual({ sideways: false, unwhole: [], underBar: false });
+      });
+    }
+  });
+
+  // A handler of showLongTabNames may still be fetching, and closing its
+  // context disposes what it fetched, so that fulfilling with it throws.
+  for (const routed of [context, mouse.context()]) {
+    await routed.unrouteAll({ behavior: "ignoreErrors" });
+  }
   await context.close();
 });
+
+// What does not fit at this width, on a page not yet scrolled: a tab or an
+// entry reaching outside the window, a tab whose name runs out of its box, that
+// reaches below the bar or lies under something, and content under the bar.
+const longTabsFit = (page: Page, width: number) =>
+  page.evaluate((width) => {
+    const bar = document.querySelector('[data-piece="bar"]')!.getBoundingClientRect();
+    const tabs = [...document.querySelectorAll('[data-piece="tabs"] a')];
+    const entries = [...document.querySelectorAll('[data-piece="feed-entry"]')];
+    const outside = (r: DOMRect) => r.left < -0.5 || r.right > width + 0.5;
+    const unwhole = tabs.filter((tab) => {
+      const box = tab.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(tab);
+      const atMiddle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return (
+        outside(box) ||
+        box.bottom > bar.bottom + 0.5 ||
+        !tab.contains(atMiddle) ||
+        [...text.getClientRects()].some((r) => r.left < box.left - 0.5 || r.right > box.right + 0.5)
+      );
+    });
+    return {
+      sideways: document.documentElement.scrollWidth > width,
+      unwhole: [...unwhole, ...entries.filter((e) => outside(e.getBoundingClientRect()))].map(
+        (el) => el.textContent?.slice(0, 40),
+      ),
+      underBar: entries[0].getBoundingClientRect().top < bar.bottom - 0.5,
+    };
+  }, width);
 
 // Twelve open threads, twelve units blocked in their terminal and 123 ready
 // beads: the board and the backlog as docket answers them, with those added.
@@ -402,6 +464,7 @@ const expectTabNames = (page: Page) =>
     "Threads (12)",
     "Work (12 blocked)",
     "Backlog (123 ready)",
+    "Feed",
   ]);
 
 // A part's box and its lines, counted by its height: a flex item is one box

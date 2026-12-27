@@ -1,4 +1,4 @@
-module StackView exposing (Activity(..), FirstPrompt, Mark(..), Source, StackConfig, board, lanes, removableStack, send, stack, startedStack)
+module StackView exposing (Activity(..), FirstPrompt, Source, StackConfig, board, lanes, removableStack, send, stack, startedStack)
 
 {-| How a session's stack is drawn: its heading, what it says of its session,
 each source with its line and briefing, its send button, and the boards and
@@ -21,6 +21,7 @@ import Rename exposing (Naming, nameParts, renameButton, unnamed)
 import Repeats
 import RichText exposing (Inline)
 import RichView exposing (FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, viewBlocks, viewInlines)
+import ThreadCard exposing (Mark(..))
 
 
 {-| Whether a stack is the one the owner is working in.
@@ -94,15 +95,6 @@ button.
 stack : StackConfig msg -> Html msg
 stack config =
     stackUnder [] (unnamed config.session) Nothing [] config
-
-
-{-| What a stack says of a session that is over: that it ended, or what
-replaced it. `follow` holds the message of a press on the successor's name, and
-Nothing when there is no stack to follow to.
--}
-type Mark msg
-    = Ended
-    | ReplacedBy { successor : String, follow : Maybe msg }
 
 
 {-| A stack headed by what it calls its session, with its mark, when it has one,

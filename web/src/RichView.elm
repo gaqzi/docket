@@ -1,4 +1,4 @@
-module RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, beadLink, beadTag, eventLinks, fromFoldEvent, fromLinkEvent, lazyRichText, linkedPieces, plainText, richText, richTextEvents, textLinks, viewBlocks, viewInlines, viewPieces)
+module RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, beadLink, beadTag, eventLinks, fromFoldEvent, fromLinkEvent, lazyRichText, linkedPieces, mapLinks, plainText, richText, richTextEvents, textLinks, viewBlocks, viewInlines, viewPieces)
 
 {-| How the page draws text: its blocks, links, files and beads.
 -}
@@ -105,6 +105,20 @@ eventLinks prefixes project =
     , project = project
     , onFile = OpenFile
     , linkFiles = True
+    }
+
+
+{-| The same links, each of whose messages is put through `toMsg`.
+-}
+mapLinks : (a -> msg) -> Links a -> Links msg
+mapLinks toMsg links =
+    { prefixes = links.prefixes
+    , onBead = links.onBead >> toMsg
+    , onBeadHover = \id anchor -> toMsg (links.onBeadHover id anchor)
+    , onBeadLeave = toMsg links.onBeadLeave
+    , project = links.project
+    , onFile = \path line -> toMsg (links.onFile path line)
+    , linkFiles = links.linkFiles
     }
 
 

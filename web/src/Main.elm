@@ -9,13 +9,11 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
-import CardView
 import Change
 import Connection
 import ConnectionRecord
-import Controls
 import Dict exposing (Dict)
-import DrawnBoard exposing (calledNow, drawnBoard, drawnCard, isLocked, markCards, removalOf, shownOn, workLineId)
+import DrawnBoard exposing (calledNow, drawnBoard, drawnCard, markCards, shownOn, workLineId)
 import Effect exposing (Effect(..), moveTo)
 import FeedTab
 import File
@@ -24,7 +22,6 @@ import Guide
 import HeldShift
 import Html exposing (Html, div, text)
 import Html.Events
-import Html.Lazy
 import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -49,14 +46,15 @@ import RichView
 import Saved exposing (andMap)
 import SavedQueue
 import Scroll exposing (Motion(..))
-import Set exposing (Set)
-import ShownThreads exposing (Entry(..), answerOf, groupKeyOf, hasStack, placeOf, shownLanes, shownSources, startHere)
+import Set
+import ShownThreads exposing (Entry(..), groupKeyOf, hasStack, shownLanes, shownSources, startHere)
 import Slots exposing (inSlots, orEmptyNodes)
 import StackView
 import Start
 import StartForm
 import Sync
 import Task
+import ThreadCard
 import ThreadKeys
 import Threads
 import Time
@@ -2719,10 +2717,24 @@ viewReporter model =
         ]
 
 
+{-| What a card and the mark of its session are given of the page.
+-}
+cardViewConfig : Model -> ThreadCard.ViewConfig {} Msg
+cardViewConfig model =
+    { press = model.pressed
+    , heldShift = model.heldShift
+    , touch = model.touch
+    , onThreads = ThreadsMsg
+    , onPress = PressMsg
+    , onHeldShift = HeldShiftMsg
+    , links = sessionLinks model.board.prefixes
+    }
+
+
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
 viewProject model ( project, entries ) slots =
     StackView.board
-        { project = fromHome model.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries)) }
+        { project = ThreadCard.fromHome model.board.home project, stacks = orEmptyNodes (inSlots slots (List.map (Tuple.mapSecond (viewEntry model)) entries)) }
 
 
 viewEntry : Model -> Entry -> List Slots.Slot -> Html Msg
@@ -2733,33 +2745,6 @@ viewEntry model entry slots =
 
         Gone removal ->
             Removing.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
-
-
-{-| The path with the home folder it is under written as ~. A home folder of ""
-or "/" leaves every path whole.
--}
-fromHome : String -> String -> String
-fromHome home path =
-    let
-        folder : String
-        folder =
-            if String.endsWith "/" home then
-                String.dropRight 1 home
-
-            else
-                home
-    in
-    if folder == "" then
-        path
-
-    else if path == folder then
-        "~"
-
-    else if String.startsWith (folder ++ "/") path then
-        "~" ++ String.dropLeft (String.length folder) path
-
-    else
-        path
 
 
 viewSession : Model -> Session -> List ( Card, List Card ) -> List Slots.Slot -> Html Msg
@@ -2789,7 +2774,7 @@ viewSession model session sources slots =
             , title = Dict.get first.source model.beadTitles.beadTitles
             , briefing = first.briefingDoc
             , open = Set.member ( session.session, first.source ) model.threads.openBriefings
-            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
+            , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> ThreadCard.viewCard (cardViewConfig model) (threadsContext model) model.threads session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
             }
     in
     (session.firstPrompt
@@ -2804,7 +2789,7 @@ viewSession model session sources slots =
         |> Maybe.withDefault StackView.removableStack
     )
         (namingOn model { session = session.session, project = "" } (calledNow model session))
-        (markOf model session)
+        (ThreadCard.markOf (cardViewConfig model) (threadsContext model) model.threads session)
         (Removing.removeOf RemovingMsg model.removing session)
         { session = session.session
         , activity =
@@ -2831,257 +2816,3 @@ viewSession model session sources slots =
         , waitingOpen = Set.member session.session model.threads.openWaiting
         , onToggleWaiting = \isOpen -> ThreadsMsg (Threads.WaitingToggled session.session isOpen)
         }
-
-
-{-| The heading of the session with that id; the id itself when the board does
-not hold it or the page shows it removed.
--}
-calledBy : Model -> String -> String
-calledBy model id =
-    if removalOf model id /= Nothing then
-        id
-
-    else
-        model.board.sessions
-            |> List.filter (\s -> s.session == id)
-            |> List.head
-            |> Maybe.map (calledNow model)
-            |> Maybe.withDefault id
-
-
-{-| The mark of a session that was replaced or, failing that, ended. Its
-successor can be followed to when the page draws a stack for it.
--}
-markOf : Model -> Session -> Maybe (StackView.Mark Msg)
-markOf model session =
-    case session.replacedBy of
-        Just successor ->
-            Just
-                (StackView.ReplacedBy
-                    { successor = calledBy model successor
-                    , follow =
-                        if hasStack (shownThreads model) successor then
-                            Just (ThreadsMsg (Threads.SuccessorPressed successor))
-
-                        else
-                            Nothing
-                    }
-                )
-
-        Nothing ->
-            if session.ended then
-                Just StackView.Ended
-
-            else
-                Nothing
-
-
-viewCard : Model -> Session -> Repeats.Above -> Int -> Card -> Html Msg
-viewCard model session above position card =
-    -- Lazy, with arguments that stay the same values across keystrokes in
-    -- another card, so typing redraws only the card typed in.
-    let
-        place : CardView.Place
-        place =
-            placeOf (shownThreads model) card
-
-        inputs : String
-        inputs =
-            inputsOf above (Dict.get card.id model.threads.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.threads.typed))
-
-        -- The value the model holds, not a new one, so that lazy sees it as is.
-        earlier : CardView.Earlier
-        earlier =
-            Maybe.withDefault CardView.EarlierShort (Dict.get card.id model.threads.earlier)
-
-        seat : Int
-        seat =
-            seatOf position (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift card.id)
-    in
-    case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
-        ( Nothing, Just mark ) ->
-            lazyMarkedCardView session seat mark place inputs model.threads.open earlier model.board.prefixes
-
-        ( Nothing, Nothing ) ->
-            lazyCardView session seat card place inputs model.threads.open earlier model.board.prefixes
-
-        -- Lazy as well, as a node of another kind would replace the pressed one.
-        ( Just held, _ ) ->
-            let
-                mark : Marks.Mark
-                mark =
-                    { card = drawnCard model card
-                    , unsent = held.note.unsent
-                    , sending = held.note.sending
-                    , locked = isLocked model card.id
-                    , refused = held.note.refused
-                    }
-            in
-            lazyMarkedCardView session seat mark place inputs model.threads.open earlier model.board.prefixes
-
-
-{-| A card's position and what its box is told of Shift, as one Int: lazy takes
-no more than eight arguments, and compares an Int by its value. fromSeat reads
-it back.
--}
-seatOf : Int -> Maybe (Controls.ShiftKey Msg) -> Int
-seatOf position shift =
-    position * 8 + (shift |> Maybe.map shiftCode |> Maybe.withDefault 0)
-
-
-shiftCode : Controls.ShiftKey Msg -> Int
-shiftCode key =
-    4
-        + (if key.pressed then
-            1
-
-           else
-            0
-          )
-        + (if key.held then
-            2
-
-           else
-            0
-          )
-
-
-{-| The position seatOf was given, and what its Shift key said; nothing on a
-computer.
--}
-fromSeat : Int -> ( Int, Maybe { pressed : Bool, held : Bool } )
-fromSeat seat =
-    let
-        code : Int
-        code =
-            modBy 8 seat
-    in
-    ( seat // 8
-    , if code < 4 then
-        Nothing
-
-      else
-        Just { pressed = modBy 2 code == 1, held = code >= 6 }
-    )
-
-
-{-| What stands above a card, the option whose details it shows and what is
-typed on it, as one String: lazy takes no more than eight arguments, and
-compares a String by its value. fromInputs reads it back.
--}
-inputsOf : Repeats.Above -> Maybe String -> String -> String
-inputsOf above shownOption typed =
-    String.fromInt (String.length above)
-        ++ ":"
-        ++ above
-        ++ (case shownOption of
-                Just option ->
-                    String.fromInt (String.length option) ++ ":" ++ option ++ typed
-
-                Nothing ->
-                    ":" ++ typed
-           )
-
-
-fromInputs : String -> { above : Repeats.Above, shownOption : Maybe String, typed : String }
-fromInputs inputs =
-    let
-        ( above, afterAbove ) =
-            takeSized inputs
-
-        ( shownOption, typed ) =
-            takeSized afterAbove
-    in
-    { above = Maybe.withDefault Repeats.none above, shownOption = shownOption, typed = typed }
-
-
-{-| Takes a part written as its length, ":" and the part off the front; Nothing
-for one written with no length.
--}
-takeSized : String -> ( Maybe String, String )
-takeSized inputs =
-    let
-        size : String
-        size =
-            String.indexes ":" inputs
-                |> List.head
-                |> Maybe.map (\colon -> String.left colon inputs)
-                |> Maybe.withDefault ""
-
-        rest : String
-        rest =
-            String.dropLeft (String.length size + 1) inputs
-    in
-    case String.toInt size of
-        Just length ->
-            ( Just (String.left length rest), String.dropLeft length rest )
-
-        Nothing ->
-            ( Nothing, rest )
-
-
-lazyCardView : Session -> Int -> Card -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
-lazyCardView =
-    Html.Lazy.lazy8 (\session seat card place inputs open earlier prefixes -> cardView session seat card place inputs open earlier prefixes)
-
-
-cardView : Session -> Int -> Card -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
-cardView session seat card place inputs open earlier prefixes =
-    CardView.card (cardConfig session seat card place inputs open earlier prefixes)
-
-
-lazyMarkedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
-lazyMarkedCardView =
-    Html.Lazy.lazy8 (\session seat mark place inputs open earlier prefixes -> markedCardView session seat mark place inputs open earlier prefixes)
-
-
-markedCardView : Session -> Int -> Marks.Mark -> CardView.Place -> String -> Set ( String, String ) -> CardView.Earlier -> List String -> Html Msg
-markedCardView session seat mark place inputs open earlier prefixes =
-    CardView.notedCard mark (cardConfig session seat mark.card place inputs open earlier prefixes)
-
-
-cardConfig :
-    Session
-    -> Int
-    -> Card
-    -> CardView.Place
-    -> String
-    -> Set ( String, String )
-    -> CardView.Earlier
-    -> List String
-    -> CardView.CardConfig Msg
-cardConfig session seat card place inputs open earlier prefixes =
-    let
-        ( position, shift ) =
-            fromSeat seat
-
-        { above, shownOption, typed } =
-            fromInputs inputs
-    in
-    { position = position
-    , shift = Maybe.map (HeldShift.shiftKeyFor HeldShiftMsg card.id) shift
-    , card = card
-    , answer = answerOf card
-    , place = place
-    , details = \title -> Set.member ( card.id, title ) open
-    , optionDetails = shownOption
-    , onPick = \answer -> ThreadsMsg (Threads.AnswerPressed card.id answer)
-    , onPark = ThreadsMsg (Threads.LaterPressed card.id)
-    , onType = \text -> ThreadsMsg (Threads.TypedChanged card.id text)
-    , onUse = ThreadsMsg (Threads.TypedUsed card.id)
-    , onEnter = ThreadsMsg (Threads.TypedKeyed card.id)
-    , onToggle = \title isOpen -> ThreadsMsg (Threads.DetailToggled card.id title isOpen)
-    , onFocus = ThreadsMsg (Threads.CardFocused card.id)
-    , onChip = ThreadsMsg (Threads.ChipPressed card.id)
-    , onFieldFocus = ThreadsMsg (Threads.FieldFocused card.id)
-    , onFieldBlur = ThreadsMsg (Threads.FieldBlurred card.id)
-    , optionKeys = Keys.optionKeys
-    , typed = typed
-    , links = sessionLinks prefixes session
-    , onPress = Decode.map PressMsg Press.pressDecoder
-    , above = above
-    , earlier =
-        { content = earlier
-        , onPress = ThreadsMsg (Threads.EarlierPressed card.id (card.follows |> Maybe.map .card |> Maybe.withDefault ""))
-        }
-    }

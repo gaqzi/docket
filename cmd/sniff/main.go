@@ -1,7 +1,8 @@
 // Command sniff shows how much each folder of the git repo holding the current
 // directory holds and how often it changes, which code files change most, and
-// which files and folders change together, to find places to look at. It reads
-// git and the working tree and writes nothing.
+// which files and folders change together, and lists the commits two of them
+// share, to find places to look at. It reads git and the working tree and
+// writes nothing.
 package main
 
 import (
@@ -18,7 +19,7 @@ import (
 	"unicode/utf8"
 )
 
-const usage = "usage: sniff [tree|hot|pairs] [path]"
+const usage = "usage: sniff [tree|hot|pairs] [path]\n       sniff commits A B"
 
 const help = usage + `
 
@@ -28,7 +29,14 @@ The results are places to look, not problems.
 With no mode it prints the tree, the hotspots and then the pairs; a mode of
 tree, hot or pairs prints only that one. With a path, read from the current
 directory, each covers that file or folder. Write a path spelled like a mode as
-./tree, ./hot or ./pairs.
+./tree, ./hot, ./pairs or ./commits.
+
+The commits mode, sniff commits A B, lists the commits that two files or folders
+share, to show why they change together: the date, the short hash and the
+subject of each, the newest first. A commit is shared when it touched both, a
+folder meaning the code files directly in it, however few such commits there
+are. A commit touching too many files for the pairs is left out here too, and a
+test or docs file is refused.
 
 The tree lists the folders at every depth, each followed by those below it, the
 most code first. With a path, it lists that file, or that folder with the files
@@ -75,9 +83,10 @@ const (
 // command is what the command line asks for.
 type command struct {
 	help bool
-	// mode is "tree", "hot" or "pairs", and empty when none is given.
+	// mode is "tree", "hot", "pairs" or "commits", and empty when none is given.
 	mode string
-	// paths holds the named path, and is empty when none is named.
+	// paths holds the named paths: two in the commits mode, and at most one
+	// otherwise.
 	paths []string
 }
 
@@ -121,6 +130,9 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	root, err := repoRoot(git, dir)
 	if err != nil {
 		return err
+	}
+	if asked.mode == "commits" {
+		return writeShared(stdout, git, root, dir, asked.paths)
 	}
 	named, err := namedPath(root, dir, asked.paths)
 	if err != nil {
@@ -206,14 +218,29 @@ func parseArgs(args []string) (command, error) {
 			words = append(words, arg)
 		}
 	}
-	if len(words) > 0 && slices.Contains([]string{"tree", "hot", "pairs"}, words[0]) {
+	if len(words) > 0 && slices.Contains([]string{"tree", "hot", "pairs", "commits"}, words[0]) {
 		asked.mode, words = words[0], words[1:]
 	}
-	if len(words) > 1 {
-		return command{}, usageError{msg: "too many paths: " + quoteAll(words) + "\n" + usage}
+	if err := checkPaths(asked.mode, words); err != nil {
+		return command{}, err
 	}
 	asked.paths = slices.Clone(words)
 	return asked, nil
+}
+
+// checkPaths returns a usageError unless the mode takes that many paths, and
+// in the commits mode when both are typed alike.
+func checkPaths(mode string, paths []string) error {
+	if mode == "commits" && len(paths) != 2 {
+		return usageError{msg: "commits takes two paths\n" + usage}
+	}
+	if mode == "commits" && paths[0] == paths[1] {
+		return usageError{msg: "the same path twice: " + quoteAll(paths) + "\n" + usage}
+	}
+	if mode != "commits" && len(paths) > 1 {
+		return usageError{msg: "too many paths: " + quoteAll(paths) + "\n" + usage}
+	}
+	return nil
 }
 
 func writeHelp(w io.Writer) error {

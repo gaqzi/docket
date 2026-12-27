@@ -1,13 +1,15 @@
 #!/bin/sh
 # Show how much each folder of the git repo holding the current directory holds
 # and how often it changes, which code files change most, and which files and
-# folders change together, as places to look at.
+# folders change together, as places to look at, and the commits two of them
+# share.
 #
 # Usage:
 #   script/sniff [path]        the tree, then the first 10 hotspots and pairs
 #   script/sniff tree [path]   list the folders, or the files of a named one
 #   script/sniff hot [path]    list every hotspot
 #   script/sniff pairs [path]  list every pair of files and of folders
+#   script/sniff commits A B   list the commits two files or folders share
 #   script/sniff -h            what is counted, and the cutoffs of the pairs
 #
 # A relative path is read from the caller's directory.

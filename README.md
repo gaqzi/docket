@@ -208,7 +208,8 @@ that keep changing in the same commits, 10 of each; `script/sniff pairs`
 lists them all. Name a folder to see only what is under it, and the
 pairs with a side under it. What it lists are places to look, not
 problems. `script/sniff -h` says what is counted and when a pair is
-listed.
+listed. To learn why two sides of a pair change together,
+`script/sniff commits A B` lists the commits they share, newest first.
 
 ## Checks
 

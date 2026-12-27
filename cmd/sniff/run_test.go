@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"os"
@@ -13,12 +14,17 @@ import (
 
 var errGit = errors.New("git failed")
 
+// plainFormat is the format git log is given in every mode but commits.
+const plainFormat = "%x00"
+
 // standIn is the repo git is stood in for: its root on disk, the paths git
-// lists, what git log prints, and the subcommand that fails.
+// lists, what git log prints, the format git log must be given, plainFormat
+// when empty, and the subcommand that fails.
 type standIn struct {
 	root   string
 	listed []string
 	log    string
+	format string
 	fails  string
 	calls  []string
 }
@@ -104,7 +110,7 @@ func (s *standIn) git(t *testing.T, dir string) gitFunc {
 			requireDir(t, s.root, gitDir)
 			return []byte(strings.Join(s.listed, "\x00") + "\x00"), nil
 		case "log":
-			requireArgs(t, args, "-z", "--no-merges", "--no-renames", "--name-only", "--format=%x00", "HEAD")
+			requireArgs(t, args, "-z", "--no-merges", "--no-renames", "--name-only", "--format="+cmp.Or(s.format, plainFormat), "HEAD")
 			return []byte(s.log), nil
 		}
 		t.Errorf("unexpected git %q", args)
@@ -588,10 +594,12 @@ func TestRun_stops_when_git_finds_no_repo(t *testing.T) {
 func TestRun_fails_when_git_fails(t *testing.T) {
 	tests := []struct {
 		name  string
+		args  []string
 		fails string
 	}{
-		{name: "listing the files", fails: "ls-files"},
-		{name: "reading the commits", fails: "log"},
+		{name: "listing the files", args: nil, fails: "ls-files"},
+		{name: "reading the commits", args: nil, fails: "log"},
+		{name: "reading the commits two paths share", args: []string{"commits", "a", "tree"}, fails: "log"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -599,7 +607,7 @@ func TestRun_fails_when_git_fails(t *testing.T) {
 			repo.fails = tt.fails
 			var stdout, stderr strings.Builder
 
-			err := run(nil, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.ErrorIs(t, err, errGit, "expected git's failure")
 			_, usage := errors.AsType[usageError](err)
@@ -715,6 +723,9 @@ func TestRun_shows_the_help(t *testing.T) {
 			require.Regexp(t, `\bhot\b`, rest, "expected the help to explain the hot mode")
 			require.Regexp(t, `\bpairs\b`, usageLine, "expected the usage to show the pairs mode")
 			require.Regexp(t, `\bpairs\b`, rest, "expected the help to explain the pairs mode")
+			usageBlock, explained, _ := strings.Cut(stderr.String(), "\n\n")
+			require.Contains(t, usageBlock, "sniff commits A B", "expected the usage to show the commits mode")
+			require.Regexp(t, `\bcommits\s+(mode|A\s+B)\b`, explained, "expected the help to explain the commits mode")
 			require.Regexp(t, `\b5\b`, rest, "expected the help to give the cutoff of shared commits")
 			require.Regexp(t, `\b30%`, rest, "expected the help to give the cutoff percentage")
 			require.Regexp(t, `\b30\s+(code\s+)?files\b`, rest, "expected the help to give the cutoff of files in a commit")

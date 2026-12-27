@@ -141,6 +141,16 @@ func TestTree(t *testing.T) {
 				{path: "a", code: 3, files: 2, commits: 1, largest: file{path: "a/x.go", lines: 2}},
 			},
 		},
+		{
+			name:    "a commit to a file that is now a folder does not count for the folder",
+			files:   []file{{path: "a/x.go", lines: 1}},
+			commits: [][]string{{"a"}, {"a", "a/x.go"}},
+			named:   "",
+			want: []row{
+				{path: "total", code: 1, files: 1, commits: 1, largest: file{path: "a/x.go", lines: 1}},
+				{path: "a", code: 1, files: 1, commits: 1, largest: file{path: "a/x.go", lines: 1}},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

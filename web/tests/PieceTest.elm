@@ -5,7 +5,6 @@ import Expect
 import Fixtures exposing (emptyBoard, emptyDetail)
 import Html
 import Html.Attributes
-import Json.Decode as Decode
 import Json.Encode as Encode
 import Keys
 import Main
@@ -18,6 +17,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState, openAttribute)
+import ViewFixtures
 
 
 type Msg
@@ -38,7 +38,7 @@ type Msg
     | ChipMsg
     | FieldFocusedMsg
     | FieldBlurredMsg
-    | BeadMsg
+    | OtherMsg
     | KeyListClosedMsg
 
 
@@ -698,25 +698,17 @@ messageOf doc =
 
 stackWaiting : Maybe Board.Waiting -> Query.Single Msg
 stackWaiting waiting =
+    let
+        base : Piece.StackConfig Msg
+        base =
+            ViewFixtures.stackConfig OtherMsg
+    in
     Piece.stack
-        { session = "session-a"
-        , activity = Inactive
-        , sources = []
-        , answered = 0
-        , total = 0
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = SentMsg
-        , prefixes = [ "dk" ]
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , onToggleBriefing = \_ _ -> BeadMsg
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
-        , waiting = waiting
+        { base
+            | prefixes = [ "dk" ]
+            , project = "/work/p"
+            , waiting = waiting
+            , waitingOpen = False
         }
         |> Query.fromHtml
 
@@ -863,63 +855,47 @@ sendWith answered =
 
 stackIn : Activity -> String -> String -> Int -> Query.Single Msg
 stackIn activity name briefing answered =
+    let
+        base : Piece.StackConfig Msg
+        base =
+            ViewFixtures.stackConfig OtherMsg
+    in
     Piece.stack
-        { session = "session-a"
-        , activity = activity
-        , sources =
-            [ ( "one"
-              , Just
-                    { name = name
-                    , title = Nothing
-                    , briefing = RichText.fromText briefing
-                    , open = False
-                    , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
-                    }
-              )
-            ]
-        , answered = answered
-        , total = 3
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = SentMsg
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , onToggleBriefing = \_ _ -> BeadMsg
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
-        , waiting = Nothing
+        { base
+            | session = "session-a"
+            , activity = activity
+            , sources =
+                [ ( "one"
+                  , Just
+                        { name = name
+                        , title = Nothing
+                        , briefing = RichText.fromText briefing
+                        , open = False
+                        , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ), ( "two", Html.p [] [ Html.text "card two" ] ) ]
+                        }
+                  )
+                ]
+            , answered = answered
+            , total = 3
+            , sending = Nothing
         }
         |> Query.fromHtml
 
 
 stackOfTwoSources : Query.Single Msg
 stackOfTwoSources =
+    let
+        base : Piece.StackConfig Msg
+        base =
+            ViewFixtures.stackConfig OtherMsg
+    in
     Piece.stack
-        { session = "session-a"
-        , activity = Inactive
-        , sources =
-            [ ( "two", Just { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] } )
-            , ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] } )
-            ]
-        , answered = 0
-        , total = 2
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = SentMsg
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , onToggleBriefing = \_ _ -> BeadMsg
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
-        , waiting = Nothing
+        { base
+            | sources =
+                [ ( "two", Just { name = "story-2", title = Nothing, briefing = RichText.fromText "the README", open = False, cards = [ ( "two", Html.p [] [ Html.text "card of two" ] ) ] } )
+                , ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText "the server", open = False, cards = [ ( "one", Html.p [] [ Html.text "card of one" ] ) ] } )
+                ]
+            , total = 2
         }
         |> Query.fromHtml
 
@@ -1192,35 +1168,16 @@ keycapLabelled label =
 
 cardWithoutDetails : Place -> Query.Single Msg
 cardWithoutDetails place =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
     Piece.card
-        { position = 2
-        , card = Fixtures.card
-        , answer = Open
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+        { base
+            | position = 2
+            , card = Fixtures.card
+            , place = place
         }
         |> Query.fromHtml
 
@@ -1231,42 +1188,23 @@ optionDetailsCardAt place =
         base : Board.Card
         base =
             Fixtures.card
+
+        config : Piece.CardConfig Msg
+        config =
+            ViewFixtures.cardConfig OtherMsg
     in
     Piece.card
-        { position = 2
-        , card =
-            { base
-                | details =
-                    [ { emptyDetail | title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
-                    , { emptyDetail | title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
-                    ]
-            }
-        , answer = Open
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+        { config
+            | position = 2
+            , card =
+                { base
+                    | details =
+                        [ { emptyDetail | title = "Why 8080", body = "The default.", bodyDoc = RichText.fromText "The default.", option = Just "8080" }
+                        , { emptyDetail | title = "Plain", body = "Not tied to an option.", bodyDoc = RichText.fromText "Not tied to an option.", option = Nothing }
+                        ]
+                }
+            , place = place
+            , optionKeys = [ "a", "b" ]
         }
         |> Query.fromHtml
 
@@ -1277,43 +1215,24 @@ optionDetailsOnDCardAt place =
         base : Board.Card
         base =
             Fixtures.card
+
+        config : Piece.CardConfig Msg
+        config =
+            ViewFixtures.cardConfig OtherMsg
     in
     Piece.card
-        { position = 2
-        , card =
-            { base
-                | options = [ "8080", "9090", "7070", "6060" ]
-                , details =
-                    [ { emptyDetail | title = "Why 7070", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "7070" }
-                    , { emptyDetail | title = "Why 6060", body = "A round number.", bodyDoc = RichText.fromText "A round number.", option = Just "6060" }
-                    ]
-            }
-        , answer = Open
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b", "c", "d" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+        { config
+            | position = 2
+            , card =
+                { base
+                    | options = [ "8080", "9090", "7070", "6060" ]
+                    , details =
+                        [ { emptyDetail | title = "Why 7070", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "7070" }
+                        , { emptyDetail | title = "Why 6060", body = "A round number.", bodyDoc = RichText.fromText "A round number.", option = Just "6060" }
+                        ]
+                }
+            , place = place
+            , optionKeys = [ "a", "b", "c", "d" ]
         }
         |> Query.fromHtml
 
@@ -1324,42 +1243,23 @@ optionDetailsOnECardAt place =
         base : Board.Card
         base =
             Fixtures.card
+
+        config : Piece.CardConfig Msg
+        config =
+            ViewFixtures.cardConfig OtherMsg
     in
     Piece.card
-        { position = 2
-        , card =
-            { base
-                | options = [ "8080", "9090", "7070", "6060", "5050" ]
-                , details =
-                    [ { emptyDetail | title = "Why 5050", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "5050" }
-                    ]
-            }
-        , answer = Open
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b", "c", "d", "e" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+        { config
+            | position = 2
+            , card =
+                { base
+                    | options = [ "8080", "9090", "7070", "6060", "5050" ]
+                    , details =
+                        [ { emptyDetail | title = "Why 5050", body = "Nothing else listens.", bodyDoc = RichText.fromText "Nothing else listens.", option = Just "5050" }
+                        ]
+                }
+            , place = place
+            , optionKeys = [ "a", "b", "c", "d", "e" ]
         }
         |> Query.fromHtml
 
@@ -1387,49 +1287,17 @@ cardAt place details answer =
 
 cardConfig : Place -> (String -> Bool) -> Piece.Answer -> Piece.CardConfig Msg
 cardConfig place details answer =
-    { position = 2
-    , card = Fixtures.cardWithDetail
-    , answer = answer
-    , place = place
-    , details = details
-    , optionDetails = Nothing
-    , onPick = PickedMsg
-    , onPark = ParkedMsg
-    , onType = TypedMsg
-    , onUse = UsedMsg
-    , onEnter = EnteredMsg
-    , onToggle = ToggledMsg
-    , onFocus = FocusedMsg
-    , onChip = ChipMsg
-    , onFieldFocus = FieldFocusedMsg
-    , onFieldBlur = FieldBlurredMsg
-    , onPress = Decode.fail "no press is heard"
-    , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-    , above = ""
-    , shift = Nothing
-    , optionKeys = [ "a", "b" ]
-    , typed = ""
-    , prefixes = []
-    , onBead = \_ -> BeadMsg
-    , onBeadHover = \_ _ -> BeadMsg
-    , onBeadLeave = BeadMsg
-    , project = "/work/p"
-    , onFile = \_ _ -> BeadMsg
-    }
-
-
-optionBoxCard : Maybe String -> Query.Single Msg
-optionBoxCard shown =
-    Piece.card
-        { position = 2
-        , card =
-            { cardWithOptionDetails
-                | options = [ "8080", "9090" ]
-            }
-        , answer = Open
-        , place = NoPlace
-        , details = \_ -> False
-        , optionDetails = shown
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
+    { base
+        | position = 2
+        , card = Fixtures.cardWithDetail
+        , answer = answer
+        , place = place
+        , details = details
         , onPick = PickedMsg
         , onPark = ParkedMsg
         , onType = TypedMsg
@@ -1440,18 +1308,25 @@ optionBoxCard shown =
         , onChip = ChipMsg
         , onFieldFocus = FieldFocusedMsg
         , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
         , shift = Nothing
         , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+    }
+
+
+optionBoxCard : Maybe String -> Query.Single Msg
+optionBoxCard shown =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
+    Piece.card
+        { base
+            | position = 2
+            , card = { cardWithOptionDetails | options = [ "8080", "9090" ] }
+            , answer = Open
+            , details = \_ -> False
+            , optionDetails = shown
         }
         |> Query.fromHtml
 
@@ -1475,35 +1350,17 @@ cardWithOptionDetails =
 
 cardTyped : String -> Place -> Query.Single Msg
 cardTyped typed place =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
     Piece.card
-        { position = 2
-        , card = Fixtures.cardWithDetail
-        , answer = Open
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = PickedMsg
-        , onPark = ParkedMsg
-        , onType = TypedMsg
-        , onUse = UsedMsg
-        , onEnter = EnteredMsg
-        , onToggle = ToggledMsg
-        , onFocus = FocusedMsg
-        , onChip = ChipMsg
-        , onFieldFocus = FieldFocusedMsg
-        , onFieldBlur = FieldBlurredMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = ParkedMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = typed
-        , prefixes = []
-        , onBead = \_ -> BeadMsg
-        , onBeadHover = \_ _ -> BeadMsg
-        , onBeadLeave = BeadMsg
-        , project = "/work/p"
-        , onFile = \_ _ -> BeadMsg
+        { base
+            | position = 2
+            , card = Fixtures.cardWithDetail
+            , place = place
+            , typed = typed
         }
         |> Query.fromHtml
 
@@ -1766,9 +1623,9 @@ textBoxes =
                 let
                     config : Piece.CardConfig Msg
                     config =
-                        cardConfig NoPlace (\_ -> False) Open
+                        ViewFixtures.cardConfig OtherMsg
                 in
-                Piece.card { config | shift = shift }
+                Piece.card { config | position = 2, card = Fixtures.cardWithDetail, answer = Open, onEnter = EnteredMsg, shift = shift }
                     |> Query.fromHtml
                     |> Query.find [ tag "textarea" ]
       }

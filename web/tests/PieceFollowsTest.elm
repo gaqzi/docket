@@ -9,7 +9,6 @@ import Board
 import Expect
 import Fixtures exposing (emptyDetail)
 import Html.Attributes
-import Json.Decode as Decode
 import Piece exposing (Answer(..), Place(..))
 import RichText
 import Test exposing (Test, describe, test)
@@ -17,6 +16,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, tag)
 import TestQuery exposing (Child(..), childrenAre, dataPart)
+import ViewFixtures
 
 
 suite : Test
@@ -359,34 +359,20 @@ shown answer card =
 
 drawnCard : Answer -> Piece.Earlier -> Board.Card -> Query.Single Heard
 drawnCard answer content card =
+    let
+        base : Piece.CardConfig Heard
+        base =
+            ViewFixtures.cardConfig Other
+    in
     Piece.card
-        { position = 1
-        , card = card
-        , answer = answer
-        , place = NoPlace
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = \_ -> Other
-        , onPark = Other
-        , onType = \_ -> Other
-        , onUse = Other
-        , onEnter = Other
-        , onToggle = \_ _ -> Other
-        , onFocus = Other
-        , onChip = Other
-        , onFieldFocus = Other
-        , onFieldBlur = Other
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = content, onPress = Pressed }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = []
-        , typed = ""
-        , prefixes = [ "dk" ]
-        , onBead = BeadHeard
-        , onBeadHover = \_ _ -> Other
-        , onBeadLeave = Other
-        , project = "/home/ba/workspace/blog"
-        , onFile = \_ _ -> Other
+        { base
+            | card = card
+            , answer = answer
+            , place = NoPlace
+            , earlier = { content = content, onPress = Pressed }
+            , optionKeys = []
+            , prefixes = [ "dk" ]
+            , onBead = BeadHeard
+            , project = "/home/ba/workspace/blog"
         }
         |> Query.fromHtml

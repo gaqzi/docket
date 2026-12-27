@@ -7,13 +7,14 @@ import Expect
 import Html
 import Html.Attributes
 import Json.Encode as Encode
-import Piece exposing (Activity(..))
+import Piece
 import RichText exposing (Block(..), Inline(..), LinkKind(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, tag, text)
 import TestQuery exposing (dataPart, openAttribute)
+import ViewFixtures
 
 
 type Msg
@@ -205,35 +206,30 @@ twoLines =
 
 drawnSource : Source -> Query.Single Msg
 drawnSource source =
+    let
+        base : Piece.StackConfig Msg
+        base =
+            ViewFixtures.stackConfig OtherMsg
+    in
     Piece.stack
-        { session = "session-a"
-        , activity = Inactive
-        , sources =
-            [ ( "one"
-              , Just
-                    { name = source.name
-                    , title = source.title
-                    , briefing = source.briefing
-                    , open = source.open
-                    , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
-                    }
-              )
-            ]
-        , answered = 0
-        , total = 1
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = OtherMsg
-        , prefixes = [ "dk" ]
-        , onBead = OpenedBead
-        , onBeadHover = \_ _ -> OtherMsg
-        , onBeadLeave = OtherMsg
-        , onToggleBriefing = Toggled
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> OtherMsg
-        , project = "/work/shop"
-        , onFile = OpenedFile
-        , waiting = Nothing
+        { base
+            | sources =
+                [ ( "one"
+                  , Just
+                        { name = source.name
+                        , title = source.title
+                        , briefing = source.briefing
+                        , open = source.open
+                        , cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ]
+                        }
+                  )
+                ]
+            , total = 1
+            , prefixes = [ "dk" ]
+            , onBead = OpenedBead
+            , onToggleBriefing = Toggled
+            , project = "/work/shop"
+            , onFile = OpenedFile
         }
         |> Query.fromHtml
         |> Query.find [ dataPart "source" ]

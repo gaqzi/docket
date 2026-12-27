@@ -11,13 +11,13 @@ import Board
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
-import Json.Decode as Decode
 import Main
 import Piece exposing (Answer(..), Place(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id)
 import TestPage exposing (update, viewing)
+import ViewFixtures
 
 
 suite : Test
@@ -116,36 +116,17 @@ heading answer place =
         card : Board.Card
         card =
             Fixtures.card
+
+        base : Piece.CardConfig ()
+        base =
+            ViewFixtures.cardConfig ()
     in
     Piece.card
-        { position = 1
-        , card = { card | kind = "Spike" }
-        , answer = answer
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Nothing
-        , onPick = \_ -> ()
-        , onPark = ()
-        , onType = \_ -> ()
-        , onUse = ()
-        , onEnter = ()
-        , onToggle = \_ _ -> ()
-        , onFocus = ()
-        , onChip = ()
-        , onFieldFocus = ()
-        , onFieldBlur = ()
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = () }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = []
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> ()
-        , onBeadHover = \_ _ -> ()
-        , onBeadLeave = ()
-        , project = "/work/p"
-        , onFile = \_ _ -> ()
+        { base
+            | card = { card | kind = "Spike" }
+            , answer = answer
+            , place = place
+            , optionKeys = []
         }
         |> Query.fromHtml
         |> Query.children []

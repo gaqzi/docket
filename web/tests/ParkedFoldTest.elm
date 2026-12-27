@@ -8,7 +8,6 @@ import Board
 import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
-import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Piece exposing (Answer(..), Place(..))
@@ -19,6 +18,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPart, dataState)
+import ViewFixtures
 
 
 type Msg
@@ -270,35 +270,20 @@ drawnCard =
 
 pieceOf : Board.Card -> Answer -> Place -> Query.Single Msg
 pieceOf card answer place =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig Other
+    in
     Piece.card
-        { position = 2
-        , card = card
-        , answer = answer
-        , place = place
-        , details = \_ -> False
-        , optionDetails = Just "chart"
-        , onPick = \_ -> Other
-        , onPark = Other
-        , onType = \_ -> Other
-        , onUse = Other
-        , onEnter = Other
-        , onToggle = \_ _ -> Other
-        , onFocus = Focused_
-        , onChip = Focused_
-        , onFieldFocus = Other
-        , onFieldBlur = Other
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = Other }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = []
-        , onBead = \_ -> Other
-        , onBeadHover = \_ _ -> Other
-        , onBeadLeave = Other
-        , project = "/home/ba/workspace/blog"
-        , onFile = \_ _ -> Other
+        { base
+            | position = 2
+            , card = card
+            , answer = answer
+            , place = place
+            , optionDetails = Just "chart"
+            , onFocus = Focused_
+            , project = "/home/ba/workspace/blog"
         }
         |> Query.fromHtml
 

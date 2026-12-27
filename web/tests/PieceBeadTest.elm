@@ -6,15 +6,15 @@ import Expect
 import Fixtures exposing (emptyDetail)
 import Html
 import Html.Attributes
-import Json.Decode as Decode
 import Json.Encode as Encode
-import Piece exposing (Activity(..), Answer(..), BeadContent(..), BeadTitle(..), Place(..))
+import Piece exposing (BeadContent(..), BeadTitle(..))
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, style, tag, text)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import ViewFixtures
 
 
 type Msg
@@ -402,59 +402,37 @@ cardWith change =
 
 cardWithPrefixes : List String -> (Board.Card -> Board.Card) -> Query.Single Msg
 cardWithPrefixes prefixes change =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
     Piece.card
-        { position = 1
-        , card = change Fixtures.card
-        , answer = Open
-        , place = NoPlace
-        , details = \_ -> True
-        , optionDetails = Nothing
-        , onPick = \_ -> OtherMsg
-        , onPark = OtherMsg
-        , onType = \_ -> OtherMsg
-        , onUse = OtherMsg
-        , onEnter = OtherMsg
-        , onToggle = \_ _ -> OtherMsg
-        , onFocus = OtherMsg
-        , onChip = OtherMsg
-        , onFieldFocus = OtherMsg
-        , onFieldBlur = OtherMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = OtherMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = prefixes
-        , onBead = OpenedBead
-        , onBeadHover = \id anchor -> HoveredBead id anchor
-        , onBeadLeave = LeftBead
-        , project = "/work/p"
-        , onFile = \path _ -> OpenedBead path
+        { base
+            | card = change Fixtures.card
+            , details = \_ -> True
+            , prefixes = prefixes
+            , onBead = OpenedBead
+            , onBeadHover = \id anchor -> HoveredBead id anchor
+            , onBeadLeave = LeftBead
         }
         |> Query.fromHtml
 
 
 stackWithBriefing : List String -> String -> Query.Single Msg
 stackWithBriefing prefixes briefing =
+    let
+        base : Piece.StackConfig Msg
+        base =
+            ViewFixtures.stackConfig OtherMsg
+    in
     Piece.stack
-        { session = "session-a"
-        , activity = Inactive
-        , sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
-        , answered = 0
-        , total = 1
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = OtherMsg
-        , prefixes = prefixes
-        , onBead = OpenedBead
-        , onBeadHover = \id anchor -> HoveredBead id anchor
-        , onBeadLeave = LeftBead
-        , onToggleBriefing = \_ _ -> OtherMsg
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> OtherMsg
-        , project = "/work/p"
-        , onFile = \path _ -> OpenedBead path
-        , waiting = Nothing
+        { base
+            | sources = [ ( "one", Just { name = "story-1", title = Nothing, briefing = RichText.fromText briefing, open = False, cards = [ ( "one", Html.p [] [ Html.text "card one" ] ) ] } ) ]
+            , total = 1
+            , prefixes = prefixes
+            , onBead = OpenedBead
+            , onBeadHover = \id anchor -> HoveredBead id anchor
+            , onBeadLeave = LeftBead
         }
         |> Query.fromHtml

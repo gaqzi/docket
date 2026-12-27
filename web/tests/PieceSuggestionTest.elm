@@ -4,14 +4,14 @@ import Board
 import Expect
 import Fixtures
 import Html.Attributes
-import Json.Decode as Decode
-import Piece exposing (Answer(..), Place(..))
+import Piece
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, class, exactText, id, tag, text)
 import TestQuery exposing (dataPart)
+import ViewFixtures
 
 
 type Msg
@@ -328,34 +328,20 @@ goesBelow ( name, first, drawn ) =
 
 cardOf : (Board.Card -> Board.Card) -> Query.Single Msg
 cardOf change =
+    let
+        base : Piece.CardConfig Msg
+        base =
+            ViewFixtures.cardConfig OtherMsg
+    in
     Piece.card
-        { position = 1
-        , card = change Fixtures.card
-        , answer = Open
-        , place = NoPlace
-        , details = \_ -> True
-        , optionDetails = Nothing
-        , onPick = \_ -> OtherMsg
-        , onPark = OtherMsg
-        , onType = \_ -> OtherMsg
-        , onUse = OtherMsg
-        , onEnter = OtherMsg
-        , onToggle = \_ _ -> OtherMsg
-        , onFocus = OtherMsg
-        , onChip = OtherMsg
-        , onFieldFocus = OtherMsg
-        , onFieldBlur = OtherMsg
-        , onPress = Decode.fail "no press is heard"
-        , earlier = { content = Piece.EarlierShort, onPress = OtherMsg }
-        , above = ""
-        , shift = Nothing
-        , optionKeys = [ "a", "b" ]
-        , typed = ""
-        , prefixes = [ "dk" ]
-        , onBead = OpenedBead
-        , onBeadHover = \beadId _ -> HoveredBead beadId
-        , onBeadLeave = LeftBead
-        , project = "/work/shop"
-        , onFile = OpenedFile
+        { base
+            | card = change Fixtures.card
+            , details = \_ -> True
+            , prefixes = [ "dk" ]
+            , onBead = OpenedBead
+            , onBeadHover = \beadId _ -> HoveredBead beadId
+            , onBeadLeave = LeftBead
+            , project = "/work/shop"
+            , onFile = OpenedFile
         }
         |> Query.fromHtml

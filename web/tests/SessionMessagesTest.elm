@@ -2,6 +2,7 @@ module SessionMessagesTest exposing (suite)
 
 import Api
 import Board exposing (Status(..))
+import Change
 import Expect
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
@@ -32,8 +33,8 @@ messageSuite =
                             )
                                 |> Expect.equal ( Just ( "page-1:1", want ), Nothing )
                 )
-                [ ( "a message", Sync.sendMessage "page-1" (toS1 "one"), Sync.Message (toS1 "one") )
-                , ( "a Dismiss", Sync.dismissMessages "page-1" "s1", Sync.Dismiss { session = "s1" } )
+                [ ( "a message", TestPage.sendMessage "page-1" (toS1 "one"), Change.Message (toS1 "one") )
+                , ( "a Dismiss", TestPage.dismissMessages "page-1" "s1", Change.Dismiss { session = "s1" } )
                 ]
             )
         , describe "go to docket as their own requests"
@@ -46,7 +47,7 @@ messageSuite =
                                 base =
                                     TestPage.fresh
                             in
-                            Main.requestsFor { base | sync = replied 1 Sync.Failed emptyBoard queue } Main.RetryTicked
+                            Main.requestsFor { base | sync = replied 1 Change.Failed emptyBoard queue } Main.RetryTicked
                                 |> Expect.equal [ want ]
                 )
                 [ ( "a message posts its text", queued [ "one" ], Api.messageRequest "page-1" "page-1:1" "s1" "one" )
@@ -72,8 +73,8 @@ messageSuite =
                             )
                                 |> Expect.equal ( [ Ok kind ], made )
                 )
-                [ ( "a message", Sync.sendMessage "page-1" (toS1 "one\ntwo"), "message" )
-                , ( "a Dismiss", Sync.dismissMessages "page-1" "s1", "dismiss" )
+                [ ( "a message", TestPage.sendMessage "page-1" (toS1 "one\ntwo"), "message" )
+                , ( "a Dismiss", TestPage.dismissMessages "page-1" "s1", "dismiss" )
                 ]
             )
         , test "a Dismiss stored with the batches it named is still sent" <|
@@ -90,7 +91,7 @@ messageSuite =
                     )
                     |> Sync.toSend
                     |> Maybe.map sentAs
-                    |> Expect.equal (Just ( "page-1:1", Sync.Dismiss { session = "s1" } ))
+                    |> Expect.equal (Just ( "page-1:1", Change.Dismiss { session = "s1" } ))
         , describe "the encoded queue decodes to the one saved"
             (List.map
                 (\( title, saved ) ->
@@ -101,16 +102,16 @@ messageSuite =
                                 |> Expect.equal (Just (Ok saved))
                 )
                 [ ( "with a pending message and Dismiss", queued [ "one" ] |> dismissed )
-                , ( "with a landed message", queued [ "one" ] |> replied 1 (Sync.Landed 2) goneBoard )
-                , ( "with a refused message", queued [ "one" ] |> replied 1 (Sync.Refused "unknown session s1") goneBoard )
-                , ( "with a refused Dismiss", dismissed Sync.empty |> replied 1 (Sync.Refused "disk full") goneBoard )
+                , ( "with a landed message", queued [ "one" ] |> replied 1 (Change.Landed 2) goneBoard )
+                , ( "with a refused message", queued [ "one" ] |> replied 1 (Change.Refused "unknown session s1") goneBoard )
+                , ( "with a refused Dismiss", dismissed Sync.empty |> replied 1 (Change.Refused "disk full") goneBoard )
                 , ( "with a refused message's place behind a held and a landed one"
                   , queued [ "landed", "refused" ]
-                        |> replied 1 (Sync.Landed 2) goneBoard
-                        |> replied 2 (Sync.Refused "too long") goneBoard
+                        |> replied 1 (Change.Landed 2) goneBoard
+                        |> replied 2 (Change.Refused "too long") goneBoard
                   )
                 , ( "with a pending remove pressed on Work", removeQueued True )
-                , ( "with a refused remove pressed on Work", removeQueued True |> replied 1 (Sync.Refused "disk full") goneBoard )
+                , ( "with a refused remove pressed on Work", removeQueued True |> replied 1 (Change.Refused "disk full") goneBoard )
                 ]
             )
         , describe "a removal says where its remove was pressed"
@@ -124,11 +125,11 @@ messageSuite =
                 [ ( "pending, pressed on Work", removeQueued True, removalOfS1 True Nothing True )
                 , ( "pending, pressed on a stack", removeQueued False, removalOfS1 True Nothing False )
                 , ( "refused, pressed on Work"
-                  , removeQueued True |> replied 1 (Sync.Refused "disk full") goneBoard
+                  , removeQueued True |> replied 1 (Change.Refused "disk full") goneBoard
                   , removalOfS1 False (Just "disk full") True
                   )
                 , ( "refused, pressed on a stack"
-                  , removeQueued False |> replied 1 (Sync.Refused "disk full") goneBoard
+                  , removeQueued False |> replied 1 (Change.Refused "disk full") goneBoard
                   , removalOfS1 False (Just "disk full") False
                   )
                 ]
@@ -149,7 +150,7 @@ messageSuite =
                         messageBoard 2 [ { base | formerly = [ "s1" ] } ] [ { held | session = "s1" } ]
                 in
                 removeQueued False
-                    |> replied 1 (Sync.Refused "unknown session s1") goneBoard
+                    |> replied 1 (Change.Refused "unknown session s1") goneBoard
                     |> Sync.boardShown later
                     |> Sync.removals later
                     |> Expect.equal []
@@ -202,8 +203,8 @@ messageSuite =
                         messageBoard 1 [ takingAs "s1" ] [ sessionHolding "s1" [ ( "b0", "zero" ) ] ]
                 in
                 queued [ "refused", "landed", "pending" ]
-                    |> replied 1 (Sync.Refused "too long") board
-                    |> replied 2 (Sync.Landed 5) board
+                    |> replied 1 (Change.Refused "too long") board
+                    |> replied 2 (Change.Landed 5) board
                     |> Sync.messages board
                     |> Expect.equal
                         [ onBoard "s1" "zero" Sync.NotPickedUp
@@ -243,8 +244,8 @@ messageSuite =
                         messageBoard 2 [ takingAs "s1" ] [ sessionSent "s1" [ ( "b1", "later", "page-1:2" ) ] ]
                 in
                 queued [ "refused", "later" ]
-                    |> replied 1 (Sync.Refused "too long") before
-                    |> replied 2 (Sync.Landed 2) before
+                    |> replied 1 (Change.Refused "too long") before
+                    |> replied 2 (Change.Landed 2) before
                     |> Sync.boardShown after
                     |> Sync.messages after
                     |> Expect.equal
@@ -265,8 +266,8 @@ messageSuite =
                     queue : Sync.Queue
                     queue =
                         queued [ "landed", "refused" ]
-                            |> replied 1 (Sync.Landed 2) before
-                            |> replied 2 (Sync.Refused "too long") before
+                            |> replied 1 (Change.Landed 2) before
+                            |> replied 2 (Change.Refused "too long") before
                 in
                 ( Sync.messages before queue, Sync.messages after (Sync.boardShown after queue) )
                     |> Expect.equal
@@ -307,8 +308,8 @@ messageSuite =
                             ( Sync.messages holding shown, Sync.messages claimed (Sync.boardShown claimed shown) )
                                 |> Expect.equal ( [ onBoard "s1" "one" Sync.NotPickedUp ], [] )
                 )
-                [ ( "with the reply lost", Sync.Failed )
-                , ( "with the message landed", Sync.Landed 9 )
+                [ ( "with the reply lost", Change.Failed )
+                , ( "with the message landed", Change.Landed 9 )
                 ]
             )
         , test "a landed message stands until the board shows it, and then once" <|
@@ -324,7 +325,7 @@ messageSuite =
 
                     landedOne : Sync.Queue
                     landedOne =
-                        queued [ "one" ] |> replied 1 (Sync.Landed 2) before
+                        queued [ "one" ] |> replied 1 (Change.Landed 2) before
                 in
                 ( Sync.messages before landedOne, Sync.messages after (Sync.boardShown after landedOne) )
                     |> Expect.equal ( [ mine "one" Sync.NotPickedUp ], [ onBoard "s1" "one" Sync.NotPickedUp ] )
@@ -334,7 +335,7 @@ messageSuite =
                     refusedOne : Sync.Queue
                     refusedOne =
                         readBack [ "one" ]
-                            |> replied 1 (Sync.Refused "too long") emptyBoard
+                            |> replied 1 (Change.Refused "too long") emptyBoard
 
                     ( placed, gone ) =
                         Sync.placeRefusals emptyBoard refusedOne
@@ -363,7 +364,7 @@ messageSuite =
                 )
                 [ ( "behind one docket already held"
                   , ( [ "second" ]
-                    , replied 1 (Sync.Refused "too long") emptyBoard
+                    , replied 1 (Change.Refused "too long") emptyBoard
                     , [ ( "b1", "first", "" ) ]
                     )
                   , [ onBoard "s1" "first" (Sync.EndedBefore Nothing)
@@ -372,7 +373,7 @@ messageSuite =
                   )
                 , ( "ahead of a stored one sent after it that docket took before that board"
                   , ( [ "second", "third" ]
-                    , replied 1 (Sync.Refused "too long") emptyBoard >> replied 2 (Sync.Landed 2) emptyBoard
+                    , replied 1 (Change.Refused "too long") emptyBoard >> replied 2 (Change.Landed 2) emptyBoard
                     , [ ( "b1", "first", "" ), ( "b2", "third", "page-1:2" ) ]
                     )
                   , [ onBoard "s1" "first" (Sync.EndedBefore Nothing)
@@ -382,7 +383,7 @@ messageSuite =
                   )
                 , ( "ahead of one sent after it that the board holds, its reply not yet in"
                   , ( [ "second", "third" ]
-                    , replied 1 (Sync.Refused "too long") emptyBoard
+                    , replied 1 (Change.Refused "too long") emptyBoard
                     , [ ( "b1", "first", "" ), ( "b2", "third", "page-1:2" ) ]
                     )
                   , [ onBoard "s1" "first" (Sync.EndedBefore Nothing)
@@ -392,7 +393,7 @@ messageSuite =
                   )
                 , ( "ahead of all when the board holds only one sent after it"
                   , ( [ "second", "third" ]
-                    , replied 1 (Sync.Refused "too long") emptyBoard >> replied 2 (Sync.Landed 2) emptyBoard
+                    , replied 1 (Change.Refused "too long") emptyBoard >> replied 2 (Change.Landed 2) emptyBoard
                     , [ ( "b1", "third", "page-1:2" ) ]
                     )
                   , [ mine "second" (Sync.MessageRefused "page-1:1" "too long")
@@ -401,7 +402,7 @@ messageSuite =
                   )
                 , ( "behind one docket took before the refusal, which does not count as sent after it"
                   , ( [ "zero", "second" ]
-                    , replied 1 (Sync.Landed 2) emptyBoard >> replied 2 (Sync.Refused "too long") emptyBoard
+                    , replied 1 (Change.Landed 2) emptyBoard >> replied 2 (Change.Refused "too long") emptyBoard
                     , [ ( "b1", "zero", "page-1:1" ), ( "b2", "first", "" ) ]
                     )
                   , [ onBoard "s1" "zero" (Sync.EndedBefore Nothing)
@@ -423,7 +424,7 @@ messageSuite =
                         messageBoard 3 [] [ sessionSent "s1" [ ( "b1", "first", "" ), ( "b5", "newer", "page-2:1" ) ] ]
                 in
                 readBack [ "second" ]
-                    |> replied 1 (Sync.Refused "too long") emptyBoard
+                    |> replied 1 (Change.Refused "too long") emptyBoard
                     |> Sync.boardShown first
                     |> Sync.boardShown later
                     |> Sync.messages later
@@ -440,7 +441,7 @@ messageSuite =
                         messageBoard 2 [] [ sessionSent "s1" [ ( "b1", "first", "" ) ] ]
                 in
                 readBack [ "second" ]
-                    |> replied 1 (Sync.Refused "too long") emptyBoard
+                    |> replied 1 (Change.Refused "too long") emptyBoard
                     |> Sync.encode
                     |> Maybe.map (Decode.decodeValue Sync.decoder >> Result.map (Sync.boardShown first >> Sync.messages first))
                     |> Expect.equal
@@ -457,8 +458,8 @@ messageSuite =
                     test title <|
                         \_ ->
                             queued [ "one", "two" ]
-                                |> replied 1 (Sync.Refused "no") emptyBoard
-                                |> replied 2 (Sync.Refused "not now") emptyBoard
+                                |> replied 1 (Change.Refused "no") emptyBoard
+                                |> replied 2 (Change.Refused "not now") emptyBoard
                                 |> after
                                 |> Sync.messages emptyBoard
                                 |> Expect.equal want
@@ -477,24 +478,24 @@ messageSuite =
                                 |> Expect.equal ( want, [] )
                 )
                 [ ( "hides its messages while the Dismiss is pending, and no other session's", dismissed Sync.empty, [ otherMessage ] )
-                , ( "hides them once the Dismiss has landed and the board does not show it", dismissed Sync.empty |> replied 1 (Sync.Landed 2) goneBoard, [ otherMessage ] )
+                , ( "hides them once the Dismiss has landed and the board does not show it", dismissed Sync.empty |> replied 1 (Change.Landed 2) goneBoard, [ otherMessage ] )
                 , ( "does not hide one sent after it", dismissed Sync.empty |> sendAlso "after", [ otherMessage, mine "after" Sync.MessageUnsent ] )
                 , ( "does not hide one sent after it, both landed"
                   , dismissed Sync.empty
                         |> sendAlso "after"
-                        |> replied 1 (Sync.Landed 2) goneBoard
-                        |> replied 2 (Sync.Landed 3) goneBoard
+                        |> replied 1 (Change.Landed 2) goneBoard
+                        |> replied 2 (Change.Landed 3) goneBoard
                   , [ otherMessage, mine "after" (Sync.EndedBefore Nothing) ]
                   )
                 , ( "hides a landed message taken before it"
                   , queued [ "one" ]
-                        |> replied 1 (Sync.Landed 2) goneBoard
+                        |> replied 1 (Change.Landed 2) goneBoard
                         |> dismissed
-                        |> replied 2 (Sync.Landed 3) goneBoard
+                        |> replied 2 (Change.Landed 3) goneBoard
                   , [ otherMessage ]
                   )
                 , ( "brings them back with the reason when the Dismiss is refused"
-                  , dismissed Sync.empty |> replied 1 (Sync.Refused "disk full") goneBoard
+                  , dismissed Sync.empty |> replied 1 (Change.Refused "disk full") goneBoard
                   , [ onBoard "s1" "one" (Sync.EndedBefore (Just "disk full")), onBoard "s1" "two" (Sync.EndedBefore (Just "disk full")), otherMessage ]
                   )
                 ]
@@ -504,14 +505,14 @@ messageSuite =
                 (\( title, after ) ->
                     test title <|
                         \_ ->
-                            Sync.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = False } Sync.empty
+                            TestPage.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = False } Sync.empty
                                 |> Tuple.first
                                 |> after
                                 |> Sync.messages goneBoard
                                 |> Expect.equal [ otherMessage ]
                 )
                 [ ( "while it is pending", identity )
-                , ( "once it has landed and the board does not show it", replied 1 (Sync.Landed 2) goneBoard )
+                , ( "once it has landed and the board does not show it", replied 1 (Change.Landed 2) goneBoard )
                 ]
             )
         , describe "the reason a Dismiss was refused goes"
@@ -525,13 +526,13 @@ messageSuite =
                                     messageBoard 9 [] [ sessionHolding "s1" [ ( "b4", "later" ) ] ]
                             in
                             dismissed Sync.empty
-                                |> replied 1 (Sync.Refused "disk full") goneBoard
+                                |> replied 1 (Change.Refused "disk full") goneBoard
                                 |> between
                                 |> Sync.boardShown later
                                 |> Sync.messages later
                                 |> Expect.equal [ onBoard "s1" "later" (Sync.EndedBefore Nothing) ]
                 )
-                [ ( "on the next try", dismissed >> replied 2 (Sync.Landed 5) goneBoard )
+                [ ( "on the next try", dismissed >> replied 2 (Change.Landed 5) goneBoard )
                 , ( "once the messages are gone", Sync.boardShown (messageBoard 2 [] []) )
                 ]
             )
@@ -547,7 +548,7 @@ messageSuite =
 
                                 picked : Sync.Queue
                                 picked =
-                                    Sync.change "page-1" "c1" (Sync.Pick "8080") { status = Board.Open, answer = "" } Sync.empty
+                                    TestPage.change "page-1" "c1" (Change.Pick "8080") { status = Board.Open, answer = "" } Sync.empty
                                         |> Tuple.first
                             in
                             ( undone (add picked), undone (add Sync.empty) )
@@ -572,19 +573,19 @@ messageSuite =
                 )
                 [ ( "a pending message goes to it with its change id"
                   , queued [ "one" ]
-                  , ( Just ( "page-1:1", Sync.Message (toNew "one") ), [ newMessage Sync.MessageUnsent ] )
+                  , ( Just ( "page-1:1", Change.Message (toNew "one") ), [ newMessage Sync.MessageUnsent ] )
                   )
                 , ( "a refused message moves to it, and is not sent again"
-                  , queued [ "one" ] |> replied 1 (Sync.Refused "no") emptyBoard
+                  , queued [ "one" ] |> replied 1 (Change.Refused "no") emptyBoard
                   , ( Nothing, [ newMessage (Sync.MessageRefused "page-1:1" "no") ] )
                   )
                 , ( "a landed message stays"
-                  , queued [ "one" ] |> replied 1 (Sync.Landed 2) emptyBoard
+                  , queued [ "one" ] |> replied 1 (Change.Landed 2) emptyBoard
                   , ( Nothing, [ mine "one" (Sync.EndedBefore Nothing) ] )
                   )
                 , ( "a Dismiss stays"
                   , dismissed Sync.empty
-                  , ( Just ( "page-1:1", Sync.Dismiss { session = "s1" } ), [] )
+                  , ( Just ( "page-1:1", Change.Dismiss { session = "s1" } ), [] )
                   )
                 ]
             )
@@ -593,8 +594,8 @@ messageSuite =
                 dismissed Sync.empty
                     |> sendAlso "refused"
                     |> sendAlso "pending"
-                    |> replied 1 (Sync.Refused "disk full") goneBoard
-                    |> replied 2 (Sync.Refused "too long") goneBoard
+                    |> replied 1 (Change.Refused "disk full") goneBoard
+                    |> replied 2 (Change.Refused "too long") goneBoard
                     |> Sync.restored Sync.empty
                     |> Sync.discardRestored
                     |> Sync.messages goneBoard
@@ -606,9 +607,9 @@ messageSuite =
                         ]
         , test "a report's restored queue keeps why the switch was refused at the owner's next change" <|
             \_ ->
-                Sync.switchScheduler "page-1" True Sync.empty
+                TestPage.switchScheduler "page-1" True Sync.empty
                     |> Tuple.first
-                    |> replied 1 (Sync.Refused "no such name") emptyBoard
+                    |> replied 1 (Change.Refused "no such name") emptyBoard
                     |> Sync.restored Sync.empty
                     |> Sync.discardRestored
                     |> Sync.switchRefusal
@@ -620,7 +621,7 @@ messageSuite =
 -}
 removeQueued : Bool -> Sync.Queue
 removeQueued onWork =
-    Sync.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = onWork } Sync.empty
+    TestPage.removeStack "page-1" [] { session = "s1", name = "Fix fonts", project = "shop", cards = [], onWork = onWork } Sync.empty
         |> Tuple.first
 
 
@@ -684,24 +685,24 @@ readBack texts =
 
 sendAlso : String -> Sync.Queue -> Sync.Queue
 sendAlso text =
-    Sync.sendMessage "page-1" (toS1 text) >> Tuple.first
+    TestPage.sendMessage "page-1" (toS1 text) >> Tuple.first
 
 
 dismissed : Sync.Queue -> Sync.Queue
 dismissed =
-    Sync.dismissMessages "page-1" "s1" >> Tuple.first
+    TestPage.dismissMessages "page-1" "s1" >> Tuple.first
 
 
 {-| The queue after this reply to the nth change.
 -}
-replied : Int -> Sync.Reply -> Board.Board -> Sync.Queue -> Sync.Queue
+replied : Int -> Change.Reply -> Board.Board -> Sync.Queue -> Sync.Queue
 replied n outcome board queue =
     Sync.reply ("page-1:" ++ String.fromInt n) outcome board queue
         |> Maybe.map (\( after, _, _ ) -> after)
         |> Maybe.withDefault queue
 
 
-sentAs : Sync.Change -> ( String, Sync.Action )
+sentAs : Change.Change -> ( String, Change.Action )
 sentAs change =
     ( change.id, change.action )
 

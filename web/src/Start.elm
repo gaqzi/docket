@@ -7,6 +7,7 @@ again after the same waits. Every function here is pure; the page sends and
 stores what they return.
 -}
 
+import Change
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -469,10 +470,10 @@ toSend state =
 {-| The start this answer confirms: the one waiting under the id, when docket
 took it.
 -}
-confirmed : String -> Sync.Reply -> State -> Maybe Pending
+confirmed : String -> Change.Reply -> State -> Maybe Pending
 confirmed id outcome state =
     case ( state.wait, outcome ) of
-        ( Just wait, Sync.Landed _ ) ->
+        ( Just wait, Change.Landed _ ) ->
             if wait.id == id then
                 Just (pending wait state)
 
@@ -488,7 +489,7 @@ start makes way for the next queued one. A refusal opens the form and holds the
 start with docket's reason. With none queued, the form takes back the oldest
 held start, or empties and closes. Nothing when no start waits under the id.
 -}
-reply : String -> Sync.Reply -> State -> Maybe State
+reply : String -> Change.Reply -> State -> Maybe State
 reply id outcome state =
     case state.wait of
         Just wait ->
@@ -498,17 +499,17 @@ reply id outcome state =
             else
                 Just
                     (case outcome of
-                        Sync.Landed _ ->
+                        Change.Landed _ ->
                             answered state
 
-                        Sync.Refused why ->
+                        Change.Refused why ->
                             answered
                                 { state
                                     | shown = True
                                     , held = state.held ++ [ { start = pending wait state, why = why, paused = False } ]
                                 }
 
-                        Sync.Failed ->
+                        Change.Failed ->
                             { state | wait = Just { wait | failures = wait.failures + 1, seconds = Sync.retryWait (wait.failures + 1) } }
                     )
 

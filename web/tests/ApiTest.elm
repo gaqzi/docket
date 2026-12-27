@@ -2,6 +2,7 @@ module ApiTest exposing (suite)
 
 import Api
 import Board
+import Change
 import Dict
 import Expect
 import FileContent
@@ -9,7 +10,6 @@ import Fixtures exposing (card)
 import Http
 import Json.Encode as Encode
 import Outbox
-import Sync
 import Test exposing (Test, describe, test)
 
 
@@ -63,21 +63,21 @@ suite =
                             Api.changeResult response
                                 |> Expect.equal want
                 )
-                [ { name = "a success is landed at its Docket-Seq", response = Http.GoodStatus_ { metadata | statusCode = 200, headers = Dict.fromList [ ( "docket-seq", "7" ) ] } "{}", want = Sync.Landed 7 }
-                , { name = "a success without the header is landed at 0", response = Http.GoodStatus_ { metadata | statusCode = 200 } "{}", want = Sync.Landed 0 }
-                , { name = "a 409 is refused with the server's text", response = Http.BadStatus_ { metadata | statusCode = 409 } """{"error":"thread c1 was withdrawn"}""", want = Sync.Refused "thread c1 was withdrawn" }
-                , { name = "a 408 failed", response = Http.BadStatus_ { metadata | statusCode = 408 } "", want = Sync.Failed }
-                , { name = "a 429 failed", response = Http.BadStatus_ { metadata | statusCode = 429 } """{"error":"slow down"}""", want = Sync.Failed }
-                , { name = "a 500 failed", response = Http.BadStatus_ { metadata | statusCode = 500 } """{"error":"disk full"}""", want = Sync.Failed }
-                , { name = "a 503 failed", response = Http.BadStatus_ { metadata | statusCode = 503 } "", want = Sync.Failed }
-                , { name = "a timeout failed", response = Http.Timeout_, want = Sync.Failed }
-                , { name = "a network error failed", response = Http.NetworkError_, want = Sync.Failed }
+                [ { name = "a success is landed at its Docket-Seq", response = Http.GoodStatus_ { metadata | statusCode = 200, headers = Dict.fromList [ ( "docket-seq", "7" ) ] } "{}", want = Change.Landed 7 }
+                , { name = "a success without the header is landed at 0", response = Http.GoodStatus_ { metadata | statusCode = 200 } "{}", want = Change.Landed 0 }
+                , { name = "a 409 is refused with the server's text", response = Http.BadStatus_ { metadata | statusCode = 409 } """{"error":"thread c1 was withdrawn"}""", want = Change.Refused "thread c1 was withdrawn" }
+                , { name = "a 408 failed", response = Http.BadStatus_ { metadata | statusCode = 408 } "", want = Change.Failed }
+                , { name = "a 429 failed", response = Http.BadStatus_ { metadata | statusCode = 429 } """{"error":"slow down"}""", want = Change.Failed }
+                , { name = "a 500 failed", response = Http.BadStatus_ { metadata | statusCode = 500 } """{"error":"disk full"}""", want = Change.Failed }
+                , { name = "a 503 failed", response = Http.BadStatus_ { metadata | statusCode = 503 } "", want = Change.Failed }
+                , { name = "a timeout failed", response = Http.Timeout_, want = Change.Failed }
+                , { name = "a network error failed", response = Http.NetworkError_, want = Change.Failed }
                 ]
             )
         , test "a refusal without an error text names the status" <|
             \_ ->
                 case Api.changeResult (Http.BadStatus_ { metadata | statusCode = 404 } "oops") of
-                    Sync.Refused why ->
+                    Change.Refused why ->
                         why |> String.contains "404" |> Expect.equal True
 
                     _ ->

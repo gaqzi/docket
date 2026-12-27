@@ -2,13 +2,13 @@ module SyncFixtures exposing (Controls(..), SendButton, answer, answered, boardO
 
 import Api
 import Board exposing (Status(..))
+import Change
 import Dict
 import Expect
 import Fixtures exposing (emptyBoard)
 import Http
 import Json.Encode as Encode
 import Main
-import Sync
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
@@ -38,10 +38,10 @@ storedPick n card value =
 
 {-| A change of page-1 as storage holds it, made on an open card.
 -}
-storedChange : Int -> String -> List ( String, Encode.Value ) -> Sync.Shown -> Encode.Value
+storedChange : Int -> String -> List ( String, Encode.Value ) -> Change.Shown -> Encode.Value
 storedChange n card action shows =
     let
-        shown : Sync.Shown -> Encode.Value
+        shown : Change.Shown -> Encode.Value
         shown s =
             Encode.object [ ( "status", Board.encodeStatus s.status ), ( "answer", Encode.string s.answer ) ]
     in

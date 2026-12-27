@@ -1,8 +1,9 @@
-module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, notificationsRequest, priorityRequest, projectsRequest, projectsResult, readEntryRequest, removeRequest, renameRequest, reportFetchRequest, reportUpload, schedulerRequest, sendRequest, startRequest, undoRequest, uploadReport)
+module Api exposing (Request, Upload, answerRequest, backlogRequest, backlogResult, beadRequest, beadResult, boardRequest, changeRequest, changeResult, closeRequest, earlierCardRequest, earlierCardResult, fileRequest, fileResult, filedResult, laterRequest, messageRequest, priorityRequest, projectsRequest, projectsResult, removeRequest, reportFetchRequest, reportUpload, sendRequest, startRequest, undoRequest, uploadReport)
 
 import Backlog exposing (Backlog)
 import Bead exposing (Bead)
 import Board
+import Change exposing (Change)
 import Dict
 import File exposing (File)
 import FileContent exposing (FileContent(..))
@@ -12,7 +13,6 @@ import Json.Encode as Encode
 import Outbox
 import Push
 import RichText
-import Sync
 import Url
 
 
@@ -27,45 +27,90 @@ type alias Request =
 
 answerRequest : String -> String -> String -> String -> Request
 answerRequest page changeId card answer =
-    changeRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/answer") (Just (Encode.object [ ( "answer", Encode.string answer ) ]))
+    postRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/answer") (Just (Encode.object [ ( "answer", Encode.string answer ) ]))
 
 
 laterRequest : String -> String -> String -> Request
 laterRequest page changeId card =
-    changeRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/later") Nothing
+    postRequest page changeId ("/api/cards/" ++ Url.percentEncode card ++ "/later") Nothing
 
 
 undoRequest : String -> String -> String -> Request
 undoRequest page changeId card =
-    changeRequest page changeId "/api/undo" (Just (Encode.object [ ( "card", Encode.string card ) ]))
+    postRequest page changeId "/api/undo" (Just (Encode.object [ ( "card", Encode.string card ) ]))
 
 
 {-| Sets the priority of a bead of the project.
 -}
 priorityRequest : String -> String -> Backlog.Ref -> Int -> Request
 priorityRequest page changeId bead priority =
-    changeRequest page changeId ("/api/beads/" ++ Url.percentEncode bead.id ++ "/priority?project=" ++ Url.percentEncode bead.project) (Just (Encode.object [ ( "priority", Encode.int priority ) ]))
+    postRequest page changeId ("/api/beads/" ++ Url.percentEncode bead.id ++ "/priority?project=" ++ Url.percentEncode bead.project) (Just (Encode.object [ ( "priority", Encode.int priority ) ]))
 
 
 {-| Turns notifications on or off for the browser's subscription.
 -}
 notificationsRequest : String -> String -> Bool -> Push.Subscription -> Request
 notificationsRequest page changeId on device =
-    changeRequest page changeId "/api/notifications" (Just (Encode.object [ ( "on", Encode.bool on ), ( "subscription", Push.encodeSubscription device ) ]))
+    postRequest page changeId "/api/notifications" (Just (Encode.object [ ( "on", Encode.bool on ), ( "subscription", Push.encodeSubscription device ) ]))
 
 
 {-| Turns the scheduler on or off.
 -}
 schedulerRequest : String -> String -> Bool -> Request
 schedulerRequest page changeId on =
-    changeRequest page changeId "/api/scheduler" (Just (Encode.object [ ( "on", Encode.bool on ) ]))
+    postRequest page changeId "/api/scheduler" (Just (Encode.object [ ( "on", Encode.bool on ) ]))
+
+
+{-| The request that makes one attempt at the change.
+-}
+changeRequest : String -> Change -> Request
+changeRequest page change =
+    case change.action of
+        Change.Pick answer ->
+            answerRequest page change.id change.card answer
+
+        Change.Typed answer ->
+            answerRequest page change.id change.card answer
+
+        Change.Park ->
+            laterRequest page change.id change.card
+
+        Change.TakeBack _ ->
+            undoRequest page change.id change.card
+
+        Change.Send stackSend ->
+            sendRequest page change.id stackSend.session
+
+        Change.Notify notify ->
+            notificationsRequest page change.id notify.on notify.device
+
+        Change.SwitchScheduler switch ->
+            schedulerRequest page change.id switch.on
+
+        Change.Close session ->
+            closeRequest page change.id session
+
+        Change.Remove removed ->
+            removeRequest page change.id removed.session removed.cards
+
+        Change.Message message ->
+            messageRequest page change.id message.session message.text
+
+        Change.Dismiss dismissed ->
+            removeRequest page change.id dismissed.session []
+
+        Change.Rename renamed ->
+            renameRequest page change.id renamed.session renamed.name
+
+        Change.ReadEntry entry ->
+            readEntryRequest page change.id entry
 
 
 {-| One attempt at a change. Its id stays the same on every attempt, so docket
 applies it once.
 -}
-changeRequest : String -> String -> String -> Maybe Encode.Value -> Request
-changeRequest page changeId url body =
+postRequest : String -> String -> String -> Maybe Encode.Value -> Request
+postRequest page changeId url body =
     { method = "POST"
     , url = url
     , headers = pageHeaders page ++ [ ( "Docket-Change", changeId ) ]
@@ -78,36 +123,36 @@ changeRequest page changeId url body =
 -}
 readEntryRequest : String -> String -> String -> Request
 readEntryRequest page changeId entry =
-    changeRequest page changeId ("/api/feed/" ++ entry ++ "/read") Nothing
+    postRequest page changeId ("/api/feed/" ++ entry ++ "/read") Nothing
 
 
 {-| Reads docket's answer to a change. A 408, a 429 and any failure to get an
 answer may pass, so only the other 4xx refuse the change.
 -}
-changeResult : Http.Response String -> Sync.Reply
+changeResult : Http.Response String -> Change.Reply
 changeResult response =
     case response of
         Http.GoodStatus_ metadata _ ->
-            Sync.Landed (docketSeq metadata)
+            Change.Landed (docketSeq metadata)
 
         Http.BadStatus_ metadata body ->
             if metadata.statusCode < 400 || metadata.statusCode >= 500 || List.member metadata.statusCode [ 408, 429 ] then
-                Sync.Failed
+                Change.Failed
 
             else
-                Sync.Refused
+                Change.Refused
                     (Decode.decodeString (Decode.field "error" Decode.string) body
                         |> Result.withDefault ("The server refused the change (status " ++ String.fromInt metadata.statusCode ++ ")")
                     )
 
         Http.BadUrl_ _ ->
-            Sync.Failed
+            Change.Failed
 
         Http.Timeout_ ->
-            Sync.Failed
+            Change.Failed
 
         Http.NetworkError_ ->
-            Sync.Failed
+            Change.Failed
 
 
 {-| The log seq a reply names; 0 when it names none.
@@ -119,28 +164,28 @@ docketSeq metadata =
 
 sendRequest : String -> String -> String -> Request
 sendRequest page changeId session =
-    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
+    postRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/send") Nothing
 
 
 {-| Gives the session the owner's name.
 -}
 renameRequest : String -> String -> String -> String -> Request
 renameRequest page changeId session name =
-    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/name") (Just (Encode.object [ ( "name", Encode.string name ) ]))
+    postRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/name") (Just (Encode.object [ ( "name", Encode.string name ) ]))
 
 
 {-| Sends the session the owner's message.
 -}
 messageRequest : String -> String -> String -> String -> Request
 messageRequest page changeId session text =
-    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/message") (Just (Encode.object [ ( "text", Encode.string text ) ]))
+    postRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/message") (Just (Encode.object [ ( "text", Encode.string text ) ]))
 
 
 {-| Closes the tab of a session docket started.
 -}
 closeRequest : String -> String -> String -> Request
 closeRequest page changeId session =
-    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/close") (Just (Encode.object []))
+    postRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/close") (Just (Encode.object []))
 
 
 {-| Removes the session from the docket with these of its cards, under the change
@@ -148,14 +193,14 @@ id that docket applies once.
 -}
 removeRequest : String -> String -> String -> List String -> Request
 removeRequest page changeId session cards =
-    changeRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/remove") (Just (Encode.object [ ( "cards", Encode.list Encode.string cards ) ]))
+    postRequest page changeId ("/api/sessions/" ++ Url.percentEncode session ++ "/remove") (Just (Encode.object [ ( "cards", Encode.list Encode.string cards ) ]))
 
 
 {-| Starts a claude session, under the change id that docket applies once.
 -}
 startRequest : String -> String -> { project : String, mode : String, prompt : String } -> Request
 startRequest page changeId start =
-    changeRequest page
+    postRequest page
         changeId
         "/api/sessions/start"
         (Just

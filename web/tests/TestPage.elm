@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, changeReplied, connection, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, replyFailed, replyLanded, replyRefused, sameRequests, stepName, storageWrite, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -6,6 +6,7 @@ docket's replies, storage and requests.
 
 import Api
 import Board
+import Change
 import Expect
 import Http
 import Json.Decode as Decode
@@ -91,24 +92,52 @@ boardChanged board =
     boardChangedWith Nothing board
 
 
-changeReplied : String -> Sync.Reply -> Main.Msg
-changeReplied change reply =
-    Main.ChangeReplied change reply
+changeReplied : String -> Change.Reply -> Main.Msg
+changeReplied changeId reply =
+    Main.ChangeReplied changeId reply
 
 
 replyLanded : String -> Int -> Main.Msg
-replyLanded change seq =
-    changeReplied change (Sync.Landed seq)
+replyLanded changeId seq =
+    changeReplied changeId (Change.Landed seq)
 
 
 replyRefused : String -> String -> Main.Msg
-replyRefused change why =
-    changeReplied change (Sync.Refused why)
+replyRefused changeId why =
+    changeReplied changeId (Change.Refused why)
 
 
 replyFailed : String -> Main.Msg
-replyFailed change =
-    changeReplied change Sync.Failed
+replyFailed changeId =
+    changeReplied changeId Change.Failed
+
+
+{-| The queue with a change of the action on the card, which showed this before
+it, and the change to send now.
+-}
+change : String -> String -> Change.Action -> Change.Shown -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+change page card action current =
+    Sync.add page [] { card = card, action = action, shown = current }
+
+
+sendMessage : String -> { session : String, name : String, project : String, text : String } -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+sendMessage page message =
+    Sync.add page [] (Change.draft (Change.Message message))
+
+
+dismissMessages : String -> String -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+dismissMessages page session =
+    Sync.add page [] (Change.draft (Change.Dismiss { session = session }))
+
+
+removeStack : String -> List Board.Running -> { session : String, name : String, project : String, cards : List String, onWork : Bool } -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+removeStack page running removed =
+    Sync.add page running (Change.draft (Change.Remove removed))
+
+
+switchScheduler : String -> Bool -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
+switchScheduler page on =
+    Sync.add page [] (Change.draft (Change.SwitchScheduler { on = on }))
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends

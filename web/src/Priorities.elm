@@ -8,6 +8,7 @@ pure; the page sends and stores what they return.
 -}
 
 import Backlog
+import Change
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -147,7 +148,7 @@ choose page ref priority (Queue queue) =
 backlog was read at seq `readAt`. Nothing when that change is not the one out;
 otherwise the queue and the next change to send, if any.
 -}
-reply : String -> Sync.Reply -> Int -> Queue -> Maybe ( Queue, Maybe Change )
+reply : String -> Change.Reply -> Int -> Queue -> Maybe ( Queue, Maybe Change )
 reply id outcome readAt (Queue queue) =
     case queue.pending of
         head :: rest ->
@@ -161,7 +162,7 @@ reply id outcome readAt (Queue queue) =
                         { queue | pending = rest, phase = Out, failures = 0 }
                 in
                 case outcome of
-                    Sync.Failed ->
+                    Change.Failed ->
                         let
                             failures : Int
                             failures =
@@ -169,7 +170,7 @@ reply id outcome readAt (Queue queue) =
                         in
                         Just ( Queue { queue | failures = failures, phase = Waiting (Sync.retryWait failures) }, Nothing )
 
-                    Sync.Landed seq ->
+                    Change.Landed seq ->
                         let
                             landed : List Landed
                             landed =
@@ -181,7 +182,7 @@ reply id outcome readAt (Queue queue) =
                         in
                         Just ( Queue { answered | landed = landed }, List.head rest )
 
-                    Sync.Refused why ->
+                    Change.Refused why ->
                         Just ( Queue { answered | refusals = Dict.insert ( head.project, head.bead ) why queue.refusals }, List.head rest )
 
         [] ->

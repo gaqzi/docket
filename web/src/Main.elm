@@ -9,6 +9,7 @@ import Browser
 import Browser.Dom as Dom
 import Browser.Events
 import Browser.Navigation
+import Change
 import Connection
 import ConnectionRecord
 import Controls
@@ -284,7 +285,7 @@ type Msg
     | OptionKeyed String String
     | ParkKeyed String
     | UndoKeyed
-    | ChangeReplied String Sync.Reply
+    | ChangeReplied String Change.Reply
     | RetryTicked
     | DetailsKeyed String
     | OptionDetailsKeyed String String
@@ -4088,7 +4089,7 @@ priorityRequest page change =
 
 {-| Takes docket's answer to a change of the queue.
 -}
-takeChangeReply : String -> Sync.Reply -> Model -> ( Model, List (Effect Msg) )
+takeChangeReply : String -> Change.Reply -> Model -> ( Model, List (Effect Msg) )
 takeChangeReply id reply model =
     case Sync.reply id reply model.board model.sync of
         Just ( queue, replied, _ ) ->
@@ -4619,10 +4620,10 @@ boxHolds model =
 {-| A refused typed answer goes back in its field, unless the owner has typed
 there since.
 -}
-keepRefusedTyping : Sync.Reply -> Sync.Change -> Model -> Model
+keepRefusedTyping : Change.Reply -> Change.Change -> Model -> Model
 keepRefusedTyping reply replied model =
     case ( reply, replied.action ) of
-        ( Sync.Refused _, Sync.Typed answer ) ->
+        ( Change.Refused _, Change.Typed answer ) ->
             if String.trim (Maybe.withDefault "" (Dict.get replied.card model.typed)) == "" then
                 { model | typed = Dict.insert replied.card answer model.typed }
 
@@ -4636,20 +4637,20 @@ keepRefusedTyping reply replied model =
 {-| The queue after a message that changes it by itself or by the owner's hand,
 and the change to send now, if any; Nothing for every other message.
 -}
-changeOf : Model -> Msg -> Maybe ( Sync.Queue, Maybe Sync.Change )
+changeOf : Model -> Msg -> Maybe ( Sync.Queue, Maybe Change.Change )
 changeOf model msg =
     case msg of
         AnswerPressed card answer ->
-            changeCard model card (Sync.Pick answer)
+            changeCard model card (Change.Pick answer)
 
         OptionKeyed card option ->
-            changeCard model card (Sync.Pick option)
+            changeCard model card (Change.Pick option)
 
         LaterPressed card ->
-            changeCard model card Sync.Park
+            changeCard model card Change.Park
 
         ParkKeyed card ->
-            changeCard model card Sync.Park
+            changeCard model card Change.Park
 
         TypedUsed card ->
             typedChange model card
@@ -4667,7 +4668,7 @@ changeOf model msg =
             sendChange model session
 
         ClosePressed session ->
-            Sync.closeTab model.page session model.sync
+            Just (queueUp model (Change.Close session))
 
         RemoveConfirmed session ->
             removeChange model session
@@ -4676,33 +4677,31 @@ changeOf model msg =
             sendableBox key model
                 |> Maybe.map
                     (\box ->
-                        Sync.sendMessage model.page
-                            { session = box.session, name = box.name, project = box.project, text = box.text }
-                            model.sync
+                        queueUp model (Change.Message { session = box.session, name = box.name, project = box.project, text = box.text })
                     )
 
         MessagesDismissed session ->
-            Just (Sync.dismissMessages model.page session model.sync)
+            Just (queueUp model (Change.Dismiss { session = session }))
 
         RenameSubmitted ->
             case submission model of
                 Just (NewName renamed) ->
-                    Just (Sync.rename model.page renamed model.sync)
+                    Just (queueUp model (Change.Rename renamed))
 
                 _ ->
                     Nothing
 
         EntryReadPressed entry ->
-            Just (Sync.readEntry model.page entry model.sync)
+            Just (queueUp model (Change.ReadEntry entry))
 
         SchedulerPressed on ->
-            Just (Sync.switchScheduler model.page on model.sync)
+            Just (queueUp model (Change.SwitchScheduler { on = on }))
 
         PushTurnedOn device ->
-            Just (Sync.turnNotifications model.page True device model.sync)
+            Just (queueUp model (Change.Notify { on = True, device = device }))
 
         PushTurnedOff device ->
-            Just (Sync.turnNotifications model.page False device model.sync)
+            Just (queueUp model (Change.Notify { on = False, device = device }))
 
         RetryTicked ->
             Just (Sync.tick model.sync)
@@ -4713,25 +4712,33 @@ changeOf model msg =
 
 {-| The owner's change to a card; Nothing when a pending Send has locked it.
 -}
-changeCard : Model -> String -> Sync.Action -> Maybe ( Sync.Queue, Maybe Sync.Change )
+changeCard : Model -> String -> Change.Action -> Maybe ( Sync.Queue, Maybe Change.Change )
 changeCard model card action =
     if isLocked model card then
         Nothing
 
     else
-        Just (Sync.change model.page card action (shownOn model card) model.sync)
+        Just (Sync.add model.page model.board.running { card = card, action = action, shown = shownOn model card } model.sync)
 
 
-sendChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+{-| The queue with a change of a kind that is on no card, and the change to
+send now, if any.
+-}
+queueUp : Model -> Change.Action -> ( Sync.Queue, Maybe Change.Change )
+queueUp model action =
+    Sync.add model.page model.board.running (Change.draft action) model.sync
+
+
+sendChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
 sendChange model session =
     cardsToSend model session
-        |> Maybe.map (\cards -> Sync.sendStack model.page session cards model.sync)
+        |> Maybe.map (\cards -> queueUp model (Change.Send { session = session, cards = cards }))
 
 
-typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
 typedChange model card =
     typedAnswer model card
-        |> Maybe.andThen (Sync.Typed >> changeCard model card)
+        |> Maybe.andThen (Change.Typed >> changeCard model card)
 
 
 {-| What the session's Work line calls it; Nothing when it has no line.
@@ -4748,7 +4755,7 @@ workLabel model session =
 {-| The owner's removing of a session the board holds, with the cards it has
 that are neither sent nor withdrawn.
 -}
-removeChange : Model -> String -> Maybe ( Sync.Queue, Maybe Sync.Change )
+removeChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
 removeChange model session =
     let
         onWork : Bool
@@ -4768,15 +4775,15 @@ removeChange model session =
         |> List.head
         |> Maybe.map
             (\s ->
-                Sync.removeStack model.page
-                    model.board.running
-                    { session = session
-                    , name = calledOnPage s
-                    , project = s.project
-                    , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
-                    , onWork = onWork
-                    }
-                    model.sync
+                queueUp model
+                    (Change.Remove
+                        { session = session
+                        , name = calledOnPage s
+                        , project = s.project
+                        , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
+                        , onWork = onWork
+                        }
+                    )
             )
 
 
@@ -4795,14 +4802,14 @@ typedAnswer model card =
             )
 
 
-undoOf : Model -> Maybe ( Maybe String, ( Sync.Queue, Maybe Sync.Change ) )
+undoOf : Model -> Maybe ( Maybe String, ( Sync.Queue, Maybe Change.Change ) )
 undoOf model =
     Sync.undo model.page model.board.undo (shownOn model) model.sync
 
 
 {-| What the card shows of its state; open when the board does not hold it.
 -}
-shownOn : Model -> String -> Sync.Shown
+shownOn : Model -> String -> Change.Shown
 shownOn model id =
     cardsOf model.board
         |> List.filter (\c -> c.id == id)
@@ -4816,51 +4823,6 @@ queuedBy model msg =
     changeOf model msg
         |> Maybe.map Tuple.first
         |> Maybe.withDefault model.sync
-
-
-{-| The request that makes one attempt at the change.
--}
-changeRequest : String -> Sync.Change -> Api.Request
-changeRequest page change =
-    case change.action of
-        Sync.Pick answer ->
-            Api.answerRequest page change.id change.card answer
-
-        Sync.Typed answer ->
-            Api.answerRequest page change.id change.card answer
-
-        Sync.Park ->
-            Api.laterRequest page change.id change.card
-
-        Sync.TakeBack _ ->
-            Api.undoRequest page change.id change.card
-
-        Sync.Send stackSend ->
-            Api.sendRequest page change.id stackSend.session
-
-        Sync.Notify notify ->
-            Api.notificationsRequest page change.id notify.on notify.device
-
-        Sync.SwitchScheduler switch ->
-            Api.schedulerRequest page change.id switch.on
-
-        Sync.Close session ->
-            Api.closeRequest page change.id session
-
-        Sync.Remove removed ->
-            Api.removeRequest page change.id removed.session removed.cards
-
-        Sync.Message message ->
-            Api.messageRequest page change.id message.session message.text
-
-        Sync.Dismiss dismissed ->
-            Api.removeRequest page change.id dismissed.session []
-
-        Sync.Rename renamed ->
-            Api.renameRequest page change.id renamed.session renamed.name
-
-        Sync.ReadEntry entry ->
-            Api.readEntryRequest page change.id entry
 
 
 {-| What the panel holds once a bead or an error arrives; a bead that is not
@@ -5938,7 +5900,7 @@ startEffects model =
 
         Nothing ->
             askChanges
-                (List.filterMap (Maybe.map (changeRequest model.page)) [ Sync.toSend model.sync ]
+                (List.filterMap (Maybe.map (Api.changeRequest model.page)) [ Sync.toSend model.sync ]
                     ++ List.filterMap (Maybe.map (priorityRequest model.page)) [ Priorities.toSend model.priorities ]
                     ++ startRequests model.page (Start.toSend model.start)
                 )
@@ -5953,15 +5915,15 @@ startEffects model =
 
 {-| What the reply to a queued change sets off: the next change and the board.
 -}
-queuedAsks : Model -> String -> Sync.Reply -> List (Effect Msg)
+queuedAsks : Model -> String -> Change.Reply -> List (Effect Msg)
 queuedAsks model id reply =
     case Sync.reply id reply model.board model.sync of
         Just ( _, _, next ) ->
-            if reply == Sync.Failed then
+            if reply == Change.Failed then
                 []
 
             else
-                askChanges (List.filterMap (Maybe.map (changeRequest model.page)) [ next ])
+                askChanges (List.filterMap (Maybe.map (Api.changeRequest model.page)) [ next ])
                     ++ [ CheckBoard ]
 
         Nothing ->
@@ -5971,13 +5933,13 @@ queuedAsks model id reply =
 {-| Whether the reply to a start leaves the form open without its projects: a
 refusal opens it, and a held start given back leaves it shown with none waiting.
 -}
-needsProjects : Sync.Reply -> Start.State -> Bool
+needsProjects : Change.Reply -> Start.State -> Bool
 needsProjects reply start =
     let
         opened : Bool
         opened =
             case reply of
-                Sync.Refused _ ->
+                Change.Refused _ ->
                     True
 
                 _ ->
@@ -6016,7 +5978,7 @@ changeRequests : Model -> Msg -> List Api.Request
 changeRequests model msg =
     changeOf (discardRestored msg model) msg
         |> Maybe.andThen Tuple.second
-        |> Maybe.map (changeRequest model.page >> List.singleton)
+        |> Maybe.map (Api.changeRequest model.page >> List.singleton)
         |> Maybe.withDefault []
 
 

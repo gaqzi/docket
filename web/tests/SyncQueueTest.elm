@@ -6,6 +6,7 @@ when, what a card shows meanwhile, and the line at the bottom left of the window
 
 import Api
 import Board
+import Change
 import Expect
 import Html.Attributes
 import Http
@@ -79,7 +80,7 @@ suite =
         , test "the wait starts again at 1 s after a change lands" <|
             \_ ->
                 apply [ pick "c1", pick "c2" ] start
-                    |> failedAttempts 3 Sync.Failed
+                    |> failedAttempts 3 Change.Failed
                     |> untilSent
                     |> apply [ landed 1 2, failed 2 ]
                     |> ticksToSend
@@ -275,7 +276,7 @@ suite =
             , test "of the waiting head lets the next change go at once, its wait starting at 1 s" <|
                 \_ ->
                     apply [ pick "c1" ] start
-                        |> failedAttempts 3 Sync.Failed
+                        |> failedAttempts 3 Change.Failed
                         |> apply [ Main.UndoKeyed ]
                         |> Expect.all
                             [ \m -> Main.requestsFor m (pick "c2") |> Expect.equal [ answer 2 "c2" "8080" ]
@@ -530,7 +531,7 @@ untilSent model =
 
 {-| The page after the first change's attempts 1 to n failed this way.
 -}
-failedAttempts : Int -> Sync.Reply -> Main.Model -> Main.Model
+failedAttempts : Int -> Change.Reply -> Main.Model -> Main.Model
 failedAttempts n reply model =
     let
         after : Main.Model

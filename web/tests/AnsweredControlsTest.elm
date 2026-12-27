@@ -653,13 +653,14 @@ sessions invoiceCards =
 
 loaded : Int -> List Board.Card -> Main.Msg
 loaded seq invoiceCards =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "/home/ba", running = [], prefixes = [ "shop" ], units = [], sessions = sessions invoiceCards })
 
 
 changed : List Board.Card -> Main.Msg
 changed cards =
     Main.BoardChanged Nothing
         { notifications = Nothing
+        , reports = []
         , schedulerOn = False
         , schedulerRuns = []
         , feed = []
@@ -680,6 +681,7 @@ undoable : List Board.Card -> Main.Msg
 undoable cards =
     Main.BoardChanged Nothing
         { notifications = Nothing
+        , reports = []
         , schedulerOn = False
         , schedulerRuns = []
         , feed = []

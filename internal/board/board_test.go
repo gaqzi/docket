@@ -314,6 +314,7 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		line  log.Line
 	}{
 		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`)},
+		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", board.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`)},
 		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`)},
 		{"answer for an unknown card", nil, answered(4, "c9", "8080")},
 		{"later for an unknown card", nil, later(4, "c9")},

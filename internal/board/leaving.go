@@ -24,9 +24,59 @@ const (
 	ActionProjectKnown = "project.known"
 )
 
-// Reviewed is the data of a report.reviewed line.
+// The actions of the other lines docket writes about a report it lists.
+const (
+	// ActionReportClosed is docket having seen that the bead of a report is
+	// closed.
+	ActionReportClosed = "report.closed"
+	// ActionReportRecovered is docket putting a report reviewed before it kept
+	// reports in beads in its bead.
+	ActionReportRecovered = "report.recovered"
+	// ActionReportsRecovered is docket having gone through all of those.
+	ActionReportsRecovered = "reports.recovered"
+)
+
+// FormatOutcome is the Reviewed.Format of a line that says what became of the
+// report.
+const FormatOutcome = "outcome"
+
+// Reviewed is the data of a report.reviewed line. One of the format "outcome"
+// names the bead the report went into, or none for a dropped report. A line from
+// before this format has neither.
 type Reviewed struct {
-	ID string `json:"id"`
+	ID     string `json:"id"`
+	Format string `json:"format,omitempty"`
+	Bead   string `json:"bead,omitempty"`
+}
+
+// ReportClosed is the data of a report.closed line.
+type ReportClosed struct {
+	ID   string `json:"id"`
+	Bead string `json:"bead"`
+}
+
+// ReportRecovered is the data of a report.recovered line. At, Text and Files are
+// those of the line that filed the report, and empty when no log file kept holds
+// it.
+type ReportRecovered struct {
+	ID    string     `json:"id"`
+	At    *time.Time `json:"at,omitempty"`
+	Text  string     `json:"text,omitempty"`
+	Files []string   `json:"files,omitempty"`
+	Bead  string     `json:"bead"`
+}
+
+// readReviewedMark is readMark for a report.reviewed line, which has a format of
+// its own.
+func readReviewedMark(l log.Line) (Mark, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(l, &keys); err != nil {
+		return Mark{}, err
+	}
+	if format, present := keys["format"]; present && string(format) != strconv.Quote(FormatOutcome) {
+		return Mark{}, refuse(Invalid, "data of %s has an unknown format %s", l.Action, format)
+	}
+	return Mark{}, nil
 }
 
 // formatRemoved is the SessionLeft.Format of the line of a removed session.

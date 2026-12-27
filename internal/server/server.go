@@ -183,6 +183,16 @@ type server struct {
 	// known is what knownProjects last returned, for the backlog and priority
 	// changes.
 	known projectSnapshot
+	// beaded is what the board last held of the reports in beads, for the backlog.
+	beaded reportSnapshot
+	// goneBeads holds the beads of reports that bd said are not found.
+	goneBeads sync.Map
+	// unreadBeads holds why beads of reports could not be read, as far as
+	// written to stderr.
+	unreadBeads unreadReasons
+	// recovering is set while this process goes through the older reports, and
+	// stays set afterwards unless no folder named a bead.
+	recovering atomic.Bool
 	// unitsScanned says that the projects of the first units scan have been
 	// passed to prefixes, or that there is no sessions folder to scan.
 	unitsScanned atomic.Bool
@@ -416,6 +426,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 	}
 	s.lastSeq.Store(int64(s.board.Seq()))
 	s.known.set(s.knownProjects(s.board.Projects()))
+	s.beaded.set(s.board.BeadedReports())
 	if len(s.hosts) > 0 {
 		signer, err := s.signingKey()
 		if err != nil {
@@ -649,6 +660,8 @@ type boardReply struct {
 	board.View
 
 	Scheduler schedulerReply `json:"scheduler"`
+	// Reports are the reports not reviewed and those in a bead not closed.
+	Reports []board.ListedReport `json:"reports"`
 
 	Units    []work.Unit   `json:"units"`
 	Running  []runningLine `json:"running"`
@@ -789,6 +802,7 @@ func (s *server) boardBody(ctx context.Context, since *uint64, match []string, n
 	body.Scheduler.On = s.board.SchedulerOn()
 	body.Scheduler.Runs = s.shownRuns()
 	body.Feed = s.board.Feed()
+	body.Reports = s.board.ListedReports()
 	s.refreshProjects(ctx)
 	body.Prefixes = sortedPrefixes(s.prefixes.byProject())
 	var err error
@@ -1491,6 +1505,7 @@ func (s *server) appendLine(session, action string, data any) (log.Line, error) 
 		return log.Line{}, fmt.Errorf("cannot apply logged line %d: %w", line.Seq, err)
 	}
 	s.lastSeq.Store(int64(line.Seq))
+	s.beaded.set(s.board.BeadedReports())
 	s.saveState()
 	s.startNewFileIfDue(line)
 	return line, nil

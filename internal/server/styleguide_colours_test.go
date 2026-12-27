@@ -29,6 +29,7 @@ var allowedTransparent = []cssUse{
 	{`.guide-flow .lost-thread-cover`, "background"},
 	{`.bead-panel [data-part="close"]`, "background"},
 	{`.file-panel [data-part="close"]`, "background"},
+	{`.report-list [data-part="close"]`, "background"},
 	{`[data-piece="stack"] > [data-part="remove"], [data-piece="stack"] > [data-part="remove-question"] button`, "background"},
 }
 

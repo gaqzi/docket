@@ -1030,7 +1030,7 @@ func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	e.requireJSON(`{"seq":3,"sessions":[{"session":"s1","project":"/work/shop","cards":[`+
 		`{"id":"c1","source":"story-1","briefing":"the server story; the docs carry on","briefingDoc":`+para(briefing)+`,"kind":"","question":"Which port?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","whyDoc":`+para("It is free on every machine.")+`,"details":[{"title":"Today","body":"We log everything at info.","bodyDoc":`+para("We log everything at info.")+`}],`+
-		`"status":"answered","answer":"8080"}]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"prefixes":[],"feed":[],"undo":"c1"}`,
+		`"status":"answered","answer":"8080"}]}],"home":"","units":[],"running":[],"scheduler":{"on":false,"runs":[]},"reports":[],"prefixes":[],"feed":[],"undo":"c1"}`,
 		e.board(), 200)
 }
 

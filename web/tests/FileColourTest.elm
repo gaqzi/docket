@@ -332,6 +332,7 @@ update msg model =
 board : Board.Board
 board =
     { notifications = Nothing
+    , reports = []
     , schedulerOn = False
     , schedulerRuns = []
     , feed = []

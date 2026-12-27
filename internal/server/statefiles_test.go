@@ -379,7 +379,7 @@ func TestServer_refuses_to_start_on_a_state_file_it_does_not_know(t *testing.T) 
 	tests := []struct {
 		name, file, text, want string
 	}{
-		{"of a later docket", "reports.json", `{"format":3,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 3"},
+		{"of a later docket", "reports.json", `{"format":4,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 4"},
 		{"with a field of a later docket", "units.json", `{"format":2,"seq":7,"state":{"Later":1}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
 		{"with a field of a later docket beside its state", "units.json", `{"format":2,"seq":7,"later":1,"state":{"Statuses":{}}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
 		{"ahead of the log", "units.json", `{"format":2,"seq":70,"state":{"Statuses":{}}}`, "cannot read the state files: units.json covers line 70 and the log stops at line 7"},
@@ -744,7 +744,6 @@ func TestServer_logs_that_a_report_is_reviewed_at_the_next_look(t *testing.T) {
 	e := freshDaily(t, server.WithSessionsDir(t.TempDir()))
 	e.requireJSON(`{"id":"r1"}`, e.fileReport(text("cards jump"), page(pageJSON)), 200)
 	e.board()
-	open := readText(t, filepath.Join(filepath.Dir(e.path), "projection", "reports.json"))
 	writeFile(t, filepath.Join(e.reports, "r1", "reviewed"), "dk-7\n")
 	e.clock.advance(2 * time.Second)
 
@@ -754,12 +753,10 @@ func TestServer_logs_that_a_report_is_reviewed_at_the_next_look(t *testing.T) {
 	e.board()
 	served := e.do("GET", "/api/reports/r1", "p1", "")
 
-	require.Contains(t, open, "cards jump", "expected r1 in reports.json until then")
 	require.Equal(t, []string{"report.filed"}, early, "expected no look within 3 s of the last")
 	require.Equal(t, 200, servedEarly.status, "expected r1 served until the look, got %s", servedEarly.body)
 	require.Equal(t, []string{"report.filed", "report.reviewed"}, e.fileActions(), "expected the line logged")
-	require.JSONEq(t, `{"id":"r1"}`, string(e.logged()[1].Data), "expected the line to name r1")
-	require.NotContains(t, readText(t, filepath.Join(filepath.Dir(e.path), "projection", "reports.json")), "cards jump", "expected r1 gone from reports.json")
+	require.JSONEq(t, `{"id":"r1","format":"outcome","bead":"dk-7"}`, string(e.logged()[1].Data), "expected the line to name r1 and its bead")
 	require.Equal(t, 404, served.status, "expected r1 no longer served, got %s", served.body)
 }
 

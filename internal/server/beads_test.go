@@ -14,7 +14,8 @@
 // end, and a ".slowprefix" file makes the prefix lookup take 1 s, past it too,
 // and then answer if it was let run; a
 // ".failprefix" file makes config get print the prefix and then fail; a
-// ".block" file holds show back until a ".release" file is there. list answers
+// ".block" file holds show back until a ".release" file is there. A ".hangshow"
+// file makes show add its process id to ".hungshows" and hang. list answers
 // ".list.json" ([] without one) when asked for JSON with no limit, and a
 // ".listfail" file holds the stderr text of a failing list. ready answers
 // ".ready.json" the same way. A ".holdprefix", ".holdlist" or ".holdready" file
@@ -74,6 +75,7 @@ fi
 if [ "$1" = show ]; then
   for id; do :; done
   if [ -f .slow ]; then exec sleep 3; fi
+  if [ -f .hangshow ]; then echo $$ >> .hungshows; exec sleep 30; fi
   if [ -f .block ]; then
     i=0
     while [ ! -f .release ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done
@@ -208,8 +210,9 @@ func serveBeadWith(t *testing.T, root, sessions string, stderr io.Writer, limit 
 	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
+	clk := &testClock{}
 	srv := httptest.NewTestServer(t, nil)
-	h, err := server.New(fl, &testClock{}, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, noRex, http.DefaultClient,
+	h, err := server.New(fl, clk, docketURL, filepath.Join(root, "reports"), server.Bd{Path: filepath.Join(root, "bd"), Limit: limit}, pathGit, noRex, http.DefaultClient,
 		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{ownAddress(srv)}), server.WithSessionsDir(sessions), server.WithStderr(stderr)}, opts...)...)
 	require.NoError(t, err, "expected the server to start")
 	var handler http.Handler = h
@@ -221,7 +224,7 @@ func serveBeadWith(t *testing.T, root, sessions string, stderr io.Writer, limit 
 	stop := sync.OnceFunc(h.Close)
 	t.Cleanup(stop)
 	t.Cleanup(srv.Close)
-	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv, stop: stop, stopping: h.Stopping}, root: root, log: filepath.Join(root, "bd.log"), handler: h, limit: limit}
+	b := &beadEnv{env: &env{t: t, path: filepath.Join(root, "log.jsonl"), log: fl, srv: srv, clock: clk, stop: stop, stopping: h.Stopping}, root: root, log: filepath.Join(root, "bd.log"), handler: h, limit: limit}
 	// Registered last here, so it runs after the test's own cleanups, which
 	// free a held read, and before the server closes.
 	t.Cleanup(b.Close)

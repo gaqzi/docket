@@ -923,6 +923,7 @@ threeReady =
     Main.BacklogLoaded
         (Ok
             { seq = 0
+            , reportBeads = []
             , workspace = ""
             , projects =
                 [ { project = "/w/alpha"
@@ -949,6 +950,7 @@ unreadyBesideTwoReady =
     Main.BacklogLoaded
         (Ok
             { seq = 0
+            , reportBeads = []
             , workspace = ""
             , projects =
                 [ { project = "/w/alpha"
@@ -985,7 +987,7 @@ backlogBead =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] })
 
 
 failedRead : Main.Msg

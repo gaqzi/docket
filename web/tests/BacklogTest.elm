@@ -117,7 +117,7 @@ sessionPresses =
 
 boardRead : Int -> List Board.Running -> List Board.Unit -> Main.Msg
 boardRead seq running units =
-    Main.BoardLoaded Nothing (Ok { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
+    Main.BoardLoaded Nothing (Ok { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = [] })
 
 
 cartDispatch : Board.Running
@@ -1256,6 +1256,7 @@ failures =
                         (Main.BacklogLoaded
                             (Ok
                                 { seq = 0
+                                , reportBeads = []
                                 , workspace = ""
                                 , projects =
                                     [ { project = "/w/alpha"
@@ -1463,7 +1464,7 @@ loaded =
 listing : List Backlog.Item -> Main.Model
 listing beads =
     update
-        (Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = beads, error = Nothing, readyError = Nothing } ] }))
+        (Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [ { project = "/w/alpha", name = "alpha", startAs = Nothing, beads = beads, error = Nothing, readyError = Nothing } ] }))
         (opened "backlog" Nothing)
 
 
@@ -1492,7 +1493,7 @@ betaProject =
 
 backlogOf : List Backlog.Project -> Main.Msg
 backlogOf projects =
-    Main.BacklogLoaded (Ok { seq = 0, workspace = "/w", projects = projects })
+    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects })
 
 
 listingProjects : List Backlog.Project -> Main.Model
@@ -1897,7 +1898,7 @@ backlogArrives =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [] })
+    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] })
 
 
 changedRead : Main.Msg

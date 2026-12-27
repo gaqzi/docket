@@ -40,6 +40,7 @@ suite =
                             (Main.BoardLoaded Nothing
                                 (Ok
                                     { notifications = Nothing
+                                    , reports = []
                                     , schedulerOn = False
                                     , schedulerRuns = []
                                     , feed = []

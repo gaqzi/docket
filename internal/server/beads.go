@@ -34,7 +34,7 @@ var prefixPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 // prefixBook holds the issue prefix of each project the server has seen. A
 // project's prefix is looked up off the request that first showed the project,
-// and once more by retryFailed or retryFailedState when that lookup failed. A
+// and once more by retryFailedState when that lookup failed. A
 // lookup that finds no beads database or no usable prefix has not failed; it
 // leaves the project without a prefix, for good, as does one that the owner of
 // the lookups ended or did not start. It counts the lookups running for each
@@ -88,17 +88,10 @@ func (b *prefixBook) startLookup(ctx context.Context, project, failureSuffix str
 	}
 }
 
-// retryFailed starts, in the background, the second prefix lookup of each
-// project whose first one failed. It starts none a second time. The lookups
-// outlive ctx.
-func (b *prefixBook) retryFailed(ctx context.Context, projects []string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.startRetries(ctx, projects)
-}
-
-// retryFailedState does what retryFailed does and returns what the book then
-// knows, both at one moment: no first lookup can fail and end in between.
+// retryFailedState starts, in the background, the second prefix lookup of each
+// project whose first one failed, and none a second time; the lookups outlive
+// ctx. It returns what the book then knows, both at one moment: no first lookup
+// can fail and end in between.
 func (b *prefixBook) retryFailedState(ctx context.Context, projects []string) lookupState {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -106,7 +99,7 @@ func (b *prefixBook) retryFailedState(ctx context.Context, projects []string) lo
 	return b.copyState()
 }
 
-// startRetries is retryFailed for a caller that holds b.mu.
+// startRetries is the retrying of retryFailedState for a caller that holds b.mu.
 func (b *prefixBook) startRetries(ctx context.Context, projects []string) {
 	for _, p := range projects {
 		if b.failed[p] == "" || b.retried[p] {

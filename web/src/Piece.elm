@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Naming, Notifying(..), Place(..), Remove, ReportLine, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, feed, feedEntry, fileLines, filePanel, findField, flaggedWorkSession, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -2872,9 +2872,10 @@ keyRowCaps row =
 
 
 {-| The bar fixed at the top of the window: the page's heading, the tabs, the
-keys hint when asked for, the start button and the Report button.
+keys hint when asked for, the start button, the Report button and the Reports
+button.
 -}
-bar : { tabs : Html msg, hint : Bool, start : Html msg, onReport : msg } -> Html msg
+bar : { tabs : Html msg, hint : Bool, start : Html msg, onReport : msg, reports : Html msg } -> Html msg
 bar config =
     div [ id "bar", attribute "data-piece" "bar", attribute "data-state" "default" ]
         [ h1 [] [ text "Docket" ]
@@ -2886,6 +2887,7 @@ bar config =
             text ""
         , config.start
         , reportButton { onOpen = config.onReport }
+        , config.reports
         ]
 
 
@@ -3122,6 +3124,131 @@ reportButton config =
         , onClick config.onOpen
         ]
         (text "Report" :: keycapOf Keys.OpenReport)
+
+
+{-| The button that opens and closes the list of reports, counting those not
+handled yet.
+-}
+reportsButton : { unhandled : Int, onPress : msg } -> Html msg
+reportsButton config =
+    button
+        [ class "reports-button"
+        , attribute "data-piece" "reports-button"
+        , attribute "data-state" "default"
+        , onClick config.onPress
+        ]
+        [ text
+            (if config.unhandled == 0 then
+                "Reports"
+
+             else
+                "Reports (" ++ String.fromInt config.unhandled ++ ")"
+            )
+        ]
+
+
+{-| A report as its line in the list shows it. at is the time as shown, and
+status is the bead's state or why there is none; "" is a part not known.
+-}
+type alias ReportLine =
+    { id : String
+    , at : Maybe String
+    , text : String
+    , files : List String
+    , bead : Maybe { id : String, title : String, status : String }
+    }
+
+
+{-| The list of the reports not closed: those not handled yet above those in a
+bead.
+-}
+reportList : { unhandled : List ReportLine, inBead : List ReportLine, links : Links msg, onClose : msg } -> Html msg
+reportList config =
+    let
+        group : String -> String -> List ReportLine -> List (Html msg)
+        group state heading lines =
+            if List.isEmpty lines then
+                []
+
+            else
+                [ div [ attribute "data-part" "group", attribute "data-state" state ]
+                    (h2 [ attribute "data-part" "heading" ] [ text (heading ++ " (" ++ String.fromInt (List.length lines) ++ ")") ]
+                        :: List.map (reportLine config.links) lines
+                    )
+                ]
+
+        groups : List (Html msg)
+        groups =
+            group "unhandled" "Not handled yet" config.unhandled
+                ++ group "in-bead" "In a bead" config.inBead
+    in
+    div
+        [ class "report-list"
+        , attribute "data-piece" "reports-list"
+        , attribute "data-state" "default"
+        ]
+        (button [ attribute "data-part" "close", onClick config.onClose ] [ text "Close" ]
+            :: (if List.isEmpty groups then
+                    [ p [] [ text "No open reports" ] ]
+
+                else
+                    groups
+               )
+        )
+
+
+reportLine : Links msg -> ReportLine -> Html msg
+reportLine links line =
+    let
+        part : String -> List (Html msg) -> Html msg
+        part name =
+            span [ attribute "data-part" name ]
+
+        known : String -> String -> Maybe (Html msg)
+        known name words =
+            if words == "" then
+                Nothing
+
+            else
+                Just (part name [ text words ])
+
+        said : Html msg
+        said =
+            if line.text /= "" then
+                div [ attribute "data-part" "text" ] [ text line.text ]
+
+            else if not (List.isEmpty line.files) then
+                div [ attribute "data-part" "files" ] [ text (String.join ", " line.files) ]
+
+            else
+                div [ attribute "data-part" "lost" ] [ text "its text is no longer in docket's log files" ]
+
+        beadParts : List (Html msg)
+        beadParts =
+            case line.bead of
+                Just bead ->
+                    [ div []
+                        (List.filterMap identity
+                            [ Just (part "bead" (textLinks links bead.id))
+                            , known "title" bead.title
+                            , known "status" bead.status
+                            ]
+                        )
+                    ]
+
+                Nothing ->
+                    []
+    in
+    div [ attribute "data-part" "report" ]
+        (div []
+            (List.filterMap identity
+                [ Just (part "id" [ text line.id ])
+                , Maybe.map (\at -> part "at" [ text at ]) line.at
+                ]
+            )
+            :: said
+            :: beadParts
+        )
 
 
 {-| The report box: a text area, a drop area over a file input with the chosen

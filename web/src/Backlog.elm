@@ -1,4 +1,4 @@
-module Backlog exposing (Backlog, Found, Group, Item, Node(..), Project, Ref, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
+module Backlog exposing (Backlog, Found, Group, Item, Node(..), Project, Ref, ReportBead, countText, decoder, encode, find, groups, inOrder, isEpic, matchText)
 
 import Dict exposing (Dict)
 import Json.Decode as Decode exposing (Decoder)
@@ -14,6 +14,18 @@ type alias Backlog =
     { seq : Int
     , workspace : String
     , projects : List Project
+    , reportBeads : List ReportBead
+    }
+
+
+{-| How far the bead of a listed report is. title and status are "" when error
+says why they are not known, and all three while docket is still looking.
+-}
+type alias ReportBead =
+    { id : String
+    , title : String
+    , status : String
+    , error : String
     }
 
 
@@ -381,10 +393,39 @@ isEpic item =
 -}
 decoder : Decoder Backlog
 decoder =
-    Decode.map3 Backlog
+    Decode.map4 Backlog
         (Decode.oneOf [ Decode.field "seq" Decode.int, Decode.succeed 0 ])
         (Decode.oneOf [ Decode.field "workspace" Decode.string, Decode.succeed "" ])
         (Decode.field "projects" (Decode.list projectDecoder))
+        (Decode.oneOf
+            [ Decode.field "reportBeads" (Decode.list reportBeadDecoder)
+            , Decode.succeed [] -- a backlog saved before reports were listed
+            ]
+        )
+
+
+reportBeadDecoder : Decoder ReportBead
+reportBeadDecoder =
+    let
+        optional : String -> Decoder String
+        optional name =
+            Decode.oneOf [ Decode.field name Decode.string, Decode.succeed "" ]
+    in
+    Decode.map4 ReportBead
+        (Decode.field "id" Decode.string)
+        (optional "title")
+        (optional "status")
+        (optional "error")
+
+
+encodeReportBead : ReportBead -> Encode.Value
+encodeReportBead bead =
+    Encode.object
+        [ ( "id", Encode.string bead.id )
+        , ( "title", Encode.string bead.title )
+        , ( "status", Encode.string bead.status )
+        , ( "error", Encode.string bead.error )
+        ]
 
 
 projectDecoder : Decoder Project
@@ -419,6 +460,7 @@ encode backlog =
         [ ( "seq", Encode.int backlog.seq )
         , ( "workspace", Encode.string backlog.workspace )
         , ( "projects", Encode.list encodeProject backlog.projects )
+        , ( "reportBeads", Encode.list encodeReportBead backlog.reportBeads )
         ]
 
 

@@ -328,6 +328,7 @@ everyField =
         , typing = Just "c1"
         , scrollPending = True
         , keyList = True
+        , reportList = True
         , beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ]
         , beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" }
     }
@@ -345,6 +346,7 @@ titledOnScreen =
         linking : Board.Board
         linking =
             { notifications = Nothing
+            , reports = []
             , schedulerOn = False
             , schedulerRuns = []
             , feed = []
@@ -559,6 +561,7 @@ accented =
 boardWith : List Status -> Board.Board
 boardWith statuses =
     { notifications = Nothing
+    , reports = []
     , schedulerOn = False
     , schedulerRuns = []
     , feed = []
@@ -612,7 +615,7 @@ e2 =
 
 bare : Main.Msg
 bare =
-    loaded "bare" { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    loaded "bare" { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 answeredBoard : Main.Msg
@@ -657,7 +660,7 @@ openAtSeq3 =
 
 noChanges : Main.Msg
 noChanges =
-    Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 2, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 failed : Main.Msg
@@ -951,7 +954,7 @@ secondTag =
 
 boardOf : Int -> List Board.Card -> Board.Board
 boardOf seq cards =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
+    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = [ Fixtures.session cards ] }
 
 
 cardOf : String -> Status -> String -> Board.Card
@@ -1047,7 +1050,7 @@ fullBoardReport =
 
         board : Board.Board
         board =
-            { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
+            { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = List.map session (List.range 0 23) }
     in
     applied
         ([ Main.BoardLoaded (Just firstTag) (Ok board)

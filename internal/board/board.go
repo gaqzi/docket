@@ -716,6 +716,8 @@ func markOf(l log.Line) (Mark, error) {
 		return readStateMark(l)
 	case ActionSessionLeft:
 		return readLeftMark(l)
+	case ActionReviewed:
+		return readReviewedMark(l)
 	case ActionClaimed:
 		return readClaimedMark(l)
 	case ActionRenameSettled:

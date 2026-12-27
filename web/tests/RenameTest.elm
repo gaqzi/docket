@@ -359,7 +359,7 @@ everywhere =
                         , typed "Beads order"
                         , submit
                         , Main.TabOpened "backlog"
-                        , Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/shop", name = "shop", startAs = Nothing, beads = [ bead ], error = Nothing, readyError = Nothing } ] })
+                        , Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/shop", name = "shop", startAs = Nothing, beads = [ bead ], error = Nothing, readyError = Nothing } ], reportBeads = [] })
                         ]
                     |> view
                     |> Query.find [ Selector.tag "button", dataPart "session" ]
@@ -648,7 +648,7 @@ unitOf session name =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
 boardOf seq running sessions units =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
+    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions, reports = [] }
 
 
 {-| s1 with its thread, called this.

@@ -749,6 +749,11 @@ func everyRow() []row {
 		{"s15", "session.close-left", `{}`},
 
 		reportRow("r1", "look"),
+		reportRow("r2", "The row is cut"),
+		{"", "report.reviewed", `{"id":"r2","format":"outcome","bead":"dk-abc1"}`},
+		{"", "report.closed", `{"id":"r2","bead":"dk-abc1"}`},
+		{"", "report.recovered", `{"id":"r9","bead":"dk-abc2"}`},
+		{"", "reports.recovered", `{}`},
 		{"docket", "status", `{"unit":"dk-1","project":"/work/shop","standing":"working"}`},
 		{"p1", "file.opened", `{"session":"s1","project":"/work/shop","path":"a.go","status":200}`},
 		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`},

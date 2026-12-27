@@ -70,6 +70,8 @@ type backlogProject struct {
 	Beads      []backlogBead `json:"beads"`
 	Error      string        `json:"error,omitempty"`
 	ReadyError string        `json:"readyError,omitempty"`
+	// listed holds, by id, every bead bd list gave, nil when it failed.
+	listed map[string]listedBead
 }
 
 // backlogReply's Workspace is the -workspace folder as the page shows it, without
@@ -77,32 +79,42 @@ type backlogProject struct {
 type backlogReply struct {
 	Workspace string           `json:"workspace,omitempty"`
 	Projects  []backlogProject `json:"projects"`
+	// ReportBeads are the beads of the reports listed, by id.
+	ReportBeads []reportBead `json:"reportBeads"`
 }
 
 // getBacklog must not take s.mu, which is held across a units scan. Its
 // Docket-Seq is read before bd runs: a change logged while bd runs may be
 // missing from what bd answers. It shows the prefix lookups as they are and
-// waits for none, the retry it starts included.
+// waits for none, the retry it starts included. What it finds closed of the
+// reports' beads is logged once the reply is written.
 func (s *server) getBacklog(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Docket-Seq", strconv.FormatInt(s.lastSeq.Load(), 10))
-	shown, failures := s.backlogProjects(r.Context())
+	// Read before the known projects, which hold those of the scan once true.
+	scanned := s.unitsScanned.Load()
+	shown, failures, lookups := s.backlogProjects(r.Context())
 	sections := s.listBacklog(r.Context(), shown, failures)
 	nameStarts(sections, s.workspace, s.startableNames())
-	writeJSON(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections})
+	index := newBeadIndex(sections, lookups, scanned)
+	reportBeads := s.readReportBeads(r.Context(), index, distinctBeads(s.beaded.get()))
+	writeJSON(w, http.StatusOK, backlogReply{Workspace: shownWorkspace(s.workspace, s.home), Projects: sections, ReportBeads: reportBeads})
+	s.closeReports(r.Context(), closedBeads(reportBeads))
+	if !index.looking {
+		s.recoverReportsOnce(r.Context(), index)
+	}
 }
 
-// backlogProjects returns the known projects the backlog shows and the reason
-// of each whose prefix lookup failed. It waits for no lookup, and starts those
-// that are due, which outlive ctx.
-func (s *server) backlogProjects(ctx context.Context) (shown []string, failures map[string]string) {
+// backlogProjects returns the known projects the backlog shows, the reason of
+// each whose prefix lookup failed, and the lookups as they are. It waits for no
+// lookup, and starts those that are due, which outlive ctx.
+func (s *server) backlogProjects(ctx context.Context) (shown []string, failures map[string]string, lookups lookupState) {
 	known := s.known.get()
 	s.prefixes.observe(ctx, known)
 	// Failures first: a retry that succeeds in between leaves its project in
 	// both, and never in neither.
 	failures = s.prefixes.failures()
-	shown = shownProjects(known, s.prefixes.byProject(), failures)
-	s.prefixes.retryFailed(ctx, shown)
-	return shown, failures
+	lookups = s.prefixes.retryFailedState(ctx, known)
+	return shownProjects(known, lookups.prefixes, failures), failures, lookups
 }
 
 // startableNames returns the names of the projects a session can be started in.
@@ -182,11 +194,12 @@ func (s *server) listBacklog(ctx context.Context, projects []string, lookupFailu
 // fails gets no beads and an Error; one whose bd ready fails keeps its beads,
 // none of them ready, and gets a ReadyError.
 func (s *server) readBeads(ctx context.Context, section *backlogProject) {
-	beads, reason := s.listBeads(ctx, section.Project)
+	beads, listed, reason := s.listBeads(ctx, section.Project)
 	if reason != "" {
 		section.Error = couldNotList + reason
 		return
 	}
+	section.listed = listed
 	marked, reason := s.markReadyBeads(ctx, section.Project, beads)
 	if reason != "" {
 		section.Beads, section.ReadyError = beads, "bd could not tell which beads are ready: "+reason
@@ -195,19 +208,20 @@ func (s *server) readBeads(ctx context.Context, section *backlogProject) {
 	section.Beads = marked
 }
 
-// listBeads reads the project's unclosed beads with bd list. When it cannot, it
-// returns the reason the page reads.
-func (s *server) listBeads(ctx context.Context, project string) (beads []backlogBead, reason string) {
+// listBeads reads the project's unclosed beads with bd list, and returns them
+// and, by id, every bead bd listed. When it cannot, it returns the reason the
+// page reads.
+func (s *server) listBeads(ctx context.Context, project string) (beads []backlogBead, listed map[string]listedBead, reason string) {
 	args := []string{"list", "--json", "--limit", "0"}
 	out, err := s.runBacklogBd(ctx, project, args...)
 	if err != nil {
-		return nil, s.backlogRunReason(err, project, args)
+		return nil, nil, s.backlogRunReason(err, project, args)
 	}
-	beads, err = unclosedBeads(out)
+	all, err := parseListed(out)
 	if err != nil {
-		return nil, notABeadList
+		return nil, nil, notABeadList
 	}
-	return beads, ""
+	return unclosedBeads(all), beadsByID(all), ""
 }
 
 // markReadyBeads marks the beads with what bd ready lists in the project. When
@@ -283,13 +297,27 @@ func (s *server) runClaimedBd(ctx context.Context, project string, args ...strin
 	return out, nil
 }
 
-// unclosedBeads parses bd list's output into the beads the backlog shows,
-// ordered by priority, then id.
-func unclosedBeads(out []byte) ([]backlogBead, error) {
+// parseListed parses bd list's output.
+func parseListed(out []byte) ([]listedBead, error) {
 	var listed []listedBead
 	if err := json.Unmarshal(out, &listed); err != nil {
 		return nil, fmt.Errorf("parsing bd list output: %w", err)
 	}
+	return listed, nil
+}
+
+// beadsByID returns the beads by id, never nil.
+func beadsByID(beads []listedBead) map[string]listedBead {
+	byID := make(map[string]listedBead, len(beads))
+	for _, b := range beads {
+		byID[b.ID] = b
+	}
+	return byID
+}
+
+// unclosedBeads returns the listed beads the backlog shows, ordered by
+// priority, then id.
+func unclosedBeads(listed []listedBead) []backlogBead {
 	beads := []backlogBead{}
 	for _, b := range listed {
 		if b.Status == "closed" || slices.Contains(b.Labels, "feedback") || slices.Contains(b.Labels, "ruling") {
@@ -305,7 +333,7 @@ func unclosedBeads(out []byte) ([]backlogBead, error) {
 	slices.SortFunc(beads, func(a, b backlogBead) int {
 		return cmp.Or(cmp.Compare(a.Priority, b.Priority), cmp.Compare(a.ID, b.ID))
 	})
-	return beads, nil
+	return beads
 }
 
 // markReady returns a copy of the beads in which those that have the ready

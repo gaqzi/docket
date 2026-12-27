@@ -104,6 +104,7 @@ type alias Model =
     , scrollPending : Bool
     , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
     , keyList : Bool
+    , reportList : Bool -- the list of reports is open
     , sync : Sync.Queue
     , reports : Outbox.Queue
     , marks : Dict String Sync.Mark
@@ -323,6 +324,8 @@ type Msg
     | BeadClosed
     | KeyListToggled
     | KeyListClosed
+    | ReportListToggled
+    | ReportListClosed
     | FileOpened String String (Maybe Int)
     | FileLoaded String String (Result String Piece.FileContent)
     | FileClosed
@@ -1262,7 +1265,7 @@ init flags =
         model =
             { page = flags.page
             , screen = flags.view
-            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [] }
+            , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], reports = [] }
             , backlog = Nothing
             , layout = Layout.empty
             , slots = []
@@ -1305,6 +1308,7 @@ init flags =
             , scrollPending = False
             , scrollAwaitsSend = Nothing
             , keyList = False
+            , reportList = False
             , sync = Sync.fromStorage (storedAtStart flags)
             , reports = Outbox.empty
             , marks = Dict.empty
@@ -2586,7 +2590,9 @@ isRecorded model msg =
 
         BacklogLoaded (Ok backlog) ->
             -- A read whose seq alone moved is kept only when it settles a change.
-            Just backlog.projects /= Maybe.map .projects model.backlog || Priorities.settles backlog.seq model.priorities
+            Just ( backlog.projects, backlog.reportBeads )
+                /= Maybe.map (\held -> ( held.projects, held.reportBeads )) model.backlog
+                || Priorities.settles backlog.seq model.priorities
 
         BacklogLoaded (Err _) ->
             False
@@ -3787,6 +3793,12 @@ step msg model =
         KeyListClosed ->
             ( { model | keyList = False }, Cmd.none )
 
+        ReportListToggled ->
+            ( { model | reportList = not model.reportList }, Cmd.none )
+
+        ReportListClosed ->
+            ( { model | reportList = False }, Cmd.none )
+
         LostThreadEscapable card ->
             ( { model
                 | lost =
@@ -3819,8 +3831,11 @@ step msg model =
             else if model.file /= Nothing then
                 ( { model | file = Nothing }, Cmd.none )
 
-            else
+            else if model.removing /= Nothing then
                 ( { model | removing = Nothing }, Cmd.none )
+
+            else
+                ( { model | reportList = False }, Cmd.none )
 
         BeadOpened id _ ->
             ( { model | bead = Just { id = id, content = Piece.BeadLoading }, file = Nothing }, commandsFor model msg )
@@ -4231,7 +4246,7 @@ takeReply msg model =
             in
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && board.feed == model.board.feed && not (tagsDiffer model.boardTag tag) then
+            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && board.feed == model.board.feed && board.reports == model.board.reports && not (tagsDiffer model.boardTag tag) then
                 noteHeldRefusals { held | boardTag = tag }
 
             else
@@ -5357,6 +5372,7 @@ encodeModelWithBoard board model =
                , ( "file", Maybe.map encodeFilePanel model.file |> Maybe.withDefault Encode.null )
                , ( "scrollPending", Encode.bool model.scrollPending )
                , ( "keyList", Encode.bool model.keyList )
+               , ( "reportList", Encode.bool model.reportList )
                ]
             ++ encodePressed model.pressed
             ++ encodeOpenUnits model.openUnits
@@ -6312,6 +6328,12 @@ encodeMsg msg =
         KeyListClosed ->
             tagged "KeyListClosed" []
 
+        ReportListToggled ->
+            tagged "ReportListToggled" []
+
+        ReportListClosed ->
+            tagged "ReportListClosed" []
+
         LostThreadEscapable card ->
             tagged "LostThreadEscapable" [ ( "card", Encode.string card ) ]
 
@@ -6804,6 +6826,12 @@ msgDecoder =
                     "KeyListClosed" ->
                         Decode.succeed KeyListClosed
 
+                    "ReportListToggled" ->
+                        Decode.succeed ReportListToggled
+
+                    "ReportListClosed" ->
+                        Decode.succeed ReportListClosed
+
                     "LostThreadEscapable" ->
                         Decode.map LostThreadEscapable (Decode.field "card" Decode.string)
 
@@ -6971,7 +6999,7 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost earlier messageBoxes places renameBox ->
+        (\page board typed open openUnits foldedProjects foldedBacklogProjects optionDetails focused typing bead file scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlog boardArrived focusedBead choosing priorities start removing ticked openMessages backlogLabels scrollAwaitsSend lost earlier messageBoxes places renameBox reportList ->
             settleWork <|
                 updateSlots <|
                     layoutDrawn <|
@@ -7022,6 +7050,7 @@ modelDecoder =
                                 , scrollPending = scrollPending
                                 , scrollAwaitsSend = scrollAwaitsSend
                                 , keyList = keyList
+                                , reportList = reportList
                                 , sync = queue
                                 , reports = reports
                                 , marks = Dict.empty
@@ -7113,6 +7142,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "messageBoxes" (Decode.list messageBoxDecoder), Decode.succeed [] ])
         |> andMap (Decode.oneOf [ Decode.field "places" (Decode.dict placeDecoder), Decode.succeed Dict.empty ])
         |> andMap (Decode.maybe (Decode.field "renameBox" renameBoxDecoder))
+        |> andMap (Decode.oneOf [ Decode.field "reportList" Decode.bool, Decode.succeed False ])
 
 
 {-| Nothing is written when no quote is open.
@@ -8179,6 +8209,11 @@ viewBar model =
         , hint = model.typing == Nothing && model.reporter == Nothing
         , start = Piece.startButton { unsent = model.start.wait /= Nothing && not model.start.shown, onOpen = StartOpened }
         , onReport = ReportOpened
+        , reports =
+            Piece.reportsButton
+                { unhandled = List.length (List.filter (.bead >> (==) "") model.board.reports)
+                , onPress = ReportListToggled
+                }
         }
 
 
@@ -8528,7 +8563,85 @@ viewReporter model =
           else
             text ""
         , viewStart model.start
+        , if model.reportList then
+            viewReportList model
+
+          else
+            text ""
         ]
+
+
+{-| The list of the reports not closed, newest first by number.
+-}
+viewReportList : Model -> Html Msg
+viewReportList model =
+    let
+        ( unhandled, inBead ) =
+            model.board.reports
+                |> List.sortBy (.id >> reportNumber >> negate)
+                |> List.partition (.bead >> (==) "")
+    in
+    Piece.reportList
+        { unhandled = List.map (reportLine model) unhandled
+        , inBead = List.map (reportLine model) inBead
+        , links =
+            { prefixes = model.board.prefixes
+            , onBead = \id -> BeadOpened id ""
+            , onBeadHover = \id anchor -> BeadHovered id "" anchor
+            , onBeadLeave = BeadHoverEnded
+            , project = ""
+            , onFile = \_ _ -> NoOp
+            , linkFiles = False
+            }
+        , onClose = ReportListClosed
+        }
+
+
+{-| The number of a report's id, as 62 of "r62".
+-}
+reportNumber : String -> Int
+reportNumber id =
+    Maybe.withDefault 0 (String.toInt (String.dropLeft 1 id))
+
+
+reportLine : Model -> Board.ListedReport -> Piece.ReportLine
+reportLine model report =
+    { id = report.id
+    , at = report.at |> Maybe.map (Connection.timeOrDate model.connection)
+    , text = report.text
+    , files = report.files
+    , bead =
+        if report.bead == "" then
+            Nothing
+
+        else
+            Just (reportedBead model.backlog report.bead)
+    }
+
+
+{-| What the backlog says of a report's bead: its title and state, or why there
+is none.
+-}
+reportedBead : Maybe Backlog -> String -> { id : String, title : String, status : String }
+reportedBead answered id =
+    answered
+        |> Maybe.map .reportBeads
+        |> Maybe.withDefault []
+        |> List.filter (.id >> (==) id)
+        |> List.head
+        |> Maybe.map
+            (\bead ->
+                { id = id
+                , title = bead.title
+                , status =
+                    if bead.error == "" then
+                        String.replace "_" " " bead.status
+
+                    else
+                        bead.error
+                }
+            )
+        |> Maybe.withDefault { id = id, title = "", status = "" }
 
 
 {-| The list of the keys that work on the screen.

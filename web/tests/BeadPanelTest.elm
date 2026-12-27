@@ -395,6 +395,7 @@ persistence =
 linking : Board.Board
 linking =
     { notifications = Nothing
+    , reports = []
     , schedulerOn = False
     , schedulerRuns = []
     , feed = []

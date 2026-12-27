@@ -272,7 +272,7 @@ boardChanged seq on =
 -}
 listed : Main.Msg
 listed =
-    Main.BacklogLoaded (Ok { seq = 0, workspace = "/w", projects = [ alpha ] })
+    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = [ alpha ] })
 
 
 alpha : Backlog.Project

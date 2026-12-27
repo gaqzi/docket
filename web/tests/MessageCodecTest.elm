@@ -30,7 +30,7 @@ suite =
                 , ( "BoardChanged", Main.BoardChanged Nothing Fixtures.board )
                 , ( "BoardChanged with a tag", Main.BoardChanged (Just "\"a1b2c3d4e5f60718\"") Fixtures.board )
                 , ( "BoardChanged with a card holding trees", Main.BoardChanged Nothing richBoard )
-                , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 7, home = "", running = [], prefixes = [ "dk" ], units = [], sessions = [] } )
+                , ( "BoardChanged with no card", Main.BoardChanged Nothing { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 7, home = "", running = [], prefixes = [ "dk" ], units = [], sessions = [] } )
                 , ( "BoardUnchanged", Main.BoardUnchanged )
                 , ( "GlideMeasured with an offset", Main.GlideMeasured "c2" (Just 412) )
                 , ( "GlideMeasured with the card in view", Main.GlideMeasured "c2" Nothing )
@@ -155,9 +155,18 @@ suite =
                 , ( "StartModePicked", Main.StartModePicked "auto" )
                 , ( "StartPromptTyped", Main.StartPromptTyped "fix the flaky test" )
                 , ( "StartSubmitted", Main.StartSubmitted )
+                , ( "ReportListToggled", Main.ReportListToggled )
+                , ( "ReportListClosed", Main.ReportListClosed )
+                , ( "BoardLoaded Ok with reports", Main.BoardLoaded Nothing (Ok reportingBoard) )
+                , ( "BacklogLoaded Ok with report beads", Main.BacklogLoaded reportBeadsRead )
                 , ( "NoOp", Main.NoOp )
                 ]
             )
+        , test "a recorded board's reports have at in milliseconds, left out when unknown" <|
+            \_ ->
+                Main.encodeMsg (Main.BoardLoaded Nothing (Ok reportingBoard))
+                    |> Decode.decodeValue (Decode.at [ "board", "reports" ] (Decode.list (Decode.maybe (Decode.field "at" Decode.int))))
+                    |> Expect.equal (Ok [ Just 1798296187123, Just 1798291620000, Nothing ])
         , test "a WaitingToggled is recorded with its session and whether it is open" <|
             \_ ->
                 Encode.object [ ( "type", Encode.string "WaitingToggled" ), ( "session", Encode.string "s1" ), ( "open", Encode.bool True ) ]
@@ -350,6 +359,7 @@ richBoard =
             Fixtures.cardWithDetail
     in
     { notifications = Nothing
+    , reports = []
     , schedulerOn = False
     , schedulerRuns = []
     , feed = []
@@ -420,3 +430,20 @@ roundTrip ( name, msg ) =
 roundTripped : Main.Msg -> Result Decode.Error Main.Msg
 roundTripped msg =
     Decode.decodeValue Main.msgDecoder (Main.encodeMsg msg)
+
+
+{-| A board with a report that has a time, text and bead, one that has files
+alone, and one of which only the id and bead are left.
+-}
+reportingBoard : Board.Board
+reportingBoard =
+    Decode.decodeString Board.decoder
+        """{"seq":1,"sessions":[],"reports":[{"id":"r3","at":1798296187123,"text":"We need a log","bead":"dk-7"},{"id":"r2","at":1798291620000,"files":["shot.png","trace.log"]},{"id":"r1","bead":"dk-1"}]}"""
+        |> Result.withDefault Fixtures.board
+
+
+reportBeadsRead : Result String Backlog.Backlog
+reportBeadsRead =
+    Decode.decodeString Backlog.decoder
+        """{"projects":[],"reportBeads":[{"id":"dk-7","title":"Keep a log","status":"in_progress"},{"id":"bs-1","error":"docket does not know its project"}]}"""
+        |> Result.mapError Decode.errorToString

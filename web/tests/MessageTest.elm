@@ -607,7 +607,7 @@ unitOf session name =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> List Board.Unit -> Board.Board
 boardOf seq running sessions units =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
+    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = units, sessions = sessions }
 
 
 running1 : Board.Board

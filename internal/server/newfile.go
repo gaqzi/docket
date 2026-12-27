@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,11 +14,18 @@ import (
 	"docket/internal/board"
 	"docket/internal/errout"
 	"docket/internal/log"
+	"docket/internal/review"
 	"docket/internal/work"
 )
 
 // reviewedName is the file in a report's folder that says it is reviewed.
 const reviewedName = "reviewed"
+
+// maxReviewedBytes is the most of a reviewed file that is read, its newline
+// included. review.Check takes a "dropped: why" of any length, but `script/reports
+// done` gets it as one command line argument, which Linux limits to 128 KiB with
+// 4 KiB pages, so no outcome it records there comes near.
+const maxReviewedBytes = 1 << 20
 
 // saveState writes each state file that a line changed since it was last written.
 // One that cannot be written is told of on stderr and tried again after the next
@@ -174,14 +182,15 @@ func (s *server) takeOutWhatIsOver(last log.Line, now time.Time) error {
 	return nil
 }
 
-// logReviewed logs each open report whose folder says it is reviewed. The caller
-// holds s.mu.
+// logReviewed logs, with its outcome, each open report whose folder says it is
+// reviewed. The caller holds s.mu.
 func (s *server) logReviewed() error {
 	for _, report := range s.board.OpenReports() {
-		if !s.isReviewed(report) {
+		bead, reviewed := s.reviewOf(report)
+		if !reviewed {
 			continue
 		}
-		if _, err := s.record("", board.ActionReviewed, board.Reviewed{ID: report}); err != nil {
+		if _, err := s.record("", board.ActionReviewed, board.Reviewed{ID: report, Format: board.FormatOutcome, Bead: bead}); err != nil {
 			return err
 		}
 	}
@@ -224,14 +233,30 @@ func (s *server) outsideLog(last log.Line, now time.Time) board.Outside {
 	}
 }
 
-// isReviewed reports whether the report's folder holds the reviewed file, and
-// that file is not an attachment of the report. A folder that cannot be looked
-// into counts as not reviewed. The caller holds s.mu.
-func (s *server) isReviewed(report string) bool {
-	if _, err := os.Stat(filepath.Join(s.reportsDir, report, reviewedName)); err != nil {
-		return false
-	}
+// reviewOf returns what readReview does of an open report, and false, without
+// reading, when the reviewed file is an attachment of it. The caller holds s.mu.
+func (s *server) reviewOf(report string) (bead string, reviewed bool) {
 	data, ok := s.board.Report(report)
 	var filed board.Filed
-	return ok && json.Unmarshal(data, &filed) == nil && !slices.Contains(filed.Attachments, reviewedName)
+	if !ok || json.Unmarshal(data, &filed) != nil || slices.Contains(filed.Attachments, reviewedName) {
+		return "", false
+	}
+	return readReview(s.reportsDir, report)
+}
+
+// readReview returns what review.Parse does of the reviewed file in the report's
+// folder. A file that cannot be read, or is longer than maxReviewedBytes, counts
+// as not reviewed.
+func readReview(reportsDir, report string) (bead string, reviewed bool) {
+	file, err := os.Open(filepath.Join(reportsDir, report, reviewedName))
+	if err != nil {
+		return "", false
+	}
+	// Only read, so a failed close loses nothing.
+	defer func() { _ = file.Close() }()
+	content, err := io.ReadAll(io.LimitReader(file, maxReviewedBytes+1))
+	if err != nil || len(content) > maxReviewedBytes {
+		return "", false
+	}
+	return review.Parse(string(content))
 }

@@ -564,7 +564,7 @@ func TestServer_Close_ending_a_lookup_prints_nothing_and_shows_no_failure_on_the
 
 	got := e.do("GET", "/api/backlog", "", "")
 
-	e.requireJSON(`{"projects":[]}`, got, 200)
+	e.requireJSON(`{"projects":[],"reportBeads":[]}`, got, 200)
 	require.Empty(t, e.stderr.String(), "expected nothing on stderr")
 }
 

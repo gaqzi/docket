@@ -82,7 +82,7 @@ func TestBacklog_runs_a_prefix_lookup_that_has_not_failed_only_once_and_shows_no
 			got := b.backlog()
 
 			b.requireError(ended, 400, "docket cannot confirm that be-1 is a bead of "+dir)
-			b.requireJSON(`{"projects":[]}`, got, 200)
+			b.requireJSON(`{"projects":[],"reportBeads":[]}`, got, 200)
 			b.neverMoreLookups(1, 100*time.Millisecond, nil)
 		})
 	}

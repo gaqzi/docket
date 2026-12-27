@@ -100,7 +100,7 @@ suite =
                                 |> Query.children []
                                 |> Query.index 0
                                 |> Query.children []
-                                |> Query.count (Expect.equal 6)
+                                |> Query.count (Expect.equal 7)
                 )
                 [ ( "with no newer page", Fixtures.fresh )
                 , ( "with a newer page", offering )
@@ -154,7 +154,7 @@ offering =
 
 noCards : Board.Board
 noCards =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
+    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = 1, home = "", running = [], prefixes = [], units = [], sessions = [] }
 
 
 {-| A reply's metadata naming the page "build-2"; elm/http lowercases header

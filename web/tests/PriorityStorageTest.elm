@@ -257,6 +257,7 @@ boarded =
             , prefixes = []
             , units = []
             , notifications = Nothing
+            , reports = []
             , schedulerOn = False
             , schedulerRuns = []
             , feed = []

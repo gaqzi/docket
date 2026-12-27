@@ -309,7 +309,7 @@ test("the owner reads an entry on the Feed tab and marks it read", { tag: "@long
     await post(request, "setup:f4", "Tall entry A", tallText);
     await checkNow(page);
     await expect(entries).toContainText([longTitle, "Landed shop-13 on main", "Tall entry A"]);
-    await page.getByRole("button", { name: /^Report/ }).click();
+    await page.getByRole("button", { name: "Report", exact: true }).click();
     const box = page.locator("#report-text");
     await box.fill("the cursor stays here");
     await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(4, 10));

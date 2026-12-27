@@ -1,12 +1,14 @@
 package board
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"docket/internal/log"
 )
@@ -28,7 +30,7 @@ type projections struct {
 
 func newProjections() projections {
 	return projections{
-		reports: reports{Open: map[string]log.Line{}},
+		reports: reports{Open: map[string]log.Line{}, InBead: map[string]beadedReport{}},
 		States:  map[string]*heldState{}, Names: map[string]sessionName{}, Off: map[string]bool{},
 		EndedAt: map[string]int{}, Tabs: map[string]tab{}, LeftRemoved: map[string]bool{},
 		answers: answers{MessagesChanged: map[string]int{}},
@@ -37,12 +39,35 @@ func newProjections() projections {
 	}
 }
 
-// reports are the reports not reviewed.
+// reports are the reports not reviewed and those in a bead not closed.
 type reports struct {
 	// Last is the number of the last report id given.
 	Last int
-	// Open holds the line that filed each of them.
+	// Open holds the line that filed each report not reviewed.
 	Open map[string]log.Line
+	// InBead holds each report in a bead.
+	InBead map[string]beadedReport
+	// Recovered says that the reports reviewed before docket kept InBead have
+	// been gone through.
+	Recovered bool
+}
+
+// beadedReport is what is kept of a report in a bead. At, Text and Files are
+// empty for one whose line was in no log file kept when it was recovered.
+type beadedReport struct {
+	At    *time.Time `json:",omitempty"`
+	Text  string     `json:",omitempty"`
+	Files []string   `json:",omitempty"`
+	Bead  string
+}
+
+// newBeadedReport returns what is kept of a report gone into the bead. No files
+// are nil, as a state file reads them back.
+func newBeadedReport(at *time.Time, text string, files []string, bead string) beadedReport {
+	if len(files) == 0 {
+		files = nil
+	}
+	return beadedReport{At: at, Text: text, Files: files, Bead: bead}
 }
 
 func (r *reports) planLogStarted(l log.Line) (func(), error) {
@@ -83,7 +108,43 @@ func (r *reports) planReviewed(l log.Line) (func(), error) {
 	if err := decode(l, &d); err != nil {
 		return nil, err
 	}
-	return func() { delete(r.Open, d.ID) }, nil
+	filedLine, open := r.Open[d.ID]
+	if d.Bead == "" || !open {
+		return func() { delete(r.Open, d.ID) }, nil
+	}
+	var filed Filed
+	if err := decode(filedLine, &filed); err != nil {
+		return nil, err
+	}
+	held := newBeadedReport(&filedLine.At, filed.Text, filed.Attachments, d.Bead)
+	return func() {
+		delete(r.Open, d.ID)
+		r.InBead[d.ID] = held
+	}, nil
+}
+
+func (r *reports) planClosed(l log.Line) (func(), error) {
+	var d ReportClosed
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	return func() { delete(r.InBead, d.ID) }, nil
+}
+
+func (r *reports) planRecovered(l log.Line) (func(), error) {
+	var d ReportRecovered
+	if err := decode(l, &d); err != nil {
+		return nil, err
+	}
+	held := newBeadedReport(d.At, d.Text, d.Files, d.Bead)
+	return func() { r.InBead[d.ID] = held }, nil
+}
+
+func (r *reports) planAllRecovered(l log.Line) (func(), error) {
+	if _, err := planNothing(l); err != nil {
+		return nil, err
+	}
+	return func() { r.Recovered = true }, nil
 }
 
 // markedLine returns the line that filed an open report under the change id.
@@ -99,6 +160,92 @@ func (r *reports) markedLine(id string) (log.Line, bool) {
 
 // OpenReports returns the id of each report not reviewed, sorted.
 func (s *State) OpenReports() []string { return slices.Sorted(maps.Keys(s.reports.Open)) }
+
+// ListedReport is a report not reviewed, or in a bead not closed, as the list
+// shows it: the first line of its text, cut, or else the names of its files. AtMillis
+// is when it was filed, in milliseconds since 1970 in UTC. AtMillis is nil, and
+// Text and Files empty, for one whose line is in no log file kept.
+type ListedReport struct {
+	ID       string   `json:"id"`
+	AtMillis *int64   `json:"at,omitempty"`
+	Text     string   `json:"text,omitempty"`
+	Files    []string `json:"files,omitempty"`
+	Bead     string   `json:"bead,omitempty"`
+}
+
+// listedTextRunes is how many characters of a report's first line the list shows.
+const listedTextRunes = 140
+
+// listed returns the report as the list shows it.
+func listed(id string, at *time.Time, text string, files []string, bead string) ListedReport {
+	shown := ListedReport{ID: id, Text: listedText(text), Bead: bead}
+	if at != nil {
+		millis := at.UnixMilli()
+		shown.AtMillis = &millis
+	}
+	if shown.Text == "" && len(files) > 0 {
+		shown.Files = slices.Clone(files)
+	}
+	return shown
+}
+
+// listedText is the first line of text that is not blank, trimmed, and cut with
+// "…" after listedTextRunes characters.
+func listedText(text string) string {
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if runes := []rune(line); len(runes) > listedTextRunes {
+			return string(runes[:listedTextRunes]) + "…"
+		}
+		return line
+	}
+	return ""
+}
+
+// ListedReports returns the reports not reviewed and those in a bead, by number,
+// never nil.
+func (s *State) ListedReports() []ListedReport {
+	out := []ListedReport{}
+	for id, l := range s.reports.Open {
+		var filed Filed
+		// planFiled has decoded the data of every line kept.
+		if decode(l, &filed) != nil {
+			panic("invariant: the data of each open report's line decodes")
+		}
+		out = append(out, listed(id, &l.At, filed.Text, filed.Attachments, ""))
+	}
+	for id, held := range s.reports.InBead {
+		out = append(out, listed(id, held.At, held.Text, held.Files, held.Bead))
+	}
+	slices.SortFunc(out, func(a, b ListedReport) int {
+		first, _ := idNumber("r", a.ID)
+		second, _ := idNumber("r", b.ID)
+		return cmp.Or(cmp.Compare(first, second), cmp.Compare(a.ID, b.ID))
+	})
+	return out
+}
+
+// BeadedReports returns the bead of each report in one.
+func (s *State) BeadedReports() map[string]string {
+	beads := make(map[string]string, len(s.reports.InBead))
+	for id, held := range s.reports.InBead {
+		beads[id] = held.Bead
+	}
+	return beads
+}
+
+// HoldsReport reports whether the report is not reviewed or in a bead.
+func (s *State) HoldsReport(id string) bool {
+	_, open := s.reports.Open[id]
+	_, beaded := s.reports.InBead[id]
+	return open || beaded
+}
+
+// ReportsRecovered reports whether the older reports have been gone through.
+func (s *State) ReportsRecovered() bool { return s.reports.Recovered }
 
 // OpenReportSeqs returns the seq of the line of each report not reviewed.
 func (s *State) OpenReportSeqs() []int {

@@ -23,3 +23,17 @@ func Check(outcome string) error {
 	}
 	return nil
 }
+
+// Parse reads the content of a report's "reviewed" file. It returns the bead the
+// report went into, blank for a dropped one, and false while the content is no
+// outcome Check takes.
+func Parse(content string) (bead string, reviewed bool) {
+	outcome := strings.TrimRight(content, "\n")
+	if Check(outcome) != nil {
+		return "", false
+	}
+	if strings.HasPrefix(outcome, "dropped:") {
+		return "", true
+	}
+	return outcome, true
+}

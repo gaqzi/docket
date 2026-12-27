@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Entry, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -18,6 +18,7 @@ type alias Board =
     , schedulerOn : Bool
     , schedulerRuns : List Run
     , feed : List Entry -- the unread entries, oldest first
+    , reports : List ListedReport
     }
 
 
@@ -43,6 +44,19 @@ type alias Entry =
     , title : String
     , titleDoc : RichText.Doc
     , doc : RichText.Doc
+    }
+
+
+{-| A report not reviewed, or one in a bead not closed. at is when it was filed;
+it and text are lost with the report's log file. files are
+named for a report with no text, and bead is "" until it went into one.
+-}
+type alias ListedReport =
+    { id : String
+    , at : Maybe Time.Posix
+    , text : String
+    , files : List String
+    , bead : String
     }
 
 
@@ -330,8 +344,8 @@ type Status
 
 
 {-| The board with a changes reply merged in. The reply's seq, home, prefixes,
-undo, notifications, scheduler switch and runs, units and running sessions replace the
-board's. Its cards replace those with the same id where they stand; new cards go after their session's, and new sessions after the rest. A
+undo, notifications, scheduler switch and runs, units, running sessions and reports
+replace the board's. Its cards replace those with the same id where they stand; new cards go after their session's, and new sessions after the rest. A
 session in the reply also replaces the session's project and what is said of it,
 such as what it waits for. A session the
 reply says was removed is dropped, and not added when the board has none.
@@ -453,6 +467,12 @@ decoder =
             (Decode.oneOf
                 [ Decode.field "feed" (Decode.list entryDecoder)
                 , Decode.succeed [] -- a board saved before the feed existed
+                ]
+            )
+        |> andMap
+            (Decode.oneOf
+                [ Decode.field "reports" (Decode.list listedReportDecoder)
+                , Decode.succeed [] -- a board saved before reports were listed
                 ]
             )
 
@@ -602,6 +622,28 @@ daysSince1970 year month day =
             (153 * modBy 12 (month + 9) + 2) // 5 + day - 1
     in
     365 * marchYear + marchYear // 4 - marchYear // 100 + marchYear // 400 + dayOfYear - 719468
+
+
+listedReportDecoder : Decoder ListedReport
+listedReportDecoder =
+    Decode.map5 ListedReport
+        (Decode.field "id" Decode.string)
+        (Decode.maybe (Decode.field "at" (Decode.map Time.millisToPosix Decode.int)))
+        (optionalString "text")
+        (Decode.oneOf [ Decode.field "files" (Decode.list Decode.string), Decode.succeed [] ])
+        (optionalString "bead")
+
+
+encodeListedReport : ListedReport -> Encode.Value
+encodeListedReport report =
+    Encode.object
+        ([ ( "id", Encode.string report.id )
+         , ( "text", Encode.string report.text )
+         , ( "files", Encode.list Encode.string report.files )
+         , ( "bead", Encode.string report.bead )
+         ]
+            ++ (report.at |> Maybe.map (\at -> [ ( "at", Encode.int (Time.posixToMillis at) ) ]) |> Maybe.withDefault [])
+        )
 
 
 notificationsDecoder : Decoder Notifications
@@ -909,6 +951,7 @@ encodeWith cardEncoder board =
          , ( "sessions", Encode.list (encodeSession cardEncoder) board.sessions )
          , ( "units", Encode.list encodeUnit board.units )
          , ( "running", Encode.list encodeRunning board.running )
+         , ( "reports", Encode.list encodeListedReport board.reports )
          ]
             ++ (board.undo |> Maybe.map (\card -> [ ( "undo", Encode.string card ) ]) |> Maybe.withDefault [])
             ++ (board.notifications |> Maybe.map (\held -> [ ( "notifications", encodeNotifications held ) ]) |> Maybe.withDefault [])

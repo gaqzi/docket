@@ -21,7 +21,18 @@
 // the bar alone prove its rows at 375, 800 and 801 with long tab names, each
 // name whole on one line at 375 and 801, the start button, with and without its
 // mark, on the heading's row at 375 and in the one row at 801, and that the bead panel and the report
-// box open below it on the phone.
+// box open below it on the phone. And that with a mouse at 390 and 360, with
+// every tab's name long, each part of the bar is inside it, the content below
+// it.
+//
+// And, with a mouse and twelve unhandled reports: at 1080 and 1141 the bar is
+// one row and each part inside it, with the longest names (an idle count,
+// "Feed (10)" and "Reports (12)"). At 437, below the 450 where the taller mouse
+// bar ends, the bar is 104 pixels with the usual names and 138 with
+// "Feed (10)". At 451 it is 68 with the usual names, and 102 with "Feed (10)"
+// and with the longest names: 102 is the height every "long" set of names gets
+// up to 480, which the longest names need and "Feed (10)" does not. At 481 the
+// bar is 68 with "Feed (10)". At each of these widths each part is inside it.
 //
 // Also, on the phone, that the page is told it is one: Shift then Enter leaves a
 // new line in the answer field, and an Enter that carries Shift with no Shift
@@ -327,7 +338,7 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
     });
   });
 
-  await test.step("with a mouse the bar is one row at 801 and two at 800", async () => {
+  await test.step("with a mouse the bar is two rows at 800 and one at 801, and with the longest names one at 1080 and 1141", async () => {
     await showLongTabNames(mouse);
     await openAtWidth(mouse, 801);
     await expectTabNames(mouse);
@@ -351,6 +362,16 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
         expect(link.top, "the tabs should be on a second row").toBeGreaterThanOrEqual(title.bottom - 0.5);
       }
     });
+
+    const longest = await openWithNames(browser, 1080, longestNames);
+    for (const width of [1080, 1141]) {
+      await test.step(`${width} with the longest names`, async () => {
+        await longest.setViewportSize({ width, height: 800 });
+
+        expect.soft(await outsideBar(longest), "each part should be inside the bar").toEqual([]);
+        await expectOneRow(longest, [1]);
+      });
+    }
   });
 
   // Last, as the entries stay on the server and give the Feed tab a count.
@@ -380,12 +401,55 @@ test("the page fits a phone's width", async ({ browser, request, page: mouse }) 
     }
   });
 
+  await test.step("with a mouse at 390 and 360, with every tab's name long, all of the bar is inside it and the content below it", async () => {
+    // Without the stored start of the mouse's step above.
+    await mouse.evaluate(() => localStorage.removeItem("docket.unsent"));
+
+    for (const width of [390, 360]) {
+      await test.step(`${width}`, async () => {
+        await mouse.setViewportSize({ width, height: 800 });
+        await mouse.goto(`${server.url}/feed`);
+
+        await expect(bar(mouse).locator('[data-piece="tabs"] a')).toHaveText([
+          "Threads (12)",
+          "Work (12 blocked)",
+          "Backlog (123 ready)",
+          "Feed (10)",
+        ]);
+        await expect(mouse.locator('[data-piece="feed-entry"]')).toHaveCount(10);
+        expect({
+          ...(await longTabsFit(mouse, width)),
+          outsideBar: await outsideBar(mouse),
+        }).toEqual({ sideways: false, unwhole: [], underBar: false, outsideBar: [] });
+      });
+    }
+  });
+
+  await test.step("with a mouse the bar holds its rows on both sides of 450", async () => {
+    for (const { names, label, heights } of [
+      { names: usualNames, label: "the usual names", heights: [[437, 104], [451, 68]] },
+      { names: longNames, label: "long names", heights: [[437, 138], [451, 102], [481, 68]] },
+      { names: longestNames, label: "the longest names", heights: [[451, 102]] },
+    ]) {
+      const sized = await openWithNames(browser, heights[0][0], names);
+      for (const [width, height] of heights) {
+        await test.step(`${width} with ${label}`, async () => {
+          await sized.setViewportSize({ width, height: 800 });
+
+          expect.soft(await outsideBar(sized), `at ${width} with ${label} each part should be inside the bar`).toEqual([]);
+          expect.soft(await barBottom(sized), `at ${width} with ${label} the bar's height`).toBe(height);
+        });
+      }
+    }
+  });
+
   // A handler of showLongTabNames may still be fetching, and closing its
   // context disposes what it fetched, so that fulfilling with it throws.
-  for (const routed of [context, mouse.context()]) {
+  for (const routed of browser.contexts()) {
     await routed.unrouteAll({ behavior: "ignoreErrors" });
+    // Playwright closes the context of its own page.
+    if (routed !== mouse.context()) await routed.close();
   }
-  await context.close();
 });
 
 // What does not fit at this width, on a page not yet scrolled: a tab or an
@@ -418,9 +482,84 @@ const longTabsFit = (page: Page, width: number) =>
     };
   }, width);
 
+// The bar's children and tab links that are not drawn wholly inside the bar.
+const outsideBar = (page: Page) =>
+  bar(page).evaluate((el) => {
+    const around = el.getBoundingClientRect();
+    return [...el.querySelectorAll(':scope > *, [data-piece="tabs"] a')]
+      .filter((part) => {
+        const r = part.getBoundingClientRect();
+        return (
+          r.width === 0 ||
+          r.top < around.top - 0.5 ||
+          r.bottom > around.bottom + 0.5 ||
+          r.left < around.left - 0.5 ||
+          r.right > around.right + 0.5
+        );
+      })
+      .map((part) => part.textContent?.slice(0, 40));
+  });
+
+type Names = { tabs: string[]; size: string; unread: number; idle: number };
+
+const usualNames: Names = {
+  tabs: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed"],
+  size: "full",
+  unread: 0,
+  idle: 0,
+};
+const longNames: Names = {
+  tabs: ["Threads (12)", "Work (12 blocked)", "Backlog (123 ready)", "Feed (10)"],
+  size: "long",
+  unread: 10,
+  idle: 0,
+};
+const longestNames: Names = {
+  tabs: ["Threads (12)", "Work (12 blocked, 3 idle)", "Backlog (123 ready)", "Feed (10)"],
+  size: "long",
+  unread: 10,
+  idle: 3,
+};
+
+// A page with a mouse, in a context of its own so that it holds no board yet,
+// whose tabs read these names and whose Reports button counts twelve.
+async function openWithNames(browser: Browser, width: number, names: Names) {
+  const page = await (await browser.newContext()).newPage();
+  await showLongTabNames(page, (board) => {
+    board.reports = Array.from({ length: 12 }, (_, i) => ({ id: `r${i + 1}` }));
+    board.feed = Array.from({ length: names.unread }, (_, i) => ({
+      id: `f${i}`,
+      at: 0,
+      session: "s1",
+      name: "",
+      project: shop,
+      projectName: "shop",
+      title: "Landed",
+      titleDoc: [],
+      doc: [],
+    }));
+    board.sessions.push(
+      ...Array.from({ length: names.idle }, (_, i) => ({
+        session: `idle-${i}`,
+        project: shop,
+        cards: [],
+        idleSince: 0,
+      })),
+    );
+  });
+  await openAtWidth(page, width);
+
+  const tabs = page.locator('[data-piece="bar"] [data-piece="tabs"]');
+  await expect(tabs.locator("a")).toHaveText(names.tabs);
+  await expect(tabs).toHaveAttribute("data-names", names.size);
+  await expect(page.locator('[data-piece="reports-button"]')).toHaveText("Reports (12)");
+  return page;
+}
+
 // Twelve open threads, twelve units blocked in their terminal and 123 ready
-// beads: the board and the backlog as docket answers them, with those added.
-async function showLongTabNames(page: Page) {
+// beads: the board and the backlog as docket answers them, with those added,
+// and with whatever else alter changes on the board.
+async function showLongTabNames(page: Page, alter: (board: any) => void = () => {}) {
   const unit = (i: number) => ({
     unit: `sh-${i}`,
     project: shop,
@@ -445,6 +584,7 @@ async function showLongTabNames(page: Page) {
       if (response.status() !== 200) return route.fulfill({ response });
       const board = await response.json();
       board.units = Array.from({ length: 12 }, (_, i) => unit(i));
+      alter(board);
       await route.fulfill({ response, json: board });
     },
   );

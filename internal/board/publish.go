@@ -35,9 +35,11 @@ func (s *State) subscribe() []*subscriber {
 			ActionFileOpened: planNothing, ActionPrioritized: planNothing,
 			ActionSchedulerStarted: s.planRunMarked,
 		}},
-		{name: "reports", format: 2, holds: &s.reports, takes: map[string]planner{
+		{name: "reports", format: 3, holds: &s.reports, takes: map[string]planner{
 			log.ActionOpened: planNothing, log.ActionStarted: s.reports.planLogStarted,
 			ActionReportFiled: s.reports.planFiled, ActionReviewed: s.reports.planReviewed,
+			ActionReportClosed: s.reports.planClosed, ActionReportRecovered: s.reports.planRecovered,
+			ActionReportsRecovered: s.reports.planAllRecovered,
 		}},
 		{name: "answers", format: 3, holds: &s.answers, takes: map[string]planner{
 			log.ActionOpened: s.answers.planOpened, log.ActionStarted: s.answers.planLogStarted,

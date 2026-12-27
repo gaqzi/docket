@@ -315,7 +315,7 @@ afterHalf time =
 
 boardAt : Int -> List Board.Card -> Board.Board
 boardAt seq cards =
-    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, sessions = [ Fixtures.session cards ] }
+    { seq = seq, home = "", running = [], prefixes = [], units = [], notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, sessions = [ Fixtures.session cards ] }
 
 
 replied : String -> Http.Response String

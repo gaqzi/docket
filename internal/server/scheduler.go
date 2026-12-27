@@ -270,7 +270,7 @@ type projectBead struct {
 // project's prefix is left out. Each is written to stderr, unless ctx has ended.
 // A project whose prefix is still being looked up gives none silently.
 func (s *server) readProjectBeads(ctx context.Context) []projectBead {
-	shown, lookupFailures := s.backlogProjects(ctx)
+	shown, lookupFailures, _ := s.backlogProjects(ctx)
 	prefixes := s.prefixes.byProject()
 	names := s.startableNames()
 	var all []projectBead
@@ -305,7 +305,7 @@ func (s *server) listMarkedBeads(ctx context.Context, project, lookupFailure str
 	if lookupFailure != "" {
 		return nil, lookupFailure
 	}
-	beads, reason = s.listBeads(ctx, project)
+	beads, _, reason = s.listBeads(ctx, project)
 	if reason != "" {
 		return nil, reason
 	}

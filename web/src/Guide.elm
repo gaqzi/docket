@@ -61,6 +61,7 @@ view noop =
                         , hint = True
                         , start = Piece.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
+                        , reports = Piece.reportsButton { unhandled = 2, onPress = noop }
                         }
                     )
                 )

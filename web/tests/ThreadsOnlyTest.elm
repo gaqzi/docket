@@ -333,7 +333,7 @@ fontsRunning =
 
 boardOf : Int -> List Board.Running -> List Board.Session -> Board.Board
 boardOf seq running sessions =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = running, prefixes = [], units = [], sessions = sessions }
 
 
 

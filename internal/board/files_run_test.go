@@ -176,6 +176,12 @@ func nextDay() []log.Line {
 		removed(0, "s5"),
 		said(0, "s14", `{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}`),
 		reportFiled(0, "r3"),
+		// r2's bead closes, r3 stays in one, and an older report is put in one.
+		line(0, "", board.ActionReviewed, `{"id":"r2","format":"outcome","bead":"dk-abc1"}`),
+		line(0, "", board.ActionReportClosed, `{"id":"r2","bead":"dk-abc1"}`),
+		line(0, "", board.ActionReviewed, `{"id":"r3","format":"outcome","bead":"dk-abc2"}`),
+		line(0, "", board.ActionReportRecovered, `{"id":"r9","at":"2026-12-01T09:00:00Z","text":"Older","bead":"dk-abc3"}`),
+		line(0, "", board.ActionReportsRecovered, `{}`),
 		status(0, "dk-2", "blocked"),
 		line(0, "scheduler", board.ActionSchedulerPasted, `{"epic":"dk-2","block":"block:b1","text":"continue"}`),
 		line(0, "scheduler", board.ActionSchedulerNudged, `{"epic":"dk-2","token":"dk-30"}`),

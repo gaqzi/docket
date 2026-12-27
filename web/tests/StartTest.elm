@@ -181,7 +181,7 @@ theForm =
                                     [ Query.has [ id "card-c1" ]
                                     , Query.children []
                                         >> Query.index 0
-                                        >> Fixtures.childrenAre [ Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, last ]
+                                        >> Fixtures.childrenAre [ Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, Fixtures.Empty, last, Fixtures.Empty ]
                                     , Query.find [ id "bar" ]
                                         >> Fixtures.childrenAre
                                             [ Fixtures.Holds (tag "h1")
@@ -189,10 +189,11 @@ theForm =
                                             , Fixtures.Holds (dataPart "keys-hint")
                                             , Fixtures.Holds (id "start-button")
                                             , Fixtures.Holds (id "report-button")
+                                            , Fixtures.Holds (dataPiece "reports-button")
                                             ]
                                     ]
                 )
-                [ ( "an opened form is the last part of the reporter area, under the bar with its buttons", [ Main.StartOpened, listed ], Fixtures.Holds (id "start-box") )
+                [ ( "an opened form stands under the bar with its buttons, ahead of the reports list's place", [ Main.StartOpened, listed ], Fixtures.Holds (id "start-box") )
                 , ( "a closed form leaves an empty node", [ Main.StartOpened, listed, Main.StartClosed ], Fixtures.Empty )
                 ]
             )
@@ -971,7 +972,7 @@ selecting =
                         \_ ->
                             apply
                                 [ Main.TabOpened "backlog"
-                                , Main.BacklogLoaded (Ok { seq = 0, workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] })
+                                , Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] })
                                 ]
                                 start
                                 |> Expect.all
@@ -1752,7 +1753,7 @@ bothProjects =
 
 backlogOf : List Backlog.Project -> Main.Msg
 backlogOf projects =
-    Main.BacklogLoaded (Ok { seq = 0, workspace = "/w", projects = projects })
+    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects })
 
 
 {-| A project of /w a session can be started in.
@@ -2375,7 +2376,7 @@ movedOn =
 
 boardOf : Int -> List Board.Session -> Board.Board
 boardOf seq sessions =
-    { notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
+    { notifications = Nothing, reports = [], schedulerOn = False, schedulerRuns = [], feed = [], undo = Nothing, seq = seq, home = "", running = [], prefixes = [], units = [], sessions = sessions }
 
 
 loaded : List Board.Session -> Main.Model

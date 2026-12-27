@@ -2,7 +2,8 @@
 // as an inline-block to the right of its label, and no key bar is fixed to
 // the foot of the page. It alone proves that layout. Which keycaps each piece
 // draws for each focus, typing and answer state are elm-test rows
-// (PieceTest.elm, KeyHintsTest.elm, StackAndCardTest.elm, AnswerTest.elm);
+// (CardViewTest.elm, StackViewTest.elm, KeyHintsTest.elm,
+// StackAndCardTest.elm, AnswerTest.elm);
 // that a media query hides them on a touch screen is
 // keycaps-by-device.spec.ts; the keys moving the focus on a real page are
 // keyboard.spec.ts, stack-keys.spec.ts and type-answer.spec.ts.

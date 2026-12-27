@@ -3,8 +3,8 @@ module KindTagTest exposing (suite)
 {-| Each card shows the kind of work its ask came from as a tag, right after
 its question. It alone has the class "kind-tag", which gives it a look of its
 own beside the state tags; how that looks is e2e/card-states.spec.ts's. A card
-of no kind has no such tag: PieceTest.elm's open card and ParkedFoldTest.elm's
-parked one.
+of no kind has no such tag: CardViewTest.elm's open card and
+ParkedFoldTest.elm's parked one.
 -}
 
 import Board

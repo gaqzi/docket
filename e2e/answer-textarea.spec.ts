@@ -4,10 +4,10 @@
 // sideways, stops at eight lines and scrolls, and takes Shift+Enter as a new
 // line. These alone prove the field's sizing and wrapping. That the field is
 // a textarea and which message Enter, Shift+Enter and Use give are elm-test
-// rows (PieceTest.elm, AnswerTest.elm); using a typed answer on a real page,
-// with the new line kept in the used answer's chip, is type-answer.spec.ts;
-// the stylesheet's fallback without field-sizing is a go test
-// (internal/server/styleguide_test.go). The widening test's step
+// rows (CardViewTest.elm, ControlsTest.elm, AnswerTest.elm); using a typed
+// answer on a real page, with the new line kept in the used answer's chip, is
+// type-answer.spec.ts; the stylesheet's fallback without field-sizing is a go
+// test (internal/server/styleguide_test.go). The widening test's step
 // "a key on a full board shows almost as fast as on a small one", alone
 // proves that a key typed into a shown card on a board of 364 cards (12
 // shown) reaches the next frame in at most twice the median time it takes on

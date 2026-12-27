@@ -6,8 +6,8 @@
 // web/tests/KeyboardTest.elm; the list staying open in
 // web/tests/KeyHintsTest.elm and AnswerTest.elm; Escape's order with the report
 // box and when the page draws the keys hint in KeyHintsTest.elm;
-// its rows in web/tests/KeysTest.elm and PieceTest.elm. ? typed in a field is a
-// step in keyboard.spec.ts; the hint hidden on a touch screen is in
+// its rows in web/tests/KeysTest.elm and KeyListTest.elm. ? typed in a field
+// is a step in keyboard.spec.ts; the hint hidden on a touch screen is in
 // keycaps-by-device.spec.ts. The step at 560 px high proves that the list's
 // last row can be scrolled clear of the sync line. The step on the Close
 // button's look proves that the style of a started session's "Close tab", which

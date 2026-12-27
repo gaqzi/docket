@@ -5,9 +5,10 @@
 // isMobile, which the viewport tag would make lay the page out at the
 // device's width). No key is pressed on the touch screen: it is put on a card
 // by tapping. Which keycaps and hints each piece draws are elm-test rows
-// (PieceTest.elm, KeyHintsTest.elm, StackAndCardTest.elm, AnswerTest.elm,
-// MainTest.elm); the keys themselves are elm-test rows (KeyboardTest.elm) and
-// run in type-answer.spec.ts and pick-by-letter.spec.ts.
+// (CardViewTest.elm, StackViewTest.elm, ReporterViewTest.elm, KeyListTest.elm,
+// KeyHintsTest.elm, StackAndCardTest.elm, AnswerTest.elm, MainTest.elm); the
+// keys themselves are elm-test rows (KeyboardTest.elm) and run in
+// type-answer.spec.ts and pick-by-letter.spec.ts.
 // The same media query picks which "Set aside" line a folded parked card shows,
 // the mouse's or the touch screen's; its words are rows in ParkedFoldTest.elm.
 

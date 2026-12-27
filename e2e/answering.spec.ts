@@ -10,13 +10,13 @@
 // A card's question, recommendation, why, suggested option and Answered
 // label are web/tests/StackAndCardTest.elm. A stack's count, per stack and
 // with parked, sent and withdrawn cards, is StackAndCardTest.elm; the count
-// of a parked card alone and of a sent card alone is web/tests/PieceTest.elm.
-// The send button's label, for one answer as for more, is AnswerTest.elm and
-// PieceTest.elm, and a briefing's place StackAndCardTest.elm and
-// PieceTest.elm. The tab's title dropping answered cards is
-// web/tests/TitleTest.elm and MainTest.elm. The claim's text, the second
-// claim finding nothing, validation, replacing an answer, double send and
-// restarts are go tests (internal/board, internal/server).
+// of a parked card alone and of a sent card alone is
+// web/tests/StackViewTest.elm. The send button's label, for one answer as for
+// more, is AnswerTest.elm and StackViewTest.elm, and a briefing's place
+// StackAndCardTest.elm and StackViewTest.elm. The tab's title dropping
+// answered cards is web/tests/TitleTest.elm and MainTest.elm. The claim's
+// text, the second claim finding nothing, validation, replacing an answer,
+// double send and restarts are go tests (internal/board, internal/server).
 
 import { test, expect } from "@playwright/test";
 import { Server, startServer } from "./server";

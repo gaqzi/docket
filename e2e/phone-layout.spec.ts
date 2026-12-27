@@ -39,7 +39,8 @@
 // keydown before it, which an iPhone sends when it turns Shift on by itself,
 // answers the card. Chromium does not show the iPhone's keyboard. The other
 // cases, in both text boxes, and Enter on a computer are elm-test
-// (web/tests/PieceTest.elm, AnswerTest.elm, ReporterTest.elm).
+// (web/tests/ControlsTest.elm, CardViewTest.elm, ReporterViewTest.elm,
+// AnswerTest.elm, ReporterTest.elm).
 
 import {
   test,

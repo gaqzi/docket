@@ -11,7 +11,7 @@
 // are tested in web/tests/KeyboardTest.elm; what t, the chip and the box put in
 // the box for each state of a card in web/tests/KeyboardTest.elm,
 // web/tests/AnswerTest.elm and web/tests/StackAndCardTest.elm, and the chip's
-// view in web/tests/PieceTest.elm.
+// view in web/tests/CardViewTest.elm.
 // Shift+Enter in the field is answer-textarea.spec.ts; other keys typed in a
 // field are in keyboard.spec.ts. The step on a second Use click alone proves
 // that a Use click on a card already answered by typing leaves no browser focus

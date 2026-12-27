@@ -1,6 +1,7 @@
 // Command sniff shows how much each folder of the git repo holding the current
-// directory holds and how often it changes, and which code files change most, to
-// find places to look at. It reads git and the working tree and writes nothing.
+// directory holds and how often it changes, which code files change most, and
+// which files and folders change together, to find places to look at. It reads
+// git and the working tree and writes nothing.
 package main
 
 import (
@@ -17,16 +18,17 @@ import (
 	"unicode/utf8"
 )
 
-const usage = "usage: sniff [tree|hot] [path]"
+const usage = "usage: sniff [tree|hot|pairs] [path]"
 
 const help = usage + `
 
 Shows how much each folder of this git repo holds and how often it changes.
 The results are places to look, not problems.
 
-With no mode it prints the tree and then the hotspots; a mode of tree or hot
-prints only that one. With a path, read from the current directory, each covers
-that file or folder. Write a path spelled like a mode as ./tree or ./hot.
+With no mode it prints the tree, the hotspots and then the pairs; a mode of
+tree, hot or pairs prints only that one. With a path, read from the current
+directory, each covers that file or folder. Write a path spelled like a mode as
+./tree, ./hot or ./pairs.
 
 The tree lists the folders at every depth, each followed by those below it, the
 most code first. With a path, it lists that file, or that folder with the files
@@ -35,6 +37,14 @@ below it.
 The hotspots are places to look: the code files, neither tests nor docs, that
 have commits, ranked by commits, then lines. With no mode it lists the first 10;
 hot lists them all. Their lines column counts the lines the file holds now.
+
+The pairs are the code files, and the folders, that change in the same commits.
+A folder is touched by a commit that touched a code file directly in it, and the
+repo's root is the folder ".". A pair is listed from %d shared commits and %d%%,
+the percentage being the shared commits of the average of both sides' commits.
+A commit touching more than %d code files is left out. With a path, a pair is
+listed when either side is at or below it. With no mode it lists the first 10 of
+each list; pairs lists them all.
 
 Files are those git tracks and the working tree holds, without symlinks, binary
 files and lockfiles. The columns of the tree:
@@ -55,13 +65,17 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
-// plainHotspots is how many hotspots are listed when no mode is given.
-const plainHotspots = 10
+// plainHotspots and plainPairs are how many hotspots, and pairs of each list,
+// are listed when no mode is given.
+const (
+	plainHotspots = 10
+	plainPairs    = 10
+)
 
 // command is what the command line asks for.
 type command struct {
 	help bool
-	// mode is "tree" or "hot", and empty when none is given.
+	// mode is "tree", "hot" or "pairs", and empty when none is given.
 	mode string
 	// paths holds the named path, and is empty when none is named.
 	paths []string
@@ -126,8 +140,8 @@ func run(args []string, dir string, git gitFunc, stdout, stderr io.Writer) error
 	return writeResults(stdout, asked.mode, files, commits, named)
 }
 
-// writeResults writes the parts the mode asks for: with none, the tree and the
-// first hotspots.
+// writeResults writes the parts the mode asks for: with none, the tree, the
+// first hotspots and the first pairs.
 func writeResults(w io.Writer, mode string, files []file, commits [][]string, named string) error {
 	writeTreePart := func(w io.Writer) error {
 		return writeTree(w, tree(files, commits, named))
@@ -138,13 +152,28 @@ func writeResults(w io.Writer, mode string, files []file, commits [][]string, na
 			return writeHot(w, spots[:min(len(spots), limit)])
 		}
 	}
+	writePairPart := func(heading string, find func([]file, [][]string, string) []pair, limit int) func(io.Writer) error {
+		return func(w io.Writer) error {
+			pairs := find(files, commits, named)
+			return writePairs(w, heading, pairs[:min(len(pairs), limit)])
+		}
+	}
+	pairParts := func(limit int) []func(io.Writer) error {
+		return []func(io.Writer) error{
+			writePairPart("FILE PAIRS", filePairs, limit),
+			writePairPart("FOLDER PAIRS", folderPairs, limit),
+		}
+	}
 	switch mode {
 	case "tree":
 		return writeParts(w, writeTreePart)
 	case "hot":
 		return writeParts(w, writeHotPart(math.MaxInt))
+	case "pairs":
+		return writeParts(w, pairParts(math.MaxInt)...)
 	}
-	return writeParts(w, writeTreePart, writeHotPart(plainHotspots))
+	plain := []func(io.Writer) error{writeTreePart, writeHotPart(plainHotspots)}
+	return writeParts(w, append(plain, pairParts(plainPairs)...)...)
 }
 
 // writeParts writes the parts in turn, with a blank line between two.
@@ -177,7 +206,7 @@ func parseArgs(args []string) (command, error) {
 			words = append(words, arg)
 		}
 	}
-	if len(words) > 0 && (words[0] == "tree" || words[0] == "hot") {
+	if len(words) > 0 && slices.Contains([]string{"tree", "hot", "pairs"}, words[0]) {
 		asked.mode, words = words[0], words[1:]
 	}
 	if len(words) > 1 {
@@ -188,7 +217,7 @@ func parseArgs(args []string) (command, error) {
 }
 
 func writeHelp(w io.Writer) error {
-	if _, err := io.WriteString(w, help); err != nil {
+	if _, err := fmt.Fprintf(w, help, minSharedCommits, minSharedPercent, maxCommitFiles); err != nil {
 		return fmt.Errorf("write the help: %w", err)
 	}
 	return nil

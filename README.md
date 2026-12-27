@@ -203,9 +203,12 @@ docket with `-rex false -log /tmp/r1/log.jsonl`.
 `script/sniff` is for finding the code that new work keeps having to
 change. It shows how much each folder holds and how often it changes,
 then the 10 code files changed by the most commits, its hotspots;
-`script/sniff hot` lists them all. Name a folder to see only what is
-under it. What it lists are places to look, not problems.
-`script/sniff -h` says what each column counts.
+`script/sniff hot` lists them all. Last come the files, and the folders,
+that keep changing in the same commits, 10 of each; `script/sniff pairs`
+lists them all. Name a folder to see only what is under it, and the
+pairs with a side under it. What it lists are places to look, not
+problems. `script/sniff -h` says what is counted and when a pair is
+listed.
 
 ## Checks
 

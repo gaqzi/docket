@@ -140,7 +140,7 @@ func shownPaths(t *testing.T, stdout string) []string {
 	return paths
 }
 
-// The two parts of the output for newRepo.
+// The parts of the output for newRepo.
 const (
 	newRepoTree = "TREE\n" +
 		"code  tests  docs  files  commits  path   largest\n" +
@@ -151,7 +151,11 @@ const (
 		"commits  lines  path\n" +
 		"      2      2  a/x.go\n" +
 		"      1      3  top.go\n"
+	newRepoPairs = noPairs
 )
+
+// noPairs is the two pair parts of a repo without a pair.
+const noPairs = "FILE PAIRS\nnone\n\nFOLDER PAIRS\nnone\n"
 
 func TestRun_prints_the_parts_its_mode_asks_for(t *testing.T) {
 	tests := []struct {
@@ -159,9 +163,10 @@ func TestRun_prints_the_parts_its_mode_asks_for(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "without a mode, the tree and then the hotspots", args: nil, want: newRepoTree + "\n" + newRepoHot},
+		{name: "without a mode, the tree, the hotspots and then the pairs", args: nil, want: newRepoTree + "\n" + newRepoHot + "\n" + newRepoPairs},
 		{name: "with the tree mode, only the tree", args: []string{"tree"}, want: newRepoTree},
 		{name: "with the hot mode, only the hotspots", args: []string{"hot"}, want: newRepoHot},
+		{name: "with the pairs mode, only the pairs", args: []string{"pairs"}, want: newRepoPairs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -213,14 +218,14 @@ func afterTree(t *testing.T, stdout string) string {
 	return after
 }
 
-func TestRun_follows_the_tree_of_a_path_with_its_hotspots(t *testing.T) {
+func TestRun_follows_the_tree_of_a_path_with_its_hotspots_and_pairs(t *testing.T) {
 	tests := []struct {
 		name string
 		path string
 		want string
 	}{
-		{name: "only those below it", path: "a", want: "HOTSPOTS\ncommits  lines  path\n      2      2  a/x.go\n"},
-		{name: "none for a folder without a commit", path: "./tree", want: "HOTSPOTS\nnone\n"},
+		{name: "only those below it", path: "a", want: "HOTSPOTS\ncommits  lines  path\n      2      2  a/x.go\n\n" + noPairs},
+		{name: "none for a folder without a commit", path: "./tree", want: "HOTSPOTS\nnone\n\n" + noPairs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -230,7 +235,7 @@ func TestRun_follows_the_tree_of_a_path_with_its_hotspots(t *testing.T) {
 			err := run([]string{tt.path}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
-			require.Equal(t, tt.want, afterTree(t, stdout.String()), "expected the hotspots of %q", tt.path)
+			require.Equal(t, tt.want, afterTree(t, stdout.String()), "expected what follows the tree of %q", tt.path)
 		})
 	}
 }
@@ -249,7 +254,7 @@ func TestRun_reads_a_path_named_hot_written_with_a_dot(t *testing.T) {
 				"code  tests  docs  files  commits  path      largest\n" +
 				"   1      0     0      1        1  hot       hot/h.go 1\n" +
 				"   1      0     0      -        1  hot/h.go  -\n" +
-				"\n" + hot,
+				"\n" + hot + "\n" + noPairs,
 		},
 		{name: "after the hot mode", args: []string{"hot", "./hot"}, want: hot},
 	}
@@ -324,7 +329,7 @@ func TestRun_keeps_the_hotspots_short_without_a_mode(t *testing.T) {
 			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
 
 			require.NoError(t, err, "expected the run to succeed")
-			require.Equal(t, tenHotspots, afterTree(t, stdout.String()), "expected 10 hotspots of %q", tt.args)
+			require.Equal(t, tenHotspots+"\n"+noPairs, afterTree(t, stdout.String()), "expected 10 hotspots of %q", tt.args)
 		})
 	}
 }
@@ -337,6 +342,121 @@ func TestRun_lists_every_hotspot_under_hot(t *testing.T) {
 
 	require.NoError(t, err, "expected the run to succeed")
 	require.Equal(t, tenHotspots+"      1      1  app/f9.go\n", stdout.String(), "expected all 11 hotspots")
+}
+
+// pairedRepo is a repo of 11 file pairs and 11 folder pairs, lNN/f.go and
+// rNN/f.go of each having changed together in 5 commits.
+func pairedRepo(t *testing.T) *standIn {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err, "expected the temp dir to resolve")
+	repo := &standIn{root: root}
+	for _, n := range []string{"01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"} {
+		left, right := "l"+n+"/f.go", "r"+n+"/f.go"
+		writeFile(t, root, left, "1\n")
+		writeFile(t, root, right, "1\n")
+		repo.listed = append(repo.listed, left, right)
+		repo.log += strings.Repeat("\x00\x00\n"+left+"\x00"+right+"\x00", 5)
+	}
+	return repo
+}
+
+// The first 10 pairs of each list of pairedRepo.
+const (
+	tenFilePairs = "FILE PAIRS\n" +
+		"shared  percent  a         b\n" +
+		"     5     100%  l01/f.go  r01/f.go\n" +
+		"     5     100%  l02/f.go  r02/f.go\n" +
+		"     5     100%  l03/f.go  r03/f.go\n" +
+		"     5     100%  l04/f.go  r04/f.go\n" +
+		"     5     100%  l05/f.go  r05/f.go\n" +
+		"     5     100%  l06/f.go  r06/f.go\n" +
+		"     5     100%  l07/f.go  r07/f.go\n" +
+		"     5     100%  l08/f.go  r08/f.go\n" +
+		"     5     100%  l09/f.go  r09/f.go\n" +
+		"     5     100%  l10/f.go  r10/f.go\n"
+	tenFolderPairs = "FOLDER PAIRS\n" +
+		"shared  percent  a    b\n" +
+		"     5     100%  l01  r01\n" +
+		"     5     100%  l02  r02\n" +
+		"     5     100%  l03  r03\n" +
+		"     5     100%  l04  r04\n" +
+		"     5     100%  l05  r05\n" +
+		"     5     100%  l06  r06\n" +
+		"     5     100%  l07  r07\n" +
+		"     5     100%  l08  r08\n" +
+		"     5     100%  l09  r09\n" +
+		"     5     100%  l10  r10\n"
+)
+
+// pairParts is the output from the file pairs on.
+func pairParts(t *testing.T, stdout string) string {
+	t.Helper()
+	const heading = "FILE PAIRS\n"
+	_, after, found := strings.Cut(stdout, "\n\n"+heading)
+	require.True(t, found, "expected the file pairs after a blank line, got %q", stdout)
+	return heading + after
+}
+
+func TestRun_keeps_the_pairs_short_without_a_mode(t *testing.T) {
+	const eleventh = "FILE PAIRS\n" +
+		"shared  percent  a         b\n" +
+		"     5     100%  l11/f.go  r11/f.go\n" +
+		"\n" +
+		"FOLDER PAIRS\n" +
+		"shared  percent  a    b\n" +
+		"     5     100%  l11  r11\n"
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "the first 10 of each list", args: nil, want: tenFilePairs + "\n" + tenFolderPairs},
+		{name: "those of a path, also one past the first 10", args: []string{"r11"}, want: eleventh},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := pairedRepo(t)
+			var stdout, stderr strings.Builder
+
+			err := run(tt.args, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+			require.NoError(t, err, "expected the run to succeed")
+			require.Equal(t, tt.want, pairParts(t, stdout.String()), "expected the pairs of %q", tt.args)
+		})
+	}
+}
+
+func TestRun_lists_every_pair_under_pairs(t *testing.T) {
+	repo := pairedRepo(t)
+	var stdout, stderr strings.Builder
+
+	err := run([]string{"pairs"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+	require.NoError(t, err, "expected the run to succeed")
+	want := tenFilePairs + "     5     100%  l11/f.go  r11/f.go\n" +
+		"\n" + tenFolderPairs + "     5     100%  l11  r11\n"
+	require.Equal(t, want, stdout.String(), "expected all 11 pairs of each list")
+}
+
+func TestRun_reads_a_path_named_pairs_written_with_a_dot_after_the_mode(t *testing.T) {
+	repo := newRepo(t)
+	writeFile(t, repo.root, "pairs/p.go", "1\n")
+	repo.listed = append(repo.listed, "pairs/p.go")
+	repo.log += strings.Repeat("\x00\x00\npairs/p.go\x00top.go\x00", 5)
+	var stdout, stderr strings.Builder
+
+	err := run([]string{"pairs", "./pairs"}, repo.root, repo.git(t, repo.root), &stdout, &stderr)
+
+	require.NoError(t, err, "expected the run to succeed")
+	want := "FILE PAIRS\n" +
+		"shared  percent  a           b\n" +
+		"     5      91%  pairs/p.go  top.go\n" +
+		"\n" +
+		"FOLDER PAIRS\n" +
+		"shared  percent  a  b\n" +
+		"     5      91%  .  pairs\n"
+	require.Equal(t, want, stdout.String(), "expected the pairs of the folder pairs/")
 }
 
 func TestRun_reads_a_path_from_the_callers_folder(t *testing.T) {
@@ -509,6 +629,7 @@ func TestRun_returns_a_write_error(t *testing.T) {
 		{name: "for the first part", args: nil, out: fullWriter{}},
 		{name: "for the hotspots after the tree", args: nil, out: &shortWriter{left: len(newRepoTree)}},
 		{name: "for the hot mode", args: []string{"hot"}, out: fullWriter{}},
+		{name: "for the folder pairs after the file pairs", args: []string{"pairs"}, out: &shortWriter{left: len("FILE PAIRS\nnone\n\n")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -592,6 +713,11 @@ func TestRun_shows_the_help(t *testing.T) {
 			usageLine, rest, _ := strings.Cut(stderr.String(), "\n")
 			require.Regexp(t, `\bhot\b`, usageLine, "expected the usage to show the hot mode")
 			require.Regexp(t, `\bhot\b`, rest, "expected the help to explain the hot mode")
+			require.Regexp(t, `\bpairs\b`, usageLine, "expected the usage to show the pairs mode")
+			require.Regexp(t, `\bpairs\b`, rest, "expected the help to explain the pairs mode")
+			require.Regexp(t, `\b5\b`, rest, "expected the help to give the cutoff of shared commits")
+			require.Regexp(t, `\b30%`, rest, "expected the help to give the cutoff percentage")
+			require.Regexp(t, `\b30\s+(code\s+)?files\b`, rest, "expected the help to give the cutoff of files in a commit")
 			require.Empty(t, stdout.String(), "expected nothing on stdout")
 		})
 	}

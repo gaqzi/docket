@@ -11,6 +11,7 @@ import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Removing
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -292,7 +293,7 @@ forgotten =
                             asked =
                                 loaded [ prompted twoParagraphs ]
                                     |> press True "s1"
-                                    |> apply [ Main.RemovePressed "s1" ]
+                                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
                         in
                         asked
                             |> stack "s1"

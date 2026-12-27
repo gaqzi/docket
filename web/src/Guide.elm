@@ -12,6 +12,7 @@ import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import Panels
 import Piece exposing (Activity(..))
+import Removing
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import Time
@@ -495,7 +496,7 @@ sampleWorkTree noop =
                         , status = "idle"
                         , marked = False
                         , about =
-                            Piece.viewClose { onClose = Just noop, unsent = False, refused = Nothing }
+                            Removing.viewClose { onClose = Just noop, unsent = False, refused = Nothing }
                                 ++ [ ( "remove", sampleRemove noop "Fix header" ) ]
                         , withoutDocket = False
                         , waiting = 0
@@ -571,7 +572,7 @@ sampleIdle noop name =
 
 sampleRemove : msg -> String -> Html msg
 sampleRemove noop name =
-    Piece.viewRemove name { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+    Removing.viewRemove name { asking = False, onRemove = noop, onYes = noop, onNo = noop }
 
 
 {-| A message in each of its states.

@@ -13,6 +13,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Layout
 import Main
+import Removing
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -142,9 +143,9 @@ removing =
                     asked : Main.Model
                     asked =
                         loaded [ fontsRunning ] [ idle ]
-                            |> apply [ Main.TabOpened "work", Main.RemovePressed "s1" ]
+                            |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1") ]
                 in
-                Main.requestsFor asked (Main.RemoveConfirmed "s1")
+                Main.requestsFor asked (Main.RemovingMsg (Removing.RemoveConfirmed "s1"))
                     |> TestPage.sameRequests [ Api.removeRequest "page-1" "page-1:1" "s1" [] ]
         , test "with a thread gets its Removed line on Threads in the stack's place" <|
             \_ ->
@@ -158,7 +159,7 @@ removing =
             \_ ->
                 loaded [ fontsRunning ] [ { started | landNote = Just "restart failed: rex could not open the tab", cards = [ card Answered "c1" ] } ]
                     |> afterSend
-                        (apply [ Main.TabOpened "work", Main.RemovePressed "s1", Main.RemoveConfirmed "s1", Main.TabOpened "board" ]
+                        (apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1"), Main.TabOpened "board" ]
                             >> Expect.all
                                 [ viewing >> Query.findAll [ dataPart "removed" ] >> Query.count (Expect.equal 0)
                                 , viewing >> Query.findAll [ dataPart "project" ] >> Query.count (Expect.equal 0)
@@ -190,7 +191,7 @@ questions =
         , test "asked on a stack is not on the next stack after the owner's Send took the last thread" <|
             \_ ->
                 loaded [ fontsRunning ] [ { quiet | cards = [ card Answered "c1" ] } ]
-                    |> apply [ Main.RemovePressed "s1" ]
+                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ]
                     |> afterSend
                         (apply [ TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Sent "c1", card Open "c2" ] } ]) ]
                             >> viewing
@@ -203,7 +204,7 @@ questions =
         , test "asked on the Work line of a session without threads stays over a changes reply" <|
             \_ ->
                 loaded [ fontsRunning ] [ idle ]
-                    |> apply [ Main.TabOpened "work", Main.RemovePressed "s1", TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ idle ]) ]
+                    |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ idle ]) ]
                     |> viewing
                     |> Query.find [ dataPart "remove-question" ]
                     |> Query.has [ Selector.exactText "Remove Fix fonts from the docket?" ]
@@ -357,7 +358,7 @@ thread c1 was then withdrawn.
 askedThenWithdrawn : Main.Model
 askedThenWithdrawn =
     loaded [ fontsRunning ] [ { quiet | cards = [ card Open "c1" ] } ]
-        |> apply [ Main.RemovePressed "s1", TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Withdrawn "c1" ] } ]) ]
+        |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), TestPage.boardChanged (boardOf 2 [ fontsRunning ] [ { quiet | cards = [ card Withdrawn "c1" ] } ]) ]
 
 
 {-| Checks the page once the owner pressed "Send 1 answer" on its stack and
@@ -380,7 +381,7 @@ afterSend check model =
 removedOnWork : Board.Session -> Main.Model
 removedOnWork session =
     loaded [ fontsRunning ] [ session ]
-        |> apply [ Main.TabOpened "work", Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ]
+        |> apply [ Main.TabOpened "work", Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
 
 
 summaryReads : String -> Main.Model -> Expectation

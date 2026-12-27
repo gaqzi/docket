@@ -19,6 +19,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Removing
 import Rename
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -68,7 +69,7 @@ button =
         , test "is not on the Work line of a session whose remove is pending" <|
             \_ ->
                 loadedOn (onWork False) (boardOf 1 [ fonts ] [ thread "s1" "Fix fonts" ] [])
-                    |> apply [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ]
+                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ]
                     |> counted [ dataPart "rename-button" ] 0
         , test "is only on the Work line of a running session that takes messages" <|
             \_ ->
@@ -370,13 +371,13 @@ everywhere =
                     |> Query.has [ Selector.exactText "Beads order" ]
         , test "in the question Remove asks on the stack" <|
             \_ ->
-                apply [ Main.RemovePressed "s1" ] renamed
+                apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] renamed
                     |> stack
                     |> Query.find [ dataPart "remove-question" ]
                     |> Query.has [ Selector.exactText "Remove Beads order from the docket?" ]
         , test "in the line that says the session was removed" <|
             \_ ->
-                apply [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ] renamed
+                apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ] renamed
                     |> viewing
                     |> Query.find [ dataPart "removed" ]
                     |> Query.has [ Selector.exactText "Removed Beads order" ]

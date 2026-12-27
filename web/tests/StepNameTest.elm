@@ -11,6 +11,7 @@ import Fixtures
 import Main
 import Outbox
 import Panels
+import Removing
 import Rename
 import Test exposing (Test, describe, test)
 import TestPage
@@ -33,11 +34,11 @@ suite =
                 , ( Main.TypedKeyed "c1", "TypedKeyed" )
                 , ( Main.SendPressed "s1", "SendPressed" )
                 , ( Main.SendKeyed "s1", "SendKeyed" )
-                , ( Main.ClosePressed "s1", "ClosePressed" )
+                , ( Main.RemovingMsg (Removing.ClosePressed "s1"), "ClosePressed" )
                 , ( Main.SuccessorPressed "s2", "SuccessorPressed" )
-                , ( Main.RemovePressed "s1", "RemovePressed" )
-                , ( Main.RemoveConfirmed "s1", "RemoveConfirmed" )
-                , ( Main.RemoveDeclined, "RemoveDeclined" )
+                , ( Main.RemovingMsg (Removing.RemovePressed "s1"), "RemovePressed" )
+                , ( Main.RemovingMsg (Removing.RemoveConfirmed "s1"), "RemoveConfirmed" )
+                , ( Main.RemovingMsg Removing.RemoveDeclined, "RemoveDeclined" )
                 , ( Main.Tick, "Tick" )
                 , ( Main.BacklogTabMsg BacklogTab.BacklogTick, "BacklogTick" )
                 , ( Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "no")), "BacklogLoaded" )

@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Removing
 import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -141,8 +142,8 @@ suite =
             \_ ->
                 onWork
                     |> update (runningLoaded [ planning ])
-                    |> update (Main.RemovePressed "s2")
-                    |> update (Main.RemoveConfirmed "s2")
+                    |> update (Main.RemovingMsg (Removing.RemovePressed "s2"))
+                    |> update (Main.RemovingMsg (Removing.RemoveConfirmed "s2"))
                     |> viewing
                     |> Query.findAll [ dataPiece "work-session", containing [ dataPart "label", exactText "Plan the backlog" ] ]
                     |> Query.count (Expect.equal 1)

@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), BeadTitle(..), FirstPrompt, LastMessages, Mark(..), Notifying(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadTitle, board, feed, feedEntry, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notice, notifyingMasthead, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), BeadTitle(..), FirstPrompt, LastMessages, Mark(..), Notifying(..), ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadTitle, board, feed, feedEntry, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notice, notifyingMasthead, reloadBar, removableStack, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, work, workIdle, workProject, workSession, workSummary)
 
 import Board
 import Connection
@@ -12,6 +12,7 @@ import Json.Decode as Decode
 import Keys
 import Outbox
 import Progress
+import Removing exposing (Remove, viewRemove)
 import Rename exposing (Naming, nameParts, renameButton, unnamed)
 import Repeats
 import RichText exposing (Inline)
@@ -122,17 +123,6 @@ removableStack naming mark remove config =
     stackUnder [] naming mark [ ( "remove", viewRemove naming.name remove ) ] config
 
 
-{-| What a session's stack or Work line shows of removing the session: whether it
-asks, and the messages of the press and of the answers.
--}
-type alias Remove msg =
-    { asking : Bool
-    , onRemove : msg
-    , onYes : msg
-    , onNo : msg
-    }
-
-
 {-| The first prompt of a session docket started, whether it is open, and the
 message of opening or folding it.
 -}
@@ -182,30 +172,6 @@ startedStack prompt scheduledFor landing landNote naming mark remove config =
         mark
         [ ( "remove", viewRemove naming.name remove ) ]
         config
-
-
-{-| What closing a session's tab shows under its Work line: the button, when
-`close.onClose` holds its message, the mark of a close not yet sent and why the
-last one was not applied. Always three parts, keyed "close", "unsent" and
-"refused", with an empty node for one not shown.
--}
-viewClose : { onClose : Maybe msg, unsent : Bool, refused : Maybe String } -> List ( String, Html msg )
-viewClose close =
-    let
-        slot : String -> Maybe (Html msg) -> ( String, Html msg )
-        slot key part =
-            ( key, Maybe.withDefault (text "") part )
-    in
-    [ slot "close" (Maybe.map (\onClose -> button [ attribute "data-part" "close", onClick onClose ] [ text "Close tab" ]) close.onClose)
-    , slot "unsent"
-        (if close.unsent then
-            Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
-
-         else
-            Nothing
-        )
-    , slot "refused" (Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not applied: " ++ why) ]) close.refused)
-    ]
 
 
 type alias StackConfig msg =
@@ -300,40 +266,6 @@ viewMark mark =
 
                 Nothing ->
                     marked [ text ("replaced by " ++ successor) ]
-
-
-{-| The button that asks to remove the session, on its stack or under its Work
-line, or, while it asks, the question with its answers.
--}
-viewRemove : String -> Remove msg -> Html msg
-viewRemove name remove =
-    if remove.asking then
-        div [ attribute "data-part" "remove-question" ]
-            [ span [] [ text ("Remove " ++ name ++ " from the docket?") ]
-            , button [ onClick remove.onYes ] [ text "Yes" ]
-            , button [ onClick remove.onNo ] [ text "No" ]
-            ]
-
-    else
-        button [ attribute "data-part" "remove", onClick remove.onRemove ] [ text "Remove" ]
-
-
-{-| The line that says a session was removed, in the place of its stack or under
-its Work line, with the mark of a remove not yet taken or why it was refused.
--}
-removedLine : { name : String, unsent : Bool, refused : Maybe String } -> Html msg
-removedLine removal =
-    div [ attribute "data-part" "removed" ]
-        (List.filterMap identity
-            [ Just (div [] [ text ("Removed " ++ removal.name) ])
-            , if removal.unsent then
-                Just (div [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
-
-              else
-                Nothing
-            , Maybe.map (\why -> div [ attribute "data-part" "refused", class "refused" ] [ text ("Not sent: " ++ why) ]) removal.refused
-            ]
-        )
 
 
 {-| The flag of a waiting session under the "waiting" key in the stack; an empty

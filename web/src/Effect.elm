@@ -29,6 +29,7 @@ type Effect msg
     | Run (Cmd msg) -- a command whose answer is a message
     | Made Change.Draft -- the owner made this change
     | Acted -- the owner acted, and there is nothing to send
+    | LeaveSession String -- take the owner's attention off this session's cards
     | TakeBack -- the owner's undo
     | SetPriority Backlog.Ref Int
     | StartOn Start.Selection -- open the start form on the ticked beads
@@ -55,6 +56,9 @@ map toMsg effect =
 
         Acted ->
             Acted
+
+        LeaveSession session ->
+            LeaveSession session
 
         TakeBack ->
             TakeBack

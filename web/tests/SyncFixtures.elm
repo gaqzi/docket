@@ -9,6 +9,7 @@ import Fixtures exposing (emptyBoard)
 import Http
 import Json.Encode as Encode
 import Main
+import Removing
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
@@ -241,7 +242,7 @@ withClosable =
 
 close : Main.Msg
 close =
-    Main.ClosePressed "s2"
+    Main.RemovingMsg (Removing.ClosePressed "s2")
 
 
 {-| A page that restored a report of another page, saved while its pick on c1

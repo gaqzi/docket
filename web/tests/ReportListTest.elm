@@ -10,6 +10,7 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
 import Panels
+import Removing
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -159,7 +160,7 @@ escape =
                 , ( "the start form", [ Main.StartOpened ], .start >> .shown )
                 , ( "the report box", [ Main.ReportOpened ], .reporter >> (/=) Nothing )
                 , ( "a file's panel", [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
-                , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovePressed "s1" ], .removing >> (/=) Nothing )
+                , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )
                 ]
             )
         , test "while an answer field has the cursor it sends nothing, so the list stays" <|

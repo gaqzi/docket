@@ -14,6 +14,7 @@ import Html.Attributes
 import Http
 import Json.Encode as Encode
 import Main
+import Removing
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -121,7 +122,7 @@ pressing =
 
                     pressOther : Main.Msg
                     pressOther =
-                        Main.ClosePressed "s3"
+                        Main.RemovingMsg (Removing.ClosePressed "s3")
                 in
                 restored
                     |> Expect.all
@@ -408,7 +409,7 @@ reloaded msgs =
 
 press : Main.Msg
 press =
-    Main.ClosePressed "s2"
+    Main.RemovingMsg (Removing.ClosePressed "s2")
 
 
 closeRequest : Int -> Api.Request
@@ -680,11 +681,11 @@ workClosing =
                     |> workAbout
                     |> Query.find closeButton
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ClosePressed "s1")
+                    |> Event.expect (Main.RemovingMsg (Removing.ClosePressed "s1"))
         , test "after the press Not sent yet stands in the button's place, before Remove" <|
             \_ ->
                 onWork [ fontsRunning ] [ landedFonts ]
-                    |> apply [ Main.ClosePressed "s1" ]
+                    |> apply [ Main.RemovingMsg (Removing.ClosePressed "s1") ]
                     |> Expect.all
                         [ underButtons [ "Remove" ]
                         , workAbout
@@ -702,7 +703,7 @@ workClosing =
             \_ ->
                 onWork [ fontsRunning ] [ landedFonts ]
                     |> apply
-                        [ Main.ClosePressed "s1"
+                        [ Main.RemovingMsg (Removing.ClosePressed "s1")
                         , refused 1 "rex could not close the tab: no server running"
                         , TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ landedFonts ])
                         ]
@@ -737,7 +738,7 @@ workUnsentWindow =
         pressed : Main.Model
         pressed =
             onWork [] [ landedFonts ]
-                |> apply [ Main.ClosePressed "s1" ]
+                |> apply [ Main.RemovingMsg (Removing.ClosePressed "s1") ]
     in
     describe "a line no process holds, while its close is not yet taken"
         [ test "stands with Not sent yet and Remove over a board that no longer has its tab to close" <|
@@ -752,7 +753,7 @@ workUnsentWindow =
         , test "keeps the question about removing it over that board" <|
             \_ ->
                 pressed
-                    |> apply [ Main.RemovePressed "s1", closedUnheard ]
+                    |> apply [ Main.RemovingMsg (Removing.RemovePressed "s1"), closedUnheard ]
                     |> workAbout
                     |> Query.find [ dataPart "remove-question" ]
                     |> Query.has [ Selector.exactText "Remove Fix fonts from the docket?" ]
@@ -765,7 +766,7 @@ workUnsentWindow =
                 in
                 pressed
                     |> apply
-                        [ Main.RemovePressed "s1"
+                        [ Main.RemovingMsg (Removing.RemovePressed "s1")
                         , tabClosed 2
                         , landed 1 3
                         , tabClosed 3
@@ -786,7 +787,7 @@ workRemoving =
                 test row.name <|
                     \_ ->
                         onWork [ fontsRunning ] [ { restartFailed | closable = True } ]
-                            |> apply (row.before ++ [ Main.RemovePressed "s1", Main.RemoveConfirmed "s1" ] ++ row.after)
+                            |> apply (row.before ++ [ Main.RemovingMsg (Removing.RemovePressed "s1"), Main.RemovingMsg (Removing.RemoveConfirmed "s1") ] ++ row.after)
                             |> Expect.all
                                 [ workAbout >> Query.find [ dataPart "removed" ] >> Query.has [ Selector.exactText "Removed Fix fonts", Selector.exactText row.says ]
                                 , underButtons []
@@ -798,10 +799,10 @@ workRemoving =
                                 , workLine >> Query.hasNot [ Selector.attribute (Html.Attributes.attribute "data-marked" "true") ]
                                 ]
             )
-            [ { name = "while a close is not yet taken", before = [ Main.ClosePressed "s1" ], after = [], says = "Not sent yet", unsent = 1 }
-            , { name = "after a refused close", before = [ Main.ClosePressed "s1", refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
+            [ { name = "while a close is not yet taken", before = [ Main.RemovingMsg (Removing.ClosePressed "s1") ], after = [], says = "Not sent yet", unsent = 1 }
+            , { name = "after a refused close", before = [ Main.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ], after = [], says = "Not sent yet", unsent = 1 }
             , { name = "and they do not come back when docket refuses the remove"
-              , before = [ Main.ClosePressed "s1", refused 1 "no server" ]
+              , before = [ Main.RemovingMsg (Removing.ClosePressed "s1"), refused 1 "no server" ]
               , after = [ TestPage.replyRefused "page-1:2" "disk full", TestPage.boardLoaded (workBoard 2 [ fontsRunning ] [] [ { restartFailed | closable = True } ]) ]
               , says = "Not sent: disk full"
               , unsent = 0
@@ -811,8 +812,8 @@ workRemoving =
                     \_ ->
                         onWork [ fontsRunning ] [ landedFonts ]
                             |> apply
-                                [ Main.RemovePressed "s1"
-                                , Main.RemoveConfirmed "s1"
+                                [ Main.RemovingMsg (Removing.RemovePressed "s1")
+                                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]
                             |> Expect.all
@@ -823,8 +824,8 @@ workRemoving =
                     \_ ->
                         onWork [ fontsRunning ] [ landedFonts ]
                             |> apply
-                                [ Main.RemovePressed "s1"
-                                , Main.RemoveConfirmed "s1"
+                                [ Main.RemovingMsg (Removing.RemovePressed "s1")
+                                , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 , TestPage.replyRefused "page-1:1" "unknown session s1"
                                 , TestPage.boardLoaded (workBoard 2 [ { fontsRunning | session = "s2", formerly = [ "s1" ] } ] [] [ { landedFonts | session = "s2" } ])
                                 ]

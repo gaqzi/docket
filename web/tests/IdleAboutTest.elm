@@ -13,6 +13,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Removing
 import RichText exposing (Block(..), Inline(..))
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -314,7 +315,7 @@ removing =
                 let
                     asked : Main.Model
                     asked =
-                        apply [ Main.RemovePressed "s1" ] (loaded [ ( withCard "c1", said ) ])
+                        apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                 in
                 asked
                     |> stack "s1"
@@ -338,7 +339,7 @@ removing =
                             let
                                 asked : Main.Model
                                 asked =
-                                    apply [ Main.RemovePressed "s1" ] (loaded [ ( withCard "c1", said ) ])
+                                    apply [ Main.RemovingMsg (Removing.RemovePressed "s1") ] (loaded [ ( withCard "c1", said ) ])
                             in
                             case yes "s1" asked of
                                 Ok msg ->
@@ -654,7 +655,7 @@ remove session model =
     let
         asked : Main.Model
         asked =
-            apply [ Main.RemovePressed session ] model
+            apply [ Main.RemovingMsg (Removing.RemovePressed session) ] model
     in
     yes session asked
         |> Result.map (\msg -> apply [ msg ] asked)

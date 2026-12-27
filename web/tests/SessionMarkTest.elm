@@ -10,6 +10,7 @@ import Board exposing (Status(..))
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptySession)
 import Main
+import Removing
 import Scroll
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -93,7 +94,7 @@ marks =
               }
             , { name = "replaced by a session the owner removed, shown as its Removed line, as plain text"
               , sessions = [ replacedBy "s2" (startedByDocket "s1" [ card "c1" ]), other "s2" [ card "c2" ] ]
-              , steps = [ Main.RemovePressed "s2", Main.RemoveConfirmed "s2" ]
+              , steps = [ Main.RemovingMsg (Removing.RemovePressed "s2"), Main.RemovingMsg (Removing.RemoveConfirmed "s2") ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }

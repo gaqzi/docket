@@ -1,6 +1,6 @@
 module ReviewConfig exposing (config)
 
-{-| The elm-review rules for docket's page, run with script/lint.
+{-| The elm-review rules for docket's page, run with script/fmt.
 
 The rule packages are the ones most Elm projects use, from elm-review's
 author, plus the rules that look at performance: tail-call recursion,

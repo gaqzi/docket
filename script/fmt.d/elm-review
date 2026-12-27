@@ -1,0 +1,42 @@
+#!/bin/sh
+# Lint the Elm page (web/) with elm-review, from the repo's node_modules.
+#
+#   elm-review file-types              prints `elm`
+#   elm-review fmt [--check] files...  fixes (or only reports) the findings
+#
+# All of web/ is reviewed, whichever files are given, because elm-review's
+# rules look across modules. The rules are in web/review/src/ReviewConfig.elm.
+# elm-review fetches the rule packages from package.elm-lang.org on its first
+# run. No suppression file of recorded findings is used. Exits 1 when a
+# finding is left.
+case "${1:-}" in
+file-types)
+	echo 'elm'
+	exit 0
+	;;
+fmt) shift ;;
+*)
+	echo "usage: elm-review file-types | fmt [--check] files..." >&2
+	exit 2
+	;;
+esac
+
+check=
+if [ "${1:-}" = "--check" ]; then
+	check=yes
+fi
+
+if [ ! -x node_modules/.bin/elm-review ]; then
+	echo "elm-review: node_modules/.bin/elm-review is missing; run script/bootstrap" >&2
+	exit 1
+fi
+# The files are not passed on: elm-review reviews the whole project.
+set -- --compiler ../node_modules/.bin/elm
+if [ -z "$check" ]; then
+	# elm-review formats the files it fixes, and elm-format is not on PATH.
+	# --allow-remove-files is left out so an unused module fails the run instead
+	# of being deleted, since the file may not be committed yet.
+	set -- "$@" --fix-all-without-prompt --elm-format-path ../node_modules/.bin/elm-format
+fi
+cd web || exit 1
+exec ../node_modules/.bin/elm-review "$@"

@@ -6,7 +6,7 @@
 # Without an argument every check runs. A target runs only its own, in the
 # same order as a full run, after the format check and the Elm compile:
 #
-#   elm      lint, elm-test
+#   elm      elm-test
 #   go       go vet, go guards, go test
 #   node     the mod's tests, the node tests
 #   browser  the browser test
@@ -16,10 +16,9 @@
 #
 # Checks, in order: formatting (script/fmt, which fixes files, and only checks
 # them when CI is set), the Elm compile (web/app.js, which the Go server
-# embeds), lint (script/lint), go vet, go guards (bs-guards-go check), go test,
-# elm-test, the mod's tests, the node tests (e2e/*.test.ts and
-# test/script/*.test.ts), and the browser test. Every selected check runs even
-# if an earlier one failed.
+# embeds), go vet, go guards (bs-guards-go check), go test, elm-test, the mod's
+# tests, the node tests (e2e/*.test.ts and test/script/*.test.ts), and the
+# browser test. Every selected check runs even if an earlier one failed.
 # Without an executable node_modules/.bin/elm, as in a fresh worktree or one
 # whose node_modules holds only a test cache, script/test runs script/bootstrap
 # first, and exits 2 without running the checks if that fails. No GIT_* variable
@@ -199,7 +198,6 @@ browser_check() {
 
 check "format" script/fmt
 check "elm make" in_web ../node_modules/.bin/elm make src/Main.elm --optimize --output=app.js
-selected elm && check "lint" script/lint
 selected go && check "go vet" go vet ./...
 selected go && check "go guards" go_guards_check
 selected go && go_test_check

@@ -200,23 +200,29 @@ docket with `-rex false -log /tmp/r1/log.jsonl`.
 
 ## Checks
 
-`script/test` runs every check: formatting, the Elm compile, lint
-(`script/lint`), `go vet`, the go guards
-(`go tool bs-guards-go check ./...`), `go test`, `elm-test`, the mod's
-tests, the node tests and the browser test. It runs all of them and
-exits non-zero if any fails. It prints one line per check and a last
-line naming any failed check; the full output goes to a log under
-`tmp/test/`, whose path is the first and last line.
+`script/test` runs every check: formatting, the Elm compile, `go vet`,
+the go guards (`go tool bs-guards-go check ./...`), `go test`,
+`elm-test`, the mod's tests, the node tests and the browser test. It
+runs all of them and exits non-zero if any fails. It prints one line per
+check and a last line naming any failed check; the full output goes to a
+log under `tmp/test/`, whose path is the first and last line.
 
 The format step is `script/fmt`, which runs bjornstack's shared checks
 and the formatters in `script/fmt.d/`. It fixes what it can in your
 files; with `CI` set it only checks them.
 
+One of those formatters, `script/fmt.d/elm-review`, runs elm-review over
+the Elm page (`web/src` and `web/tests`, all of it, whenever an Elm file
+is among those `script/fmt` takes) with the rules in
+`web/review/src/ReviewConfig.elm`. It fixes what it can and fails on the
+rest; with `CI` set it only checks. No suppression file of recorded
+findings is kept: a finding is fixed, not recorded.
+
 While developing, `script/test --target=<name>` runs one language's
 checks. Every target starts with the format step and the Elm compile,
 then runs:
 
-- `elm`: lint and `elm-test`
+- `elm`: `elm-test`
 - `go`: `go vet`, the go guards and `go test`
 - `node`: the mod's tests and the node tests
 - `browser`: the browser test
@@ -225,10 +231,3 @@ The tests of the scripts in `script/` are in `test/script/`, except
 those of `script/reports`' own behaviour, which are with its command in
 `cmd/reports/`. Those in Go run with the `go` target; those of the
 TypeScript helpers in `script/lib/` are among the node tests.
-
-`script/lint` runs elm-review over the Elm page (`web/src` and
-`web/tests`) with the rules in `web/review/src/ReviewConfig.elm`, and
-passes its flags on to elm-review (`--fix`, `--report=json`).
-
-No suppression file of recorded findings is kept: a finding is fixed,
-not recorded.

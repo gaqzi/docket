@@ -1,4 +1,4 @@
-module Main exposing (Asked, BeadHover, Flags, Held, LostThread, Model, Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Asked, BeadHover, Flags, Held, LostThread, Model, Msg(..), Note, Removing, RenameBox, Report, Reporter, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressDecoder, pressesHeard, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, reportStoreAtStart, reportStoreFor, reportStoredMsg, reportUploadFor, requestsFor, restore, stackToScroll, step, strayMoveDecoder, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog exposing (Backlog)
@@ -1027,7 +1027,7 @@ init flags =
         , storingFirst (unsentWritesAtStart flags)
             (Cmd.batch
                 [ storeReports (reportStoreAtStart flags)
-                , carryOut model (startEffects model)
+                , commandsOf model (startEffects model)
                 , readClock
                 , connectionRecordWriteAtStart flags |> Maybe.map (storingConnection (connectionRecordTidyAtStart flags)) |> Maybe.withDefault Cmd.none
                 ]
@@ -1229,7 +1229,7 @@ restore msgs model =
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     let
-        ( next, cmd ) =
+        ( next, writes, cmd ) =
             updatePage msg model
 
         ( record, testDue ) =
@@ -1242,7 +1242,7 @@ update msg model =
             , Maybe.map Ports.testConnection testDue
             ]
         )
-        cmd
+        (storingFirst writes cmd)
     )
 
 
@@ -1258,59 +1258,121 @@ besideConnectionRecordCommands commands cmd =
         Cmd.batch (cmd :: commands)
 
 
-{-| What the message does to the page, the record apart. A message that is only
-the record's leaves the page as it is.
+{-| What the message does to the page, the record apart: the page after it, the
+writes to the storage of what is not yet sent and the command to run after them.
+A message that is only the record's leaves the page as it is.
 -}
-updatePage : Msg -> Model -> ( Model, Cmd Msg )
+updatePage : Msg -> Model -> ( Model, List Encode.Value, Cmd Msg )
 updatePage msg model =
+    let
+        writing : (Model -> Model -> List Encode.Value) -> ( Model, Cmd Msg ) -> ( Model, List Encode.Value, Cmd Msg )
+        writing writes ( next, cmd ) =
+            ( next, writes model next, cmd )
+    in
     case msg of
         CheckTimed _ reply ->
             updatePage reply model
 
         ConnectionTested _ _ ->
-            ( model, Cmd.none )
+            ( model, [], Cmd.none )
 
         PageEventSeen _ ->
-            ( model, Cmd.none )
+            ( model, [], Cmd.none )
 
         PageServed id reply ->
-            updateUnwrapped reply { model | newerPage = id /= model.pageBuild }
+            updatePage reply { model | newerPage = id /= model.pageBuild }
+
+        -- The report's start state replaces the page's, which says nothing
+        -- about what this browser has yet to send.
+        ReportLoaded _ ->
+            writing queueWrites (updateUnwrapped msg model)
 
         _ ->
-            updateUnwrapped msg model
+            writing unsentWrites (updateUnwrapped msg model)
 
 
-{-| The page as step takes the message: what it restored and is now stale
-dropped, and the press a key ends ended.
+{-| What handling a message gave: the page it acted on, the page after it, and
+what it asks to be done.
 -}
-readyToStep : Msg -> Model -> Model
-readyToStep msg model =
-    endPressOnKey msg (discardRestored msg model)
+type alias Handled =
+    { acted : Model
+    , changed : Model
+    , effects : List (Effect Msg)
+    }
 
 
-{-| `update` for any message but PageServed.
+{-| Handles the message, once a press that a key ends has ended. The owner's
+change to a page restored from a report acts on the page without the saved
+changes, so that cards show the board's state: which card comes next depends on
+it, so the message is then handled again from there.
+-}
+handled : Msg -> Model -> Handled
+handled msg model =
+    let
+        from : Model -> Handled
+        from before =
+            let
+                acted : Model
+                acted =
+                    endPressOnKey msg before
+
+                ( changed, effects ) =
+                    step msg acted
+            in
+            { acted = acted, changed = changed, effects = effects }
+
+        asIs : Handled
+        asIs =
+            from model
+    in
+    if List.any isOwners asIs.effects && Sync.discardRestored model.sync /= model.sync then
+        from (markCards { model | sync = Sync.discardRestored model.sync })
+
+    else
+        asIs
+
+
+{-| Whether the effect says that the owner acted on what the queue of changes
+holds, be it with nothing to send.
+-}
+isOwners : Effect msg -> Bool
+isOwners effect =
+    case effect of
+        Made _ ->
+            True
+
+        Acted ->
+            True
+
+        TakeBack ->
+            True
+
+        _ ->
+            False
+
+
+{-| `update` for a message that comes in no other.
 -}
 updateUnwrapped : Msg -> Model -> ( Model, Cmd Msg )
 updateUnwrapped msg model =
     let
-        acted : Model
-        acted =
-            readyToStep msg model
+        { acted, changed, effects } =
+            handled msg model
 
-        ( changed, effects ) =
-            step msg acted
+        ( carried, left ) =
+            carryOut changed effects
 
         stepped : Cmd Msg
         stepped =
-            carryOut acted effects
+            commandsOf acted left
 
         next : Model
         next =
-            followTicks changed
+            followTicks carried
 
         cmd : Cmd Msg
         cmd =
-            case cardToScroll msg acted next of
+            case cardToScroll msg effects acted next of
                 Just ( card, motion ) ->
                     Cmd.batch [ stepped, stopBefore msg, Cmd.map glideMeasured (scrollToCard motion card (openedSections msg acted next)) ]
 
@@ -1336,7 +1398,7 @@ updateUnwrapped msg model =
                 cmd
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
-    , storingFirst (unsentWrites msg model marked) (holdingFeed model marked timed)
+    , holdingFeed model marked timed
     )
 
 
@@ -1752,13 +1814,14 @@ glideMeasured glide =
             NoOp
 
 
-{-| The card the message has the page scroll to and how, told from the models
-before and after it: the one moved to with a key, answered or set aside, or
-reopened by an undo, or with a section just opened, the one a send moved on to,
-and the focused one once the board an answer or such a send waited for is shown.
+{-| The card the message has the page scroll to and how, told from what handling
+it gave and the models before and after it: the one moved to with a key, answered
+or set aside, or reopened by an undo, or with a section just opened, the one a
+send moved on to, and the focused one once the board an answer or such a send
+waited for is shown.
 -}
-cardToScroll : Msg -> Model -> Model -> Maybe ( String, Motion )
-cardToScroll msg before after =
+cardToScroll : Msg -> List (Effect Msg) -> Model -> Model -> Maybe ( String, Motion )
+cardToScroll msg effects before after =
     let
         glided : Maybe String -> Maybe ( String, Motion )
         glided =
@@ -1776,7 +1839,11 @@ cardToScroll msg before after =
 
         movedOn : () -> Maybe ( String, Motion )
         movedOn () =
-            changeOf before msg |> Maybe.andThen (\_ -> after.focused) |> glided
+            if List.any isOwners effects then
+                glided after.focused
+
+            else
+                Nothing
 
         movedBySend : () -> Maybe ( String, Motion )
         movedBySend () =
@@ -1908,21 +1975,16 @@ stackToScroll msg =
 -}
 unsentWritesFor : Model -> Msg -> List Encode.Value
 unsentWritesFor model msg =
-    unsentWrites msg model (Tuple.first (update msg model))
+    let
+        ( _, writes, _ ) =
+            updatePage msg model
+    in
+    writes
 
 
-unsentWrites : Msg -> Model -> Model -> List Encode.Value
-unsentWrites msg before after =
-    queueWrites before after
-        ++ (case msg of
-                -- The report's start state replaces the page's, which says
-                -- nothing about what this browser has yet to send.
-                ReportLoaded _ ->
-                    []
-
-                _ ->
-                    Start.writes before.start after.start
-           )
+unsentWrites : Model -> Model -> List Encode.Value
+unsentWrites before after =
+    queueWrites before after ++ Start.writes before.start after.start
 
 
 {-| A card key ends a press under way. A drag sends no mouseup, so the press
@@ -2304,133 +2366,6 @@ storingFirst writes cmd =
         Cmd.batch (List.map Ports.storeUnsent writes ++ [ cmd ])
 
 
-{-| The model the message acts on: the owner's change to a page restored from a
-report first discards the saved changes, so that cards show the board's state.
--}
-discardRestored : Msg -> Model -> Model
-discardRestored msg model =
-    discardRestoredChanges msg (discardRestoredReports msg model)
-
-
-{-| Filing, Put back or Discard on a page restored from a report first drops the
-saved reports.
--}
-discardRestoredReports : Msg -> Model -> Model
-discardRestoredReports msg model =
-    let
-        discarded : () -> Model
-        discarded () =
-            { model | reports = Outbox.discardRestored model.reports }
-    in
-    case msg of
-        ReportScrolled _ ->
-            if hasReport model then
-                discarded ()
-
-            else
-                model
-
-        ReportPutBack _ ->
-            discarded ()
-
-        ReportDiscarded _ ->
-            discarded ()
-
-        _ ->
-            model
-
-
-discardRestoredChanges : Msg -> Model -> Model
-discardRestoredChanges msg model =
-    let
-        discarded : () -> Model
-        discarded () =
-            markCards { model | sync = Sync.discardRestored model.sync }
-    in
-    case msg of
-        BacklogTabMsg tabMsg ->
-            case tabEffect model tabMsg of
-                BacklogTab.SetPriority _ _ ->
-                    { model | priorities = Priorities.discardRestored model.priorities }
-
-                _ ->
-                    model
-
-        AnswerPressed _ _ ->
-            discarded ()
-
-        OptionKeyed _ _ ->
-            discarded ()
-
-        LaterPressed _ ->
-            discarded ()
-
-        ParkKeyed _ ->
-            discarded ()
-
-        UndoKeyed ->
-            discarded ()
-
-        SchedulerPressed _ ->
-            discarded ()
-
-        PushTurnedOn _ ->
-            discarded ()
-
-        PushTurnedOff _ ->
-            discarded ()
-
-        SendPressed _ ->
-            discarded ()
-
-        MessageSubmitted key ->
-            if sendableBox key model == Nothing then
-                model
-
-            else
-                discarded ()
-
-        MessagesDismissed _ ->
-            discarded ()
-
-        RenameSubmitted ->
-            case submission model of
-                Just (NewName _) ->
-                    discarded ()
-
-                _ ->
-                    model
-
-        EntryReadPressed _ ->
-            discarded ()
-
-        SendKeyed _ ->
-            discarded ()
-
-        ClosePressed _ ->
-            discarded ()
-
-        RemoveConfirmed _ ->
-            discarded ()
-
-        TypedUsed card ->
-            if typedAnswer model card == Nothing then
-                model
-
-            else
-                discarded ()
-
-        TypedKeyed card ->
-            if typedAnswer model card == Nothing then
-                model
-
-            else
-                discarded ()
-
-        _ ->
-            model
-
-
 {-| Shows a tab's screen, which ends any typing; opening the screen already
 shown changes nothing in the model. The shell hears of both, as a report's
 address is not its screen's. With fromTop the screen is shown from its top and
@@ -2536,14 +2471,11 @@ moveOn card model =
 A click leaves the browser's focus on its button, which would pull focus back
 or send again, so the card's buttons are blurred.
 -}
-sendAndMoveOn : Msg -> String -> Model -> ( Model, List (Effect Msg) )
-sendAndMoveOn msg card model =
-    let
-        moved : Model
-        moved =
-            moveOn card model
-    in
-    ( { moved | sync = queuedBy model msg }, changeAsks model msg ++ blurButtons card model )
+sendAndMoveOn : Change.Action -> String -> Model -> ( Model, List (Effect Msg) )
+sendAndMoveOn action card model =
+    ( moveOn card model
+    , Made { card = card, action = action, shown = shownOn model card } :: blurButtons card model
+    )
 
 
 {-| Sends the session's answered cards. When that changes the card the owner is
@@ -2551,34 +2483,35 @@ on, it ends any typing, blurs the buttons of the card moved from, as
 sendAndMoveOn does, and has the scroll to the new card wait for a board shown
 once the sent cards have left the page.
 -}
-sendStackAndMoveOn : Msg -> String -> Model -> ( Model, List (Effect Msg) )
-sendStackAndMoveOn msg session model =
-    let
-        sent : Model
-        sent =
-            { model | sync = queuedBy model msg }
+sendStackAndMoveOn : String -> Model -> ( Model, List (Effect Msg) )
+sendStackAndMoveOn session model =
+    case cardsToSend model session of
+        Just cards ->
+            let
+                sent : Effect Msg
+                sent =
+                    Made (Change.draft (Change.Send { session = session, cards = cards }))
 
-        active : Maybe String
-        active =
-            if cardsToSend model session == Nothing then
-                model.focused
+                active : Maybe String
+                active =
+                    activeAfterSend (cardIdsOf session model.board)
+                        (List.map (drawnCard model) (shownCardsInOrder model))
+                        model.focused
+            in
+            if active == model.focused then
+                ( model, [ sent ] )
 
             else
-                activeAfterSend (cardIdsOf session model.board)
-                    (List.map (drawnCard model) (shownCardsInOrder model))
-                    model.focused
-    in
-    if active == model.focused then
-        ( sent, changeAsks model msg )
+                ( { model | focused = active, typing = Nothing, scrollPending = True, scrollAwaitsSend = Just session }
+                , sent
+                    :: (model.focused
+                            |> Maybe.map (\card -> blurButtons card model)
+                            |> Maybe.withDefault []
+                       )
+                )
 
-    else
-        ( { sent | focused = active, typing = Nothing, scrollPending = True, scrollAwaitsSend = Just session }
-        , changeAsks model msg
-            ++ (model.focused
-                    |> Maybe.map (\card -> blurButtons card model)
-                    |> Maybe.withDefault []
-               )
-        )
+        Nothing ->
+            ( model, [ Acted ] )
 
 
 {-| The card to be on after a send of the stack with these cards, given the
@@ -2674,19 +2607,25 @@ fillBox card model =
 {-| Sends the typed answer and moves on, leaving the field. A blank field only
 clears it.
 -}
-useTyped : Msg -> String -> Model -> ( Model, List (Effect Msg) )
-useTyped msg card model =
-    if String.trim (typedIn model card) == "" then
-        ( { model | typed = Dict.remove card model.typed }, changeAsks model msg )
+useTyped : String -> Model -> ( Model, List (Effect Msg) )
+useTyped card model =
+    let
+        emptied : Model
+        emptied =
+            { model | typed = Dict.remove card model.typed }
+    in
+    case typedAnswer model card of
+        Nothing ->
+            ( emptied, [] )
 
-    else
-        let
-            ( moved, sendAndBlur ) =
-                sendAndMoveOn msg card model
-        in
-        ( { moved | typed = Dict.remove card model.typed, typing = Nothing }
-        , sendAndBlur ++ [ Do (Task.attempt (\_ -> ()) (Dom.blur (answerFieldId card))) ]
-        )
+        Just answer ->
+            let
+                ( moved, sendAndBlur ) =
+                    sendAndMoveOn (Change.Typed answer) card model
+            in
+            ( { moved | typed = emptied.typed, typing = Nothing }
+            , sendAndBlur ++ [ Do (Task.attempt (\_ -> ()) (Dom.blur (answerFieldId card))) ]
+            )
 
 
 {-| Whether the message brings a board from a successful read.
@@ -2967,7 +2906,7 @@ step msg model =
             ( { model | connection = Connection.replyTimed time model.connection }, [] )
 
         BacklogTabMsg tabMsg ->
-            backlogStep msg tabMsg model
+            backlogStep tabMsg model
 
         TabOpened screen ->
             openTab { screen = screen, fromTop = False } model
@@ -3011,32 +2950,20 @@ step msg model =
                 []
             )
 
-        AnswerPressed card _ ->
-            unlessLocked card (sendAndMoveOn msg card) model
+        AnswerPressed card answer ->
+            unlessLocked card (sendAndMoveOn (Change.Pick answer) card) model
 
-        OptionKeyed card _ ->
-            unlessLocked card (sendAndMoveOn msg card) model
+        OptionKeyed card option ->
+            unlessLocked card (sendAndMoveOn (Change.Pick option) card) model
 
         LaterPressed card ->
-            unlessLocked card (sendAndMoveOn msg card) model
+            unlessLocked card (sendAndMoveOn Change.Park card) model
 
         ParkKeyed card ->
-            unlessLocked card (sendAndMoveOn msg card) model
+            unlessLocked card (sendAndMoveOn Change.Park card) model
 
         UndoKeyed ->
-            case undoOf model of
-                Just ( card, ( queue, _ ) ) ->
-                    let
-                        moved : Model
-                        moved =
-                            card
-                                |> Maybe.map (\id -> focusCard id model)
-                                |> Maybe.withDefault model
-                    in
-                    ( { moved | sync = queue }, changeAsks model msg )
-
-                Nothing ->
-                    ( model, [] )
+            ( model, [ TakeBack ] )
 
         ChangeReplied id reply ->
             case Start.reply id reply model.start of
@@ -3045,7 +2972,7 @@ step msg model =
                         | start = start
                         , backlogTab = BacklogTab.untickStarted (Start.confirmed id reply model.start) model.backlogTab
                       }
-                    , askChanges (startRequests model.page (Start.toSend start))
+                    , asksFor (startAsk model.page) (Start.toSend start)
                         ++ (if needsProjects reply start then
                                 [ askProjects model.page ]
 
@@ -3085,30 +3012,40 @@ step msg model =
                 ( submitted, pending ) =
                     Start.submit model.page model.start
             in
-            ( { model | start = submitted }, askChanges (startRequests model.page pending) )
+            ( { model | start = submitted }, asksFor (startAsk model.page) pending )
 
         RetryTicked ->
             let
                 ( ticked, reportEffects ) =
                     applyReportChange msg model
+
+                ( sync, change ) =
+                    Sync.tick model.sync
+
+                ( priorities, priority ) =
+                    Priorities.tick model.priorities
+
+                ( start, pending ) =
+                    Start.tick model.start
             in
-            ( { ticked | sync = queuedBy model msg, priorities = Tuple.first (priorityChange model msg), start = Tuple.first (Start.tick model.start) }
-            , changeAsks model msg
-                ++ askChanges (priorityRequests model msg ++ startRequests model.page (Tuple.second (Start.tick model.start)))
+            ( { ticked | sync = sync, priorities = priorities, start = start }
+            , asksFor (changeAsk model.page) change
+                ++ asksFor (priorityAsk model.page) priority
+                ++ asksFor (startAsk model.page) pending
                 ++ reportEffects
             )
 
         SendPressed session ->
-            sendStackAndMoveOn msg session model
+            sendStackAndMoveOn session model
 
         SendKeyed session ->
-            sendStackAndMoveOn msg session model
+            sendStackAndMoveOn session model
 
-        ClosePressed _ ->
-            ( { model | sync = queuedBy model msg }, changeAsks model msg )
+        ClosePressed session ->
+            ( model, [ Made (Change.draft (Change.Close session)) ] )
 
-        SchedulerPressed _ ->
-            ( { model | sync = queuedBy model msg }, changeAsks model msg )
+        SchedulerPressed on ->
+            ( model, [ Made (Change.draft (Change.SwitchScheduler { on = on })) ] )
 
         SuccessorPressed _ ->
             ( model, [] )
@@ -3134,8 +3071,10 @@ step msg model =
 
         MessageSubmitted key ->
             case sendableBox key model of
-                Just _ ->
-                    ( closeMessageBox key { model | sync = queuedBy model msg }, changeAsks model msg )
+                Just box ->
+                    ( closeMessageBox key model
+                    , [ Made (Change.draft (Change.Message { session = box.session, name = box.name, project = box.project, text = box.text })) ]
+                    )
 
                 Nothing ->
                     ( model, [] )
@@ -3143,8 +3082,8 @@ step msg model =
         MessageCancelled key ->
             ( closeMessageBox key model, [] )
 
-        MessagesDismissed _ ->
-            ( { model | sync = queuedBy model msg }, changeAsks model msg )
+        MessagesDismissed session ->
+            ( model, [ Made (Change.draft (Change.Dismiss { session = session })) ] )
 
         RenamePressed session project ->
             ( { model | renameBox = Just { session = session, project = project, text = shownName model { session = session, project = project } } }
@@ -3155,17 +3094,21 @@ step msg model =
             ( { model | renameBox = Maybe.map (\box -> { box | text = typedName }) model.renameBox }, [] )
 
         RenameSubmitted ->
-            if submission model == Just TooLong then
-                ( model, [] )
+            case submission model of
+                Just TooLong ->
+                    ( model, [] )
 
-            else
-                ( { model | renameBox = Nothing, sync = queuedBy model msg }, changeAsks model msg )
+                Just (NewName renamed) ->
+                    ( { model | renameBox = Nothing }, [ Made (Change.draft (Change.Rename renamed)) ] )
+
+                _ ->
+                    ( { model | renameBox = Nothing }, [] )
 
         RenameCancelled ->
             ( { model | renameBox = Nothing }, [] )
 
-        EntryReadPressed _ ->
-            ( { model | sync = queuedBy model msg }, changeAsks model msg )
+        EntryReadPressed entry ->
+            ( model, [ Made (Change.draft (Change.ReadEntry entry)) ] )
 
         RefusedMessageDismissed change ->
             ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
@@ -3182,7 +3125,9 @@ step msg model =
                 left =
                     leaveSession session model
             in
-            ( { left | sync = queuedBy model msg, removing = Nothing }, changeAsks model msg )
+            ( { left | removing = Nothing }
+            , [ removeChange model session |> Maybe.map (Change.draft >> Made) |> Maybe.withDefault Acted ]
+            )
 
         DetailsKeyed card ->
             let
@@ -3289,10 +3234,10 @@ step msg model =
             ( { model | typed = Dict.insert card text model.typed }, [] )
 
         TypedUsed card ->
-            unlessLocked card (useTyped msg card) model
+            unlessLocked card (useTyped card) model
 
         TypedKeyed card ->
-            unlessLocked card (useTyped msg card) model
+            unlessLocked card (useTyped card) model
 
         ReportOpened ->
             ( { model | notice = Nothing, reporter = Just (Maybe.withDefault emptyReporter model.reporter) }
@@ -3445,10 +3390,14 @@ step msg model =
             ( { model | push = found }, [] )
 
         PushTurnedOn device ->
-            ( { model | sync = queuedBy model msg, push = Maybe.map (\push -> { push | endpoint = Just device.endpoint }) model.push }, changeAsks model msg )
+            ( { model | push = Maybe.map (\push -> { push | endpoint = Just device.endpoint }) model.push }
+            , [ Made (Change.draft (Change.Notify { on = True, device = device })) ]
+            )
 
-        PushTurnedOff _ ->
-            ( { model | sync = queuedBy model msg, push = Maybe.map (\push -> { push | endpoint = Nothing }) model.push }, changeAsks model msg )
+        PushTurnedOff device ->
+            ( { model | push = Maybe.map (\push -> { push | endpoint = Nothing }) model.push }
+            , [ Made (Change.draft (Change.Notify { on = False, device = device })) ]
+            )
 
         ReportLoaded (Ok report) ->
             case report.model of
@@ -3480,69 +3429,20 @@ step msg model =
             ( model, [] )
 
 
-{-| Hands the tab its message and does what that needs outside the tab.
+{-| Hands the tab its message.
 -}
-backlogStep : Msg -> BacklogTab.Msg -> Model -> ( Model, List (Effect Msg) )
-backlogStep msg tabMsg model =
+backlogStep : BacklogTab.Msg -> Model -> ( Model, List (Effect Msg) )
+backlogStep tabMsg model =
     let
-        ( tab, tabReads, effect ) =
+        ( tab, effects ) =
             BacklogTab.update (tabContext model) tabMsg model.backlogTab
-
-        next : Model
-        next =
-            { model | backlogTab = tab }
-
-        reads : List (Effect Msg)
-        reads =
-            List.map (Effect.map BacklogTabMsg) tabReads
     in
-    case effect of
-        BacklogTab.NoEffect ->
-            ( next, reads )
-
-        BacklogTab.BacklogTaken seq ->
-            ( { next | priorities = Priorities.read seq model.priorities }, reads ++ [ Do (Ports.screenRead "backlog") ] )
-
-        BacklogTab.SetPriority bead priority ->
-            ( { next | priorities = Tuple.first (choosePriority model bead priority) }, reads ++ askChanges (priorityRequests model msg) )
-
-        BacklogTab.StartOn selection ->
-            let
-                opened : Start.State
-                opened =
-                    Start.openOn selection model.start
-
-                -- A waiting plain start is shown as it is, with its project
-                -- choices.
-                projects : List (Effect Msg)
-                projects =
-                    if model.start.wait /= Nothing && model.start.beads == Nothing then
-                        [ askProjects model.page ]
-
-                    else
-                        []
-            in
-            ( { next | start = opened }, reads ++ projects ++ [ focusStartForm opened ] )
-
-        BacklogTab.ScrollTo row ->
-            ( next, reads ++ [ Do (jumpTo row) ] )
+    ( { model | backlogTab = tab }, List.map (Effect.map BacklogTabMsg) effects )
 
 
 tabContext : Model -> BacklogTab.Context
 tabContext model =
     { page = model.page, restoring = model.restoring /= Nothing, priorities = model.priorities }
-
-
-{-| What the tab's message needs done outside the tab. What it does to the
-priority queue follows from this, not from which message it is.
--}
-tabEffect : Model -> BacklogTab.Msg -> BacklogTab.Effect
-tabEffect model tabMsg =
-    let
-        ( _, _, effect ) =
-            BacklogTab.update (tabContext model) tabMsg model.backlogTab
-    in
-    effect
 
 
 {-| Puts the ticks in the order the backlog shows them, drops those it no longer
@@ -3566,35 +3466,6 @@ followTicks model =
         { model | backlogTab = followed, start = Start.follow (BacklogTab.selectionOf followed) model.start }
 
 
-{-| The queue of priorities after the message, and the change to send now, if any.
--}
-priorityChange : Model -> Msg -> ( Priorities.Queue, Maybe Priorities.Change )
-priorityChange model msg =
-    let
-        unchanged : ( Priorities.Queue, Maybe Priorities.Change )
-        unchanged =
-            ( model.priorities, Nothing )
-    in
-    case msg of
-        BacklogTabMsg tabMsg ->
-            case tabEffect model tabMsg of
-                BacklogTab.SetPriority bead priority ->
-                    choosePriority model bead priority
-
-                _ ->
-                    unchanged
-
-        ChangeReplied id reply ->
-            Priorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlogTab.backlog)) model.priorities
-                |> Maybe.withDefault unchanged
-
-        RetryTicked ->
-            Priorities.tick model.priorities
-
-        _ ->
-            unchanged
-
-
 {-| The queue with the owner's choice of a priority for the bead, and the change
 to send now; unchanged when the backlog does not list the bead or it shows that
 priority.
@@ -3613,26 +3484,12 @@ choosePriority model bead priority =
         Priorities.choose model.page bead priority model.priorities
 
 
-priorityRequests : Model -> Msg -> List Api.Request
-priorityRequests model msg =
-    Tuple.second (priorityChange (discardRestored msg model) msg)
-        |> Maybe.map (priorityRequest model.page >> List.singleton)
-        |> Maybe.withDefault []
-
-
-{-| The request that makes one attempt at the priority change.
--}
-priorityRequest : String -> Priorities.Change -> Api.Request
-priorityRequest page change =
-    Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority
-
-
 {-| Takes docket's answer to a change of the queue.
 -}
 takeChangeReply : String -> Change.Reply -> Model -> ( Model, List (Effect Msg) )
 takeChangeReply id reply model =
     case Sync.reply id reply model.board model.sync of
-        Just ( queue, replied, _ ) ->
+        Just ( queue, replied, next ) ->
             let
                 answered : Model
                 answered =
@@ -3644,11 +3501,20 @@ takeChangeReply id reply model =
 
               else
                 answered
-            , queuedAsks model id reply
+            , if reply == Change.Failed then
+                []
+
+              else
+                asksFor (changeAsk model.page) next ++ [ CheckBoard ]
             )
 
         Nothing ->
-            ( { model | priorities = Tuple.first (priorityChange model (ChangeReplied id reply)) }, queuedAsks model id reply )
+            let
+                ( priorities, next ) =
+                    Priorities.reply id reply (Maybe.withDefault 0 (Maybe.map .seq model.backlogTab.backlog)) model.priorities
+                        |> Maybe.withDefault ( model.priorities, Nothing )
+            in
+            ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
 
 
 {-| The model with the owner's attention on that card.
@@ -3771,7 +3637,8 @@ endTitleRequest id model =
 
 {-| What a message does to the queue of reports: the model after it, the
 operations on the stored reports, the upload to make with its files, and whether
-the report box takes the cursor.
+the report box takes the cursor. Filing, Put back or Discard on a page restored
+from a report first drops the saved reports.
 -}
 type alias ReportChange =
     { model : Model
@@ -3791,13 +3658,17 @@ reportChangeOf msg model =
         queued : ( Outbox.Queue, List Encode.Value ) -> ReportChange
         queued ( reports, store ) =
             { unchanged | model = { model | reports = reports }, store = store }
+
+        live : () -> Model
+        live () =
+            { model | reports = Outbox.discardRestored model.reports }
     in
     case msg of
         ReportScrolled scroll ->
             case model.reporter of
                 Just reporter ->
                     if hasReport model then
-                        fileReport scroll reporter model
+                        fileReport scroll reporter (live ())
 
                     else
                         unchanged
@@ -3829,13 +3700,13 @@ reportChangeOf msg model =
 
         ReportPutBack id ->
             if boxHolds model then
-                unchanged
+                { unchanged | model = live () }
 
             else
-                { unchanged | store = Outbox.putBack id model.reports }
+                { unchanged | model = live (), store = Outbox.putBack id (live ()).reports }
 
         ReportDiscarded id ->
-            queued (Outbox.discard id model.reports)
+            queued (Outbox.discard id (live ()).reports)
 
         RetryTicked ->
             queued (Outbox.tick model.reports)
@@ -3925,14 +3796,14 @@ applyReportChange msg model =
 -}
 reportStoreFor : Model -> Msg -> List Encode.Value
 reportStoreFor model msg =
-    (reportChangeOf msg (discardRestored msg model)).store
+    (reportChangeOf msg model).store
 
 
 {-| The upload the message makes, if any.
 -}
 reportUploadFor : Model -> Msg -> Maybe Api.Upload
 reportUploadFor model msg =
-    (reportChangeOf msg (discardRestored msg model)).upload
+    (reportChangeOf msg model).upload
         |> Maybe.map .request
 
 
@@ -4174,113 +4045,6 @@ keepRefusedTyping reply replied model =
             model
 
 
-{-| The queue after a message that changes it by itself or by the owner's hand,
-and the change to send now, if any; Nothing for every other message.
--}
-changeOf : Model -> Msg -> Maybe ( Sync.Queue, Maybe Change.Change )
-changeOf model msg =
-    case msg of
-        AnswerPressed card answer ->
-            changeCard model card (Change.Pick answer)
-
-        OptionKeyed card option ->
-            changeCard model card (Change.Pick option)
-
-        LaterPressed card ->
-            changeCard model card Change.Park
-
-        ParkKeyed card ->
-            changeCard model card Change.Park
-
-        TypedUsed card ->
-            typedChange model card
-
-        TypedKeyed card ->
-            typedChange model card
-
-        UndoKeyed ->
-            Maybe.map Tuple.second (undoOf model)
-
-        SendPressed session ->
-            sendChange model session
-
-        SendKeyed session ->
-            sendChange model session
-
-        ClosePressed session ->
-            Just (queueUp model (Change.Close session))
-
-        RemoveConfirmed session ->
-            removeChange model session
-
-        MessageSubmitted key ->
-            sendableBox key model
-                |> Maybe.map
-                    (\box ->
-                        queueUp model (Change.Message { session = box.session, name = box.name, project = box.project, text = box.text })
-                    )
-
-        MessagesDismissed session ->
-            Just (queueUp model (Change.Dismiss { session = session }))
-
-        RenameSubmitted ->
-            case submission model of
-                Just (NewName renamed) ->
-                    Just (queueUp model (Change.Rename renamed))
-
-                _ ->
-                    Nothing
-
-        EntryReadPressed entry ->
-            Just (queueUp model (Change.ReadEntry entry))
-
-        SchedulerPressed on ->
-            Just (queueUp model (Change.SwitchScheduler { on = on }))
-
-        PushTurnedOn device ->
-            Just (queueUp model (Change.Notify { on = True, device = device }))
-
-        PushTurnedOff device ->
-            Just (queueUp model (Change.Notify { on = False, device = device }))
-
-        RetryTicked ->
-            Just (Sync.tick model.sync)
-
-        _ ->
-            Nothing
-
-
-{-| The owner's change to a card; Nothing when a pending Send has locked it.
--}
-changeCard : Model -> String -> Change.Action -> Maybe ( Sync.Queue, Maybe Change.Change )
-changeCard model card action =
-    if isLocked model card then
-        Nothing
-
-    else
-        Just (Sync.add model.page model.board.running { card = card, action = action, shown = shownOn model card } model.sync)
-
-
-{-| The queue with a change of a kind that is on no card, and the change to
-send now, if any.
--}
-queueUp : Model -> Change.Action -> ( Sync.Queue, Maybe Change.Change )
-queueUp model action =
-    Sync.add model.page model.board.running (Change.draft action) model.sync
-
-
-sendChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
-sendChange model session =
-    cardsToSend model session
-        |> Maybe.map (\cards -> queueUp model (Change.Send { session = session, cards = cards }))
-
-
-typedChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
-typedChange model card =
-    typedAnswer model card
-        |> Maybe.andThen (Change.Typed >> changeCard model card)
-
-
 {-| What the session's Work line calls it; Nothing when it has no line.
 -}
 workLabel : Model -> String -> Maybe String
@@ -4295,7 +4059,7 @@ workLabel model session =
 {-| The owner's removing of a session the board holds, with the cards it has
 that are neither sent nor withdrawn.
 -}
-removeChange : Model -> String -> Maybe ( Sync.Queue, Maybe Change.Change )
+removeChange : Model -> String -> Maybe Change.Action
 removeChange model session =
     let
         onWork : Bool
@@ -4315,15 +4079,13 @@ removeChange model session =
         |> List.head
         |> Maybe.map
             (\s ->
-                queueUp model
-                    (Change.Remove
-                        { session = session
-                        , name = calledOnPage s
-                        , project = s.project
-                        , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
-                        , onWork = onWork
-                        }
-                    )
+                Change.Remove
+                    { session = session
+                    , name = calledOnPage s
+                    , project = s.project
+                    , cards = s.cards |> List.filter (not << Board.isGone) |> List.map .id
+                    , onWork = onWork
+                    }
             )
 
 
@@ -4345,13 +4107,6 @@ typedAnswer model card =
 undoOf : Model -> Maybe ( Maybe String, ( Sync.Queue, Maybe Change.Change ) )
 undoOf model =
     Sync.undo model.page model.board.undo (shownOn model) model.sync
-
-
-queuedBy : Model -> Msg -> Sync.Queue
-queuedBy model msg =
-    changeOf model msg
-        |> Maybe.map Tuple.first
-        |> Maybe.withDefault model.sync
 
 
 {-| Whether the open box holds text or a file worth filing.
@@ -5262,7 +5017,11 @@ effectsOf model msg =
             effectsOf model reply
 
         _ ->
-            Tuple.second (step msg (readyToStep msg model))
+            let
+                { changed, effects } =
+                    handled msg model
+            in
+            Tuple.second (carryOut changed effects)
 
 
 {-| What the page asks for as it starts: the report it restores, or else what it
@@ -5275,11 +5034,9 @@ startEffects model =
             [ Ask (Api.reportFetchRequest model.page id) (reportResult id >> ReportLoaded) ]
 
         Nothing ->
-            askChanges
-                (List.filterMap (Maybe.map (Api.changeRequest model.page)) [ Sync.toSend model.sync ]
-                    ++ List.filterMap (Maybe.map (priorityRequest model.page)) [ Priorities.toSend model.priorities ]
-                    ++ startRequests model.page (Start.toSend model.start)
-                )
+            asksFor (changeAsk model.page) (Sync.toSend model.sync)
+                ++ asksFor (priorityAsk model.page) (Priorities.toSend model.priorities)
+                ++ asksFor (startAsk model.page) (Start.toSend model.start)
                 ++ (if model.start.shown && Start.unlisted model.start then
                         [ askProjects model.page ]
 
@@ -5287,23 +5044,6 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-{-| What the reply to a queued change sets off: the next change and the board.
--}
-queuedAsks : Model -> String -> Change.Reply -> List (Effect Msg)
-queuedAsks model id reply =
-    case Sync.reply id reply model.board model.sync of
-        Just ( _, _, next ) ->
-            if reply == Change.Failed then
-                []
-
-            else
-                askChanges (List.filterMap (Maybe.map (Api.changeRequest model.page)) [ next ])
-                    ++ [ CheckBoard ]
-
-        Nothing ->
-            askChanges (priorityRequests model (ChangeReplied id reply))
 
 
 {-| Whether the reply to a start leaves the form open without its projects: a
@@ -5322,13 +5062,6 @@ needsProjects reply start =
                     start.shown && start.wait == Nothing
     in
     opened && Start.unlisted start
-
-
-startRequests : String -> Maybe Start.Pending -> List Api.Request
-startRequests page start =
-    start
-        |> Maybe.map (\s -> [ Api.startRequest page s.id { project = s.project, mode = s.mode, prompt = Start.firstPrompt s } ])
-        |> Maybe.withDefault []
 
 
 {-| The page's check for news of the board, which a page restoring a report
@@ -5350,36 +5083,33 @@ nextBoardRequest model =
     Api.boardRequest model.page model.board.seq model.boardTag
 
 
-changeRequests : Model -> Msg -> List Api.Request
-changeRequests model msg =
-    changeOf (discardRestored msg model) msg
-        |> Maybe.andThen Tuple.second
-        |> Maybe.map (Api.changeRequest model.page >> List.singleton)
-        |> Maybe.withDefault []
-
-
-changeAsks : Model -> Msg -> List (Effect Msg)
-changeAsks model msg =
-    askChanges (changeRequests model msg)
-
-
-{-| Each attempt at a change, its reply read by the change id it was sent under.
+{-| The effect that sends what is next; none when nothing is.
 -}
-askChanges : List Api.Request -> List (Effect Msg)
-askChanges =
-    List.map
-        (\request ->
-            let
-                id : String
-                id =
-                    request.headers
-                        |> List.filter (Tuple.first >> (==) "Docket-Change")
-                        |> List.head
-                        |> Maybe.map Tuple.second
-                        |> Maybe.withDefault ""
-            in
-            Ask request (Api.changeResult >> ChangeReplied id)
-        )
+asksFor : (a -> Effect Msg) -> Maybe a -> List (Effect Msg)
+asksFor ask next =
+    next |> Maybe.map (ask >> List.singleton) |> Maybe.withDefault []
+
+
+{-| One attempt at what goes under this id, whose reply is told by it.
+-}
+attempt : String -> Api.Request -> Effect Msg
+attempt id request =
+    Ask request (Api.changeResult >> ChangeReplied id)
+
+
+changeAsk : String -> Change.Change -> Effect Msg
+changeAsk page change =
+    attempt change.id (Api.changeRequest page change)
+
+
+priorityAsk : String -> Priorities.Change -> Effect Msg
+priorityAsk page change =
+    attempt change.id (Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority)
+
+
+startAsk : String -> Start.Pending -> Effect Msg
+startAsk page start =
+    attempt start.id (Api.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
 
 
 askProjects : String -> Effect Msg
@@ -5387,11 +5117,88 @@ askProjects page =
     Ask (Api.projectsRequest page) (Api.projectsResult >> ProjectsLoaded)
 
 
-{-| Turns what handling a message asks for into commands. The model is the one
-the message acted on, whose board the check goes on from.
+{-| Does to the page what handling a message asks for, in order, and gives the
+effects that are left to become commands. A change is queued, and sent when it
+is next, the same way whatever its kind.
 -}
-carryOut : Model -> List (Effect Msg) -> Cmd Msg
+carryOut : Model -> List (Effect Msg) -> ( Model, List (Effect Msg) )
 carryOut model effects =
+    List.foldl
+        (\effect ( page, left ) -> Tuple.mapSecond (\more -> left ++ more) (carry effect page))
+        ( model, [] )
+        effects
+
+
+carry : Effect Msg -> Model -> ( Model, List (Effect Msg) )
+carry effect model =
+    case effect of
+        Made draft ->
+            withQueue model (Sync.add model.page model.board.running draft model.sync)
+
+        Acted ->
+            ( model, [] )
+
+        TakeBack ->
+            case undoOf model of
+                Just ( card, taken ) ->
+                    withQueue (card |> Maybe.map (\id -> focusCard id model) |> Maybe.withDefault model) taken
+
+                Nothing ->
+                    ( model, [] )
+
+        SetPriority bead priority ->
+            let
+                ( priorities, next ) =
+                    choosePriority { model | priorities = Priorities.discardRestored model.priorities } bead priority
+            in
+            ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
+
+        StartOn selection ->
+            let
+                opened : Start.State
+                opened =
+                    Start.openOn selection model.start
+
+                -- A waiting plain start is shown as it is, with its project
+                -- choices.
+                projects : List (Effect Msg)
+                projects =
+                    if model.start.wait /= Nothing && model.start.beads == Nothing then
+                        [ askProjects model.page ]
+
+                    else
+                        []
+            in
+            ( { model | start = opened }, projects ++ [ focusStartForm opened ] )
+
+        BacklogTaken seq ->
+            ( { model | priorities = Priorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
+
+        Ask _ _ ->
+            ( model, [ effect ] )
+
+        CheckBoard ->
+            ( model, [ effect ] )
+
+        Do _ ->
+            ( model, [ effect ] )
+
+        Run _ ->
+            ( model, [ effect ] )
+
+
+{-| The page with this queue, and what sends the change that is next.
+-}
+withQueue : Model -> ( Sync.Queue, Maybe Change.Change ) -> ( Model, List (Effect Msg) )
+withQueue model ( sync, next ) =
+    ( { model | sync = sync }, asksFor (changeAsk model.page) next )
+
+
+{-| The commands of the effects that carryOut left. The model is the one the
+message acted on, whose board the check goes on from.
+-}
+commandsOf : Model -> List (Effect Msg) -> Cmd Msg
+commandsOf model effects =
     Cmd.batch
         (List.map
             (\effect ->
@@ -5407,6 +5214,10 @@ carryOut model effects =
 
                     Run cmd ->
                         cmd
+
+                    -- carryOut leaves none that changes the page.
+                    _ ->
+                        Cmd.none
             )
             effects
         )

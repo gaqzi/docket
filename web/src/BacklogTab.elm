@@ -1,6 +1,5 @@
 module BacklogTab exposing
     ( Context
-    , Effect(..)
     , Msg(..)
     , State
     , beadKeyDecoder
@@ -24,14 +23,13 @@ module BacklogTab exposing
 
 {-| The backlog tab: what it holds, what its messages do to that, the keys it
 takes, how it is saved and how it is drawn. It sends nothing itself: its reads
-are returned as effects, and what else a message needs from outside the tab as
-this module's Effect.
+and what else a message needs from outside the tab are returned as effects.
 -}
 
 import Api
 import Backlog exposing (Backlog)
 import Controls
-import Effect
+import Effect exposing (Effect(..))
 import Html exposing (Attribute, Html, button, div, h2, h3, input, li, p, section, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, disabled, id, placeholder, title, type_, value)
 import Html.Events exposing (onClick, onInput, stopPropagationOn)
@@ -42,6 +40,7 @@ import Priorities
 import ReportStep
 import RichView
 import Saved
+import Scroll
 import Set exposing (Set)
 import Start
 
@@ -81,16 +80,6 @@ type Msg
     | SelectionStartPressed
 
 
-{-| What a message needs done outside the tab.
--}
-type Effect
-    = NoEffect
-    | BacklogTaken Int -- a read of the backlog was taken, with its seq
-    | SetPriority Backlog.Ref Int
-    | StartOn Start.Selection -- start on the ticked beads
-    | ScrollTo String -- the element id of a row
-
-
 {-| What the tab reads and does not own. The priorities are the queue's, which
 the tab draws over the backlog.
 -}
@@ -103,12 +92,12 @@ type alias Context =
 
 {-| The read of the backlog that the page asks for.
 -}
-read : String -> Effect.Effect Msg
+read : String -> Effect Msg
 read page =
-    Effect.Ask (Api.backlogRequest page) (Api.backlogResult >> BacklogLoaded)
+    Ask (Api.backlogRequest page) (Api.backlogResult >> BacklogLoaded)
 
 
-update : Context -> Msg -> State -> ( State, List (Effect.Effect Msg), Effect )
+update : Context -> Msg -> State -> ( State, List (Effect Msg) )
 update context msg state =
     case msg of
         BacklogTick ->
@@ -118,42 +107,41 @@ update context msg state =
 
               else
                 [ read context.page ]
-            , NoEffect
             )
 
         BacklogLoaded (Ok backlog) ->
-            ( takeBacklog context.priorities backlog state, [], BacklogTaken backlog.seq )
+            ( takeBacklog context.priorities backlog state, [ BacklogTaken backlog.seq ] )
 
         BacklogLoaded (Err _) ->
             -- The backlog last shown stays, and the next tick reads again.
-            ( state, [], NoEffect )
+            ( state, [] )
 
         BeadFocused bead ->
-            ( { state | focusedBead = Just bead }, [], NoEffect )
+            ( { state | focusedBead = Just bead }, [] )
 
         BeadMoved bead ->
-            ( { state | focusedBead = Just bead }, [], ScrollTo (beadRowId bead) )
+            ( { state | focusedBead = Just bead }, [ Do (Scroll.jumpTo (beadRowId bead)) ] )
 
         ChoicesOpened bead ->
-            ( { state | choosing = Just bead }, [], NoEffect )
+            ( { state | choosing = Just bead }, [] )
 
         ChoicesClosed ->
-            ( closeChoices state, [], NoEffect )
+            ( closeChoices state, [] )
 
         PriorityChosen bead priority ->
-            ( closeChoices state, [], SetPriority bead priority )
+            ( closeChoices state, [ SetPriority bead priority ] )
 
         BacklogProjectToggled folder ->
-            ( toggleBacklogFold folder state, [], NoEffect )
+            ( toggleBacklogFold folder state, [] )
 
         BacklogLabelsTyped words ->
-            ( dropUnlisted context.priorities { state | backlogLabels = words }, [], NoEffect )
+            ( dropUnlisted context.priorities { state | backlogLabels = words }, [] )
 
         BeadTicked bead ->
-            ( { state | ticked = toggled bead state.ticked }, [], NoEffect )
+            ( { state | ticked = toggled bead state.ticked }, [] )
 
         SelectionStartPressed ->
-            ( state, [], Maybe.withDefault NoEffect (Maybe.map StartOn (selectionOf state)) )
+            ( state, Maybe.withDefault [] (Maybe.map (StartOn >> List.singleton) (selectionOf state)) )
 
 
 closeChoices : State -> State

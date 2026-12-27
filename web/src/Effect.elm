@@ -1,20 +1,22 @@
 module Effect exposing (Effect(..), map, requests)
 
 {-| What handling a message asks to be done, as a value, which Main.elm's
-carryOut turns into commands.
+carryOut does to the page and commandsOf turns into commands.
 
 Every part of the page that has a module has an `update` of this shape:
 
     update : Context -> Msg -> State -> ( State, List (Effect Msg) )
 
 `Context` is a record of what the part reads and does not own; `Msg` and
-`State` are the part's. The backlog tab's also gives an `Effect` of its own, for
-what Main.elm still does for it; a new part's does not.
+`State` are the part's.
 
 -}
 
 import Api
+import Backlog
+import Change
 import Http
+import Start
 
 
 {-| What has nothing to do gives no effect, never `Do Cmd.none`: once mapped it
@@ -25,6 +27,12 @@ type Effect msg
     | CheckBoard -- the board's check, timed by the clock before and after
     | Do (Cmd ()) -- sends nothing back and no test looks into it: a focus, a port
     | Run (Cmd msg) -- a command whose answer is a message
+    | Made Change.Draft -- the owner made this change
+    | Acted -- the owner acted, and there is nothing to send
+    | TakeBack -- the owner's undo
+    | SetPriority Backlog.Ref Int
+    | StartOn Start.Selection -- open the start form on the ticked beads
+    | BacklogTaken Int -- a read of the backlog was taken, with its seq
 
 
 map : (a -> msg) -> Effect a -> Effect msg
@@ -41,6 +49,24 @@ map toMsg effect =
 
         Run cmd ->
             Run (Cmd.map toMsg cmd)
+
+        Made draft ->
+            Made draft
+
+        Acted ->
+            Acted
+
+        TakeBack ->
+            TakeBack
+
+        SetPriority bead priority ->
+            SetPriority bead priority
+
+        StartOn selection ->
+            StartOn selection
+
+        BacklogTaken seq ->
+            BacklogTaken seq
 
 
 {-| The requests of the asks, in order: what of the effects can be compared, as

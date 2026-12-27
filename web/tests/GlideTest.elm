@@ -237,7 +237,7 @@ scrollRow : ScrollRow -> Test
 scrollRow { name, before, msg, want } =
     test name <|
         \_ ->
-            Main.cardToScroll msg before (apply [ msg ] before)
+            TestPage.cardToScroll msg before (apply [ msg ] before)
                 |> Expect.equal want
 
 

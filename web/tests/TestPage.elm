@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, removals, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -15,6 +15,7 @@ import Main
 import Refusals
 import Removals
 import ReportStep
+import Scroll
 import SessionMessages
 import Sync
 import Test.Html.Event as Event
@@ -120,6 +121,14 @@ replyRefused changeId why =
 replyFailed : String -> Main.Msg
 replyFailed changeId =
     changeReplied changeId Change.Failed
+
+
+{-| The card to scroll to for the message that took the page from before to
+after, with what handling it gave.
+-}
+cardToScroll : Main.Msg -> Main.Model -> Main.Model -> Maybe ( String, Scroll.Motion )
+cardToScroll msg before after =
+    Main.cardToScroll msg (Tuple.second (Main.step msg before)) before after
 
 
 {-| The queue with a change of the action on the card, which showed this before

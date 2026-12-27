@@ -43,7 +43,7 @@ context =
 tick : BacklogTab.Context -> ( BacklogTab.State, List Api.Request )
 tick given =
     let
-        ( state, effects, _ ) =
+        ( state, effects ) =
             BacklogTab.update given BacklogTab.BacklogTick BacklogTab.initial
     in
     ( state, Effect.requests effects )

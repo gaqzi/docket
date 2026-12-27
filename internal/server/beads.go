@@ -38,8 +38,10 @@ var prefixPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 // lookup that finds no beads database or no usable prefix has not failed; it
 // leaves the project without a prefix, for good, as does one that the owner of
 // the lookups ended or did not start. It counts the lookups running for each
-// project, from their start until after their result is recorded. It is safe
-// for concurrent use.
+// project. A lookup's result is recorded and the lookup counted out under one
+// hold of the lock, so that no caller sees a prefix or a failure whose lookup
+// still counts as running. A lookup that gives up has no result and is only
+// counted out. It is safe for concurrent use.
 type prefixBook struct {
 	bd      string
 	timeout time.Duration
@@ -117,13 +119,14 @@ func (b *prefixBook) startRetries(ctx context.Context, projects []string) {
 
 // lookUp waits for its turn, then asks bd for the project's prefix within the
 // time limit and records what it answers. A failure's reason ends in
-// failureSuffix. It gives up, recording nothing, when ctx ends.
+// failureSuffix. It gives up, recording nothing, when ctx ends. On every path
+// it counts the lookup as ended, once: as it records the result, or as it
+// gives up.
 func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) {
-	// Deferred, so that it follows the recording of the result on every path.
-	defer b.endLookup(project)
 	select {
 	case b.lookups <- struct{}{}:
 	case <-ctx.Done():
+		b.endLookup(project)
 		return
 	}
 	// Released once the result is recorded.
@@ -134,6 +137,7 @@ func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) 
 	out, err := runBd(run, b.bd, project, args...)
 	// A lookup its owner ended has no result: it is no failure of bd's.
 	if ctx.Err() != nil {
+		b.endLookup(project)
 		return
 	}
 	if failed, ok := errors.AsType[*bdError](err); ok && !strings.Contains(failed.stderr, "no beads database found") {
@@ -143,14 +147,17 @@ func (b *prefixBook) lookUp(ctx context.Context, project, failureSuffix string) 
 	b.recordPrefix(project, strings.TrimSpace(string(out)))
 }
 
+// recordFailure keeps the reason the project's lookup failed and counts that
+// lookup as ended.
 func (b *prefixBook) recordFailure(project, reason string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.failed[project] = reason
+	b.countEnded(project)
 }
 
-// recordPrefix clears the project's failure and keeps the prefix if it is
-// usable.
+// recordPrefix clears the project's failure, keeps the prefix if it is usable
+// and counts the project's lookup as ended.
 func (b *prefixBook) recordPrefix(project, prefix string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -158,6 +165,7 @@ func (b *prefixBook) recordPrefix(project, prefix string) {
 	if prefixPattern.MatchString(prefix) {
 		b.prefixes[project] = prefix
 	}
+	b.countEnded(project)
 }
 
 // failures returns a copy of the reason of each project whose last prefix
@@ -168,10 +176,16 @@ func (b *prefixBook) failures() map[string]string {
 	return maps.Clone(b.failed)
 }
 
-// endLookup counts one lookup of the project as ended.
+// endLookup counts one lookup of the project, which has no result, as ended.
 func (b *prefixBook) endLookup(project string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.countEnded(project)
+}
+
+// countEnded counts one lookup of the project as ended, for a caller that holds
+// b.mu.
+func (b *prefixBook) countEnded(project string) {
 	b.running[project]--
 	if b.running[project] == 0 {
 		delete(b.running, project)

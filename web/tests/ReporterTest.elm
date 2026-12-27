@@ -408,6 +408,11 @@ suite =
                     update (Main.ReportLoaded tooOld) restoring
                         |> (\m -> Main.requestsFor m Main.Tick)
                         |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+            , test "asks for the present board at once" <|
+                \_ ->
+                    Main.update (Main.ReportLoaded tooOld) restoring
+                        |> Tuple.second
+                        |> Expect.notEqual Cmd.none
             , test "shows the present board once it arrives" <|
                 \_ ->
                     restoring

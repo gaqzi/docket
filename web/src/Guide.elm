@@ -181,36 +181,40 @@ sampleLongWaiting =
 
 sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
 sampleStack noop activity waiting =
-    Piece.stack
-        { session = "session-a"
-        , activity = activity
-        , sources =
-            [ ( "story-1"
-              , Just
-                    { name = "story-1"
-                    , title = Nothing
-                    , briefing = RichText.fromText "Waiting on the port choice"
-                    , open = False
-                    , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
-                    }
-              )
-            ]
-        , answered = 1
-        , total = 3
-        , sending = Nothing
-        , refused = Nothing
-        , onSend = noop
-        , prefixes = []
-        , onBead = \_ -> noop
-        , onBeadHover = \_ _ -> noop
-        , onBeadLeave = noop
-        , onToggleBriefing = \_ _ -> noop
-        , project = "/work/shop"
-        , onFile = \_ _ -> noop
-        , waiting = waiting
-        , waitingOpen = False
-        , onToggleWaiting = \_ -> noop
-        }
+    Piece.stack (sampleStackConfig noop activity waiting)
+
+
+sampleStackConfig : msg -> Activity -> Maybe Board.Waiting -> Piece.StackConfig msg
+sampleStackConfig noop activity waiting =
+    { session = "session-a"
+    , activity = activity
+    , sources =
+        [ ( "story-1"
+          , Just
+                { name = "story-1"
+                , title = Nothing
+                , briefing = RichText.fromText "Waiting on the port choice"
+                , open = False
+                , cards = List.indexedMap (\i a -> ( String.fromInt i, viewStackCard noop i a )) [ Picked "9090", Open, Open ]
+                }
+          )
+        ]
+    , answered = 1
+    , total = 3
+    , sending = Nothing
+    , refused = Nothing
+    , onSend = noop
+    , prefixes = []
+    , onBead = \_ -> noop
+    , onBeadHover = \_ _ -> noop
+    , onBeadLeave = noop
+    , onToggleBriefing = \_ _ -> noop
+    , project = "/work/shop"
+    , onFile = \_ _ -> noop
+    , waiting = waiting
+    , waitingOpen = False
+    , onToggleWaiting = \_ -> noop
+    }
 
 
 viewStackCard : msg -> Int -> Answer -> Html msg

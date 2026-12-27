@@ -1,5 +1,6 @@
 module ReportSizeTest exposing (suite)
 
+import BacklogTab
 import Bead exposing (Bead)
 import Board exposing (Status(..))
 import Dict exposing (Dict)
@@ -286,7 +287,7 @@ everyField =
 
         withBacklogFold : Main.Model
         withBacklogFold =
-            Main.update (Main.BacklogProjectToggled "/work/shop") withBead |> Tuple.first
+            Main.update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead |> Tuple.first
     in
     { withBacklogFold
         | page = "page-9"

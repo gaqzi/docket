@@ -5,6 +5,7 @@ drives it, by keys and presses, so no message it sends is named here.
 -}
 
 import Api
+import BacklogTab
 import Board
 import Dict
 import Expect
@@ -346,19 +347,19 @@ startForm =
                             ( heard (plain attempt.key) inForm, heard (attempt.typedIn attempt.key) inForm )
                                 |> Expect.equal ( attempt.onBody, attempt.inTheForm )
                 )
-                [ { name = "j on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BeadMoved (inAlpha "al-3") ], inTheForm = [] }
-                , { name = "k on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "k", onBody = [ Main.BeadMoved (inAlpha "al-1") ], inTheForm = [] }
-                , { name = "p on a waiting form does not open the choices", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "p", onBody = [ Main.ChoicesOpened (inAlpha "al-2") ], inTheForm = [] }
-                , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ], inTheForm = [] }
-                , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
-                , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
-                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.KeyListToggled ] }
-                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.ReportOpened ] }
-                , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Main.PriorityChosen (inAlpha "al-2") 1 ], inTheForm = [] }
-                , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
-                , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Main.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
-                , { name = "? in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "?", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
-                , { name = "~ in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "~", onBody = [ Main.ChoicesClosed ], inTheForm = [] }
+                [ { name = "j on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BacklogTabMsg (BacklogTab.BeadMoved (inAlpha "al-3")) ], inTheForm = [] }
+                , { name = "k on a waiting form does not move the focus", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "k", onBody = [ Main.BacklogTabMsg (BacklogTab.BeadMoved (inAlpha "al-1")) ], inTheForm = [] }
+                , { name = "p on a waiting form does not open the choices", page = three |> focus "al-2", form = startSubmitted, typedIn = onStartForm, key = "p", onBody = [ Main.BacklogTabMsg (BacklogTab.ChoicesOpened (inAlpha "al-2")) ], inTheForm = [] }
+                , { name = "a digit on a waiting form with choices open sets no priority", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "1", onBody = [ Main.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
+                , { name = "j on a waiting form with choices open does not close them", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc on a waiting form with choices open is Esc", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "Escape", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
+                , { name = "? on a waiting form with choices open toggles the key list", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "?", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.KeyListToggled ] }
+                , { name = "~ on a waiting form with choices open opens the report box", page = three |> openOn "al-2", form = startSubmitted, typedIn = onStartForm, key = "~", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.ReportOpened ] }
+                , { name = "a digit in the prompt with choices open sets no priority", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "1", onBody = [ Main.BacklogTabMsg (BacklogTab.PriorityChosen (inAlpha "al-2") 1) ], inTheForm = [] }
+                , { name = "j in the prompt with choices open does not close them", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "j", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
+                , { name = "Esc in the prompt with choices open is Esc", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "Escape", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [ Main.EscapePressed ] }
+                , { name = "? in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "?", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
+                , { name = "~ in the prompt with choices open is only typed", page = three |> openOn "al-2", form = startWritten, typedIn = inPrompt, key = "~", onBody = [ Main.BacklogTabMsg BacklogTab.ChoicesClosed ], inTheForm = [] }
                 ]
             )
         , describe "with a bead's choices open and the focus in the start form, Esc closes the choices first and hides the form on the next press"
@@ -1053,9 +1054,11 @@ read seq projects =
                 , ( "beads", Encode.list encodeBead beads )
                 ]
     in
-    Main.BacklogLoaded
-        (Api.backlogResult
-            (Http.GoodStatus_ (metadata 200 seq) (Encode.encode 0 (Encode.object [ ( "projects", Encode.list encodeProject projects ) ])))
+    Main.BacklogTabMsg
+        (BacklogTab.BacklogLoaded
+            (Api.backlogResult
+                (Http.GoodStatus_ (metadata 200 seq) (Encode.encode 0 (Encode.object [ ( "projects", Encode.list encodeProject projects ) ])))
+            )
         )
 
 

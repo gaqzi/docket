@@ -1,6 +1,7 @@
 module ReporterTest exposing (suite)
 
 import Api
+import BacklogTab
 import Board
 import Dict
 import Expect
@@ -390,6 +391,30 @@ suite =
                             , Query.find [ id "card-c1" ] >> Query.find [ tag "textarea" ] >> Query.has [ attribute (Html.Attributes.value "Ledger") ]
                             , Query.find [ tag "details" ] >> Query.has [ attribute (Html.Attributes.attribute "open" "") ]
                             ]
+            , test "a report whose saved state holds a read backlog, a focused bead, open choices, a tick, a folded project and a label search opens with all six as they were" <|
+                \_ ->
+                    let
+                        body : String
+                        body =
+                            Encode.encode 0
+                                (Encode.object
+                                    [ ( "restoreFrom", Encode.string "model" )
+                                    , ( "model", savedWith savedBacklogTab )
+                                    , ( "messages", Encode.list identity [] )
+                                    , ( "scroll", Encode.object [ ( "x", Encode.float 0 ), ( "y", Encode.float 0 ) ] )
+                                    ]
+                                )
+                    in
+                    update (Main.ReportLoaded (Main.reportResult "r1" (Http.GoodStatus_ metadata200 body))) restoring
+                        |> Main.encodeModel
+                        |> Decode.decodeValue (fieldsNamed (List.map Tuple.first savedBacklogTab))
+                        |> Expect.equal (Ok (List.map (Tuple.mapSecond (Encode.encode 0)) savedBacklogTab))
+            , test "a saved focused bead and open choices are read as the focus and the open choices, not exchanged" <|
+                \_ ->
+                    savedWith savedBacklogTab
+                        |> Decode.decodeValue BacklogTab.decoder
+                        |> Result.map (\state -> ( state.focusedBead, state.choosing ))
+                        |> Expect.equal (Ok ( Just { project = "/work/shop", id = "sh-1" }, Just { project = "/work/shop", id = "sh-2" } ))
             ]
         , describe "a report with no saved state"
             [ test "says it is too old to open" <|
@@ -778,7 +803,7 @@ historyRows =
       , kept = [ "StartPromptTyped" ]
       }
     , { name = "a run of typing the backlog's labels is one step"
-      , sent = [ Main.BacklogLabelsTyped "u", Main.BacklogLabelsTyped "ui" ]
+      , sent = [ Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "u"), Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
       , kept = [ "BacklogLabelsTyped" ]
       }
     , { name = "a run of typing in the rename box is one step"
@@ -880,6 +905,76 @@ update msg m =
 viewing : Main.Model -> Query.Single Main.Msg
 viewing m =
     Main.view m |> Query.fromHtml
+
+
+{-| A fresh page's saved state with these fields beside its own.
+-}
+savedWith : List ( String, Encode.Value ) -> Encode.Value
+savedWith fields =
+    Main.encodeModel fresh
+        |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
+        |> Result.withDefault []
+        |> (\own -> Encode.object (own ++ fields))
+
+
+{-| Each of these fields of an object, with its value as JSON text.
+-}
+fieldsNamed : List String -> Decode.Decoder (List ( String, String ))
+fieldsNamed =
+    List.foldr
+        (\name -> Decode.map2 (::) (Decode.map (Encode.encode 0 >> Tuple.pair name) (Decode.field name Decode.value)))
+        (Decode.succeed [])
+
+
+{-| The backlog tab's six fields as a saved state holds them.
+-}
+savedBacklogTab : List ( String, Encode.Value )
+savedBacklogTab =
+    let
+        item : String -> String -> Encode.Value
+        item id title =
+            Encode.object
+                [ ( "id", Encode.string id )
+                , ( "title", Encode.string title )
+                , ( "status", Encode.string "open" )
+                , ( "priority", Encode.int 2 )
+                , ( "type", Encode.string "task" )
+                , ( "labels", Encode.list Encode.string [ "cart" ] )
+                , ( "ready", Encode.bool True )
+                ]
+
+        project : String -> String -> List Encode.Value -> Encode.Value
+        project folder name beads =
+            Encode.object
+                [ ( "project", Encode.string folder )
+                , ( "name", Encode.string name )
+                , ( "beads", Encode.list identity beads )
+                , ( "startAs", Encode.string name )
+                ]
+
+        ref : String -> String -> Encode.Value
+        ref folder id =
+            Encode.object [ ( "project", Encode.string folder ), ( "id", Encode.string id ) ]
+    in
+    [ ( "backlog"
+      , Encode.object
+            [ ( "seq", Encode.int 3 )
+            , ( "workspace", Encode.string "/work" )
+            , ( "projects"
+              , Encode.list identity
+                    [ project "/work/shop" "shop" [ item "sh-1" "Ship the cart", item "sh-2" "Price the cart" ]
+                    , project "/work/blog" "blog" [ item "bl-1" "Link the cart" ]
+                    ]
+              )
+            , ( "reportBeads", Encode.list identity [] )
+            ]
+      )
+    , ( "focusedBead", ref "/work/shop" "sh-1" )
+    , ( "choosing", ref "/work/shop" "sh-2" )
+    , ( "ticked", Encode.list identity [ ref "/work/shop" "sh-1" ] )
+    , ( "foldedBacklogProjects", Encode.list Encode.string [ "/work/blog" ] )
+    , ( "backlogLabels", Encode.string "cart" )
+    ]
 
 
 restoring : Main.Model

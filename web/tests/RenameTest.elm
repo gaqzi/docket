@@ -10,6 +10,7 @@ when the board holds its open thread, and a line on the Work tab.
 -}
 
 import Api
+import BacklogTab
 import Board
 import Expect exposing (Expectation)
 import Fixtures
@@ -359,7 +360,7 @@ everywhere =
                         , typed "Beads order"
                         , submit
                         , Main.TabOpened "backlog"
-                        , Main.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/shop", name = "shop", startAs = Nothing, beads = [ bead ], error = Nothing, readyError = Nothing } ], reportBeads = [] })
+                        , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, workspace = "", projects = [ { project = "/w/shop", name = "shop", startAs = Nothing, beads = [ bead ], error = Nothing, readyError = Nothing } ], reportBeads = [] }))
                         ]
                     |> view
                     |> Query.find [ Selector.tag "button", dataPart "session" ]

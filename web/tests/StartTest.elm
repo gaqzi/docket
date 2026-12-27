@@ -7,6 +7,7 @@ start is linked to. Also ticking beads of the backlog and the start on them.
 
 import Api
 import Backlog
+import BacklogTab
 import Board
 import Browser.Events
 import Dict exposing (Dict)
@@ -927,7 +928,7 @@ selecting =
                     |> viewing
                     |> Query.find [ id "start-selected" ]
                     |> Event.simulate Event.click
-                    |> Event.expect Main.SelectionStartPressed
+                    |> Event.expect (Main.BacklogTabMsg BacklogTab.SelectionStartPressed)
         , describe "a checkbox ticks its own bead"
             (List.map
                 (\( name, beadId ) ->
@@ -972,7 +973,7 @@ selecting =
                         \_ ->
                             apply
                                 [ Main.TabOpened "backlog"
-                                , Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] })
+                                , Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = workspace, projects = [ listedProject "alpha" [ "al-1" ], unstartable ] }))
                                 ]
                                 start
                                 |> Expect.all
@@ -1019,7 +1020,7 @@ selecting =
                     |> Expect.all
                         [ buttonReads "Start work on selected (2)" False
                         , apply [ bothProjects ] >> box "alpha" "al-1" >> boxIs True False
-                        , apply [ Main.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ]
+                        , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ]
                             >> posted "page-1" "alpha" promptWithBoth
                         ]
         ]
@@ -1030,7 +1031,7 @@ selectionForm =
     describe "the form opened from a selection"
         [ test "names the project with no picker, offers the modes and an empty prompt, and focuses on the mode" <|
             \_ ->
-                apply [ Main.SelectionStartPressed ] ticked
+                apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
                     |> form
                     |> Expect.all
                         [ choices "start-project" >> Query.count (Expect.equal 0)
@@ -1066,7 +1067,7 @@ selectionForm =
                     , tickAlpha "al-e"
                     , tickAlpha "al-9"
                     , tickAlpha "al-3"
-                    , Main.SelectionStartPressed
+                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
                     , Main.StartModePicked "auto"
                     , Main.StartPromptTyped prompt
                     ]
@@ -1087,7 +1088,7 @@ selectionForm =
                     , tickAlpha "al-e.2"
                     , tickAlpha "al-e.1.1"
                     , tickAlpha "al-e.1"
-                    , Main.SelectionStartPressed
+                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
                     , Main.StartModePicked "auto"
                     , Main.StartPromptTyped prompt
                     ]
@@ -1118,7 +1119,7 @@ selectionForm =
                 )
                 [ ( "once something is typed", Main.StartPromptTyped "x" )
                 , ( "on Start a session", Main.StartOpened )
-                , ( "on Start work on selected", Main.SelectionStartPressed )
+                , ( "on Start work on selected", Main.BacklogTabMsg BacklogTab.SelectionStartPressed )
                 ]
             )
         , describe "follows the ticks while docket has not refused it"
@@ -1160,7 +1161,7 @@ selectionForm =
             )
         , test "keeps the text and mode of a plain draft" <|
             \_ ->
-                apply [ Main.StartOpened, listed, Main.StartModePicked "auto", Main.StartPromptTyped prompt, Main.StartClosed, Main.SelectionStartPressed ] ticked
+                apply [ Main.StartOpened, listed, Main.StartModePicked "auto", Main.StartPromptTyped prompt, Main.StartClosed, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ticked
                     |> Expect.all
                         [ selectionHolding "alpha" prompt
                         , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -1205,9 +1206,9 @@ selectionStarts =
                         \_ ->
                             apply msgs submitted
                                 |> Expect.all
-                                    [ \m -> Main.requestsFor m Main.SelectionStartPressed |> Expect.equal []
-                                    , writesOf Main.SelectionStartPressed >> Expect.equal []
-                                    , apply [ Main.SelectionStartPressed ] >> frozenSelection
+                                    [ \m -> Main.requestsFor m (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) |> Expect.equal []
+                                    , writesOf (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
+                                    , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] >> frozenSelection
                                     ]
                 )
                 [ ( "with the form shown", [] )
@@ -1217,17 +1218,17 @@ selectionStarts =
             )
         , test "Start work on selected shows a waiting plain start as it is" <|
             \_ ->
-                apply [ Main.StartSubmitted, Main.EscapePressed, Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.SelectionStartPressed, listed ] filled
+                apply [ Main.StartSubmitted, Main.EscapePressed, Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed, listed ] filled
                     |> frozenHolding "docket" "auto" prompt
         , test "Start work on selected on a plain start still waiting after a reload asks for the projects, and posts and stores nothing" <|
             \_ ->
                 apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1" ] reloaded
                     |> Expect.all
                         [ \m ->
-                            Main.requestsFor m Main.SelectionStartPressed
+                            Main.requestsFor m (Main.BacklogTabMsg BacklogTab.SelectionStartPressed)
                                 |> List.map (\r -> ( ( r.method, r.url ), ( r.headers, r.body ) ))
                                 |> Expect.equal [ ( ( "GET", "/api/projects" ), ( [ ( "Docket-Page", "page-2" ) ], Nothing ) ) ]
-                        , writesOf Main.SelectionStartPressed >> Expect.equal []
+                        , writesOf (Main.BacklogTabMsg BacklogTab.SelectionStartPressed) >> Expect.equal []
                         ]
         , test "once confirmed, unticks the beads it sent and leaves one ticked since" <|
             \_ ->
@@ -1280,7 +1281,7 @@ selectionRefused =
                 (\( name, model ) ->
                     test name <|
                         \_ ->
-                            apply [ tick "beta" "be-1", Main.SelectionStartPressed ] model
+                            apply [ tick "beta" "be-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] model
                                 |> Expect.all
                                     [ selectionHolding "beta" prompt
                                     , form >> Query.find [ valued "auto" ] >> Query.has [ checked True ]
@@ -1399,8 +1400,8 @@ selectionStored =
                                 |> List.sort
                                 |> Expect.equal written
                 )
-                [ ( "pressed on the page that was refused", ( refusedSelection, Main.SelectionStartPressed ), [ "remove page-1:s1" ] )
-                , ( "pressed after a reload", ( refusedReloaded, Main.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                [ ( "pressed on the page that was refused", ( refusedSelection, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
+                , ( "pressed after a reload", ( refusedReloaded, Main.BacklogTabMsg BacklogTab.SelectionStartPressed ), [ "remove page-1:s1" ] )
                 , ( "submitted on the page that was refused", ( refusedSelection, Main.StartSubmitted ), [ "add page-1:s2", "remove page-1:s1" ] )
                 , ( "submitted after a reload", ( refusedReloaded, Main.StartSubmitted ), [ "add page-2:s1", "remove page-1:s1" ] )
                 ]
@@ -1434,7 +1435,7 @@ selectionStored =
                                 |> writesOf msg
                                 |> Expect.equal written
                 )
-                [ ( "when Start work on selected is pressed", Main.SelectionStartPressed, [] )
+                [ ( "when Start work on selected is pressed", Main.BacklogTabMsg BacklogTab.SelectionStartPressed, [] )
                 , ( "when it is submitted again", Main.StartSubmitted, [ "add page-2:s1" ] )
                 ]
             )
@@ -1456,10 +1457,7 @@ heldLines =
                 , ( "under another refused start", bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "while another start waits", apply [ Main.StartSubmitted ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "while a queued start waits", apply [ refused, listed ] twoReloaded, [ "A start in docket was refused: " ++ refusal ] )
-                , ( "on a form opened from a selection"
-                  , apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.SelectionStartPressed ] bothRefused
-                  , [ "A start in shop was refused: " ++ secondRefusal ]
-                  )
+                , ( "on a form opened from a selection", apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "two held"
                   , apply [ refused, listed, secondRefused, thirdRefused ] (reload "page-2" threeStored)
                   , [ "A start in shop was refused: " ++ secondRefusal, "A start in shop was refused: " ++ laterRefusal ]
@@ -1471,7 +1469,7 @@ heldLines =
                 (\( name, msgs ) ->
                     test name <|
                         \_ ->
-                            apply ([ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.SelectionStartPressed ] ++ msgs) bothRefused
+                            apply ([ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ++ msgs) bothRefused
                                 |> Expect.all
                                     [ writesOf Main.StartOpened >> Expect.equal []
                                     , apply [ Main.StartOpened, listed ]
@@ -1530,7 +1528,7 @@ idShapes =
                             model
                                 |> Expect.all
                                     [ buttonReads "Start work on selected (1)" False
-                                    , apply [ Main.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ]
+                                    , apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ]
                                         >> posted page "alpha" (prompt ++ "\n\nBeads: al-1")
                                     ]
                 )
@@ -1658,7 +1656,7 @@ ticked =
 -}
 selected : Main.Model
 selected =
-    apply [ Main.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ] ticked
+    apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ] ticked
 
 
 submitted : Main.Model
@@ -1685,7 +1683,7 @@ plainThenSelection =
                     [ bothProjects
                     , tickAlpha "al-1"
                     , tickAlpha "al-2"
-                    , Main.SelectionStartPressed
+                    , Main.BacklogTabMsg BacklogTab.SelectionStartPressed
                     , Main.StartModePicked "auto"
                     , Main.StartPromptTyped prompt
                     ]
@@ -1753,7 +1751,7 @@ bothProjects =
 
 backlogOf : List Backlog.Project -> Main.Msg
 backlogOf projects =
-    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects })
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = projects }))
 
 
 {-| A project of /w a session can be started in.
@@ -1835,7 +1833,7 @@ underEpic parent beadId =
 
 tick : String -> String -> Main.Msg
 tick project beadId =
-    Main.BeadTicked { project = "/w/" ++ project, id = beadId }
+    Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/" ++ project, id = beadId })
 
 
 tickAlpha : String -> Main.Msg

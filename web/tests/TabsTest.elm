@@ -6,6 +6,7 @@ the Work tab's count, and which one a report restores.
 
 import Api
 import Backlog
+import BacklogTab
 import Board exposing (Status(..))
 import Dict
 import Expect exposing (Expectation)
@@ -68,7 +69,7 @@ switching =
                 , { name = "going to the threads and back closes a bead's priority choices"
                   , from = choosingOnBacklog
                   , msgs = [ toThreads, toBacklog ]
-                  , want = { choosingOnBacklog | choosing = Nothing }
+                  , want = { choosingOnBacklog | backlogTab = (\tab -> { tab | choosing = Nothing }) choosingOnBacklog.backlogTab }
                   }
                 , { name = "a tab press takes away the bead title box that shows"
                   , from = titleShownOnBacklog
@@ -611,7 +612,7 @@ reports =
         , test "a report filed on the backlog ends with the last step taken, with none added for the tab" <|
             \_ ->
                 opened "backlog"
-                    |> apply [ Main.BacklogLabelsTyped "ui" ]
+                    |> apply [ Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "ui") ]
                     |> Fixtures.filedPage { x = 0, y = 0 }
                     |> Decode.decodeValue (Decode.field "messages" (Decode.list (Decode.field "type" Decode.string)))
                     |> Expect.equal (Ok [ "BacklogLabelsTyped" ])
@@ -775,7 +776,7 @@ onBacklog =
 
 choosingOnBacklog : Main.Model
 choosingOnBacklog =
-    onBacklog |> apply [ Main.ChoicesOpened { project = "/w/alpha", id = "al-1" } ]
+    onBacklog |> apply [ Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ]
 
 
 {-| The backlog with the pointer on al-1's id and its title read.
@@ -902,7 +903,8 @@ backlogArrives =
     ]}]}"""
         |> Decode.decodeString Backlog.decoder
         |> Result.mapError Decode.errorToString
-        |> Main.BacklogLoaded
+        |> BacklogTab.BacklogLoaded
+        |> Main.BacklogTabMsg
 
 
 {-| A ready epic and a ready bead with one that is not in alpha, and a ready
@@ -910,26 +912,28 @@ bead in beta.
 -}
 threeReady : Main.Msg
 threeReady =
-    Main.BacklogLoaded
-        (Ok
-            { seq = 0
-            , reportBeads = []
-            , workspace = ""
-            , projects =
-                [ { project = "/w/alpha"
-                  , name = "alpha"
-                  , startAs = Nothing
-                  , beads =
-                        [ { backlogBead | id = "al-e", kind = "epic", ready = True }
-                        , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
-                        , { backlogBead | id = "al-2" }
-                        ]
-                  , error = Nothing
-                  , readyError = Nothing
-                  }
-                , { project = "/w/beta", name = "beta", startAs = Nothing, beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
-                ]
-            }
+    Main.BacklogTabMsg
+        (BacklogTab.BacklogLoaded
+            (Ok
+                { seq = 0
+                , reportBeads = []
+                , workspace = ""
+                , projects =
+                    [ { project = "/w/alpha"
+                      , name = "alpha"
+                      , startAs = Nothing
+                      , beads =
+                            [ { backlogBead | id = "al-e", kind = "epic", ready = True }
+                            , { backlogBead | id = "al-e.1", parent = Just "al-e", ready = True }
+                            , { backlogBead | id = "al-2" }
+                            ]
+                      , error = Nothing
+                      , readyError = Nothing
+                      }
+                    , { project = "/w/beta", name = "beta", startAs = Nothing, beads = [ { backlogBead | id = "be-1", ready = True } ], error = Nothing, readyError = Nothing }
+                    ]
+                }
+            )
         )
 
 
@@ -937,28 +941,30 @@ threeReady =
 -}
 unreadyBesideTwoReady : Main.Msg
 unreadyBesideTwoReady =
-    Main.BacklogLoaded
-        (Ok
-            { seq = 0
-            , reportBeads = []
-            , workspace = ""
-            , projects =
-                [ { project = "/w/alpha"
-                  , name = "alpha"
-                  , startAs = Nothing
-                  , beads = [ backlogBead ]
-                  , error = Nothing
-                  , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
-                  }
-                , { project = "/w/beta"
-                  , name = "beta"
-                  , startAs = Nothing
-                  , beads = [ { backlogBead | id = "be-1", ready = True }, { backlogBead | id = "be-2", ready = True } ]
-                  , error = Nothing
-                  , readyError = Nothing
-                  }
-                ]
-            }
+    Main.BacklogTabMsg
+        (BacklogTab.BacklogLoaded
+            (Ok
+                { seq = 0
+                , reportBeads = []
+                , workspace = ""
+                , projects =
+                    [ { project = "/w/alpha"
+                      , name = "alpha"
+                      , startAs = Nothing
+                      , beads = [ backlogBead ]
+                      , error = Nothing
+                      , readyError = Just "bd could not tell which beads are ready: Error: database is locked"
+                      }
+                    , { project = "/w/beta"
+                      , name = "beta"
+                      , startAs = Nothing
+                      , beads = [ { backlogBead | id = "be-1", ready = True }, { backlogBead | id = "be-2", ready = True } ]
+                      , error = Nothing
+                      , readyError = Nothing
+                      }
+                    ]
+                }
+            )
         )
 
 
@@ -977,12 +983,12 @@ backlogBead =
 
 noProjects : Main.Msg
 noProjects =
-    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] })
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "", projects = [] }))
 
 
 failedRead : Main.Msg
 failedRead =
-    Main.BacklogLoaded (Err "Cannot reach the server")
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "Cannot reach the server"))
 
 
 backlogTabReads : String -> Query.Single msg -> Expectation

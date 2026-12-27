@@ -6,6 +6,7 @@ stands, what a press shows and sends, and what docket then says of it.
 
 import Api
 import Backlog
+import BacklogTab
 import Board
 import Expect exposing (Expectation)
 import Fixtures
@@ -272,7 +273,7 @@ boardChanged seq on =
 -}
 listed : Main.Msg
 listed =
-    Main.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = [ alpha ] })
+    Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Ok { seq = 0, reportBeads = [], workspace = "/w", projects = [ alpha ] }))
 
 
 alpha : Backlog.Project

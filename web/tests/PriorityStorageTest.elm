@@ -6,6 +6,7 @@ writes update makes to it for a message, each as the shell takes it:
 -}
 
 import Api
+import BacklogTab
 import Dict
 import Expect
 import Fixtures
@@ -236,13 +237,15 @@ apply msgs model =
 
 read : Main.Msg
 read =
-    Main.BacklogLoaded
-        (Api.backlogResult
-            (Http.GoodStatus_ (metadata 200)
-                """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[
+    Main.BacklogTabMsg
+        (BacklogTab.BacklogLoaded
+            (Api.backlogResult
+                (Http.GoodStatus_ (metadata 200)
+                    """{"projects":[{"project":"/w/alpha","name":"alpha","beads":[
                     {"id":"al-1","title":"Fix the login","status":"open","priority":2,"type":"task","labels":[],"ready":false},
                     {"id":"al-2","title":"Pick a font","status":"open","priority":2,"type":"task","labels":[],"ready":false}
                 ]}]}"""
+                )
             )
         )
 

@@ -1,0 +1,27 @@
+module Saved exposing (encodeFoldedProjects, foldedProjectsDecoder)
+
+{-| How the page's saved state holds what more than one of its parts keeps.
+-}
+
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
+import Set exposing (Set)
+
+
+{-| The folded projects of one tab, under the field's name; nothing when none
+is, as a page saved before folding.
+-}
+encodeFoldedProjects : String -> Set String -> List ( String, Encode.Value )
+encodeFoldedProjects field folded =
+    if Set.isEmpty folded then
+        []
+
+    else
+        [ ( field, Encode.set Encode.string folded ) ]
+
+
+{-| Reads what encodeFoldedProjects wrote; none when the field is left out.
+-}
+foldedProjectsDecoder : String -> Decoder (Set String)
+foldedProjectsDecoder field =
+    Decode.oneOf [ Decode.field field (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ]

@@ -1,8 +1,9 @@
-module Keys exposing (Action(..), Row, Scope(..), Shown(..), event, keyOf, lookup, name, optionKeys, table)
+module Keys exposing (Action(..), Row, Scope(..), Shown(..), event, keyOf, keyedOnce, keyedOutsideFields, lookup, name, neighbour, noModifiers, notRepeated, optionKeys, outsideFields, table)
 
 {-| The one table of the keys the page takes, read by the key decoders and by
 the labels that show a key. A key is named in the S- and C- form: "j", "S-d",
-"C-j".
+"C-j". Also the guards a key decoder puts on a keydown, and the step j and k
+take along a list.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
@@ -212,12 +213,93 @@ event =
     Decode.map6 (\key code shift ctrl alt meta -> name { key = key, code = code, shift = shift, ctrl = ctrl, alt = alt, meta = meta })
         (Decode.field "key" Decode.string)
         (Decode.oneOf [ Decode.field "code" Decode.string, Decode.succeed "" ])
-        (held "shiftKey")
-        (held "ctrlKey")
-        (held "altKey")
-        (held "metaKey")
+        (heldKey "shiftKey")
+        (heldKey "ctrlKey")
+        (heldKey "altKey")
+        (heldKey "metaKey")
 
 
-held : String -> Decoder Bool
-held field =
+{-| Succeeds only when no Ctrl, Alt or Meta is held and the key is not typed in a field.
+-}
+keyedOutsideFields : Decoder ()
+keyedOutsideFields =
+    noModifiers |> Decode.andThen (\() -> outsideFields)
+
+
+{-| Succeeds only on a keydown that is not an auto-repeat, outside fields and
+without Ctrl, Alt or Meta, so that holding an action key acts once.
+-}
+keyedOnce : Decoder ()
+keyedOnce =
+    keyedOutsideFields |> Decode.andThen (\() -> notRepeated)
+
+
+{-| Succeeds only on a keydown that is not an auto-repeat.
+-}
+notRepeated : Decoder ()
+notRepeated =
+    Decode.oneOf [ Decode.field "repeat" Decode.bool, Decode.succeed False ]
+        |> Decode.andThen
+            (\repeated ->
+                if repeated then
+                    Decode.fail "the key is held down"
+
+                else
+                    Decode.succeed ()
+            )
+
+
+{-| Succeeds only when no Ctrl, Alt or Meta is held.
+-}
+noModifiers : Decoder ()
+noModifiers =
+    Decode.map3 (\ctrl alt meta -> ctrl || alt || meta)
+        (heldKey "ctrlKey")
+        (heldKey "altKey")
+        (heldKey "metaKey")
+        |> Decode.andThen
+            (\modified ->
+                if modified then
+                    Decode.fail "a modifier is held"
+
+                else
+                    Decode.succeed ()
+            )
+
+
+heldKey : String -> Decoder Bool
+heldKey field =
     Decode.oneOf [ Decode.field field Decode.bool, Decode.succeed False ]
+
+
+neighbour : a -> Int -> List a -> Maybe a
+neighbour focused offset ids =
+    ids
+        |> List.indexedMap Tuple.pair
+        |> List.filter (\( _, id ) -> id == focused)
+        |> List.head
+        |> Maybe.map (\( i, _ ) -> i + offset |> clamp 0 (List.length ids - 1))
+        |> Maybe.andThen (\i -> List.head (List.drop i ids))
+
+
+{-| Succeeds only when the key event's target is not a field being typed in:
+not an input, textarea or select, and not content-editable. A checkbox is an
+input nothing is typed in.
+-}
+outsideFields : Decoder ()
+outsideFields =
+    Decode.at [ "target", "tagName" ] Decode.string
+        |> Decode.andThen
+            (\tag ->
+                Decode.map2 Tuple.pair
+                    (Decode.at [ "target", "isContentEditable" ] Decode.bool)
+                    (Decode.oneOf [ Decode.at [ "target", "type" ] Decode.string, Decode.succeed "" ])
+                    |> Decode.andThen
+                        (\( editable, kind ) ->
+                            if editable || (List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] && kind /= "checkbox") then
+                                Decode.fail "typing in a field"
+
+                            else
+                                Decode.succeed ()
+                        )
+            )

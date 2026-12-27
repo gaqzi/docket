@@ -3,6 +3,7 @@ module StepNameTest exposing (suite)
 {-| The name a report lists for each step of the page.
 -}
 
+import BacklogTab
 import Browser.Events
 import ConnectionRecord
 import Expect
@@ -36,13 +37,13 @@ suite =
                 , ( Main.RemoveConfirmed "s1", "RemoveConfirmed" )
                 , ( Main.RemoveDeclined, "RemoveDeclined" )
                 , ( Main.Tick, "Tick" )
-                , ( Main.BacklogTick, "BacklogTick" )
-                , ( Main.BacklogLoaded (Err "no"), "BacklogLoaded" )
-                , ( Main.BeadFocused bead, "BeadFocused" )
-                , ( Main.BeadMoved bead, "BeadMoved" )
-                , ( Main.ChoicesOpened bead, "ChoicesOpened" )
-                , ( Main.ChoicesClosed, "ChoicesClosed" )
-                , ( Main.PriorityChosen bead 1, "PriorityChosen" )
+                , ( Main.BacklogTabMsg BacklogTab.BacklogTick, "BacklogTick" )
+                , ( Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "no")), "BacklogLoaded" )
+                , ( Main.BacklogTabMsg (BacklogTab.BeadFocused bead), "BeadFocused" )
+                , ( Main.BacklogTabMsg (BacklogTab.BeadMoved bead), "BeadMoved" )
+                , ( Main.BacklogTabMsg (BacklogTab.ChoicesOpened bead), "ChoicesOpened" )
+                , ( Main.BacklogTabMsg BacklogTab.ChoicesClosed, "ChoicesClosed" )
+                , ( Main.BacklogTabMsg (BacklogTab.PriorityChosen bead 1), "PriorityChosen" )
                 , ( Main.TabOpened "backlog", "TabOpened" )
                 , ( Main.ClockRead 60, "ClockRead" )
                 , ( Main.ReplyTimed (Time.millisToPosix 1), "ReplyTimed" )
@@ -53,8 +54,8 @@ suite =
                 , ( Main.UnitToggled "docket" "dk-9", "UnitToggled" )
                 , ( Main.ProjectToggled "docket", "ProjectToggled" )
                 , ( Main.WorkSessionPressed "alpha" "S1", "WorkSessionPressed" )
-                , ( Main.BacklogProjectToggled "/w/alpha", "BacklogProjectToggled" )
-                , ( Main.BacklogLabelsTyped "area", "BacklogLabelsTyped" )
+                , ( Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha"), "BacklogProjectToggled" )
+                , ( Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "area"), "BacklogLabelsTyped" )
                 , ( Main.MessagePressed "s1" "shop", "MessagePressed" )
                 , ( Main.MessageTyped "s1" "go", "MessageTyped" )
                 , ( Main.MessageSubmitted "s1", "MessageSubmitted" )
@@ -130,8 +131,8 @@ suite =
                 , ( Main.StartModePicked "auto", "StartModePicked" )
                 , ( Main.StartPromptTyped "fix", "StartPromptTyped" )
                 , ( Main.StartSubmitted, "StartSubmitted" )
-                , ( Main.BeadTicked bead, "BeadTicked" )
-                , ( Main.SelectionStartPressed, "SelectionStartPressed" )
+                , ( Main.BacklogTabMsg (BacklogTab.BeadTicked bead), "BeadTicked" )
+                , ( Main.BacklogTabMsg BacklogTab.SelectionStartPressed, "SelectionStartPressed" )
                 , ( Main.ConnectionTested 1 ConnectionRecord.WorkerAnswered, "ConnectionTested" )
                 , ( Main.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1 }, "PageEventSeen" )
                 , ( Main.NoOp, "NoOp" )

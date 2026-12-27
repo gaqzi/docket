@@ -1,6 +1,7 @@
 module ReportListTest exposing (suite)
 
 import Backlog
+import BacklogTab
 import Board
 import Expect
 import Fixtures exposing (fresh)
@@ -150,7 +151,7 @@ escape =
                             [ isOpen before, before.reportList, isOpen once, once.reportList, twice.reportList ]
                                 |> Expect.equal [ True, True, False, True, False ]
                 )
-                [ ( "the priority choices", [ Main.TabOpened "backlog", Main.ChoicesOpened { project = "/w/alpha", id = "al-1" } ], .choosing >> (/=) Nothing )
+                [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
                 , ( "the key list", [ Main.KeyListToggled ], .keyList )
                 , ( "a bead's panel", [ Main.BeadOpened "dk-abc1" "" ], .bead >> (/=) Nothing )
                 , ( "the start form", [ Main.StartOpened ], .start >> .shown )
@@ -451,7 +452,7 @@ saved =
                     """{"page":"page-1","board":{"seq":1,"sessions":[]},"backlog":{"seq":0,"workspace":"","projects":[]},"typed":{},"open":[],"optionDetails":{},"focused":null,"typing":null,"bead":null,"file":null,"scrollPending":false,"keyList":false}"""
                     |> Result.map
                         (\model ->
-                            ( model.reportList, model.board.reports, Maybe.map .reportBeads model.backlog )
+                            ( model.reportList, model.board.reports, Maybe.map .reportBeads model.backlogTab.backlog )
                         )
                     |> Expect.equal (Ok ( False, [], Just [] ))
         ]
@@ -523,10 +524,12 @@ boardArrives reports =
 
 backlogArrives : List String -> Main.Msg
 backlogArrives reportBeads =
-    Main.BacklogLoaded
-        (Decode.decodeString Backlog.decoder
-            ("""{"projects":[],"reportBeads":[""" ++ String.join "," reportBeads ++ "]}")
-            |> Result.mapError Decode.errorToString
+    Main.BacklogTabMsg
+        (BacklogTab.BacklogLoaded
+            (Decode.decodeString Backlog.decoder
+                ("""{"projects":[],"reportBeads":[""" ++ String.join "," reportBeads ++ "]}")
+                |> Result.mapError Decode.errorToString
+            )
         )
 
 

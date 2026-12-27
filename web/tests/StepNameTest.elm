@@ -16,6 +16,7 @@ import Panels
 import Removing
 import Rename
 import Reporter
+import StartForm
 import Test exposing (Test, describe, test)
 import TestPage
 import Time
@@ -131,13 +132,13 @@ suite =
                 , ( Main.PushTurnedOff device, "PushTurnedOff" )
                 , ( Main.ReloadPressed, "ReloadPressed" )
                 , ( Main.VisibilityChanged Browser.Events.Visible, "VisibilityChanged" )
-                , ( Main.StartOpened, "StartOpened" )
-                , ( Main.StartClosed, "StartClosed" )
-                , ( Main.ProjectsLoaded (Ok [ "docket" ]), "ProjectsLoaded" )
-                , ( Main.StartProjectPicked "docket", "StartProjectPicked" )
-                , ( Main.StartModePicked "auto", "StartModePicked" )
-                , ( Main.StartPromptTyped "fix", "StartPromptTyped" )
-                , ( Main.StartSubmitted, "StartSubmitted" )
+                , ( Main.StartFormMsg StartForm.StartOpened, "StartOpened" )
+                , ( Main.StartFormMsg StartForm.StartClosed, "StartClosed" )
+                , ( Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ])), "ProjectsLoaded" )
+                , ( Main.StartFormMsg (StartForm.StartProjectPicked "docket"), "StartProjectPicked" )
+                , ( Main.StartFormMsg (StartForm.StartModePicked "auto"), "StartModePicked" )
+                , ( Main.StartFormMsg (StartForm.StartPromptTyped "fix"), "StartPromptTyped" )
+                , ( Main.StartFormMsg StartForm.StartSubmitted, "StartSubmitted" )
                 , ( Main.BacklogTabMsg (BacklogTab.BeadTicked bead), "BeadTicked" )
                 , ( Main.BacklogTabMsg BacklogTab.SelectionStartPressed, "SelectionStartPressed" )
                 , ( Main.ConnectionTested 1 ConnectionRecord.WorkerAnswered, "ConnectionTested" )

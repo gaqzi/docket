@@ -55,6 +55,7 @@ import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasSta
 import Slots exposing (inSlots, orEmptyNodes)
 import StackView
 import Start
+import StartForm
 import Sync
 import SyncLine
 import Task
@@ -111,7 +112,7 @@ type alias Model =
     , touch : Bool -- this page's device is a phone, not saved
     , shiftHeld : Set String -- the boxes Shift is held down in: card ids and reportBoxKey
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
-    , start : Start.State
+    , start : StartForm.State
     , removing : Removing.State -- the open question about removing a session
     , lost : Maybe LostThread -- the dialog open since the thread typed in went
 
@@ -237,13 +238,7 @@ type Msg
     | PageServed String Msg
     | ReloadPressed
     | VisibilityChanged Browser.Events.Visibility
-    | StartOpened
-    | StartClosed
-    | ProjectsLoaded (Result String (List String))
-    | StartProjectPicked String
-    | StartModePicked String
-    | StartPromptTyped String
-    | StartSubmitted
+    | StartFormMsg StartForm.Msg
     | CheckTimed { sent : Time.Posix, ended : Time.Posix } Msg
     | ConnectionTested Int ConnectionRecord.Finding
     | PageEventSeen { event : ConnectionRecord.Event, at : Time.Posix }
@@ -299,7 +294,7 @@ subscriptions model =
             , Ports.screenAsked TabOpened
             , Ports.connectionTested connectionTestedMsg
             , Ports.pageEventSeen pageEventSeenMsg
-            , if Sync.counting model.sync || Outbox.counting model.reporter.reports || Priorities.counting model.priorities || Start.counting model.start then
+            , if Sync.counting model.sync || Outbox.counting model.reporter.reports || Priorities.counting model.priorities || Start.counting model.start.form then
                 Time.every 1000 (\_ -> RetryTicked)
 
               else
@@ -495,7 +490,7 @@ unlostKeyDecoder : Model -> Decoder Msg
 unlostKeyDecoder model =
     if model.screen == "backlog" && model.backlogTab.choosing /= Nothing then
         -- Outside a field and the start form, the open choices take every key.
-        Decode.maybe (outsideStartForm |> Decode.andThen (\() -> Keys.outsideFields))
+        Decode.maybe (StartForm.outsideStartForm |> Decode.andThen (\() -> Keys.outsideFields))
             |> Decode.andThen
                 (\outside ->
                     if outside == Nothing then
@@ -540,7 +535,7 @@ leaves it none.
 -}
 cardKeyDecoder : Model -> Decoder Msg
 cardKeyDecoder model =
-    outsideStartForm
+    StartForm.outsideStartForm
         |> Decode.andThen
             (\() ->
                 case ( model.lost, model.screen ) of
@@ -862,22 +857,6 @@ orElse fallback first =
             fallback
 
 
-{-| Succeeds only when the key event's target is not the start form itself,
-which holds the focus while its start waits.
--}
-outsideStartForm : Decoder ()
-outsideStartForm =
-    Decode.oneOf [ Decode.at [ "target", "id" ] Decode.string, Decode.succeed "" ]
-        |> Decode.andThen
-            (\target ->
-                if target == "start-box" then
-                    Decode.fail "the start form has the focus"
-
-                else
-                    Decode.succeed ()
-            )
-
-
 init : Flags -> ( Model, Cmd Msg )
 init flags =
     let
@@ -929,7 +908,7 @@ init flags =
             , touch = flags.touch
             , shiftHeld = Set.empty
             , shiftPressed = Set.empty
-            , start = Start.fromStorage (storedAtStart flags)
+            , start = StartForm.init (storedAtStart flags)
             , removing = Removing.initial
             , lost = Nothing
             , connectionRecord = connectionRecordAtStart flags
@@ -1710,7 +1689,7 @@ unsentWritesFor model msg =
 
 unsentWrites : Model -> Model -> List Encode.Value
 unsentWrites before after =
-    queueWrites before after ++ Start.writes before.start after.start
+    queueWrites before after ++ Start.writes before.start.form after.start.form
 
 
 {-| A card key ends a press under way. A drag sends no mouseup, so the press
@@ -1949,26 +1928,8 @@ reportStep model msg =
         VisibilityChanged _ ->
             ReportStep.Unlisted "VisibilityChanged"
 
-        StartOpened ->
-            ReportStep.Listed "StartOpened"
-
-        StartClosed ->
-            ReportStep.Listed "StartClosed"
-
-        ProjectsLoaded _ ->
-            ReportStep.Listed "ProjectsLoaded"
-
-        StartProjectPicked _ ->
-            ReportStep.Listed "StartProjectPicked"
-
-        StartModePicked _ ->
-            ReportStep.Listed "StartModePicked"
-
-        StartPromptTyped _ ->
-            ReportStep.Typing "StartPromptTyped"
-
-        StartSubmitted ->
-            ReportStep.Listed "StartSubmitted"
+        StartFormMsg formMsg ->
+            StartForm.reportStep formMsg
 
         CheckTimed _ reply ->
             reportStep model reply
@@ -2509,15 +2470,15 @@ step msg model =
             ( model, [ TakeBack ] )
 
         ChangeReplied id reply ->
-            case Start.reply id reply model.start of
-                Just start ->
+            case Start.reply id reply model.start.form of
+                Just form ->
                     ( { model
-                        | start = start
-                        , backlogTab = BacklogTab.untickStarted (Start.confirmed id reply model.start) model.backlogTab
+                        | start = withForm form model.start
+                        , backlogTab = BacklogTab.untickStarted (Start.confirmed id reply model.start.form) model.backlogTab
                       }
-                    , asksFor (startAsk model.page) (Start.toSend start)
-                        ++ (if needsProjects reply start then
-                                [ askProjects model.page ]
+                    , asksFor SendStart (Start.toSend form)
+                        ++ (if StartForm.needsProjects reply form then
+                                [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
 
                             else
                                 []
@@ -2527,35 +2488,12 @@ step msg model =
                 Nothing ->
                     takeChangeReply id reply model
 
-        StartOpened ->
+        StartFormMsg formMsg ->
             let
-                opened : Start.State
-                opened =
-                    Start.open model.start
+                ( start, effects ) =
+                    StartForm.update { page = model.page } formMsg model.start
             in
-            ( { model | start = opened }, [ askProjects model.page, focusStartForm opened ] )
-
-        StartClosed ->
-            ( { model | start = Start.close model.start }, [] )
-
-        ProjectsLoaded projects ->
-            ( { model | start = Start.listed projects model.start }, focusFirstListed model.start )
-
-        StartProjectPicked project ->
-            ( { model | start = Start.pickProject project model.start }, [] )
-
-        StartModePicked mode ->
-            ( { model | start = Start.pickMode mode model.start }, [] )
-
-        StartPromptTyped prompt ->
-            ( { model | start = Start.typePrompt prompt model.start }, [] )
-
-        StartSubmitted ->
-            let
-                ( submitted, pending ) =
-                    Start.submit model.page model.start
-            in
-            ( { model | start = submitted }, asksFor (startAsk model.page) pending )
+            ( { model | start = start }, List.map (Effect.map StartFormMsg) effects )
 
         RetryTicked ->
             let
@@ -2568,13 +2506,13 @@ step msg model =
                 ( priorities, priority ) =
                     Priorities.tick model.priorities
 
-                ( start, pending ) =
-                    Start.tick model.start
+                ( form, pending ) =
+                    Start.tick model.start.form
             in
-            ( { model | reporter = reporter, sync = sync, priorities = priorities, start = start }
+            ( { model | reporter = reporter, sync = sync, priorities = priorities, start = withForm form model.start }
             , asksFor (changeAsk model.page) change
                 ++ asksFor (priorityAsk model.page) priority
-                ++ asksFor (startAsk model.page) pending
+                ++ asksFor SendStart pending
                 ++ List.map (Effect.map ReporterMsg) reportEffects
             )
 
@@ -2723,8 +2661,8 @@ step msg model =
             else if model.panels.bead /= Nothing then
                 ( { model | panels = Panels.closeBead model.panels }, [] )
 
-            else if model.start.shown then
-                ( { model | start = Start.close model.start }, [] )
+            else if model.start.form.shown then
+                ( { model | start = withForm (Start.close model.start.form) model.start }, [] )
 
             else if model.reporter.reporter /= Nothing then
                 ( { model | reporter = Reporter.closeReporter model.reporter }, [] )
@@ -2853,12 +2791,19 @@ tabContext model =
     { page = model.page, restoring = model.restoring /= Nothing, priorities = model.priorities }
 
 
+{-| The start form's state with this form.
+-}
+withForm : Start.State -> StartForm.State -> StartForm.State
+withForm form state =
+    { state | form = form }
+
+
 {-| Puts the ticks in the order the backlog shows them, drops those it no longer
 lists, and gives a start form on beads the ones left.
 -}
 followTicks : Model -> Model
 followTicks model =
-    if List.isEmpty model.backlogTab.ticked && model.start.beads == Nothing then
+    if List.isEmpty model.backlogTab.ticked && model.start.form.beads == Nothing then
         model
 
     else
@@ -2871,7 +2816,7 @@ followTicks model =
             followed =
                 { tab | ticked = BacklogTab.stillListed (BacklogTab.drawnProjects model.priorities tab) tab.ticked }
         in
-        { model | backlogTab = followed, start = Start.follow (BacklogTab.selectionOf followed) model.start }
+        { model | backlogTab = followed, start = withForm (Start.follow (BacklogTab.selectionOf followed) model.start.form) model.start }
 
 
 {-| The queue with the owner's choice of a priority for the bead, and the change
@@ -3093,37 +3038,6 @@ sendReport upload reply =
                 |> Task.perform identity
 
 
-{-| Focuses the opened start form: its first field, or the form itself while
-its start waits and no field can be changed.
--}
-focusStartForm : Start.State -> Effect msg
-focusStartForm start =
-    Do
-        (Task.attempt (\_ -> ())
-            (Dom.focus
-                (if start.wait == Nothing then
-                    "start-first-field"
-
-                 else
-                    "start-box"
-                )
-            )
-        )
-
-
-{-| Focuses the first field when the projects arrive for a form that was opened
-without any to choose from. A form that holds a refusal may have opened by
-itself, so its focus is left alone.
--}
-focusFirstListed : Start.State -> List (Effect msg)
-focusFirstListed before =
-    if before.shown && before.wait == Nothing && before.refused == Nothing && before.beads == Nothing && Start.unlisted before then
-        [ Do (Ports.focusUnmoved "start-first-field") ]
-
-    else
-        []
-
-
 {-| What a press on the notify button asks of the shell: to end the subscription
 while the button shows notifications on, else to subscribe with docket's key.
 Nothing for any other message, and without the button.
@@ -3292,7 +3206,7 @@ restoreReport saved names model =
         | page = model.page
         , sync = Sync.restored model.sync saved.sync
         , priorities = Priorities.restored model.priorities saved.priorities
-        , start = Start.restored model.start saved.start
+        , start = StartForm.restored model.start saved.start
         , pageBuild = model.pageBuild
         , pageCommit = model.pageCommit
         , newerPage = model.newerPage
@@ -3434,7 +3348,7 @@ encodeModelWithBoard board model =
             ++ encodeScreen model.screen
             ++ BacklogTab.encode model.backlogTab
             ++ encodeBoardArrived model.board.seq model.boardArrived
-            ++ encodeStart model.start
+            ++ StartForm.encode model.start
             ++ Removing.encodeRemoving model.removing
             ++ encodeScrollAwaitsSend model.scrollAwaitsSend
             ++ encodeLost model.lost
@@ -3530,15 +3444,6 @@ encodePush : Maybe Push.Found -> List ( String, Encode.Value )
 encodePush push =
     push
         |> Maybe.map (\found -> [ ( "push", Push.encodeFound found ) ])
-        |> Maybe.withDefault []
-
-
-{-| The start form and its start; nothing when it holds nothing.
--}
-encodeStart : Start.State -> List ( String, Encode.Value )
-encodeStart start =
-    Start.encode start
-        |> Maybe.map (\value -> [ ( "start", value ) ])
         |> Maybe.withDefault []
 
 
@@ -3785,7 +3690,7 @@ modelDecoder =
         |> andMap BacklogTab.decoder
         |> andMap (Decode.oneOf [ Decode.field "boardArrived" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
-        |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
+        |> andMap StartForm.decoder
         |> andMap Removing.savedRemovingDecoder
         |> andMap LastMessages.decoder
         |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
@@ -3931,32 +3836,14 @@ startEffects model =
         Nothing ->
             asksFor (changeAsk model.page) (Sync.toSend model.sync)
                 ++ asksFor (priorityAsk model.page) (Priorities.toSend model.priorities)
-                ++ asksFor (startAsk model.page) (Start.toSend model.start)
-                ++ (if model.start.shown && Start.unlisted model.start then
-                        [ askProjects model.page ]
+                ++ asksFor (StartForm.startAsk attempt model.page) (Start.toSend model.start.form)
+                ++ (if model.start.form.shown && Start.unlisted model.start.form then
+                        [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
 
                     else
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-{-| Whether the reply to a start leaves the form open without its projects: a
-refusal opens it, and a held start given back leaves it shown with none waiting.
--}
-needsProjects : Change.Reply -> Start.State -> Bool
-needsProjects reply start =
-    let
-        opened : Bool
-        opened =
-            case reply of
-                Change.Refused _ ->
-                    True
-
-                _ ->
-                    start.shown && start.wait == Nothing
-    in
-    opened && Start.unlisted start
 
 
 {-| The page's check for news of the board, which a page restoring a report
@@ -4000,16 +3887,6 @@ changeAsk page change =
 priorityAsk : String -> Priorities.Change -> Effect Msg
 priorityAsk page change =
     attempt change.id (Api.priorityRequest page change.id { project = change.project, id = change.bead } change.priority)
-
-
-startAsk : String -> Start.Pending -> Effect Msg
-startAsk page start =
-    attempt start.id (Api.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start })
-
-
-askProjects : String -> Effect Msg
-askProjects page =
-    Ask (Api.projectsRequest page) (Api.projectsResult >> ProjectsLoaded)
 
 
 {-| Does to the page what handling a message asks for, in order, and gives the
@@ -4058,19 +3935,22 @@ carry effect model =
             let
                 opened : Start.State
                 opened =
-                    Start.openOn selection model.start
+                    Start.openOn selection model.start.form
 
                 -- A waiting plain start is shown as it is, with its project
                 -- choices.
                 projects : List (Effect Msg)
                 projects =
-                    if model.start.wait /= Nothing && model.start.beads == Nothing then
-                        [ askProjects model.page ]
+                    if model.start.form.wait /= Nothing && model.start.form.beads == Nothing then
+                        [ Effect.map StartFormMsg (StartForm.askProjects model.page) ]
 
                     else
                         []
             in
-            ( { model | start = opened }, projects ++ [ focusStartForm opened ] )
+            ( { model | start = withForm opened model.start }, projects ++ [ StartForm.focusStartForm opened ] )
+
+        SendStart pending ->
+            ( model, [ StartForm.startAsk attempt model.page pending ] )
 
         BacklogTaken seq ->
             ( { model | priorities = Priorities.read seq model.priorities }, [ Do (Ports.screenRead "backlog") ] )
@@ -4532,7 +4412,7 @@ viewBar model =
                 , onOpen = TabOpened
                 }
         , hint = model.typing == Nothing && model.reporter.reporter == Nothing
-        , start = Piece.startButton { unsent = model.start.wait /= Nothing && not model.start.shown, onOpen = StartOpened }
+        , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
         , onReport = ReporterMsg Reporter.ReportOpened
         , reports =
             Reporter.reportsButton
@@ -4637,7 +4517,7 @@ viewReporter model =
 
           else
             text ""
-        , viewStart model.start
+        , StartForm.viewStart StartFormMsg model.start
         , Reporter.viewReportList
             { toMsg = ReporterMsg
             , onBead = \id -> PanelsMsg (Panels.BeadOpened id "")
@@ -4659,36 +4539,6 @@ viewKeyList screen =
 
     else
         Piece.keyList { onClose = KeyListClosed }
-
-
-{-| The start form; an empty node while it is hidden.
--}
-viewStart : Start.State -> Html Msg
-viewStart start =
-    if start.shown then
-        Piece.startBox
-            { projects = start.projects
-            , project = start.project
-            , mode = start.mode
-            , prompt = start.prompt
-            , beads = start.beads
-            , waiting = start.wait /= Nothing
-            , refused =
-                if start.blank then
-                    Just "a first prompt is needed"
-
-                else
-                    start.refused
-            , held = List.map (\refusal -> { project = refusal.start.project, why = refusal.why }) start.held
-            , onProject = StartProjectPicked
-            , onMode = StartModePicked
-            , onPrompt = StartPromptTyped
-            , onSubmit = StartSubmitted
-            , onClose = StartClosed
-            }
-
-    else
-        text ""
 
 
 viewBeadTitle : Model -> Html Msg

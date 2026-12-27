@@ -18,6 +18,7 @@ import Reporter
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import StackView exposing (Activity(..))
+import StartForm
 import Time
 import WorkTab
 
@@ -70,7 +71,7 @@ view noop =
                     (Piece.bar
                         { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
                         , hint = True
-                        , start = Piece.startButton { unsent = False, onOpen = noop }
+                        , start = StartForm.startButton { unsent = False, onOpen = noop }
                         , onReport = noop
                         , reports = Reporter.reportsButton { unhandled = 2, onPress = noop }
                         }

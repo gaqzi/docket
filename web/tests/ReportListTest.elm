@@ -12,6 +12,7 @@ import Main
 import Panels
 import Removing
 import Reporter
+import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -159,7 +160,7 @@ escape =
                 [ ( "the priority choices", [ Main.TabOpened "backlog", Main.BacklogTabMsg (BacklogTab.ChoicesOpened { project = "/w/alpha", id = "al-1" }) ], .backlogTab >> .choosing >> (/=) Nothing )
                 , ( "the key list", [ Main.KeyListToggled ], .keyList )
                 , ( "a bead's panel", [ Main.PanelsMsg (Panels.BeadOpened "dk-abc1" "") ], .panels >> .bead >> (/=) Nothing )
-                , ( "the start form", [ Main.StartOpened ], .start >> .shown )
+                , ( "the start form", [ Main.StartFormMsg StartForm.StartOpened ], .start >> .form >> .shown )
                 , ( "the report box", [ Main.ReporterMsg Reporter.ReportOpened ], .reporter >> .reporter >> (/=) Nothing )
                 , ( "a file's panel", [ Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing) ], .panels >> .file >> (/=) Nothing )
                 , ( "the question about removing a session", [ TestPage.boardLoaded Fixtures.board, Main.RemovingMsg (Removing.RemovePressed "s1") ], .removing >> (/=) Nothing )

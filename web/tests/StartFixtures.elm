@@ -13,6 +13,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import StartForm
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, checked, containing, disabled, exactText, id, tag, text)
 import TestPage exposing (apply, flags, viewing)
@@ -41,7 +42,7 @@ ticked =
 -}
 selected : Main.Model
 selected =
-    apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartModePicked "auto", Main.StartPromptTyped prompt ] ticked
+    apply [ Main.BacklogTabMsg BacklogTab.SelectionStartPressed, Main.StartFormMsg (StartForm.StartModePicked "auto"), Main.StartFormMsg (StartForm.StartPromptTyped prompt) ] ticked
 
 
 bothProjects : Main.Msg
@@ -99,7 +100,7 @@ postOf page change project firstPrompt =
 -}
 posted : String -> String -> String -> Main.Model -> Expectation
 posted page project firstPrompt model =
-    starts model Main.StartSubmitted
+    starts model (Main.StartFormMsg StartForm.StartSubmitted)
         |> List.map (\post -> ( List.map Tuple.second (List.filter (Tuple.first >> (==) "Docket-Page") post.headers), post.body ))
         |> Expect.equal [ ( [ page ], (postOf page "" project firstPrompt).body ) ]
 
@@ -176,11 +177,11 @@ start =
 filled : Main.Model
 filled =
     apply
-        [ Main.StartOpened
+        [ Main.StartFormMsg StartForm.StartOpened
         , listed
-        , Main.StartProjectPicked "docket"
-        , Main.StartModePicked "auto"
-        , Main.StartPromptTyped prompt
+        , Main.StartFormMsg (StartForm.StartProjectPicked "docket")
+        , Main.StartFormMsg (StartForm.StartModePicked "auto")
+        , Main.StartFormMsg (StartForm.StartPromptTyped prompt)
         ]
         start
 
@@ -189,7 +190,7 @@ filled =
 -}
 storedStart : Maybe String
 storedStart =
-    Main.unsentWritesFor filled Main.StartSubmitted
+    Main.unsentWritesFor filled (Main.StartFormMsg StartForm.StartSubmitted)
         |> List.foldl TestPage.storageWrite []
         |> Encode.list identity
         |> Encode.encode 0
@@ -267,12 +268,12 @@ prompt =
 
 unreachable : Main.Msg
 unreachable =
-    Main.ProjectsLoaded (Err "Cannot reach the server")
+    Main.StartFormMsg (StartForm.ProjectsLoaded (Err "Cannot reach the server"))
 
 
 listed : Main.Msg
 listed =
-    Main.ProjectsLoaded (Ok [ "docket", "shop" ])
+    Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket", "shop" ]))
 
 
 landed : Main.Msg
@@ -307,14 +308,14 @@ secondRefused =
 
 emptied : Main.Msg
 emptied =
-    Main.StartPromptTyped ""
+    Main.StartFormMsg (StartForm.StartPromptTyped "")
 
 
 {-| The owner empties the first prompt, closes the form with Esc and opens it.
 -}
 movedOn : List Main.Msg
 movedOn =
-    [ emptied, Main.EscapePressed, Main.StartOpened, listed ]
+    [ emptied, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, listed ]
 
 
 

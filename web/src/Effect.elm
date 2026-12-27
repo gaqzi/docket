@@ -37,6 +37,7 @@ type Effect msg
     | TakeBack -- the owner's undo
     | SetPriority Backlog.Ref Int
     | StartOn Start.Selection -- open the start form on the ticked beads
+    | SendStart Start.Pending -- send this start
     | BacklogTaken Int -- a read of the backlog was taken, with its seq
     | Say (Maybe String) -- what the page's notice holds from now on
     | StoreReports (List Encode.Value) -- operations on the stored reports, in order
@@ -78,6 +79,9 @@ map toMsg effect =
 
         StartOn selection ->
             StartOn selection
+
+        SendStart pending ->
+            SendStart pending
 
         BacklogTaken seq ->
             BacklogTaken seq

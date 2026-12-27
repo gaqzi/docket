@@ -10,6 +10,7 @@ import Http
 import Json.Encode as Encode
 import Main
 import StartFixtures exposing (Post, asStored, bothProjects, buttonMarked, buttonUnmarked, choices, editableHolding, editableWith, emptied, filled, flagsHolding, form, frozen, frozenHolding, landed, listed, movedOn, named, prompt, refusal, refused, reload, reloaded, reportOf, restoredFrom, secondRefusal, secondRefused, start, startPost, starts, storageAfter, storageAtLoad, storedStart, tickAlpha, ticksToStart, unreachable, valued, writesOf)
+import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -43,10 +44,10 @@ reloading =
                     |> Expect.all [ Query.hasNot [ id "start-box" ], buttonMarked ]
         , test "the button shows the form frozen with the stored start, and a submit posts nothing" <|
             \_ ->
-                apply [ Main.StartOpened, listed ] reloaded
+                apply [ Main.StartFormMsg StartForm.StartOpened, listed ] reloaded
                     |> Expect.all
                         [ frozen
-                        , \m -> Main.requestsFor m Main.StartSubmitted |> Expect.equal []
+                        , \m -> Main.requestsFor m (Main.StartFormMsg StartForm.StartSubmitted) |> Expect.equal []
                         ]
         , test "a refusal opens the form with the stored text, editable" <|
             \_ ->
@@ -68,8 +69,8 @@ reloading =
                     postedFromStorageAfter msgs =
                         starts (reload "page-2" (storageAfter msgs filled [])) Main.Started
                 in
-                ( postedFromStorageAfter [ Main.StartSubmitted ]
-                , postedFromStorageAfter [ Main.StartSubmitted, Main.ReloadPressed ]
+                ( postedFromStorageAfter [ Main.StartFormMsg StartForm.StartSubmitted ]
+                , postedFromStorageAfter [ Main.StartFormMsg StartForm.StartSubmitted, Main.ReloadPressed ]
                 )
                     |> Expect.equal
                         ( [ startPost "page-2" "page-1:s1" prompt ]
@@ -80,7 +81,7 @@ reloading =
                 let
                     lineShown : List Main.Msg
                     lineShown =
-                        [ Main.StartSubmitted, boardCheckFailed, boardCheckFailed ]
+                        [ Main.StartFormMsg StartForm.StartSubmitted, boardCheckFailed, boardCheckFailed ]
                 in
                 apply lineShown filled
                     |> Expect.all
@@ -114,11 +115,11 @@ waitingProject =
                         \_ ->
                             showsWaitingProject model
                 )
-                [ ( "after a reload, before the list arrives", apply [ Main.StartOpened ] reloaded )
-                , ( "after a reload, when the list cannot be fetched", apply [ Main.StartOpened, unreachable ] reloaded )
-                , ( "after a reload, when the list is empty", apply [ Main.StartOpened, Main.ProjectsLoaded (Ok []) ] reloaded )
-                , ( "after a reload, when the list lacks it", apply [ Main.StartOpened, Main.ProjectsLoaded (Ok [ "shop" ]) ] reloaded )
-                , ( "when a later list lacks it", apply [ Main.StartSubmitted, Main.EscapePressed, Main.StartOpened, Main.ProjectsLoaded (Ok [ "shop" ]) ] filled )
+                [ ( "after a reload, before the list arrives", apply [ Main.StartFormMsg StartForm.StartOpened ] reloaded )
+                , ( "after a reload, when the list cannot be fetched", apply [ Main.StartFormMsg StartForm.StartOpened, unreachable ] reloaded )
+                , ( "after a reload, when the list is empty", apply [ Main.StartFormMsg StartForm.StartOpened, Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [])) ] reloaded )
+                , ( "after a reload, when the list lacks it", apply [ Main.StartFormMsg StartForm.StartOpened, Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "shop" ])) ] reloaded )
+                , ( "when a later list lacks it", apply [ Main.StartFormMsg StartForm.StartSubmitted, Main.EscapePressed, Main.StartFormMsg StartForm.StartOpened, Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "shop" ])) ] filled )
                 ]
             )
         , describe "a list already held is kept when fetching it again fails"
@@ -126,11 +127,11 @@ waitingProject =
                 (\( name, msgs, stillHeld ) ->
                     test name <|
                         \_ ->
-                            apply (msgs ++ [ Main.StartClosed, Main.StartOpened, unreachable ]) filled
+                            apply (msgs ++ [ Main.StartFormMsg StartForm.StartClosed, Main.StartFormMsg StartForm.StartOpened, unreachable ]) filled
                                 |> stillHeld
                 )
                 [ ( "on a form not yet submitted", [], offersBothProjects )
-                , ( "on a waiting form", [ Main.StartSubmitted ], frozen )
+                , ( "on a waiting form", [ Main.StartFormMsg StartForm.StartSubmitted ], frozen )
                 ]
             )
         ]
@@ -159,8 +160,8 @@ severalStored =
             \_ ->
                 apply [ landed ] twoReloaded
                     |> Expect.all
-                        [ apply [ Main.StartClosed ] >> viewing >> buttonMarked
-                        , apply [ Main.StartOpened, listed ] >> frozenHolding "shop" "bypassPermissions" secondPrompt
+                        [ apply [ Main.StartFormMsg StartForm.StartClosed ] >> viewing >> buttonMarked
+                        , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> frozenHolding "shop" "bypassPermissions" secondPrompt
                         ]
         , test "closes the form and unmarks the button once both are confirmed" <|
             \_ ->
@@ -206,9 +207,9 @@ heldRefusals =
                         \_ ->
                             bothRefused
                                 |> Expect.all
-                                    [ apply (List.map Main.StartPromptTyped typed) >> editableHolding "docket" "auto" left refusal
+                                    [ apply (List.map (StartForm.StartPromptTyped >> Main.StartFormMsg) typed) >> editableHolding "docket" "auto" left refusal
                                     , \m ->
-                                        storageAfter (List.map Main.StartPromptTyped typed) m heldStorage
+                                        storageAfter (List.map (StartForm.StartPromptTyped >> Main.StartFormMsg) typed) m heldStorage
                                             |> List.map (Encode.encode 0)
                                             |> Expect.equal (List.map (Encode.encode 0) heldStorage)
                                     ]
@@ -223,31 +224,31 @@ heldRefusals =
                 (\( name, left, close ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.StartPromptTyped left ] bothRefused
+                            apply [ Main.StartFormMsg (StartForm.StartPromptTyped left) ] bothRefused
                                 |> Expect.all
                                     [ writesOf close >> Expect.equal []
-                                    , apply [ close ] >> writesOf Main.StartOpened >> Expect.equal [ "remove page-3:s1" ]
-                                    , apply [ close, Main.StartOpened, listed ] >> secondGivenBack
+                                    , apply [ close ] >> writesOf (Main.StartFormMsg StartForm.StartOpened) >> Expect.equal [ "remove page-3:s1" ]
+                                    , apply [ close, Main.StartFormMsg StartForm.StartOpened, listed ] >> secondGivenBack
                                     ]
                 )
                 [ ( "with Esc on an empty prompt", "", Main.EscapePressed )
                 , ( "with Esc on a blank prompt", "  ", Main.EscapePressed )
-                , ( "with its close button on an empty prompt", "", Main.StartClosed )
-                , ( "with its close button on a blank prompt", "  ", Main.StartClosed )
+                , ( "with its close button on an empty prompt", "", Main.StartFormMsg StartForm.StartClosed )
+                , ( "with its close button on a blank prompt", "  ", Main.StartFormMsg StartForm.StartClosed )
                 ]
             )
         , test "submitting the first shows it alone while it is sent, and its confirmation brings the second" <|
             \_ ->
                 bothRefused
                     |> Expect.all
-                        [ writesOf Main.StartSubmitted >> Expect.equal [ "add page-2:s1" ]
-                        , apply [ Main.StartSubmitted ] >> frozen
-                        , apply [ Main.StartSubmitted ] >> writesOf resubmitLanded >> List.sort >> Expect.equal [ "remove page-2:s1", "remove page-3:s1" ]
-                        , apply [ Main.StartSubmitted, resubmitLanded ] >> secondGivenBack
+                        [ writesOf (Main.StartFormMsg StartForm.StartSubmitted) >> Expect.equal [ "add page-2:s1" ]
+                        , apply [ Main.StartFormMsg StartForm.StartSubmitted ] >> frozen
+                        , apply [ Main.StartFormMsg StartForm.StartSubmitted ] >> writesOf resubmitLanded >> List.sort >> Expect.equal [ "remove page-2:s1", "remove page-3:s1" ]
+                        , apply [ Main.StartFormMsg StartForm.StartSubmitted, resubmitLanded ] >> secondGivenBack
                         ]
         , test "a refusal of the submitted one brings the older second first, then the submitted one with its new reason" <|
             \_ ->
-                apply [ Main.StartSubmitted ] bothRefused
+                apply [ Main.StartFormMsg StartForm.StartSubmitted ] bothRefused
                     |> Expect.all
                         [ writesOf resubmitRefused >> List.sort >> Expect.equal [ "remove page-3:s1", "replace page-2:s1" ]
                         , apply [ resubmitRefused ] >> secondGivenBack
@@ -260,12 +261,12 @@ heldRefusals =
                         \_ ->
                             apply [ close ] bothRefused
                                 |> Expect.all
-                                    [ writesOf Main.StartOpened >> Expect.equal []
-                                    , apply [ Main.StartOpened, listed ] >> editableHolding "docket" "auto" prompt refusal
+                                    [ writesOf (Main.StartFormMsg StartForm.StartOpened) >> Expect.equal []
+                                    , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> editableHolding "docket" "auto" prompt refusal
                                     ]
                 )
                 [ ( "with Esc on a prompt with text", Main.EscapePressed )
-                , ( "with its close button on a prompt with text", Main.StartClosed )
+                , ( "with its close button on a prompt with text", Main.StartFormMsg StartForm.StartClosed )
                 ]
             )
         , test "three refused starts are given back one at a time, oldest first" <|
@@ -286,8 +287,8 @@ heldRefusals =
                         , \m ->
                             starts m Main.Started
                                 |> Expect.equal [ { secondPost | headers = [ ( "Docket-Change", "page-3:s1" ), ( "Docket-Page", "page-4" ) ] } ]
-                        , apply [ Main.StartOpened, listed ] >> frozenHolding "shop" "bypassPermissions" secondPrompt
-                        , apply [ Main.StartOpened, listed ] >> form >> Query.hasNot [ dataPart "refused" ]
+                        , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> frozenHolding "shop" "bypassPermissions" secondPrompt
+                        , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> form >> Query.hasNot [ dataPart "refused" ]
                         , apply [ secondLanded, listed ] >> editableWith refusal
                         ]
         , test "a reload with none waiting shows the form at once on the oldest held start, editable, sends nothing and keeps the later one held" <|
@@ -350,14 +351,14 @@ restoredPages =
     describe "a page restored from a report"
         [ test "draws the waiting form and never sends its start" <|
             \_ ->
-                restoredFrom (apply [ Main.StartSubmitted ] filled)
+                restoredFrom (apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled)
                     |> Expect.all
                         [ frozen
                         , ticksToStart >> Tuple.second >> Expect.equal []
                         ]
         , test "draws a refused form with its refusal" <|
             \_ ->
-                restoredFrom (apply [ Main.StartSubmitted, refused ] filled)
+                restoredFrom (apply [ Main.StartFormMsg StartForm.StartSubmitted, refused ] filled)
                     |> editableWith refusal
         , test "leaves a start in storage alone" <|
             \_ ->
@@ -385,12 +386,12 @@ restoredPages =
                             restoredFrom bothRefused
                                 |> apply [ emptied, close ]
                                 |> Expect.all
-                                    [ writesOf Main.StartOpened >> Expect.equal []
-                                    , apply [ Main.StartOpened, listed ] >> secondGivenBack
+                                    [ writesOf (Main.StartFormMsg StartForm.StartOpened) >> Expect.equal []
+                                    , apply [ Main.StartFormMsg StartForm.StartOpened, listed ] >> secondGivenBack
                                     ]
                 )
                 [ ( "closed with Esc", Main.EscapePressed )
-                , ( "closed with its close button", Main.StartClosed )
+                , ( "closed with its close button", Main.StartFormMsg StartForm.StartClosed )
                 ]
             )
         ]
@@ -407,9 +408,9 @@ heldLines =
                             model
                                 |> heldReads lines
                 )
-                [ ( "none held", apply [ Main.StartSubmitted, refused ] filled, [] )
+                [ ( "none held", apply [ Main.StartFormMsg StartForm.StartSubmitted, refused ] filled, [] )
                 , ( "under another refused start", bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
-                , ( "while another start waits", apply [ Main.StartSubmitted ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
+                , ( "while another start waits", apply [ Main.StartFormMsg StartForm.StartSubmitted ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "while a queued start waits", apply [ refused, listed ] twoReloaded, [ "A start in docket was refused: " ++ refusal ] )
                 , ( "on a form opened from a selection", apply [ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] bothRefused, [ "A start in shop was refused: " ++ secondRefusal ] )
                 , ( "two held"
@@ -425,8 +426,8 @@ heldLines =
                         \_ ->
                             apply ([ Main.TabOpened "backlog", bothProjects, tickAlpha "al-1", Main.BacklogTabMsg BacklogTab.SelectionStartPressed ] ++ msgs) bothRefused
                                 |> Expect.all
-                                    [ writesOf Main.StartOpened >> Expect.equal []
-                                    , apply [ Main.StartOpened, listed ]
+                                    [ writesOf (Main.StartFormMsg StartForm.StartOpened) >> Expect.equal []
+                                    , apply [ Main.StartFormMsg StartForm.StartOpened, listed ]
                                         >> Expect.all
                                             [ form >> Query.find [ id "start-prompt" ] >> Query.has [ valued prompt ]
                                             , heldReads [ "A start in shop was refused: " ++ secondRefusal ]
@@ -434,7 +435,7 @@ heldLines =
                                     ]
                 )
                 [ ( "closed with Esc", [ Main.EscapePressed ] )
-                , ( "closed with its close button", [ Main.StartClosed ] )
+                , ( "closed with its close button", [ Main.StartFormMsg StartForm.StartClosed ] )
                 , ( "left open", [] )
                 ]
             )
@@ -472,7 +473,7 @@ twoReloaded =
 
 twoStored : List Encode.Value
 twoStored =
-    (Main.unsentWritesFor filled Main.StartSubmitted
+    (Main.unsentWritesFor filled (Main.StartFormMsg StartForm.StartSubmitted)
         ++ submittedInTab "page-3" "shop" "bypassPermissions" secondPrompt
     )
         |> List.foldl TestPage.storageWrite []
@@ -496,14 +497,14 @@ submittedInTab page project mode firstPrompt =
             Main.init { flags | page = page }
                 |> Tuple.first
                 |> apply
-                    [ Main.StartOpened
+                    [ Main.StartFormMsg StartForm.StartOpened
                     , listed
-                    , Main.StartProjectPicked project
-                    , Main.StartModePicked mode
-                    , Main.StartPromptTyped firstPrompt
+                    , Main.StartFormMsg (StartForm.StartProjectPicked project)
+                    , Main.StartFormMsg (StartForm.StartModePicked mode)
+                    , Main.StartFormMsg (StartForm.StartPromptTyped firstPrompt)
                     ]
     in
-    Main.unsentWritesFor tab Main.StartSubmitted
+    Main.unsentWritesFor tab (Main.StartFormMsg StartForm.StartSubmitted)
 
 
 {-| Storage with two refused starts held and none waiting: the second tab's and,

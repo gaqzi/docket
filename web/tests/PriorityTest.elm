@@ -18,6 +18,7 @@ import Main
 import Panels
 import Reporter
 import Set
+import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -386,14 +387,14 @@ startForm =
                                     , escape >> escape >> viewing >> Query.hasNot [ Test.Html.Selector.id "start-box" ]
                                     ]
                 )
-                [ { name = "a waiting form, opened again over the choices", before = startSubmitted ++ [ Main.StartClosed ], after = [ Main.StartOpened ], typedIn = onStartForm }
+                [ { name = "a waiting form, opened again over the choices", before = startSubmitted ++ [ Main.StartFormMsg StartForm.StartClosed ], after = [ Main.StartFormMsg StartForm.StartOpened ], typedIn = onStartForm }
                 , { name = "a form being written", before = startWritten, after = [], typedIn = inPrompt }
                 ]
             )
         , test "once the form of a waiting start is closed, j, k, p and a digit move the focus and set a priority" <|
             \_ ->
                 three
-                    |> apply (startSubmitted ++ [ Main.StartClosed ])
+                    |> apply (startSubmitted ++ [ Main.StartFormMsg StartForm.StartClosed ])
                     |> keys [ "j", "j", "k", "j", "p", "4" ]
                     |> Expect.all
                         [ focusedIs "al-2" 3
@@ -818,11 +819,11 @@ keeping =
 -}
 startWritten : List Main.Msg
 startWritten =
-    [ Main.StartOpened
-    , Main.ProjectsLoaded (Ok [ "docket" ])
-    , Main.StartProjectPicked "docket"
-    , Main.StartModePicked "auto"
-    , Main.StartPromptTyped "fix it"
+    [ Main.StartFormMsg StartForm.StartOpened
+    , Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ]))
+    , Main.StartFormMsg (StartForm.StartProjectPicked "docket")
+    , Main.StartFormMsg (StartForm.StartModePicked "auto")
+    , Main.StartFormMsg (StartForm.StartPromptTyped "fix it")
     ]
 
 
@@ -830,7 +831,7 @@ startWritten =
 -}
 startSubmitted : List Main.Msg
 startSubmitted =
-    startWritten ++ [ Main.StartSubmitted ]
+    startWritten ++ [ Main.StartFormMsg StartForm.StartSubmitted ]
 
 
 inAlpha : String -> { project : String, id : String }

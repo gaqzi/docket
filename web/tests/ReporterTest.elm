@@ -17,6 +17,7 @@ import RecordShape
 import Rename
 import Reporter
 import RichText
+import StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -804,7 +805,7 @@ historyRows =
       , kept = [ "ReportTyped" ]
       }
     , { name = "a run of typing a start's prompt is one step"
-      , sent = [ Main.StartPromptTyped "f", Main.StartPromptTyped "fi" ]
+      , sent = [ Main.StartFormMsg (StartForm.StartPromptTyped "f"), Main.StartFormMsg (StartForm.StartPromptTyped "fi") ]
       , kept = [ "StartPromptTyped" ]
       }
     , { name = "a run of typing the backlog's labels is one step"

@@ -6,6 +6,7 @@ for as long as the stack stands.
 -}
 
 import Board exposing (Status(..))
+import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
@@ -537,9 +538,9 @@ changed seq sessions =
 loaded : List Board.Session -> Main.Model
 loaded sessions =
     apply
-        [ Main.ClockRead 0
+        [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 sessions)
-        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 

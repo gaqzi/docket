@@ -6,6 +6,7 @@ threads is open, parked, or answered and not yet sent, and at no other time.
 
 import Api
 import Board exposing (Status(..))
+import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -345,9 +346,9 @@ boardOf seq running sessions =
 loaded : List Board.Running -> List Board.Session -> Main.Model
 loaded running sessions =
     apply
-        [ Main.ClockRead 0
+        [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
         , TestPage.boardLoaded (boardOf 1 running sessions)
-        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
         ]
         TestPage.fresh
 

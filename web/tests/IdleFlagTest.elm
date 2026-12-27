@@ -10,6 +10,7 @@ line says so in that flag's place.
 -}
 
 import Board exposing (Status(..))
+import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -65,9 +66,9 @@ zoned =
                                 Fixtures.session []
                         in
                         apply
-                            (Main.ClockRead row.offset
+                            (Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
                                 :: TestPage.boardLoaded (boardOf 1 [ { base | idleSince = Just row.since } ])
-                                :: (row.replied |> Maybe.map (Main.ReplyTimed >> List.singleton) |> Maybe.withDefault [])
+                                :: (row.replied |> Maybe.map (BoardReads.ReplyTimed >> Main.BoardReadsMsg >> List.singleton) |> Maybe.withDefault [])
                                 ++ [ Main.TabOpened "work" ]
                             )
                             TestPage.fresh
@@ -175,9 +176,9 @@ stuckTimes =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Main.ClockRead row.offset
+                            [ Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
                             , TestPage.boardLoaded (runsBoard 1 (decodedRuns row.at) [] [ scheduled ])
-                            , Main.ReplyTimed row.replied
+                            , Main.BoardReadsMsg (BoardReads.ReplyTimed row.replied)
                             , Main.TabOpened "work"
                             ]
                             TestPage.fresh
@@ -258,7 +259,7 @@ runsBoard seq runs running sessions =
 -}
 loadedBoard : Board.Board -> Main.Model
 loadedBoard shown =
-    apply [ Main.ClockRead 0, TestPage.boardLoaded shown, Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] TestPage.fresh
+    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded shown, Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
 
 
 marked : Selector
@@ -320,7 +321,7 @@ replied to at 19:44 on 25 December.
 -}
 loaded : List Board.Session -> Main.Model
 loaded sessions =
-    apply [ Main.ClockRead 0, TestPage.boardLoaded (boardOf 1 sessions), Main.ReplyTimed (at 19 44), Main.TabOpened "work" ] TestPage.fresh
+    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)), Main.TabOpened "work" ] TestPage.fresh
 
 
 statusReads : String -> Main.Model -> Expectation

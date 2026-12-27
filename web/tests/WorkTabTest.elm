@@ -2,6 +2,7 @@ module WorkTabTest exposing (suite)
 
 import BeadTitles
 import Board exposing (Status(..))
+import BoardReads
 import Dict
 import Expect
 import Fixtures exposing (card, emptyBoard)
@@ -162,7 +163,7 @@ suite =
 
                 dispatchLoaded : List Main.Msg
                 dispatchLoaded =
-                    [ Main.ClockRead 0
+                    [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
                     , TestPage.boardLoaded { emptyBoard | units = [ dispatch ] }
                     ]
              in
@@ -176,9 +177,9 @@ suite =
                                 |> Query.find [ dataPart "progress" ]
                                 |> Query.has [ exactText row.want ]
                 )
-                [ { name = "the first reply", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
-                , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.BoardUnchanged, Main.ReplyTimed (at (10 * 60 + 20)) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you · no estimate until the next story is done" }
-                , { name = "a tick with no reply does not", msgs = [ Main.ReplyTimed (at (10 * 60 + 10)), Main.Tick ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                [ { name = "the first reply", msgs = [ Main.BoardReadsMsg (BoardReads.ReplyTimed (at (10 * 60 + 10))) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a later reply of an unchanged board moves it on", msgs = [ Main.BoardReadsMsg (BoardReads.ReplyTimed (at (10 * 60 + 10))), Main.BoardReadsMsg BoardReads.BoardUnchanged, Main.BoardReadsMsg (BoardReads.ReplyTimed (at (10 * 60 + 20))) ], want = "dk-9.2 · 1 of 4 stories done · 2 h 20 min worked · 25 min waiting on you · no estimate until the next story is done" }
+                , { name = "a tick with no reply does not", msgs = [ Main.BoardReadsMsg (BoardReads.ReplyTimed (at (10 * 60 + 10))), Main.BoardReadsMsg BoardReads.Tick ], want = "dk-9.2 · 1 of 4 stories done · 2 h 10 min worked · 25 min waiting on you · no estimate until the next story is done" }
                 ]
             )
         , test "clicking a unit's line sends UnitToggled with its project and unit" <|

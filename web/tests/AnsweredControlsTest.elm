@@ -10,6 +10,7 @@ The mockup board's stack count is read here too, beside its board.
 -}
 
 import Board exposing (Status(..))
+import BoardReads
 import Expect
 import Fixtures exposing (emptyBoard, emptyDetail, emptySession)
 import Html.Attributes
@@ -363,7 +364,7 @@ listening =
             , { name = "no press once a changed pick is undone back to the earlier one", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
             , { name = "no press once a park of an answered card is undone", msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), landed 1, undoable [ parked "c1" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
             , { name = "no press once an answer to a parked card is undone", msgs = [ changed [ parked "c1" ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (parked "c1"), start = False, release = False }
-            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.ThreadsMsg (Threads.TypedChanged "c1" "Round none "), Main.ThreadsMsg (Threads.TypedUsed "c1"), landed 1, Main.BoardUnchanged ], start = False, release = False }
+            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.ThreadsMsg (Threads.TypedChanged "c1" "Round none "), Main.ThreadsMsg (Threads.TypedUsed "c1"), landed 1, Main.BoardReadsMsg BoardReads.BoardUnchanged ], start = False, release = False }
             , { name = "the release while a focused answered card is held", msgs = pressedAway, start = False, release = True }
             , { name = "the release while a card is held without controls", msgs = pressedOnto, start = True, release = True }
             , { name = "no release once that press has ended", msgs = pressedAway ++ [ Main.PressMsg Press.PressEnded ], start = False, release = False }

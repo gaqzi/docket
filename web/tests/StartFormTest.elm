@@ -5,6 +5,7 @@ threads' changes, and docket's answer.
 -}
 
 import Api
+import BoardReads
 import Browser.Events
 import Expect exposing (Expectation)
 import Fixtures
@@ -456,7 +457,7 @@ replies =
 
 comeBack : Main.Msg
 comeBack =
-    Main.VisibilityChanged Browser.Events.Visible
+    Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible)
 
 
 pick : Main.Msg

@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, asksReplyTime, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, boardResponse, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -6,6 +6,7 @@ docket's replies, storage and requests.
 
 import Api
 import Board
+import BoardReads
 import CardView
 import Change
 import Effect
@@ -99,9 +100,16 @@ viewing model =
     Main.view model |> Query.fromHtml
 
 
+{-| What the page makes of the board's answer.
+-}
+boardResponse : Http.Response String -> Main.Msg
+boardResponse =
+    BoardReads.boardResponse >> Main.BoardReadsMsg
+
+
 boardLoadedWith : Maybe String -> Result Http.Error Board.Board -> Main.Msg
 boardLoadedWith tag result =
-    Main.BoardLoaded tag result
+    Main.BoardReadsMsg (BoardReads.BoardLoaded tag result)
 
 
 {-| A first read of this board, without a tag.
@@ -113,7 +121,7 @@ boardLoaded board =
 
 boardChangedWith : Maybe String -> Board.Board -> Main.Msg
 boardChangedWith tag board =
-    Main.BoardChanged tag board
+    Main.BoardReadsMsg (BoardReads.BoardChanged tag board)
 
 
 {-| A change to this board, without a tag.
@@ -141,6 +149,22 @@ replyRefused changeId why =
 replyFailed : String -> Main.Msg
 replyFailed changeId =
     changeReplied changeId Change.Failed
+
+
+{-| Whether the message has this page read the clock for its reply.
+-}
+asksReplyTime : Main.Model -> Main.Msg -> Bool
+asksReplyTime model msg =
+    Main.effectsOf model msg
+        |> List.any
+            (\effect ->
+                case effect of
+                    Effect.TimeReply ->
+                        True
+
+                    _ ->
+                        False
+            )
 
 
 {-| The card the message has the page scroll to and how.

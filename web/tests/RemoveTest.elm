@@ -9,6 +9,7 @@ Session s1 has card c1 open and card c2 answered, not sent; s2 has card c5.
 
 import Api
 import Board
+import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard, emptyUnit)
@@ -1227,7 +1228,7 @@ removedReply seq session =
     ("{\"seq\":" ++ String.fromInt seq ++ ",\"sessions\":[{\"session\":\"" ++ session ++ "\",\"project\":\"/work/p\",\"cards\":[],\"removed\":true}]}")
         |> Decode.decodeString Board.decoder
         |> Result.map TestPage.boardChanged
-        |> Result.withDefault Main.BoardUnchanged
+        |> Result.withDefault (Main.BoardReadsMsg BoardReads.BoardUnchanged)
 
 
 {-| A whole board at the page's first seq that the page draws again, as its home

@@ -3,6 +3,7 @@ module ReportListTest exposing (suite)
 import Backlog
 import BacklogTab
 import Board
+import BoardReads
 import Expect
 import Fixtures exposing (emptyBoard)
 import Http
@@ -279,8 +280,8 @@ lines =
                     test name <|
                         \_ ->
                             opened [ """{"id":"r1","at":""" ++ String.fromInt at ++ ""","text":"x"}""" ] []
-                                |> update (Main.ClockRead offset)
-                                |> update (Main.ReplyTimed (Time.millisToPosix now))
+                                |> update (Main.BoardReadsMsg (BoardReads.ClockRead offset))
+                                |> update (Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix now)))
                                 |> viewing
                                 |> line
                                 |> partReads "at" want
@@ -545,7 +546,7 @@ backlogArrives reportBeads =
 -}
 atToday : Main.Model
 atToday =
-    update (Main.ReplyTimed (Time.millisToPosix today)) fresh
+    update (Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix today))) fresh
 
 
 listPage : List String -> List String -> Main.Model

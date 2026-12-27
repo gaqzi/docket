@@ -9,6 +9,7 @@ import Backlog
 import BacklogTab
 import BeadTitles
 import Board exposing (Status(..))
+import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBacklog, emptyDetail, emptyItem, emptyProject, emptySession, emptyUnit)
@@ -443,7 +444,7 @@ shared =
                     test row.name <|
                         \_ ->
                             opened "board"
-                                |> apply (Main.PageServed "build-2" Main.BoardUnchanged :: busy ++ row.msgs)
+                                |> apply (Main.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged) :: busy ++ row.msgs)
                                 |> viewing
                                 |> Expect.all
                                     [ Query.children [ dataPiece "bar" ] >> Query.count (Expect.equal 1)

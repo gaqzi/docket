@@ -7,6 +7,7 @@ reply leaves; and how the Work line says the session's landing goes.
 
 import Api
 import Board
+import BoardReads
 import Dict
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
@@ -893,7 +894,7 @@ onWork : List Board.Running -> List Board.Session -> Main.Model
 onWork running sessions =
     apply
         [ TestPage.boardLoaded (workBoard 1 running [] sessions)
-        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
         , Main.TabOpened "work"
         ]
         TestPage.fresh

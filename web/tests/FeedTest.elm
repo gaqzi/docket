@@ -6,6 +6,7 @@ its way to docket, and the feed in the board and in a report.
 
 import Api
 import Board
+import BoardReads
 import Expect exposing (Expectation)
 import Fixtures
 import Html.Attributes
@@ -148,9 +149,9 @@ times =
                 test row.name <|
                     \_ ->
                         apply
-                            [ Main.ClockRead row.offset
+                            [ Main.BoardReadsMsg (BoardReads.ClockRead row.offset)
                             , loaded [ { first | at = row.at } ]
-                            , Main.ReplyTimed (on 2 15 0)
+                            , Main.BoardReadsMsg (BoardReads.ReplyTimed (on 2 15 0))
                             , toFeed
                             ]
                             TestPage.fresh

@@ -1,6 +1,7 @@
 module IdleRemoveTest exposing (suite)
 
 import Board exposing (Status(..))
+import BoardReads
 import Expect
 import Fixtures
 import Html.Attributes
@@ -226,7 +227,7 @@ idleRemoved =
                 removedOnStack =
                     apply
                         [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                        , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+                        , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
                         , Main.RemovingMsg (Removing.RemovePressed "s1")
                         , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                         , refused
@@ -284,7 +285,7 @@ idleRemoved =
                 in
                 Main.init { flags | page = "page-2", view = "work", unsent = Just (Encode.encode 0 (Encode.list identity held)) }
                     |> Tuple.first
-                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ]
+                    |> apply [ idleBoard 1 [ idleRunning ] [ idleFlagged ] [], Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ]
                     |> Expect.all
                         [ statusReads "idle since 10:42" True
                         , idleAbout >> Query.hasNot [ dataPart "removed" ]
@@ -442,7 +443,7 @@ refusedThenCleared =
         fromStack =
             apply
                 [ idleBoard 1 [ idleRunning ] [ idleWithThread ] []
-                , Main.ReplyTimed (Time.millisToPosix 1798207140000)
+                , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000))
                 , Main.RemovingMsg (Removing.RemovePressed "s1")
                 , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                 , Main.TabOpened "work"

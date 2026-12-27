@@ -5,6 +5,7 @@ module StepNameTest exposing (suite)
 
 import BacklogTab
 import BeadTitles
+import BoardReads
 import Browser.Events
 import ConnectionRecord
 import Expect
@@ -38,7 +39,7 @@ suite =
                 [ ( Main.Started, "Started" )
                 , ( TestPage.boardLoaded Fixtures.board, "BoardLoaded" )
                 , ( TestPage.boardChanged Fixtures.board, "BoardChanged" )
-                , ( Main.BoardUnchanged, "BoardUnchanged" )
+                , ( Main.BoardReadsMsg BoardReads.BoardUnchanged, "BoardUnchanged" )
                 , ( Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), "AnswerPressed" )
                 , ( Main.ThreadsMsg (Threads.LaterPressed "c1"), "LaterPressed" )
                 , ( Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"), "TypedChanged" )
@@ -51,7 +52,7 @@ suite =
                 , ( Main.RemovingMsg (Removing.RemovePressed "s1"), "RemovePressed" )
                 , ( Main.RemovingMsg (Removing.RemoveConfirmed "s1"), "RemoveConfirmed" )
                 , ( Main.RemovingMsg Removing.RemoveDeclined, "RemoveDeclined" )
-                , ( Main.Tick, "Tick" )
+                , ( Main.BoardReadsMsg BoardReads.Tick, "Tick" )
                 , ( Main.BacklogTabMsg BacklogTab.BacklogTick, "BacklogTick" )
                 , ( Main.BacklogTabMsg (BacklogTab.BacklogLoaded (Err "no")), "BacklogLoaded" )
                 , ( Main.BacklogTabMsg (BacklogTab.BeadFocused bead), "BeadFocused" )
@@ -60,8 +61,8 @@ suite =
                 , ( Main.BacklogTabMsg BacklogTab.ChoicesClosed, "ChoicesClosed" )
                 , ( Main.BacklogTabMsg (BacklogTab.PriorityChosen bead 1), "PriorityChosen" )
                 , ( Main.TabOpened "backlog", "TabOpened" )
-                , ( Main.ClockRead 60, "ClockRead" )
-                , ( Main.ReplyTimed (Time.millisToPosix 1), "ReplyTimed" )
+                , ( Main.BoardReadsMsg (BoardReads.ClockRead 60), "ClockRead" )
+                , ( Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1)), "ReplyTimed" )
                 , ( Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True), "DetailToggled" )
                 , ( Main.ThreadsMsg (Threads.BriefingToggled "s1" "shop-42" True), "BriefingToggled" )
                 , ( Main.ThreadsMsg (Threads.WaitingToggled "s1" True), "WaitingToggled" )
@@ -138,7 +139,7 @@ suite =
                 , ( Main.TopBarMsg (TopBar.PushTurnedOn device), "PushTurnedOn" )
                 , ( Main.TopBarMsg (TopBar.PushTurnedOff device), "PushTurnedOff" )
                 , ( Main.ReloadPressed, "ReloadPressed" )
-                , ( Main.VisibilityChanged Browser.Events.Visible, "VisibilityChanged" )
+                , ( Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible), "VisibilityChanged" )
                 , ( Main.StartFormMsg StartForm.StartOpened, "StartOpened" )
                 , ( Main.StartFormMsg StartForm.StartClosed, "StartClosed" )
                 , ( Main.StartFormMsg (StartForm.ProjectsLoaded (Ok [ "docket" ])), "ProjectsLoaded" )
@@ -155,11 +156,11 @@ suite =
             )
         , test "a reply that names the page served is named as the reply" <|
             \_ ->
-                TestPage.stepName (Main.PageServed "build-2" Main.BoardUnchanged)
+                TestPage.stepName (Main.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged))
                     |> Expect.equal "BoardUnchanged"
         , test "a timed reply is named as the reply" <|
             \_ ->
-                TestPage.stepName (Main.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } Main.BoardUnchanged)
+                TestPage.stepName (Main.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix 1, ended = Time.millisToPosix 2 } BoardReads.BoardUnchanged))
                     |> Expect.equal "BoardUnchanged"
         ]
 

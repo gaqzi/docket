@@ -9,19 +9,28 @@ Every part of the page that has a module has an `update` of this shape:
 
 `Context` is a record of what the part reads and does not own; `Msg` and
 `State` are the part's. A part that reads nothing of the page takes no
-`Context`.
+`Context`. A part with no state of its own, as FeedTab, takes and gives no
+`State`.
+
+Two parts give something else. `BoardReads.update` also gives a `Came`, what the
+reply brought: Main.elm acts on it, as it alone puts a new board in place and
+writes the queue and the notice. `ConnectionRecord.update` gives the record and
+the run a test is then due for, and no effects: this module imports that one for
+`CheckEnded`, so that one cannot import this.
 
 -}
 
 import Api
 import Backlog
 import Change
+import ConnectionRecord
 import Http
 import Json.Encode as Encode
 import Outbox
 import Ports
 import Scroll
 import Start
+import Time
 
 
 {-| What has nothing to do gives no effect, never `Do Cmd.none`: once mapped it
@@ -30,6 +39,8 @@ no longer equals `Cmd.none`, which the tests compare with.
 type Effect msg
     = Ask Api.Request (Http.Response String -> msg)
     | CheckBoard -- the board's check, timed by the clock before and after
+    | TimeReply -- a good board reply came: read the clock for when
+    | CheckEnded { sent : Time.Posix, ended : Time.Posix } (Maybe ConnectionRecord.Outcome) -- a check ran, and how it failed
     | Do (Cmd ()) -- sends nothing back and no test looks into it: a focus, a port
     | Run (Cmd msg) -- a command whose answer is a message
     | Made Change.Draft -- the owner made this change
@@ -57,6 +68,12 @@ map toMsg effect =
 
         CheckBoard ->
             CheckBoard
+
+        TimeReply ->
+            TimeReply
+
+        CheckEnded times failure ->
+            CheckEnded times failure
 
         Do cmd ->
             Do cmd

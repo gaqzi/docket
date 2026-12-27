@@ -7,6 +7,7 @@ serves.
 -}
 
 import Board
+import BoardReads
 import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -616,7 +617,7 @@ December.
 -}
 loaded : List ( Board.Session, About ) -> Main.Model
 loaded sessions =
-    apply [ Main.ClockRead 0, TestPage.boardLoaded (boardOf 1 sessions), Main.ReplyTimed (at 19 44) ] TestPage.fresh
+    apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), TestPage.boardLoaded (boardOf 1 sessions), Main.BoardReadsMsg (BoardReads.ReplyTimed (at 19 44)) ] TestPage.fresh
 
 
 changed : List ( Board.Session, About ) -> Main.Msg

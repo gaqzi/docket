@@ -1,6 +1,7 @@
 module IdleFixtures exposing (eachAbout, headersMarked, idleAbout, idleAt, idleBoard, idleFlagged, idleInTwo, idleRunning, idleStart, idleWith, idleWorkLine, nothingAbout, statusReads, unitEnterEvent, workTabReads)
 
 import Board
+import BoardReads
 import Expect
 import Fixtures exposing (emptyBoard)
 import Html.Attributes
@@ -68,7 +69,7 @@ idleBoard seq running sessions units =
 
 idleWith : List Board.Running -> List Board.Session -> Main.Model
 idleWith running sessions =
-    apply [ idleBoard 1 running sessions [], Main.ReplyTimed (Time.millisToPosix 1798207140000) ] onWork
+    apply [ idleBoard 1 running sessions [], Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1798207140000)) ] onWork
 
 
 idleStart : Main.Model

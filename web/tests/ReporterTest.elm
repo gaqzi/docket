@@ -3,6 +3,7 @@ module ReporterTest exposing (suite)
 import Api
 import BacklogTab
 import Board
+import BoardReads
 import Dict
 import Expect
 import Fixtures exposing (cardWithDetail, emptyBoard, emptyUnit)
@@ -440,7 +441,7 @@ suite =
             , test "polls for the present board" <|
                 \_ ->
                     update (Main.ReportLoaded tooOld) restoring
-                        |> (\m -> Main.requestsFor m Main.Tick)
+                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
             , test "asks for the present board at once" <|
                 \_ ->
@@ -547,7 +548,7 @@ suite =
                         |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
             , test "leaves out the message history" <|
                 \_ ->
-                    update Main.Tick withTypedAndDetail
+                    update (Main.BoardReadsMsg BoardReads.Tick) withTypedAndDetail
                         |> Main.encodeModel
                         |> Encode.encode 0
                         |> Expect.equal (Encode.encode 0 (Main.encodeModel withTypedAndDetail))
@@ -573,43 +574,43 @@ suite =
         , describe "boardResponse"
             [ test "a 304 is BoardUnchanged" <|
                 \_ ->
-                    Main.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 304, statusText = "Not Modified" } "")
-                        |> Expect.equal Main.BoardUnchanged
+                    TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 304, statusText = "Not Modified" } "")
+                        |> Expect.equal (Main.BoardReadsMsg BoardReads.BoardUnchanged)
             , test "a 500 is a failed load with no tag" <|
                 \_ ->
-                    Main.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
+                    TestPage.boardResponse (Http.BadStatus_ { metadata200 | statusCode = 500, statusText = "Internal Server Error" } "")
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Err (Http.BadStatus 500)))
             , test "a network error is a failed load with no tag" <|
                 \_ ->
-                    Main.boardResponse Http.NetworkError_
+                    TestPage.boardResponse Http.NetworkError_
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Err Http.NetworkError))
             , test "a timeout is a failed load with no tag" <|
                 \_ ->
-                    Main.boardResponse Http.Timeout_
+                    TestPage.boardResponse Http.Timeout_
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Err Http.Timeout))
             , test "a 200 marked whole is the board loaded, with its etag header" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } boardJson)
                         |> Expect.equal (TestPage.boardLoadedWith (Just "\"a1b2c3d4e5f60718\"") (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 not marked whole is the changes, with its etag header" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f60718\"" ) ] } changesJson)
                         |> Expect.equal (TestPage.boardChangedWith (Just "\"a1b2c3d4e5f60718\"") changes)
             , test "changes whose etag is not a quoted 16 hex digit tag carry no tag" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } changesJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } changesJson)
                         |> Expect.equal (TestPage.boardChangedWith Nothing changes)
             , test "a 200 whose etag is not a quoted 16 hex digit tag carries the board and no tag" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "*" ) ] } boardJson)
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters with a newline inside the quotes carries no tag" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"a1b2c3d4e5f6071\n\"" ) ] } boardJson)
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             , test "a 200 whose etag is 18 characters of upper case hex carries no tag" <|
                 \_ ->
-                    Main.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
+                    TestPage.boardResponse (Http.GoodStatus_ { metadata200 | headers = Dict.fromList [ ( "etag", "\"A1B2C3D4E5F60718\"" ) ] } boardJson)
                         |> Expect.equal (TestPage.boardLoadedWith Nothing (Ok { emptyBoard | sessions = [ Fixtures.session [ Fixtures.cardWithDetail ] ] }))
             ]
         , describe "restoring page"
@@ -619,12 +620,12 @@ suite =
                         |> Expect.equal [ Api.reportFetchRequest "page-1" "r1" ]
             , test "a tick requests nothing" <|
                 \_ ->
-                    Main.requestsFor restoring Main.Tick
+                    Main.requestsFor restoring (Main.BoardReadsMsg BoardReads.Tick)
                         |> Expect.equal []
             , test "once a report is loaded the page polls the board again, from the saved board's seq" <|
                 \_ ->
                     update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
-                        |> (\m -> Main.requestsFor m Main.Tick)
+                        |> (\m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick))
                         |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
             , test "actions still work on a restored page" <|
                 \_ ->
@@ -646,7 +647,7 @@ suite =
                     in
                     Expect.all
                         [ \m -> Main.requestsFor m Main.Started |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing, Api.backlogRequest "page-1" ]
-                        , \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
+                        , \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 0 Nothing ]
                         ]
                         failed
             ]
@@ -771,11 +772,11 @@ historyRows =
       , sent =
             [ Main.Started
             , load 1
-            , Main.Tick
-            , Main.BoardUnchanged
-            , Main.ReplyTimed (Time.millisToPosix 1)
-            , Main.Tick
-            , Main.BoardUnchanged
+            , Main.BoardReadsMsg BoardReads.Tick
+            , Main.BoardReadsMsg BoardReads.BoardUnchanged
+            , Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix 1))
+            , Main.BoardReadsMsg BoardReads.Tick
+            , Main.BoardReadsMsg BoardReads.BoardUnchanged
             , Main.ReporterMsg Reporter.ReportDraggedOver
             , Main.ReporterMsg Reporter.ReportDraggedOver
             , Main.ReporterMsg (Reporter.ReportTyped "x")
@@ -824,7 +825,7 @@ historyRows =
       , kept = [ "TypedChanged", "ReportTyped" ]
       }
     , { name = "a step left out of the history does not part a run of typing"
-      , sent = [ typed 1, Main.Tick, typed 2 ]
+      , sent = [ typed 1, Main.BoardReadsMsg BoardReads.Tick, typed 2 ]
       , kept = [ "TypedChanged" ]
       }
     ]

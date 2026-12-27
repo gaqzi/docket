@@ -1,5 +1,6 @@
 module RecordPageTest exposing (suite)
 
+import BoardReads
 import Browser.Events
 import ConnectionRecord exposing (Finding(..))
 import Expect
@@ -73,7 +74,7 @@ checks =
                 [ ( "a timeout", failed Http.Timeout, "timeout" )
                 , ( "a network error", failed Http.NetworkError, "network-error" )
                 , ( "a status 500", failed (Http.BadStatus 500), "5xx" )
-                , ( "a 502 that names the page served", Main.PageServed "build-2" (failed (Http.BadStatus 502)), "5xx" )
+                , ( "a 502 that names the page served", BoardReads.PageServed "build-2" (failed (Http.BadStatus 502)), "5xx" )
                 ]
             )
         , describe "that ends any other way is the load's answer"
@@ -85,16 +86,16 @@ checks =
                                 |> Expect.equal (Just (loadShape { startedLoad | answered = Just (at 300) }))
                 )
                 [ ( "a board", boardLoaded )
-                , ( "changes to the board", TestPage.boardChanged Fixtures.board )
-                , ( "no change", Main.BoardUnchanged )
+                , ( "changes to the board", BoardReads.BoardChanged Nothing Fixtures.board )
+                , ( "no change", BoardReads.BoardUnchanged )
                 , ( "a status 499", failed (Http.BadStatus 499) )
                 , ( "a body that cannot be read", failed (Http.BadBody "not a board") )
                 ]
             )
         , test "answered after the first writes nothing" <|
             \_ ->
-                apply [ checked 0 300 Main.BoardUnchanged ] TestPage.fresh
-                    |> writtenFor (checked 1500 1800 Main.BoardUnchanged)
+                apply [ checked 0 300 BoardReads.BoardUnchanged ] TestPage.fresh
+                    |> writtenFor (checked 1500 1800 BoardReads.BoardUnchanged)
                     |> Expect.equal Nothing
         , describe "does to the page what its reply does"
             (List.map
@@ -103,11 +104,11 @@ checks =
                         \_ ->
                             apply (List.map (checked 0 300) replies) TestPage.fresh
                                 |> pageAndHistory
-                                |> Expect.equal (pageAndHistory (apply replies TestPage.fresh))
+                                |> Expect.equal (pageAndHistory (apply (List.map Main.BoardReadsMsg replies) TestPage.fresh))
                 )
                 [ ( "a board", [ boardLoaded ] )
                 , ( "two failures, which say there is no connection", [ failed Http.NetworkError, failed Http.Timeout ] )
-                , ( "a reply that names a newer page", [ Main.PageServed "build-2" boardLoaded ] )
+                , ( "a reply that names a newer page", [ BoardReads.PageServed "build-2" boardLoaded ] )
                 ]
             )
         ]
@@ -137,8 +138,8 @@ events =
                             writtenFor msg TestPage.fresh
                                 |> Expect.equal Nothing
                 )
-                [ ( "the page is hidden", Main.VisibilityChanged Browser.Events.Hidden )
-                , ( "the page is shown", Main.VisibilityChanged Browser.Events.Visible )
+                [ ( "the page is hidden", Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Hidden) )
+                , ( "the page is shown", Main.BoardReadsMsg (BoardReads.VisibilityChanged Browser.Events.Visible) )
                 , ( "Reload is pressed", Main.ReloadPressed )
                 ]
             )
@@ -414,19 +415,19 @@ filedReport =
         |> Result.mapError Decode.errorToString
 
 
-checked : Int -> Int -> Main.Msg -> Main.Msg
-checked sent ended =
-    Main.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) }
+checked : Int -> Int -> BoardReads.Msg -> Main.Msg
+checked sent ended reply =
+    Main.BoardReadsMsg (BoardReads.CheckTimed { sent = Time.millisToPosix (at sent), ended = Time.millisToPosix (at ended) } reply)
 
 
-failed : Http.Error -> Main.Msg
+failed : Http.Error -> BoardReads.Msg
 failed error =
-    TestPage.boardLoadedWith Nothing (Err error)
+    BoardReads.BoardLoaded Nothing (Err error)
 
 
-boardLoaded : Main.Msg
+boardLoaded : BoardReads.Msg
 boardLoaded =
-    TestPage.boardLoaded Fixtures.board
+    BoardReads.BoardLoaded Nothing (Ok Fixtures.board)
 
 
 happened : ConnectionRecord.Event -> Int -> Main.Msg

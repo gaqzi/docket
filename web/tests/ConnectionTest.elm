@@ -7,6 +7,7 @@ keeps of it, and the poll made when the page is brought back.
 
 import Api
 import Board
+import BoardReads
 import Browser.Events exposing (Visibility(..))
 import Dict
 import Expect
@@ -58,12 +59,12 @@ suite =
                 )
                 [ { name = "one shows nothing", msgs = [ failed ], want = Nothing }
                 , { name = "a third keeps the sentence", msgs = [ failed, failed, failed ], want = Just since1534 }
-                , { name = "a success between two keeps them from being in a row", msgs = [ failed, Main.BoardUnchanged, failed ], want = Nothing }
+                , { name = "a success between two keeps them from being in a row", msgs = [ failed, Main.BoardReadsMsg BoardReads.BoardUnchanged, failed ], want = Nothing }
                 , { name = "a 404 between two does not count as a success", msgs = [ failed, failedWith (Http.BadStatus 404), failed ], want = Just since1534 }
                 , { name = "an unreadable body between two does not count as a success", msgs = [ failed, failedWith (Http.BadBody "no board"), failed ], want = Just since1534 }
                 , { name = "a bad URL between two does not count as a success", msgs = [ failed, failedWith (Http.BadUrl "nowhere"), failed ], want = Just since1534 }
                 , { name = "a 404 after two does not remove the sentence", msgs = [ failed, failed, failedWith (Http.BadStatus 404) ], want = Just since1534 }
-                , { name = "ticks between and after two do not move the time", msgs = [ Main.Tick, failed, Main.Tick, failed, Main.Tick ], want = Just since1534 }
+                , { name = "ticks between and after two do not move the time", msgs = [ Main.BoardReadsMsg BoardReads.Tick, failed, Main.BoardReadsMsg BoardReads.Tick, failed, Main.BoardReadsMsg BoardReads.Tick ], want = Just since1534 }
                 ]
             )
         , describe "a success"
@@ -85,7 +86,7 @@ suite =
                 , { name = "the board the page already holds", success = TestPage.boardLoaded (boardAt 1 [ Fixtures.card ]) }
                 , { name = "a changes reply", success = TestPage.boardChanged (boardAt 2 []) }
                 , { name = "a stale changes reply", success = TestPage.boardChanged (boardAt 0 []) }
-                , { name = "a 304", success = Main.BoardUnchanged }
+                , { name = "a 304", success = Main.BoardReadsMsg BoardReads.BoardUnchanged }
                 ]
             )
         , describe "which messages ask for the reply's time"
@@ -93,23 +94,23 @@ suite =
                 (\{ name, msg, want } ->
                     test name <|
                         \_ ->
-                            Main.asksReplyTime msg
+                            TestPage.asksReplyTime loaded msg
                                 |> Expect.equal want
                 )
-                [ { name = "a whole board does", msg = Main.boardResponse (replied (replyBody True (boardAt 2 [ Fixtures.card ]))), want = True }
-                , { name = "the board the page already holds does", msg = Main.boardResponse (replied (replyBody True (boardAt 1 [ Fixtures.card ]))), want = True }
-                , { name = "a changes reply does", msg = Main.boardResponse (replied (replyBody False (boardAt 2 []))), want = True }
-                , { name = "a stale changes reply does", msg = Main.boardResponse (replied (replyBody False (boardAt 0 []))), want = True }
-                , { name = "a 304 does", msg = Main.boardResponse (refused 304), want = True }
-                , { name = "a network error does not", msg = Main.boardResponse Http.NetworkError_, want = False }
-                , { name = "a timeout does not", msg = Main.boardResponse Http.Timeout_, want = False }
-                , { name = "a 500 does not", msg = Main.boardResponse (refused 500), want = False }
-                , { name = "a 404 does not", msg = Main.boardResponse (refused 404), want = False }
-                , { name = "a bad URL does not", msg = Main.boardResponse (Http.BadUrl_ "nowhere"), want = False }
-                , { name = "an unreadable body does not", msg = Main.boardResponse (replied "no board"), want = False }
-                , { name = "a tick does not", msg = Main.Tick, want = False }
-                , { name = "the reply's time itself does not", msg = Main.ReplyTimed (at 15 35 0), want = False }
-                , { name = "the clock's offset does not", msg = Main.ClockRead 0, want = False }
+                [ { name = "a whole board does", msg = TestPage.boardResponse (replied (replyBody True (boardAt 2 [ Fixtures.card ]))), want = True }
+                , { name = "the board the page already holds does", msg = TestPage.boardResponse (replied (replyBody True (boardAt 1 [ Fixtures.card ]))), want = True }
+                , { name = "a changes reply does", msg = TestPage.boardResponse (replied (replyBody False (boardAt 2 []))), want = True }
+                , { name = "a stale changes reply does", msg = TestPage.boardResponse (replied (replyBody False (boardAt 0 []))), want = True }
+                , { name = "a 304 does", msg = TestPage.boardResponse (refused 304), want = True }
+                , { name = "a network error does not", msg = TestPage.boardResponse Http.NetworkError_, want = False }
+                , { name = "a timeout does not", msg = TestPage.boardResponse Http.Timeout_, want = False }
+                , { name = "a 500 does not", msg = TestPage.boardResponse (refused 500), want = False }
+                , { name = "a 404 does not", msg = TestPage.boardResponse (refused 404), want = False }
+                , { name = "a bad URL does not", msg = TestPage.boardResponse (Http.BadUrl_ "nowhere"), want = False }
+                , { name = "an unreadable body does not", msg = TestPage.boardResponse (replied "no board"), want = False }
+                , { name = "a tick does not", msg = Main.BoardReadsMsg BoardReads.Tick, want = False }
+                , { name = "the reply's time itself does not", msg = Main.BoardReadsMsg (BoardReads.ReplyTimed (at 15 35 0)), want = False }
+                , { name = "the clock's offset does not", msg = Main.BoardReadsMsg (BoardReads.ClockRead 0), want = False }
                 , { name = "a landed change's reply does not", msg = TestPage.replyLanded "page-1:1" 2, want = False }
                 ]
             )
@@ -122,9 +123,9 @@ suite =
                                 |> apply msgs
                                 |> syncLine (Just ("No connection since " ++ want ++ ": the board may be out of date."))
                 )
-                [ { name = "when it was timed, not the tick before it", msgs = [ Main.Tick, Main.BoardUnchanged, Main.ReplyTimed (Time.millisToPosix (Time.posixToMillis (at 15 35 0) + 400)), failed, failed ], want = "15:35" }
-                , { name = "a later reply's replaces an earlier one's, and a tick after it does not", msgs = [ Main.BoardUnchanged, Main.ReplyTimed (at 16 2 0), Main.Tick, failed, failed ], want = "16:02" }
-                , { name = "the earlier one's while a later reply is not yet timed", msgs = [ Main.Tick, Main.BoardUnchanged, failed, failed ], want = "15:34" }
+                [ { name = "when it was timed, not the tick before it", msgs = [ Main.BoardReadsMsg BoardReads.Tick, Main.BoardReadsMsg BoardReads.BoardUnchanged, Main.BoardReadsMsg (BoardReads.ReplyTimed (Time.millisToPosix (Time.posixToMillis (at 15 35 0) + 400))), failed, failed ], want = "15:35" }
+                , { name = "a later reply's replaces an earlier one's, and a tick after it does not", msgs = [ Main.BoardReadsMsg BoardReads.BoardUnchanged, Main.BoardReadsMsg (BoardReads.ReplyTimed (at 16 2 0)), Main.BoardReadsMsg BoardReads.Tick, failed, failed ], want = "16:02" }
+                , { name = "the earlier one's while a later reply is not yet timed", msgs = [ Main.BoardReadsMsg BoardReads.Tick, Main.BoardReadsMsg BoardReads.BoardUnchanged, failed, failed ], want = "15:34" }
                 ]
             )
         , describe "the time of the last reply, in the page's local HH:MM"
@@ -133,7 +134,7 @@ suite =
                     test name <|
                         \_ ->
                             TestPage.fresh
-                                |> apply [ Main.ClockRead offset, Main.BoardUnchanged, Main.ReplyTimed replyAt, failed, failed ]
+                                |> apply [ Main.BoardReadsMsg (BoardReads.ClockRead offset), Main.BoardReadsMsg BoardReads.BoardUnchanged, Main.BoardReadsMsg (BoardReads.ReplyTimed replyAt), failed, failed ]
                                 |> syncLine (Just ("No connection since " ++ want ++ ": the board may be out of date."))
                 )
                 [ { name = "is UTC at offset 0", offset = 0, replyAt = at 15 34 0, want = "15:34" }
@@ -155,11 +156,11 @@ suite =
                                 |> apply msgs
                                 |> syncLine want
                 )
-                [ { name = "one failure shows nothing", msgs = [ Main.ClockRead 0, failed ], want = Nothing }
-                , { name = "two failures name no time", msgs = [ Main.ClockRead 0, failed, Main.Tick, failed ], want = Just neverReplied }
-                , { name = "a success never timed names no time, whatever the ticks", msgs = [ Main.ClockRead 0, Main.Tick, Main.BoardUnchanged, Main.Tick, failed, failed ], want = Just neverReplied }
-                , { name = "a 404 is no reply", msgs = [ Main.ClockRead 0, failedWith (Http.BadStatus 404), failed, failed ], want = Just neverReplied }
-                , { name = "the first success removes the sentence", msgs = [ Main.ClockRead 0, failed, failed, Main.BoardUnchanged ], want = Nothing }
+                [ { name = "one failure shows nothing", msgs = [ Main.BoardReadsMsg (BoardReads.ClockRead 0), failed ], want = Nothing }
+                , { name = "two failures name no time", msgs = [ Main.BoardReadsMsg (BoardReads.ClockRead 0), failed, Main.BoardReadsMsg BoardReads.Tick, failed ], want = Just neverReplied }
+                , { name = "a success never timed names no time, whatever the ticks", msgs = [ Main.BoardReadsMsg (BoardReads.ClockRead 0), Main.BoardReadsMsg BoardReads.Tick, Main.BoardReadsMsg BoardReads.BoardUnchanged, Main.BoardReadsMsg BoardReads.Tick, failed, failed ], want = Just neverReplied }
+                , { name = "a 404 is no reply", msgs = [ Main.BoardReadsMsg (BoardReads.ClockRead 0), failedWith (Http.BadStatus 404), failed, failed ], want = Just neverReplied }
+                , { name = "the first success removes the sentence", msgs = [ Main.BoardReadsMsg (BoardReads.ClockRead 0), failed, failed, Main.BoardReadsMsg BoardReads.BoardUnchanged ], want = Nothing }
                 ]
             )
         , describe "with changes queued"
@@ -208,7 +209,7 @@ suite =
         , test "the line keeps its Reload button while the newer-version bar shows its own" <|
             \_ ->
                 loaded
-                    |> apply [ Main.PageServed "build-2" Main.BoardUnchanged, failed, failed ]
+                    |> apply [ Main.BoardReadsMsg (BoardReads.PageServed "build-2" BoardReads.BoardUnchanged), failed, failed ]
                     |> Expect.all
                         [ reloadLine since1534
                         , viewing
@@ -223,15 +224,15 @@ suite =
                     |> reloadLine since1534
         , test "coming back to the page asks for the board alone, a change waiting to be sent or not" <|
             \_ ->
-                Main.requestsFor (apply [ pick, changeFailed ] loaded) (Main.VisibilityChanged Visible)
+                Main.requestsFor (apply [ pick, changeFailed ] loaded) (Main.BoardReadsMsg (BoardReads.VisibilityChanged Visible))
                     |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
         , test "leaving the page asks for nothing" <|
             \_ ->
-                Main.requestsFor loaded (Main.VisibilityChanged Hidden)
+                Main.requestsFor loaded (Main.BoardReadsMsg (BoardReads.VisibilityChanged Hidden))
                     |> Expect.equal []
         , test "a page restoring a report asks for nothing on coming back" <|
             \_ ->
-                Main.requestsFor restoring (Main.VisibilityChanged Visible)
+                Main.requestsFor restoring (Main.BoardReadsMsg (BoardReads.VisibilityChanged Visible))
                     |> Expect.equal []
         , describe "a change of visibility leaves the page as it was, its history included"
             (List.map
@@ -239,7 +240,7 @@ suite =
                     test name <|
                         \_ ->
                             loaded
-                                |> update (Main.VisibilityChanged visibility)
+                                |> update (Main.BoardReadsMsg (BoardReads.VisibilityChanged visibility))
                                 |> Expect.equal loaded
                 )
                 [ { name = "coming back", visibility = Visible }
@@ -259,7 +260,7 @@ suite =
                 loaded
                     |> apply [ failed, failed ]
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.Tick |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
+                        [ \m -> Main.requestsFor m (Main.BoardReadsMsg BoardReads.Tick) |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
                         , \m -> Main.requestsFor m failed |> Expect.equal []
                         ]
         , describe "a report keeps the state"
@@ -274,7 +275,7 @@ suite =
                                 |> Result.withDefault (Expect.fail "the saved model does not decode")
                 )
                 [ { name = "a model showing the sentence shows it again", saved = apply [ failed, failed ] loaded, after = [], want = Just since1534 }
-                , { name = "a model that never had a reply shows the sentence with no time", saved = apply [ Main.ClockRead 0, failed, failed ] TestPage.fresh, after = [], want = Just neverReplied }
+                , { name = "a model that never had a reply shows the sentence with no time", saved = apply [ Main.BoardReadsMsg (BoardReads.ClockRead 0), failed, failed ] TestPage.fresh, after = [], want = Just neverReplied }
                 , { name = "a model with one failed poll counts it", saved = apply [ failed ] loaded, after = [ failed ], want = Just since1534 }
                 ]
             )
@@ -346,9 +347,9 @@ loaded : Main.Model
 loaded =
     TestPage.fresh
         |> apply
-            [ Main.ClockRead 0
+            [ Main.BoardReadsMsg (BoardReads.ClockRead 0)
             , TestPage.boardLoaded (boardAt 1 [ Fixtures.card ])
-            , Main.ReplyTimed (at 15 34 0)
+            , Main.BoardReadsMsg (BoardReads.ReplyTimed (at 15 34 0))
             ]
 
 

@@ -3,6 +3,7 @@ module BacklogReadTest exposing (suite)
 import Backlog
 import BacklogFixtures exposing (backlogArrives, backlogJson, backlogRead, busyBoard, loaded, markedReady, opened, reportArrives, requested, restoring, without)
 import BacklogTab
+import BoardReads
 import Expect
 import Fixtures exposing (emptyBacklog, emptyItem, emptyProject)
 import Html.Attributes
@@ -65,7 +66,7 @@ reading =
             \_ ->
                 Main.ticks
                     |> Expect.equal
-                        [ ( Main.pollInterval, Main.Tick )
+                        [ ( BoardReads.pollInterval, Main.BoardReadsMsg BoardReads.Tick )
                         , ( Main.backlogInterval, Main.BacklogTabMsg BacklogTab.BacklogTick )
                         ]
         , describe "on a tick"
@@ -79,7 +80,7 @@ reading =
                 )
                 [ { name = "the backlog page's board poll goes on"
                   , view = "backlog"
-                  , msg = Main.Tick
+                  , msg = Main.BoardReadsMsg BoardReads.Tick
                   , want = [ readBoard ]
                   }
                 , { name = "the board page reads the backlog on the backlog's tick"

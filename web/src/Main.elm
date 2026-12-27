@@ -1,10 +1,11 @@
-module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventHeardMsg, pollInterval, pressContext, pushHeardMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, backlogInterval, beadClicksHeard, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventHeardMsg, pressContext, pushHeardMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
 import BacklogTab
 import BeadTitles
 import Board exposing (Board, Session)
+import BoardReads
 import Browser
 import Browser.Dom as Dom
 import Browser.Events
@@ -114,16 +115,11 @@ type alias Report =
 
 type Msg
     = Started
-    | BoardLoaded (Maybe String) (Result Http.Error Board)
-    | BoardChanged (Maybe String) Board
-    | BoardUnchanged
+    | BoardReadsMsg BoardReads.Msg
     | ThreadsMsg Threads.Msg
     | RemovingMsg Removing.Msg
-    | Tick
     | BacklogTabMsg BacklogTab.Msg
     | TabOpened String
-    | ClockRead Int
-    | ReplyTimed Time.Posix
     | LastMessagesMsg LastMessages.Msg
     | WorkTabMsg WorkTab.Msg
     | WorkSessionPressed String String
@@ -142,11 +138,8 @@ type Msg
     | PressMsg Press.Msg
     | TopBarMsg TopBar.Msg
     | SchedulerPressed Bool
-    | PageServed String Msg
     | ReloadPressed
-    | VisibilityChanged Browser.Events.Visibility
     | StartFormMsg StartForm.Msg
-    | CheckTimed { sent : Time.Posix, ended : Time.Posix } Msg
     | ConnectionRecordMsg ConnectionRecord.Msg
     | NoOp
 
@@ -159,13 +152,6 @@ main =
         , view = document
         , subscriptions = subscriptions
         }
-
-
-{-| The board poll's interval in milliseconds. At most 1.5 s, so a new ask shows within 3 seconds (story 11).
--}
-pollInterval : Float
-pollInterval =
-    1500
 
 
 {-| The backlog's read interval in milliseconds. Each read runs bd list and bd
@@ -184,7 +170,7 @@ subscriptions model =
     else
         Sub.batch
             [ Sub.batch (List.map (\( interval, tick ) -> Time.every interval (\_ -> tick)) ticks)
-            , Browser.Events.onVisibilityChange VisibilityChanged
+            , Browser.Events.onVisibilityChange (BoardReads.VisibilityChanged >> BoardReadsMsg)
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             , Ports.reportStored storageMsg
@@ -219,7 +205,7 @@ tab shows the count of ready beads.
 -}
 ticks : List ( Float, Msg )
 ticks =
-    [ ( pollInterval, Tick ), ( backlogInterval, BacklogTabMsg BacklogTab.BacklogTick ) ]
+    [ ( BoardReads.pollInterval, BoardReadsMsg BoardReads.Tick ), ( backlogInterval, BacklogTabMsg BacklogTab.BacklogTick ) ]
 
 
 {-| What a press is given of the page.
@@ -407,44 +393,36 @@ connectionRecordWriteFor model msg =
 -}
 connectionRecordTestFor : Model -> Msg -> Maybe Int
 connectionRecordTestFor model msg =
-    Tuple.second (connectionRecordAfter msg model.connectionRecord)
+    effectsOf model msg
+        |> List.filterMap (testDueFor model.connectionRecord)
+        |> List.head
 
 
-{-| The record after the message, and the run a test is then due for.
+{-| The run a test is due for once the check the effect tells of is on this
+record.
 -}
-connectionRecordAfter : Msg -> Maybe ConnectionRecord.Record -> ( Maybe ConnectionRecord.Record, Maybe Int )
-connectionRecordAfter msg held =
-    case msg of
-        CheckTimed times reply ->
-            ConnectionRecord.checked times (failedCheck reply) held
-
-        ConnectionRecordMsg recordMsg ->
-            ConnectionRecord.update recordMsg held
-
-        _ ->
-            ( held, Nothing )
-
-
-{-| How a check's reply failed; Nothing for an answer.
--}
-failedCheck : Msg -> Maybe ConnectionRecord.Outcome
-failedCheck reply =
-    case reply of
-        PageServed _ served ->
-            failedCheck served
-
-        BoardLoaded _ (Err error) ->
-            Connection.outcome error
+testDueFor : Maybe ConnectionRecord.Record -> Effect Msg -> Maybe Int
+testDueFor held effect =
+    case effect of
+        CheckEnded times failure ->
+            Tuple.second (ConnectionRecord.checked times failure held)
 
         _ ->
             Nothing
+
+
+{-| Has the shell test the connection for the run a test is due for, if any.
+-}
+askForTest : Maybe Int -> Cmd msg
+askForTest =
+    Maybe.map Ports.testConnection >> Maybe.withDefault Cmd.none
 
 
 {-| Asks for the page's zone, which the time of the last reply is shown in.
 -}
 readClock : Cmd Msg
 readClock =
-    Task.map2 (\zone time -> ClockRead (Connection.zoneOffset zone time)) Time.here Time.now
+    Task.map2 (\zone time -> BoardReadsMsg (BoardReads.ClockRead (Connection.zoneOffset zone time))) Time.here Time.now
         |> Task.perform identity
 
 
@@ -498,16 +476,11 @@ update msg model =
     let
         ( next, writes, cmd ) =
             updatePage msg model
-
-        ( record, testDue ) =
-            connectionRecordAfter msg next.connectionRecord
     in
-    ( { next | connectionRecord = record }
+    ( next
     , besideConnectionRecordCommands
         (List.filterMap identity
-            [ Maybe.map (ConnectionRecord.storingConnection Nothing) (ConnectionRecord.changedLoad model.connectionRecord record)
-            , Maybe.map Ports.testConnection testDue
-            ]
+            [ Maybe.map (ConnectionRecord.storingConnection Nothing) (ConnectionRecord.changedLoad model.connectionRecord next.connectionRecord) ]
         )
         (storingFirst writes cmd)
     )
@@ -525,9 +498,9 @@ besideConnectionRecordCommands commands cmd =
         Cmd.batch (cmd :: commands)
 
 
-{-| What the message does to the page, the record apart: the page after it, the
-writes to the storage of what is not yet sent and the command to run after them.
-A message that is only the record's leaves the page as it is.
+{-| What the message does to the page: the page after it, the writes to the
+storage of what is not yet sent and the command to run after them. A message
+that is only the record's changes nothing else of the page.
 -}
 updatePage : Msg -> Model -> ( Model, List Encode.Value, Cmd Msg )
 updatePage msg model =
@@ -537,22 +510,20 @@ updatePage msg model =
             ( next, writes model next, cmd )
     in
     case msg of
-        CheckTimed _ reply ->
-            updatePage reply model
-
-        ConnectionRecordMsg _ ->
-            ( model, [], Cmd.none )
-
-        PageServed id reply ->
-            updatePage reply { model | newerPage = id /= model.pageBuild }
+        ConnectionRecordMsg recordMsg ->
+            let
+                ( record, testDue ) =
+                    ConnectionRecord.update recordMsg model.connectionRecord
+            in
+            ( { model | connectionRecord = record }, [], askForTest testDue )
 
         -- The report's start state replaces the page's, which says nothing
         -- about what this browser has yet to send.
         ReportLoaded _ ->
-            writing queueWrites (updateUnwrapped msg model)
+            writing queueWrites (updateAndSettle msg model)
 
         _ ->
-            writing unsentWrites (updateUnwrapped msg model)
+            writing unsentWrites (updateAndSettle msg model)
 
 
 {-| What handling a message gave: the page it acted on, the page after it, and
@@ -611,10 +582,11 @@ isOwners effect =
             False
 
 
-{-| `update` for a message that comes in no other.
+{-| `update` for any message but the connection record's own: it carries out
+what the message asks and brings the page up to date.
 -}
-updateUnwrapped : Msg -> Model -> ( Model, Cmd Msg )
-updateUnwrapped msg model =
+updateAndSettle : Msg -> Model -> ( Model, Cmd Msg )
+updateAndSettle msg model =
     let
         { acted, changed, effects } =
             handled msg model
@@ -637,17 +609,9 @@ updateUnwrapped msg model =
         marked : Model
         marked =
             foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (settleThreads model (markCards unmarked)))))
-
-        timed : Cmd Msg
-        timed =
-            if asksReplyTime msg then
-                Cmd.batch [ stepped, Task.perform ReplyTimed Time.now ]
-
-            else
-                stepped
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
-    , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) timed
+    , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) stepped
     )
 
 
@@ -939,14 +903,8 @@ reportStep model msg =
         Started ->
             ReportStep.Listed "Started"
 
-        BoardLoaded _ _ ->
-            ReportStep.Listed "BoardLoaded"
-
-        BoardChanged _ _ ->
-            ReportStep.Listed "BoardChanged"
-
-        BoardUnchanged ->
-            ReportStep.Unlisted "BoardUnchanged"
+        BoardReadsMsg boardMsg ->
+            BoardReads.reportStep boardMsg
 
         ThreadsMsg threadsMsg ->
             Threads.reportStep threadsMsg
@@ -954,20 +912,11 @@ reportStep model msg =
         RemovingMsg removingMsg ->
             Removing.reportStep removingMsg
 
-        Tick ->
-            ReportStep.Unlisted "Tick"
-
         BacklogTabMsg tabMsg ->
             BacklogTab.reportStep (tabContext model) tabMsg model.backlogTab
 
         TabOpened _ ->
             ReportStep.Listed "TabOpened"
-
-        ClockRead _ ->
-            ReportStep.Listed "ClockRead"
-
-        ReplyTimed _ ->
-            ReportStep.Unlisted "ReplyTimed"
 
         LastMessagesMsg lastMessagesMsg ->
             LastMessages.reportStep lastMessagesMsg
@@ -1023,45 +972,17 @@ reportStep model msg =
         SchedulerPressed _ ->
             ReportStep.Listed "SchedulerPressed"
 
-        PageServed _ reply ->
-            reportStep model reply
-
         ReloadPressed ->
             ReportStep.Unlisted "ReloadPressed"
 
-        VisibilityChanged _ ->
-            ReportStep.Unlisted "VisibilityChanged"
-
         StartFormMsg formMsg ->
             StartForm.reportStep formMsg
-
-        CheckTimed _ reply ->
-            reportStep model reply
 
         ConnectionRecordMsg recordMsg ->
             ConnectionRecord.reportStep recordMsg
 
         NoOp ->
             ReportStep.Listed "NoOp"
-
-
-{-| Whether a message is a successful poll's, whose reply's arrival time is then
-read; update reads the time for exactly these.
--}
-asksReplyTime : Msg -> Bool
-asksReplyTime msg =
-    case msg of
-        BoardLoaded _ (Ok _) ->
-            True
-
-        BoardChanged _ _ ->
-            True
-
-        BoardUnchanged ->
-            True
-
-        _ ->
-            False
 
 
 {-| The command with the writes to storage ahead of it; with none, the command
@@ -1144,39 +1065,14 @@ noteHeldRefusals model =
     { model | sync = queue, notice = List.foldl add model.notice gone }
 
 
-{-| Both replies carried a tag, and the tags are not the same.
--}
-tagsDiffer : Maybe String -> Maybe String -> Bool
-tagsDiffer held new =
-    Maybe.map2 (/=) held new == Just True
-
-
 step : Msg -> Model -> ( Model, List (Effect Msg) )
 step msg model =
     case msg of
         Started ->
             ( model, startEffects model )
 
-        Tick ->
-            ( model, boardCheck model )
-
-        VisibilityChanged Browser.Events.Visible ->
-            ( model, boardCheck model )
-
-        BoardLoaded _ (Ok _) ->
-            takeBoardAndAsk msg model
-
-        BoardLoaded _ (Err _) ->
-            takeReplyAndAsk msg model
-
-        BoardChanged _ _ ->
-            takeBoardAndAsk msg model
-
-        BoardUnchanged ->
-            ( { model | connection = Connection.success model.connection }, [] )
-
-        ReplyTimed time ->
-            ( { model | connection = Connection.replyTimed time model.connection }, [] )
+        BoardReadsMsg boardMsg ->
+            boardReadsStep boardMsg model
 
         BacklogTabMsg tabMsg ->
             backlogStep tabMsg model
@@ -1190,15 +1086,8 @@ step msg model =
             openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
                 |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)
 
-        ClockRead offset ->
-            ( { model | connection = Connection.clockRead offset model.connection }, [] )
-
         ReporterMsg reporterMsg ->
             reporterStep reporterMsg model
-
-        -- update unwraps it before it gets here.
-        PageServed _ reply ->
-            step reply model
 
         ReloadPressed ->
             ( model, [ Do Browser.Navigation.reload ] )
@@ -1334,13 +1223,6 @@ step msg model =
         ReportLoaded (Err error) ->
             showPresentBoard error model
 
-        -- update unwraps it before it gets here.
-        CheckTimed _ reply ->
-            step reply model
-
-        VisibilityChanged Browser.Events.Hidden ->
-            ( model, [] )
-
         ConnectionRecordMsg _ ->
             ( model, [] )
 
@@ -1443,32 +1325,66 @@ takeChangeReply id reply model =
             ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
 
 
-{-| Takes in a reply that carries the board, and tells the shell the board has
-been read.
+{-| Hands the board reads their message, and acts on what came.
 -}
-takeBoardAndAsk : Msg -> Model -> ( Model, List (Effect Msg) )
-takeBoardAndAsk msg model =
+boardReadsStep : BoardReads.Msg -> Model -> ( Model, List (Effect Msg) )
+boardReadsStep boardMsg model =
     let
-        ( taken, effects ) =
-            takeReplyAndAsk msg model
+        ( read, effects, came ) =
+            BoardReads.update { pageBuild = model.pageBuild, restoring = model.restoring /= Nothing } boardMsg model
+
+        ( taken, acting ) =
+            takeReplyAndAsk came read
     in
-    ( taken, effects ++ [ Do (Ports.screenRead "board") ] )
+    ( taken, acting ++ List.map (Effect.map BoardReadsMsg) effects )
 
 
-{-| Takes in a board reply, and asks for the next source's title.
+{-| Takes what a board reply brought into the page, and asks for the next
+source's title.
 -}
-takeReplyAndAsk : Msg -> Model -> ( Model, List (Effect Msg) )
-takeReplyAndAsk msg model =
-    let
-        ( taken, scrolls ) =
-            takeReply msg model
+takeReplyAndAsk : BoardReads.Came -> Model -> ( Model, List (Effect Msg) )
+takeReplyAndAsk came model =
+    case came of
+        BoardReads.NoBoard ->
+            ( model, [] )
 
+        BoardReads.NothingNew ->
+            askAfterReply model ( model, [] )
+
+        BoardReads.SameBoard ->
+            askAfterReply model ( noteHeldRefusals { model | sync = Sync.dropLanded model.sync }, [] )
+
+        BoardReads.Whole { board, tag, otherLog } ->
+            let
+                held : Model
+                held =
+                    { model
+                        | sync =
+                            if otherLog then
+                                Sync.forgetLog model.sync
+
+                            else
+                                Sync.dropLanded model.sync
+                    }
+            in
+            askAfterReply model (showBoard tag board (dropFocus (Threads.dropMissingFocus board) held))
+
+        BoardReads.Merged { changes, board, tag } ->
+            askAfterReply model (showBoard tag board (dropFocus (Threads.dropRemovedFocus changes model.board) model))
+
+
+{-| Asks for the next source's title, and starts the wait of a lost thread the
+reply opened, given the page before the reply was taken in.
+-}
+askAfterReply : Model -> ( Model, List (Effect Msg) ) -> ( Model, List (Effect Msg) )
+askAfterReply before ( taken, scrolls ) =
+    let
         ( asked, asks ) =
             beadTitlesStep (BeadTitles.askNext (titlesContext taken)) taken
 
         waits : List (Effect Msg)
         waits =
-            case ( model.lost, taken.lost ) of
+            case ( before.lost, taken.lost ) of
                 ( Nothing, Just lost ) ->
                     [ Run (Process.sleep LostThread.escapeIgnoredFor |> Task.perform (\() -> LostThreadMsg (LostThread.LostThreadEscapable lost.card))) ]
 
@@ -1502,58 +1418,6 @@ beadHovered id project anchor =
 beadHoverEnded : Msg
 beadHoverEnded =
     BeadTitlesMsg BeadTitles.BeadHoverEnded
-
-
-{-| What a board reply changes, and the scroll that waited for it. It makes no
-request: the title to ask for is read from its result.
--}
-takeReply : Msg -> Model -> ( Model, List (Effect Msg) )
-takeReply msg model =
-    case msg of
-        BoardLoaded tag (Ok board) ->
-            let
-                otherLog : Bool
-                otherLog =
-                    board.seq < model.board.seq || (board.seq == model.board.seq && tagsDiffer model.boardTag tag)
-
-                held : Model
-                held =
-                    { model
-                        | boardArrived = True
-                        , sync =
-                            if otherLog then
-                                Sync.forgetLog model.sync
-
-                            else
-                                Sync.dropLanded model.sync
-                        , connection = Connection.success model.connection
-                    }
-            in
-            -- A whole board at the page's seq can still be another log's, which
-            -- its tag shows.
-            if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && board.feed == model.board.feed && board.reports == model.board.reports && not (tagsDiffer model.boardTag tag) then
-                ( noteHeldRefusals { held | boardTag = tag }, [] )
-
-            else
-                showBoard tag board (dropFocus (Threads.dropMissingFocus board) { held | boardRestored = False })
-
-        BoardLoaded _ (Err error) ->
-            ( { model | connection = Connection.failure error model.connection }, [] )
-
-        BoardChanged tag changes ->
-            let
-                replied : Model
-                replied =
-                    { model | connection = Connection.success model.connection }
-            in
-            if isStale changes model.board then
-                ( replied, [] )
-
-            else
-                showBoard tag (Board.merge changes model.board) (dropFocus (Threads.dropRemovedFocus changes model.board) replied)
-
-        _ ->
-            ( model, [] )
 
 
 {-| Hands the reporter its message.
@@ -1719,13 +1583,6 @@ pageObject page model names scroll =
 encodeStep : String -> Encode.Value
 encodeStep name =
     Encode.object [ ( "type", Encode.string name ) ]
-
-
-{-| A changes reply below the board's seq was overtaken by a later one.
--}
-isStale : Board -> Board -> Bool
-isStale changes board =
-    changes.seq < board.seq
 
 
 encodeScroll : Scroll -> Encode.Value
@@ -1958,7 +1815,7 @@ requestsFor model msg =
                     Just request
 
                 CheckBoard ->
-                    Just (nextBoardRequest model)
+                    Just (BoardReads.nextBoardRequest model)
 
                 _ ->
                     Nothing
@@ -1970,16 +1827,11 @@ requestsFor model msg =
 -}
 effectsOf : Model -> Msg -> List (Effect Msg)
 effectsOf model msg =
-    case msg of
-        CheckTimed _ reply ->
-            effectsOf model reply
-
-        _ ->
-            let
-                { changed, effects } =
-                    handled msg model
-            in
-            Tuple.second (carryOut changed effects)
+    let
+        { changed, effects } =
+            handled msg model
+    in
+    Tuple.second (carryOut changed effects)
 
 
 {-| What the page asks for as it starts: the report it restores, or else what it
@@ -2002,25 +1854,6 @@ startEffects model =
                         []
                    )
                 ++ [ CheckBoard, Effect.map BacklogTabMsg (BacklogTab.read model.page) ]
-
-
-{-| The page's check for news of the board, which a page restoring a report
-does not make.
--}
-boardCheck : Model -> List (Effect msg)
-boardCheck model =
-    if model.restoring == Nothing then
-        [ CheckBoard ]
-
-    else
-        []
-
-
-{-| Asks for the changes since the board the page holds, or for the board.
--}
-nextBoardRequest : Model -> Api.Request
-nextBoardRequest model =
-    Api.boardRequest model.page model.board.seq model.boardTag
 
 
 {-| The effect that sends what is next; none when nothing is.
@@ -2134,6 +1967,12 @@ carry effect model =
         CheckBoard ->
             ( model, [ effect ] )
 
+        TimeReply ->
+            ( model, [ effect ] )
+
+        CheckEnded times failure ->
+            ( { model | connectionRecord = Tuple.first (ConnectionRecord.checked times failure model.connectionRecord) }, [ effect ] )
+
         AskPush _ ->
             ( model, [ effect ] )
 
@@ -2152,7 +1991,10 @@ withQueue model ( sync, next ) =
 
 
 {-| The commands of the effects that carryOut left. The model is the one the
-message acted on, whose board the check goes on from.
+message acted on: the board check goes on from its board, and `CheckEnded` finds
+the test due by adding the check to its connection record. The page carryOut gave
+has the check on its record already, so handing that one in would count the check
+twice.
 -}
 commandsOf : Model -> List (Effect Msg) -> Cmd Msg
 commandsOf model effects =
@@ -2164,7 +2006,13 @@ commandsOf model effects =
                         sendReading reader request
 
                     CheckBoard ->
-                        sendCheck (nextBoardRequest model)
+                        Cmd.map BoardReadsMsg (BoardReads.sendCheck (BoardReads.nextBoardRequest model))
+
+                    TimeReply ->
+                        Task.perform (BoardReads.ReplyTimed >> BoardReadsMsg) Time.now
+
+                    CheckEnded _ _ ->
+                        askForTest (testDueFor model.connectionRecord effect)
 
                     Do cmd ->
                         Cmd.map (\() -> NoOp) cmd
@@ -2205,143 +2053,12 @@ sendReading reader request =
         }
 
 
-{-| Sends a check of the board, timed by the clock just before and after it.
--}
-sendCheck : Api.Request -> Cmd Msg
-sendCheck request =
-    Task.map3 (\sent reply ended -> CheckTimed { sent = sent, ended = ended } reply)
-        Time.now
-        (Http.task
-            { method = request.method
-            , headers = List.map (\( k, v ) -> Http.header k v) request.headers
-            , url = request.url
-            , body = Maybe.withDefault Http.emptyBody (Maybe.map Http.jsonBody request.body)
-            , resolver = Http.stringResolver (boardResponse >> Ok)
-            , timeout = request.timeout
-            }
-        )
-        Time.now
-        |> Task.perform identity
-
-
-{-| A tag is kept only when it is a quoted 16 hex digit ETag, the form the
-server sends; anything else (such as `*` or a tag with a newline) is dropped.
--}
-validTag : String -> Maybe String
-validTag tag =
-    let
-        digits : String
-        digits =
-            String.dropLeft 1 (String.dropRight 1 tag)
-    in
-    if String.length tag == 18 && String.startsWith "\"" tag && String.endsWith "\"" tag && String.all isLowerHex digits then
-        Just tag
-
-    else
-        Nothing
-
-
-isLowerHex : Char -> Bool
-isLowerHex c =
-    Char.isDigit c || (c >= 'a' && c <= 'f')
-
-
-{-| Reads the board's answer: a 304 is BoardUnchanged, a 200 the whole board
-(BoardLoaded) or the changes to it (BoardChanged), as the reply marks itself,
-with the ETag it came with (header names are lowercased by elm/http). A 200 or
-304 that names the page served comes wrapped in PageServed.
--}
-boardResponse : Http.Response String -> Msg
-boardResponse response =
-    case response of
-        Http.GoodStatus_ metadata body ->
-            case Decode.decodeString boardReplyDecoder body of
-                Ok toMsg ->
-                    toMsg (Dict.get "etag" metadata.headers |> Maybe.andThen validTag)
-                        |> namingPage metadata
-
-                Err e ->
-                    BoardLoaded Nothing (Err (Http.BadBody (Decode.errorToString e)))
-
-        Http.BadStatus_ metadata _ ->
-            if metadata.statusCode == 304 then
-                namingPage metadata BoardUnchanged
-
-            else
-                BoardLoaded Nothing (Err (Http.BadStatus metadata.statusCode))
-
-        Http.BadUrl_ url ->
-            BoardLoaded Nothing (Err (Http.BadUrl url))
-
-        Http.Timeout_ ->
-            BoardLoaded Nothing (Err Http.Timeout)
-
-        Http.NetworkError_ ->
-            BoardLoaded Nothing (Err Http.NetworkError)
-
-
-namingPage : Http.Metadata -> Msg -> Msg
-namingPage metadata msg =
-    Dict.get "docket-page-build" metadata.headers
-        |> Maybe.map (\id -> PageServed id msg)
-        |> Maybe.withDefault msg
-
-
-{-| The message a board reply makes once given its tag.
--}
-boardReplyDecoder : Decoder (Maybe String -> Msg)
-boardReplyDecoder =
-    Decode.map2
-        (\whole board tag ->
-            if whole == Just True then
-                BoardLoaded tag (Ok board)
-
-            else
-                BoardChanged tag board
-        )
-        (Decode.maybe (Decode.field "whole" Decode.bool))
-        Board.decoder
-
-
-{-| Text for a decode error built from its path and failure messages only,
-so the decoded value (which can be a whole report) is never printed.
--}
-decodeErrorText : Decode.Error -> String
-decodeErrorText error =
-    errorTextFrom [ Just error ] ""
-
-
-{-| Adds the text of each pending error, in order; `Nothing` is the "; " between
-two alternatives of a `OneOf`.
--}
-errorTextFrom : List (Maybe Decode.Error) -> String -> String
-errorTextFrom pending written =
-    case pending of
-        [] ->
-            written
-
-        Nothing :: rest ->
-            errorTextFrom rest (written ++ "; ")
-
-        (Just (Decode.Field name inner)) :: rest ->
-            errorTextFrom (Just inner :: rest) (written ++ "." ++ name)
-
-        (Just (Decode.Index i inner)) :: rest ->
-            errorTextFrom (Just inner :: rest) (written ++ "[" ++ String.fromInt i ++ "]")
-
-        (Just (Decode.Failure message _)) :: rest ->
-            errorTextFrom rest (written ++ ": " ++ message)
-
-        (Just (Decode.OneOf errors)) :: rest ->
-            errorTextFrom (List.intersperse Nothing (List.map Just errors) ++ rest) written
-
-
 reportResult : String -> Http.Response String -> Result String Report
 reportResult id response =
     case response of
         Http.GoodStatus_ _ body ->
             Decode.decodeString reportDecoder body
-                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ decodeErrorText e)
+                |> Result.mapError (\e -> "Report " ++ id ++ " is not valid: " ++ BoardReads.decodeErrorText e)
 
         Http.BadStatus_ metadata _ ->
             if metadata.statusCode == 404 then

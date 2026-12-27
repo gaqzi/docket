@@ -14,6 +14,7 @@ import Main
 import Outbox
 import Panels
 import RecordShape
+import Rename
 import RichText
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
@@ -809,7 +810,7 @@ historyRows =
       , kept = [ "BacklogLabelsTyped" ]
       }
     , { name = "a run of typing in the rename box is one step"
-      , sent = [ Main.RenameTyped "a", Main.RenameTyped "ab" ]
+      , sent = [ Main.RenameMsg (Rename.RenameTyped "a"), Main.RenameMsg (Rename.RenameTyped "ab") ]
       , kept = [ "RenameTyped" ]
       }
     , { name = "typing in two kinds of field is two steps"

@@ -1,8 +1,8 @@
-module Piece exposing (Activity(..), BeadTitle(..), FirstPrompt, LastMessages, Mark(..), Naming, Notifying(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadTitle, board, feed, feedEntry, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, nameTooLong, noAgents, notice, notifyingMasthead, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), BeadTitle(..), FirstPrompt, LastMessages, Mark(..), Notifying(..), Remove, ReportLine, Source, StackConfig, WorkSessionConfig, bar, beadTitle, board, feed, feedEntry, flaggedWorkSession, identifiedWorkSession, keyList, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notice, notifyingMasthead, reloadBar, removableStack, removedLine, renamableWorkSession, reportBox, reportButton, reportList, reportsButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Board
 import Connection
-import Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onEnterOrEsc, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel)
+import Controls exposing (ShiftKey, boolText, ifElse, keycap, keycapIf, keycapOf, onPlainEnter, openAttributes, plainClick, toggledOpen, unsentLabel)
 import Html exposing (Attribute, Html, a, article, br, button, details, div, fieldset, h1, h2, h3, input, label, legend, nav, p, span, summary, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, disabled, href, id, multiple, name, placeholder, style, tabindex, type_, value)
 import Html.Events exposing (on, onClick, onInput, preventDefaultOn)
@@ -12,6 +12,7 @@ import Json.Decode as Decode
 import Keys
 import Outbox
 import Progress
+import Rename exposing (Naming, nameParts, renameButton, unnamed)
 import Repeats
 import RichText exposing (Inline)
 import RichView exposing (Anchor, FoldEvent(..), LinkEvent, Links, eventLinks, fromFoldEvent, plainText, richText, textLinks, viewBlocks, viewInlines)
@@ -88,103 +89,6 @@ button.
 stack : StackConfig msg -> Html msg
 stack config =
     stackUnder [] (unnamed config.session) Nothing [] config
-
-
-{-| What a session's stack or Work line shows of its name: the name; with
-`onRename`, the Rename button; with `box`, the box in the name's place; that the
-page has yet to send a new name; and why docket refused one, with what was typed.
--}
-type alias Naming msg =
-    { name : String
-    , onRename : Maybe msg
-    , box : Maybe { text : String, onType : String -> msg, onSave : msg, onCancel : msg, shift : Maybe (ShiftKey msg) }
-    , unsent : Bool
-    , refused : Maybe { why : String, typed : String }
-    }
-
-
-{-| A name with nothing to do with renaming.
--}
-unnamed : String -> Naming msg
-unnamed name =
-    { name = name, onRename = Nothing, box = Nothing, unsent = False, refused = Nothing }
-
-
-{-| Whether the name, without the white space around it, is over 100 code points.
--}
-nameTooLong : String -> Bool
-nameTooLong name =
-    List.length (String.toList (String.trim name)) > 100
-
-
-{-| The given element of the name, or the box in its place, then the marks. The
-box stays first, so that the marks coming and going leave it the cursor.
--}
-nameParts : Html msg -> Naming msg -> List (Html msg)
-nameParts element naming =
-    Maybe.withDefault element (Maybe.map (nameBox naming.name) naming.box)
-        :: List.filterMap identity
-            [ if naming.unsent then
-                Just (span [ attribute "data-part" "unsent", class "unsent" ] [ text (unsentLabel False) ])
-
-              else
-                Nothing
-            , Maybe.map
-                (\refused ->
-                    div [ attribute "data-part" "rename-refused", class "refused" ]
-                        [ div [] [ text ("Not renamed: " ++ refused.why) ]
-                        , div [] [ text ("Name typed: " ++ refused.typed) ]
-                        ]
-                )
-                naming.refused
-            ]
-
-
-{-| The Rename button; none while the box is open.
--}
-renameButton : Naming msg -> List (Html msg)
-renameButton naming =
-    case ( naming.onRename, naming.box ) of
-        ( Just onRename, Nothing ) ->
-            [ button
-                [ attribute "data-part" "rename-button"
-                , type_ "button"
-                , attribute "aria-label" ("Rename " ++ naming.name)
-                , onClick onRename
-                ]
-                [ text "Rename" ]
-            ]
-
-        _ ->
-            []
-
-
-{-| The one-line box a new name is typed in, with Save and Cancel. Enter saves,
-as onPlainEnter has it, and Esc cancels.
--}
-nameBox : String -> { text : String, onType : String -> msg, onSave : msg, onCancel : msg, shift : Maybe (ShiftKey msg) } -> Html msg
-nameBox name box =
-    div [ attribute "data-part" "rename-box" ]
-        ([ input
-            ([ id "rename-box-field"
-             , attribute "aria-label" ("New name for " ++ name)
-             , attribute "autocomplete" "off"
-             , value box.text
-             , onInput box.onType
-             ]
-                ++ onEnterOrEsc box.shift box.onSave box.onCancel
-            )
-            []
-         , button [ attribute "data-part" "save", type_ "button", onClick box.onSave ] [ text "Save" ]
-         , button [ attribute "data-part" "cancel", type_ "button", onClick box.onCancel ] [ text "Cancel" ]
-         ]
-            ++ (if nameTooLong box.text then
-                    [ span [ attribute "data-part" "rename-limit" ] [ text "at most 100 characters" ] ]
-
-                else
-                    []
-               )
-        )
 
 
 {-| What a stack says of a session that is over: that it ended, or what

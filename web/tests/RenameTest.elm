@@ -19,6 +19,7 @@ import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Rename
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -98,14 +99,14 @@ button =
                         |> stack
                         |> Query.find [ dataPart "rename-button" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.RenamePressed "s1" "")
+                        |> Event.expect (Main.RenameMsg (Rename.RenamePressed "s1" ""))
             , test "with the session and the project of the line from a Work line" <|
                 \_ ->
                     onLine
                         |> viewing
                         |> Query.find [ dataPart "rename-button" ]
                         |> Event.simulate Event.click
-                        |> Event.expect (Main.RenamePressed "s1" "shop")
+                        |> Event.expect (Main.RenameMsg (Rename.RenamePressed "s1" "shop"))
             ]
         ]
 
@@ -133,7 +134,7 @@ box =
         , test "opens under the pressed line of a session with lines in two projects" <|
             \_ ->
                 loadedOn (onWork False) (boardOf 1 [ fonts ] [] [ unitOf "s1" "Fix fonts", { unit | project = "till", unit = "dk-2" } ])
-                    |> apply [ Main.RenamePressed "s1" "till" ]
+                    |> apply [ Main.RenameMsg (Rename.RenamePressed "s1" "till") ]
                     |> Expect.all
                         [ counted [ dataPart "rename-box" ] 1
                         , viewing >> Query.findAll [ dataPiece "work-project" ] >> Query.index 1 >> Query.has [ dataPart "rename-box" ]
@@ -150,11 +151,11 @@ box =
                                 |> Event.simulate event
                                 |> Event.expect msg
                 )
-                [ ( "typing", [ Selector.tag "input" ], ( Event.input "Beads", Main.RenameTyped "Beads" ) )
-                , ( "Enter", [ Selector.tag "input" ], ( TestPage.keyDown "Enter" False, Main.RenameSubmitted ) )
-                , ( "Escape", [ Selector.tag "input" ], ( TestPage.keyDown "Escape" False, Main.RenameCancelled ) )
-                , ( "Save", [ dataPart "save" ], ( Event.click, Main.RenameSubmitted ) )
-                , ( "Cancel", [ dataPart "cancel" ], ( Event.click, Main.RenameCancelled ) )
+                [ ( "typing", [ Selector.tag "input" ], ( Event.input "Beads", Main.RenameMsg (Rename.RenameTyped "Beads") ) )
+                , ( "Enter", [ Selector.tag "input" ], ( TestPage.keyDown "Enter" False, Main.RenameMsg Rename.RenameSubmitted ) )
+                , ( "Escape", [ Selector.tag "input" ], ( TestPage.keyDown "Escape" False, Main.RenameMsg Rename.RenameCancelled ) )
+                , ( "Save", [ dataPart "save" ], ( Event.click, Main.RenameMsg Rename.RenameSubmitted ) )
+                , ( "Cancel", [ dataPart "cancel" ], ( Event.click, Main.RenameMsg Rename.RenameCancelled ) )
                 ]
             )
         , test "Enter on a phone submits though the keyboard turned Shift on by itself" <|
@@ -164,24 +165,24 @@ box =
                     |> Query.find [ dataPart "rename-box" ]
                     |> Query.find [ Selector.tag "input" ]
                     |> Event.simulate (TestPage.keyDown "Enter" True)
-                    |> Event.expect Main.RenameSubmitted
+                    |> Event.expect (Main.RenameMsg Rename.RenameSubmitted)
         , test "Cancel closes it, sends nothing, keeps the name and drops the text" <|
             \_ ->
                 apply [ pressStack, typed "Beads order" ] (loaded threads)
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.RenameCancelled |> Expect.equal []
-                        , apply [ Main.RenameCancelled ]
+                        [ \m -> Main.requestsFor m (Main.RenameMsg Rename.RenameCancelled) |> Expect.equal []
+                        , apply [ Main.RenameMsg Rename.RenameCancelled ]
                             >> Expect.all [ boxes 0, stackName "Fix fonts", counted [ dataPart "unsent" ] 0 ]
-                        , apply [ Main.RenameCancelled, pressStack ] >> boxHolds "Fix fonts"
+                        , apply [ Main.RenameMsg Rename.RenameCancelled, pressStack ] >> boxHolds "Fix fonts"
                         ]
         , test "opening a second box closes the first and drops its text" <|
             \_ ->
-                apply [ Main.RenamePressed "s1" "shop", typed "draft", Main.RenamePressed "s2" "shop" ]
+                apply [ Main.RenameMsg (Rename.RenamePressed "s1" "shop"), typed "draft", Main.RenameMsg (Rename.RenamePressed "s2" "shop") ]
                     (loadedOn (onWork False) (boardOf 1 [ fonts, amy ] [] []))
                     |> Expect.all
                         [ boxes 1
                         , boxHolds "Amy"
-                        , apply [ Main.RenamePressed "s1" "shop" ] >> Expect.all [ boxes 1, boxHolds "Fix fonts" ]
+                        , apply [ Main.RenameMsg (Rename.RenamePressed "s1" "shop") ] >> Expect.all [ boxes 1, boxHolds "Fix fonts" ]
                         ]
         ]
 
@@ -457,7 +458,7 @@ refusal =
                         ]
         , test "shows until the next rename, over later boards and a cancelled box" <|
             \_ ->
-                apply [ refused 1 "no", TestPage.boardLoaded (named 2 "Fix fonts"), pressStack, Main.RenameCancelled ] renamed
+                apply [ refused 1 "no", TestPage.boardLoaded (named 2 "Fix fonts"), pressStack, Main.RenameMsg Rename.RenameCancelled ] renamed
                     |> Expect.all
                         [ stack >> refusedFor "no"
                         , apply [ pressStack, typed "Scheduler", submit ]
@@ -472,7 +473,7 @@ refusal =
                         ]
         , test "shows while a rename of another session waits" <|
             \_ ->
-                apply [ pressStack, typed "Beads order", submit, Main.RenamePressed "s2" "", typed "Scheduler", submit, refused 1 "no" ]
+                apply [ pressStack, typed "Beads order", submit, Main.RenameMsg (Rename.RenamePressed "s2" ""), typed "Scheduler", submit, refused 1 "no" ]
                     (loaded (boardOf 1 [ fonts, amy ] [ thread "s1" "Fix fonts", thread "s2" "Amy" ] []))
                     |> stack
                     |> refusedFor "no"
@@ -714,22 +715,22 @@ renamed =
 
 pressStack : Main.Msg
 pressStack =
-    Main.RenamePressed "s1" ""
+    Main.RenameMsg (Rename.RenamePressed "s1" "")
 
 
 pressLine : Main.Msg
 pressLine =
-    Main.RenamePressed "s1" "shop"
+    Main.RenameMsg (Rename.RenamePressed "s1" "shop")
 
 
 typed : String -> Main.Msg
 typed =
-    Main.RenameTyped
+    Rename.RenameTyped >> Main.RenameMsg
 
 
 submit : Main.Msg
 submit =
-    Main.RenameSubmitted
+    Main.RenameMsg Rename.RenameSubmitted
 
 
 landed : Int -> Int -> Main.Msg

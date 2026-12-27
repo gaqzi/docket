@@ -11,6 +11,7 @@ import Fixtures
 import Main
 import Outbox
 import Panels
+import Rename
 import Test exposing (Test, describe, test)
 import TestPage
 import Time
@@ -64,10 +65,10 @@ suite =
                 , ( Main.MessagesDismissed "s1", "MessagesDismissed" )
                 , ( Main.EntryReadPressed "f1", "EntryReadPressed" )
                 , ( Main.RefusedMessageDismissed "page-1:1", "RefusedMessageDismissed" )
-                , ( Main.RenamePressed "s1" "shop", "RenamePressed" )
-                , ( Main.RenameTyped "Beads", "RenameTyped" )
-                , ( Main.RenameSubmitted, "RenameSubmitted" )
-                , ( Main.RenameCancelled, "RenameCancelled" )
+                , ( Main.RenameMsg (Rename.RenamePressed "s1" "shop"), "RenamePressed" )
+                , ( Main.RenameMsg (Rename.RenameTyped "Beads"), "RenameTyped" )
+                , ( Main.RenameMsg Rename.RenameSubmitted, "RenameSubmitted" )
+                , ( Main.RenameMsg Rename.RenameCancelled, "RenameCancelled" )
                 , ( Main.CardFocused "c2", "CardFocused" )
                 , ( Main.CardMoved "c2", "CardMoved" )
                 , ( Main.GlideMeasured "c2" Nothing, "GlideMeasured" )

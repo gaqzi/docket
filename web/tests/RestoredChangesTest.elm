@@ -11,6 +11,7 @@ import Change
 import Expect exposing (Expectation)
 import Fixtures
 import Main
+import Rename
 import SyncFixtures exposing (answer, answered, loadedWith, open, ready, savedModel, send, sendRequest, sendShows, twoAnswered, unsentText, withClosable)
 import SyncLine
 import Test exposing (Test, describe, test)
@@ -168,8 +169,8 @@ pressesThatDropWithSomethingToSend =
             )
             [ { name = "submitting a typed message replaces the saved pick", page = onWork, before = [ messagePressed, Main.MessageTyped "s1" "go on" ], msg = Main.MessageSubmitted "s1", asked = [ Api.messageRequest "page-1" "page-1:1" "s1" "go on" ] }
             , { name = "submitting a blank message keeps the saved pick", page = onWork, before = [ messagePressed, Main.MessageTyped "s1" "  " ], msg = Main.MessageSubmitted "s1", asked = [] }
-            , { name = "submitting a new name replaces the saved pick", page = twoAnswered, before = [ Main.RenamePressed "s1" "", Main.RenameTyped "Beads order" ], msg = Main.RenameSubmitted, asked = [ changeAsked (Change.Rename { session = "s1", name = "Beads order", old = "", project = "" }) ] }
-            , { name = "submitting a blank name keeps the saved pick", page = twoAnswered, before = [ Main.RenamePressed "s1" "", Main.RenameTyped "  " ], msg = Main.RenameSubmitted, asked = [] }
+            , { name = "submitting a new name replaces the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "Beads order") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [ changeAsked (Change.Rename { session = "s1", name = "Beads order", old = "", project = "" }) ] }
+            , { name = "submitting a blank name keeps the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "  ") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [] }
             ]
         )
 

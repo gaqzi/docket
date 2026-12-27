@@ -21,9 +21,10 @@
 // refused arguments, and a target run from outside the dev shell. Its run with
 // no target is the passing summary above. The budget of dk-w38 is
 // test/script/go-summary.test.ts's; here one row over 30 s shows that script/test
-// times the go test step, prints the over-budget line made from its output, and
-// names go test as failed; one test covers a summary that prints nothing. The
-// time comes from a stub date, and every other run's go test takes 1.0 s. The
+// times the go test step, prints the over-budget line made from its output and,
+// for dk-109, the load it read as the step started, and names go test as failed;
+// one test covers a summary that prints nothing. The time comes from a stub date,
+// and every other run's go test takes 1.0 s. The
 // file also proves that its own write helper waits for writers (dk-5lb.42),
 // which is not about script/test. dk-06b has no black-box budget of its own: its
 // two cases, a node_modules holding only a test cache and an elm that is not
@@ -73,11 +74,13 @@ const stub = stubHead + stubTail
 // reads the load, and hands every other call, such as the one that reads the
 // browser report, to the real node at $REAL_NODE. It answers the load command
 // with a load and 16 cores, and does not log it: $MACHINE_LOAD (0.50, a quiet
-// machine, when unset) until $LOG shows that playwright ran, and from then on
-// $MACHINE_LOAD_AFTER (the same load when unset).
+// machine, when unset) until $LOG shows that go test ran; from then on
+// $MACHINE_LOAD_AFTER_GO_TEST (the same load when unset); and once $LOG shows
+// that playwright ran, $MACHINE_LOAD_AFTER (the same load when unset).
 const nodeStub = "#!/bin/sh\n" +
 	"if [ \"$*\" = script/lib/machine-load.ts ]; then\n" +
 	"l=${MACHINE_LOAD:-0.50}\n" +
+	"! grep -qs '^go test' \"$LOG\" || l=${MACHINE_LOAD_AFTER_GO_TEST:-$l}\n" +
 	"! grep -qs '^playwright' \"$LOG\" || l=${MACHINE_LOAD_AFTER:-$l}\n" +
 	"echo \"$l 16\"\n" +
 	"exit\n" +
@@ -605,17 +608,18 @@ var passingLog = []section{
 func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name      string
-		fail      string
-		report    string
-		wantLines []string
-		wantLog   []section
-		wantCode  int
-		stderr    string
-		goMs      string
-		goOutput  string
-		load      string
-		loadAfter string
+		name        string
+		fail        string
+		report      string
+		wantLines   []string
+		wantLog     []section
+		wantCode    int
+		stderr      string
+		goMs        string
+		goOutput    string
+		load        string
+		loadAfter   string
+		loadAfterGo string
 	}{
 		{
 			name:   "a check that also writes to stderr keeps it in the log",
@@ -821,10 +825,11 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			wantCode: 1,
 		},
 		{
-			name:     "go test passes but takes over 30 s",
-			report:   pwReport(41, 0, 0, 0),
-			goMs:     "30100",
-			goOutput: "ok  \tdocket/cmd/docket\t9.800s",
+			name:        "go test passes over 30 s on a machine that is quiet as it starts and busy as it ends, so it fails",
+			report:      pwReport(41, 0, 0, 0),
+			goMs:        "30100",
+			loadAfterGo: "33.30",
+			goOutput:    "ok  \tdocket/cmd/docket\t9.800s",
 			wantLines: []string{
 				"format: ok",
 				"elm make: ok",
@@ -832,7 +837,7 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 				"go vet: ok",
 				"go guards: ok",
 				"go test: FAILED (30.1 s)",
-				"go test: over budget (30.1 s > 30 s); slowest: docket/cmd/docket 9.8 s",
+				"go test: over budget (30.1 s > 30 s); slowest: docket/cmd/docket 9.8 s; load 0.5 < 16, on a 16 core machine",
 				"elm-test: ok",
 				"mod tests: ok",
 				"node test: ok",
@@ -906,7 +911,8 @@ func TestScriptTest_ReportsEachFailedCheck(t *testing.T) {
 			installTools(t, root)
 			env = append(env, "STUB_FAIL="+c.fail, "PW_REPORT="+c.report, "STUB_STDERR="+c.stderr,
 				"GO_TEST_MS="+c.goMs, "GO_OUTPUT="+c.goOutput,
-				"MACHINE_LOAD="+c.load, "MACHINE_LOAD_AFTER="+c.loadAfter)
+				"MACHINE_LOAD="+c.load, "MACHINE_LOAD_AFTER="+c.loadAfter,
+				"MACHINE_LOAD_AFTER_GO_TEST="+c.loadAfterGo)
 
 			got := runSeparately(t, root, env)
 

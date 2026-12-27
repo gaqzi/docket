@@ -1,225 +1,75 @@
-import type { EventResult, PromptSubmitInput, SessionState } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import {
+  allOffers,
+  answer,
+  ANSWERS,
+  ASK,
+  BARE_TOKEN,
+  BASE,
+  bothOffered,
+  call,
+  CHANGE,
+  conversation,
+  docket,
+  DROPPED,
+  elapsed,
+  engine,
+  FEED,
+  FIRST_PROMPT,
+  handMadeHost,
+  held,
+  IS_OFF,
+  IS_ON,
+  LAND,
+  launched,
+  launchEnv,
+  MASKED_PROMPT,
+  noCommand,
+  offered,
+  OFFERED,
+  ON_PROMPT,
+  outage,
+  PICTURE_AND_TOKEN,
+  POLL_MS,
+  prompting,
+  received,
+  REJECTED,
+  reply,
+  run,
+  send,
+  sent,
+  serve,
+  session,
+  SLEPT,
+  stateIs,
+  statePost,
+  statesOf,
+  toasting,
+  TOKEN_PROMPT,
+  TOOL,
+  TOOL_OFFER,
+  turnEnd,
+  turnEnds,
+  typed,
+  USAGE,
+  WITHDRAW,
+  WITHDRAWN,
+  type Batch,
+  type Conversation,
+  type Docket,
+  type Happening,
+  type Hooked,
+  type Mod,
+  type Rename,
+  type Request,
+  type SetReply,
+  type Started,
+} from './harness'
 import * as rules from './register'
-
-// Sociable: the mod loaded by the engine's own host, with the docket
-// answered by a fake at the http.fetch boundary. The fake keeps only what
-// the mod's polling depends on (a batch waits until claimed, a poll can
-// fail first); the docket's own rules are pinned by its Go tests. An
-// unrouted request fails, so every call the mod makes is one the test set up.
-// The commands the mod runs, its waits between retries, are faked to end on a
-// later turn of the event loop and recorded among the requests as they end, so
-// a request sent before its wait is over shows out of order.
-
-const TOOL = 'mcp__docket__ask' as const
-const WITHDRAW = 'mcp__docket__withdraw' as const
-const LAND = 'mcp__docket__land' as const
-const FEED = 'mcp__docket__feed' as const
-const BASE = 'http://127.0.0.1:4747/'
-const POLL_MS = 3000
-const ANSWERS = 'c1: 8080\n'
-
-const ASK = {
-  question: 'Which port?',
-  options: ['8080', '9090'],
-  recommendation: 'Use 8080',
-  why: 'It is the port the other services already expect.',
-  details: [{ title: 'Ports in use', body: '8080 is free on the dev box.' }],
-}
-
-const call = (overrides: Record<string, unknown> = {}) => ({
-  tool: TOOL,
-  source: 'story-1',
-  briefing: 'The server config waits; the docs carry on.',
-  kind: 'security',
-  asks: [ASK],
-  ...overrides,
-})
-
-// A request to the docket, with its Docket-Change header and timeout, or a
-// command run.
-type Request = {
-  method: string
-  url: string
-  body: unknown
-  change: string | undefined
-  timeoutMs: number | undefined
-}
-
-const SLEPT: Request = { method: 'RUN', url: 'sleep 5', body: undefined, change: undefined, timeoutMs: undefined }
-
-// The ids the docket accepts: changePattern in internal/server/guards.go.
-const CHANGE = /^[A-Za-z0-9:-]{1,80}$/
-
-// A claim's reply: the answers the owner sent, or a message they wrote to the
-// session, which alone has a kind.
-type Batch = { batch: string; text: string; kind?: 'message' }
-
-// Or the name the owner gave the session on the page.
-type Rename = { kind: 'rename'; change: string; name: string }
-
-// What the fake docket holds: a batch until s1 claims it, and the failing
-// replies to give the next claims first (a thrown error, or a status).
-type Docket = { batch?: Batch | Rename; failures: Array<'throw' | number>; ids: string[] }
-
-const docket = (overrides: Partial<Docket> = {}): Docket => ({ failures: [], ids: ['c1'], ...overrides })
-
-const reply = (status: number, body?: unknown) => ({
-  value: {
-    status,
-    ok: status < 300,
-    headers: {},
-    text: body === undefined ? '' : JSON.stringify(body),
-  },
-})
-
-// What an env.set answers: made, held by the engine (which resolves), or
-// refused by a hook (which rejects the caller).
-type SetReply = { value: { deny?: string } } | { deny: string }
-
-// Answers the mod's requests as the docket would, recording each. Returns the
-// process's environment, which the mod's env.set changes unless `setting`
-// answers in its place.
-function serve(
-  on: Parameters<Parameters<typeof test>[1]>[1],
-  state: Docket,
-  seen: Request[],
-  env: Record<string, string> = {},
-  base = BASE,
-  fetching: (
-    url: string,
-    timeoutMs?: number,
-  ) => ReturnType<typeof reply> | Promise<ReturnType<typeof reply>> | undefined = () => undefined,
-  lookingUp: () => Promise<void> | void = () => undefined,
-  sessionId: () => string = () => 's1',
-  setting: (name: string, value: string | undefined) => SetReply | undefined = () => undefined,
-  sleeping: () => Promise<void> | void = () => undefined,
-) {
-  const variables = { ...env }
-  on('env.get', (_, e) => ({ value: variables[e.name] }))
-  on('env.set', (_, e) => {
-    const forced = setting(e.name, e.value)
-    if (forced !== undefined) return forced
-    if (e.value === undefined) delete variables[e.name]
-    else variables[e.name] = e.value
-
-    return { value: {} }
-  })
-  on('session.id', async () => {
-    await lookingUp()
-
-    return { value: sessionId() }
-  })
-  on('session.root', async () => {
-    await lookingUp()
-
-    return { value: '/work/shop' }
-  })
-  on('process.run', async (_, e) => {
-    await sleeping()
-    await new Promise(ended => setTimeout(ended, 0))
-    seen.push({ ...SLEPT, url: e.argv.join(' ') })
-
-    return {
-      value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
-    }
-  })
-  on('http.fetch', (_, e) => {
-    const method = e.init?.method ?? 'GET'
-    const body = typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined
-    const headers = e.init?.headers as Record<string, string> | undefined
-    // Only the off post's content type is recorded: it has no body to show it.
-    const type = e.url.endsWith('/off') ? { type: headers?.['content-type'] } : {}
-    seen.push({ method, url: e.url, body, change: headers?.['Docket-Change'], timeoutMs: e.init?.timeoutMs, ...type })
-    const forced = fetching(e.url, e.init?.timeoutMs)
-    if (forced !== undefined) return forced
-    switch (`${method} ${e.url.slice(base.length)}`) {
-      case 'POST api/sessions/s1/state':
-      case 'POST api/sessions/s2/state':
-        return reply(200, {})
-      case 'POST api/asks':
-        return reply(200, { ids: state.ids, url: base })
-      case 'POST api/feed':
-        return reply(200, { id: 'f1' })
-      case 'POST api/sessions/s1/withdraw':
-        return reply(200, { withdrawn: (body as { cards: string[] }).cards })
-      case 'POST api/sessions/s1/started':
-        return reply(200, {})
-      case 'POST api/sessions/s1/land':
-        return reply(200, {})
-      case 'POST api/sessions/s1/ended':
-      case 'POST api/sessions/s1/off':
-      case 'POST api/sessions/s2/off':
-        return reply(200, {})
-      case 'POST api/sessions/s2/claim':
-        return reply(204)
-      case 'POST api/sessions/s1/claim': {
-        const failure = state.failures.shift()
-        if (failure === 'throw') throw new Error('connection refused')
-        if (failure !== undefined) return reply(failure, { error: 'broken' })
-        const batch = state.batch
-        state.batch = undefined
-        return batch === undefined ? reply(204) : reply(200, batch)
-      }
-    }
-    throw new Error(`unrouted ${method} ${e.url}`)
-  })
-
-  return variables
-}
-
-// What the mod starts in the session: a prompt it submits, or a slash
-// command it runs.
-type Started = { text: string; asUser: unknown } | { command: string; args: string }
-
-// A prompt with this text is refused entry beneath the mod.
-const DROPPED = 'Deploy it now'
-
-// Submitting this one fails: the hook beneath throws, so the host skips it and
-// the mod's call rejects. Of several lines, and longer than a kept message.
-const REJECTED = `Run it all\n${'a'.repeat(10_001)}`
-
-// A plugin hooked beneath the mod rewrites these prompts on their way in.
-const TOKEN_PROMPT = 'Log in with tok-4f9a'
-const MASKED_PROMPT = 'Log in with [masked]'
-const BARE_TOKEN = 'tok-4f9a'
-const PICTURE_AND_TOKEN = '[Image #1] tok-4f9a'
-const REWRITTEN = new Map([
-  [TOKEN_PROMPT, MASKED_PROMPT],
-  [BARE_TOKEN, ''],
-  [PICTURE_AND_TOKEN, '[Image #1] '],
-])
-
-// Records each prompt that enters the session, as it entered. It enters once
-// `holding` has let it.
-function prompting(
-  on: Parameters<Parameters<typeof test>[1]>[1],
-  prompts: Started[] = [],
-  holding: (text: string) => Promise<void> | void = () => undefined,
-) {
-  on('prompt.submit', (_, e): EventResult<'prompt.submit'> | Promise<EventResult<'prompt.submit'>> => {
-    if (e.text === DROPPED) return { drop: 'not now' }
-    if (e.text === REJECTED) throw new Error('refused')
-    const enter = () => {
-      const entered = REWRITTEN.get(`${e.text}`) ?? `${e.text}`
-      prompts.push({ text: entered, asUser: 'asUser' in e.origin ? e.origin.asUser : undefined })
-
-      return { text: entered }
-    }
-    const held = holding(`${e.text}`)
-
-    return held === undefined ? enter() : held.then(enter)
-  })
-
-  return prompts
-}
-
-const answer = (one: { deny: string } | { result: unknown }) =>
-  'deny' in one ? one.deny : one.result
 
 test('an ask call posts the asks with the session and project and returns the card ids and page', async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen })
   mock.clock(on)
 
   const result = answer(await $.tool.call(call()))
@@ -241,7 +91,7 @@ test('an ask call posts the asks with the session and project and returns the ca
 
 test("an ask call posts an ask's follows, and its details with an option and without", async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen })
   mock.clock(on)
   const details = [
     { title: 'Why 9090', body: 'Nothing listens there.', option: '9090' },
@@ -255,7 +105,7 @@ test("an ask call posts an ask's follows, and its details with an option and wit
 })
 
 test('an ask call of two asks returns every card id', async ($, on) => {
-  serve(on, docket({ ids: ['c1', 'c2'] }), [])
+  serve(on, { state: docket({ ids: ['c1', 'c2'] }) })
   mock.clock(on)
 
   const result = answer(await $.tool.call(call({ asks: [ASK, ASK] })))
@@ -267,7 +117,7 @@ test('an ask call of two asks returns every card id', async ($, on) => {
 
 test('the tool is registered with the ask fields of the spikes, required as the spikes say', async ($, on) => {
   const registered: unknown[] = []
-  serve(on, docket(), [])
+  serve(on)
   mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => {
@@ -327,7 +177,7 @@ test('the tool is registered with the ask fields of the spikes, required as the 
 
 test('the ask tool is registered with its description', async ($, on) => {
   const registered: unknown[] = []
-  serve(on, docket(), [])
+  serve(on)
   mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => {
@@ -360,7 +210,7 @@ test('the ask tool is registered with its description', async ($, on) => {
 
 test('the withdraw tool is registered with its cards field and its description', async ($, on) => {
   const registered: unknown[] = []
-  serve(on, docket(), [])
+  serve(on)
   mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => {
@@ -388,7 +238,7 @@ test('the withdraw tool is registered with its cards field and its description',
 
 test('the land tool is registered with its description and no input fields', async ($, on) => {
   const registered: unknown[] = []
-  serve(on, docket(), [])
+  serve(on)
   mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => {
@@ -412,7 +262,7 @@ test('the land tool is registered with its description and no input fields', asy
 
 test('the feed tool is registered with its description, requiring a title and a text', async ($, on) => {
   const registered: unknown[] = []
-  serve(on, docket(), [])
+  serve(on)
   mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', (_, e) => {
@@ -438,6 +288,13 @@ test('the feed tool is registered with its description, requiring a title and a 
   })
 })
 
+// The routes of the tools that only the tests here call.
+const feedRoute = { 'POST api/feed': () => reply(200, { id: 'f1' }) }
+const withdrawRoute = {
+  'POST api/sessions/s1/withdraw': (body: unknown) => reply(200, { withdrawn: (body as { cards: string[] }).cards }),
+}
+const landRoute = { 'POST api/sessions/s1/land': () => reply(200, {}) }
+
 const ENTRY = {
   title: 'Landed shop-12 on main',
   text: '- **20 px** headings over 18 px, because the mockup has them',
@@ -452,7 +309,7 @@ const ON_FEED = "On the owner's feed."
 
 test('a feed call posts the entry with the session and project, nothing else, and says it is on the feed', async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen, routes: feedRoute })
   mock.clock(on)
 
   const result = answer(await $.tool.call({ tool: FEED, ...ENTRY }))
@@ -467,7 +324,7 @@ const landRequest = { method: 'POST', url: `${BASE}api/sessions/s1/land`, body: 
 
 test("a land call posts the session's land and returns what docket will send next", async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen, routes: landRoute })
   mock.clock(on)
 
   const result = answer(await $.tool.call({ tool: LAND }))
@@ -480,7 +337,7 @@ test("a land call posts the session's land and returns what docket will send nex
 
 test('a land call that gets no answer is denied, telling how to start the docket, and is not sent again', async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen, {}, BASE, silent(1))
+  serve(on, { seen, fetching: silent(1) })
   mock.clock(on)
 
   const got = answer(await $.tool.call({ tool: LAND }))
@@ -493,7 +350,7 @@ test('a land call that gets no answer is denied, telling how to start the docket
 
 test("the withdraw tool posts the session's cards and returns what was withdrawn", async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen, routes: withdrawRoute })
   mock.clock(on)
 
   const result = answer(await $.tool.call({ tool: WITHDRAW, cards: ['c1', 'c2'] }))
@@ -507,7 +364,7 @@ test("the withdraw tool posts the session's cards and returns what was withdrawn
 test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
   const other = 'http://127.0.0.1:5959/'
   const seen: Request[] = []
-  serve(on, docket(), seen, { DOCKET_URL: other }, other)
+  serve(on, { seen, env: { DOCKET_URL: other }, base: other })
   mock.clock(on)
 
   const result = answer(await $.tool.call(call()))
@@ -520,7 +377,7 @@ test('an ask call goes to DOCKET_URL when it is set', async ($, on) => {
 
 test('the answers the owner sent are submitted as one prompt at the next poll', async ($, on) => {
   const prompts = prompting(on)
-  serve(on, docket({ batch: { batch: 'b1', text: ANSWERS } }), [])
+  serve(on, { state: docket({ batch: { batch: 'b1', text: ANSWERS } }) })
   const clock = mock.clock(on)
   await $.tool.call(call())
 
@@ -531,7 +388,7 @@ test('the answers the owner sent are submitted as one prompt at the next poll', 
 
 test('a claim with nothing waiting submits nothing', async ($, on) => {
   const prompts = prompting(on)
-  serve(on, docket(), [])
+  serve(on)
   const clock = mock.clock(on)
   await $.tool.call(call())
 
@@ -543,7 +400,7 @@ test('a claim with nothing waiting submits nothing', async ($, on) => {
 
 test('a failing claim is ignored and retried, and the later answers are submitted once', async ($, on) => {
   const prompts = prompting(on)
-  serve(on, docket({ batch: { batch: 'b1', text: ANSWERS }, failures: ['throw', 500, 404] }), [])
+  serve(on, { state: docket({ batch: { batch: 'b1', text: ANSWERS }, failures: ['throw', 500, 404] }) })
   const clock = mock.clock(on)
   await $.tool.call(call())
 
@@ -558,29 +415,20 @@ test('a failing claim is ignored and retried, and the later answers are submitte
   expect(prompts).toEqual([{ text: ANSWERS, asUser: true }])
 })
 
-// Records each toast the mod shows the person: how a poll failure past the
-// claim is reported, since a timer has no caller to throw to.
-function toasting(on: Parameters<Parameters<typeof test>[1]>[1]) {
-  const toasts: string[] = []
-  on('ui.toast', (_, e) => {
-    toasts.push(e.text)
-
-    return { value: undefined }
-  })
-
-  return toasts
-}
-
 test('a claim answered 200 with a body that is not JSON shows a toast, and the next tick claims again', async ($, on) => {
   const prompts = prompting(on)
   const toasts = toasting(on)
   const seen: Request[] = []
   const state = docket()
   let claims = 0
-  serve(on, state, seen, {}, BASE, url => {
-    if (url !== `${BASE}api/sessions/s1/claim` || claims++ > 0) return undefined
+  serve(on, {
+    state,
+    seen,
+    fetching: url => {
+      if (url !== `${BASE}api/sessions/s1/claim` || claims++ > 0) return undefined
 
-    return { value: { status: 200, ok: true, headers: {}, text: 'not json{' } }
+      return { value: { status: 200, ok: true, headers: {}, text: 'not json{' } }
+    },
   })
   const clock = mock.clock(on)
   await $.tool.call(call())
@@ -595,7 +443,7 @@ test('a claim answered 200 with a body that is not JSON shows a toast, and the n
 
 test('a docket that is down, by a thrown fetch or a status, shows no toast', async ($, on) => {
   const toasts = toasting(on)
-  serve(on, docket({ failures: ['throw', 500, 404] }), [])
+  serve(on, { state: docket({ failures: ['throw', 500, 404] }) })
   const clock = mock.clock(on)
   await $.tool.call(call())
 
@@ -608,7 +456,7 @@ test('a docket that is down, by a thrown fetch or a status, shows no toast', asy
 
 test('the answers are submitted at the poll after the session starts, with no ask call made', async ($, on) => {
   const prompts = prompting(on)
-  serve(on, docket({ batch: { batch: 'b1', text: ANSWERS } }), [])
+  serve(on, { state: docket({ batch: { batch: 'b1', text: ANSWERS } }) })
   const clock = mock.clock(on)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { tool: TOOL } }))
@@ -678,7 +526,7 @@ const restarts = [
 for (const { name, input, failures, request, result } of restarts) {
   test(name, async ($, on) => {
     const seen: Request[] = []
-    serve(on, docket(), seen, {}, BASE, silent(failures))
+    serve(on, { seen, fetching: silent(failures), routes: { ...feedRoute, ...withdrawRoute } })
     mock.clock(on)
 
     const got = answer(await $.tool.call(input))
@@ -728,7 +576,7 @@ const downs = [
 for (const { name, input, env, base, request, denial } of downs) {
   test(name, async ($, on) => {
     const seen: Request[] = []
-    serve(on, docket(), seen, env, base, silent(Infinity))
+    serve(on, { seen, env, base, fetching: silent(Infinity) })
     mock.clock(on)
 
     const got = answer(await $.tool.call(input))
@@ -792,7 +640,7 @@ const refusals = [
 for (const { name, input, path, status, body, denial } of refusals) {
   test(name, async ($, on) => {
     const seen: Request[] = []
-    serve(on, docket(), seen, {}, BASE, () => reply(status, body))
+    serve(on, { seen, fetching: () => reply(status, body) })
     mock.clock(on)
 
     const got = answer(await $.tool.call(input))
@@ -803,7 +651,7 @@ for (const { name, input, path, status, body, denial } of refusals) {
 
 test('two identical ask calls and a withdraw call each carry a Docket-Change id of their own', async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket(), seen)
+  serve(on, { seen, routes: withdrawRoute })
   mock.clock(on)
 
   await $.tool.call(call())
@@ -817,7 +665,7 @@ test('two identical ask calls and a withdraw call each carry a Docket-Change id 
 
 test('a claim that gets no answer is left to the next poll, with no retry and no wait', async ($, on) => {
   const seen: Request[] = []
-  serve(on, docket({ failures: ['throw'] }), seen)
+  serve(on, { state: docket({ failures: ['throw'] }), seen })
   const clock = mock.clock(on)
   await $.tool.call(call())
   seen.splice(0)
@@ -829,111 +677,6 @@ test('a claim that gets no answer is left to the next poll, with no retry and no
 
 // The switch: off in a new session, turned by /docket, held for the session.
 
-const ON_PROMPT =
-  'From now on, put every ask for me on the docket with the ask tool, one ask per decision, instead of asking in chat, and don\'t repeat an ask in chat once it\'s on the docket. With no task yet, wait for one. I will only see what\'s on the docket.'
-const IS_OFF = 'The docket is off in this session. /docket on to turn it on.'
-const IS_ON = 'The docket is on in this session. /docket off to turn it off.'
-const USAGE = 'Usage: /docket [on|off]'
-
-type Hooked = Parameters<Parameters<typeof test>[1]>[1]
-type Mod = Parameters<Parameters<typeof test>[1]>[0]
-
-// The engine's side of one conversation: its session id, and the values it keeps
-// for the mod's last message (`kept`) and the owner's (`keptPrompt`). The engine
-// restores, rewinds or drops those; the test's own host never does, so a test
-// that needs it sets them itself.
-// A write lands once `landing` resolves. `isOn`, when set, is the switch the
-// engine holds in place of the one the mod wrote.
-type Conversation = { id: string; kept: unknown; keptPrompt?: unknown; isOn?: boolean; landing: Promise<void> }
-
-const conversation = (overrides: Partial<Conversation> = {}): Conversation => ({
-  id: 's1',
-  kept: undefined,
-  landing: Promise.resolve(),
-  ...overrides,
-})
-
-type Wire = {
-  seen?: Request[]
-  base?: string
-  fetching?: Parameters<typeof serve>[5]
-  setting?: Parameters<typeof serve>[8]
-  sleeping?: Parameters<typeof serve>[9]
-}
-
-// A session with the mod loaded, started, and the docket answering claims.
-async function session(
-  $: Mod,
-  on: Hooked,
-  state: Docket = docket(),
-  seen: Request[] = [],
-  fetching?: Parameters<typeof serve>[5],
-  lookingUp?: Parameters<typeof serve>[6],
-  held?: Conversation,
-  launch: Wire & { env?: Record<string, string>; log?: Started[]; holding?: Parameters<typeof prompting>[2] } = {},
-) {
-  const prompts = prompting(on, launch.log, launch.holding)
-  const variables = serve(
-    on,
-    state,
-    launch.seen ?? seen,
-    launch.env ?? {},
-    launch.base,
-    launch.fetching ?? fetching,
-    lookingUp,
-    held && (() => held.id),
-    launch.setting,
-    launch.sleeping,
-  )
-  const clock = mock.clock(on)
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('tool.register', () => ({ value: { tool: TOOL } }))
-  on('command.register', () => ({ value: { command: 'docket' } }))
-  const invalidated: unknown[] = []
-  on('ui.invalidate', (_, e) => {
-    invalidated.push(e)
-
-    return { value: undefined }
-  })
-  // Claude Code brings a kept value back on a restart, and drops it on /clear
-  // or a rewind to before it, so the test records what the mod asks of each
-  // write.
-  const writes: unknown[] = []
-  on('state.set', async (_, e, next) => {
-    writes.push({ key: e.key, value: e.value, lasts: e.lasts })
-    if (held !== undefined && `${e.key}` === 'lastPrompt') {
-      await held.landing
-      held.keptPrompt = e.value
-
-      return { value: { isSet: true, version: 1 } }
-    }
-    if (held === undefined || `${e.key}` !== 'lastMessage') return next(e)
-    await held.landing
-    held.kept = e.value
-
-    return { value: { isSet: true, version: 1 } }
-  })
-  on('state.get', (_, e, next) => {
-    if (held?.isOn !== undefined && `${e.key}` === 'on') return { value: { value: held.isOn, version: 1 } }
-
-    if (held !== undefined && `${e.key}` === 'lastPrompt') return { value: { value: held.keptPrompt, version: 1 } }
-
-    return held === undefined || `${e.key}` !== 'lastMessage' ? next(e) : { value: { value: held.kept, version: 1 } }
-  })
-  await $.session.start({ cwd: '/work/shop', surface: 'terminal', isInteractive: true })
-
-  return { prompts, clock, invalidated, writes, variables }
-}
-
-const offered = ($: Mod) =>
-  $.tool.offer({ tool: TOOL, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
-
-const OFFERED = { isOffered: true, breakPromptCache: true }
-const WITHDRAWN = { isOffered: false, breakPromptCache: true }
-const TOOL_OFFER = { event: 'tool.offer' }
-
-const run = async ($: Mod, args?: string) => (await $.command.run({ command: 'docket', args })).text
-
 test('a new session does not offer the ask tool', async ($, on) => {
   await session($, on)
 
@@ -942,7 +685,7 @@ test('a new session does not offer the ask tool', async ($, on) => {
 
 test('turning the docket on offers the tool and submits the prompt as the user', async ($, on) => {
   const seen: Request[] = []
-  const { prompts, clock, invalidated, writes } = await session($, on, docket(), seen)
+  const { prompts, clock, invalidated, writes } = await session($, on, { seen })
   writes.splice(0)
 
   const text = await run($, 'on')
@@ -978,16 +721,6 @@ test('turning the docket off withdraws the tool and submits no prompt', async ($
   })
 })
 
-const offerOf = ($: Mod, tool: typeof WITHDRAW | typeof LAND | typeof FEED) =>
-  $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, for: 'list' })
-
-const allOffers = async ($: Mod) => ({
-  ask: await offered($),
-  withdraw: await offerOf($, WITHDRAW),
-  land: await offerOf($, LAND),
-  feed: await offerOf($, FEED),
-})
-
 test('in a session started by hand, the withdraw and feed tools are offered exactly when the ask tool is, and the land tool never', async ($, on) => {
   const { clock } = await session($, on)
   const off = await allOffers($)
@@ -1006,7 +739,7 @@ test('in a session started by hand, the withdraw and feed tools are offered exac
 })
 
 test('with the docket off, a claim still delivers the batch as one prompt', async ($, on) => {
-  const { prompts, clock } = await session($, on, docket({ batch: { batch: 'b1', text: ANSWERS } }))
+  const { prompts, clock } = await session($, on, { state: docket({ batch: { batch: 'b1', text: ANSWERS } }) })
   await run($, 'on')
   await clock.settle()
   await $.tool.call(call())
@@ -1023,7 +756,7 @@ test('with the docket off, a claim still delivers the batch as one prompt', asyn
 
 test('each claim says whether the docket is on: not before /docket on, so after it, and not after /docket off', async ($, on) => {
   const seen: Request[] = []
-  const { clock } = await session($, on, docket(), seen)
+  const { clock } = await session($, on, { seen })
 
   await clock.advance(POLL_MS)
   await run($, 'on')
@@ -1060,7 +793,7 @@ const noChange = [
 for (const { state, args, message } of noChange) {
   test(`/docket ${args} with the docket ${state} shows the line, submits no prompt and posts nothing`, async ($, on) => {
     const seen: Request[] = []
-    const { prompts, clock, invalidated } = await session($, on, docket(), seen)
+    const { prompts, clock, invalidated } = await session($, on, { seen })
     if (state === 'on') await run($, 'on')
     await clock.settle()
     prompts.splice(0)
@@ -1079,62 +812,8 @@ const MESSAGE = "I'll run the migration now."
 // Long, and of several lines: the docket gets a message whole.
 const LONG = `## Plan\n\n${'- migrate the next table\n'.repeat(500)}\nI'll run the migration now.`
 
-const stateIs = (input: SessionState) => ({ event: 'session.state' as const, input })
-
-const turnEnds = (answer: string, agentId?: string) => ({
-  event: 'turn.complete' as const,
-  input: {
-    answer,
-    durationMs: 1000,
-    isAborted: false,
-    turnId: 't1',
-    reason: 'answer' as const,
-    ...(agentId !== undefined && { agentId }),
-  },
-})
-
-// A prompt reaching the session, by default one the owner typed in its terminal.
-const typed = (text: string, over: Partial<PromptSubmitInput> = {}) => ({
-  event: 'prompt.submit' as const,
-  input: { text, origin: { kind: 'composer' as const }, ...over },
-})
-
-type Happening = ReturnType<typeof stateIs> | ReturnType<typeof turnEnds> | ReturnType<typeof typed>
-
 const BUSY = stateIs({ status: 'busy' })
 const WAITING = stateIs({ status: 'waiting', waitingFor: 'permission prompt' })
-
-const send = ($: Mod, one: Happening) => {
-  if (one.event === 'prompt.submit') return $.prompt.submit(one.input)
-
-  return one.event === 'session.state' ? $.session.state(one.input) : $.turn.complete(one.input)
-}
-
-// Stands in for the engine's own end of the two events, recording what the mod
-// passed on to it.
-function engine(on: Hooked) {
-  const passed: unknown[] = []
-  on('session.state', (_, e) => {
-    passed.push({ event: 'session.state', input: e })
-
-    return { status: e.status }
-  })
-  on('turn.complete', (_, e) => {
-    passed.push({ event: 'turn.complete', input: e })
-
-    return { text: e.answer }
-  })
-
-  return passed
-}
-
-const statePost = (body: Record<string, unknown>, id = 's1') => ({
-  method: 'POST',
-  url: `${BASE}api/sessions/${id}/state`,
-  body: { ...body, project: '/work/shop' },
-})
-
-const sent = (seen: Request[]) => seen.map(({ method, url, body }) => ({ method, url, body }))
 
 const idle = (lastMessage: string) => statePost({ status: 'idle', lastMessage })
 const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
@@ -1195,7 +874,7 @@ for (const { name, events, posts } of reports) {
   test(name, async ($, on) => {
     const passed = engine(on)
     const seen: Request[] = []
-    const { clock } = await session($, on, docket(), seen)
+    const { clock } = await session($, on, { seen })
     await run($, 'on')
     await clock.settle()
 
@@ -1211,7 +890,7 @@ for (const { name, events, posts } of reports) {
 test('with the docket off no state is posted, and both last messages are still there once it is on', async ($, on) => {
   engine(on)
   const seen: Request[] = []
-  const { clock } = await session($, on, docket(), seen)
+  const { clock } = await session($, on, { seen })
   await send($, typed(PROMPT))
   await send($, turnEnds(MESSAGE))
   await send($, BUSY)
@@ -1236,14 +915,16 @@ for (const { name, one, result } of slow) {
     engine(on)
     const seen: Request[] = []
     let isAnswered = false
-    const { clock } = await session($, on, docket(), seen, () =>
-      new Promise(answered =>
-        setTimeout(() => {
-          isAnswered = true
-          answered(reply(200, {}))
-        }, 100),
-      ),
-    )
+    const { clock } = await session($, on, {
+      seen,
+      fetching: () =>
+        new Promise(answered =>
+          setTimeout(() => {
+            isAnswered = true
+            answered(reply(200, {}))
+          }, 100),
+        ),
+    })
     await run($, 'on')
     await clock.settle()
 
@@ -1254,9 +935,6 @@ for (const { name, one, result } of slow) {
     expect({ got, wasAnswered, posts: seen.length }).toEqual({ got: result, wasAnswered: false, posts: 1 })
   })
 }
-
-// The requests of one kind: a tick of the clock also makes claims.
-const statesOf = (seen: Request[]) => sent(seen.filter(one => one.url.endsWith('/state')))
 
 // The first turn's post fails, at the request or at the session lookup before
 // it; `answered` and `lookedUp` say what the first of each does.
@@ -1291,14 +969,11 @@ for (const { name, answered, lookedUp, posts } of failedPosts) {
     const seen: Request[] = []
     let requests = 0
     let lookups = 0
-    const { clock } = await session(
-      $,
-      on,
-      docket(),
+    const { clock } = await session($, on, {
       seen,
-      () => (requests++ === 0 ? answered() : undefined),
-      () => (lookups++ === 0 ? lookedUp() : undefined),
-    )
+      fetching: () => (requests++ === 0 ? answered() : undefined),
+      lookingUp: () => (lookups++ === 0 ? lookedUp() : undefined),
+    })
     await run($, 'on')
     await clock.settle()
     await send($, turnEnds(MESSAGE))
@@ -1313,20 +988,15 @@ for (const { name, answered, lookedUp, posts } of failedPosts) {
   })
 }
 
-// Resolves once the docket has had that many requests, or after a second.
-async function received(seen: unknown[], count: number) {
-  for (let waits = 0; waits < 100 && seen.length < count; waits++) {
-    await new Promise(waited => setTimeout(waited, 10))
-  }
-}
-
 test('state posts go out in the order of the events, though the first is slower to prepare', async ($, on) => {
   engine(on)
   const seen: Request[] = []
   let lookups = 0
-  const { clock } = await session($, on, docket(), seen, undefined, () =>
-    lookups++ === 0 ? new Promise<void>(found => setTimeout(found, 50)) : undefined,
-  )
+  const { clock } = await session($, on, {
+    seen,
+    lookingUp: () =>
+      lookups++ === 0 ? new Promise<void>(found => setTimeout(found, 50)) : undefined,
+  })
   await run($, 'on')
   await clock.settle()
 
@@ -1340,7 +1010,7 @@ test('state posts go out in the order of the events, though the first is slower 
 test("each new message of the owner is posted at once with the last response, and a subagent's turn changes neither", async ($, on) => {
   engine(on)
   const seen: Request[] = []
-  const { clock } = await session($, on, docket(), seen)
+  const { clock } = await session($, on, { seen })
   await run($, 'on')
   await clock.settle()
 
@@ -1406,7 +1076,7 @@ for (const { what, one, last } of reaching) {
   test(`after ${what}, the owner's last message is "${last}"`, async ($, on) => {
     const seen: Request[] = []
     engine(on)
-    const { clock } = await session($, on, docket(), seen)
+    const { clock } = await session($, on, { seen })
     await run($, 'on')
     await clock.settle()
     await send($, typed(PROMPT))
@@ -1442,7 +1112,7 @@ const cuts = [
 for (const { name, prompt, held } of cuts) {
   test(name, async ($, on) => {
     const seen: Request[] = []
-    const { clock, writes } = await session($, on, docket(), seen)
+    const { clock, writes } = await session($, on, { seen })
     await run($, 'on')
     await clock.settle()
     writes.splice(0)
@@ -1461,7 +1131,7 @@ test("a wait in a resumed conversation posts the owner's message, though the mod
   engine(on)
   const seen: Request[] = []
   const held = conversation({ keptPrompt: PROMPT })
-  const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+  const { clock } = await session($, on, { seen, held })
   await run($, 'on')
   await clock.settle()
 
@@ -1574,7 +1244,7 @@ for (const { name, answers, id, holds, posted } of conversations) {
     engine(on)
     const seen: Request[] = []
     const held = conversation()
-    const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+    const { clock, writes } = await session($, on, { seen, held })
     await run($, 'on')
     await clock.settle()
     writes.splice(0)
@@ -1601,7 +1271,7 @@ test('a wait told before the answer is written still posts after the turn, with 
     land = landed
   })
   const held = conversation({ kept: 'The migration ran.', landing })
-  const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+  const { clock, writes } = await session($, on, { seen, held })
   await run($, 'on')
   await clock.settle()
   writes.splice(0)
@@ -1625,7 +1295,7 @@ test("a wait told before the owner's message is written posts after it, with tha
     land = landed
   })
   const held = conversation({ keptPrompt: PROMPT, landing })
-  const { clock, writes } = await session($, on, docket(), seen, undefined, undefined, held)
+  const { clock, writes } = await session($, on, { seen, held })
   await run($, 'on')
   await clock.settle()
   writes.splice(0)
@@ -1660,7 +1330,7 @@ test("a turn's end waits for a slow write of its answer to land", async ($, on) 
   const landing = new Promise<void>(landed => {
     land = landed
   })
-  await session($, on, docket(), [], undefined, undefined, conversation({ landing }))
+  await session($, on, { held: conversation({ landing }) })
   let isEnded = false
   const turn = send($, turnEnds(MESSAGE)).then(got => {
     isEnded = true
@@ -1682,15 +1352,11 @@ test("a long answer's post keeps its own text, though a later long answer is wri
   const lookups: unknown[] = []
   // The write of a long answer looks the session up first, so the second
   // lookup is the first post's.
-  const { clock } = await session(
-    $,
-    on,
-    docket(),
+  const { clock } = await session($, on, {
     seen,
-    undefined,
-    () => (lookups.push('lookup') === 2 ? new Promise<void>(found => setTimeout(found, 50)) : undefined),
-    conversation(),
-  )
+    lookingUp: () => (lookups.push('lookup') === 2 ? new Promise<void>(found => setTimeout(found, 50)) : undefined),
+    held: conversation(),
+  })
   await run($, 'on')
   await clock.settle()
 
@@ -1786,7 +1452,7 @@ for (const { name, before, input, bound, posted } of swaps) {
     const seen: Request[] = []
     const held = conversation()
     const passed = ending(on, held, bound)
-    const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+    const { clock } = await session($, on, { seen, held })
     await run($, 'on')
     await clock.settle()
     for (const one of before) {
@@ -1815,7 +1481,7 @@ for (const { name, args, input } of quietEnds) {
     const seen: Request[] = []
     const held = conversation()
     const passed = ending(on, held, {})
-    const { clock } = await session($, on, docket(), seen, undefined, undefined, held)
+    const { clock } = await session($, on, { seen, held })
     await run($, args)
     await clock.settle()
     await send($, stateIs(DIALOG))
@@ -1846,12 +1512,9 @@ for (const { name, input, bound, waits, posts } of answeredEnds) {
     let isAnswered = false
     const held = conversation()
     ending(on, held, bound)
-    const { clock } = await session(
-      $,
-      on,
-      docket(),
+    const { clock } = await session($, on, {
       seen,
-      url => {
+      fetching: url => {
         asked.push(url)
 
         return new Promise(answered =>
@@ -1861,9 +1524,8 @@ for (const { name, input, bound, waits, posts } of answeredEnds) {
           }, 100),
         )
       },
-      undefined,
       held,
-    )
+    })
     await run($, 'on')
     await clock.settle()
     seen.splice(0)
@@ -1884,42 +1546,11 @@ for (const { name, input, bound, waits, posts } of answeredEnds) {
 // A state the docket has not answered is sent again until it is, or a newer one
 // takes its place.
 
-// A docket that answers nothing, claims included, while it is down.
-const outage = () => {
-  const server = {
-    isDown: false,
-    fetching: () => {
-      if (server.isDown) throw new Error('connection refused')
-
-      return undefined
-    },
-  }
-
-  return server
-}
-
-// A request the docket leaves open until the test answers it or says it timed
-// out.
-const held = () => {
-  let answer = () => {}
-  let timeOut = () => {}
-  const pending = new Promise<ReturnType<typeof reply>>((resolve, reject) => {
-    answer = () => resolve(reply(200, {}))
-    timeOut = () => reject(new Error('timed out'))
-  })
-  // A test can time out a request the mod never made.
-  pending.catch(() => {})
-
-  return { pending, answer: () => answer(), timeOut: () => timeOut() }
-}
-
-const elapsed = () => new Promise(passed => setTimeout(passed, 50))
-
 test('a state the docket does not answer is sent again every 3 s until it does, and then no more', async ($, on) => {
   engine(on)
   const seen: Request[] = []
   const server = outage()
-  const { clock } = await session($, on, docket(), seen, server.fetching)
+  const { clock } = await session($, on, { seen, fetching: server.fetching })
   await run($, 'on')
   await clock.settle()
   const counts: number[] = []
@@ -1971,8 +1602,12 @@ for (const { name, isStillDown, isLookupFailing, posted } of newer) {
     const seen: Request[] = []
     const server = outage()
     let isFailing = false
-    const { clock } = await session($, on, docket(), seen, server.fetching, () => {
-      if (isFailing) throw new Error('no session')
+    const { clock } = await session($, on, {
+      seen,
+      fetching: server.fetching,
+      lookingUp: () => {
+        if (isFailing) throw new Error('no session')
+      },
     })
     await run($, 'on')
     await clock.settle()
@@ -1998,12 +1633,15 @@ test('a state told while an older one is being sent again goes out after it, and
   const seen: Request[] = []
   const resend = held()
   let attempts = 0
-  const { clock } = await session($, on, docket(), seen, url => {
-    if (!url.endsWith('/state')) return undefined
-    attempts += 1
-    if (attempts === 1) throw new Error('connection refused')
+  const { clock } = await session($, on, {
+    seen,
+    fetching: url => {
+      if (!url.endsWith('/state')) return undefined
+      attempts += 1
+      if (attempts === 1) throw new Error('connection refused')
 
-    return attempts === 2 ? resend.pending : undefined
+      return attempts === 2 ? resend.pending : undefined
+    },
   })
   await run($, 'on')
   await clock.settle()
@@ -2040,7 +1678,7 @@ const offSent = { ...offPost, type: 'application/json' }
 
 test('each /docket off that turns the docket off posts to the session\'s off, once', async ($, on) => {
   const seen: Request[] = []
-  const { clock } = await session($, on, docket(), seen)
+  const { clock } = await session($, on, { seen })
 
   for (const args of ['on', 'off', 'off', 'on', 'off']) {
     await run($, args)
@@ -2055,9 +1693,11 @@ test('the off post goes out after the state posts already queued', async ($, on)
   const seen: Request[] = []
   const first = held()
   let states = 0
-  const { clock } = await session($, on, docket(), seen, url =>
-    url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
-  )
+  const { clock } = await session($, on, {
+    seen,
+    fetching: url =>
+      url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
+  })
   await run($, 'on')
   await clock.settle()
   await send($, BUSY)
@@ -2093,10 +1733,13 @@ for (const { name, status } of offAnswers) {
   test(name, async ($, on) => {
     const seen: Request[] = []
     let isDown = false
-    const { clock } = await session($, on, docket(), seen, url => {
-      if (isDown) throw new Error('connection refused')
+    const { clock } = await session($, on, {
+      seen,
+      fetching: url => {
+        if (isDown) throw new Error('connection refused')
 
-      return url.endsWith('/off') ? reply(status, {}) : undefined
+        return url.endsWith('/off') ? reply(status, {}) : undefined
+      },
     })
     await run($, 'on')
     await clock.settle()
@@ -2135,10 +1778,13 @@ for (const { name, isOpen } of onAgain) {
     const seen: Request[] = []
     const open = held()
     let offs = 0
-    const { clock } = await session($, on, docket(), seen, url => {
-      if (!url.endsWith('/off') || offs++ > 0) return undefined
-      if (isOpen) return open.pending
-      throw new Error('connection refused')
+    const { clock } = await session($, on, {
+      seen,
+      fetching: url => {
+        if (!url.endsWith('/off') || offs++ > 0) return undefined
+        if (isOpen) return open.pending
+        throw new Error('connection refused')
+      },
     })
     await run($, 'on')
     await clock.settle()
@@ -2163,9 +1809,11 @@ test('an off post still waiting behind a state post is sent, though the docket i
   const seen: Request[] = []
   const first = held()
   let states = 0
-  const { clock } = await session($, on, docket(), seen, url =>
-    url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
-  )
+  const { clock } = await session($, on, {
+    seen,
+    fetching: url =>
+      url.endsWith('/state') && states++ === 0 ? first.pending : undefined,
+  })
   await run($, 'on')
   await clock.settle()
   await send($, BUSY)
@@ -2196,7 +1844,7 @@ test('an off post due to be sent again behind an open state post is not sent onc
 
     return url.endsWith('/state') && states++ === 0 ? open.pending : undefined
   }
-  const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+  const { clock } = await session($, on, { seen, fetching, held: kept })
   await run($, 'on')
   await clock.settle()
   await run($, 'off')
@@ -2225,7 +1873,7 @@ test('an off post due to be sent again behind an open state post is not sent onc
 test('an off post still open through two ticks is not queued again, and is sent once more at the tick after it fails', async ($, on) => {
   const seen: Request[] = []
   const open = held()
-  const { clock } = await session($, on, docket(), seen, url => (url.endsWith('/off') ? open.pending : undefined))
+  const { clock } = await session($, on, { seen, fetching: url => (url.endsWith('/off') ? open.pending : undefined) })
   await run($, 'on')
   await clock.settle()
   await run($, 'off')
@@ -2257,12 +1905,15 @@ test('after off, on and off again, the answer to the first off post does not sto
     answerFirst = () => resolve(reply(200, {}))
   })
   let offs = 0
-  const { clock } = await session($, on, docket(), seen, url => {
-    if (!url.endsWith('/off')) return undefined
-    offs += 1
-    if (offs === 2) throw new Error('connection refused')
+  const { clock } = await session($, on, {
+    seen,
+    fetching: url => {
+      if (!url.endsWith('/off')) return undefined
+      offs += 1
+      if (offs === 2) throw new Error('connection refused')
 
-    return offs === 1 ? first : undefined
+      return offs === 1 ? first : undefined
+    },
   })
   await run($, 'on')
   await clock.settle()
@@ -2304,7 +1955,7 @@ for (const { name, then, newOffs } of owedAcrossSwaps) {
     const server = outage()
     const kept = conversation()
     ending(on, kept, { id: 's2' })
-    const { clock } = await session($, on, docket(), seen, server.fetching, undefined, kept)
+    const { clock } = await session($, on, { seen, fetching: server.fetching, held: kept })
     await run($, 'on')
     await clock.settle()
     server.isDown = true
@@ -2380,7 +2031,7 @@ for (const { name, input, ended, counts, offs } of lostEnds) {
 
       return url.endsWith('/ended') ? ended() : undefined
     }
-    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    const { clock } = await session($, on, { seen, fetching, held: kept })
     await run($, 'on')
     await clock.settle()
     seen.splice(0)
@@ -2471,7 +2122,7 @@ for (const { name, isOpen, stop, states, others } of stops) {
     ending(on, kept, {})
     const fetching = (url: string) =>
       isOpen && url.endsWith('/state') && posts++ === 0 ? open.pending : server.fetching()
-    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    const { clock } = await session($, on, { seen, fetching, held: kept })
     await run($, 'on')
     await clock.settle()
     server.isDown = true
@@ -2527,7 +2178,7 @@ for (const { name, input, openPost, close, whileOpen } of openAtSwaps) {
     const kept = conversation()
     ending(on, kept, { id: 's2' })
     const fetching = (url: string) => (url.endsWith('/state') && posts++ === openPost ? open.pending : undefined)
-    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept)
+    const { clock } = await session($, on, { seen, fetching, held: kept })
     await run($, 'on')
     await clock.settle()
     await send($, BUSY)
@@ -2556,7 +2207,7 @@ test('after a swap, a state of the new session that gets no answer is sent again
   const server = outage()
   const kept = conversation()
   ending(on, kept, { id: 's2' })
-  const { clock } = await session($, on, docket(), seen, server.fetching, undefined, kept)
+  const { clock } = await session($, on, { seen, fetching: server.fetching, held: kept })
   await run($, 'on')
   await clock.settle()
   await $.session.end(endOf('clear'))
@@ -2575,49 +2226,7 @@ test('after a swap, a state of the new session that gets no answer is sent again
 // Start-on: a session docket launched turns the docket on as its first turn,
 // then starts the first prompt it was given as its second.
 
-const FIRST_PROMPT = '/workflow:majordomo fix the flaky test'
 const ON_TURN = { text: ON_PROMPT, asUser: true }
-
-const launchEnv = (overrides: Record<string, string> = {}): Record<string, string> => ({
-  DOCKET_START_ON: '1',
-  DOCKET_FIRST_PROMPT: FIRST_PROMPT,
-  ...overrides,
-})
-
-const turnEnd = { answer: 'Waiting for a task.', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' } as const
-
-// A session started with this environment, its start settled. Beneath the
-// mod, only workflow:majordomo runs. For any other name the host skips the
-// throwing hook, so the mod's call rejects with "no implementation for
-// command.run": a failure that is not the host saying there is no such command.
-async function launched(
-  $: Mod,
-  on: Hooked,
-  env: Record<string, string> = launchEnv(),
-  wire: Wire = {},
-) {
-  const log: Started[] = []
-  on('command.run', (_, e) => {
-    if (e.command !== 'workflow:majordomo') throw new Error(`unknown command ${e.command}`)
-    log.push({ command: e.command, args: e.args })
-
-    return { text: '' }
-  })
-  on('turn.complete', (_, e) => ({ text: e.answer }))
-  const started = await session($, on, docket(), [], undefined, undefined, undefined, { env, log, ...wire })
-  await started.clock.settle()
-  const complete = async (end: Parameters<Mod['turn']['complete']>[0] = turnEnd) => {
-    await $.turn.complete(end)
-    await started.clock.settle()
-  }
-
-  return { ...started, complete }
-}
-
-const bothOffered = async ($: Mod) => ({
-  ask: await offered($),
-  withdraw: await offerOf($, WITHDRAW),
-})
 
 test('a session started with DOCKET_START_ON 1 has the docket on as its first turn, and submits nothing else before it ends', async ($, on) => {
   const { prompts } = await launched($, on)
@@ -2670,7 +2279,7 @@ const secondTurns: Array<{ when: string; firstPrompt: Record<string, string>; se
 
 for (const { when, firstPrompt, second } of secondTurns) {
   test(`when the first turn of a docket-launched session ends, ${when}`, async ($, on) => {
-    const { prompts, complete } = await launched($, on, { DOCKET_START_ON: '1', ...firstPrompt })
+    const { prompts, complete } = await launched($, on, { env: { DOCKET_START_ON: '1', ...firstPrompt } })
 
     await complete()
 
@@ -2711,7 +2320,7 @@ for (const { when, prompt, posted, kept } of firstPrompts) {
   test(`the state posted after a first prompt that is ${when} has the owner's message ${'lastPrompt' in posted ? 'as they wrote it' : 'absent'}`, async ($, on) => {
     toasting(on)
     const seen: Request[] = []
-    const { complete, writes } = await launched($, on, launchEnv({ DOCKET_FIRST_PROMPT: prompt }), { seen })
+    const { complete, writes } = await launched($, on, { env: launchEnv({ DOCKET_FIRST_PROMPT: prompt }), seen })
 
     await complete()
 
@@ -2725,7 +2334,7 @@ for (const { when, prompt, posted, kept } of firstPrompts) {
 
 test('when a command fails for another reason than not existing, nothing is submitted and a toast gives the failure and the first prompt', async ($, on) => {
   const toasts = toasting(on)
-  const { prompts, complete } = await launched($, on, launchEnv({ DOCKET_FIRST_PROMPT: '/broken fix it' }))
+  const { prompts, complete } = await launched($, on, { env: launchEnv({ DOCKET_FIRST_PROMPT: '/broken fix it' }) })
 
   await complete()
 
@@ -2740,8 +2349,6 @@ test('when a command fails for another reason than not existing, nothing is subm
 // choosing, so what the mod does with the real host's "no command named" is
 // pinned on the rule, the words to submit for a first prompt whose run
 // failed, or none when the command may exist, and by the hand-made host below.
-const noCommand = (name: string) => new Error(`$.command.run: no command named /${name}`)
-
 const rejections: Array<{
   when: string
   prompt: string
@@ -2778,120 +2385,6 @@ for (const { when, prompt, failure, words } of rejections) {
   test(`after a first prompt's command is rejected, ${when}`, () => {
     expect(rules.leadInFor(prompt, failure)).toEqual(words)
   })
-}
-
-// register called with a hand-made on and $, for what the test host cannot set
-// up: a command.run that rejects as the real host does, and a module loaded
-// over state an earlier load left. Only what the two hooks need is there, and
-// the deferred callbacks run when the test says.
-type Hook = ($: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<unknown>
-
-// `unreachable` fails every request, `landing` holds each write of the last
-// message until it resolves, and
-// `refused` rejects the read of the first prompt, or the write that clears it.
-// `env` is the process's environment, a docket launch with no tab by default,
-// and `batch` is what the next claim gets.
-type Holding = {
-  landing?: Promise<void>
-  refused?: 'read' | 'clear'
-  unreachable?: boolean
-  env?: Record<string, string>
-  batch?: Batch | Rename
-  // Takes the body of each claim.
-  claims?: unknown[]
-}
-
-// The mod starts its timer once in this process, on the first hand-made host to
-// start a session, so every such host is this one object, filled anew.
-const HOST = {}
-let tick = () => {}
-
-function handMadeHost(firstPrompt: string, state: Record<string, unknown> = {}, holding: Holding = {}) {
-  const prompts: Array<{ text: string; asUser: boolean }> = []
-  const toasts: string[] = []
-  const hooks: Record<string, Hook> = {}
-  const deferred: Array<() => void> = []
-  const env = holding.env ?? launchEnv({ DOCKET_FIRST_PROMPT: firstPrompt })
-  let { batch } = holding
-  const $ = Object.assign(HOST, {
-    session: { id: async () => 's1', root: async () => '/work/shop' },
-    env: {
-      get: async (name: string) => env[name],
-      set: async (name: string) => {
-        delete env[name]
-
-        return {}
-      },
-    },
-    state: {
-      get: async ({ key }: { key: string }) => {
-        if (holding.refused === 'read' && key === 'firstPrompt') throw new Error('refused')
-
-        return { value: state[key] }
-      },
-      set: async ({ key }: { key: string }, value: unknown) => {
-        if (holding.refused === 'clear' && key === 'firstPrompt') throw new Error('refused')
-        if (key === 'lastMessage') await holding.landing
-        state[key] = value
-      },
-    },
-    http: {
-      fetch: async (url: string, init?: { body?: string }) => {
-        if (holding.unreachable) throw new Error('connection refused')
-        if (!url.endsWith('/claim')) return reply(200, {})
-        holding.claims?.push(JSON.parse(init!.body!))
-        const claimed = batch
-        batch = undefined
-
-        return reply(claimed === undefined ? 204 : 200, claimed).value
-      },
-    },
-    tool: { register: async () => {} },
-    ui: { invalidate: async () => {}, toast: async (text: string) => void toasts.push(text) },
-    clock: {
-      every: (_: number, run: () => void) => {
-        tick = run
-
-        return { cancel: () => {} }
-      },
-      after: (_: number, run: () => void) => void deferred.push(run),
-    },
-    command: {
-      register: async () => {},
-      run: async ({ command }: { command: string }) => {
-        throw noCommand(command)
-      },
-    },
-    prompt: { submit: async (prompt: { text: string; asUser: boolean }) => void prompts.push(prompt) },
-  })
-  // A tool.offer hook is kept by its tool, as each tool has its own.
-  rules.register(((event: string, ...rest: unknown[]) => {
-    const name = event === 'tool.offer' ? `${event} ${(rest[0] as { tool: string }).tool}` : event
-    hooks[name] = rest.at(-1) as Hook
-  }) as never)
-  // Runs what the mod deferred and lets its chain of resolved calls finish.
-  const settle = async () => {
-    for (const run of deferred.splice(0)) run()
-    for (let tick = 0; tick < 100; tick += 1) await null
-  }
-  const fire = async (event: 'session.start' | 'session.end' | 'turn.complete', input: object = {}) => {
-    await hooks[event]!($, input, e => e)
-    await settle()
-  }
-  // One poll of the docket, as the mod's timer makes it.
-  const poll = async () => {
-    tick()
-    await settle()
-  }
-
-  const offer = (tool: string) => hooks[`tool.offer ${tool}`]!($, {}, e => e)
-
-  const turn = async (args: 'on' | 'off') => {
-    await hooks['command.run']!($, { command: 'docket', args }, e => e)
-    await settle()
-  }
-
-  return { prompts, toasts, state, fire, poll, offer, turn }
 }
 
 // This must stay the first test to call handMadeHost. A reload loses module
@@ -3029,7 +2522,7 @@ const notLaunched: Array<{ startOn: string; env: Record<string, string> }> = [
 
 for (const { startOn, env } of notLaunched) {
   test(`with DOCKET_START_ON ${startOn} the docket stays off and nothing is started`, async ($, on) => {
-    const { prompts, complete } = await launched($, on, env)
+    const { prompts, complete } = await launched($, on, { env })
 
     await complete()
 
@@ -3083,7 +2576,7 @@ test("a turn's end starts the first prompt though the write of its answer has no
     land = landed
   })
   const env = launchEnv({ DOCKET_FIRST_PROMPT: 'fix the flaky test' })
-  const { prompts, clock } = await session($, on, docket(), [], undefined, undefined, conversation({ landing }), { env })
+  const { prompts, clock } = await session($, on, { held: conversation({ landing }), env })
   await clock.settle()
   const turn = $.turn.complete(turnEnd)
 
@@ -3103,7 +2596,7 @@ const TAB_ON_PROMPT =
 const TAB_ON_TURN = { text: TAB_ON_PROMPT, asUser: true }
 
 test('a session docket opened a tab for is told to land once done and offered the land tool, again after /docket off then on', async ($, on) => {
-  const { prompts, clock, complete } = await launched($, on, launchEnv({ DOCKET_TAB: 'dk-b59ae005' }))
+  const { prompts, clock, complete } = await launched($, on, { env: launchEnv({ DOCKET_TAB: 'dk-b59ae005' }) })
   const atStart = { started: prompts.splice(0), offers: await allOffers($) }
   await complete()
   prompts.splice(0)
@@ -3126,7 +2619,7 @@ test('a session docket opened a tab for is told to land once done and offered th
 // kept with the transcript, and no launch variables. A compaction leaves the
 // same kept values.
 test('a session docket opened a tab for still has the land tool and its sentence after a reload of the mod', async ($, on) => {
-  const { writes } = await launched($, on, launchEnv({ DOCKET_TAB: 'dk-b59ae005' }))
+  const { writes } = await launched($, on, { env: launchEnv({ DOCKET_TAB: 'dk-b59ae005' }) })
   const transcript = (writes as Array<{ key: string; value: unknown; lasts: unknown }>).filter(
     one => one.lasts === 'transcript',
   )
@@ -3175,7 +2668,7 @@ async function claiming($: Mod, on: Hooked, state: Docket, seen: Request[] = [])
     return { text: '' }
   })
 
-  return session($, on, state, seen, undefined, undefined, undefined, { log })
+  return session($, on, { state, seen, log })
 }
 
 const lastPrompts = (writes: unknown[]) =>
@@ -3288,7 +2781,7 @@ for (const { what, batch } of nextBatches) {
     engine(on)
     const command = slowCommand(on)
     const state = messageBatch(SLOW)
-    const { prompts, clock } = await session($, on, state)
+    const { prompts, clock } = await session($, on, { state })
     await clock.advance(POLL_MS)
     state.batch = batch
 
@@ -3305,7 +2798,7 @@ for (const { what, batch } of nextBatches) {
 test("a claimed message's slash command that ends later is then kept as the owner's last message", async ($, on) => {
   engine(on)
   const command = slowCommand(on)
-  const { clock, writes } = await session($, on, messageBatch(SLOW))
+  const { clock, writes } = await session($, on, { state: messageBatch(SLOW) })
   await clock.advance(POLL_MS)
   const keptWhileRunning = lastPrompts(writes)
 
@@ -3348,7 +2841,7 @@ for (const { what, give, last } of givenMeanwhile) {
     const command = slowCommand(on)
     const state = messageBatch(SLOW)
     const seen: Request[] = []
-    const { clock, writes } = await session($, on, state, seen)
+    const { clock, writes } = await session($, on, { state, seen })
     await run($, 'on')
     await clock.settle()
     await clock.advance(POLL_MS)
@@ -3374,7 +2867,7 @@ test("a typed prompt whose submit finishes after a later message was kept does n
     enter = entered
   })
   const holding = (text: string) => (text === NEXT_PROMPT ? entering : undefined)
-  const { clock, writes } = await session($, on, messageBatch('and the docs'), [], undefined, undefined, undefined, { holding })
+  const { clock, writes } = await session($, on, { state: messageBatch('and the docs'), holding })
   const submitting = send($, typed(NEXT_PROMPT))
   await clock.advance(POLL_MS)
 
@@ -3390,7 +2883,7 @@ test("a claimed message's slash command that fails later is told in the terminal
   const toasts = toasting(on)
   const command = slowCommand(on)
   const state = messageBatch(SLOW)
-  const { prompts, clock } = await session($, on, state)
+  const { prompts, clock } = await session($, on, { state })
   await clock.advance(POLL_MS)
   state.batch = { batch: 'b2', text: ANSWERS }
   await clock.advance(POLL_MS)
@@ -3413,7 +2906,7 @@ test('a claimed message of words is still waited for before the next claim', asy
   })
   const holding = (text: string) => (text === 'Continue' ? entering : undefined)
   const state = messageBatch('Continue')
-  const { prompts, clock } = await session($, on, state, [], undefined, undefined, undefined, { holding })
+  const { prompts, clock } = await session($, on, { state, holding })
   await clock.advance(POLL_MS)
   const second: Batch = { batch: 'b2', text: 'and the docs', kind: 'message' }
   state.batch = second
@@ -3519,7 +3012,7 @@ for (const { what, name } of names) {
     const command = renaming(on)
     const toasts = toasting(on)
     const seen: Request[] = []
-    const { prompts, clock, writes } = await session($, on, docket({ batch: renameTo('r1', name) }), seen)
+    const { prompts, clock, writes } = await session($, on, { state: docket({ batch: renameTo('r1', name) }), seen })
     await clock.advance(POLL_MS)
     await clock.advance(POLL_MS)
 
@@ -3541,7 +3034,7 @@ test("with the docket on a claimed rename is run, and is neither submitted nor t
   engine(on)
   const command = renaming(on)
   const state = docket()
-  const { prompts, clock, writes } = await session($, on, state)
+  const { prompts, clock, writes } = await session($, on, { state })
   await run($, 'on')
   await clock.settle()
   prompts.splice(0)
@@ -3568,7 +3061,7 @@ for (const { when, before } of repeats) {
     const command = renaming(on)
     const seen: Request[] = []
     const state = docket({ batch: renameTo('r1', 'Beads order') })
-    const { clock } = await session($, on, state, seen)
+    const { clock } = await session($, on, { state, seen })
     await clock.advance(POLL_MS)
     before(command)
     await clock.settle()
@@ -3598,7 +3091,7 @@ for (const { how, end } of firstEnds) {
     const command = renaming(on)
     const seen: Request[] = []
     const state = docket({ batch: renameTo('r1', 'Beads order') })
-    const { clock } = await session($, on, state, seen)
+    const { clock } = await session($, on, { state, seen })
     await clock.advance(POLL_MS)
     state.batch = renameTo('r2', 'Scheduler')
     await clock.advance(POLL_MS)
@@ -3622,7 +3115,7 @@ for (const { what, batch } of nextBatches) {
     engine(on)
     const command = renaming(on)
     const state = docket({ batch: renameTo('r1', 'Beads order') })
-    const { prompts, clock } = await session($, on, state)
+    const { prompts, clock } = await session($, on, { state })
     await clock.advance(POLL_MS)
     state.batch = batch
 
@@ -3784,7 +3277,7 @@ for (const { when, name, happens, told, claims } of printedRefusals) {
     const seen: Request[] = []
     mock.session(on)
     const state = docket({ batch: renameTo('r1', name) })
-    const { clock } = await session($, on, state, seen)
+    const { clock } = await session($, on, { state, seen })
     await clock.advance(POLL_MS)
 
     await happens($, command, clock, state)
@@ -3827,7 +3320,7 @@ for (const { what, before, rows, stored } of untold) {
     const toasts = toasting(on)
     const kept = mock.session(on)
     const state = docket()
-    const { clock } = await session($, on, state)
+    const { clock } = await session($, on, { state })
     await before($, state, command, clock)
 
     await appendAll($, rows)
@@ -3899,7 +3392,7 @@ for (const { when, env, base, posted } of startPosts) {
   test(`a session starting ${when}`, async ($, on) => {
     const seen: Request[] = []
 
-    const { clock } = await session($, on, docket(), [], undefined, undefined, undefined, { env, seen, base })
+    const { clock } = await session($, on, { seen, env, base })
     await clock.settle()
 
     expect(seen).toEqual(attemptsOfOne(posted, seen))
@@ -3914,7 +3407,7 @@ test('a started post that gets no answer goes through 5 s later with the same Do
   const seen: Request[] = []
   const attempt = startedPost(`${BASE}api/sessions/s1/started`)
 
-  const { clock } = await session($, on, docket(), seen, silent(1), undefined, undefined, { env: { DOCKET_TAB: TAB } })
+  const { clock } = await session($, on, { seen, fetching: silent(1), env: { DOCKET_TAB: TAB } })
   await clock.settle()
 
   expect(seen).toEqual(attemptsOfOne([attempt, SLEPT, attempt], seen))
@@ -3942,7 +3435,7 @@ for (const { how, fetching, posted } of lostPosts) {
   test(`a docket-launched session whose started post ${how} still has the docket turned on`, async ($, on) => {
     const seen: Request[] = []
 
-    const { prompts, clock } = await session($, on, docket(), seen, fetching, undefined, undefined, { env: launchEnv({ DOCKET_TAB: TAB }) })
+    const { prompts, clock } = await session($, on, { seen, fetching, env: launchEnv({ DOCKET_TAB: TAB }) })
     await clock.settle()
 
     expect({ posted: seen, started: prompts, offer: await offered($) }).toEqual({
@@ -4011,7 +3504,10 @@ for (const { name, args, input, bound, posted } of endsDuringRetry) {
     const first = silent(1)
     const fetching = (url: string) => (url.endsWith('/started') ? first() : undefined)
     const attempts = () => seen.filter(one => one.method === 'RUN' || one.url.endsWith('/started'))
-    const { clock } = await session($, on, docket(), seen, fetching, undefined, kept, {
+    const { clock } = await session($, on, {
+      seen,
+      fetching,
+      held: kept,
       env: { DOCKET_TAB: TAB },
       sleeping: () => asleep,
     })
@@ -4043,7 +3539,7 @@ test('the started post is given longer than the server takes to end a start, and
     return undefined
   }
 
-  const { clock } = await session($, on, docket(), [], fetching, undefined, undefined, { env: { DOCKET_TAB: TAB } })
+  const { clock } = await session($, on, { fetching, env: { DOCKET_TAB: TAB } })
   await clock.advance(POLL_MS)
 
   const started = limits['api/sessions/s1/started'] ?? 0
@@ -4066,7 +3562,7 @@ const butStatePosts = (seen: Request[]) => seen.filter(one => one.url !== `${BAS
 
 test('a docket-launched session unsets its launch variables once it has read them', async ($, on) => {
   const seen: Request[] = []
-  const { prompts, variables, complete } = await launched($, on, tabEnv(), { seen })
+  const { prompts, variables, complete } = await launched($, on, { env: tabEnv(), seen })
 
   await complete()
 
@@ -4078,7 +3574,7 @@ test('a docket-launched session unsets its launch variables once it has read the
 })
 
 test('a start of a session already marked started, with the launch variables set again, unsets them and starts nothing', async ($, on) => {
-  const { prompts, clock, variables, complete } = await launched($, on, tabEnv())
+  const { prompts, clock, variables, complete } = await launched($, on, { env: tabEnv() })
   await complete()
   prompts.splice(0)
   // As a new process resuming the session finds its environment.
@@ -4105,7 +3601,7 @@ for (const { how, refusal } of refusedUnsets) {
 
       return refusal
     }
-    const { prompts, complete } = await launched($, on, tabEnv(), { seen, setting })
+    const { prompts, complete } = await launched($, on, { env: tabEnv(), seen, setting })
 
     await complete()
 

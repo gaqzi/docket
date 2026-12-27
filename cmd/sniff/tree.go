@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // row is one line of the tree: a folder, or a file when isFile is set.
@@ -153,33 +152,14 @@ func cells(r row) []string {
 	}
 }
 
-// layTree lays the rows out under the heading and the column names, numbers
-// aligned to the right and paths to the left.
+// layTree lays the rows out under the heading and the column names.
 func layTree(rows []row) string {
 	lines := [][]string{{"code", "tests", "docs", "files", "commits", "path", "largest"}}
 	for _, r := range rows {
 		lines = append(lines, cells(r))
 	}
-	widths := make([]int, len(lines[0]))
-	for _, line := range lines {
-		for i, cell := range line {
-			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
-		}
-	}
-	const pathColumn, largestColumn = 5, 6
-	var b strings.Builder
-	b.WriteString("TREE\n")
-	for _, line := range lines {
-		for i, cell := range line[:largestColumn] {
-			width := widths[i]
-			if i == pathColumn {
-				width = -width
-			}
-			fmt.Fprintf(&b, "%*s  ", width, cell)
-		}
-		b.WriteString(line[largestColumn] + "\n")
-	}
-	return b.String()
+	const numberColumns = 5
+	return layPart("TREE", lines, numberColumns)
 }
 
 func writeTree(w io.Writer, rows []row) error {

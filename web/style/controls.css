@@ -13,18 +13,6 @@
   margin-right: 6px;
 }
 
-.gutter {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.send button {
-  display: inline-flex;
-  align-items: center;
-}
-
 .send .k {
   order: 1;
   margin-right: 0;
@@ -77,4 +65,50 @@
   [contenteditable]:not([contenteditable="false"]) {
     font-size: 16px !important;
   }
+}
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+.report-button .k {
+  margin-right: 0;
+  margin-left: 8px;
+}
+
+/* The Report button's keycap stands closer in the one-row bar's narrow form. */
+@media (min-width: 801px) and (max-width: 1159px) {
+  [data-piece="bar"] .report-button .k {
+    margin-left: 4px;
+  }
+}
+
+.gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.send button {
+  display: inline-flex;
+  align-items: center;
 }

@@ -3,7 +3,7 @@
 // real binary with a stand-in bd on PATH, and stops before the line's toggle.
 // Tested elsewhere: a click on the title or the icon is a step of work.spec.ts's
 // line test. The plain-text id of no known prefix and the message each click
-// sends are web/tests/PieceUnitTest.elm; the lookup's project is
+// sends are web/tests/WorkTabViewTest.elm; the lookup's project is
 // web/tests/WorkTabTest.elm.
 
 import { test, expect } from "@playwright/test";

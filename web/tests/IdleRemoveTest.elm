@@ -17,6 +17,7 @@ import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece)
 import ThreadsFixtures exposing (decodedFrom, onWork, sentC1)
 import Time
+import WorkTab
 
 
 suite : Test
@@ -362,8 +363,8 @@ idleRemoved =
                     removed =
                         idleStart
                             |> apply
-                                [ Main.MessagePressed "s1" "shop"
-                                , Main.MessageTyped "s1" "go on"
+                                [ Main.WorkTabMsg (WorkTab.MessagePressed "s1" "shop")
+                                , Main.WorkTabMsg (WorkTab.MessageTyped "s1" "go on")
                                 , Main.RemovingMsg (Removing.RemovePressed "s1")
                                 , Main.RemovingMsg (Removing.RemoveConfirmed "s1")
                                 ]

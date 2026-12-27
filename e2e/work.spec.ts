@@ -15,7 +15,7 @@
 // internal/server/work_test.go and status_test.go), as are running sessions and
 // their claims. The tree's grouping and
 // labels are web/tests/WorkTreeTest.elm; the icons, summary, chevrons, mark and
-// details parts are web/tests/PieceUnitTest.elm; what a standing shows, folding,
+// details parts are web/tests/WorkTabViewTest.elm; what a standing shows, folding,
 // ask counts and polls are web/tests/WorkTabTest.elm; what an idle session's line
 // shows and does is web/tests/IdleLineTest.elm and
 // web/tests/IdleRemoveTest.elm; and the tab's words are web/tests/TabsTest.elm.

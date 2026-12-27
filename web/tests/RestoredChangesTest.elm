@@ -20,6 +20,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
+import WorkTab
 
 
 suite : Test
@@ -109,7 +110,7 @@ pressesThatAlwaysDrop =
             , { name = "the send key drops the saved pick", page = twoAnswered, msg = Main.SendKeyed "s1", left = 1, asked = [ sendRequest 1 ] }
             , { name = "pressing Send on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send, left = 0, asked = [] }
             , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.SendKeyed "s1", left = 0, asked = [] }
-            , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Main.MessagesDismissed "s1", left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
+            , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
             , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Main.EntryReadPressed "e1", left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
             , { name = "closing a tab drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.ClosePressed "s2"), left = 1, asked = [ Api.closeRequest "page-1" "page-1:1" "s2" ] }
             , { name = "confirming a removal drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.RemoveConfirmed "s2"), left = 1, asked = [ Api.removeRequest "page-1" "page-1:1" "s2" [] ] }
@@ -168,8 +169,8 @@ pressesThatDropWithSomethingToSend =
                                 , \m -> Main.unsentWritesFor m row.msg |> List.length |> Expect.equal (List.length row.asked)
                                 ]
             )
-            [ { name = "submitting a typed message replaces the saved pick", page = onWork, before = [ messagePressed, Main.MessageTyped "s1" "go on" ], msg = Main.MessageSubmitted "s1", asked = [ Api.messageRequest "page-1" "page-1:1" "s1" "go on" ] }
-            , { name = "submitting a blank message keeps the saved pick", page = onWork, before = [ messagePressed, Main.MessageTyped "s1" "  " ], msg = Main.MessageSubmitted "s1", asked = [] }
+            [ { name = "submitting a typed message replaces the saved pick", page = onWork, before = [ messagePressed, Main.WorkTabMsg (WorkTab.MessageTyped "s1" "go on") ], msg = Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [ Api.messageRequest "page-1" "page-1:1" "s1" "go on" ] }
+            , { name = "submitting a blank message keeps the saved pick", page = onWork, before = [ messagePressed, Main.WorkTabMsg (WorkTab.MessageTyped "s1" "  ") ], msg = Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), asked = [] }
             , { name = "submitting a new name replaces the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "Beads order") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [ changeAsked (Change.Rename { session = "s1", name = "Beads order", old = "", project = "" }) ] }
             , { name = "submitting a blank name keeps the saved pick", page = twoAnswered, before = [ Main.RenameMsg (Rename.RenamePressed "s1" ""), Main.RenameMsg (Rename.RenameTyped "  ") ], msg = Main.RenameMsg Rename.RenameSubmitted, asked = [] }
             ]
@@ -264,7 +265,7 @@ onWork =
 
 messagePressed : Main.Msg
 messagePressed =
-    Main.MessagePressed "s1" "docket"
+    Main.WorkTabMsg (WorkTab.MessagePressed "s1" "docket")
 
 
 device : { endpoint : String, p256dh : String, auth : String }

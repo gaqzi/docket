@@ -20,7 +20,7 @@ import Effect exposing (Effect(..))
 import File
 import Guide
 import Html exposing (Html, div, text)
-import Html.Attributes exposing (style)
+import Html.Attributes
 import Html.Events
 import Html.Lazy
 import Http
@@ -39,7 +39,6 @@ import Priorities
 import Process
 import Push
 import Refusals
-import Removals
 import Removing
 import Rename
 import Repeats
@@ -48,7 +47,6 @@ import RichView
 import Saved exposing (encodeMaybe)
 import SavedQueue
 import Scroll exposing (Motion(..), jumpTo, scrollToCard)
-import SessionMessages
 import Set exposing (Set)
 import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
 import Slots exposing (inSlots, orEmptyNodes)
@@ -59,6 +57,7 @@ import SyncLine
 import Task
 import Time
 import Title
+import WorkTab
 import WorkTree
 
 
@@ -70,17 +69,13 @@ type alias Model =
     , layout : Layout
     , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
     , slots : List Slots.Slot -- where the page draws what it shows, not saved
-    , workSlots : List Slots.Slot -- and the Work tab's projects and lines, not saved
-    , messageBoxes : List WorkTree.Box -- the open message boxes
+    , workTab : WorkTab.State
     , renameBox : Rename.State -- the open rename box
-    , places : Dict String WorkTree.Place -- what was last shown of each session
     , boardTag : Maybe String
     , boardRestored : Bool
     , boardArrived : Bool -- a whole board has been read, even an empty log's at seq 0
     , typed : Dict String String
     , open : Set ( String, String )
-    , openUnits : Set ( String, String )
-    , foldedProjects : Set String
     , optionDetails : Dict String String
     , earlier : Dict String CardView.Earlier -- the open quotes, by the card above which each is
     , focused : Maybe String
@@ -222,16 +217,9 @@ type Msg
     | BriefingToggled String String Bool
     | WaitingToggled String Bool
     | LastMessagesMsg LastMessages.Msg
-    | UnitToggled String String
-    | ProjectToggled String
+    | WorkTabMsg WorkTab.Msg
     | WorkSessionPressed String String
-    | MessagePressed String String -- the session and the project of the line
-    | MessageTyped String String -- the box's key and its text
-    | MessageSubmitted String
-    | MessageCancelled String
-    | MessagesDismissed String -- the session
     | EntryReadPressed String -- the feed entry's id
-    | RefusedMessageDismissed String -- the change's id
     | RenameMsg Rename.Msg
     | CardFocused String
     | CardMoved String
@@ -938,18 +926,14 @@ init flags =
             , backlogTab = BacklogTab.initial
             , layout = Layout.empty
             , slots = []
-            , workSlots = []
-            , messageBoxes = []
+            , workTab = WorkTab.initial
             , renameBox = Rename.initial
-            , places = Dict.empty
             , groupKeys = Dict.empty
             , boardTag = Nothing
             , boardRestored = False
             , boardArrived = False
             , typed = Dict.empty
             , open = Set.empty
-            , openUnits = Set.empty
-            , foldedProjects = Set.empty
             , optionDetails = Dict.empty
             , earlier = Dict.empty
             , focused = Nothing
@@ -995,7 +979,7 @@ init flags =
 
     else
         -- A message kept in storage has its line before the first board.
-        ( settleWork model
+        ( settleWorkTab model
         , storingFirst (unsentWritesAtStart flags)
             (Cmd.batch
                 [ storeReports (reportStoreAtStart flags)
@@ -1359,7 +1343,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            foldGoneFirstPrompts (dropGoneQuestion (settleWork (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
+            foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
 
         timed : Cmd Msg
         timed =
@@ -1457,85 +1441,44 @@ forgetSlots before model =
         model
 
 
-{-| The Work tab's tree: the board's units and running sessions, with the
-messages not picked up and the open boxes.
+{-| What the Work tab is given of the page.
 -}
-workTree : Model -> List WorkTree.Project
-workTree model =
-    WorkTree.buildKeeping (Refusals.refusedRenames (Sync.refusals model.sync)) (workExtra model) (drawnBoard model)
+workContext : Model -> WorkTab.Context
+workContext model =
+    { board = model.board, drawn = drawnBoard model, sync = model.sync, renaming = Maybe.map .project model.renameBox }
 
 
-workExtra : Model -> WorkTree.Extra
-workExtra model =
-    { messages = SessionMessages.messages model.board (Sync.contents model.sync), boxes = model.messageBoxes, places = model.places, removals = Removals.removals model.board (Sync.contents model.sync) }
-
-
-{-| Brings the open boxes' names and projects and the Work tab's slots up to the
-tree the page now shows. With no box open on the tab the slots are made anew, so that the
-page holds the lines in the order shown; with one, a line stays where it was
-drawn, as moving it would take the cursor from its box.
+{-| Hands the Work tab its message.
 -}
-settleWork : Model -> Model
-settleWork model =
+workTabStep : WorkTab.Msg -> Model -> ( Model, List (Effect Msg) )
+workTabStep tabMsg model =
     let
-        tree : List WorkTree.Project
-        tree =
-            workTree model
-
-        boxes : List WorkTree.Box
-        boxes =
-            List.map (boxAsShown tree) model.messageBoxes
-
-        seen : List Slots.Seen
-        seen =
-            List.map (\p -> Slots.Seen p.name (List.map (\n -> Slots.Seen (lineName boxes n) []) p.sessions)) tree
-
-        kept : List Slots.Slot
-        kept =
-            if List.isEmpty boxes && Maybe.withDefault "" (Maybe.map .project model.renameBox) == "" then
-                []
-
-            else
-                model.workSlots
+        ( workTab, effects ) =
+            WorkTab.update (workContext model) tabMsg model.workTab
     in
-    { model | messageBoxes = boxes, workSlots = Slots.update seen kept }
+    ( { model | workTab = workTab }, List.map (Effect.map WorkTabMsg) effects )
 
 
-{-| The box with the name and project of the line it shows on.
+{-| Brings the Work tab's boxes and slots up to what the page now shows.
 -}
-boxAsShown : List WorkTree.Project -> WorkTree.Box -> WorkTree.Box
-boxAsShown tree box =
-    tree
-        |> List.concatMap (\p -> List.map (Tuple.pair p.name) p.sessions)
-        |> List.filter (\( _, node ) -> Maybe.map .key node.box == Just box.key)
-        |> List.head
-        |> Maybe.map (\( project, node ) -> { box | project = project, name = node.label })
-        |> Maybe.withDefault box
+settleWorkTab : Model -> Model
+settleWorkTab model =
+    { model | workTab = WorkTab.settleWork (workContext model) model.workTab }
 
 
-{-| What a line's slot goes by: its session's box key while a box is open for it,
-so that the line stays put when the session gets a new id; else its session's
-id, marked when another session's box has that key.
+{-| What the session's Work line calls it, the session being a parameter here so
+that the context, which draws the board, is built only when a name is asked for.
 -}
-lineName : List WorkTree.Box -> WorkTree.SessionNode -> String
-lineName boxes node =
-    case List.head (List.filter (\b -> b.session == node.id) boxes) of
-        Just box ->
-            box.key
-
-        Nothing ->
-            if List.any (\b -> b.key == node.id) boxes then
-                node.id ++ " "
-
-            else
-                node.id
+workLineName : Model -> String -> Maybe String
+workLineName model session =
+    WorkTab.workLabel (workContext model) model.workTab session
 
 
 {-| What renaming is given of the page.
 -}
 renameContext : Model -> Rename.Context
 renameContext model =
-    { board = model.board, sync = model.sync, workLabel = workLabel model }
+    { board = model.board, sync = model.sync, workLabel = workLineName model }
 
 
 {-| What the session's stack, or with a project its Work line there, shows of
@@ -1564,7 +1507,7 @@ closeRenameBoxIfGone model =
     let
         hasLine : Rename.RenameBox -> Bool
         hasLine box =
-            workTree model
+            WorkTab.workTree (workContext model) model.workTab
                 |> List.any (\p -> p.name == box.project && List.any (\n -> n.id == box.session) p.sessions)
     in
     { model | renameBox = Rename.closeGoneRenameBox (hasStack model) hasLine model.renameBox }
@@ -1574,7 +1517,7 @@ closeRenameBoxIfGone model =
 -}
 removingContext : Model -> Removing.Context
 removingContext model =
-    { board = model.board, sync = model.sync, marks = model.marks, screen = model.screen, workLabel = workLabel model }
+    { board = model.board, sync = model.sync, marks = model.marks, screen = model.screen, workLabel = workLineName model }
 
 
 {-| Hands removing its message.
@@ -1621,68 +1564,6 @@ foldGoneFirstPrompts model =
     { model | openMessages = LastMessages.forgetFirstPrompts (hasStack model) model.openMessages }
 
 
-{-| Opens an empty box on the session's line in this project and puts the cursor
-in it; nothing for a session that has one.
--}
-openMessageBox : String -> String -> Model -> ( Model, List (Effect Msg) )
-openMessageBox session project model =
-    if List.any (\b -> b.session == session) model.messageBoxes then
-        ( model, [] )
-
-    else
-        let
-            name : String
-            name =
-                workTree model
-                    |> List.concatMap .sessions
-                    |> List.filter (\n -> n.id == session)
-                    |> List.head
-                    |> Maybe.map .label
-                    |> Maybe.withDefault ""
-
-            box : WorkTree.Box
-            box =
-                { key = unusedBoxKey model.messageBoxes session, session = session, name = name, project = project, text = "" }
-        in
-        ( { model | messageBoxes = model.messageBoxes ++ [ box ] }
-        , [ Do (Task.attempt (\_ -> ()) (Dom.focus ("message-box-" ++ box.key))) ]
-        )
-
-
-unusedBoxKey : List WorkTree.Box -> String -> String
-unusedBoxKey boxes key =
-    if List.any (\b -> b.key == key) boxes then
-        unusedBoxKey boxes (key ++ "'")
-
-    else
-        key
-
-
-messageBoxOf : String -> Model -> Maybe WorkTree.Box
-messageBoxOf key model =
-    List.head (List.filter (\b -> b.key == key) model.messageBoxes)
-
-
-closeMessageBox : String -> Model -> Model
-closeMessageBox key model =
-    { model | messageBoxes = List.filter (\b -> b.key /= key) model.messageBoxes }
-
-
-{-| The box of this key while it holds a message to send; blank text is none.
--}
-sendableBox : String -> Model -> Maybe WorkTree.Box
-sendableBox key model =
-    messageBoxOf key model
-        |> Maybe.andThen
-            (\box ->
-                if String.trim box.text == "" then
-                    Nothing
-
-                else
-                    Just box
-            )
-
-
 {-| The writes that take storage from one model's two queues of changes to the
 other's.
 -}
@@ -1715,7 +1596,7 @@ boxText box model =
         Maybe.map .text model.renameBox
 
     else
-        case messageBoxOf box model of
+        case WorkTab.messageBoxOf box model.workTab of
             Just open ->
                 Just open.text
 
@@ -2025,35 +1906,14 @@ reportStep model msg =
         LastMessagesMsg lastMessagesMsg ->
             LastMessages.reportStep lastMessagesMsg
 
-        UnitToggled _ _ ->
-            ReportStep.Listed "UnitToggled"
-
-        ProjectToggled _ ->
-            ReportStep.Listed "ProjectToggled"
+        WorkTabMsg tabMsg ->
+            WorkTab.reportStep tabMsg
 
         WorkSessionPressed _ _ ->
             ReportStep.Listed "WorkSessionPressed"
 
-        MessagePressed _ _ ->
-            ReportStep.Listed "MessagePressed"
-
-        MessageTyped _ _ ->
-            ReportStep.Typing "MessageTyped"
-
-        MessageSubmitted _ ->
-            ReportStep.Listed "MessageSubmitted"
-
-        MessageCancelled _ ->
-            ReportStep.Listed "MessageCancelled"
-
-        MessagesDismissed _ ->
-            ReportStep.Listed "MessagesDismissed"
-
         EntryReadPressed _ ->
             ReportStep.Listed "EntryReadPressed"
-
-        RefusedMessageDismissed _ ->
-            ReportStep.Listed "RefusedMessageDismissed"
 
         RenameMsg renameMsg ->
             Rename.reportStep renameMsg
@@ -2586,10 +2446,7 @@ showBoard tag board model =
 
         followed : Model
         followed =
-            { model
-                | messageBoxes = WorkTree.followBoxes board.running model.messageBoxes
-                , places = WorkTree.places board model.places
-            }
+            { model | workTab = WorkTab.followBoard board model.workTab }
     in
     endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing }))))
 
@@ -2728,7 +2585,7 @@ step msg model =
         WorkSessionPressed project _ ->
             -- From the top: a line that has gone by the time of the press then
             -- leaves Work at its top, not where it was left.
-            openTab { screen = "work", fromTop = True } { model | foldedProjects = Set.remove project model.foldedProjects }
+            openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
 
         ClockRead offset ->
             ( { model | connection = Connection.clockRead offset model.connection }, [] )
@@ -2864,49 +2721,14 @@ step msg model =
         SuccessorPressed _ ->
             ( model, [] )
 
-        MessagePressed session project ->
-            openMessageBox session project model
-
-        MessageTyped key typed ->
-            ( { model
-                | messageBoxes =
-                    List.map
-                        (\b ->
-                            if b.key == key then
-                                { b | text = typed }
-
-                            else
-                                b
-                        )
-                        model.messageBoxes
-              }
-            , []
-            )
-
-        MessageSubmitted key ->
-            case sendableBox key model of
-                Just box ->
-                    ( closeMessageBox key model
-                    , [ Made (Change.draft (Change.Message { session = box.session, name = box.name, project = box.project, text = box.text })) ]
-                    )
-
-                Nothing ->
-                    ( model, [] )
-
-        MessageCancelled key ->
-            ( closeMessageBox key model, [] )
-
-        MessagesDismissed session ->
-            ( model, [ Made (Change.draft (Change.Dismiss { session = session })) ] )
+        WorkTabMsg tabMsg ->
+            workTabStep tabMsg model
 
         RenameMsg renameMsg ->
             renameStep renameMsg model
 
         EntryReadPressed entry ->
             ( model, [ Made (Change.draft (Change.ReadEntry entry)) ] )
-
-        RefusedMessageDismissed change ->
-            ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
 
         DetailsKeyed card ->
             let
@@ -2990,20 +2812,6 @@ step msg model =
 
         LastMessagesMsg lastMessagesMsg ->
             lastMessagesStep lastMessagesMsg model
-
-        ProjectToggled project ->
-            if Set.member project model.foldedProjects then
-                ( { model | foldedProjects = Set.remove project model.foldedProjects }, [] )
-
-            else
-                ( { model | foldedProjects = Set.insert project model.foldedProjects }, [] )
-
-        UnitToggled project unit ->
-            if Set.member ( project, unit ) model.openUnits then
-                ( { model | openUnits = Set.remove ( project, unit ) model.openUnits }, [] )
-
-            else
-                ( { model | openUnits = Set.insert ( project, unit ) model.openUnits }, [] )
 
         TypedChanged card text ->
             ( { model | typed = Dict.insert card text model.typed }, [] )
@@ -3820,17 +3628,6 @@ keepRefusedTyping reply replied model =
             model
 
 
-{-| What the session's Work line calls it; Nothing when it has no line.
--}
-workLabel : Model -> String -> Maybe String
-workLabel model session =
-    workTree model
-        |> List.concatMap .sessions
-        |> List.filter (\node -> node.id == session)
-        |> List.head
-        |> Maybe.map .label
-
-
 {-| What is typed for the card; a blank answer is none, and changes nothing.
 -}
 typedAnswer : Model -> String -> Maybe String
@@ -4015,11 +3812,10 @@ encodeModelWithBoard board model =
                , ( "reportList", Encode.bool model.reportList )
                ]
             ++ encodePressed model.pressed
-            ++ encodeOpenUnits model.openUnits
+            ++ WorkTab.encode (workContext model) model.workTab
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeOpenWaiting model.openWaiting
             ++ LastMessages.encodeOpenMessages model.openMessages
-            ++ Saved.encodeFoldedProjects "foldedProjects" model.foldedProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
             ++ encodeBeadHover model.beadHover
@@ -4038,9 +3834,7 @@ encodeModelWithBoard board model =
             ++ encodeScrollAwaitsSend model.scrollAwaitsSend
             ++ encodeLost model.lost
             ++ encodeOpenQuotes model.earlier
-            ++ encodeMessageBoxes model.messageBoxes
             ++ Rename.encodeRenameBox model.renameBox
-            ++ encodeKeptPlaces model
         )
 
 
@@ -4074,83 +3868,6 @@ lostDecoder =
         (Decode.field "typed" Decode.string)
         (Decode.field "sent" Decode.bool)
         (Decode.field "escapable" Decode.bool)
-
-
-{-| Nothing is written when no box is open.
--}
-encodeMessageBoxes : List WorkTree.Box -> List ( String, Encode.Value )
-encodeMessageBoxes boxes =
-    if List.isEmpty boxes then
-        []
-
-    else
-        [ ( "messageBoxes", Encode.list encodeMessageBox boxes ) ]
-
-
-encodeMessageBox : WorkTree.Box -> Encode.Value
-encodeMessageBox box =
-    Encode.object
-        [ ( "key", Encode.string box.key )
-        , ( "session", Encode.string box.session )
-        , ( "name", Encode.string box.name )
-        , ( "project", Encode.string box.project )
-        , ( "text", Encode.string box.text )
-        ]
-
-
-messageBoxDecoder : Decoder WorkTree.Box
-messageBoxDecoder =
-    Decode.map5 WorkTree.Box
-        (Decode.field "key" Decode.string)
-        (Decode.field "session" Decode.string)
-        (Decode.field "name" Decode.string)
-        (Decode.field "project" Decode.string)
-        (Decode.field "text" Decode.string)
-
-
-{-| The places of the sessions with a message, a box or a kept line, which may
-need a line of their own; nothing is written when there are none.
--}
-encodeKeptPlaces : Model -> List ( String, Encode.Value )
-encodeKeptPlaces model =
-    let
-        extra : WorkTree.Extra
-        extra =
-            workExtra model
-
-        shown : List String
-        shown =
-            List.map .session extra.boxes
-                ++ List.map .session extra.messages
-                ++ WorkTree.keptIds (Refusals.refusedRenames (Sync.refusals model.sync)) extra (drawnBoard model)
-
-        lines : List String
-        lines =
-            model.board.running
-                |> List.filter (\r -> List.any (\id -> id == r.session || List.member id r.formerly) shown)
-                |> List.map .session
-
-        kept : Dict String WorkTree.Place
-        kept =
-            Dict.filter (\id _ -> List.member id shown || List.member id lines) model.places
-    in
-    if Dict.isEmpty kept then
-        []
-
-    else
-        [ ( "places", Encode.dict identity encodePlace kept ) ]
-
-
-encodePlace : WorkTree.Place -> Encode.Value
-encodePlace place =
-    Encode.object [ ( "name", Encode.string place.name ), ( "projects", Encode.list Encode.string place.projects ) ]
-
-
-placeDecoder : Decoder WorkTree.Place
-placeDecoder =
-    Decode.map2 WorkTree.Place
-        (Decode.field "name" Decode.string)
-        (Decode.field "projects" (Decode.list Decode.string))
 
 
 {-| The send a scroll waits for; nothing when none is, as a page saved before
@@ -4268,22 +3985,6 @@ encodeLayout layout =
         [ ( "layout", Layout.encode layout ) ]
 
 
-{-| The units opened in the work tree; nothing when none is, as a page saved before them.
--}
-encodeOpenUnits : Set ( String, String ) -> List ( String, Encode.Value )
-encodeOpenUnits openUnits =
-    if Set.isEmpty openUnits then
-        []
-
-    else
-        [ ( "openUnits"
-          , Encode.set
-                (\( project, unit ) -> Encode.object [ ( "project", Encode.string project ), ( "unit", Encode.string unit ) ])
-                openUnits
-          )
-        ]
-
-
 {-| The open briefings; nothing when none is, as a page saved before them.
 -}
 encodeOpenBriefings : Set ( String, String ) -> List ( String, Encode.Value )
@@ -4389,8 +4090,8 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open openUnits foldedProjects optionDetails focused typing panels scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier messageBoxes places renameBox reportList ->
-            settleWork <|
+        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles beadHover savedLayout queue connection reports openBriefings openWaiting pressed push shiftHeld shiftPressed screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox reportList ->
+            settleWorkTab <|
                 updateSlots <|
                     layoutDrawn <|
                         withQuestion removing <|
@@ -4401,18 +4102,14 @@ modelDecoder =
                                 , backlogTab = backlogTab
                                 , layout = Maybe.withDefault Layout.empty savedLayout
                                 , slots = []
-                                , workSlots = []
-                                , messageBoxes = messageBoxes
+                                , workTab = workTab
                                 , renameBox = renameBox
-                                , places = places
                                 , groupKeys = Dict.empty
                                 , boardTag = Nothing
                                 , boardRestored = False
                                 , boardArrived = boardArrived || board.seq > 0
                                 , typed = typed
                                 , open = open
-                                , openUnits = openUnits
-                                , foldedProjects = foldedProjects
                                 , optionDetails = optionDetails
                                 , earlier = earlier
                                 , focused = focused
@@ -4462,16 +4159,7 @@ modelDecoder =
                     (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
                 )
             )
-        |> andMap
-            (Decode.oneOf
-                [ Decode.field "openUnits"
-                    (Decode.map Set.fromList
-                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "project" Decode.string) (Decode.field "unit" Decode.string)))
-                    )
-                , Decode.succeed Set.empty
-                ]
-            )
-        |> andMap (Saved.foldedProjectsDecoder "foldedProjects")
+        |> andMap WorkTab.decoder
         |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
         |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
         |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
@@ -4509,8 +4197,6 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "lost" (Decode.map Just lostDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
-        |> andMap (Decode.oneOf [ Decode.field "messageBoxes" (Decode.list messageBoxDecoder), Decode.succeed [] ])
-        |> andMap (Decode.oneOf [ Decode.field "places" (Decode.dict placeDecoder), Decode.succeed Dict.empty ])
         |> andMap Rename.decoder
         |> andMap (Decode.oneOf [ Decode.field "reportList" Decode.bool, Decode.succeed False ])
 
@@ -4753,6 +4439,9 @@ carry effect model =
 
         Acted ->
             ( model, [] )
+
+        DropRefusedMessage change ->
+            ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
 
         LeaveSession session ->
             ( leaveSession session model, [] )
@@ -5113,7 +4802,27 @@ viewScreen model =
                 model.backlogTab
 
         "work" ->
-            [ viewWork model ]
+            [ WorkTab.viewWork
+                { toMsg = WorkTabMsg
+                , context = workContext model
+                , connection = model.connection
+                , boardArrived = model.boardArrived
+                , shift = shiftKey model
+                , links = sessionLinks model.board.prefixes
+                , onBead = \id project -> PanelsMsg (Panels.BeadOpened id project)
+                , onBeadHover = BeadHovered
+                , onBeadLeave = BeadHoverEnded
+                , rename = model.renameBox
+                , renameContext = renameContext model
+                , onRename = RenameMsg
+                , removing = model.removing
+                , removingContext = removingContext model
+                , onRemoving = RemovingMsg
+                , lastMessages = model.openMessages
+                , onLastMessages = LastMessagesMsg
+                }
+                model.workTab
+            ]
 
         "feed" ->
             [ viewFeed model ]
@@ -5332,116 +5041,6 @@ countShown sessions =
     }
 
 
-viewWork : Model -> Html Msg
-viewWork model =
-    let
-        tree : List WorkTree.Project
-        tree =
-            workTree model
-    in
-    if not (List.isEmpty tree) then
-        let
-            board : Board
-            board =
-                drawnBoard model
-        in
-        Piece.work
-            { projects =
-                orEmptyNodes
-                    (inSlots model.workSlots
-                        (List.indexedMap (\order project -> ( project.name, viewWorkProject model board order project )) tree)
-                    )
-            }
-
-    else if model.boardArrived then
-        Piece.noAgents
-
-    else
-        text ""
-
-
-{-| The project's piece, placed `order`th by CSS, with its lines in their slots.
--}
-viewWorkProject : Model -> Board -> Int -> WorkTree.Project -> List Slots.Slot -> Html Msg
-viewWorkProject model board order project slots =
-    placed order
-        (Piece.workProject
-            { name = project.name
-            , units = List.concatMap .units project.sessions
-            , folded = Set.member project.name model.foldedProjects
-            , waiting = List.sum (List.map .waiting project.sessions)
-            , inTerminal = List.any .inTerminal project.sessions
-            , idle = List.any (\node -> node.idle /= Nothing) project.sessions
-            , onToggle = ProjectToggled project.name
-            , sessions =
-                orEmptyNodes
-                    (inSlots slots
-                        (List.indexedMap
-                            (\index node ->
-                                ( lineName model.messageBoxes node
-                                , \_ -> placed index (viewWorkSession model board project.name node)
-                                )
-                            )
-                            project.sessions
-                        )
-                    )
-            }
-        )
-
-
-{-| The piece at this place among its siblings, wherever the page holds it.
--}
-placed : Int -> Html Msg -> Html Msg
-placed order piece =
-    div [ style "order" (String.fromInt order) ] [ piece ]
-
-
-{-| What stands under a session's Work line: that it was removed there, then what
-`held`, the board's session the line shows, has: its messages when it is idle,
-what closing its tab shows, and Remove when the line offers it.
--}
-viewAbout : Model -> Board -> WorkTree.SessionNode -> Maybe Session -> List ( String, Html Msg )
-viewAbout model board node held =
-    let
-        removed : Html Msg
-        removed =
-            case node.removal of
-                Just removal ->
-                    Removing.removedLine { name = removal.name, unsent = removal.unsent, refused = removal.refused }
-
-                Nothing ->
-                    text ""
-
-        idleMessages : Html Msg
-        idleMessages =
-            Maybe.map2 (\session idle -> LastMessages.workIdle (sessionLinks model.board.prefixes session) (LastMessages.lastMessagesOf LastMessagesMsg model.openMessages idle)) held node.idle
-                |> Maybe.withDefault (text "")
-
-        close : List ( String, Html Msg )
-        close =
-            held
-                |> Maybe.map (Removing.closeOf RemovingMsg (removingContext model))
-                |> Maybe.withDefault { onClose = Nothing, unsent = False, refused = Nothing }
-                |> Removing.viewClose
-
-        remove : Html Msg
-        remove =
-            case held of
-                Just session ->
-                    if WorkTree.offersRemove board node.id then
-                        Removing.viewRemove node.label (Removing.removeOf RemovingMsg model.removing session)
-
-                    else
-                        text ""
-
-                Nothing ->
-                    text ""
-    in
-    -- Keyed, with a slot for every part and an empty node for one not shown, so
-    -- that a focused or pressed Remove never turns into Close tab.
-    ( "removed", removed ) :: ( "messages", idleMessages ) :: close ++ [ ( "remove", remove ) ]
-
-
 {-| Where a press on a link in a session's text goes: a bead opens in the
 session's project, a file for the session.
 -}
@@ -5455,142 +5054,6 @@ sessionLinks prefixes session =
     , onFile = \path line -> PanelsMsg (Panels.FileOpened session.session path line)
     , linkFiles = True
     }
-
-
-{-| Since when the session's run has been flagged idle after its nudge; Nothing
-for a session that is not idle or has no such run.
--}
-stuckSince : List Board.Run -> Session -> Maybe Time.Posix
-stuckSince runs session =
-    if session.idleSince == Nothing then
-        Nothing
-
-    else
-        runs
-            |> List.filter (\run -> Just run.epic == session.scheduledFor)
-            |> List.filterMap .stuckAt
-            |> List.head
-
-
-{-| What the Work line says of a run stuck since that instant.
--}
-stuckWords : Connection.State -> Time.Posix -> String
-stuckWords connection at =
-    "stuck: idle since " ++ Connection.timeSince connection at ++ " after a nudge"
-
-
-viewWorkSession : Model -> Board -> String -> WorkTree.SessionNode -> Html Msg
-viewWorkSession model board projectName node =
-    let
-        -- Nothing while the line's removal is pending or taken, so that only
-        -- the Removed line stands under it.
-        held : Maybe Session
-        held =
-            if Maybe.map .refused node.removal == Just Nothing then
-                Nothing
-
-            else
-                List.head (List.filter (\s -> s.session == node.id) board.sessions)
-
-        idleStatus : Maybe String
-        idleStatus =
-            node.idle
-                |> Maybe.andThen .idleSince
-                |> Maybe.map (\since -> "idle since " ++ Connection.timeSince model.connection since)
-
-        stuckStatus : Maybe String
-        stuckStatus =
-            held
-                |> Maybe.andThen (stuckSince board.schedulerRuns)
-                |> Maybe.map (stuckWords model.connection)
-
-        -- The flag stands in the place of "idle since", or after the status of
-        -- a line that does not say it.
-        ( status, draw ) =
-            case ( idleStatus, stuckStatus ) of
-                ( Just _, Just stuck ) ->
-                    ( stuck, Piece.renamableWorkSession )
-
-                ( Nothing, Just stuck ) ->
-                    ( node.status, \attributes -> Piece.flaggedWorkSession attributes stuck )
-
-                _ ->
-                    ( Maybe.withDefault node.status idleStatus, Piece.renamableWorkSession )
-    in
-    draw [ Html.Attributes.id (workLineId projectName node.id) ]
-        (namingOn model { session = node.id, project = projectName } node.label)
-        { label = node.label
-        , status = status
-        , marked = node.idle /= Nothing || node.inTerminal
-        , about = viewAbout model board node held
-        , note = Maybe.andThen Board.landingNote held
-        , withoutDocket = node.withoutDocket
-        , waiting = node.waiting
-        , onMessage =
-            if node.takesMessages then
-                Just (MessagePressed node.id projectName)
-
-            else
-                Nothing
-        , messages = List.map viewSessionMessage node.messages
-        , box = Maybe.map (viewMessageBox model node.label) node.box
-        , units =
-            List.map
-                (\u ->
-                    Piece.unit
-                        { open = Set.member ( projectName, u.unit ) model.openUnits
-                        , onToggle = UnitToggled projectName u.unit
-                        , prefixes = model.board.prefixes
-                        , onBead = \id -> PanelsMsg (Panels.BeadOpened id projectName)
-                        , onBeadHover = \id anchor -> BeadHovered id projectName anchor
-                        , onBeadLeave = BeadHoverEnded
-                        , connection = model.connection
-                        }
-                        u
-                )
-                node.units
-        }
-
-
-viewMessageBox : Model -> String -> WorkTree.Box -> Html Msg
-viewMessageBox model label box =
-    Piece.messageBox
-        { key = box.key
-        , label = label
-        , text = box.text
-        , onType = MessageTyped box.key
-        , onSend = MessageSubmitted box.key
-        , onCancel = MessageCancelled box.key
-        , shift = shiftKey model box.key
-        }
-
-
-viewSessionMessage : SessionMessages.SessionMessage -> Html Msg
-viewSessionMessage message =
-    let
-        bare : { text : String, state : Maybe String, unsent : Bool, refused : Maybe String, onDismiss : Maybe Msg }
-        bare =
-            { text = message.text, state = Nothing, unsent = False, refused = Nothing, onDismiss = Nothing }
-
-        gone : String -> Maybe String -> Html Msg
-        gone state why =
-            Piece.sessionMessage { bare | state = Just state, refused = why, onDismiss = Just (MessagesDismissed message.session) }
-    in
-    case message.state of
-        SessionMessages.NotPickedUp ->
-            Piece.sessionMessage { bare | state = Just "not picked up yet" }
-
-        SessionMessages.EndedBefore why ->
-            gone "not picked up, the session has ended" why
-
-        SessionMessages.ReplacedBefore why ->
-            gone "not picked up, the session was replaced" why
-
-        SessionMessages.MessageUnsent ->
-            Piece.sessionMessage { bare | unsent = True }
-
-        SessionMessages.MessageRefused change why ->
-            Piece.sessionMessage { bare | refused = Just why, onDismiss = Just (RefusedMessageDismissed change) }
 
 
 viewReporter : Model -> Html Msg

@@ -20,6 +20,7 @@ import TestPage exposing (apply, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
 import ThreadsFixtures exposing (onWork, planning, runningLoaded, session, sessionIn, unit, unitOf, workUnit)
 import Time
+import WorkTab
 
 
 suite : Test
@@ -185,7 +186,7 @@ suite =
                     |> Query.find [ dataPiece "unit" ]
                     |> Query.find [ class "unit-line" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.UnitToggled "docket" "dk-9")
+                    |> Event.expect (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"))
         , test "clicking a unit's id sends BeadOpened with the id and the unit's project name" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | prefixes = [ "dk" ], units = [ unit ] }) onWork
@@ -210,7 +211,7 @@ suite =
                 let
                     toggled : Main.Msg
                     toggled =
-                        Main.UnitToggled "docket" "dk-9"
+                        Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9")
 
                     detailsCount : Main.Model -> Expect.Expectation
                     detailsCount m =
@@ -233,13 +234,13 @@ suite =
         , test "toggling one unit leaves another's details hidden" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit, { unit | unit = "dk-10" } ] }) onWork
-                    |> update (Main.UnitToggled "docket" "dk-9")
+                    |> update (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"))
                     |> viewing
                     |> Query.findAll [ dataPart "details" ]
                     |> Query.count (Expect.equal 1)
         , test "toggling a unit issues no request" <|
             \_ ->
-                Main.requestsFor onWork (Main.UnitToggled "docket" "dk-9")
+                Main.requestsFor onWork (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"))
                     |> Expect.equal []
         , test "a unit opened stays open when a later board is polled in" <|
             \_ ->
@@ -253,7 +254,7 @@ suite =
                         { unit | unit = "dk-2", step = "writing" }
                 in
                 update (TestPage.boardLoaded { emptyBoard | seq = 1, units = [ first, second ] }) onWork
-                    |> update (Main.UnitToggled "docket" "dk-2")
+                    |> update (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-2"))
                     |> update (TestPage.boardLoaded { emptyBoard | seq = 2, units = [ { first | step = "styling the view" }, second ] })
                     |> viewing
                     |> Expect.all
@@ -264,7 +265,7 @@ suite =
         , test "the open units survive encodeModel and modelDecoder" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
-                    |> update (Main.UnitToggled "docket" "dk-9")
+                    |> update (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"))
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (viewing >> Query.findAll [ dataPart "details" ] >> Query.count (Expect.equal 1))
@@ -306,13 +307,13 @@ suite =
                     |> Query.find [ dataPiece "work-project" ]
                     |> Query.find [ dataPart "header" ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.ProjectToggled "docket")
+                    |> Event.expect (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
         , test "a project is unfolded until toggled, folded by one toggle and unfolded by a second" <|
             \_ ->
                 let
                     toggled : Main.Msg
                     toggled =
-                        Main.ProjectToggled "docket"
+                        Main.WorkTabMsg (WorkTab.ProjectToggled "docket")
 
                     unfolded : Main.Model -> Expect.Expectation
                     unfolded m =
@@ -334,7 +335,7 @@ suite =
                     withUnit
         , test "toggling a project issues no request" <|
             \_ ->
-                Main.requestsFor onWork (Main.ProjectToggled "docket")
+                Main.requestsFor onWork (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> Expect.equal []
         , test "a folded project stays folded with its summary following a polled board, and another project stays unfolded" <|
             \_ ->
@@ -344,7 +345,7 @@ suite =
                         { emptyBoard | seq = seq, units = [ { unit | standing = standing }, { unit | unit = "dk-1", project = "blog" } ] }
                 in
                 update (TestPage.boardLoaded (board 1 "working")) onWork
-                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> update (TestPage.boardLoaded (board 2 "done"))
                     |> viewing
                     |> Query.findAll [ dataPiece "work-project" ]
@@ -367,7 +368,7 @@ suite =
                         }
                     )
                     onWork
-                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> viewing
                     |> Query.find [ dataPiece "work-project" ]
                     |> Query.find [ dataPart "waiting" ]
@@ -375,9 +376,9 @@ suite =
         , test "units opened before a fold show their details again after the project is unfolded" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ { unit | unit = "dk-1" }, { unit | unit = "dk-2", branch = "worktree-dk-2" } ] }) onWork
-                    |> update (Main.UnitToggled "docket" "dk-2")
-                    |> update (Main.ProjectToggled "docket")
-                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-2"))
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> viewing
                     |> Query.findAll [ dataPiece "unit" ]
                     |> Expect.all
@@ -387,7 +388,7 @@ suite =
         , test "the folded projects survive encodeModel and modelDecoder" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
-                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (viewing >> Query.find [ dataPiece "work-project" ] >> Query.has [ dataState "folded" ])
@@ -401,14 +402,14 @@ suite =
                 in
                 Expect.all
                     [ \m -> foldedKey m |> Expect.equal (Ok Nothing)
-                    , \m -> update (Main.ProjectToggled "docket") m |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
-                    , \m -> update (Main.ProjectToggled "docket") m |> update (Main.ProjectToggled "docket") |> foldedKey |> Expect.equal (Ok Nothing)
+                    , \m -> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket")) m |> foldedKey |> Expect.equal (Ok (Just [ "docket" ]))
+                    , \m -> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket")) m |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket")) |> foldedKey |> Expect.equal (Ok Nothing)
                     ]
                     onWork
         , test "a saved model without foldedProjects decodes with every project unfolded" <|
             \_ ->
                 update (TestPage.boardLoaded { emptyBoard | units = [ unit ] }) onWork
-                    |> update (Main.ProjectToggled "docket")
+                    |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "docket"))
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.dict Decode.value)
                     |> Result.map (Dict.remove "foldedProjects" >> Encode.dict identity identity)
@@ -535,7 +536,7 @@ closedWorkOf u =
 workOf : Board.Unit -> Query.Single Main.Msg
 workOf u =
     update (TestPage.boardLoaded { emptyBoard | units = [ u ] }) onWork
-        |> update (Main.UnitToggled u.project u.unit)
+        |> update (Main.WorkTabMsg (WorkTab.UnitToggled u.project u.unit))
         |> viewing
         |> Query.find [ id "work" ]
 

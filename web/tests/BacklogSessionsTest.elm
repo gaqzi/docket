@@ -16,6 +16,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (id, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import WorkTab
 
 
 suite : Test
@@ -91,10 +92,10 @@ sessionPresses =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            List.foldl (Main.ProjectToggled >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
+                            List.foldl (WorkTab.ProjectToggled >> Main.WorkTabMsg >> update) (listing [ inProgress (item "al-1" 1) ]) row.folded
                                 |> update (Main.BacklogTabMsg (BacklogTab.BeadTicked { project = "/w/alpha", id = "al-1" }))
                                 |> update (Main.WorkSessionPressed "alpha" "S1")
-                                |> (\m -> { screen = m.screen, folded = Set.toList m.foldedProjects, beadOpened = m.panels.bead /= Nothing, ticked = m.backlogTab.ticked })
+                                |> (\m -> { screen = m.screen, folded = Set.toList m.workTab.foldedProjects, beadOpened = m.panels.bead /= Nothing, ticked = m.backlogTab.ticked })
                                 |> Expect.equal { screen = "work", folded = row.stillFolded, beadOpened = False, ticked = [ { project = "/w/alpha", id = "al-1" } ] }
                 )
                 [ { name = "a folded project is unfolded and another stays folded, though the session has no line there", folded = [ "alpha", "beta" ], stillFolded = [ "beta" ] }

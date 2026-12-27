@@ -17,6 +17,7 @@ import Rename
 import Test exposing (Test, describe, test)
 import TestPage
 import Time
+import WorkTab
 
 
 suite : Test
@@ -55,18 +56,18 @@ suite =
                 , ( Main.BriefingToggled "s1" "shop-42" True, "BriefingToggled" )
                 , ( Main.WaitingToggled "s1" True, "WaitingToggled" )
                 , ( Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True), "LastMessageToggled" )
-                , ( Main.UnitToggled "docket" "dk-9", "UnitToggled" )
-                , ( Main.ProjectToggled "docket", "ProjectToggled" )
+                , ( Main.WorkTabMsg (WorkTab.UnitToggled "docket" "dk-9"), "UnitToggled" )
+                , ( Main.WorkTabMsg (WorkTab.ProjectToggled "docket"), "ProjectToggled" )
                 , ( Main.WorkSessionPressed "alpha" "S1", "WorkSessionPressed" )
                 , ( Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/w/alpha"), "BacklogProjectToggled" )
                 , ( Main.BacklogTabMsg (BacklogTab.BacklogLabelsTyped "area"), "BacklogLabelsTyped" )
-                , ( Main.MessagePressed "s1" "shop", "MessagePressed" )
-                , ( Main.MessageTyped "s1" "go", "MessageTyped" )
-                , ( Main.MessageSubmitted "s1", "MessageSubmitted" )
-                , ( Main.MessageCancelled "s1", "MessageCancelled" )
-                , ( Main.MessagesDismissed "s1", "MessagesDismissed" )
+                , ( Main.WorkTabMsg (WorkTab.MessagePressed "s1" "shop"), "MessagePressed" )
+                , ( Main.WorkTabMsg (WorkTab.MessageTyped "s1" "go"), "MessageTyped" )
+                , ( Main.WorkTabMsg (WorkTab.MessageSubmitted "s1"), "MessageSubmitted" )
+                , ( Main.WorkTabMsg (WorkTab.MessageCancelled "s1"), "MessageCancelled" )
+                , ( Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), "MessagesDismissed" )
                 , ( Main.EntryReadPressed "f1", "EntryReadPressed" )
-                , ( Main.RefusedMessageDismissed "page-1:1", "RefusedMessageDismissed" )
+                , ( Main.WorkTabMsg (WorkTab.RefusedMessageDismissed "page-1:1"), "RefusedMessageDismissed" )
                 , ( Main.RenameMsg (Rename.RenamePressed "s1" "shop"), "RenamePressed" )
                 , ( Main.RenameMsg (Rename.RenameTyped "Beads"), "RenameTyped" )
                 , ( Main.RenameMsg Rename.RenameSubmitted, "RenameSubmitted" )

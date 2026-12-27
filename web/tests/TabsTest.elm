@@ -25,6 +25,7 @@ import Test.Html.Selector exposing (Selector, attribute, containing, exactText, 
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece, openAttribute)
 import Time
+import WorkTab
 
 
 suite : Test
@@ -153,8 +154,8 @@ screens =
                         opened "work"
                             |> apply
                                 [ boardWithUnits 1 [] [ blockedUnit, { blockedUnit | unit = "dk-2", project = "/work/q" } ]
-                                , Main.UnitToggled "/work/p" "dk-1"
-                                , Main.ProjectToggled "/work/q"
+                                , Main.WorkTabMsg (WorkTab.UnitToggled "/work/p" "dk-1")
+                                , Main.WorkTabMsg (WorkTab.ProjectToggled "/work/q")
                                 , toThreads
                                 , toBacklog
                                 , toWork

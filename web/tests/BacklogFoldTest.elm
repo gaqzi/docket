@@ -12,6 +12,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, id, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPlace)
+import WorkTab
 
 
 suite : Test
@@ -187,7 +188,7 @@ folding =
                 let
                     foldedOnWork : Main.Model
                     foldedOnWork =
-                        update (Main.ProjectToggled "alpha") foldable
+                        update (Main.WorkTabMsg (WorkTab.ProjectToggled "alpha")) foldable
                 in
                 Expect.all
                     [ \_ -> foldedKey "foldedProjects" (update toggleAlpha foldable) |> Expect.equal (Ok Nothing)

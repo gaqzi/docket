@@ -18,6 +18,7 @@ import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
 import RichView
 import StackView exposing (Activity(..))
 import Time
+import WorkTab
 
 
 {-| The style guide. Every message its pieces could send is the given one, so the guide never changes the model.
@@ -427,7 +428,7 @@ sampleWorkTree noop =
             ]
     in
     div [ class "guide-work" ]
-        [ Piece.workProject
+        [ WorkTab.workProject
             { name = "shop"
             , units = shopUnits
             , folded = False
@@ -437,7 +438,7 @@ sampleWorkTree noop =
             , onToggle = noop
             , sessions =
                 List.indexedMap (\index session -> ( String.fromInt index, session ))
-                    [ Piece.renamableWorkSession []
+                    [ WorkTab.renamableWorkSession []
                         { name = "Shop dispatch", onRename = Just noop, box = Nothing, unsent = False, refused = Nothing }
                         { label = "Shop dispatch"
                         , status = "busy"
@@ -460,7 +461,7 @@ sampleWorkTree noop =
                             ]
                         , note = Nothing
                         }
-                    , Piece.renamableWorkSession []
+                    , WorkTab.renamableWorkSession []
                         { name = "Fix fonts"
                         , onRename = Just noop
                         , box = Just { text = "Fix the fonts", onType = \_ -> noop, onSave = noop, onCancel = noop, shift = Nothing }
@@ -479,7 +480,7 @@ sampleWorkTree noop =
                         , box = Just (sampleMessageBox noop)
                         , note = Nothing
                         }
-                    , Piece.renamableWorkSession []
+                    , WorkTab.renamableWorkSession []
                         { name = "Fix footer", onRename = Just noop, box = Nothing, unsent = False, refused = Just { why = "unknown session s1", typed = "Footer links" } }
                         { label = "Fix footer"
                         , status = "idle since 10:42"
@@ -493,7 +494,7 @@ sampleWorkTree noop =
                         , box = Nothing
                         , note = Nothing
                         }
-                    , Piece.workSession
+                    , WorkTab.workSession
                         { label = "Fix header"
                         , status = "idle"
                         , marked = False
@@ -508,7 +509,7 @@ sampleWorkTree noop =
                         , box = Nothing
                         , note = Just "landed"
                         }
-                    , Piece.workSession
+                    , WorkTab.workSession
                         { label = "no session"
                         , status = ""
                         , marked = False
@@ -523,7 +524,7 @@ sampleWorkTree noop =
                         }
                     ]
             }
-        , Piece.workProject
+        , WorkTab.workProject
             { name = "blog"
             , units = [ withId "dk-21" (sampleUnit "working" "" "" False), withId "dk-22" (sampleUnit "done" "" "" False) ]
             , folded = True
@@ -533,7 +534,7 @@ sampleWorkTree noop =
             , onToggle = noop
             , sessions = []
             }
-        , Piece.workProject
+        , WorkTab.workProject
             { name = "infra"
             , units = [ withId "dk-31" (sampleUnit "blocked" "human" "" False) ]
             , folded = True
@@ -586,7 +587,7 @@ sampleMessages noop =
         waiting =
             { text = "Continue with the tests", state = Just "not picked up yet", unsent = False, refused = Nothing, onDismiss = Nothing }
     in
-    List.map Piece.sessionMessage
+    List.map WorkTab.sessionMessage
         [ waiting
         , { waiting | state = Just "not picked up, the session has ended", onDismiss = Just noop }
         , { waiting | state = Just "not picked up, the session was replaced", onDismiss = Just noop }
@@ -597,7 +598,7 @@ sampleMessages noop =
 
 sampleMessageBox : msg -> Html msg
 sampleMessageBox noop =
-    Piece.messageBox
+    WorkTab.messageBox
         { key = "guide"
         , label = "Fix fonts"
         , text = "Skip the docs"
@@ -610,7 +611,7 @@ sampleMessageBox noop =
 
 sampleLine : msg -> Bool -> Board.Unit -> Html msg
 sampleLine noop open given =
-    Piece.unit
+    WorkTab.unit
         { open = open
         , onToggle = noop
         , prefixes = []

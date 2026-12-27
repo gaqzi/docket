@@ -23,6 +23,7 @@ import Test.Html.Selector exposing (attribute, exactText, id, tag, text)
 import TestPage exposing (apply, flags, fresh, update, viewing)
 import TestQuery exposing (openAttribute)
 import Time
+import WorkTab
 
 
 suite : Test
@@ -653,7 +654,7 @@ suite =
                             fresh
                                 |> update (Main.TabOpened "work")
                                 |> update (TestPage.boardLoaded (shopBoard 1 [ sentCard ]))
-                                |> update (Main.ProjectToggled "shop")
+                                |> update (Main.WorkTabMsg (WorkTab.ProjectToggled "shop"))
                                 |> update (TestPage.boardLoaded (shopBoard 2 [ sentCard, openCard ]))
 
                         loaded : Result String Main.Report
@@ -794,7 +795,7 @@ historyRows =
       , kept = [ "DetailToggled", "TypedChanged" ]
       }
     , { name = "typing in two message boxes is one step"
-      , sent = [ Main.MessageTyped "s1" "g", Main.MessageTyped "s2" "n" ]
+      , sent = [ Main.WorkTabMsg (WorkTab.MessageTyped "s1" "g"), Main.WorkTabMsg (WorkTab.MessageTyped "s2" "n") ]
       , kept = [ "MessageTyped" ]
       }
     , { name = "a run of report text is one step"

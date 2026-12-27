@@ -19,6 +19,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
 import TestPage exposing (apply, flags, update, viewing)
+import WorkTab
 
 
 suite : Test
@@ -288,6 +289,10 @@ everyField =
         withBacklogFold : Main.Model
         withBacklogFold =
             update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
+
+        workTab : WorkTab.State
+        workTab =
+            withBacklogFold.workTab
     in
     { withBacklogFold
         | page = "page-9"
@@ -295,8 +300,7 @@ everyField =
         , layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
         , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
         , open = Set.singleton ( "c1", "Today" )
-        , openUnits = Set.singleton ( "/work/shop", "dk-9" )
-        , foldedProjects = Set.singleton "shop"
+        , workTab = { workTab | openUnits = Set.singleton ( "/work/shop", "dk-9" ), foldedProjects = Set.singleton "shop" }
         , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
         , focused = Just "c1"
         , typing = Just "c1"

@@ -30,6 +30,7 @@ type Effect msg
     | Run (Cmd msg) -- a command whose answer is a message
     | Made Change.Draft -- the owner made this change
     | Acted -- the owner acted, and there is nothing to send
+    | DropRefusedMessage String -- forget the refused message of this change
     | LeaveSession String -- take the owner's attention off this session's cards
     | TakeBack -- the owner's undo
     | SetPriority Backlog.Ref Int
@@ -57,6 +58,9 @@ map toMsg effect =
 
         Acted ->
             Acted
+
+        DropRefusedMessage change ->
+            DropRefusedMessage change
 
         LeaveSession session ->
             LeaveSession session

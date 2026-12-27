@@ -1,0 +1,19 @@
+#!/bin/sh
+# Show how much each folder of the git repo holding the current directory holds
+# and how often it changes, as places to look at.
+#
+# Usage:
+#   script/sniff [tree] [path]   list the folders, or the files of a named one
+#   script/sniff -h              what each column counts
+#
+# A relative path is read from the caller's directory.
+#
+# Enters docket's nix dev shell itself when run outside it.
+
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
+. "$root/script/lib/dev-shell.sh"
+enter_dev_shell sniff "$root" "$@" || exit 2
+bin=$(mktemp) || exit 2
+trap 'rm -f "$bin"' EXIT
+(cd "$root" && go build -o "$bin" ./cmd/sniff) || exit 2
+"$bin" "$@"

@@ -15,12 +15,12 @@ answers back as one prompt.
    inside it. It installs the npm packages (the Elm tools and
    Playwright) and Chromium for the browser test.
 
-`script/test`, `script/server`, `script/dev`, `script/reports` and
-`script/fmt` enter the dev shell themselves, so direnv is optional for
-them. `script/context` and `script/decisions` still need the dev shell,
-so run them where direnv has loaded it, and start Claude Code sessions
-from there too. git, bd, dolt and claude are not in the flake: install
-them system-wide.
+`script/test`, `script/server`, `script/dev`, `script/reports`,
+`script/sniff` and `script/fmt` enter the dev shell themselves, so
+direnv is optional for them. `script/context` and `script/decisions`
+still need the dev shell, so run them where direnv has loaded it, and
+start Claude Code sessions from there too. git, bd, dolt and claude are
+not in the flake: install them system-wide.
 
 ## Run it
 
@@ -198,6 +198,13 @@ A report filed before the folder format has a `log.jsonl` in its folder
 instead of `page.json` and `seq`. Copy the folder to `/tmp/r1` and start
 docket with `-rex false -log /tmp/r1/log.jsonl`.
 
+## Finding the code to reshape
+
+`script/sniff` is for finding the code that new work keeps having to
+change. It shows how much each folder holds and how often it changes;
+name a folder to see its files. What it lists are places to look, not
+problems. `script/sniff -h` says what each column counts.
+
 ## Checks
 
 `script/test` runs every check: formatting, the Elm compile, `go vet`,
@@ -228,6 +235,7 @@ then runs:
 - `browser`: the browser test
 
 The tests of the scripts in `script/` are in `test/script/`, except
-those of `script/reports`' own behaviour, which are with its command in
-`cmd/reports/`. Those in Go run with the `go` target; those of the
-TypeScript helpers in `script/lib/` are among the node tests.
+those of the own behaviour of `script/reports` and `script/sniff`, which
+are with their commands in `cmd/reports/` and `cmd/sniff/`. Those in Go
+run with the `go` target; those of the TypeScript helpers in
+`script/lib/` are among the node tests.

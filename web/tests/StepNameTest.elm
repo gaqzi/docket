@@ -11,6 +11,7 @@ import Expect
 import FeedTab
 import Fixtures
 import LastMessages
+import LostThread
 import Main
 import Outbox
 import Panels
@@ -122,8 +123,8 @@ suite =
                 , ( Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Err "no")), "FileLoaded" )
                 , ( Main.PanelsMsg Panels.FileClosed, "FileClosed" )
                 , ( Main.EscapePressed, "EscapePressed" )
-                , ( Main.LostThreadEscapable "c1", "LostThreadEscapable" )
-                , ( Main.LostThreadClosed, "LostThreadClosed" )
+                , ( Main.LostThreadMsg (LostThread.LostThreadEscapable "c1"), "LostThreadEscapable" )
+                , ( Main.LostThreadMsg LostThread.LostThreadClosed, "LostThreadClosed" )
                 , ( Main.ReporterMsg Reporter.ReportDraggedOver, "ReportDraggedOver" )
                 , ( Main.PressMsg Press.PressStarted, "PressStarted" )
                 , ( Main.PressMsg Press.PressEnded, "PressEnded" )

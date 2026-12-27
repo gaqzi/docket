@@ -1,8 +1,8 @@
-module Piece exposing (Notifying(..), bar, keyList, keysHint, lostThread, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs, threadlessKeyList)
+module Piece exposing (Notifying(..), bar, keyList, keysHint, masthead, notice, notifyingMasthead, reloadBar, syncLine, tabs, threadlessKeyList)
 
 import Controls exposing (keycap, keycapOf, plainClick)
 import Html exposing (Html, a, br, button, div, h1, h3, nav, p, span, text)
-import Html.Attributes exposing (attribute, class, href, id, tabindex)
+import Html.Attributes exposing (attribute, class, href, id)
 import Html.Events exposing (onClick, preventDefaultOn)
 import Keys
 import Reporter
@@ -225,42 +225,6 @@ threadlessKeyList config =
                     []
                )
         )
-
-
-{-| The dialog that says the thread being typed in went, over the whole page, with
-its question, what was typed, if anything, and an OK button. The button is left
-out of the Tab order, so that Enter and Space never press it.
--}
-lostThread : { question : String, typed : String, sent : Bool, onClose : msg } -> Html msg
-lostThread config =
-    let
-        words : String
-        words =
-            if config.sent then
-                "This thread was sent from another page while you were typing"
-
-            else
-                "This thread was withdrawn while you were typing"
-    in
-    div [ class "lost-thread-cover" ]
-        [ div
-            [ class "lost-thread"
-            , attribute "data-piece" "lost-thread"
-            , attribute "data-state" "default"
-            , attribute "role" "alertdialog"
-            , attribute "aria-modal" "true"
-            , attribute "aria-label" words
-            ]
-            [ p [ attribute "data-part" "notice" ] [ text words ]
-            , p [ attribute "data-part" "question", class "question" ] [ text config.question ]
-            , if String.trim config.typed == "" then
-                text ""
-
-              else
-                p [ attribute "data-part" "typed" ] [ text config.typed ]
-            , button [ attribute "data-part" "close", tabindex -1, onClick config.onClose ] [ text "OK" ]
-            ]
-        ]
 
 
 keyPanel : msg -> List (Html msg) -> Html msg

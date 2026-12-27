@@ -12,6 +12,7 @@ import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
 import LastMessages
+import LostThread
 import Panels
 import Piece
 import Removing
@@ -105,8 +106,8 @@ view noop =
             , captioned "scheduler on" (flowing (BacklogTab.schedulerSwitch { on = True, unsent = False, refused = Nothing, onPress = \_ -> noop }))
             , captioned "file image" (flowing (Panels.filePanel { path = "img/cart.png", content = FileContent.FileImage "image/gif" "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", line = Nothing, onClose = noop }))
             , captioned "file coloured" (flowing (Panels.filePanel { path = "web/cart.go", content = FileContent.FileColoured "package cart\n\n// Carts are kept a day.\n" [ { class = "kn", text = "package" }, { class = "w", text = " " }, { class = "nx", text = "cart" }, { class = "w", text = "\n\n" }, { class = "c1", text = "// Carts are kept a day." }, { class = "w", text = "\n" } ], line = Just 3, onClose = noop }))
-            , captioned "withdrawn while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
-            , captioned "sent while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "", sent = True, onClose = noop }))
+            , captioned "withdrawn while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
+            , captioned "sent while typing" (flowing (LostThread.dialog { question = "Which host?", typed = "", sent = True, onClose = noop }))
             ]
         , h3 [] [ text "Started stack" ]
         , div [ class "samples" ]

@@ -8,6 +8,7 @@ import Html
 import Html.Attributes
 import Json.Decode as Decode
 import Json.Encode as Encode
+import LostThread
 import Main
 import Panels
 import Test exposing (Test, describe, test)
@@ -85,10 +86,10 @@ suite =
                     pressed lostModel "Escape" |> Expect.equal []
             , test "Esc is ignored for 500 ms" <|
                 \_ ->
-                    Main.escapeIgnoredFor |> Expect.within (Expect.Absolute 0) 500
+                    LostThread.escapeIgnoredFor |> Expect.within (Expect.Absolute 0) 500
             , test "Esc closes it after that" <|
                 \_ ->
-                    pressed (settled lostModel) "Escape" |> Expect.equal [ Main.LostThreadClosed ]
+                    pressed (settled lostModel) "Escape" |> Expect.equal [ Main.LostThreadMsg LostThread.LostThreadClosed ]
             , test "an Esc held down from before does not" <|
                 \_ ->
                     settled lostModel
@@ -96,7 +97,7 @@ suite =
                         |> Expect.equal []
             , test "the end of an earlier dialog's 500 ms does not count for it" <|
                 \_ ->
-                    pressed (update (Main.LostThreadEscapable "c9") lostModel) "Escape" |> Expect.equal []
+                    pressed (update (Main.LostThreadMsg (LostThread.LostThreadEscapable "c9")) lostModel) "Escape" |> Expect.equal []
             , test "the page behind it is inert" <|
                 \_ ->
                     ( isInert lostModel, isInert (typingIn "the old host") )
@@ -119,11 +120,11 @@ suite =
                     |> Query.find [ tag "button" ]
                     |> Expect.all
                         [ Query.has [ exactText "OK", attribute (Html.Attributes.tabindex -1) ]
-                        , Event.simulate Event.click >> Event.expect Main.LostThreadClosed
+                        , Event.simulate Event.click >> Event.expect (Main.LostThreadMsg LostThread.LostThreadClosed)
                         ]
         , test "once closed, keys work again" <|
             \_ ->
-                pressed (update Main.LostThreadClosed lostModel) "j"
+                pressed (update (Main.LostThreadMsg LostThread.LostThreadClosed) lostModel) "j"
                     |> Expect.equal [ Main.CardMoved "c2" ]
         ]
 
@@ -198,7 +199,7 @@ lostModel =
 
 settled : Main.Model -> Main.Model
 settled =
-    update (Main.LostThreadEscapable "c1")
+    update (Main.LostThreadMsg (LostThread.LostThreadEscapable "c1"))
 
 
 {-| The messages the page's two key listeners send for the key.

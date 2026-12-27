@@ -1,4 +1,4 @@
-module Main exposing (LostThread, Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, escapeIgnoredFor, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressContext, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, stackToScroll, step, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressContext, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, stackToScroll, step, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
@@ -22,7 +22,6 @@ import File
 import Flags exposing (Flags, startsFromStorage)
 import Guide
 import Html exposing (Html, div, text)
-import Html.Attributes
 import Html.Events
 import Html.Lazy
 import Http
@@ -31,6 +30,7 @@ import Json.Encode as Encode
 import Keys
 import LastMessages
 import Layout exposing (Layout)
+import LostThread
 import Marks
 import Outbox
 import Panels
@@ -110,21 +110,10 @@ type alias Model =
     , shiftPressed : Set String -- and of those it was pressed in since their text changed
     , start : StartForm.State
     , removing : Removing.State -- the open question about removing a session
-    , lost : Maybe LostThread -- the dialog open since the thread typed in went
+    , lost : LostThread.State
 
     -- Nothing on a page that restores a report or shows the style guide.
     , connectionRecord : Maybe ConnectionRecord.Record
-    }
-
-
-{-| The thread that went while the owner typed in it, as the dialog shows it.
--}
-type alias LostThread =
-    { card : String
-    , question : String
-    , typed : String
-    , sent : Bool -- sent from another page, not withdrawn
-    , escapable : Bool -- open long enough that Esc is meant for the dialog
     }
 
 
@@ -194,8 +183,7 @@ type Msg
     | KeyListToggled
     | KeyListClosed
     | EscapePressed
-    | LostThreadEscapable String
-    | LostThreadClosed
+    | LostThreadMsg LostThread.Msg
     | PressMsg Press.Msg
     | NotifyPressed
     | SchedulerPressed Bool
@@ -235,14 +223,6 @@ ready once per known project, so it is far longer than the board's.
 backlogInterval : Float
 backlogInterval =
     15000
-
-
-{-| How long, in milliseconds, the dialog of a lost thread ignores Esc, which the
-owner may have pressed to leave the field that went.
--}
-escapeIgnoredFor : Float
-escapeIgnoredFor =
-    500
 
 
 subscriptions : Model -> Sub Msg
@@ -328,27 +308,10 @@ keyDecoder : Model -> Decoder Msg
 keyDecoder model =
     case model.lost of
         Just lost ->
-            lostThreadKeyDecoder lost
+            Decode.map LostThreadMsg (LostThread.lostThreadKeyDecoder lost)
 
         Nothing ->
             unlostKeyDecoder model
-
-
-{-| With the dialog of a lost thread open, Esc closes it, once it has been open
-for escapeIgnoredFor and unless the key is held down from before; no other key
-does anything.
--}
-lostThreadKeyDecoder : LostThread -> Decoder Msg
-lostThreadKeyDecoder lost =
-    Keys.event
-        |> Decode.andThen
-            (\named ->
-                if lost.escapable && Maybe.andThen (Keys.lookup Keys.Page) named == Just Keys.Close then
-                    Keys.notRepeated |> Decode.map (\() -> LostThreadClosed)
-
-                else
-                    Decode.fail "the dialog takes this key"
-            )
 
 
 unlostKeyDecoder : Model -> Decoder Msg
@@ -771,7 +734,7 @@ init flags =
             , shiftPressed = Set.empty
             , start = StartForm.init (storedAtStart flags)
             , removing = Removing.initial
-            , lost = Nothing
+            , lost = LostThread.initial
             , connectionRecord = connectionRecordAtStart flags
             }
     in
@@ -1321,6 +1284,17 @@ lastMessagesStep lastMessagesMsg model =
     ( { model | openMessages = openMessages }, List.map (Effect.map LastMessagesMsg) effects )
 
 
+{-| Hands the dialog of a lost thread its message.
+-}
+lostThreadStep : LostThread.Msg -> Model -> ( Model, List (Effect Msg) )
+lostThreadStep lostThreadMsg model =
+    let
+        ( lost, effects ) =
+            LostThread.update lostThreadMsg model.lost
+    in
+    ( { model | lost = lost }, List.map (Effect.map LostThreadMsg) effects )
+
+
 {-| Folds the first prompt of a session the page draws no stack for.
 -}
 foldGoneFirstPrompts : Model -> Model
@@ -1747,11 +1721,8 @@ reportStep model msg =
         EscapePressed ->
             ReportStep.Listed "EscapePressed"
 
-        LostThreadEscapable _ ->
-            ReportStep.Listed "LostThreadEscapable"
-
-        LostThreadClosed ->
-            ReportStep.Listed "LostThreadClosed"
+        LostThreadMsg lostThreadMsg ->
+            LostThread.reportStep lostThreadMsg
 
         PressMsg pressMsg ->
             Press.reportStep pressMsg
@@ -2152,7 +2123,7 @@ dropRemovedFocus changes model =
         left
 
     else
-        { left | lost = lostThread False model }
+        { left | lost = LostThread.whenGone False model }
 
 
 {-| The sessions with an open message that the board shows still waiting, so
@@ -2442,18 +2413,8 @@ step msg model =
         KeyListClosed ->
             ( { model | keyList = False }, [] )
 
-        LostThreadEscapable card ->
-            ( { model
-                | lost =
-                    Maybe.map
-                        (\lost -> { lost | escapable = lost.escapable || lost.card == card })
-                        model.lost
-              }
-            , []
-            )
-
-        LostThreadClosed ->
-            ( { model | lost = Nothing }, [] )
+        LostThreadMsg lostThreadMsg ->
+            lostThreadStep lostThreadMsg model
 
         EscapePressed ->
             if model.backlogTab.choosing /= Nothing then
@@ -2678,7 +2639,7 @@ takeReplyAndAsk msg model =
         waits =
             case ( model.lost, taken.lost ) of
                 ( Nothing, Just lost ) ->
-                    [ Run (Process.sleep escapeIgnoredFor |> Task.perform (\() -> LostThreadEscapable lost.card)) ]
+                    [ Run (Process.sleep LostThread.escapeIgnoredFor |> Task.perform (\() -> LostThreadMsg (LostThread.LostThreadEscapable lost.card))) ]
 
                 _ ->
                     []
@@ -3124,42 +3085,10 @@ encodeModelWithBoard board model =
             ++ StartForm.encode model.start
             ++ Removing.encodeRemoving model.removing
             ++ encodeScrollAwaitsSend model.scrollAwaitsSend
-            ++ encodeLost model.lost
+            ++ LostThread.encodeLost model.lost
             ++ encodeOpenQuotes model.earlier
             ++ Rename.encodeRenameBox model.renameBox
         )
-
-
-{-| The dialog of a lost thread; nothing when none is open, as a page saved
-before it.
--}
-encodeLost : Maybe LostThread -> List ( String, Encode.Value )
-encodeLost held =
-    case held of
-        Just lost ->
-            [ ( "lost"
-              , Encode.object
-                    [ ( "card", Encode.string lost.card )
-                    , ( "question", Encode.string lost.question )
-                    , ( "typed", Encode.string lost.typed )
-                    , ( "sent", Encode.bool lost.sent )
-                    , ( "escapable", Encode.bool lost.escapable )
-                    ]
-              )
-            ]
-
-        Nothing ->
-            []
-
-
-lostDecoder : Decoder LostThread
-lostDecoder =
-    Decode.map5 LostThread
-        (Decode.field "card" Decode.string)
-        (Decode.field "question" Decode.string)
-        (Decode.field "typed" Decode.string)
-        (Decode.field "sent" Decode.bool)
-        (Decode.field "escapable" Decode.bool)
 
 
 {-| The send a scroll waits for; nothing when none is, as a page saved before
@@ -3392,7 +3321,7 @@ modelDecoder =
         |> andMap Removing.savedRemovingDecoder
         |> andMap LastMessages.decoder
         |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
-        |> andMap (Decode.oneOf [ Decode.field "lost" (Decode.map Just lostDecoder), Decode.succeed Nothing ])
+        |> andMap LostThread.decoder
         |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
         |> andMap Rename.decoder
 
@@ -3885,21 +3814,8 @@ document model =
 
         else
             Title.fromBoard (drawnBoard model)
-    , body = [ view model, viewLost model.lost ]
+    , body = [ view model, LostThread.viewLost LostThreadMsg model.lost ]
     }
-
-
-{-| The dialog of a lost thread; an empty node while none is open. It stands
-beside the page, which takes no focus or click while it is open.
--}
-viewLost : Maybe LostThread -> Html Msg
-viewLost held =
-    case held of
-        Just lost ->
-            Piece.lostThread { question = lost.question, typed = lost.typed, sent = lost.sent, onClose = LostThreadClosed }
-
-        Nothing ->
-            text ""
 
 
 view : Model -> Html Msg
@@ -3915,7 +3831,7 @@ view model =
 -}
 viewApp : Model -> Html Msg
 viewApp model =
-    div (choiceKeyGuard model ++ inertBehind model.lost)
+    div (choiceKeyGuard model ++ LostThread.inertBehind model.lost)
         (viewReporter model
             :: Panels.viewBeadPanel PanelsMsg model.panels.bead
             :: BeadTitles.viewBeadTitle model.beadTitles
@@ -3925,18 +3841,6 @@ viewApp model =
             :: viewMasthead model
             :: viewScreen model
         )
-
-
-{-| Keeps the page behind the dialog of a lost thread from taking the browser's
-focus, and with it Enter and Space, or a click.
--}
-inertBehind : Maybe LostThread -> List (Html.Attribute Msg)
-inertBehind lost =
-    if lost == Nothing then
-        []
-
-    else
-        [ Html.Attributes.attribute "inert" "" ]
 
 
 {-| While choices are open, stops Enter and Space outside fields from also
@@ -4243,7 +4147,7 @@ dropGoneFocus board model =
             List.any (\c -> c.id == id && c.status == status) (cardsOf board)
     in
     if Maybe.map (is Sent) model.typing == Just True then
-        { model | focused = Nothing, typing = Nothing, lost = lostThread True model }
+        { model | focused = Nothing, typing = Nothing, lost = LostThread.whenGone True model }
 
     else
         dropFocusIf (is Withdrawn) model
@@ -4265,27 +4169,13 @@ dropFocusIf gone model =
     case model.focused of
         Just id ->
             if gone id then
-                { model | focused = Nothing, typing = Nothing, typed = Dict.remove id model.typed, lost = lostThread False model }
+                { model | focused = Nothing, typing = Nothing, typed = Dict.remove id model.typed, lost = LostThread.whenGone False model }
 
             else
                 model
 
         Nothing ->
             model
-
-
-{-| The dialog for the card being typed in, which goes now; the one already open
-when none is typed in. Read before the typing ends and while the model's board
-still holds the card.
--}
-lostThread : Bool -> Model -> Maybe LostThread
-lostThread sent model =
-    case model.typing |> Maybe.andThen (\id -> List.head (List.filter (\c -> c.id == id) (cardsOf model.board))) of
-        Just card ->
-            Just { card = card.id, question = card.question, typed = typedIn model card.id, sent = sent, escapable = False }
-
-        Nothing ->
-            model.lost
 
 
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg

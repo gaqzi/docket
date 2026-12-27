@@ -97,7 +97,7 @@ type alias Model =
     , titleAwaited : Maybe String
     , openBriefings : Set ( String, String )
     , openWaiting : Set String
-    , openMessages : Set ( String, String ) -- an idle session and the part of its message
+    , openMessages : Set ( String, String ) -- a session and the part of its open message
     , beadHover : Maybe BeadHover
     , file : Maybe FilePanel
     , scrollPending : Bool
@@ -1601,7 +1601,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            dropStaleQuestion (settleWork (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))
+            forgetFirstPrompts (dropStaleQuestion (settleWork (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next)))))))
 
         timed : Cmd Msg
         timed =
@@ -3169,7 +3169,8 @@ stillWaiting board openWaiting =
 
 
 {-| The open messages of the sessions that the board shows still idle, so that
-the messages of a later idle time start folded.
+the messages of a later idle time start folded. An open first prompt stays
+whatever the session does; `forgetFirstPrompts` drops it.
 -}
 stillIdle : Board -> Set ( String, String ) -> Set ( String, String )
 stillIdle board openMessages =
@@ -3180,7 +3181,15 @@ stillIdle board openMessages =
                 |> List.filter (\session -> session.idleSince /= Nothing)
                 |> List.map .session
     in
-    Set.filter (\( session, _ ) -> List.member session idle) openMessages
+    Set.filter (\( session, part ) -> part == "first-prompt" || List.member session idle) openMessages
+
+
+{-| Drops the open first prompt of a session the page draws no stack for, so
+that it is folded when the stack comes back.
+-}
+forgetFirstPrompts : Model -> Model
+forgetFirstPrompts model =
+    { model | openMessages = Set.filter (\( session, part ) -> part /= "first-prompt" || hasStack model session) model.openMessages }
 
 
 {-| Places the refusals of stored changes on the board the page holds, and says
@@ -5570,7 +5579,7 @@ encodeOpenWaiting openWaiting =
         [ ( "openWaiting", Encode.set Encode.string openWaiting ) ]
 
 
-{-| The open messages of idle sessions; nothing when none is, as a page saved
+{-| The open messages of sessions; nothing when none is open, as a page saved
 before them.
 -}
 encodeOpenMessages : Set ( String, String ) -> List ( String, Encode.Value )
@@ -8579,7 +8588,17 @@ viewSession model session sources slots =
             }
     in
     (session.firstPrompt
-        |> Maybe.map (\prompt -> Piece.startedStack prompt session.scheduledFor session.landing session.landNote)
+        |> Maybe.map
+            (\prompt ->
+                Piece.startedStack
+                    { text = prompt
+                    , open = Set.member ( session.session, "first-prompt" ) model.openMessages
+                    , onToggle = LastMessageToggled session.session "first-prompt"
+                    }
+                    session.scheduledFor
+                    session.landing
+                    session.landNote
+            )
         |> Maybe.withDefault Piece.removableStack
     )
         (headingOf session)

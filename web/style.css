@@ -960,6 +960,10 @@ html:has(#selection-bar) {
   white-space: pre-wrap;
 }
 
+[data-part="first-prompt"] summary {
+  cursor: pointer;
+}
+
 [data-piece="work-session"] [data-part="about"] > .unsent,
 [data-piece="work-session"] [data-part="about"] > .refused {
   margin-top: 6px;

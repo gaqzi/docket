@@ -207,8 +207,8 @@ opening =
                                 |> Query.find [ dataPart row.part ]
                                 |> row.expectation
                 )
-                [ { label = "the owner's message opens", steps = press True "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-prompt", expectation = isOpen }
-                , { label = "the response opens", steps = press True "Fix fonts" "last-response", session = "Fix fonts", part = "last-response", expectation = isOpen }
+                [ { label = "the owner's message opens, its summary still reading You:", steps = press True "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-prompt", expectation = isOpenUnder "You:" }
+                , { label = "the response opens, its summary still reading Session:", steps = press True "Fix fonts" "last-response", session = "Fix fonts", part = "last-response", expectation = isOpenUnder "Session:" }
                 , { label = "the owner closes it again", steps = press True "Fix fonts" "last-prompt" >> press False "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-prompt", expectation = isClosed }
                 , { label = "opening the owner's message leaves the response folded", steps = press True "Fix fonts" "last-prompt", session = "Fix fonts", part = "last-response", expectation = isClosed }
                 , { label = "opening the response leaves the owner's message folded", steps = press True "Fix fonts" "last-response", session = "Fix fonts", part = "last-prompt", expectation = isClosed }
@@ -694,6 +694,20 @@ press open name part model =
 isOpen : Query.Single msg -> Expectation
 isOpen =
     Query.findAll [ Selector.tag "details", openAttribute ] >> Query.count (Expect.equal 1)
+
+
+{-| Open, with the summary reading its label and not "Fold".
+-}
+isOpenUnder : String -> Query.Single msg -> Expectation
+isOpenUnder label =
+    Expect.all
+        [ isOpen
+        , Query.find [ Selector.tag "summary" ]
+            >> Expect.all
+                [ Query.has [ Selector.exactText label ]
+                , Query.hasNot [ Selector.exactText "Fold" ]
+                ]
+        ]
 
 
 isClosed : Query.Single msg -> Expectation

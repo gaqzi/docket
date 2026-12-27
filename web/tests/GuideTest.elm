@@ -113,6 +113,29 @@ suite =
                     |> Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" "bead shown") ]
                     |> Query.findAll [ part "label" ]
                     |> Query.count (Expect.atLeast 1)
+        , describe "the style guide shows a started stack with a first prompt"
+            (List.map
+                (\( caption, folds, openFolds ) ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> Query.find [ tag "figure", attribute (Html.Attributes.attribute "data-sample" caption) ]
+                                |> Query.find [ piece "stack" ]
+                                |> Query.find [ part "started" ]
+                                |> Expect.all
+                                    [ Query.find [ part "started-label" ] >> Query.has [ exactText "started by docket" ]
+                                    , Query.find [ part "first-prompt" ]
+                                        >> Expect.all
+                                            [ Query.findAll [ tag "details" ] >> Query.count (Expect.equal folds)
+                                            , Query.findAll [ tag "details", openAttribute ] >> Query.count (Expect.equal openFolds)
+                                            ]
+                                    ]
+                )
+                [ ( "started, short prompt", 0, 0 )
+                , ( "started, folded prompt", 1, 0 )
+                , ( "started, open prompt", 1, 1 )
+                ]
+            )
         , test "the Rendered text section is a heading of its own" <|
             \_ ->
                 shown
@@ -486,18 +509,19 @@ suite =
                         , Query.hasNot [ part "text" ]
                         , Query.has [ part "close" ]
                         ]
-        , test "the Key list heading follows the Keycap heading, the Bead panel heading follows it, then Work and Rendered text come before Colours" <|
+        , test "the Key list heading follows the Keycap heading, the Bead panel and Started stack headings follow it, then Work and Rendered text come before Colours" <|
             \_ ->
                 shown
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Bead panel") >> Query.count (Expect.equal 1)
-                        , Query.index -10 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -9 >> Query.has [ exactText "Keycap" ]
-                        , Query.index -8 >> Query.has [ exactText "Key list" ]
-                        , Query.index -7 >> Query.has [ exactText "On the page" ]
-                        , Query.index -6 >> Query.has [ exactText "On a thread" ]
-                        , Query.index -5 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -14 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -13 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -12 >> Query.has [ exactText "Key list" ]
+                        , Query.index -11 >> Query.has [ exactText "On the page" ]
+                        , Query.index -10 >> Query.has [ exactText "On a thread" ]
+                        , Query.index -9 >> Query.has [ exactText "Bead panel" ]
+                        , Query.index -8 >> Query.has [ exactText "Started stack" ]
                         , Query.index -4 >> Query.has [ exactText "Work" ]
                         , Query.index -3 >> Query.has [ exactText "Rendered text" ]
                         , Query.index -2 >> Query.has [ exactText "Colours" ]
@@ -623,8 +647,8 @@ suite =
                     |> Query.findAll [ tag "h3" ]
                     |> Expect.all
                         [ Query.keep (exactText "Keycap") >> Query.count (Expect.equal 1)
-                        , Query.index -10 >> Query.has [ exactText "Reporter" ]
-                        , Query.index -9 >> Query.has [ exactText "Keycap" ]
+                        , Query.index -14 >> Query.has [ exactText "Reporter" ]
+                        , Query.index -13 >> Query.has [ exactText "Keycap" ]
                         ]
         , test "the focused sample shows keycaps and the other card samples show none" <|
             \_ ->

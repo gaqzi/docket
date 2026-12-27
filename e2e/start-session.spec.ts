@@ -10,7 +10,9 @@
 // also after a server restart; and that keys held or typed into the emptied
 // prompt of a refused start stay on that start, its project and mode, with the
 // next refused one still stored until Escape and the button bring it; and that a
-// reload with a refused start still stored opens the form on it. It alone also
+// reload with a refused start still stored opens the form on it; and that at 390
+// and 360 pixels wide a long first prompt, folded and opened, breaks a long word
+// and leaves the page no sideways scroll. It alone also
 // proves where the focus is when the form opens: on the first field, on a frozen
 // form itself, where a card's key leaves the board alone and Escape still hides
 // the form, and left on the page when the form opens by itself at a load; only
@@ -19,8 +21,9 @@
 //
 // The other refusals, rex's other failures, the validation rules, the project
 // list's rules, the log lines and a resend's reply are go tests
-// (internal/server); the form's view states, what a reply does to the form and
-// the waits between retries are elm-test (web/tests); the mod's report-in is
+// (internal/server); the form's view states, what a reply does to the form, the
+// waits between retries and when a first prompt is folded or stays open are
+// elm-test (web/tests); the mod's report-in is
 // mod/hooks/register.test.tsx.
 
 import { test, expect, Page } from "@playwright/test";
@@ -422,5 +425,71 @@ test("a session started from the page runs in one tab and is shown once it repor
       await page.evaluate(() => document.activeElement?.tagName),
       "no field should be focused when the form opens by itself",
     ).toBe("BODY");
+  });
+
+  await test.step("a long first prompt breaks its long words on a phone, folded and open", async () => {
+    rmSync(join(rexDir, "fail-window"));
+    await page.goto(`${server.url}/`);
+    await opener.click();
+    await project.check();
+    await auto.check();
+    await firstPrompt.fill(`${"x".repeat(300)}\n\n${"y".repeat(300)}`);
+    await submit.click();
+    await expect(form).toHaveCount(0);
+    const tab =
+      rexCalls(rexDir)
+        .filter((call) => call[0] === "window" && call[1] === "new")
+        .at(-1)?.[4] ?? "";
+    const started = await request.post(`${server.url}/api/sessions/s-claude-2/started`, {
+      data: { tab },
+    });
+    expect(started.status(), "POST .../started should succeed").toBe(200);
+    const asked = await request.post(`${server.url}/api/asks`, {
+      data: {
+        session: "s-claude-2",
+        project: join(workspace, "docket"),
+        source: "story-3",
+        kind: "story",
+        briefing: "the long prompt",
+        asks: [
+          {
+            question: "Which width?",
+            options: ["390", "360"],
+            recommendation: "360",
+            why: "It is the narrower one.",
+          },
+        ],
+      },
+    });
+    expect(asked.status(), "POST /api/asks should succeed").toBe(200);
+    const long = page.locator('[data-part="first-prompt"]', { hasText: "xxx" });
+    // Whether the page, or a part of the prompt, reaches past its room.
+    const overflow = () =>
+      long.evaluate((el) => {
+        const room = document.documentElement.clientWidth;
+        const parts = [el, ...el.querySelectorAll("*")].filter(
+          (part) => part.getClientRects().length > 0,
+        );
+        return {
+          page: document.documentElement.scrollWidth > room,
+          pastTheWindow: parts.some((part) => part.getBoundingClientRect().right > room + 0.5),
+          cut: parts.some((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth),
+        };
+      });
+    const fits = { page: false, pastTheWindow: false, cut: false };
+
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(long.locator("summary"), "the long prompt should be folded").toBeVisible();
+      await expect(long.locator('[data-part="rest"]')).toBeHidden();
+      expect(await overflow(), `a folded prompt at ${width}`).toEqual(fits);
+
+      await long.locator("summary").click();
+
+      await expect(long.locator('[data-part="rest"]')).toBeVisible();
+      expect(await overflow(), `an open prompt at ${width}`).toEqual(fits);
+
+      await long.locator("summary").click();
+    }
   });
 });

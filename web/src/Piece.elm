@@ -1,4 +1,4 @@
-module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
+module Piece exposing (Activity(..), Anchor, Answer(..), BeadContent(..), BeadMarks, BeadTick, BeadTitle(..), CardConfig, Drawn, Earlier(..), FileContent(..), FirstPrompt, LastMessages, Links, Mark(..), Notifying(..), Place(..), Remove, ShiftKey, Source, StackConfig, WorkSessionConfig, backlogProject, bar, beadPanel, beadTitle, board, buttonIds, card, detailId, drawnAs, fileLines, filePanel, findField, identifiedWorkSession, keyList, keycap, keysHint, lanes, lostThread, masthead, messageBox, noAgents, notedCard, nothingFound, notice, notifyingMasthead, optionDetailsId, reloadBar, removableStack, removedLine, reportBox, reportButton, richText, schedulerSwitch, selectionButton, send, sessionMessage, stack, startBox, startButton, startedStack, syncLine, tabs, threadlessKeyList, unit, unsentReports, viewClose, viewRemove, work, workIdle, workProject, workSession, workSummary)
 
 import Backlog
 import Bead exposing (Bead)
@@ -895,15 +895,26 @@ type alias Remove msg =
     }
 
 
+{-| The first prompt of a session docket started, whether it is open, and the
+message of opening or folding it.
+-}
+type alias FirstPrompt msg =
+    { text : String
+    , open : Bool
+    , onToggle : Bool -> msg
+    }
+
+
 {-| The stack of a session docket started: under its heading it says so, or that
 the scheduler started it for `scheduledFor` when that names a bead, and shows
-the first prompt. A land note, when there is one, stands beside the words
+the first prompt, folded as `messageEvents` folds, with the blank lines around
+it left out. A land note, when there is one, stands beside the words
 that docket started it; without one, "landing" stands there while the session
 is landing. What it calls its session, its mark and what is under its send
 button are as removableStack has them.
 -}
-startedStack : String -> Maybe String -> Bool -> Maybe String -> String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
-startedStack firstPrompt scheduledFor landing landNote name mark remove config =
+startedStack : FirstPrompt msg -> Maybe String -> Bool -> Maybe String -> String -> Maybe (Mark msg) -> Remove msg -> StackConfig msg -> Html msg
+startedStack prompt scheduledFor landing landNote name mark remove config =
     let
         startedBy : String
         startedBy =
@@ -923,7 +934,9 @@ startedStack firstPrompt scheduledFor landing landNote name mark remove config =
           , div [ attribute "data-part" "started" ]
                 (div [ attribute "data-part" "started-label" ] [ text startedBy ]
                     :: (label |> Maybe.map (\shown -> [ div [ attribute "data-part" "landing" ] [ text shown ] ]) |> Maybe.withDefault [])
-                    ++ [ div [ attribute "data-part" "first-prompt" ] [ text firstPrompt ] ]
+                    ++ [ Html.map (fromFoldEvent (linksOf config) prompt.onToggle)
+                            (lazyFirstPromptEvents prompt.open prompt.text)
+                       ]
                 )
           )
         ]
@@ -1113,12 +1126,66 @@ promptEvents : Bool -> String -> Html FoldEvent
 promptEvents open prompt =
     messageEvents
         { part = "last-prompt"
-        , label = "You:"
+        , label = Just "You:"
+        , openSummary = Nothing
         , open = open
         , doc = RichText.fromText prompt
         , viewLine = List.map plainText
         , whole = span [ class "said" ] [ text prompt ]
         }
+
+
+lazyFirstPromptEvents : Bool -> String -> Html FoldEvent
+lazyFirstPromptEvents =
+    Html.Lazy.lazy2 (\open prompt -> firstPromptEvents open prompt)
+
+
+{-| A session's first prompt, as `promptEvents` shows a message, but with no
+label, and reading "Fold" in place of its first line while open.
+-}
+firstPromptEvents : Bool -> String -> Html FoldEvent
+firstPromptEvents open prompt =
+    let
+        shown : String
+        shown =
+            trimBlankLines prompt
+    in
+    messageEvents
+        { part = "first-prompt"
+        , label = Nothing
+        , openSummary = Just "Fold"
+        , open = open
+        , doc = RichText.fromText shown
+        , viewLine = List.map plainText
+        , whole = span [ class "said" ] [ text shown ]
+        }
+
+
+{-| The text without the blank lines before its first and after its last line
+with words.
+-}
+trimBlankLines : String -> String
+trimBlankLines prompt =
+    let
+        dropBlank : List String -> List String
+        dropBlank lines =
+            case lines of
+                line :: rest ->
+                    if String.trim line == "" then
+                        dropBlank rest
+
+                    else
+                        lines
+
+                [] ->
+                    []
+    in
+    String.lines prompt
+        |> dropBlank
+        |> List.reverse
+        |> dropBlank
+        |> List.reverse
+        |> String.join "\n"
 
 
 {-| The text of an inline of a tree made by RichText.fromText, or cut from one.
@@ -1147,7 +1214,8 @@ responseEvents open response prefixes project =
     in
     messageEvents
         { part = "last-response"
-        , label = "Session:"
+        , label = Just "Session:"
+        , openSummary = Nothing
         , open = open
         , doc = response
         , viewLine = viewInlines links >> List.map (Html.map Followed)
@@ -1155,13 +1223,15 @@ responseEvents open response prefixes project =
         }
 
 
-{-| A message under its label; an empty node for an empty doc. One line of at
-most 200 characters is shown whole. Any other message is folded to its first
-line, cut at that length, or away entirely when it has none.
+{-| A message under its label, if it has one; an empty node for an empty doc.
+One line of at most 200 characters is shown whole. Any other message is folded
+to its first line, cut at that length, or away entirely when it has none. An
+open one with an `openSummary` reads that where the label and first line stood.
 -}
 messageEvents :
     { part : String
-    , label : String
+    , label : Maybe String
+    , openSummary : Maybe String
     , open : Bool
     , doc : RichText.Doc
     , viewLine : List Inline -> List (Html FoldEvent)
@@ -1172,14 +1242,25 @@ messageEvents message =
     let
         said : List (Html FoldEvent)
         said =
-            [ span [ class "said-by" ] [ text message.label ], text " " ]
+            message.label
+                |> Maybe.map (\label -> [ span [ class "said-by" ] [ text label ], text " " ])
+                |> Maybe.withDefault []
+
+        summaryOf : List (Html FoldEvent) -> List (Html FoldEvent)
+        summaryOf line =
+            case ( message.open, message.openSummary ) of
+                ( True, Just words ) ->
+                    [ text words ]
+
+                _ ->
+                    said ++ line
 
         folded : List (Html FoldEvent) -> Html FoldEvent
         folded line =
             div [ attribute "data-part" message.part ]
                 [ details
                     (on "toggle" (Decode.map Toggled toggledOpen) :: openAttributes message.open)
-                    [ summary [] (said ++ line)
+                    [ summary [] (summaryOf line)
                     , div [ attribute "data-part" "rest" ] [ message.whole ]
                     ]
                 ]

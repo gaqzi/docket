@@ -94,6 +94,12 @@ view noop =
             , captioned "withdrawn while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "the old host", sent = False, onClose = noop }))
             , captioned "sent while typing" (flowing (Piece.lostThread { question = "Which host?", typed = "", sent = True, onClose = noop }))
             ]
+        , h3 [] [ text "Started stack" ]
+        , div [ class "samples" ]
+            [ captioned "started, short prompt" (sampleStartedStack noop "Fix the fonts" False)
+            , captioned "started, folded prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" False)
+            , captioned "started, open prompt" (sampleStartedStack noop "Fix the fonts\n\nStart with the headings" True)
+            ]
         , h3 [] [ text "Work" ]
         , div [ class "samples" ] [ captioned "tree" (flowing (sampleWorkTree noop)) ]
         , h3 [] [ text "Rendered text" ]
@@ -182,6 +188,18 @@ sampleLongWaiting =
 sampleStack : msg -> Activity -> Maybe Board.Waiting -> Html msg
 sampleStack noop activity waiting =
     Piece.stack (sampleStackConfig noop activity waiting)
+
+
+sampleStartedStack : msg -> String -> Bool -> Html msg
+sampleStartedStack noop prompt open =
+    Piece.startedStack { text = prompt, open = open, onToggle = \_ -> noop }
+        Nothing
+        False
+        Nothing
+        "session-a"
+        Nothing
+        { asking = False, onRemove = noop, onYes = noop, onNo = noop }
+        (sampleStackConfig noop Inactive Nothing)
 
 
 sampleStackConfig : msg -> Activity -> Maybe Board.Waiting -> Piece.StackConfig msg

@@ -148,8 +148,8 @@ suite =
                 , ( Main.StartFormMsg StartForm.StartSubmitted, "StartSubmitted" )
                 , ( Main.BacklogTabMsg (BacklogTab.BeadTicked bead), "BeadTicked" )
                 , ( Main.BacklogTabMsg BacklogTab.SelectionStartPressed, "SelectionStartPressed" )
-                , ( Main.ConnectionTested 1 ConnectionRecord.WorkerAnswered, "ConnectionTested" )
-                , ( Main.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1 }, "PageEventSeen" )
+                , ( Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 1 ConnectionRecord.WorkerAnswered), "ConnectionTested" )
+                , ( Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1 }), "PageEventSeen" )
                 , ( Main.NoOp, "NoOp" )
                 ]
             )

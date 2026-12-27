@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, connectionTestedMsg, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, pageEventSeenMsg, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -366,6 +366,20 @@ pushFor model msg =
 pushReportedMsg : Decode.Value -> Main.Msg
 pushReportedMsg =
     Main.pushHeardMsg
+
+
+{-| What the page makes of the shell's word of a test of the connection.
+-}
+connectionTestedMsg : Decode.Value -> Main.Msg
+connectionTestedMsg =
+    Main.connectionHeardMsg
+
+
+{-| What the page makes of the shell's word of being hidden, shown or reloaded.
+-}
+pageEventSeenMsg : Decode.Value -> Main.Msg
+pageEventSeenMsg =
+    Main.pageEventHeardMsg
 
 
 {-| Storage after one write, done as the page's shell does it.

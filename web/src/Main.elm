@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventSeenMsg, pollInterval, pressContext, pushHeardMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionHeardMsg, connectionRecordTestFor, connectionRecordWriteFor, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventHeardMsg, pollInterval, pressContext, pushHeardMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
@@ -147,8 +147,7 @@ type Msg
     | VisibilityChanged Browser.Events.Visibility
     | StartFormMsg StartForm.Msg
     | CheckTimed { sent : Time.Posix, ended : Time.Posix } Msg
-    | ConnectionTested Int ConnectionRecord.Finding
-    | PageEventSeen { event : ConnectionRecord.Event, at : Time.Posix }
+    | ConnectionRecordMsg ConnectionRecord.Msg
     | NoOp
 
 
@@ -191,8 +190,8 @@ subscriptions model =
             , Ports.reportStored storageMsg
             , Ports.pushReported pushHeardMsg
             , Ports.screenAsked TabOpened
-            , Ports.connectionTested connectionTestedMsg
-            , Ports.pageEventSeen pageEventSeenMsg
+            , Ports.connectionTested connectionHeardMsg
+            , Ports.pageEventSeen pageEventHeardMsg
             , if Sync.counting model.sync || Outbox.counting model.reporter.reports || Priorities.counting model.priorities || Start.counting model.start.form then
                 Time.every 1000 (\_ -> RetryTicked)
 
@@ -377,7 +376,7 @@ init flags =
             , start = StartForm.init (storedAtStart flags)
             , removing = Removing.initial
             , lost = LostThread.initial
-            , connectionRecord = connectionRecordAtStart flags
+            , connectionRecord = ConnectionRecord.connectionRecordAtStart flags
             }
     in
     if model.screen == "style-guide" then
@@ -391,56 +390,9 @@ init flags =
                 [ storeReports (Reporter.reportStoreAtStart flags)
                 , commandsOf model (startEffects model)
                 , readClock
-                , connectionRecordWriteAtStart flags |> Maybe.map (storingConnection (connectionRecordTidyAtStart flags)) |> Maybe.withDefault Cmd.none
+                , ConnectionRecord.connectionRecordWriteAtStart flags |> Maybe.map (ConnectionRecord.storingConnection (ConnectionRecord.connectionRecordTidyAtStart flags)) |> Maybe.withDefault Cmd.none
                 ]
             )
-        )
-
-
-{-| The record of this load; a page that does not take up storage keeps none.
--}
-connectionRecordAtStart : Flags -> Maybe ConnectionRecord.Record
-connectionRecordAtStart flags =
-    if startsFromStorage flags then
-        Just (ConnectionRecord.init flags.page flags.connection)
-
-    else
-        Nothing
-
-
-{-| This load as the page writes it to storage when it starts.
--}
-connectionRecordWriteAtStart : Flags -> Maybe Encode.Value
-connectionRecordWriteAtStart =
-    connectionRecordAtStart >> Maybe.map ConnectionRecord.load
-
-
-{-| The kept text the page was given as it started, and the loads of that text
-with this one, which leaves out those that cannot be read.
--}
-connectionRecordTidyAtStart : Flags -> Maybe { was : Maybe String, tidied : String }
-connectionRecordTidyAtStart flags =
-    connectionRecordAtStart flags
-        |> Maybe.map (\record -> { was = flags.connection.kept, tidied = Encode.encode 0 (ConnectionRecord.report record) })
-
-
-{-| Has the shell write this load. tidy is given with the write at the start.
--}
-storingConnection : Maybe { was : Maybe String, tidied : String } -> Encode.Value -> Cmd msg
-storingConnection tidy load =
-    let
-        start : { was : Maybe String, tidied : String } -> Encode.Value
-        start { was, tidied } =
-            Encode.object
-                [ ( "was", was |> Maybe.map Encode.string |> Maybe.withDefault Encode.null )
-                , ( "tidied", Encode.string tidied )
-                ]
-    in
-    Ports.storeConnection
-        (Encode.object
-            [ ( "load", load )
-            , ( "start", tidy |> Maybe.map start |> Maybe.withDefault Encode.null )
-            ]
         )
 
 
@@ -448,16 +400,7 @@ storingConnection tidy load =
 -}
 connectionRecordWriteFor : Model -> Msg -> Maybe Encode.Value
 connectionRecordWriteFor model msg =
-    changedLoad model.connectionRecord (Tuple.first (update msg model)).connectionRecord
-
-
-changedLoad : Maybe ConnectionRecord.Record -> Maybe ConnectionRecord.Record -> Maybe Encode.Value
-changedLoad before after =
-    if before == after then
-        Nothing
-
-    else
-        Maybe.map ConnectionRecord.load after
+    ConnectionRecord.changedLoad model.connectionRecord (Tuple.first (update msg model)).connectionRecord
 
 
 {-| The run of failed checks to test, when the message makes a test due.
@@ -471,33 +414,15 @@ connectionRecordTestFor model msg =
 -}
 connectionRecordAfter : Msg -> Maybe ConnectionRecord.Record -> ( Maybe ConnectionRecord.Record, Maybe Int )
 connectionRecordAfter msg held =
-    case held of
-        Just record ->
-            Tuple.mapFirst Just (addToConnectionRecord msg record)
-
-        Nothing ->
-            ( Nothing, Nothing )
-
-
-addToConnectionRecord : Msg -> ConnectionRecord.Record -> ( ConnectionRecord.Record, Maybe Int )
-addToConnectionRecord msg record =
     case msg of
         CheckTimed times reply ->
-            case failedCheck reply of
-                Just outcome ->
-                    ConnectionRecord.failed outcome times record
+            ConnectionRecord.checked times (failedCheck reply) held
 
-                Nothing ->
-                    ( ConnectionRecord.answered times.ended record, Nothing )
-
-        PageEventSeen seen ->
-            ( ConnectionRecord.happened seen.event seen.at record, Nothing )
-
-        ConnectionTested run finding ->
-            ( ConnectionRecord.tested run finding record, Nothing )
+        ConnectionRecordMsg recordMsg ->
+            ConnectionRecord.update recordMsg held
 
         _ ->
-            ( record, Nothing )
+            ( held, Nothing )
 
 
 {-| How a check's reply failed; Nothing for an answer.
@@ -580,7 +505,7 @@ update msg model =
     ( { next | connectionRecord = record }
     , besideConnectionRecordCommands
         (List.filterMap identity
-            [ Maybe.map (storingConnection Nothing) (changedLoad model.connectionRecord record)
+            [ Maybe.map (ConnectionRecord.storingConnection Nothing) (ConnectionRecord.changedLoad model.connectionRecord record)
             , Maybe.map Ports.testConnection testDue
             ]
         )
@@ -615,10 +540,7 @@ updatePage msg model =
         CheckTimed _ reply ->
             updatePage reply model
 
-        ConnectionTested _ _ ->
-            ( model, [], Cmd.none )
-
-        PageEventSeen _ ->
+        ConnectionRecordMsg _ ->
             ( model, [], Cmd.none )
 
         PageServed id reply ->
@@ -1116,11 +1038,8 @@ reportStep model msg =
         CheckTimed _ reply ->
             reportStep model reply
 
-        ConnectionTested _ _ ->
-            ReportStep.Unlisted "ConnectionTested"
-
-        PageEventSeen _ ->
-            ReportStep.Unlisted "PageEventSeen"
+        ConnectionRecordMsg recordMsg ->
+            ConnectionRecord.reportStep recordMsg
 
         NoOp ->
             ReportStep.Listed "NoOp"
@@ -1422,10 +1341,7 @@ step msg model =
         VisibilityChanged Browser.Events.Hidden ->
             ( model, [] )
 
-        ConnectionTested _ _ ->
-            ( model, [] )
-
-        PageEventSeen _ ->
+        ConnectionRecordMsg _ ->
             ( model, [] )
 
         NoOp ->
@@ -1700,64 +1616,24 @@ pushHeardMsg value =
         |> Maybe.withDefault NoOp
 
 
-{-| Reads what the shell found in a test of the connection; anything else is
-NoOp.
+{-| What the shell found in a test of the connection, as a message: NoOp for
+what the record cannot read.
 -}
-connectionTestedMsg : Decode.Value -> Msg
-connectionTestedMsg value =
-    let
-        finding : Decoder ConnectionRecord.Finding
-        finding =
-            Decode.oneOf
-                [ Decode.field "offline" (Decode.succeed ConnectionRecord.Offline)
-                , Decode.field "worker" (Decode.succeed ConnectionRecord.WorkerAnswered)
-                , otherRoute
-                ]
-
-        -- A 5xx on the other route is no answer.
-        otherRoute : Decoder ConnectionRecord.Finding
-        otherRoute =
-            Decode.map2 Tuple.pair (Decode.field "other" Decode.int) (Decode.field "status" Decode.int)
-                |> Decode.andThen
-                    (\( at, status ) ->
-                        if status < 500 then
-                            Decode.succeed (ConnectionRecord.OtherAnswered (Time.millisToPosix at))
-
-                        else
-                            Decode.fail "the other route did not answer"
-                    )
-    in
-    Decode.decodeValue (Decode.map2 ConnectionTested (Decode.field "run" Decode.int) finding) value
-        |> Result.withDefault NoOp
+connectionHeardMsg : Decode.Value -> Msg
+connectionHeardMsg value =
+    ConnectionRecord.connectionTestedMsg value
+        |> Maybe.map ConnectionRecordMsg
+        |> Maybe.withDefault NoOp
 
 
-{-| Reads an event of the page as the shell saw it; anything else is NoOp.
+{-| An event of the page as the shell saw it, as a message: NoOp for what the
+record cannot read.
 -}
-pageEventSeenMsg : Decode.Value -> Msg
-pageEventSeenMsg value =
-    let
-        event : String -> Decoder ConnectionRecord.Event
-        event name =
-            case name of
-                "hidden" ->
-                    Decode.succeed ConnectionRecord.Hidden
-
-                "shown" ->
-                    Decode.succeed ConnectionRecord.Shown
-
-                "reload" ->
-                    Decode.succeed ConnectionRecord.Reload
-
-                _ ->
-                    Decode.fail ("unknown page event " ++ name)
-    in
-    Decode.decodeValue
-        (Decode.map2 (\seen at -> PageEventSeen { event = seen, at = Time.millisToPosix at })
-            (Decode.field "event" Decode.string |> Decode.andThen event)
-            (Decode.field "at" Decode.int)
-        )
-        value
-        |> Result.withDefault NoOp
+pageEventHeardMsg : Decode.Value -> Msg
+pageEventHeardMsg value =
+    ConnectionRecord.pageEventSeenMsg value
+        |> Maybe.map ConnectionRecordMsg
+        |> Maybe.withDefault NoOp
 
 
 {-| Reads what storage answers; anything else is NoOp.

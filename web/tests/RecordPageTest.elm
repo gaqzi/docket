@@ -30,7 +30,7 @@ theStart =
             (\view ->
                 test ("on " ++ view) <|
                     \_ ->
-                        Main.connectionRecordWriteAtStart (flagsKeeping Nothing view Nothing)
+                        ConnectionRecord.connectionRecordWriteAtStart (flagsKeeping Nothing view Nothing)
                             |> Maybe.map RecordShape.shape
                             |> Expect.equal (Just (loadShape startedLoad))
             )
@@ -47,7 +47,7 @@ theTidying =
                 kept =
                     Just (Encode.encode 0 (Encode.list RecordShape.encodeLoad [ aLoad "p1", { startedLoad | page = "bad", served = "x" }, aLoad "p2" ]))
             in
-            Main.connectionRecordTidyAtStart (flagsKeeping Nothing "board" kept)
+            ConnectionRecord.connectionRecordTidyAtStart (flagsKeeping Nothing "board" kept)
                 |> Maybe.map (\tidy -> ( tidy.was, RecordShape.textShape tidy.tidied ))
                 |> Expect.equal (Just ( kept, loadsShape [ aLoad "p1", aLoad "p2", startedLoad ] ))
 
@@ -156,7 +156,7 @@ tests =
                     |> Expect.equal ( False, True )
         , test "writes what it found to the run it was made for" <|
             \_ ->
-                writtenFor (Main.ConnectionTested testedRun WorkerAnswered) failingPage
+                writtenFor (Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered)) failingPage
                     |> Expect.equal
                         (Just
                             (loadShape
@@ -180,7 +180,7 @@ tests =
                             let
                                 msg : Main.Msg
                                 msg =
-                                    Main.ConnectionTested testedRun finding
+                                    Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun finding)
                             in
                             ( pageAndHistory (apply [ msg ] failingPage)
                             , Main.requestsFor failingPage msg
@@ -205,13 +205,13 @@ shellAnswers =
                     test name <|
                         \_ ->
                             Decode.decodeString Decode.value json
-                                |> Result.map Main.connectionTestedMsg
+                                |> Result.map TestPage.connectionTestedMsg
                                 |> Expect.equal (Ok expected)
                 )
-                [ ( "no network", """{"run":3,"offline":true}""", Main.ConnectionTested 3 Offline )
-                , ( "the worker's sign of life", """{"run":3,"worker":true}""", Main.ConnectionTested 3 WorkerAnswered )
-                , ( "the other route's answer and its time", """{"run":3,"other":1798207202000,"status":200}""", Main.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000)) )
-                , ( "the other route's answer of status 499", """{"run":3,"other":1798207202000,"status":499}""", Main.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000)) )
+                [ ( "no network", """{"run":3,"offline":true}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 Offline) )
+                , ( "the worker's sign of life", """{"run":3,"worker":true}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 WorkerAnswered) )
+                , ( "the other route's answer and its time", """{"run":3,"other":1798207202000,"status":200}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
+                , ( "the other route's answer of status 499", """{"run":3,"other":1798207202000,"status":499}""", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested 3 (OtherAnswered (Time.millisToPosix 1798207202000))) )
                 , ( "the other route's answer of status 500, which is none", """{"run":3,"other":1798207202000,"status":500}""", Main.NoOp )
                 , ( "the other route's answer without a status, which is none", """{"run":3,"other":1798207202000}""", Main.NoOp )
                 , ( "anything else", """{"surprise":1}""", Main.NoOp )
@@ -223,20 +223,20 @@ shellAnswers =
                     test name <|
                         \_ ->
                             Decode.decodeString Decode.value json
-                                |> Result.map Main.pageEventSeenMsg
+                                |> Result.map TestPage.pageEventSeenMsg
                                 |> Expect.equal (Ok expected)
                 )
                 [ ( "hidden"
                   , """{"event":"hidden","at":1798207202000}"""
-                  , Main.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1798207202000 }
+                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Hidden, at = Time.millisToPosix 1798207202000 })
                   )
                 , ( "shown"
                   , """{"event":"shown","at":1798207202000}"""
-                  , Main.PageEventSeen { event = ConnectionRecord.Shown, at = Time.millisToPosix 1798207202000 }
+                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Shown, at = Time.millisToPosix 1798207202000 })
                   )
                 , ( "reload"
                   , """{"event":"reload","at":1798207202000}"""
-                  , Main.PageEventSeen { event = ConnectionRecord.Reload, at = Time.millisToPosix 1798207202000 }
+                  , Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = ConnectionRecord.Reload, at = Time.millisToPosix 1798207202000 })
                   )
                 , ( "an event of another name", """{"event":"focus","at":1798207202000}""", Main.NoOp )
                 , ( "anything else", """{"surprise":1}""", Main.NoOp )
@@ -258,7 +258,7 @@ keptOut =
                                 |> Expect.equal (Main.messages failingPage)
                 )
                 [ ( "a page event the shell saw", happened ConnectionRecord.Hidden 20000 )
-                , ( "a test's finding", Main.ConnectionTested testedRun WorkerAnswered )
+                , ( "a test's finding", Main.ConnectionRecordMsg (ConnectionRecord.ConnectionTested testedRun WorkerAnswered) )
                 ]
             )
         , test "the model a report carries" <|
@@ -333,8 +333,8 @@ pagesWithNone =
                 describe name
                     [ test "writes and tidies nothing as it starts" <|
                         \_ ->
-                            ( Main.connectionRecordWriteAtStart start |> Maybe.map (Encode.encode 0)
-                            , Main.connectionRecordTidyAtStart start
+                            ( ConnectionRecord.connectionRecordWriteAtStart start |> Maybe.map (Encode.encode 0)
+                            , ConnectionRecord.connectionRecordTidyAtStart start
                             )
                                 |> Expect.equal ( Nothing, Nothing )
                     , test "writes nothing and makes no test as checks fail and it is hidden" <|
@@ -431,7 +431,7 @@ boardLoaded =
 
 happened : ConnectionRecord.Event -> Int -> Main.Msg
 happened event millis =
-    Main.PageEventSeen { event = event, at = Time.millisToPosix (at millis) }
+    Main.ConnectionRecordMsg (ConnectionRecord.PageEventSeen { event = event, at = Time.millisToPosix (at millis) })
 
 
 firstFailure : Main.Msg

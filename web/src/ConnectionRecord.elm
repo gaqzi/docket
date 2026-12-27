@@ -1,14 +1,19 @@
-module ConnectionRecord exposing (Event(..), Finding(..), Outcome(..), Record, answered, failed, happened, init, load, report, tested)
+module ConnectionRecord exposing (Event(..), Finding(..), Msg(..), Outcome(..), Record, answered, changedLoad, checked, connectionRecordAtStart, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionTestedMsg, failed, happened, init, load, pageEventSeenMsg, report, reportStep, storingConnection, tested, update)
 
 {-| The record of how the page's last loads got through to docket: when each
 load was hidden, shown or reloaded, and its runs of failed checks with the tests
 made during them. Every function here is pure and takes each time as an
 argument. A run is open while it is the load's newest entry and has no answer.
+Here too are its messages, what the shell is heard to say of it and how the
+page hands it to the shell to keep.
 -}
 
 import Dict exposing (Dict)
+import Flags exposing (Flags, startsFromStorage)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Ports
+import ReportStep
 import Time
 
 
@@ -22,6 +27,11 @@ type Record
         , runs : Int
         , testedAt : Int
         }
+
+
+type Msg
+    = ConnectionTested Int Finding
+    | PageEventSeen { event : Event, at : Time.Posix }
 
 
 type Outcome
@@ -468,3 +478,170 @@ testsDecoder =
         (Decode.field "worker" Decode.int)
         (Decode.field "other" Decode.int)
         (Decode.field "otherFirst" (Decode.nullable Decode.int))
+
+
+{-| The record of a check that ended, failed as outcome says or answered when it
+says none, and the run a test is then due for. A page that keeps no record stays
+so.
+-}
+checked : { sent : Time.Posix, ended : Time.Posix } -> Maybe Outcome -> Maybe Record -> ( Maybe Record, Maybe Int )
+checked times failure held =
+    case held of
+        Just record ->
+            Tuple.mapFirst Just
+                (case failure of
+                    Just outcome ->
+                        failed outcome times record
+
+                    Nothing ->
+                        ( answered times.ended record, Nothing )
+                )
+
+        Nothing ->
+            ( Nothing, Nothing )
+
+
+{-| The record after its own message, and the run a test is then due for, which
+neither message makes.
+-}
+update : Msg -> Maybe Record -> ( Maybe Record, Maybe Int )
+update msg held =
+    let
+        add : Record -> Record
+        add =
+            case msg of
+                PageEventSeen seen ->
+                    happened seen.event seen.at
+
+                ConnectionTested run finding ->
+                    tested run finding
+    in
+    ( Maybe.map add held, Nothing )
+
+
+{-| How a report lists the message: not at all.
+-}
+reportStep : Msg -> ReportStep.Step
+reportStep msg =
+    case msg of
+        ConnectionTested _ _ ->
+            ReportStep.Unlisted "ConnectionTested"
+
+        PageEventSeen _ ->
+            ReportStep.Unlisted "PageEventSeen"
+
+
+{-| The record of this load; a page that does not take up storage keeps none.
+-}
+connectionRecordAtStart : Flags -> Maybe Record
+connectionRecordAtStart flags =
+    if startsFromStorage flags then
+        Just (init flags.page flags.connection)
+
+    else
+        Nothing
+
+
+{-| This load as the page writes it to storage when it starts.
+-}
+connectionRecordWriteAtStart : Flags -> Maybe Encode.Value
+connectionRecordWriteAtStart =
+    connectionRecordAtStart >> Maybe.map load
+
+
+{-| The kept text the page was given as it started, and the loads of that text
+with this one, which leaves out those that cannot be read.
+-}
+connectionRecordTidyAtStart : Flags -> Maybe { was : Maybe String, tidied : String }
+connectionRecordTidyAtStart flags =
+    connectionRecordAtStart flags
+        |> Maybe.map (\record -> { was = flags.connection.kept, tidied = Encode.encode 0 (report record) })
+
+
+{-| Has the shell write this load. tidy is given with the write at the start.
+-}
+storingConnection : Maybe { was : Maybe String, tidied : String } -> Encode.Value -> Cmd msg
+storingConnection tidy written =
+    let
+        start : { was : Maybe String, tidied : String } -> Encode.Value
+        start { was, tidied } =
+            Encode.object
+                [ ( "was", was |> Maybe.map Encode.string |> Maybe.withDefault Encode.null )
+                , ( "tidied", Encode.string tidied )
+                ]
+    in
+    Ports.storeConnection
+        (Encode.object
+            [ ( "load", written )
+            , ( "start", tidy |> Maybe.map start |> Maybe.withDefault Encode.null )
+            ]
+        )
+
+
+changedLoad : Maybe Record -> Maybe Record -> Maybe Encode.Value
+changedLoad before after =
+    if before == after then
+        Nothing
+
+    else
+        Maybe.map load after
+
+
+{-| Reads what the shell found in a test of the connection; Nothing for anything
+else.
+-}
+connectionTestedMsg : Decode.Value -> Maybe Msg
+connectionTestedMsg value =
+    let
+        finding : Decoder Finding
+        finding =
+            Decode.oneOf
+                [ Decode.field "offline" (Decode.succeed Offline)
+                , Decode.field "worker" (Decode.succeed WorkerAnswered)
+                , otherRoute
+                ]
+
+        -- A 5xx on the other route is no answer.
+        otherRoute : Decoder Finding
+        otherRoute =
+            Decode.map2 Tuple.pair (Decode.field "other" Decode.int) (Decode.field "status" Decode.int)
+                |> Decode.andThen
+                    (\( at, status ) ->
+                        if status < 500 then
+                            Decode.succeed (OtherAnswered (Time.millisToPosix at))
+
+                        else
+                            Decode.fail "the other route did not answer"
+                    )
+    in
+    Decode.decodeValue (Decode.map2 ConnectionTested (Decode.field "run" Decode.int) finding) value
+        |> Result.toMaybe
+
+
+{-| Reads an event of the page as the shell saw it; Nothing for anything else.
+-}
+pageEventSeenMsg : Decode.Value -> Maybe Msg
+pageEventSeenMsg value =
+    let
+        event : String -> Decoder Event
+        event name =
+            case name of
+                "hidden" ->
+                    Decode.succeed Hidden
+
+                "shown" ->
+                    Decode.succeed Shown
+
+                "reload" ->
+                    Decode.succeed Reload
+
+                _ ->
+                    Decode.fail ("unknown page event " ++ name)
+    in
+    Decode.decodeValue
+        (Decode.map2 (\seen at -> PageEventSeen { event = seen, at = Time.millisToPosix at })
+            (Decode.field "event" Decode.string |> Decode.andThen event)
+            (Decode.field "at" Decode.int)
+        )
+        value
+        |> Result.toMaybe

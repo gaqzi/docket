@@ -61,7 +61,7 @@ docket installed on the home screen.
 While developing, `script/dev [docket flags]` starts docket (built as
 `script/server` builds it, with `-tailnet`) and rebuilds and restarts it
 when a source file is saved: a Go file that is not a test, `go.mod`,
-`go.sum`, `web/src`, `web/elm.json`, `web/style.css`,
+`go.sum`, `web/src`, `web/elm.json`, `web/style`,
 `web/manifest.webmanifest`, `web/sw.js` or `web/icon-*.png`. A build
 that fails leaves the previous docket serving. An open page offers to
 reload itself after a restart that changed the page files.

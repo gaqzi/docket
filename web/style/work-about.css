@@ -1,0 +1,13 @@
+[data-piece="work-session"] [data-part="about"] > .unsent,
+[data-piece="work-session"] [data-part="about"] > .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+[data-piece="work-session"] [data-part="about"] > .unsent {
+  color: var(--ink-muted);
+}
+
+[data-piece="work-session"] [data-part="about"] > .refused {
+  color: var(--error-ink);
+}

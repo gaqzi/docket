@@ -6,7 +6,7 @@
 #
 # Builds and starts the server as script/server does, with -tailnet and the
 # flags given, then checks once a second for a saved Go source (not a test),
-# go.mod, go.sum, web/src, web/elm.json, web/style.css,
+# go.mod, go.sum, web/src, web/elm.json, web/style,
 # web/manifest.webmanifest, web/sw.js or web/icon-*.png. For each one it prints
 # `script/dev: <path> changed; rebuilding`, rebuilds web/app.js when it is
 # missing or older than web/src or web/elm.json (so a failed Elm build is
@@ -72,7 +72,7 @@ changed_paths() {
 		-type f -newer tmp/stamp \( \
 		\( -name '*.go' ! -name '*_test.go' \) -o \
 		-path ./go.mod -o -path ./go.sum -o \
-		-path './web/src/*' -o -path ./web/elm.json -o -path ./web/style.css -o \
+		-path './web/src/*' -o -path ./web/elm.json -o -path './web/style/*' -o \
 		-path ./web/manifest.webmanifest -o -path ./web/sw.js -o \
 		-path './web/icon-*.png' \
 		\) -print

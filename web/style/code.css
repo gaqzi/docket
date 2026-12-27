@@ -1,0 +1,102 @@
+/* The colours of a code block: chroma's classes for its tokens, each prefixed
+   tok-, grouped by colour. Code is zenburn in both colour schemes. */
+.tok-k,
+.tok-kc,
+.tok-kd,
+.tok-kn,
+.tok-kp,
+.tok-kr,
+.tok-kt,
+.tok-gh,
+.tok-gu {
+  color: var(--code-keyword);
+  font-weight: bold;
+}
+
+.tok-nf,
+.tok-fm {
+  color: var(--code-function);
+}
+
+.tok-nc {
+  color: var(--code-type);
+}
+
+.tok-nb,
+.tok-bp {
+  color: var(--code-builtin);
+}
+
+.tok-err,
+.tok-gd,
+.tok-s,
+.tok-sa,
+.tok-sb,
+.tok-sc,
+.tok-sd,
+.tok-s1,
+.tok-s2,
+.tok-dl,
+.tok-sh,
+.tok-si,
+.tok-sr,
+.tok-ss,
+.tok-sx {
+  color: var(--code-string);
+}
+
+.tok-ne,
+.tok-nt,
+.tok-se {
+  color: var(--code-string);
+  font-weight: bold;
+}
+
+.tok-m,
+.tok-mb,
+.tok-mf,
+.tok-mh,
+.tok-mi,
+.tok-il,
+.tok-mo {
+  color: var(--code-number);
+}
+
+.tok-nd,
+.tok-no {
+  color: var(--code-constant);
+}
+
+.tok-cp,
+.tok-cpf {
+  color: var(--code-comment);
+  font-weight: bold;
+  font-style: italic;
+}
+
+.tok-c,
+.tok-ch,
+.tok-cm,
+.tok-c1,
+.tok-cs {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.tok-gi {
+  color: var(--code-comment);
+}
+
+.tok-o,
+.tok-or,
+.tok-ow {
+  color: var(--code-operator);
+}
+
+.tok-ge {
+  font-style: italic;
+}
+
+.tok-gs {
+  font-weight: bold;
+}

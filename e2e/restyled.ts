@@ -8,11 +8,11 @@ import { promisify } from "node:util";
 const root = resolve(__dirname, "..");
 
 // A docket binary, built in dir, that differs from global-setup's only in its
-// style.css, which has one more rule. The overlay swaps the file that go:embed
-// reads.
+// stylesheet, which has one more rule at its end. The overlay swaps the file in
+// web/style that is joined last, which go:embed reads.
 export async function buildRestyled(dir: string): Promise<string> {
-  const original = join(root, "web", "style.css");
-  const style = join(dir, "style.css");
+  const original = join(root, "web", "style", "remove.css");
+  const style = join(dir, "remove.css");
   writeFileSync(style, `${readFileSync(original, "utf8")}\nh1 { letter-spacing: 7px !important; }\n`);
   const overlay = join(dir, "overlay.json");
   writeFileSync(overlay, JSON.stringify({ Replace: { [original]: style } }));

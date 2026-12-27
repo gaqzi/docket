@@ -1,0 +1,17 @@
+.bead-title-place {
+  z-index: 20;
+}
+
+.bead-title-box {
+  max-width: 320px;
+  padding: 4px 8px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.guide-flow .bead-title-box {
+  display: inline-block;
+}

@@ -1,0 +1,53 @@
+/* 600px is a phone. The answer field is reordered first because park comes
+   before it in the DOM, so wrapping alone would leave park above it. */
+@media (max-width: 600px) {
+  [data-piece="backlog-project"] [data-below] {
+    padding-left: 16px;
+  }
+
+  [data-piece="work-project"] {
+    max-width: 100%;
+  }
+
+  [data-part="message-button"],
+  [data-part="rename-button"],
+  [data-part="message"] button,
+  [data-part="message-box"] button,
+  [data-part="rename-box"] button,
+  [data-piece="work-session"] [data-part="about"] button {
+    min-height: 32px;
+  }
+
+  .card {
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  .actions > textarea {
+    order: -1;
+    flex: 1 1 100%;
+  }
+
+  .report-box,
+  .start-box,
+  .unsent-reports,
+  .report-list,
+  .bead-panel,
+  .file-panel {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+
+  .reload-bar br {
+    display: inline;
+  }
+
+  :root:has(.reload-bar:not(.guide-flow *)) {
+    --reload-bar-height: 65px;
+  }
+}

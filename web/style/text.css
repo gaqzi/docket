@@ -1,0 +1,146 @@
+/* Rendered text: the markdown of a card's longer texts. */
+.why p,
+[data-part="briefing"] p,
+.card details p,
+.option-details p {
+  margin: 0 0 6px;
+}
+
+[data-part="rich-text"] > :last-child {
+  margin-bottom: 0;
+}
+
+/* A source's line: the source and its briefing's first line, which wraps when
+   long, over the folded rest. A whole-pixel line keeps the cards under it on
+   whole pixels, where their outlines are drawn in full. */
+[data-part="source-line"] {
+  line-height: 20px;
+}
+
+summary[data-part="source-line"] {
+  cursor: pointer;
+}
+
+[data-part="rest"] {
+  margin-top: 6px;
+}
+
+[data-part="rest"] > :last-child {
+  margin-bottom: 0;
+}
+
+.md-heading {
+  margin: 8px 0 4px;
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.md-heading[data-level="1"] {
+  font-size: 15px;
+}
+
+.md-heading[data-level="2"] {
+  font-size: 14px;
+}
+
+.md-heading[data-level="3"],
+.md-heading[data-level="4"],
+.md-heading[data-level="5"],
+.md-heading[data-level="6"] {
+  font-size: 13px;
+}
+
+[data-part="rich-text"] ul,
+[data-part="rich-text"] ol,
+[data-part="briefing"] ul,
+[data-part="briefing"] ol {
+  margin: 0 0 6px;
+  padding-left: 22px;
+}
+
+[data-part="rich-text"] li > p,
+[data-part="briefing"] li > p {
+  margin: 0;
+}
+
+[data-part="rich-text"] input[type="checkbox"] {
+  margin: 0 6px 0 0;
+}
+
+[data-part="rich-text"] blockquote,
+[data-part="briefing"] blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--rule);
+}
+
+[data-part="rich-text"] hr,
+[data-part="briefing"] hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 8px 0;
+}
+
+[data-part="rich-text"] table,
+[data-part="briefing"] table {
+  border-collapse: collapse;
+  margin: 0 0 6px;
+}
+
+[data-part="rich-text"] th,
+[data-part="rich-text"] td,
+[data-part="briefing"] th,
+[data-part="briefing"] td {
+  padding: 2px 8px;
+  border: 1px solid var(--rule);
+  text-align: left;
+}
+
+[data-part="rich-text"] th[align="center"],
+[data-part="rich-text"] td[align="center"],
+[data-part="briefing"] th[align="center"],
+[data-part="briefing"] td[align="center"] {
+  text-align: center;
+}
+
+[data-part="rich-text"] th[align="right"],
+[data-part="rich-text"] td[align="right"],
+[data-part="briefing"] th[align="right"],
+[data-part="briefing"] td[align="right"] {
+  text-align: right;
+}
+
+[data-part="rich-text"] code,
+[data-part="briefing"] code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  background: var(--code-ground);
+  color: var(--code-ink);
+}
+
+[data-part="rich-text"] :not(pre) > code,
+[data-part="briefing"] :not(pre) > code {
+  padding: 0 3px;
+  border-radius: 2px;
+}
+
+/* scroll, not auto: with auto, WebKit with scrollbars that take up space grows
+   the block by its sideways scrollbar and leaves what follows where it was, so
+   the block overlaps the next paragraph. */
+[data-part="rich-text"] pre,
+[data-part="briefing"] pre {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  overflow-x: scroll;
+  border-radius: 2px;
+  border: 1px solid var(--rule);
+  background: var(--code-ground);
+  color: var(--code-ink);
+}
+
+.path-link {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  cursor: text;
+}

@@ -1,0 +1,68 @@
+[data-piece="work-session"] {
+  margin-left: 1.25em;
+}
+
+[data-piece="work-session"] .session-line {
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  /* Not the 0.75em of the other rows, at which a bold waiting status wrapped by
+     0.1px at 640px. */
+  gap: 0 0.7em;
+  overflow: hidden;
+}
+
+/* A part moves to the next line whole; only one longer than a line breaks. */
+[data-piece="work-session"] .session-line [data-part] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="work-session"] .session-line [data-part="label"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-piece="work-session"] [data-part="waiting"] {
+  font-weight: bold;
+}
+
+/* A session that waits for the owner is marked as the flag on a stack is. */
+[data-piece="work-session"] .session-line [data-part="status"][data-marked="true"] {
+  color: var(--error-ink);
+  font-weight: bold;
+}
+
+/* A session's landing note reads like the rest of its line. */
+[data-piece="work-session"] .session-line [data-part="landing"] {
+  margin-right: 0;
+  font-size: inherit;
+}
+
+/* What stands under a session's line. */
+[data-piece="work-session"] > [data-part="about"] {
+  overflow-wrap: anywhere;
+}
+
+[data-piece="work-session"] [data-part="removed"] {
+  color: var(--ink-muted);
+}
+
+/* "Close tab" has a line of its own, above Remove. */
+[data-piece="work-session"] [data-part="about"] > [data-part="close"] {
+  display: block;
+}
+
+[data-piece="work-session"] [data-part="about"] > [data-part="close"],
+[data-piece="work-session"] [data-part="about"] > [data-part="remove"],
+[data-piece="work-session"] [data-part="remove-question"] {
+  margin-top: 4px;
+}
+
+[data-piece="work-session"] [data-part="remove-question"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+}

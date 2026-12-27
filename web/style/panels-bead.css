@@ -1,0 +1,60 @@
+.bead-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bead-id {
+  font-weight: 700;
+}
+
+.bead-panel [data-part="close"] {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+}
+
+.bead-title {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.bead-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.bead-tag {
+  max-width: 100%;
+  padding: 1px 6px;
+  font-size: 13px;
+  border: 1px solid var(--ink-muted);
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+}
+
+.bead-status,
+.bead-label {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.bead-field {
+  margin-top: 10px;
+}
+
+.bead-panel [data-part="error"] {
+  margin-top: 8px;
+  color: var(--error-ink);
+}
+
+.bead-link {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -1,0 +1,55 @@
+.guide {
+  padding: 16px max(4vw, 16px);
+}
+
+.guide h1,
+.guide h3 {
+  color: var(--ink);
+}
+
+.guide h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 24px 0 10px;
+}
+
+.samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 24px 32px;
+}
+
+.samples-wide {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.guide figure {
+  margin: 0;
+}
+
+.guide figcaption {
+  color: var(--ink);
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.swatch {
+  width: 32px;
+  height: 20px;
+  border: 1px solid var(--rule);
+}

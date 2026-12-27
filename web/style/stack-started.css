@@ -1,0 +1,20 @@
+[data-part="started"] {
+  padding: 4px 10px 8px;
+  overflow-wrap: anywhere;
+}
+
+[data-part="started-label"],
+[data-part="landing"] {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+[data-part="first-prompt"] {
+  white-space: pre-wrap;
+}
+
+[data-part="first-prompt"] summary {
+  cursor: pointer;
+}

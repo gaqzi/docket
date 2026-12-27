@@ -1,0 +1,9 @@
+.card .unsent,
+.card .refused {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.card .refused {
+  color: var(--error-ink);
+}

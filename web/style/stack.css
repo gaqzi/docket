@@ -1,0 +1,67 @@
+/* Each project's board is a lane. Lanes share a row equally, 32px apart, and a
+   lane that would be under --lane-min wraps below. --lane-min is the narrowest
+   width that keeps a card's action row (park, a 20ch answer field, Use and the
+   d and u hints) on one line, 562px measured (after dk-5lb.50's wider hints), rounded up to 570. A board is at most 800px
+   wide, and a window narrower than --lane-min gives a lane the full width. */
+[data-piece="lanes"] {
+  --lane-min: 570px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 32px;
+}
+
+[data-piece="lanes"] > [data-piece="board"] {
+  flex: 1 1 min(100%, var(--lane-min));
+  min-width: min(100%, var(--lane-min));
+  max-width: 800px;
+}
+
+.stack {
+  border-top: 8px solid var(--inactive-bar);
+  margin-top: 24px;
+}
+
+.stack[data-state="active"] {
+  border-top-color: var(--active-bar);
+}
+
+.shead {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.shead h3 {
+  margin: 0;
+  grid-column: 1;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+[data-piece="stack"] > [data-part="waiting"] {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--error-ink);
+  background: var(--card-ground);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+[data-part="waiting-for"] {
+  font-weight: 700;
+  color: var(--error-ink);
+}
+
+/* A long message, folded to its first line under the reason. */
+[data-part="waiting"] summary {
+  cursor: pointer;
+  line-height: 20px;
+}
+
+[data-part="waiting"] summary [data-part="first-line"] {
+  display: block;
+}

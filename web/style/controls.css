@@ -1,0 +1,80 @@
+.k {
+  display: inline-block;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 3px 5px;
+  min-width: 20px;
+  text-align: center;
+  margin-right: 6px;
+}
+
+.gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.send button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.send .k {
+  order: 1;
+  margin-right: 0;
+  margin-left: 8px;
+}
+
+.hint,
+.hint-touch {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.hint-touch {
+  display: none;
+}
+
+/* Keycaps show where there is a mouse or trackpad, whatever the width;
+   where the owner touches, they tap. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .k,
+  .hint {
+    display: none;
+  }
+
+  .hint-touch {
+    display: inline-flex;
+  }
+}
+
+/* A phone zooms the page in on a focused field whose text is under 16 pixels.
+   The selector takes every kind of text field, and !important beats whatever
+   class rule sizes one. */
+@media not ((hover: hover) and (pointer: fine)) {
+  input:not(
+      [type="button"],
+      [type="checkbox"],
+      [type="color"],
+      [type="file"],
+      [type="image"],
+      [type="radio"],
+      [type="range"],
+      [type="reset"],
+      [type="submit"]
+    ),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: 16px !important;
+  }
+}

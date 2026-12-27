@@ -1,0 +1,263 @@
+[data-piece="masthead"] {
+  padding: 8px 8px 0;
+}
+
+[data-piece="masthead"] [data-part="summary"] {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+[data-piece="masthead"] [data-part="notify"] {
+  font: inherit;
+  font-size: 14px;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  margin-top: 4px;
+  padding: 4px 10px;
+}
+
+[data-piece="masthead"] [data-part="refused"],
+[data-piece="masthead"] [data-part="blocked"] {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+/* The bar is fixed at the window's top, over the cards and their marks and
+   under the panels and the report box. Its height differs by width: the page
+   starts below it, the browser's own scroll to a focused field stops below it,
+   and the panels, the key list and the report's pieces open below it. The page
+   scrolls a card clear of it by the height it reads from the bar. */
+:root {
+  --top-bar-height: 48px;
+  --below-bar: calc(var(--top-bar-height) + 8px);
+}
+
+html {
+  scroll-padding-top: var(--top-bar-height);
+}
+
+body:has(> div > [data-piece="bar"]) {
+  padding-top: var(--top-bar-height);
+}
+
+[data-piece="bar"] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  height: var(--top-bar-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 4px 16px;
+  padding: 0 8px;
+  background: var(--board-ground);
+  border-bottom: 1px solid var(--rule);
+}
+
+[data-piece="bar"] h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+[data-piece="tabs"] {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 16px;
+  white-space: nowrap;
+}
+
+[data-piece="tabs"] a {
+  padding: 4px 0;
+  color: var(--ink-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+[data-piece="tabs"] a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+
+/* Two rows where one does not fit: the heading with the buttons, then the
+   tabs. */
+@media (max-width: 800px) {
+  :root {
+    --top-bar-height: 68px;
+  }
+
+  [data-piece="bar"] h1 {
+    margin-right: auto;
+  }
+
+  [data-piece="tabs"] {
+    order: 1;
+    flex-basis: 100%;
+    gap: 10px;
+    font-size: 13px;
+  }
+}
+
+.report-button,
+.reports-button,
+.start-button {
+  font: inherit;
+  background: var(--card-ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.report-button .k {
+  margin-right: 0;
+  margin-left: 8px;
+}
+
+/* A waiting start's mark goes under the button's words, so the bar is no wider
+   for it. */
+.start-button {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.start-button:has([data-part="unsent"]) {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.1;
+}
+
+.start-button [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+/* Long tab names that one line cannot hold on a phone take a second line, and
+   the bar grows by it. The names are "long" or "full" by their length. */
+@media (max-width: 480px) {
+  :root:has([data-piece="tabs"][data-names="long"]) {
+    --top-bar-height: 102px;
+  }
+
+  [data-piece="tabs"][data-names="long"] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  :root:has([data-piece="tabs"][data-names="full"]) {
+    --top-bar-height: 102px;
+  }
+
+  [data-piece="tabs"][data-names="full"] {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* At a phone's width the heading and the bar's buttons take smaller type and
+   less room between them. Where the owner touches, the heading and the three
+   buttons then share one row; below 360px the heading goes, as they do not fit
+   beside it. */
+@media (max-width: 600px) {
+  [data-piece="bar"] {
+    column-gap: 4px;
+  }
+
+  [data-piece="bar"] h1 {
+    font-size: 18px;
+  }
+
+  [data-piece="bar"] > button {
+    font-size: 13px;
+    padding-left: 4px;
+    padding-right: 4px;
+    min-height: 32px;
+  }
+}
+
+/* With a mouse the keys hint and the Report button's keycap show too, so up to
+   450px the bar can take three rows and is higher for them. Above that the
+   buttons share the heading's row, and the bar is as high as where the owner
+   touches. */
+@media (max-width: 450px) and (hover: hover) and (pointer: fine) {
+  :root {
+    --top-bar-height: 104px;
+  }
+}
+
+/* Long tab names on two lines make a fourth row of them, up to the same
+   width. */
+@media (max-width: 450px) and (hover: hover) and (pointer: fine) {
+  :root:has([data-piece="tabs"][data-names="long"]) {
+    --top-bar-height: 138px;
+  }
+}
+
+@media (max-width: 374px) and (hover: hover) and (pointer: fine) {
+  :root:has([data-piece="tabs"][data-names="full"]) {
+    --top-bar-height: 138px;
+  }
+}
+
+@media (max-width: 359px) {
+  [data-piece="bar"] h1 {
+    display: none;
+  }
+}
+
+/* The one-row bar with long tab names is wider than a window well past the
+   two-row break. */
+@media (min-width: 801px) and (max-width: 1159px) {
+  [data-piece="bar"] {
+    column-gap: 6px;
+  }
+
+  [data-piece="bar"] h1 {
+    font-size: 18px;
+  }
+
+  [data-piece="bar"] > button {
+    font-size: 13px;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  [data-piece="bar"] .report-button .k {
+    margin-left: 4px;
+  }
+
+  [data-piece="tabs"] {
+    gap: 8px;
+    font-size: 12px;
+  }
+}
+
+/* Where long tab names only just fit their line, on a phone and just past the
+   two-row break, the bar gives up some of its spacing. */
+@media (max-width: 420px), (min-width: 801px) and (max-width: 849px) {
+  [data-piece="bar"] {
+    padding: 0 4px;
+  }
+
+  [data-piece="tabs"] {
+    gap: 7px;
+    letter-spacing: -0.02em;
+    word-spacing: -1px;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 849px) {
+  [data-piece="bar"] {
+    column-gap: 5px;
+  }
+}

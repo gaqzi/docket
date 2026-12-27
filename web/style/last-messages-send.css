@@ -1,0 +1,38 @@
+[data-part="message"],
+[data-part="message-box"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 0.75em;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+[data-part="message-text"] {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+}
+
+[data-part="message"] [data-part="message-state"],
+[data-part="message"] [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+[data-part="message"] [data-part="refused"] {
+  color: var(--error-ink);
+  font-size: 12px;
+}
+
+[data-part="message-box"] textarea {
+  background: var(--field-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  field-sizing: content;
+  flex: 1 1 100%;
+  font: inherit;
+  min-height: 4em;
+  padding: 4px 10px;
+  resize: vertical;
+}

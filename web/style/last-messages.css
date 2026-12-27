@@ -1,0 +1,22 @@
+/* What an idle session was about, under its Work line. */
+.last-messages [data-part="last-prompt"],
+.last-messages [data-part="last-response"] {
+  margin-top: 8px;
+}
+
+.said-by {
+  font-weight: 700;
+}
+
+[data-part="last-prompt"] .said {
+  white-space: pre-wrap;
+}
+
+.last-messages summary {
+  cursor: pointer;
+}
+
+/* An opened message is shown whole in place of its first line. */
+.last-messages details[open] > summary [data-part="first-line"] {
+  display: none;
+}

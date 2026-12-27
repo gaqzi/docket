@@ -1,0 +1,64 @@
+[data-piece="no-agents"] {
+  margin: 0;
+  padding: 8px;
+  color: var(--ink-muted);
+}
+
+[data-piece="work-project"] {
+  margin: 0.5em 0;
+  max-width: 800px;
+}
+
+/* The Work tab places its projects and lines by CSS order, so that the page
+   moves no line with an open message box. A flex column collapses no margins,
+   so each project keeps only the one below it, for the same spacing. */
+[data-piece="work"],
+[data-piece="work-project"] {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-piece="work"] [data-piece="work-project"] {
+  margin-top: 0;
+}
+
+[data-piece="work-project"] > [data-part="header"] {
+  align-items: baseline;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 0.6em;
+  overflow: hidden;
+  padding: 0.2em 0.5em;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="name"] {
+  flex: 1 1 auto;
+  font-weight: bold;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-piece="work-project"] > [data-part="header"][data-blocked="true"] {
+  border-left: 3px solid var(--error-ink);
+}
+
+[data-piece="work-project"] > [data-part="header"][data-blocked="true"] [data-part="name"] {
+  color: var(--error-ink);
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="summary"],
+[data-piece="work-project"] > [data-part="header"] [data-part="waiting"] {
+  flex: none;
+}
+
+[data-piece="work-project"] > [data-part="header"] [data-part="waiting"] {
+  font-weight: bold;
+}

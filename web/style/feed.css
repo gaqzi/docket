@@ -1,0 +1,51 @@
+/* The Feed tab: the unread entries under each other, their words whole. The
+   page's script holds the entry being read, so the browser must not too. */
+[data-piece="feed"] {
+  max-width: 800px;
+  overflow-anchor: none;
+}
+
+[data-piece="feed-entry"] {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+[data-piece="feed-entry"] [data-part="title"] {
+  font-weight: bold;
+}
+
+[data-piece="feed-entry"] [data-part="title"] p {
+  margin: 0;
+}
+
+[data-piece="feed-entry"] [data-part="about"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75em;
+  margin-bottom: 6px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+[data-piece="feed-entry"] [data-part="refused"] {
+  margin-top: 6px;
+  color: var(--error-ink);
+  font-size: 12px;
+}
+
+[data-piece="feed-entry"] [data-part="mark-read"] {
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 0 0.8em;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+[data-piece="feed-entry"] .path-link {
+  text-decoration: none;
+}

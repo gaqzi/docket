@@ -1,0 +1,211 @@
+input[data-part="find"] {
+  background: var(--card-ground);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: inherit;
+  max-width: 800px;
+  padding: 0.2em 0.5em;
+  width: 100%;
+}
+
+[data-piece="backlog-project"] {
+  max-width: 800px;
+}
+
+[data-piece="backlog-project"] h2 {
+  font-size: 1em;
+  margin: 0.5em 0;
+}
+
+/* The whole name line is the button, as a project's in Work; this selector
+   outranks the one for the bead's buttons. */
+[data-piece="backlog-project"] [data-part="header"] {
+  align-items: baseline;
+  border: 0;
+  display: flex;
+  gap: 0.6em;
+  overflow: hidden;
+  padding: 0.2em 0.5em;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
+}
+
+[data-piece="backlog-project"] [data-part="header"] [data-part="name"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-piece="backlog-project"] [data-part="header"] [data-part="count"] {
+  flex: none;
+  font-weight: normal;
+}
+
+[data-piece="backlog-project"] ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+[data-piece="backlog-project"] [data-part="failure"] {
+  color: var(--error-ink);
+  margin: 0 0 0.5em;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="backlog-project"] [data-part="group"] {
+  margin-bottom: 1.5em;
+}
+
+[data-piece="backlog-project"] [data-part="cannot-start"] {
+  color: var(--ink-muted);
+  margin: 0 0 0.5em;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="backlog-project"] p[data-below] {
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+/* One level of the tree. Padding, so that the margins of lists and lines stay
+   none. */
+[data-piece="backlog-project"] [data-below] {
+  padding-left: 24px;
+}
+
+[data-piece="backlog-project"] [data-part="heading"] {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 1em;
+  gap: 0.75em;
+  margin: 0 0 0.3em;
+}
+
+/* A bead's choices and marks share its line while they fit. */
+[data-piece="backlog-project"] [data-part="bead"] {
+  align-items: baseline;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75em;
+  padding: 0.2em 0;
+}
+
+/* One width for every emoji, so that the ids after them line up. */
+[data-piece="backlog-project"] [data-part="type"] {
+  flex: none;
+  text-align: center;
+  width: 1.75em;
+}
+
+/* A type with no emoji is a tag, as wide as its name. */
+[data-piece="backlog-project"] [data-part="type"].tag {
+  margin-left: 0;
+  white-space: nowrap;
+  width: auto;
+}
+
+[data-piece="backlog-project"] [data-part="id"] {
+  flex: none;
+}
+
+[data-piece="backlog-project"] [data-part="title"] {
+  flex: 1 1 0;
+  min-width: 8em;
+  overflow-wrap: anywhere;
+}
+
+[data-piece="backlog-project"] [data-part="ready"] {
+  flex: none;
+  font-weight: bold;
+}
+
+/* A tag looks the same in an epic's heading as on a bead's row, and wraps
+   whole. */
+[data-piece="backlog-project"] .bead-tag {
+  flex: none;
+  font-weight: normal;
+}
+
+/* A bead listed only for a match under it. A focused one keeps the focus's
+   colours. */
+[data-piece="backlog-project"] [data-match="above"][data-place="none"] {
+  color: var(--ink-muted);
+}
+
+[data-piece="backlog-project"] [data-part="status"],
+[data-piece="backlog-project"] [data-part="priority"] {
+  color: var(--ink-muted);
+  flex: none;
+}
+
+[data-piece="backlog-project"] button {
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-width: 2em;
+  padding: 0 0.4em;
+}
+
+/* A session's name moves to the next line whole; only one longer than a line
+   breaks. */
+[data-piece="backlog-project"] [data-part="session"] {
+  color: var(--ink-muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+[data-piece="backlog-project"] [data-part="choices"] {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+[data-piece="backlog-project"] [data-part="choices"] [aria-current="true"] {
+  background: var(--picked-ground);
+  border-color: var(--picked-ground);
+  color: var(--picked-ink);
+}
+
+[data-piece="backlog-project"] [data-part="unsent"] {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+[data-piece="backlog-project"] [data-part="refused"] {
+  color: var(--error-ink);
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+[data-piece="backlog-project"] [data-place="focused"] {
+  background: var(--focused-ground);
+  color: var(--focused-ink);
+  outline: 2px solid var(--focused-line);
+}
+
+[data-piece="backlog-project"] [data-place="focused"] [data-part="status"],
+[data-piece="backlog-project"] [data-place="focused"] [data-part="priority"],
+[data-piece="backlog-project"] [data-place="focused"] [data-part="session"],
+[data-piece="backlog-project"] [data-place="focused"] [data-part="unsent"] {
+  color: var(--focused-muted);
+}
+
+[data-piece="backlog-project"] [data-place="focused"] [data-part="type"].tag {
+  color: var(--focused-muted);
+  border-color: var(--focused-muted);
+}
+
+[data-piece="backlog-project"] [data-place="focused"] .bead-tag {
+  border-color: var(--focused-muted);
+}

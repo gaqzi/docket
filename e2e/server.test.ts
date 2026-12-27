@@ -11,16 +11,22 @@
 // The retries of a restart and of a listener's re-listen, each up to 10 tries,
 // run against a stand-in docket and against a port the system gave to another
 // listener of the test.
+// Each server's watcher, the process that ends the server when the process
+// that started it is gone, is tested against stand-ins too: a separate Node
+// process calls startServer and is killed, and the test's own starts are
+// watched through child_process.spawn.
 
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import childProcess, { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { createServer, type AddressInfo, type Server as Listener } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { listenRetried, restartServer, startServer } from "./server.ts";
 
 // Runs body with DOCKET_BINARY set to a script with the given text and TMPDIR
@@ -61,6 +67,40 @@ function running(pid: number): boolean {
   }
 }
 
+// Polls until done holds, and says whether it did within ms.
+async function within(done: () => boolean, ms = 5000): Promise<boolean> {
+  const deadline = Date.now() + ms;
+  while (!done() && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return done();
+}
+
+const goneWithin5s = (pid: number) => within(() => !running(pid));
+
+// Runs body while recording what is spawned, by the test or by startServer.
+// A watcher is every spawned process that is not the docket binary. Whatever
+// is still running afterwards is killed.
+async function recordingSpawns(body: (watcherPids: () => number[]) => Promise<void>) {
+  const original = childProcess.spawn;
+  const spawned: { command: string; child: ChildProcess }[] = [];
+  mock.method(childProcess, "spawn", (...args: Parameters<typeof spawn>) => {
+    const child = original(...args);
+    spawned.push({ command: args[0], child });
+    return child;
+  });
+  syncBuiltinESMExports();
+  try {
+    await body(() =>
+      spawned.filter((s) => s.command !== process.env.DOCKET_BINARY).map((s) => s.child.pid ?? 0),
+    );
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+    for (const s of spawned) s.child.kill("SIGKILL");
+  }
+}
+
 async function failureOf(start: Promise<unknown>): Promise<string> {
   return start.then(
     () => "",
@@ -68,39 +108,201 @@ async function failureOf(start: Promise<unknown>): Promise<string> {
   );
 }
 
-test("a docket that never prints its address fails the start after the given wait", async () => {
+test("a docket that never prints its address fails the start after the given wait and leaves no watcher", async () => {
   await withStandIn("exec sleep 60", async (own, pidFile) => {
-    const startedAt = Date.now();
-    const failure = await failureOf(startServer([], undefined, {}, 100));
-    const waited = Date.now() - startedAt;
+    await recordingSpawns(async (watcherPids) => {
+      const startedAt = Date.now();
+      const failure = await failureOf(startServer([], undefined, {}, 100));
+      const waited = Date.now() - startedAt;
 
-    assert.equal(failure, "docket did not print its address within 100ms");
-    assert.ok(waited < 5000, `the start did not wait out the default 10 s (waited ${waited} ms)`);
-    // The start kills the stand-in at 100 ms, maybe before sh wrote its pid;
-    // with no pid file it was killed before it ran, so it is not running.
-    const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8").trim()) : 0;
-    if (pid > 0) {
-      const deadline = Date.now() + 5000;
-      while (running(pid) && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 50));
+      assert.equal(failure, "docket did not print its address within 100ms");
+      assert.ok(waited < 5000, `the start did not wait out the default 10 s (waited ${waited} ms)`);
+      // The start kills the stand-in at 100 ms, maybe before sh wrote its pid;
+      // with no pid file it was killed before it ran, so it is not running.
+      const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8").trim()) : 0;
+      if (pid > 0) {
+        assert.equal(await goneWithin5s(pid), true, "the stand-in is no longer running");
       }
-      assert.equal(running(pid), false, "the stand-in is no longer running");
-    }
-    assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
+      assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
+      assert.equal(watcherPids().length, 1, "the start had a watcher");
+      assert.equal(await goneWithin5s(watcherPids()[0]), true, "the watcher is no longer running");
+    });
   });
 });
 
-test("a docket that cannot start fails the start with its own error", async () => {
+test("a docket that cannot start fails the start with its own error and leaves no watcher", async () => {
   await withStandIn(
     "echo 'cannot listen on 203.0.113.9:0' >&2\nexit 1",
     async (own) => {
-      const failure = await failureOf(startServer(["-listen", "203.0.113.9"]));
+      await recordingSpawns(async (watcherPids) => {
+        const failure = await failureOf(startServer(["-listen", "203.0.113.9"]));
 
-      assert.match(failure, /docket exited before it printed its address/);
-      assert.match(failure, /cannot listen on 203\.0\.113\.9:0/);
-      assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
+        assert.match(failure, /docket exited before it printed its address/);
+        assert.match(failure, /cannot listen on 203\.0\.113\.9:0/);
+        assert.deepEqual(readdirSync(own), [], "the server's temp directory is removed");
+        assert.equal(watcherPids().length, 1, "the start had a watcher");
+        assert.equal(await goneWithin5s(watcherPids()[0]), true, "the watcher is no longer running");
+      });
     },
   );
+});
+
+// Runs body with a stand-in docket that startServer succeeds with: it prints
+// the address of a server this test answers on, runs prelude, and sleeps.
+// serverPids gives the pid of every stand-in run so far, in order; those still
+// running afterwards are killed.
+async function withServingStandIn(
+  prelude: string,
+  body: (stubDir: string, serverPids: () => number[]) => Promise<void>,
+) {
+  const answering = createHttpServer((_, res) => res.end());
+  const url = `http://127.0.0.1:${await onSystemPort(answering)}`;
+  try {
+    await withStandIn(
+      `echo $$ >> "$(dirname "$0")/pids"
+${prelude}
+echo 'docket on ${url}/' >&2
+exec sleep 60`,
+      async (_, pidFile) => {
+        const stubDir = dirname(pidFile);
+        const pids = join(stubDir, "pids");
+        // sh creates pids before it writes to it, and an empty read gives pid 0,
+        // which signals this process's whole group.
+        const serverPids = () =>
+          existsSync(pids)
+            ? readFileSync(pids, "utf8").trim().split("\n").map(Number).filter((pid) => pid > 0)
+            : [];
+        try {
+          await body(stubDir, serverPids);
+        } finally {
+          for (const pid of serverPids().filter(running)) process.kill(pid, "SIGKILL");
+        }
+      },
+    );
+  } finally {
+    answering.closeAllConnections();
+    answering.close();
+  }
+}
+
+const exited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
+
+// Runs body with a Node process of its own, in its own process group, that has
+// imported startServer and then runs script. started() waits until the script
+// has called ready().
+async function withNodeProcess(
+  stubDir: string,
+  script: string,
+  body: (node: ChildProcess, started: () => Promise<void>) => Promise<void>,
+) {
+  const serverModule = pathToFileURL(join(import.meta.dirname, "server.ts")).href;
+  const readyFile = join(stubDir, "ready");
+  const errorsFile = join(stubDir, "node-stderr");
+  // A file, not a pipe: a server left running could hold a pipe open.
+  const errors = openSync(errorsFile, "w");
+  const node = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { renameSync, writeFileSync } from "node:fs";
+import { startServer } from ${JSON.stringify(serverModule)};
+const ready = () => {
+  writeFileSync(${JSON.stringify(`${readyFile}.tmp`)}, "");
+  renameSync(${JSON.stringify(`${readyFile}.tmp`)}, ${JSON.stringify(readyFile)});
+};
+${script}`,
+    ],
+    { detached: true, stdio: ["ignore", "ignore", errors] },
+  );
+  closeSync(errors);
+  try {
+    await body(node, async () => {
+      await within(() => existsSync(readyFile) || exited(node), 15_000);
+      assert.ok(existsSync(readyFile), `the Node process got its server:\n${readFileSync(errorsFile, "utf8")}`);
+    });
+  } finally {
+    node.kill("SIGKILL");
+  }
+}
+
+test("a killed Node process takes its servers along", async () => {
+  // The second server ignores SIGTERM, so it stays: had it inherited the pipe
+  // of the first one's watcher, the first would stay too.
+  await withServingStandIn(`[ -z "$DEAF" ] || trap '' TERM`, async (stubDir, serverPids) => {
+    await withNodeProcess(
+      stubDir,
+      `await startServer();
+await startServer([], undefined, { DEAF: "1" });
+ready();`,
+      async (node, started) => {
+        await started();
+        const [first] = serverPids();
+
+        node.kill("SIGKILL");
+
+        assert.equal(await goneWithin5s(first), true, "the server is gone");
+      },
+    );
+  });
+});
+
+test("a signal to the process group of a Node process still ends its server, which ignores it", async () => {
+  await withServingStandIn("trap '' INT", async (stubDir, serverPids) => {
+    await withNodeProcess(stubDir, "await startServer();\nready();", async (node, started) => {
+      await started();
+      const [server] = serverPids();
+
+      process.kill(-node.pid!, "SIGINT");
+
+      await within(() => exited(node));
+      assert.equal(node.signalCode, "SIGINT", "the signal ended the Node process");
+      assert.equal(await goneWithin5s(server), true, "the server is gone");
+    });
+  });
+});
+
+test("a Node process that stopped its server and has nothing left to do exits by itself", async () => {
+  await withServingStandIn("", async (stubDir) => {
+    await withNodeProcess(stubDir, "(await startServer()).stop();\nready();", async (node, started) => {
+      await started();
+
+      await within(() => exited(node), 10_000);
+
+      assert.deepEqual([node.exitCode, node.signalCode], [0, null]);
+    });
+  });
+});
+
+test("a stopped server's process and its watcher are both gone", async () => {
+  await withServingStandIn("", async (_, serverPids) => {
+    await recordingSpawns(async (watcherPids) => {
+      const server = await startServer();
+      assert.deepEqual(watcherPids().map(running), [true], "the server has one running watcher");
+
+      server.stop();
+
+      assert.equal(await goneWithin5s(serverPids()[0]), true, "the server is gone");
+      assert.equal(await goneWithin5s(watcherPids()[0]), true, "the watcher is gone");
+    });
+  });
+});
+
+test("a server that exits by itself ends its watcher", async () => {
+  await withServingStandIn("", async (_, serverPids) => {
+    await recordingSpawns(async (watcherPids) => {
+      const server = await startServer();
+      try {
+        assert.deepEqual(watcherPids().map(running), [true], "the server has one running watcher");
+
+        process.kill(serverPids()[0], "SIGKILL");
+
+        assert.equal(await goneWithin5s(watcherPids()[0]), true, "the watcher is gone");
+      } finally {
+        server.stop();
+      }
+    });
+  });
 });
 
 // The head of a stand-in that counts its runs in the file "tries" beside it,

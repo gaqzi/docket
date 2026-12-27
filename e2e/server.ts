@@ -4,7 +4,7 @@
 import { expect } from "@playwright/test";
 import { ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import type { Server as Listener } from "node:net";
+import type { Server as Listener, Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -47,6 +47,23 @@ function addressOf(child: ChildProcess, timeoutMs: number): Promise<string> {
   });
 }
 
+// Spawns a process that sends child SIGTERM once the pipe to its stdin closes,
+// as it does when this process is gone, however it ended. It is detached, so a
+// signal to this process's group does not end it first. Kill it before child is
+// stopped, so that it never signals a pid that was given out again.
+function watch(child: ChildProcess): ChildProcess | undefined {
+  if (child.pid === undefined) return undefined;
+  const watcher = spawn(
+    "sh",
+    ["-c", 'while read -r _; do :; done; kill "$1"', "sh", String(child.pid)],
+    { detached: true, stdio: ["pipe", "ignore", "ignore"] },
+  );
+  watcher.unref();
+  (watcher.stdin as Socket).unref();
+  return watcher;
+}
+
+// The server ends with the process that started it.
 // Each server gets its own empty sessions directory (-sessions), so the real
 // ~/.claude/sessions never leaks in; args may override it.
 // args are extra flags for docket; -listen 127.0.0.1 is passed unless args has -listen, and -port 0 unless args has -port; log overrides the default <dir>/log.jsonl; env is added to the server's environment; addressTimeoutMs is how long to wait for the address it prints; binary is another docket build than global-setup's.
@@ -79,7 +96,11 @@ export async function startServer(
     ],
     { stdio: ["inherit", "inherit", "pipe"], env: { ...process.env, ...env } },
   );
+  const watcher = watch(child);
+  const endWatcher = () => watcher?.kill("SIGKILL");
+  child.once("exit", endWatcher);
   const stop = () => {
+    endWatcher();
     child.kill();
     // The stopping server may still write into the folder, so removing it is
     // tried again.

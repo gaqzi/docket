@@ -34,6 +34,7 @@ import Ports
 import Priorities
 import Process
 import Push
+import Refusals
 import Repeats
 import ReportStep
 import RichView
@@ -1488,7 +1489,7 @@ messages not picked up and the open boxes.
 -}
 workTree : Model -> List WorkTree.Project
 workTree model =
-    WorkTree.buildKeeping (Sync.refusedRenames model.sync) (workExtra model) (drawnBoard model)
+    WorkTree.buildKeeping (Refusals.refusedRenames (Sync.refusals model.sync)) (workExtra model) (drawnBoard model)
 
 
 workExtra : Model -> WorkTree.Extra
@@ -1587,7 +1588,7 @@ namingOf model place name =
                 )
     , unsent = Sync.renameUnsent place.session model.sync
     , refused =
-        Sync.refusedRenames model.sync
+        Refusals.refusedRenames (Sync.refusals model.sync)
             |> List.filter (\r -> place.session == r.session || (place.project /= "" && place.session == Board.lineId model.board.running r.session))
             |> List.head
             |> Maybe.map (\r -> { why = r.why, typed = r.typed })
@@ -3359,8 +3360,7 @@ forgetFirstPrompts model =
     { model | openMessages = Set.filter (\( session, part ) -> part /= "first-prompt" || hasStack model session) model.openMessages }
 
 
-{-| Places the refusals of stored changes on the board the page holds, and says
-in the page notice why those it does not show were not applied.
+{-| Places held refusals on the page's board; notes why the rest did not apply.
 -}
 noteHeldRefusals : Model -> Model
 noteHeldRefusals model =
@@ -5210,7 +5210,7 @@ encodeKeptPlaces model =
         shown =
             List.map .session extra.boxes
                 ++ List.map .session extra.messages
-                ++ WorkTree.keptIds (Sync.refusedRenames model.sync) extra (drawnBoard model)
+                ++ WorkTree.keptIds (Refusals.refusedRenames (Sync.refusals model.sync)) extra (drawnBoard model)
 
         lines : List String
         lines =
@@ -6343,7 +6343,7 @@ viewFeed model =
                         , lazyFeedEntry
                             model.board.prefixes
                             (Connection.timeOrDate model.connection entry.at)
-                            (Sync.feedRefusal entry.id model.sync)
+                            (Refusals.why (Change.OnEntry entry.id) (Sync.refusals model.sync))
                             entry
                         )
                     )
@@ -6400,7 +6400,7 @@ viewScheduler model =
         BacklogTab.schedulerSwitch
             { on = Maybe.withDefault model.board.schedulerOn switching.on
             , unsent = switching.unsent
-            , refused = Sync.switchRefusal model.sync
+            , refused = Refusals.why Change.OnScheduler (Sync.refusals model.sync)
             , onPress = SchedulerPressed
             }
 
@@ -6519,7 +6519,7 @@ notifyingOf model held found =
     else
         Piece.Offered
             { on = notificationsOn model held found
-            , refused = Sync.notifyRefusal model.sync
+            , refused = Refusals.why Change.OnNotifications (Sync.refusals model.sync)
             , onPress = NotifyPressed
             }
 
@@ -7338,7 +7338,7 @@ closeOf model session =
         else
             Nothing
     , unsent = Sync.closeUnsent session.session model.sync
-    , refused = Sync.closeRefusal session.session model.sync
+    , refused = Refusals.why (Change.OnClose session.session) (Sync.refusals model.sync)
     }
 
 
@@ -7406,7 +7406,7 @@ viewSession model session sources slots =
         , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (Sync.sending session.session model.sync)
-        , refused = Sync.sendRefusal session.session model.sync
+        , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals model.sync)
         , onSend = SendPressed session.session
         , prefixes = model.board.prefixes
         , onBead = \id -> BeadOpened id session.project

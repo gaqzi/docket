@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, onBox, phone, removeStack, replyFailed, replyLanded, replyRefused, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -12,6 +12,7 @@ import Http
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Main
+import Refusals
 import ReportStep
 import Sync
 import Test.Html.Event as Event
@@ -138,6 +139,13 @@ removeStack page running removed =
 switchScheduler : String -> Bool -> Sync.Queue -> ( Sync.Queue, Maybe Change.Change )
 switchScheduler page on =
     Sync.add page [] (Change.draft (Change.SwitchScheduler { on = on }))
+
+
+{-| Why docket refused the scheduler's switch.
+-}
+switchRefusal : Sync.Queue -> Maybe String
+switchRefusal queue =
+    Refusals.why Change.OnScheduler (Sync.refusals queue)
 
 
 {-| The message the drawn page's box sends for an event, an error when it sends

@@ -1,4 +1,4 @@
-module Change exposing (About, Action(..), Change, Draft, RefusedOn(..), Reply(..), Shown, Undo(..), about, changeDecoder, draft, dropsMessagesOf, encodeChange, isMessage, newChange, onWorkDecoder, refusedOn, removedCards, sentCards, withoutCard, withoutKeys)
+module Change exposing (About, Action(..), Change, Draft, Ends(..), RefusedOn(..), Reply(..), Shown, Undo(..), about, actionDecoder, changeDecoder, draft, dropsMessagesOf, encodeAction, encodeChange, endsOn, isMessage, newChange, onWorkDecoder, placeText, refusedOn, removedCards, sentCards, withoutCard, withoutKeys)
 
 {-| The kinds of change the owner makes on the page: what each does, in one
 description of each, and how one is stored. Every function here is pure.
@@ -351,6 +351,90 @@ refusedOn card action =
 
         ReadEntry entry ->
             Just (OnEntry entry)
+
+
+{-| A place as text, which keys its refusal in the page's memory and, for a
+place with no saved field of its own, in storage; and the id it names, "" when
+it names none.
+-}
+placeText : RefusedOn -> { text : String, id : String }
+placeText place =
+    let
+        at : String -> String -> { text : String, id : String }
+        at kind id =
+            { text = kind ++ ":" ++ id, id = id }
+    in
+    case place of
+        OnCard card ->
+            at "card" card
+
+        OnSend session ->
+            at "send" session
+
+        OnClose session ->
+            at "close" session
+
+        OnRemove session ->
+            at "remove" session
+
+        OnDismiss session ->
+            at "dismiss" session
+
+        OnRename session ->
+            at "rename" session
+
+        OnEntry entry ->
+            at "entry" entry
+
+        OnNotifications ->
+            at "notifications" ""
+
+        OnScheduler ->
+            at "scheduler" ""
+
+
+{-| Which boards end a refusal. A new change at its place ends any of them.
+OnceStackHeldLater and UnlessMessagesHeld also end on a board from another log.
+-}
+type Ends
+    = UnlessCardHeld String
+    | UnlessStackHeld String
+    | UnlessStackOrStartedHeld String
+    | OnceStackHeldLater String
+    | UnlessMessagesHeld String
+    | UnlessEntryHeld String
+    | OnlyByNewOne
+
+
+endsOn : RefusedOn -> Ends
+endsOn place =
+    case place of
+        OnCard card ->
+            UnlessCardHeld card
+
+        OnSend session ->
+            UnlessStackHeld session
+
+        OnClose session ->
+            UnlessStackOrStartedHeld session
+
+        OnRemove session ->
+            OnceStackHeldLater session
+
+        OnDismiss session ->
+            UnlessMessagesHeld session
+
+        OnRename _ ->
+            OnlyByNewOne
+
+        OnEntry entry ->
+            UnlessEntryHeld entry
+
+        OnNotifications ->
+            OnlyByNewOne
+
+        OnScheduler ->
+            OnlyByNewOne
 
 
 {-| Whether docket drops the session's messages on taking the change.

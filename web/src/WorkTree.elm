@@ -6,6 +6,7 @@ or have something to show, then those units.
 
 import Board exposing (Status(..), lineId)
 import Dict exposing (Dict)
+import Refusals
 import Sync
 
 
@@ -92,7 +93,7 @@ build =
 {-| build, where a session with a refused rename and no stack or line left keeps
 a line too.
 -}
-buildKeeping : List Sync.RefusedRename -> Extra -> Board.Board -> List Project
+buildKeeping : List Refusals.RefusedRename -> Extra -> Board.Board -> List Project
 buildKeeping refused extra board =
     let
         kept : List KeptLine
@@ -109,7 +110,7 @@ buildKeeping refused extra board =
 having a landing note or a closable tab, or having a message, a box or a removal
 pressed on the Work tab, and those of the refused renames that have no stack.
 -}
-keptIds : List Sync.RefusedRename -> Extra -> Board.Board -> List String
+keptIds : List Refusals.RefusedRename -> Extra -> Board.Board -> List String
 keptIds refused extra board =
     let
         stacked : String -> Bool
@@ -155,10 +156,10 @@ offersRemove board id =
         || (List.any (\s -> s.session == id && followsLanding s) board.sessions && not hasThreads)
 
 
-keptLine : List Sync.RefusedRename -> Extra -> Board.Board -> String -> KeptLine
+keptLine : List Refusals.RefusedRename -> Extra -> Board.Board -> String -> KeptLine
 keptLine refused extra board id =
     let
-        renaming : Maybe Sync.RefusedRename
+        renaming : Maybe Refusals.RefusedRename
         renaming =
             List.head (List.filter (\r -> lineId board.running r.session == id) refused)
 

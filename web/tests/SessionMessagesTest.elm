@@ -612,7 +612,7 @@ messageSuite =
                     |> replied 1 (Change.Refused "no such name") emptyBoard
                     |> Sync.restored Sync.empty
                     |> Sync.discardRestored
-                    |> Sync.switchRefusal
+                    |> TestPage.switchRefusal
                     |> Expect.equal (Just "no such name")
         ]
 

@@ -1,4 +1,4 @@
-module Board exposing (Board, Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
+module Board exposing (Board, Card, Detail, Entry, ListedReport, Message, Notifications, Progress, Quote, Run, Running, Session, Status(..), Unit, Waiting, blockedCount, blockedOnOwner, cardDecoder, decoder, encode, encodeByRef, encodeCard, encodeStatus, hasThreads, idleCount, idleSessions, isGone, landingNote, lineId, liveCards, merge, sentCardDecoder, statusDecoder, waitsInTerminal)
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -139,6 +139,11 @@ a thread.
 isGone : Card -> Bool
 isGone card =
     card.status == Sent || card.status == Withdrawn
+
+
+liveCards : { a | cards : List Card } -> List Card
+liveCards session =
+    List.filter (not << isGone) session.cards
 
 
 {-| Whether the session has a thread: a card open, parked, or answered and not

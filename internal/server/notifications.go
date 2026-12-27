@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -170,6 +171,27 @@ func askMessage(source string, count int, first string) ([]byte, error) {
 		return nil, fmt.Errorf("cannot encode the message of %d asks from %s: %w", count, source, err)
 	}
 	return message, nil
+}
+
+// waitingMessage is the message that tells that the session, named name or ""
+// without a name, waits for waitingFor in its terminal.
+func waitingMessage(session, name, waitingFor string) ([]byte, error) {
+	title := cmp.Or(name, firstRunes(session, 8))
+	if short := firstRunes(title, 100); short != title {
+		title = short + "…"
+	}
+	message, err := pushMessage(map[string]string{"title": title + " is waiting for you",
+		"body": cmp.Or(waitingFor, "It has a prompt in its terminal."), "screen": "work"})
+	if err != nil {
+		return nil, fmt.Errorf("cannot encode the message of the waiting session %s: %w", session, err)
+	}
+	return message, nil
+}
+
+// firstRunes returns the first n characters of s, or all of a shorter s.
+func firstRunes(s string, n int) string {
+	runes := []rune(s)
+	return string(runes[:min(n, len(runes))])
 }
 
 // pushMessage encodes the fields of a message a device gets.

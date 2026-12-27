@@ -1,16 +1,19 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
 	"docket/internal/board"
+	"docket/internal/errout"
 	"docket/internal/work"
 )
 
 // postState logs what a session says it is doing, when that differs from what
 // it last said, or when docket was turned off in it since, and then its name
-// when that is new, also for a state that is not logged.
+// when that is new, also for a state that is not logged. A state that begins a
+// wait notifies the devices.
 func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	if !isJSON(r) {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
@@ -34,6 +37,8 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{})
 		return
 	}
+	// Read before the line, which changes what the board holds.
+	begins := beginsWait(state, s.board.IsWaiting(session), s.board.StateOff(session))
 	line, err := s.record(session, board.ActionSessionState, stateLine(held, state))
 	if err != nil {
 		s.writeFailure(w, err)
@@ -41,6 +46,27 @@ func (s *server) postState(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logFileName(session)
 	s.writeChangeReply(w, line)
+	if begins {
+		// The sends outlive the request.
+		s.notifyWaiting(r.Context(), session, state.WaitingFor)
+	}
+}
+
+// beginsWait reports whether state starts a wait, given whether the session was
+// waiting and whether docket was turned off in it since.
+func beginsWait(state board.SessionState, waiting, off bool) bool {
+	return state.Status == "waiting" && (!waiting || off)
+}
+
+// notifyWaiting tells the devices that the session waits for waitingFor. The
+// caller holds s.mu.
+func (s *server) notifyWaiting(ctx context.Context, session, waitingFor string) {
+	message, err := waitingMessage(session, s.board.Name(session), waitingFor)
+	if err != nil {
+		errout.Printf(s.stderr, "cannot notify of the waiting session %s: %v\n", session, err)
+		return
+	}
+	s.notify(ctx, session, "the waiting session", message, s.notifiable())
 }
 
 // logFileName logs, as logName does, the name the session files give session.

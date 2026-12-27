@@ -528,8 +528,8 @@ window.addEventListener("popstate", () => {
   app.ports.screenAsked.send(screenAt());
   popping = false;
 });
-// The service worker posts only for a pressed notification.
-if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", () => app.ports.screenAsked.send("board"));
+// The service worker posts only for a pressed notification: "work" or "threads".
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (event) => app.ports.screenAsked.send(event.data === "work" ? "work" : "board"));
 </script>
 </body>
 </html>

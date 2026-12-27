@@ -1,10 +1,11 @@
-// Browser tests of notifications for new asks: turning them on, turning them
-// off, a message shown and a notification pressed. They alone prove that the
-// button reaches the browser's permission and push subscription and reaches
-// docket, that "Notifying this device" holds across a docket restart and a
+// Browser tests of notifications: turning them on, turning them off, a message
+// shown and a notification pressed. They alone prove that the button reaches the
+// browser's permission and push subscription and reaches docket, that
+// "Notifying this device" holds across a docket restart and a
 // reload, and that the service worker docket serves shows a message and answers
-// a press by bringing docket forward, or opening it, and that an open page on
-// its Backlog tab then shows Threads, keeping a typed answer.
+// a press by bringing docket forward, or opening it, that an open page on its
+// Backlog tab then shows Threads, keeping a typed answer, for an ask, and that
+// for a waiting session an open page shows Work and a closed one opens there.
 //
 // The browser's push subscription is stood in for in the page, so no push
 // service is reached; a press is raised inside the worker, with the browser's
@@ -144,7 +145,7 @@ async function pusherTo(context: BrowserContext, page: Page) {
     }
   });
   await devtools.send("ServiceWorker.enable");
-  return async (message: { title: string; body: string }) => {
+  return async (message: { title: string; body: string; screen?: string }) => {
     await expect
       .poll(() => registrationId, { message: "the page should have a service worker" })
       .not.toBe("");
@@ -296,8 +297,10 @@ test("a message that reaches the phone is shown", async ({ page, context }) => {
 test("a pressed notification leads to docket", async ({ page, context }) => {
   const deliver = await pusherTo(context, page);
   await turnOn(page);
-  const arrive = async (title: string) => {
-    await deliver({ title, body: "Which port?" });
+  const tabs = page.locator('[data-piece="tabs"]');
+  // An ask's message names no screen.
+  const arrive = async (title: string, screen?: string) => {
+    await deliver({ title, body: "Which port?", screen });
     await expect.poll(async () => (await shown(page)).map((n) => n.title)).toContain(title);
   };
 
@@ -328,7 +331,6 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
     expect(posted.status(), "POST /api/asks should succeed").toBe(200);
     const field = page.locator("#card-c1").getByRole("textbox");
     await field.fill("4747");
-    const tabs = page.locator('[data-piece="tabs"]');
     await tabs.getByRole("link", { name: /^Backlog( \(\d+ ready\))?$/ }).click();
     await expect(page).toHaveURL(`${origin}/backlog`);
     await arrive("1 thread from dk-3");
@@ -341,10 +343,33 @@ test("a pressed notification leads to docket", async ({ page, context }) => {
     await expect(field).toHaveValue("4747");
   });
 
-  await test.step("docket is opened at / when it is not open", async () => {
+  await test.step("a waiting session's notification brings docket forward showing Work", async () => {
+    await arrive("Fix fonts is waiting for you", "work");
+
+    const asked = await press(context, "Fix fonts is waiting for you");
+
+    expect(asked.map(([what]) => what)).toEqual(["focus"]);
+    await expect(page).toHaveURL(`${origin}/work`);
+    await expect(tabs.locator('a[aria-current="page"]')).toHaveText(/^Work/);
+  });
+
+  await test.step("docket not open is opened at /, or at /work for a waiting session", async () => {
     await arrive("1 thread from dk-2");
+    await arrive("Fix tabs is waiting for you", "work");
+    // One that an older worker showed has no data.
+    const older = "1 thread from dk-4";
+    const [worker] = context.serviceWorkers();
+    await worker.evaluate(
+      (title) => (self as any).registration.showNotification(title, { body: "Which port?" }),
+      older,
+    );
+    await expect.poll(async () => (await shown(page)).map((n) => n.title)).toContain(older);
     await page.close();
 
     expect(await press(context, "1 thread from dk-2")).toEqual([["open", `${origin}/`]]);
+    expect(await press(context, "Fix tabs is waiting for you")).toEqual([
+      ["open", `${origin}/work`],
+    ]);
+    expect(await press(context, older)).toEqual([["open", `${origin}/`]]);
   });
 });

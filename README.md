@@ -48,8 +48,10 @@ After the development setup:
    `claude --plugin-dir <repo>/mod`.
 3. Open the page at http://127.0.0.1:4747/.
 
-Notifications of new asks on a phone need the page opened over HTTPS,
-which you set up, at a name docket was started with as `-host` or, with
+A device with notifications on is told of new asks, and of a session
+that starts to wait for you in its terminal, at a permission prompt for
+one. Notifications on a phone need the page opened over HTTPS, which you
+set up, at a name docket was started with as `-host` or, with
 `-tailnet`, at this machine's own `.ts.net` name, and on an iPhone
 docket installed on the home screen.
 

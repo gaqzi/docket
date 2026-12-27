@@ -278,21 +278,24 @@ self.addEventListener("message", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  const {title, body} = event.data.json();
-  event.waitUntil(self.registration.showNotification(title, {body}));
+  // Only the message of a waiting session names a screen.
+  const {title, body, screen} = event.data.json();
+  event.waitUntil(self.registration.showNotification(title, {body, data: {screen}}));
 });
 
-async function openDocket() {
+// Brings docket up at Work for a waiting session, else at its threads.
+async function openDocket(screen) {
   const windows = await self.clients.matchAll({type: "window", includeUncontrolled: true});
   if (windows.length > 0) {
-    // The page shows its threads, whichever tab it was on.
-    windows[0].postMessage("threads");
+    // The page goes there, whichever tab it was on.
+    windows[0].postMessage(screen === "work" ? "work" : "threads");
     return windows[0].focus();
   }
-  return self.clients.openWindow("/");
+  return self.clients.openWindow(screen === "work" ? "/work" : "/");
 }
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(openDocket());
+  // A notification an older worker showed has no data.
+  event.waitUntil(openDocket(event.notification.data?.screen));
 });

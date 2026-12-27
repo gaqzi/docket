@@ -1,6 +1,6 @@
 // The commit of the page a report is filed from: the shell hands it to the
 // page, the page sends it back with a report, and the report's line holds it.
-// Which values are refused is a case of the refusal table in server_test.go.
+// Which values are refused is a case of the refusal table in reports_test.go.
 // That the page keeps the commit with a report and sends it is tested on the
 // page.
 

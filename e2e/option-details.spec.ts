@@ -5,7 +5,7 @@
 // pick and no request) and how the boxes switch, stay and close are tested in
 // web/tests/KeyboardTest.elm, the box and the details elements in
 // web/tests/CardViewTest.elm, and the server's refusal of a detail for an
-// option the ask does not list in internal/server/server_test.go.
+// option the ask does not list in internal/server/asks_test.go.
 
 import { test, expect, Page } from "@playwright/test";
 import { Server, startServer } from "./server";

@@ -27,7 +27,7 @@
 // - internal/server/report_refs_test.go: what is stored for each card named by
 //   reference, the uploads refused with 409, and a resent report.
 // - internal/server/board_since_test.go: which requests get the whole board.
-// - internal/server/server_test.go: a report over 32 MiB is refused, logging
+// - internal/server/reports_test.go: a report over 32 MiB is refused, logging
 //   and writing nothing.
 // The report button's and box's fixed places are style-guide.spec.ts.
 

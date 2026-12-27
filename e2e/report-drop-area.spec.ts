@@ -5,7 +5,7 @@
 // listed below the area and filed with the report.
 //
 // Its cases are tested in web/tests/ReporterTest.elm (the box's controls),
-// web/tests/ReportQueueTest.elm (filing), internal/server/server_test.go (the attachments a report takes
+// web/tests/ReportQueueTest.elm (filing), internal/server/reports_test.go (the attachments a report takes
 // and refuses) and e2e/style-guide.spec.ts (the area's look and states).
 
 import { test, expect } from "@playwright/test";

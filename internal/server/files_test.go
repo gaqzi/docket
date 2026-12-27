@@ -91,8 +91,8 @@ func startFilesWrapped(t *testing.T, timeout time.Duration, wrap func(http.Handl
 }
 
 // startFilesPrepared is startFilesWrapped, with prepare, when it is not nil,
-// run on the server before it starts.
-func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler, prepare func(*httptest.Server)) *fileEnv {
+// run on the server before it starts, and more options given after its own.
+func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Handler) http.Handler, prepare func(*httptest.Server), more ...server.Option) *fileEnv {
 	t.Helper()
 	realGit, err := exec.LookPath("git")
 	require.NoError(t, err, "expected git to be on the path")
@@ -112,7 +112,7 @@ func startFilesPrepared(t *testing.T, timeout time.Duration, wrap func(http.Hand
 	srv := httptest.NewUnstartedServer(nil)
 	clk := &testClock{}
 	h, err := server.New(fl, clk, docketURL, filepath.Join(root, "reports"), pathBd, server.Git{Path: git, Limit: timeout}, noRex, http.DefaultClient,
-		server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr))
+		append([]server.Option{server.WithBuild(reportBuild), server.WithAddresses([]string{srv.Listener.Addr().String()}), server.WithSessionsDir(sessions), server.WithStderr(stderr), server.WithColourLimit(colourLimit)}, more...)...)
 	require.NoError(t, err, "expected the server to start")
 	srv.Config.Handler = h
 	if wrap != nil {

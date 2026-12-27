@@ -13,12 +13,8 @@ import (
 	"docket/internal/richtext/internal/lexing"
 )
 
-const (
-	// maxFile is the longest file, in bytes, that is coloured.
-	maxFile = 256 << 10
-	// colourTime limits how long a caller waits for a file's colours.
-	colourTime = time.Second
-)
+// maxFile is the longest file, in bytes, that is coloured.
+const maxFile = 256 << 10
 
 // extensionLanguages gives the language, one the highlighter lists, of a lower
 // case file name extension.
@@ -37,11 +33,13 @@ var extensionLanguages = map[string]string{
 type Colourer struct {
 	pool     *lexing.Pool
 	lexerFor func(language string) chroma.Lexer
+	limit    time.Duration
 }
 
-// New is a Colourer that lexes a language with the lexer lexerFor gives for it.
-func New(lexerFor func(language string) chroma.Lexer) *Colourer {
-	return &Colourer{pool: lexing.NewPool(), lexerFor: lexerFor}
+// New is a Colourer that lexes a language with the lexer lexerFor gives for it,
+// and waits at most limit for a file's colours.
+func New(lexerFor func(language string) chroma.Lexer, limit time.Duration) *Colourer {
+	return &Colourer{pool: lexing.NewPool(), lexerFor: lexerFor, limit: limit}
 }
 
 // Close ends the colouring still running or waited for, and returns once its
@@ -55,14 +53,14 @@ func (c *Colourer) Close() { c.pool.Close() }
 //
 // It returns nil, for the file to be shown plain, when the name gives no
 // language, when body is empty or over 256 KiB, when the lexer fails or would
-// change the text, or when it takes over a second, the wait included while four
-// files are already being lexed, or when the Colourer is closed.
+// change the text, or when it takes over the Colourer's limit, the wait included
+// while four files are already being lexed, or when the Colourer is closed.
 func (c *Colourer) Tokens(filePath, body string) []highlight.Token {
 	language := fileLanguage(filePath)
 	if language == "" || len(body) > maxFile {
 		return nil
 	}
-	tokens, ok := c.pool.Lex(c.lexerFor(language), body, colourTime)
+	tokens, ok := c.pool.Lex(c.lexerFor(language), body, c.limit)
 	if !ok {
 		return nil
 	}

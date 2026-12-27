@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// colourTime is how long a file may take to colour before it is shown plain,
+// when WithColourLimit is not given or gives 0.
+const colourTime = time.Second
+
 // Option changes one setting of New from its default.
 type Option interface {
 	apply(*options)
@@ -27,6 +31,7 @@ type options struct {
 	passes      <-chan time.Time
 	goos        string
 	maxRuns     int
+	colourLimit time.Duration
 }
 
 type buildOption string
@@ -144,3 +149,11 @@ func (m maxRunsOption) apply(o *options) { o.maxRuns = int(m) }
 // WithMaxRuns sets how many runs the scheduler has unfinished at once; 0, the
 // default, means half the CPUs, rounded down, and at least one.
 func WithMaxRuns(n int) Option { return maxRunsOption(n) }
+
+type colourLimitOption time.Duration
+
+func (l colourLimitOption) apply(o *options) { o.colourLimit = time.Duration(l) }
+
+// WithColourLimit sets how long a file may take to colour before it is shown
+// plain; 0, the default, means 1 second. Only tests give another value.
+func WithColourLimit(limit time.Duration) Option { return colourLimitOption(limit) }

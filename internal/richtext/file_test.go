@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -88,7 +89,7 @@ func TestFileTokens_AGoFileHasItsTokensMergedByClassAndItsTextExact(t *testing.T
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := richtext.NewColourer().FileTokens("web/cart.go", tt.body)
+			got := richtext.NewColourer(time.Minute).FileTokens("web/cart.go", tt.body)
 
 			gotPairs := pairs(got)
 			same := reflect.DeepEqual(tt.want, gotPairs)
@@ -167,7 +168,7 @@ func TestFileTokens_TheNameGivesTheLanguageOfACodeBlock(t *testing.T) {
 			want := merged(tokensOf(t, render(t, "```"+tt.language+"\n"+tt.body+"\n```")))
 			requireColoured(t, want)
 
-			got := richtext.NewColourer().FileTokens(tt.path, tt.body)
+			got := richtext.NewColourer(time.Minute).FileTokens(tt.path, tt.body)
 
 			require.Equal(t, want, pairs(got), "expected %q to be coloured as a %s block", tt.path, tt.language)
 		})
@@ -196,7 +197,7 @@ func TestFileTokens_IsNilForAFileShownPlain(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := richtext.NewColourer().FileTokens(tt.path, tt.body)
+			got := richtext.NewColourer(time.Minute).FileTokens(tt.path, tt.body)
 
 			none := got == nil
 			require.True(t, none, "expected no tokens for %q, got %d tokens", tt.path, len(got))
@@ -205,7 +206,7 @@ func TestFileTokens_IsNilForAFileShownPlain(t *testing.T) {
 }
 
 func TestColourer_Close_leaves_a_file_asked_for_afterwards_plain(t *testing.T) {
-	c := richtext.NewColourer()
+	c := richtext.NewColourer(time.Minute)
 
 	c.Close()
 

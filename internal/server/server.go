@@ -379,7 +379,7 @@ func New(sessionLog Log, clk Clock, pageURL, reportsDir string, bd Bd, git Git, 
 		// One place for each file that may be read at once, so that requests
 		// cannot pile up reads. With none free the request is answered 503.
 		reads:        make(chan struct{}, maxFileReads),
-		colours:      richtext.NewColourer(),
+		colours:      richtext.NewColourer(cmp.Or(set.colourLimit, colourTime)),
 		git:          git.Path,
 		gitTimeout:   git.Limit,
 		sessionsDir:  set.sessionsDir,

@@ -3,6 +3,7 @@
 // time cuts off, is the unhappy one. The encoding is a table; the size cap is
 // the small files that keep their tokens, the reply at the limit, the replies
 // past it and a large file whose coloured reply is smaller than its plain one.
+// A file that takes over the server's colour limit is plain.
 
 package server_test
 
@@ -24,7 +25,13 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"docket/internal/server"
 )
+
+// colourLimit is how long the file tests' server may take to colour a file, far
+// longer than a loaded machine needs.
+const colourLimit = time.Minute
 
 // crlfCartText is a Go file whose lines end in CRLF, and whose comment holds a
 // letter outside ASCII and one outside the Basic Multilingual Plane.
@@ -201,11 +208,27 @@ func TestFiles_the_tokens_are_left_out_of_a_reply_they_grow_past_16_KiB(t *testi
 			f.put(shop, "web/cart.go", tt.content)
 			f.ask("s1", shop)
 
+			start := time.Now()
 			got := f.openAccepting("s1", "web/cart.go", tt.accept)
+			elapsed := time.Since(start)
 
+			require.Less(t, elapsed, colourLimit, "expected a reply before colouring could have timed out")
 			f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, tt.content)+`}`, reply{status: got.status, body: got.body}, 200)
 		})
 	}
+}
+
+func TestFiles_a_go_file_that_takes_over_the_servers_colour_limit_is_answered_plain(t *testing.T) {
+	t.Parallel()
+	text := callsText(500, 163)
+	f := startFilesPrepared(t, 5*time.Second, nil, nil, server.WithColourLimit(time.Nanosecond))
+	shop := f.project("shop")
+	f.put(shop, "web/cart.go", text)
+	f.ask("s1", shop)
+
+	got := f.openAccepting("s1", "web/cart.go", "")
+
+	f.requireJSON(`{"path":"web/cart.go","kind":"text","text":`+jsonString(t, text)+`}`, reply{status: got.status, body: got.body}, 200)
 }
 
 // randomCommentText is a Go file with one comment of 48 KiB of random characters
@@ -320,29 +343,6 @@ func (f *fileEnv) readSlowly(session, path string, bytesPerSecond int) string {
 	return unpacked(f.t, res.Header.Get("Content-Encoding"), wire.Bytes())
 }
 
-// slowRead is what a slow reader got of a text file.
-type slowRead struct {
-	Text   string            `json:"text"`
-	Tokens []json.RawMessage `json:"tokens"`
-}
-
-// readColouredSlowly is readSlowly, again while the reply is the whole text with
-// no tokens: docket gives up on a file's colours after 1 s, which a loaded
-// machine can take. Any other reply is returned, and a failed read ends the
-// test, at once. After a minute it returns the reply as it is.
-func (f *fileEnv) readColouredSlowly(session, path, text string, bytesPerSecond int) slowRead {
-	f.t.Helper()
-	ctx, cancel := context.WithTimeout(f.t.Context(), time.Minute)
-	defer cancel()
-	for {
-		var got slowRead
-		require.NoError(f.t, json.Unmarshal([]byte(f.readSlowly(session, path, bytesPerSecond)), &got), "expected a JSON reply")
-		if got.Text != text || len(got.Tokens) > 0 || ctx.Err() != nil {
-			return got
-		}
-	}
-}
-
 // At 8 KB a second the plain, uncompressed reply of about 11 KB takes under a
 // second and a half, well within the 3 s the server gives a write; the coloured
 // one uncompressed, about 45 KB, does not get through in that time.
@@ -354,7 +354,12 @@ func TestFiles_a_slow_but_steady_reader_gets_the_whole_of_a_coloured_file(t *tes
 	f.put(shop, "web/total.go", text)
 	f.ask("s1", shop)
 
-	got := f.readColouredSlowly("s1", "web/total.go", text, 8_000)
+	wire := f.readSlowly("s1", "web/total.go", 8_000)
 
+	var got struct {
+		Text   string            `json:"text"`
+		Tokens []json.RawMessage `json:"tokens"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(wire), &got), "expected a JSON reply")
 	require.Equal(t, []any{true, true}, []any{got.Text == text, len(got.Tokens) > 0}, "expected the whole text, with tokens")
 }

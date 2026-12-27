@@ -200,6 +200,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 		server.WithPasses(nil),
 		server.WithOS(""),
 		server.WithMaxRuns(0),
+		server.WithColourLimit(0),
 	)
 	if err != nil {
 		closeAll(listeners)

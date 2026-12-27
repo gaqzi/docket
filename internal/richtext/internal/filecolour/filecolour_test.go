@@ -36,8 +36,9 @@ func (b blockingLexer) Tokenise(string, ...chroma.TokeniseOption) (iter.Seq[chro
 }
 
 // newBlocked is a Colourer whose python lexer blocks until the test ends, when
-// each of the given number of runs of it is waited for.
-func newBlocked(t *testing.T, runs int) (*filecolour.Colourer, blockingLexer) {
+// each of the given number of runs of it is waited for. It waits at most limit
+// for a file's colours.
+func newBlocked(t *testing.T, runs int, limit time.Duration) (*filecolour.Colourer, blockingLexer) {
 	t.Helper()
 
 	room := runs + 1
@@ -55,7 +56,7 @@ func newBlocked(t *testing.T, runs int) (*filecolour.Colourer, blockingLexer) {
 			t.Errorf("expected the lexer of python to be asked for, got %q", language)
 		}
 		return lexer
-	})
+	}, limit)
 
 	return c, lexer
 }
@@ -73,20 +74,23 @@ func giveUpOnFiles(t *testing.T, c *filecolour.Colourer, lexer blockingLexer, n 
 	calls.Wait()
 }
 
-func TestColourer_Tokens_a_lexer_blocked_past_a_second_is_left_and_gives_nothing(t *testing.T) {
-	c, _ := newBlocked(t, 1)
+func TestColourer_Tokens_a_lexer_blocked_past_the_limit_is_left_and_gives_nothing(t *testing.T) {
+	// Past docket's 1 second, so that a Colourer keeping to that gives up too
+	// soon.
+	const limit = 1500 * time.Millisecond
+	c, _ := newBlocked(t, 1, limit)
 
 	start := time.Now()
 	got := c.Tokens("a.py", "a")
 	elapsed := time.Since(start)
 
 	require.Nil(t, got, "expected no tokens from a blocked lexer")
-	require.GreaterOrEqual(t, elapsed, time.Second, "expected Tokens to wait a second")
-	require.LessOrEqual(t, elapsed, 2*time.Second, "expected Tokens to give up at about 1s")
+	require.GreaterOrEqual(t, elapsed, limit, "expected Tokens to wait out its limit of %v", limit)
+	require.LessOrEqual(t, elapsed, limit+time.Second, "expected Tokens to give up at about %v", limit)
 }
 
 func TestColourer_Tokens_files_given_up_on_still_count_among_the_four_lexed_at_once(t *testing.T) {
-	c, lexer := newBlocked(t, 4)
+	c, lexer := newBlocked(t, 4, time.Second)
 	giveUpOnFiles(t, c, lexer, 4)
 
 	got := c.Tokens("a.py", "a")
@@ -96,7 +100,7 @@ func TestColourer_Tokens_files_given_up_on_still_count_among_the_four_lexed_at_o
 }
 
 func TestColourer_Close_leaves_a_file_asked_for_afterwards_plain(t *testing.T) {
-	c := filecolour.New(highlight.Listed)
+	c := filecolour.New(highlight.Listed, time.Minute)
 
 	c.Close()
 

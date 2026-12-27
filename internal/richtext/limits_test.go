@@ -2,9 +2,11 @@ package richtext_test
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -174,16 +176,46 @@ func TestMarkdown_InfoWordOfNearlyTheWholeTextIsPlainAndQuick(t *testing.T) {
 	require.Equal(t, want, tokensOf(t, got), "expected one plain token of the code")
 }
 
+// processorTime is the processor time, user and system, that the test process
+// has used.
+func processorTime(t *testing.T) time.Duration {
+	t.Helper()
+
+	var usage syscall.Rusage
+	require.NoError(t, syscall.Getrusage(syscall.RUSAGE_SELF, &usage), "expected the processor time of the process")
+
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
+}
+
+// lowestProcessorTime renders src up to 20 times, stopping once a render takes
+// at most bound, and gives the least processor time one of them took. It puts
+// no bound on the clock: only go test's own timeout ends a render that hangs.
+func lowestProcessorTime(t *testing.T, src string, bound time.Duration) time.Duration {
+	t.Helper()
+
+	lowest := time.Duration(math.MaxInt64)
+	for renders := 0; renders < 20 && lowest > bound; renders++ {
+		start := processorTime(t)
+		richtext.Markdown(src)
+		lowest = min(lowest, processorTime(t)-start)
+	}
+
+	return lowest
+}
+
+// The bound is on processor time, which waiting for a busy machine does not
+// add to. A render still takes more of it on a slower core, so one over the
+// bound is measured again and the lowest counts, which for a lexer that is too
+// slow is over the bound too. The time is the whole process's, so this test
+// must not run in parallel.
 func TestMarkdown_WorstCaseCodeIsQuickForEveryListedLexer(t *testing.T) {
 	body := strings.Repeat(":\n{\"{{x}}\"'}\n", 600)
 
 	for _, info := range []string{"go", "json", "bash", "python"} {
 		t.Run(info, func(t *testing.T) {
-			start := time.Now()
+			lowest := lowestProcessorTime(t, "```"+info+"\n"+body+"```", time.Second)
 
-			render(t, "```"+info+"\n"+body+"```")
-
-			require.LessOrEqual(t, time.Since(start), time.Second, "expected 7800 bytes of worst-case %s to render in under 1s", info)
+			require.LessOrEqual(t, lowest, time.Second, "expected 7800 bytes of worst-case %s to render in under 1s of processor time", info)
 		})
 	}
 }

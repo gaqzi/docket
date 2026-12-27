@@ -20,6 +20,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -202,19 +203,19 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            apply (row.before ++ [ Main.UndoKeyed, Main.TabOpened "backlog" ]) TestPage.fresh
+                            apply (row.before ++ [ Main.ThreadsMsg Threads.UndoKeyed, Main.TabOpened "backlog" ]) TestPage.fresh
                                 |> Expect.all
                                     [ switchShows { on = True, unsent = True, refused = Nothing }
                                     , syncLine (Just row.line)
                                     ]
                 )
                 [ { name = "with only the press to take back", before = [ board 1 False, Main.SchedulerPressed True ], line = "Sending 1 change…" }
-                , { name = "taking back the pick waiting ahead of it", before = [ board 1 False, Main.AnswerPressed "c1" "8080", Main.AnswerPressed "c1" "9090", Main.SchedulerPressed True ], line = "Sending 2 changes…" }
+                , { name = "taking back the pick waiting ahead of it", before = [ board 1 False, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), Main.SchedulerPressed True ], line = "Sending 2 changes…" }
                 ]
             )
         , test "undo after a press takes back the pick before it" <|
             \_ ->
-                apply [ board 1 False, Main.AnswerPressed "c1" "8080", landed 1 2, Main.SchedulerPressed True, Main.UndoKeyed ] TestPage.fresh
+                apply [ board 1 False, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"), landed 1 2, Main.SchedulerPressed True, Main.ThreadsMsg Threads.UndoKeyed ] TestPage.fresh
                     |> (\m -> Main.requestsFor m (landed 2 3))
                     |> Expect.equal [ Api.undoRequest "page-1" "page-1:3" "c1", Api.boardRequest "page-1" 1 Nothing ]
         , describe "on a page restored from a report, the owner's press discards the saved changes and is sent"

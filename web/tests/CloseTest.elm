@@ -22,6 +22,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 import Time
 
 
@@ -145,7 +146,7 @@ inPlace =
                         let
                             typing : Main.Model
                             typing =
-                                apply [ Main.FieldFocused "c4" ] (loaded [ before ])
+                                apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
                         ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all
@@ -202,17 +203,17 @@ accepted =
                     |> Expect.equal []
         , test "u does not take it back before the board carries it" <|
             \_ ->
-                Main.requestsFor (apply [ press, landed 1 5 ] start) Main.UndoKeyed
+                Main.requestsFor (apply [ press, landed 1 5 ] start) (Main.ThreadsMsg Threads.UndoKeyed)
                     |> Expect.equal []
         , describe "a reply moves no focus out of the field the owner types in"
             (List.map
                 (\( name, reply ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.FieldFocused "c1", press, reply ] (loaded [ Fixtures.session [ card "c1" ], closableSession ])
+                            apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), press, reply ] (loaded [ Fixtures.session [ card "c1" ], closableSession ])
                                 |> Expect.all
-                                    [ .focused >> Expect.equal (Just "c1")
-                                    , .typing >> Expect.equal (Just "c1")
+                                    [ .threads >> .focused >> Expect.equal (Just "c1")
+                                    , .threads >> .typing >> Expect.equal (Just "c1")
                                     ]
                 )
                 [ ( "when the close is accepted", landed 1 2 )
@@ -253,7 +254,7 @@ refusals =
                 let
                     both : Main.Model
                     both =
-                        apply [ Main.SendPressed "s2", refused 1 "nothing to send", press, refused 2 rexFailure ]
+                        apply [ Main.ThreadsMsg (Threads.SendPressed "s2"), refused 1 "nothing to send", press, refused 2 rexFailure ]
                             (loaded [ Fixtures.closable "s2" [ answered "c4" ] ])
 
                     onItsLine : Main.Model -> Main.Model

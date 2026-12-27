@@ -25,6 +25,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPart, dataPlace, dataState)
+import Threads
 
 
 suite : Test
@@ -56,7 +57,7 @@ mockupScenarios =
                     |> TestQuery.countReads "1/3"
         , test "with c2 focused, c1 shows its options, Round each line marked as picked, and no park button, answer field or Use button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Expect.all
                         [ Query.find [ class "option-picked" ] >> Query.has [ text "Round each line (suggested) ✓" ]
                         , keepsPickedAnswer
@@ -64,11 +65,11 @@ mockupScenarios =
                         ]
         , test "with c1 focused, it shows the park button, the answer field and the Use button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c1" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c1") ])
                     |> Expect.all [ keepsPickedAnswer, hasControls "c1" ]
         , test "with c1 focused and t pressed, it keeps the park button, the answer field and the Use button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c1", Main.TypeKeyed "c1" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.TypeKeyed "c1") ])
                     |> Expect.all [ hasPlace "typing", hasControls "c1" ]
         ]
 
@@ -82,7 +83,7 @@ whenShown =
                     |> Expect.all [ keepsPickedAnswer, hasNoControls "c1" ]
         , test "the typed c4 shows none, and keeps its Typed chip and options" <|
             \_ ->
-                cardIn "c4" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c4" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Expect.all
                         [ Query.find [ class "chip-typed" ] >> Query.has [ text "Five years of hand-written SQL ✓" ]
                         , hasTwoOptions
@@ -90,15 +91,15 @@ whenShown =
                         ]
         , test "the focused typed c4 shows them" <|
             \_ ->
-                cardIn "c4" (modelAfter [ Main.CardFocused "c4" ])
+                cardIn "c4" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c4") ])
                     |> hasControls "c4"
         , test "they go again once the focus leaves c1" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c1", Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> hasNoControls "c1"
         , test "an open card that is not focused keeps them" <|
             \_ ->
-                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c3" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> hasControls "c3"
         ]
 
@@ -108,30 +109,30 @@ clicks =
     describe "a click"
         [ test "on the picked c1 without controls focuses it" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.CardFocused "c1")
+                    |> Event.expect (Main.ThreadsMsg (Threads.CardFocused "c1"))
         , test "on the typed c4 without controls focuses it" <|
             \_ ->
-                cardIn "c4" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c4" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.CardFocused "c4")
+                    |> Event.expect (Main.ThreadsMsg (Threads.CardFocused "c4"))
         , test "on the focused c1 is not the card's to take" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c1" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c1") ])
                     |> takesNo Event.click
         , test "on the c1 being typed in is not the card's to take" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.TypeKeyed "c1" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.TypeKeyed "c1") ])
                     |> takesNo Event.click
         , test "on an open card is not the card's to take" <|
             \_ ->
-                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c3" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> takesNo Event.click
         , test "on an option of the unfocused c1 picks it" <|
             \_ ->
                 otherOptionOfC1
-                    |> Event.expect (Main.AnswerPressed "c1" "Round the total")
+                    |> Event.expect (Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"))
         , test "on that option goes no further, so the card cannot pull the focus back" <|
             \_ ->
                 otherOptionOfC1
@@ -200,8 +201,8 @@ typedChip =
                             |> Query.find [ class "chip-typed" ]
                             |> Query.has [ text "maybe ✓" ]
             )
-            [ { name = "typed, by the Use button", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ] }
-            , { name = "typed, by Enter", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ] }
+            [ { name = "typed, by the Use button", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedUsed "c2") ] }
+            , { name = "typed, by Enter", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedKeyed "c2") ] }
             ]
             ++ [ test "a typed answer changed to a pick elsewhere keeps its chip while the button is down" <|
                     \_ ->
@@ -236,7 +237,7 @@ heldAsDrawn =
                     |> hasNoControls "c1"
         , test "gives none to another answered card the press focuses" <|
             \_ ->
-                cardIn "c4" (modelAfter [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, Main.CardFocused "c4" ])
+                cardIn "c4" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c4") ])
                     |> Expect.all [ hasPlace "focused", hasNoControls "c4" ]
         ]
 
@@ -260,18 +261,18 @@ answersUnderWay =
                             |> Query.hasNot [ dataPart "unsent" ]
                 ]
             )
-            [ { name = "picked by its button", msgs = [ Main.AnswerPressed "c2" "8080" ], answer = "8080", state = "answered, picked" }
-            , { name = "picked by a key", msgs = [ Main.OptionKeyed "c2" "8080" ], answer = "8080", state = "answered, picked" }
-            , { name = "typed, by the Use button", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ], answer = "maybe", state = "answered, typed" }
-            , { name = "typed, by Enter", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ], answer = "maybe", state = "answered, typed" }
+            [ { name = "picked by its button", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ], answer = "8080", state = "answered, picked" }
+            , { name = "picked by a key", msgs = [ Main.ThreadsMsg (Threads.OptionKeyed "c2" "8080") ], answer = "8080", state = "answered, picked" }
+            , { name = "typed, by the Use button", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedUsed "c2") ], answer = "maybe", state = "answered, typed" }
+            , { name = "typed, by Enter", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedKeyed "c2") ], answer = "maybe", state = "answered, typed" }
             ]
             ++ [ test "a parked card answered by its option shows it without controls" <|
                     \_ ->
                         cardIn "c1"
                             (modelAfter
                                 [ changed [ parked "c1" ]
-                                , Main.CardFocused "c1"
-                                , Main.AnswerPressed "c1" "Round each line"
+                                , Main.ThreadsMsg (Threads.CardFocused "c1")
+                                , Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round each line")
                                 ]
                             )
                             |> Expect.all [ hasState "answered, picked", hasTwoOptions, hasNoControls "c1" ]
@@ -284,15 +285,15 @@ heldWithout =
     describe "an answered card drawn without controls"
         [ test "gets none from a press after its pick is changed, though that answer is under way" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressMsg Press.PressStarted ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), Main.PressMsg Press.PressStarted ])
                     |> hasNoControls "c1"
         , test "gets none when the changed pick lands during the press" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.AnswerPressed "c1" "Round the total", Main.PressMsg Press.PressStarted, changed [ answered "c1" "Round the total" ] ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), Main.PressMsg Press.PressStarted, changed [ answered "c1" "Round the total" ] ])
                     |> hasNoControls "c1"
         , test "gets none from a press while its park is under way" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.PressMsg Press.PressStarted ])
                     |> hasNoControls "c1"
         , test "is folded before that park lands, and stays so through the press" <|
             \_ ->
@@ -300,20 +301,20 @@ heldWithout =
                     |> Expect.all [ hasState "parked", isFolded ]
         , test "starts a press from its own mousedown of the primary button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> Event.simulate (mousedown 0)
                     |> Event.expect (Main.PressMsg Press.PressStarted)
         , test "starts none from the middle button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> takesNo (mousedown 1)
         , test "starts none from the right button" <|
             \_ ->
-                cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> takesNo (mousedown 2)
         , test "an open card starts none from its own mousedown" <|
             \_ ->
-                cardIn "c3" (modelAfter [ Main.CardFocused "c2" ])
+                cardIn "c3" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
                     |> takesNo (mousedown 0)
         , test "is focused but still has none when the press focuses it" <|
             \_ ->
@@ -338,31 +339,31 @@ listening =
                             |> Expect.equal { start = row.start, release = row.release }
             )
             [ { name = "no press on a board with answered cards and nothing focused", msgs = [], start = False, release = False }
-            , { name = "a press while a picked card is focused", msgs = [ Main.CardFocused "c1" ], start = True, release = False }
-            , { name = "a press while a typed card is focused", msgs = [ Main.CardFocused "c4" ], start = True, release = False }
-            , { name = "no press once the focus moves to an open card", msgs = [ Main.CardFocused "c1", Main.CardFocused "c3" ], start = False, release = False }
-            , { name = "a press while a button's answer is under way", msgs = [ Main.AnswerPressed "c2" "8080" ], start = True, release = False }
-            , { name = "a press while a key's answer is under way", msgs = [ Main.OptionKeyed "c2" "8080" ], start = True, release = False }
-            , { name = "a press while a used typed answer is under way", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedUsed "c2" ], start = True, release = False }
-            , { name = "a press while an entered typed answer is under way", msgs = [ Main.TypedChanged "c2" "maybe", Main.TypedKeyed "c2" ], start = True, release = False }
-            , { name = "nothing for blank text on the Use button", msgs = [ Main.TypedChanged "c2" "  ", Main.TypedUsed "c2" ], start = False, release = False }
-            , { name = "nothing for blank text on Enter", msgs = [ Main.TypedChanged "c2" "  ", Main.TypedKeyed "c2" ], start = False, release = False }
-            , { name = "no press once the answer has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, changed [ answered "c2" "8080" ] ], start = False, release = False }
-            , { name = "no press once it has landed and a whole board lacks the card", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, loaded 2 [ open "c3" ] ], start = False, release = False }
-            , { name = "still a press when only a poll has shown the card answered", msgs = [ Main.AnswerPressed "c2" "8080", changed [ answered "c2" "8080" ] ], start = True, release = False }
-            , { name = "no press after an answer that docket refused", msgs = [ Main.AnswerPressed "c2" "8080", TestPage.replyRefused "page-1:1" "thread c2 was sent" ], start = False, release = False }
-            , { name = "still a press after a changes reply that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", changed [ open "c2" ] ], start = True, release = False }
-            , { name = "still a press after a whole board that shows the card open", msgs = [ Main.AnswerPressed "c2" "8080", loaded 2 [ open "c2", open "c3" ] ], start = True, release = False }
-            , { name = "a press while an undo is on its way", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, Main.CardFocused "c3" ], start = True, release = False }
-            , { name = "still a press after the undo's reply, while the board shows the card answered", msgs = [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c3", TestPage.replyLanded "page-1:1" 3 ], start = True, release = False }
-            , { name = "no press once the undo has landed", msgs = [ Main.AnswerPressed "c2" "8080", landed 1, undoable [ answered "c2" "8080" ], Main.UndoKeyed, landed 2, changed [ open "c2" ], Main.CardFocused "c3" ], start = False, release = False }
-            , { name = "a press while a typed answer's change to a pick is on its way", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total" ], start = True, release = False }
-            , { name = "no press once that pick has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.AnswerPressed "c1" "Round the total", landed 1, changed [ answered "c1" "Round the total" ] ], start = False, release = False }
-            , { name = "a press while the answer a card already has is picked again", msgs = [ Main.AnswerPressed "c1" "Round each line" ], start = True, release = False }
-            , { name = "no press once a changed pick is undone back to the earlier one", msgs = [ Main.AnswerPressed "c1" "Round the total", landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
-            , { name = "no press once a park of an answered card is undone", msgs = [ Main.LaterPressed "c1", landed 1, undoable [ parked "c1" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
-            , { name = "no press once an answer to a parked card is undone", msgs = [ changed [ parked "c1" ], Main.AnswerPressed "c1" "Round the total", landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (parked "c1"), start = False, release = False }
-            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.TypedChanged "c1" "Round none ", Main.TypedUsed "c1", landed 1, Main.BoardUnchanged ], start = False, release = False }
+            , { name = "a press while a picked card is focused", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c1") ], start = True, release = False }
+            , { name = "a press while a typed card is focused", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c4") ], start = True, release = False }
+            , { name = "no press once the focus moves to an open card", msgs = [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
+            , { name = "a press while a button's answer is under way", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ], start = True, release = False }
+            , { name = "a press while a key's answer is under way", msgs = [ Main.ThreadsMsg (Threads.OptionKeyed "c2" "8080") ], start = True, release = False }
+            , { name = "a press while a used typed answer is under way", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedUsed "c2") ], start = True, release = False }
+            , { name = "a press while an entered typed answer is under way", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "maybe"), Main.ThreadsMsg (Threads.TypedKeyed "c2") ], start = True, release = False }
+            , { name = "nothing for blank text on the Use button", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "  "), Main.ThreadsMsg (Threads.TypedUsed "c2") ], start = False, release = False }
+            , { name = "nothing for blank text on Enter", msgs = [ Main.ThreadsMsg (Threads.TypedChanged "c2" "  "), Main.ThreadsMsg (Threads.TypedKeyed "c2") ], start = False, release = False }
+            , { name = "no press once the answer has landed", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), landed 1, changed [ answered "c2" "8080" ] ], start = False, release = False }
+            , { name = "no press once it has landed and a whole board lacks the card", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), landed 1, loaded 2 [ open "c3" ] ], start = False, release = False }
+            , { name = "still a press when only a poll has shown the card answered", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), changed [ answered "c2" "8080" ] ], start = True, release = False }
+            , { name = "no press after an answer that docket refused", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), TestPage.replyRefused "page-1:1" "thread c2 was sent" ], start = False, release = False }
+            , { name = "still a press after a changes reply that shows the card open", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), changed [ open "c2" ] ], start = True, release = False }
+            , { name = "still a press after a whole board that shows the card open", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), loaded 2 [ open "c2", open "c3" ] ], start = True, release = False }
+            , { name = "a press while an undo is on its way", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), landed 1, undoable [ answered "c2" "8080" ], Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg (Threads.CardFocused "c3") ], start = True, release = False }
+            , { name = "still a press after the undo's reply, while the board shows the card answered", msgs = [ undoable [ answered "c1" "Round each line" ], Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg (Threads.CardFocused "c3"), TestPage.replyLanded "page-1:1" 3 ], start = True, release = False }
+            , { name = "no press once the undo has landed", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), landed 1, undoable [ answered "c2" "8080" ], Main.ThreadsMsg Threads.UndoKeyed, landed 2, changed [ open "c2" ], Main.ThreadsMsg (Threads.CardFocused "c3") ], start = False, release = False }
+            , { name = "a press while a typed answer's change to a pick is on its way", msgs = [ changed [ answered "c1" "Round none" ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total") ], start = True, release = False }
+            , { name = "no press once that pick has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, changed [ answered "c1" "Round the total" ] ], start = False, release = False }
+            , { name = "a press while the answer a card already has is picked again", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round each line") ], start = True, release = False }
+            , { name = "no press once a changed pick is undone back to the earlier one", msgs = [ Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
+            , { name = "no press once a park of an answered card is undone", msgs = [ Main.ThreadsMsg (Threads.LaterPressed "c1"), landed 1, undoable [ parked "c1" ] ] ++ undone (answered "c1" "Round each line"), start = False, release = False }
+            , { name = "no press once an answer to a parked card is undone", msgs = [ changed [ parked "c1" ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "Round the total"), landed 1, undoable [ answered "c1" "Round the total" ] ] ++ undone (parked "c1"), start = False, release = False }
+            , { name = "no press once the same typed answer, sent again with a trailing space, has landed", msgs = [ changed [ answered "c1" "Round none" ], Main.ThreadsMsg (Threads.TypedChanged "c1" "Round none "), Main.ThreadsMsg (Threads.TypedUsed "c1"), landed 1, Main.BoardUnchanged ], start = False, release = False }
             , { name = "the release while a focused answered card is held", msgs = pressedAway, start = False, release = True }
             , { name = "the release while a card is held without controls", msgs = pressedOnto, start = True, release = True }
             , { name = "no release once that press has ended", msgs = pressedAway ++ [ Main.PressMsg Press.PressEnded ], start = False, release = False }
@@ -375,13 +376,13 @@ snapshots =
     describe "a snapshot"
         [ test "brings back an answer on its way" <|
             \_ ->
-                modelAfter [ Main.AnswerPressed "c2" "8080" ]
+                modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ]
                     |> roundTrip
                     |> Result.map (TestPage.pressesHeard >> .start)
                     |> Expect.equal (Ok True)
         , test "saved without the keys of a press or an answer under way still decodes, with neither" <|
             \_ ->
-                modelAfter [ Main.AnswerPressed "c2" "8080", Main.PressMsg Press.PressStarted ]
+                modelAfter [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080"), Main.PressMsg Press.PressStarted ]
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.keyValuePairs Decode.value)
                     |> Result.map (List.filter (\( key, _ ) -> List.member key savedBefore) >> Encode.object)
@@ -409,21 +410,21 @@ roundTrip model =
 -}
 pressedAway : List Main.Msg
 pressedAway =
-    [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, Main.CardFocused "c3" ]
+    [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
 {-| The mouse goes down on c1 while c2 is focused, and the press focuses c1.
 -}
 pressedOnto : List Main.Msg
 pressedOnto =
-    [ Main.CardFocused "c2", Main.PressMsg Press.PressStarted, Main.CardFocused "c1" ]
+    [ Main.ThreadsMsg (Threads.CardFocused "c2"), Main.PressMsg Press.PressStarted, Main.ThreadsMsg (Threads.CardFocused "c1") ]
 
 
 {-| The answered c1 is parked, and the reply arrives while the mouse is down.
 -}
 parkLandsMidPress : List Main.Msg
 parkLandsMidPress =
-    [ Main.LaterPressed "c1", Main.PressMsg Press.PressStarted, landed 1, changed [ parked "c1" ] ]
+    [ Main.ThreadsMsg (Threads.LaterPressed "c1"), Main.PressMsg Press.PressStarted, landed 1, changed [ parked "c1" ] ]
 
 
 {-| The board names the answered c1 as the one to undo; c1 is drawn without
@@ -432,7 +433,7 @@ has the undo.
 -}
 undoing : List Main.Msg
 undoing =
-    [ undoable [ answered "c1" "Round each line" ], Main.UndoKeyed, Main.CardFocused "c2", Main.PressMsg Press.PressStarted ]
+    [ undoable [ answered "c1" "Round each line" ], Main.ThreadsMsg Threads.UndoKeyed, Main.ThreadsMsg (Threads.CardFocused "c2"), Main.PressMsg Press.PressStarted ]
 
 
 undoLands : List Main.Msg
@@ -452,7 +453,7 @@ from another page.
 -}
 answeredElsewhereMidPress : List Main.Msg
 answeredElsewhereMidPress =
-    [ Main.CardFocused "c1", Main.PressMsg Press.PressStarted, changed [ answered "c3" "8080" ] ]
+    [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.PressMsg Press.PressStarted, changed [ answered "c3" "8080" ] ]
 
 
 {-| c1 holds a typed answer and is focused; another page changes it to a pick
@@ -461,7 +462,7 @@ while the mouse is down.
 typedToPickedMidPress : List Main.Msg
 typedToPickedMidPress =
     [ changed [ answered "c1" "Round none" ]
-    , Main.CardFocused "c1"
+    , Main.ThreadsMsg (Threads.CardFocused "c1")
     , Main.PressMsg Press.PressStarted
     , changed [ answered "c1" "Round the total" ]
     ]
@@ -479,19 +480,19 @@ board showing its work, and the focus then on the open c3.
 -}
 undone : Board.Card -> List Main.Msg
 undone card =
-    [ Main.UndoKeyed, landed 2, changed [ card ], Main.CardFocused "c3" ]
+    [ Main.ThreadsMsg Threads.UndoKeyed, landed 2, changed [ card ], Main.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
 linkOfC1 : String -> Event.Event Main.Msg
 linkOfC1 kind =
-    cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+    cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
         |> Query.find [ dataPart kind ]
         |> Event.simulate Event.click
 
 
 otherOptionOfC1 : Event.Event Main.Msg
 otherOptionOfC1 =
-    cardIn "c1" (modelAfter [ Main.CardFocused "c2" ])
+    cardIn "c1" (modelAfter [ Main.ThreadsMsg (Threads.CardFocused "c2") ])
         |> Query.find [ tag "button", class "option-dimmed" ]
         |> Event.simulate Event.click
 

@@ -21,6 +21,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
 import TestPage exposing (apply, flags, update, viewing)
+import Threads
 import Time
 
 
@@ -401,7 +402,7 @@ failed =
 
 pick : Main.Msg
 pick =
-    Main.AnswerPressed "c1" "8080"
+    Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
 syncLine : Maybe String -> Main.Model -> Expect.Expectation

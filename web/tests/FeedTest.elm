@@ -21,6 +21,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 import Time
 
 
@@ -434,7 +435,7 @@ undoing =
     let
         picked : Main.Model
         picked =
-            apply [ loaded [ first, second ], Main.AnswerPressed "c1" "8080" ] TestPage.fresh
+            apply [ loaded [ first, second ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
     in
     describe "the page's undo"
         [ test "takes back the pick made before, not the \"Mark read\" docket took after it" <|
@@ -445,16 +446,16 @@ undoing =
                     |> apply [ TestPage.replyLanded "page-1:2" 3 ]
                     |> Expect.all
                         [ \model ->
-                            Main.requestsFor model Main.UndoKeyed
+                            Main.requestsFor model (Main.ThreadsMsg Threads.UndoKeyed)
                                 |> TestPage.sameRequests [ Api.undoRequest "page-1" "page-1:3" "c1" ]
-                        , apply [ Main.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> viewing >> entriesRead [ "Landed the second" ]
                         ]
         , test "does not drop a \"Mark read\" still waiting behind the pick" <|
             \_ ->
                 picked
                     |> apply [ toFeed ]
                     |> press "Landed the first"
-                    |> apply [ Main.UndoKeyed ]
+                    |> apply [ Main.ThreadsMsg Threads.UndoKeyed ]
                     |> viewing
                     |> Expect.all
                         [ entriesRead [ "Landed the second" ]

@@ -18,6 +18,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -76,7 +77,7 @@ marks =
               }
             , { name = "replaced by a session whose last thread docket has taken the Send of, as plain text"
               , sessions = [ replacedBy "s2" (other "s1" [ card "c1" ]), startedByDocket "s2" [ answered "c2" ] ]
-              , steps = [ Main.SendPressed "s2", TestPage.replyLanded "page-1:1" 2 ]
+              , steps = [ Main.ThreadsMsg (Threads.SendPressed "s2"), TestPage.replyLanded "page-1:1" 2 ]
               , want = [ Holds (Selector.exactText "replaced by s2") ]
               , buttons = 0
               }
@@ -142,7 +143,7 @@ following =
                     |> Query.find [ Selector.tag "button", dataPart "successor" ]
                     |> Expect.all
                         [ Query.has [ Selector.exactText "s2" ]
-                        , Event.simulate Event.click >> Event.expect (Main.SuccessorPressed "s2")
+                        , Event.simulate Event.click >> Event.expect (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
                         ]
         , test "each stack has the id the scroll goes by" <|
             \_ ->
@@ -158,20 +159,20 @@ following =
                         )
         , test "jumps to the successor's stack" <|
             \_ ->
-                Main.stackToScroll (Main.SuccessorPressed "s2")
+                TestPage.stackToScroll (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
                     |> Expect.equal (Just ( "stack-s2", Scroll.Jump ))
         , test "leaves the owner in the field of c1 and posts nothing" <|
             \_ ->
                 let
                     typing : Main.Model
                     typing =
-                        apply [ Main.FieldFocused "c1" ] replacedOnC1
+                        apply [ Main.ThreadsMsg (Threads.FieldFocused "c1") ] replacedOnC1
                 in
-                apply [ Main.SuccessorPressed "s2" ] typing
+                apply [ Main.ThreadsMsg (Threads.SuccessorPressed "s2") ] typing
                     |> Expect.all
-                        [ .focused >> Expect.equal (Just "c1")
-                        , .typing >> Expect.equal (Just "c1")
-                        , \_ -> Main.requestsFor typing (Main.SuccessorPressed "s2") |> Expect.equal []
+                        [ .threads >> .focused >> Expect.equal (Just "c1")
+                        , .threads >> .typing >> Expect.equal (Just "c1")
+                        , \_ -> Main.requestsFor typing (Main.ThreadsMsg (Threads.SuccessorPressed "s2")) |> Expect.equal []
                         ]
         ]
 
@@ -217,7 +218,7 @@ inPlace =
                         let
                             typing : Main.Model
                             typing =
-                                apply [ Main.FieldFocused "c4" ] (loaded [ before ])
+                                apply [ Main.ThreadsMsg (Threads.FieldFocused "c4") ] (loaded [ before ])
                         in
                         ( typing, apply [ TestPage.boardChanged (boardOf 2 [ after ]) ] typing )
                             |> Expect.all

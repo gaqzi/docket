@@ -21,6 +21,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText)
 import TestPage exposing (apply, flags, update, viewing)
+import Threads
 import WorkTab
 
 
@@ -193,7 +194,7 @@ expectMessage present absent result =
 
 secretModel : Main.Model
 secretModel =
-    { everyField | typed = Dict.fromList [ ( "c1", "SECRET-TYPED-TEXT" ) ] }
+    { everyField | threads = (\threads -> { threads | typed = Dict.fromList [ ( "c1", "SECRET-TYPED-TEXT" ) ] }) everyField.threads }
 
 
 expectErrAtRestoreFrom : Result String () -> Expect.Expectation
@@ -292,6 +293,10 @@ everyField =
         withBacklogFold =
             update (Main.BacklogTabMsg (BacklogTab.BacklogProjectToggled "/work/shop")) withBead
 
+        threads : Threads.State
+        threads =
+            withBacklogFold.threads
+
         workTab : WorkTab.State
         workTab =
             withBacklogFold.workTab
@@ -307,14 +312,17 @@ everyField =
     { withBacklogFold
         | page = "page-9"
         , board = boardWith [ Open ]
-        , layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
-        , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
-        , open = Set.singleton ( "c1", "Today" )
+        , threads =
+            { threads
+                | layout = Layout.update (boardWith [ Open ]).sessions Layout.empty
+                , typed = Dict.fromList [ ( "c1", "maybe 80" ) ]
+                , open = Set.singleton ( "c1", "Today" )
+                , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
+                , focused = Just "c1"
+                , typing = Just "c1"
+                , scrollPending = True
+            }
         , workTab = { workTab | openUnits = Set.singleton ( "/work/shop", "dk-9" ), foldedProjects = Set.singleton "shop" }
-        , optionDetails = Dict.fromList [ ( "c1", "8080" ) ]
-        , focused = Just "c1"
-        , typing = Just "c1"
-        , scrollPending = True
         , keyList = True
         , reporter = { held | reportList = True }
         , beadTitles = { titles | beadTitles = Dict.fromList [ ( "sh-12", "Ship the cart" ) ], beadHover = Just { id = "sh-12", anchor = { left = 110, bottom = 236 }, error = Just "sh-12 was not found" } }

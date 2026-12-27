@@ -8,6 +8,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector, exactText)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPiece)
+import Threads
 
 
 onWork : Main.Model
@@ -29,7 +30,7 @@ changed sessions m =
 
 typed : String -> String -> Main.Model
 typed cardId text =
-    update (Main.TypedChanged cardId text) withBoard
+    update (Main.ThreadsMsg (Threads.TypedChanged cardId text)) withBoard
 
 
 keycapOf : String -> Selector

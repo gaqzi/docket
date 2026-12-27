@@ -25,6 +25,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPlace)
+import Threads
 
 
 suite : Test
@@ -679,7 +680,7 @@ apart =
                     waiting =
                         threaded |> choose "al-3" "0" |> failing 1
                 in
-                changesSent waiting (Main.AnswerPressed "c1" "8080")
+                changesSent waiting (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
                     |> List.map .url
                     |> Expect.equal [ "/api/cards/c1/answer" ]
         , test "a priority change is sent at once while a thread's change waits" <|
@@ -717,7 +718,7 @@ apart =
                     test state.name <|
                         \_ ->
                             state.page
-                                |> apply [ Main.UndoKeyed ]
+                                |> apply [ Main.ThreadsMsg Threads.UndoKeyed ]
                                 |> Expect.all
                                     [ syncLine state.line
                                     , rowShows "al-3" "P0" state.unsent
@@ -744,8 +745,8 @@ apart =
                 in
                 waiting
                     |> Expect.all
-                        [ \m -> changesSent m Main.UndoKeyed |> Expect.equal []
-                        , apply [ Main.UndoKeyed ] >> rowShows "al-3" "P0" True
+                        [ \m -> changesSent m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> rowShows "al-3" "P0" True
                         ]
         ]
 
@@ -1272,7 +1273,7 @@ pickThread card model =
     let
         msg : Main.Msg
         msg =
-            Main.AnswerPressed card "8080"
+            Main.ThreadsMsg (Threads.AnswerPressed card "8080")
     in
     ( apply [ msg ] model, changesSent model msg |> List.map changeId |> String.concat )
 

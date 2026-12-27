@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, cardToScroll, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, openedSections, pageEventSeenMsg, pollInterval, pressContext, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, stackToScroll, step, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventSeenMsg, pollInterval, pressContext, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
@@ -15,8 +15,8 @@ import Connection
 import ConnectionRecord
 import Controls
 import Dict exposing (Dict)
-import DrawnBoard exposing (calledNow, cardsOf, drawnBoard, drawnCard, drawnSession, isLocked, markCards, removalOf, removedStacks, shownOn, workLineId)
-import Effect exposing (Effect(..))
+import DrawnBoard exposing (calledNow, drawnBoard, drawnCard, isLocked, markCards, removalOf, shownOn, workLineId)
+import Effect exposing (Effect(..), moveTo)
 import FeedTab
 import File
 import Flags exposing (Flags, startsFromStorage)
@@ -30,7 +30,6 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
 import LastMessages
-import Layout exposing (Layout)
 import LostThread
 import Marks
 import Outbox
@@ -48,11 +47,11 @@ import Repeats
 import ReportStep
 import Reporter
 import RichView
-import Saved exposing (encodeMaybe)
+import Saved exposing (andMap)
 import SavedQueue
-import Scroll exposing (Motion(..), jumpTo, scrollToCard)
+import Scroll exposing (Motion(..))
 import Set exposing (Set)
-import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownCardsInOrder, shownLanes, shownSources, stacks, startHere, typedIn)
+import ShownThreads exposing (Entry(..), answerOf, cardAfter, groupKeyOf, hasStack, placeOf, shownCard, shownLanes, shownSources, stacks, startHere)
 import Slots exposing (inSlots, orEmptyNodes)
 import StackView
 import Start
@@ -60,6 +59,7 @@ import StartForm
 import Sync
 import SyncLine
 import Task
+import Threads
 import Time
 import Title
 import WorkTab
@@ -71,20 +71,12 @@ type alias Model =
     , screen : String
     , board : Board
     , backlogTab : BacklogTab.State
-    , layout : Layout
-    , groupKeys : Dict String String -- Layout.groupKeys of the layout, not saved
-    , slots : List Slots.Slot -- where the page draws what it shows, not saved
+    , threads : Threads.State
     , workTab : WorkTab.State
     , renameBox : Rename.State -- the open rename box
     , boardTag : Maybe String
     , boardRestored : Bool
     , boardArrived : Bool -- a whole board has been read, even an empty log's at seq 0
-    , typed : Dict String String
-    , open : Set ( String, String )
-    , optionDetails : Dict String String
-    , earlier : Dict String CardView.Earlier -- the open quotes, by the card above which each is
-    , focused : Maybe String
-    , typing : Maybe String
     , pressed : Press.State
     , history : List String -- the names of the last steps, newest first
     , restoring : Maybe String
@@ -92,11 +84,7 @@ type alias Model =
     , reporter : Reporter.State
     , panels : Panels.State
     , beadTitles : BeadTitles.State
-    , openBriefings : Set ( String, String )
-    , openWaiting : Set String
     , openMessages : LastMessages.State -- a session and the part of its open message
-    , scrollPending : Bool
-    , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
     , keyList : Bool
     , sync : Sync.Queue
     , marks : Dict String Marks.Mark
@@ -135,49 +123,24 @@ type Msg
     | BoardLoaded (Maybe String) (Result Http.Error Board)
     | BoardChanged (Maybe String) Board
     | BoardUnchanged
-    | AnswerPressed String String
-    | LaterPressed String
-    | TypedChanged String String
-    | TypedUsed String
-    | TypedKeyed String
-    | SendPressed String
-    | SendKeyed String
+    | ThreadsMsg Threads.Msg
     | RemovingMsg Removing.Msg
-    | SuccessorPressed String
     | Tick
     | BacklogTabMsg BacklogTab.Msg
     | TabOpened String
     | ClockRead Int
     | ReplyTimed Time.Posix
-    | DetailToggled String String Bool
-    | BriefingToggled String String Bool
-    | WaitingToggled String Bool
     | LastMessagesMsg LastMessages.Msg
     | WorkTabMsg WorkTab.Msg
     | WorkSessionPressed String String
     | FeedTabMsg FeedTab.Msg
     | RenameMsg Rename.Msg
-    | CardFocused String
-    | CardMoved String
-    | GlideMeasured String (Maybe Float)
-    | OptionKeyed String String
-    | ParkKeyed String
-    | UndoKeyed
     | ChangeReplied String Change.Reply
     | RetryTicked
-    | DetailsKeyed String
-    | OptionDetailsKeyed String String
-    | TypeKeyed String
-    | TypingLeft String
-    | ChipPressed String
-    | FieldFocused String
-    | FieldBlurred String
     | ReporterMsg Reporter.Msg
     | HeldShiftMsg HeldShift.Msg
     | ReportLoaded (Result String Report)
     | PanelsMsg Panels.Msg
-    | EarlierPressed String String -- the follow-up's card id and the earlier card's
-    | EarlierLoaded String (Result String Card) -- by the follow-up's card id
     | BeadTitlesMsg BeadTitles.Msg
     | KeyListToggled
     | KeyListClosed
@@ -277,10 +240,10 @@ pressContext model =
     { board = model.board
     , sync = model.sync
     , marks = model.marks
-    , layout = model.layout
-    , focused = model.focused
-    , typing = model.typing
-    , typed = model.typed
+    , layout = model.threads.layout
+    , focused = model.threads.focused
+    , typing = model.threads.typing
+    , typed = model.threads.typed
     , unsettled = Sync.unsettled model.sync
     }
 
@@ -344,7 +307,7 @@ pageKeyDecoder model =
                         Keys.keyedOnce |> Decode.map (\() -> KeyListToggled)
 
                     Just Keys.Close ->
-                        if model.typing /= Nothing && model.reporter.reporter == Nothing then
+                        if model.threads.typing /= Nothing && model.reporter.reporter == Nothing then
                             Decode.fail "the card's Escape leaves the field"
 
                         else
@@ -370,7 +333,7 @@ cardKeyDecoder model =
                         Decode.fail "the dialog takes this key"
 
                     ( Nothing, "board" ) ->
-                        shownCardKeyDecoder model
+                        Decode.map ThreadsMsg (shownCardKeyDecoder (threadsContext model) model.threads)
 
                     ( Nothing, "backlog" ) ->
                         Decode.map BacklogTabMsg
@@ -387,14 +350,14 @@ cardKeyDecoder model =
             )
 
 
-shownCardKeyDecoder : Model -> Decoder Msg
-shownCardKeyDecoder model =
+shownCardKeyDecoder : Threads.Context -> Threads.State -> Decoder Threads.Msg
+shownCardKeyDecoder context state =
     Keys.event
         |> Decode.andThen
             (\named ->
                 case named |> Maybe.andThen (\key -> firstOf [ Keys.lookup Keys.Card key, Keys.lookup Keys.Page key ]) of
                     Just action ->
-                        actionKeyed model action
+                        actionKeyed (Threads.shown context state ()) action
 
                     Nothing ->
                         Decode.fail "not a card key"
@@ -408,44 +371,44 @@ firstOf options =
 
 {-| The decoder of a key's action; fails for the actions that keyDecoder takes.
 -}
-actionKeyed : Model -> Keys.Action -> Decoder Msg
-actionKeyed model action =
+actionKeyed : Threads.Shown pressed -> Keys.Action -> Decoder Threads.Msg
+actionKeyed threads action =
     case action of
         Keys.NextCard ->
-            cardMove model 1
+            cardMove threads 1
 
         Keys.PreviousCard ->
-            cardMove model -1
+            cardMove threads -1
 
         Keys.NextStack ->
-            stackMove model 1
+            stackMove threads 1
 
         Keys.PreviousStack ->
-            stackMove model -1
+            stackMove threads -1
 
         Keys.Park ->
-            parkKeyed model
+            parkKeyed threads
 
         Keys.GoBack ->
-            Keys.keyedOnce |> Decode.map (\() -> UndoKeyed)
+            Keys.keyedOnce |> Decode.map (\() -> Threads.UndoKeyed)
 
         Keys.TypeAnswer ->
-            typeKeyed model
+            typeKeyed threads
 
         Keys.Send ->
-            sendKeyed model
+            sendKeyed threads
 
         Keys.Leave ->
-            typingLeft model
+            typingLeft threads
 
         Keys.Details ->
-            detailsKeyed model
+            detailsKeyed threads
 
         Keys.OptionDetails index ->
-            optionDetailsKeyed model index
+            optionDetailsKeyed threads index
 
         Keys.PickOption index ->
-            optionKeyed model index
+            optionKeyed threads index
 
         Keys.OpenReport ->
             Decode.fail "keyDecoder takes this key"
@@ -471,11 +434,11 @@ actionKeyed model action =
 
 {-| Starts typing in the focused card's field; fails when nothing is focused.
 -}
-typeKeyed : Model -> Decoder Msg
-typeKeyed model =
-    case model.focused of
+typeKeyed : Threads.Shown pressed -> Decoder Threads.Msg
+typeKeyed threads =
+    case threads.focused of
         Just focused ->
-            Keys.keyedOnce |> Decode.map (\() -> TypeKeyed focused)
+            Keys.keyedOnce |> Decode.map (\() -> Threads.TypeKeyed focused)
 
         Nothing ->
             Decode.fail "no card is focused"
@@ -484,11 +447,11 @@ typeKeyed model =
 {-| Leaves the field being typed in, unless Ctrl, Alt or Meta is held; fails
 when no field is being typed in.
 -}
-typingLeft : Model -> Decoder Msg
-typingLeft model =
-    case model.typing of
+typingLeft : Threads.Shown pressed -> Decoder Threads.Msg
+typingLeft threads =
+    case threads.typing of
         Just card ->
-            Keys.noModifiers |> Decode.map (\() -> TypingLeft card)
+            Keys.noModifiers |> Decode.map (\() -> Threads.TypingLeft card)
 
         Nothing ->
             Decode.fail "no field is being typed in"
@@ -496,11 +459,11 @@ typingLeft model =
 
 {-| Puts the focused card off; fails when nothing is focused.
 -}
-parkKeyed : Model -> Decoder Msg
-parkKeyed model =
-    case model.focused of
+parkKeyed : Threads.Shown pressed -> Decoder Threads.Msg
+parkKeyed threads =
+    case threads.focused of
         Just focused ->
-            Keys.keyedOnce |> Decode.map (\() -> ParkKeyed focused)
+            Keys.keyedOnce |> Decode.map (\() -> Threads.ParkKeyed focused)
 
         Nothing ->
             Decode.fail "no card is focused"
@@ -509,60 +472,28 @@ parkKeyed model =
 {-| Sends the focused card's session; fails when no shown card is focused or
 its session has nothing to send.
 -}
-sendKeyed : Model -> Decoder Msg
-sendKeyed model =
-    case model.focused |> Maybe.andThen (sendableSessionOf model) of
+sendKeyed : Threads.Shown pressed -> Decoder Threads.Msg
+sendKeyed threads =
+    case threads.focused |> Maybe.andThen (Threads.sendableSessionOf threads) of
         Just session ->
-            Keys.keyedOnce |> Decode.map (\() -> SendKeyed session)
+            Keys.keyedOnce |> Decode.map (\() -> Threads.SendKeyed session)
 
         Nothing ->
             Decode.fail "no focused card has an answered card in its stack to send"
 
 
-{-| The session of a shown card, when that session has answers to send.
--}
-sendableSessionOf : Model -> String -> Maybe String
-sendableSessionOf model id =
-    model.board.sessions
-        |> List.filter (\s -> List.any (\c -> c.id == id && not (Board.isGone (drawnCard model c))) s.cards)
-        |> List.map .session
-        |> List.filter (\session -> cardsToSend model session /= Nothing)
-        |> List.head
-
-
-{-| The ids of the cards the page draws as answered in the session's stack;
-Nothing when there is none, or while its Send is pending.
--}
-cardsToSend : Model -> String -> Maybe (List String)
-cardsToSend model session =
-    let
-        answered : List String
-        answered =
-            model.board.sessions
-                |> List.filter (\s -> s.session == session)
-                |> List.concatMap .cards
-                |> List.filter (\c -> (drawnCard model c).status == Answered)
-                |> List.map .id
-    in
-    if Sync.sending session model.sync /= Nothing || List.isEmpty answered then
-        Nothing
-
-    else
-        Just answered
-
-
 {-| Opens or closes the focused card's details; fails when nothing is focused
 or the card has no details.
 -}
-detailsKeyed : Model -> Decoder Msg
-detailsKeyed model =
-    case model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)) of
+detailsKeyed : Threads.Shown pressed -> Decoder Threads.Msg
+detailsKeyed threads =
+    case threads.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
         Just ( focused, card ) ->
             if List.isEmpty card.details then
                 Decode.fail "the card has no details"
 
             else
-                Keys.keyedOnce |> Decode.map (\() -> DetailsKeyed focused)
+                Keys.keyedOnce |> Decode.map (\() -> Threads.DetailsKeyed focused)
 
         Nothing ->
             Decode.fail "no card with details is focused"
@@ -571,14 +502,14 @@ detailsKeyed model =
 {-| Shows the details of the focused card's option at the index; fails when the
 card is not shown, has no such option or no detail names it.
 -}
-optionDetailsKeyed : Model -> Int -> Decoder Msg
-optionDetailsKeyed model index =
-    case model.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard model id)) of
+optionDetailsKeyed : Threads.Shown pressed -> Int -> Decoder Threads.Msg
+optionDetailsKeyed threads index =
+    case threads.focused |> Maybe.andThen (\id -> Maybe.map (Tuple.pair id) (shownCard threads id)) of
         Just ( focused, card ) ->
             case List.head (List.drop index card.options) of
                 Just option ->
                     if List.any (\d -> d.option == Just option) card.details then
-                        Keys.keyedOnce |> Decode.map (\() -> OptionDetailsKeyed focused option)
+                        Keys.keyedOnce |> Decode.map (\() -> Threads.OptionDetailsKeyed focused option)
 
                     else
                         Decode.fail "no detail is for that option"
@@ -592,13 +523,13 @@ optionDetailsKeyed model index =
 
 {-| Picks the focused card's option at the index.
 -}
-optionKeyed : Model -> Int -> Decoder Msg
-optionKeyed model index =
-    case model.focused of
+optionKeyed : Threads.Shown pressed -> Int -> Decoder Threads.Msg
+optionKeyed threads index =
+    case threads.focused of
         Just focused ->
-            case List.head (List.drop index (optionsOf model focused)) of
+            case List.head (List.drop index (optionsOf threads focused)) of
                 Just option ->
-                    Keys.keyedOnce |> Decode.map (\() -> OptionKeyed focused option)
+                    Keys.keyedOnce |> Decode.map (\() -> Threads.OptionKeyed focused option)
 
                 Nothing ->
                     Decode.fail "no such option"
@@ -609,21 +540,21 @@ optionKeyed model index =
 
 {-| The options of a shown card; none when the card is not shown.
 -}
-optionsOf : Model -> String -> List String
-optionsOf model id =
-    shownCard model id
+optionsOf : Threads.Shown pressed -> String -> List String
+optionsOf threads id =
+    shownCard threads id
         |> Maybe.map .options
         |> Maybe.withDefault []
 
 
-cardMove : Model -> Int -> Decoder Msg
-cardMove model offset =
+cardMove : Threads.Shown pressed -> Int -> Decoder Threads.Msg
+cardMove threads offset =
     Keys.keyedOutsideFields
         |> Decode.andThen
             (\() ->
-                case cardAfter model offset of
+                case cardAfter threads offset of
                     Just card ->
-                        Decode.succeed (CardMoved card)
+                        Decode.succeed (Threads.CardMoved card)
 
                     Nothing ->
                         Decode.fail "no card to move to"
@@ -634,19 +565,19 @@ cardMove model offset =
 the focused card itself when that is past the first or last stack; the Start
 here card when nothing shown is focused.
 -}
-stackMove : Model -> Int -> Decoder Msg
-stackMove model offset =
+stackMove : Threads.Shown pressed -> Int -> Decoder Threads.Msg
+stackMove threads offset =
     Keys.keyedOutsideFields
         |> Decode.andThen
             (\() ->
                 let
                     all : List (List String)
                     all =
-                        stacks model
+                        stacks threads
 
                     target : Maybe String
                     target =
-                        model.focused
+                        threads.focused
                             |> Maybe.andThen
                                 (\focused ->
                                     all
@@ -658,16 +589,16 @@ stackMove model offset =
                             |> Maybe.andThen
                                 (\i ->
                                     if i + offset < 0 || i + offset >= List.length all then
-                                        model.focused
+                                        threads.focused
 
                                     else
                                         List.drop (i + offset) all |> List.head |> Maybe.andThen List.head
                                 )
-                            |> orElse (startHere model)
+                            |> orElse (startHere threads)
                 in
                 case target of
                     Just card ->
-                        Decode.succeed (CardMoved card)
+                        Decode.succeed (Threads.CardMoved card)
 
                     Nothing ->
                         Decode.fail "no card to move to"
@@ -693,20 +624,12 @@ init flags =
             , screen = flags.view
             , board = { seq = 0, home = "", prefixes = [], sessions = [], units = [], running = [], undo = Nothing, notifications = Nothing, schedulerOn = False, schedulerRuns = [], feed = [], reports = [] }
             , backlogTab = BacklogTab.initial
-            , layout = Layout.empty
-            , slots = []
+            , threads = Threads.initial
             , workTab = WorkTab.initial
             , renameBox = Rename.initial
-            , groupKeys = Dict.empty
             , boardTag = Nothing
             , boardRestored = False
             , boardArrived = False
-            , typed = Dict.empty
-            , open = Set.empty
-            , optionDetails = Dict.empty
-            , earlier = Dict.empty
-            , focused = Nothing
-            , typing = Nothing
             , pressed = Press.initial
             , history = []
             , restoring = flags.report
@@ -714,11 +637,7 @@ init flags =
             , reporter = Reporter.initial
             , panels = Panels.initial
             , beadTitles = BeadTitles.initial
-            , openBriefings = Set.empty
-            , openWaiting = Set.empty
             , openMessages = LastMessages.initial
-            , scrollPending = False
-            , scrollAwaitsSend = Nothing
             , keyList = False
             , sync = SavedQueue.fromStorage (storedAtStart flags)
             , marks = Dict.empty
@@ -999,10 +918,10 @@ type alias Handled =
     }
 
 
-{-| Handles the message, once a press that a key ends has ended. The owner's
-change to a page restored from a report acts on the page without the saved
-changes, so that cards show the board's state: which card comes next depends on
-it, so the message is then handled again from there.
+{-| Handles the message. The owner's change to a page restored from a report acts
+on the page without the saved changes, so that cards show the board's state:
+which card comes next depends on it, so the message is then handled again from
+there.
 -}
 handled : Msg -> Model -> Handled
 handled msg model =
@@ -1010,14 +929,10 @@ handled msg model =
         from : Model -> Handled
         from before =
             let
-                acted : Model
-                acted =
-                    endPressOnKey msg before
-
                 ( changed, effects ) =
-                    step msg acted
+                    step msg before
             in
-            { acted = acted, changed = changed, effects = effects }
+            { acted = before, changed = changed, effects = effects }
 
         asIs : Handled
         asIs =
@@ -1068,106 +983,87 @@ updateUnwrapped msg model =
         next =
             followTicks carried
 
-        cmd : Cmd Msg
-        cmd =
-            case cardToScroll msg effects acted next of
-                Just ( card, motion ) ->
-                    Cmd.batch [ stepped, stopBefore msg, Cmd.map glideMeasured (scrollToCard motion card (openedSections msg acted next)) ]
-
-                Nothing ->
-                    case stackToScroll msg of
-                        -- A stack or a session's line is only ever jumped to: the owner asked.
-                        Just ( stackId, _ ) ->
-                            Cmd.batch [ stepped, stopBefore msg, Cmd.map (\() -> NoOp) (jumpTo stackId) ]
-
-                        Nothing ->
-                            stepped
-
         unmarked : Model
         unmarked =
             { next | heldShift = HeldShift.unmarkChangedBoxes (boxText acted) (boxText next) acted.heldShift next.heldShift }
 
         marked : Model
         marked =
-            foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards unmarked)))))))
+            foldGoneFirstPrompts (dropGoneQuestion (settleWorkTab (closeRenameBoxIfGone (settleThreads model (markCards unmarked)))))
 
         timed : Cmd Msg
         timed =
             if asksReplyTime msg then
-                Cmd.batch [ cmd, Task.perform ReplyTimed Time.now ]
+                Cmd.batch [ stepped, Task.perform ReplyTimed Time.now ]
 
             else
-                cmd
+                stepped
     in
     ( { marked | history = ReportStep.historyWith (reportStep model msg) marked.history }
     , FeedTab.holdingFeed ( model.board, model.sync ) ( marked.board, marked.sync ) timed
     )
 
 
-{-| Lays the page out again when the message changed the marks, which hide and
-show cards, or the stacks shown as removed, whose line can go with no new board.
+{-| What the threads are given of the page.
 -}
-layoutAgainIfNeeded : Model -> Model -> Model
-layoutAgainIfNeeded before model =
-    if before.marks /= model.marks || removedStacks before /= removedStacks model then
-        layoutDrawn model
+threadsContext : Model -> Threads.Context
+threadsContext model =
+    { page = model.page
+    , screen = model.screen
+    , board = model.board
+    , sync = model.sync
+    , marks = model.marks
+    , renamingStack = Maybe.map .project model.renameBox == Just ""
+    }
 
-    else
-        model
 
-
-{-| Brings the layout up to the cards the page draws, so that the order the
-keyboard goes holds no hidden card. A stack shown as removed keeps its cards
-here, so that a refused remove finds them in their places.
+{-| The threads as the page shows them, with the press under way.
 -}
-layoutDrawn : Model -> Model
-layoutDrawn model =
+shownThreads : Model -> Threads.Shown Press.State
+shownThreads model =
+    Threads.shown (threadsContext model) model.threads model.pressed
+
+
+{-| Hands the threads their message.
+-}
+threadsStep : Threads.Msg -> Model -> ( Model, List (Effect Msg) )
+threadsStep threadsMsg model =
     let
-        layout : Layout
-        layout =
-            Layout.updateKeeping (removedStacks model) (List.map (drawnSession model) model.board.sessions) model.layout
+        ( threads, effects ) =
+            Threads.update (threadsContext model) threadsMsg model.threads
     in
-    { model | layout = layout, groupKeys = Layout.groupKeys model.groupKeys layout }
+    ( { model | threads = threads }, List.map (Effect.map ThreadsMsg) effects )
 
 
-{-| Brings the slots up to what the page now shows.
+{-| The page with this done to its threads.
 -}
-updateSlots : Model -> Model
-updateSlots model =
-    { model | slots = Slots.update (List.map (seenProject model) (shownLanes model)) model.slots }
+withThreads : (Threads.Context -> Threads.State -> Threads.State) -> Model -> Model
+withThreads change model =
+    { model | threads = change (threadsContext model) model.threads }
 
 
-seenProject : Model -> ( String, List ( String, Entry ) ) -> Slots.Seen
-seenProject model ( project, entries ) =
-    let
-        seenGroup : ( Card, List Card ) -> Slots.Seen
-        seenGroup ( first, cards ) =
-            Slots.Seen (groupKeyOf model first) (List.map (\c -> Slots.Seen c.id []) cards)
-
-        seenEntry : ( String, Entry ) -> Slots.Seen
-        seenEntry ( session, entry ) =
-            case entry of
-                Stacked _ groups ->
-                    Slots.Seen session (List.map seenGroup groups)
-
-                Gone _ ->
-                    Slots.Seen session []
-    in
-    Slots.Seen project (List.map seenEntry entries)
-
-
-{-| Drops the empty slots when the message put a board on the page and found no
-shown card focused: a card that is not drawn has no field to blur. With the
-rename box open on a stack they stay, as dropping one would move the stack and
-take the cursor from the box.
+{-| Brings the threads up to what the page now shows, given the page before the
+message.
 -}
-forgetSlots : Model -> Model -> Model
-forgetSlots before model =
-    if (before.focused |> Maybe.andThen (shownCard before)) == Nothing && Maybe.map .project model.renameBox /= Just "" && before.board /= model.board then
-        { model | slots = Slots.forget model.slots }
+settleThreads : Model -> Model -> Model
+settleThreads before =
+    withThreads (Threads.settle ( threadsContext before, before.threads ))
 
-    else
-        model
+
+{-| Takes the owner's attention off a card that goes, and opens the dialog of a
+lost thread when it was typed in.
+-}
+dropFocus : (Threads.State -> ( Threads.State, Maybe { sent : Bool } )) -> Model -> Model
+dropFocus drop model =
+    case drop model.threads of
+        ( threads, Just { sent } ) ->
+            { model
+                | threads = threads
+                , lost = LostThread.whenGone sent { board = model.board, typing = model.threads.typing, typed = model.threads.typed, lost = model.lost }
+            }
+
+        ( threads, Nothing ) ->
+            { model | threads = threads }
 
 
 {-| What the Work tab is given of the page.
@@ -1239,7 +1135,7 @@ closeRenameBoxIfGone model =
             WorkTab.workTree (workContext model) model.workTab
                 |> List.any (\p -> p.name == box.project && List.any (\n -> n.id == box.session) p.sessions)
     in
-    { model | renameBox = Rename.closeGoneRenameBox (hasStack model) hasLine model.renameBox }
+    { model | renameBox = Rename.closeGoneRenameBox (hasStack (shownThreads model)) hasLine model.renameBox }
 
 
 {-| What removing is given of the page.
@@ -1265,7 +1161,7 @@ gone.
 -}
 dropGoneQuestion : Model -> Model
 dropGoneQuestion model =
-    { model | removing = Removing.dropStaleQuestion (hasStack model) (removingContext model) model.removing }
+    { model | removing = Removing.dropStaleQuestion (hasStack (shownThreads model)) (removingContext model) model.removing }
 
 
 {-| The model with the saved question, read against its drawn board.
@@ -1312,7 +1208,7 @@ heldShiftStep heldShiftMsg model =
 -}
 foldGoneFirstPrompts : Model -> Model
 foldGoneFirstPrompts model =
-    { model | openMessages = LastMessages.forgetFirstPrompts (hasStack model) model.openMessages }
+    { model | openMessages = LastMessages.forgetFirstPrompts (hasStack (shownThreads model)) model.openMessages }
 
 
 {-| The writes that take storage from one model's two queues of changes to the
@@ -1339,7 +1235,7 @@ boxText model box =
                 Just open.text
 
             Nothing ->
-                Dict.get box model.typed
+                Dict.get box model.threads.typed
 
 
 {-| What a card's scroll gave back, as a message: a glide's measured offset.
@@ -1348,167 +1244,10 @@ glideMeasured : Maybe { card : String, offset : Maybe Float } -> Msg
 glideMeasured glide =
     case glide of
         Just { card, offset } ->
-            GlideMeasured card offset
+            ThreadsMsg (Threads.GlideMeasured card offset)
 
         Nothing ->
             NoOp
-
-
-{-| The card the message has the page scroll to and how, told from what handling
-it gave and the models before and after it: the one moved to with a key, answered
-or set aside, or reopened by an undo, or with a section just opened, the one a
-send moved on to, and the focused one once the board an answer or such a send
-waited for is shown.
--}
-cardToScroll : Msg -> List (Effect Msg) -> Model -> Model -> Maybe ( String, Motion )
-cardToScroll msg effects before after =
-    let
-        glided : Maybe String -> Maybe ( String, Motion )
-        glided =
-            Maybe.map (\card -> ( card, Glide ))
-
-        -- Drawing a section the model holds open fires DetailToggled too, which
-        -- opens nothing.
-        withMoreOpen : String -> Maybe ( String, Motion )
-        withMoreOpen card =
-            if Set.size after.open > Set.size before.open then
-                Just ( card, Jump )
-
-            else
-                Nothing
-
-        movedOn : () -> Maybe ( String, Motion )
-        movedOn () =
-            if List.any isOwners effects then
-                glided after.focused
-
-            else
-                Nothing
-
-        movedBySend : () -> Maybe ( String, Motion )
-        movedBySend () =
-            if before.focused /= after.focused then
-                glided after.focused
-
-            else
-                Nothing
-
-        shownAfterAnswer : () -> Maybe ( String, Motion )
-        shownAfterAnswer () =
-            if before.scrollPending && not after.scrollPending then
-                glided after.focused
-
-            else
-                Nothing
-    in
-    case msg of
-        CardMoved card ->
-            Just ( card, Jump )
-
-        AnswerPressed _ _ ->
-            movedOn ()
-
-        OptionKeyed _ _ ->
-            movedOn ()
-
-        LaterPressed _ ->
-            movedOn ()
-
-        ParkKeyed _ ->
-            movedOn ()
-
-        TypedUsed _ ->
-            movedOn ()
-
-        TypedKeyed _ ->
-            movedOn ()
-
-        SendPressed _ ->
-            movedBySend ()
-
-        SendKeyed _ ->
-            movedBySend ()
-
-        UndoKeyed ->
-            undoOf before |> Maybe.andThen Tuple.first |> glided
-
-        DetailsKeyed card ->
-            withMoreOpen card
-
-        DetailToggled card _ _ ->
-            withMoreOpen card
-
-        OptionDetailsKeyed card option ->
-            if Dict.get card after.optionDetails == Just option then
-                Just ( card, Jump )
-
-            else
-                Nothing
-
-        BoardLoaded _ _ ->
-            shownAfterAnswer ()
-
-        BoardChanged _ _ ->
-            shownAfterAnswer ()
-
-        _ ->
-            Nothing
-
-
-{-| The element ids of the sections of a card that the message opened, told from
-the models before and after it, in the page's order: the details that it newly
-opened, or the box of an option's details that it showed.
--}
-openedSections : Msg -> Model -> Model -> List String
-openedSections msg before after =
-    let
-        newDetails : String -> List String
-        newDetails card =
-            let
-                opened : Set ( String, String )
-                opened =
-                    Set.diff after.open before.open
-            in
-            shownCard after card
-                |> Maybe.map .details
-                |> Maybe.withDefault []
-                |> List.indexedMap Tuple.pair
-                |> List.filter (\( _, detail ) -> Set.member ( card, detail.title ) opened)
-                |> List.map (\( index, _ ) -> CardView.detailId card index)
-    in
-    case msg of
-        DetailsKeyed card ->
-            newDetails card
-
-        DetailToggled card _ _ ->
-            newDetails card
-
-        OptionDetailsKeyed card option ->
-            if Dict.get card after.optionDetails == Just option then
-                [ CardView.optionDetailsId card ]
-
-            else
-                []
-
-        _ ->
-            []
-
-
-{-| The id of the stack or Work line the message has the page scroll to and
-how: the successor's stack, when the owner follows a replaced session's mark to
-it, and a session's line, when the owner presses its name in the backlog.
--}
-stackToScroll : Msg -> Maybe ( String, Motion )
-stackToScroll msg =
-    case msg of
-        SuccessorPressed session ->
-            Just ( "stack-" ++ session, Jump )
-
-        WorkSessionPressed project session ->
-            Just ( workLineId project session, Jump )
-
-        _ ->
-            Nothing
 
 
 {-| The writes to the storage of what is not yet sent that the message causes.
@@ -1525,35 +1264,6 @@ unsentWritesFor model msg =
 unsentWrites : Model -> Model -> List Encode.Value
 unsentWrites before after =
     queueWrites before after ++ Start.writes before.start.form after.start.form
-
-
-{-| A card key ends a press under way. A drag sends no mouseup, so the press
-would otherwise hold folded a parked card that the keyboard moves to. It is
-apart from `step`, whose own moves to a card must keep the press of a click.
--}
-endPressOnKey : Msg -> Model -> Model
-endPressOnKey msg model =
-    case msg of
-        CardMoved _ ->
-            { model | pressed = Nothing }
-
-        TypeKeyed _ ->
-            { model | pressed = Nothing }
-
-        OptionKeyed _ _ ->
-            { model | pressed = Nothing }
-
-        ParkKeyed _ ->
-            { model | pressed = Nothing }
-
-        TypedKeyed _ ->
-            { model | pressed = Nothing }
-
-        UndoKeyed ->
-            { model | pressed = Nothing }
-
-        _ ->
-            model
 
 
 {-| How a report lists the message, given the page before it. Polling and
@@ -1577,32 +1287,11 @@ reportStep model msg =
         BoardUnchanged ->
             ReportStep.Unlisted "BoardUnchanged"
 
-        AnswerPressed _ _ ->
-            ReportStep.Listed "AnswerPressed"
-
-        LaterPressed _ ->
-            ReportStep.Listed "LaterPressed"
-
-        TypedChanged _ _ ->
-            ReportStep.Typing "TypedChanged"
-
-        TypedUsed _ ->
-            ReportStep.Listed "TypedUsed"
-
-        TypedKeyed _ ->
-            ReportStep.Listed "TypedKeyed"
-
-        SendPressed _ ->
-            ReportStep.Listed "SendPressed"
-
-        SendKeyed _ ->
-            ReportStep.Listed "SendKeyed"
+        ThreadsMsg threadsMsg ->
+            Threads.reportStep threadsMsg
 
         RemovingMsg removingMsg ->
             Removing.reportStep removingMsg
-
-        SuccessorPressed _ ->
-            ReportStep.Listed "SuccessorPressed"
 
         Tick ->
             ReportStep.Unlisted "Tick"
@@ -1619,15 +1308,6 @@ reportStep model msg =
         ReplyTimed _ ->
             ReportStep.Unlisted "ReplyTimed"
 
-        DetailToggled _ _ _ ->
-            ReportStep.Listed "DetailToggled"
-
-        BriefingToggled _ _ _ ->
-            ReportStep.Listed "BriefingToggled"
-
-        WaitingToggled _ _ ->
-            ReportStep.Listed "WaitingToggled"
-
         LastMessagesMsg lastMessagesMsg ->
             LastMessages.reportStep lastMessagesMsg
 
@@ -1643,50 +1323,11 @@ reportStep model msg =
         RenameMsg renameMsg ->
             Rename.reportStep renameMsg
 
-        CardFocused _ ->
-            ReportStep.Listed "CardFocused"
-
-        CardMoved _ ->
-            ReportStep.Listed "CardMoved"
-
-        GlideMeasured _ _ ->
-            ReportStep.Unlisted "GlideMeasured"
-
-        OptionKeyed _ _ ->
-            ReportStep.Listed "OptionKeyed"
-
-        ParkKeyed _ ->
-            ReportStep.Listed "ParkKeyed"
-
-        UndoKeyed ->
-            ReportStep.Listed "UndoKeyed"
-
         ChangeReplied _ _ ->
             ReportStep.Listed "ChangeReplied"
 
         RetryTicked ->
             ReportStep.Unlisted "RetryTicked"
-
-        DetailsKeyed _ ->
-            ReportStep.Listed "DetailsKeyed"
-
-        OptionDetailsKeyed _ _ ->
-            ReportStep.Listed "OptionDetailsKeyed"
-
-        TypeKeyed _ ->
-            ReportStep.Listed "TypeKeyed"
-
-        TypingLeft _ ->
-            ReportStep.Listed "TypingLeft"
-
-        ChipPressed _ ->
-            ReportStep.Listed "ChipPressed"
-
-        FieldFocused _ ->
-            ReportStep.Listed "FieldFocused"
-
-        FieldBlurred _ ->
-            ReportStep.Listed "FieldBlurred"
 
         ReporterMsg reporterMsg ->
             Reporter.reportStep reporterMsg
@@ -1699,12 +1340,6 @@ reportStep model msg =
 
         PanelsMsg panelsMsg ->
             Panels.reportStep panelsMsg
-
-        EarlierPressed _ _ ->
-            ReportStep.Listed "EarlierPressed"
-
-        EarlierLoaded _ _ ->
-            ReportStep.Listed "EarlierLoaded"
 
         BeadTitlesMsg beadTitlesMsg ->
             BeadTitles.reportStep beadTitlesMsg
@@ -1809,7 +1444,7 @@ openTab { screen, fromTop } model =
                 model
 
             else
-                { model | screen = screen, typing = Nothing, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
+                { model | screen = screen, threads = Threads.leaveTyping model.threads, pressed = Nothing, beadTitles = BeadTitles.endHover model.beadTitles, backlogTab = BacklogTab.closeChoices model.backlogTab }
     in
     ( shown
     , Do (Ports.showScreen { from = model.screen, to = screen, fromTop = fromTop })
@@ -1822,230 +1457,12 @@ openTab { screen, fromTop } model =
     )
 
 
-answerFieldId : String -> String
-answerFieldId card =
-    "answer-" ++ card
-
-
-{-| Typing carries on only when focus lands on the card being typed in.
--}
-typingAfterFocus : String -> Maybe String -> Maybe String
-typingAfterFocus card typing =
-    if typing == Just card then
-        typing
-
-    else
-        Nothing
-
-
-{-| After an answer, focus moves to the card after the answered one, or to the
-answered one when there is none after it.
--}
-moveOn : String -> Model -> Model
-moveOn card model =
-    let
-        moved : Model
-        moved =
-            focusCard (Maybe.withDefault card (cardAfter { model | focused = Just card } 1)) model
-    in
-    { moved | scrollPending = True }
-
-
-{-| Sends a pick or a park, however it was made, and moves on from its card.
-A click leaves the browser's focus on its button, which would pull focus back
-or send again, so the card's buttons are blurred.
--}
-sendAndMoveOn : Change.Action -> String -> Model -> ( Model, List (Effect Msg) )
-sendAndMoveOn action card model =
-    ( moveOn card model
-    , Made { card = card, action = action, shown = shownOn model card } :: blurButtons card model
-    )
-
-
-{-| Sends the session's answered cards. When that changes the card the owner is
-on, it ends any typing, blurs the buttons of the card moved from, as
-sendAndMoveOn does, and has the scroll to the new card wait for a board shown
-once the sent cards have left the page.
--}
-sendStackAndMoveOn : String -> Model -> ( Model, List (Effect Msg) )
-sendStackAndMoveOn session model =
-    case cardsToSend model session of
-        Just cards ->
-            let
-                sent : Effect Msg
-                sent =
-                    Made (Change.draft (Change.Send { session = session, cards = cards }))
-
-                active : Maybe String
-                active =
-                    activeAfterSend (cardIdsOf session model.board)
-                        (List.map (drawnCard model) (shownCardsInOrder model))
-                        model.focused
-            in
-            if active == model.focused then
-                ( model, [ sent ] )
-
-            else
-                ( { model | focused = active, typing = Nothing, scrollPending = True, scrollAwaitsSend = Just session }
-                , sent
-                    :: (model.focused
-                            |> Maybe.map (\card -> blurButtons card model)
-                            |> Maybe.withDefault []
-                       )
-                )
-
-        Nothing ->
-            ( model, [ Acted ] )
-
-
-{-| The card to be on after a send of the stack with these cards, given the
-shown cards as drawn, in page order: the owner's card while it is open or in
-another stack, else the first open card from the top of the sent stack on, going
-on from the top of the page; none when no card is open.
--}
-activeAfterSend : List String -> List Card -> Maybe String -> Maybe String
-activeAfterSend stackCards shown focused =
-    let
-        isOpen : Card -> Bool
-        isOpen card =
-            card.status == Open
-
-        isInStack : Card -> Bool
-        isInStack card =
-            List.member card.id stackCards
-
-        isKept : Card -> Bool
-        isKept card =
-            Just card.id == focused && (isOpen card || not (isInStack card))
-
-        fromSentStack : () -> List Card
-        fromSentStack () =
-            shown
-                |> List.indexedMap Tuple.pair
-                |> List.filter (Tuple.second >> isInStack)
-                |> List.head
-                |> Maybe.map (\( top, _ ) -> List.drop top shown)
-                |> Maybe.withDefault shown
-    in
-    if List.any isKept shown then
-        focused
-
-    else
-        (fromSentStack () ++ shown)
-            |> List.filter isOpen
-            |> List.head
-            |> Maybe.map .id
-
-
-cardIdsOf : String -> Board -> List String
-cardIdsOf session board =
-    cardsOf { board | sessions = List.filter (\s -> s.session == session) board.sessions }
-        |> List.map .id
-
-
-blurButtons : String -> Model -> List (Effect msg)
-blurButtons card model =
-    shownCard model card
-        |> Maybe.map CardView.buttonIds
-        |> Maybe.withDefault []
-        |> List.map (Dom.blur >> Task.attempt (\_ -> ()) >> Do)
-
-
-{-| Leaves the page as it is when a pending Send has locked the card.
--}
-unlessLocked : String -> (Model -> ( Model, List (Effect Msg) )) -> Model -> ( Model, List (Effect Msg) )
-unlessLocked card act model =
-    if isLocked model card then
-        ( model, [] )
-
-    else
-        act model
-
-
-{-| Fills the card's box and puts the cursor in it.
--}
-typeIn : String -> Model -> ( Model, List (Effect Msg) )
-typeIn card model =
-    ( fillBox card { model | focused = Just card, typing = Just card }
-    , [ Do (Task.attempt (\_ -> ()) (Dom.focus (answerFieldId card))) ]
-    )
-
-
-{-| Puts the card's typed answer back in its box, to be edited. A box keeps any
-text it holds, and a locked card's gets none.
--}
-fillBox : String -> Model -> Model
-fillBox card model =
-    if typedIn model card /= "" || isLocked model card then
-        model
-
-    else
-        case Maybe.map (drawnCard model >> answerOf) (shownCard model card) of
-            Just (CardView.Typed answer) ->
-                { model | typed = Dict.insert card answer model.typed }
-
-            _ ->
-                model
-
-
-{-| Sends the typed answer and moves on, leaving the field. A blank field only
-clears it.
--}
-useTyped : String -> Model -> ( Model, List (Effect Msg) )
-useTyped card model =
-    let
-        emptied : Model
-        emptied =
-            { model | typed = Dict.remove card model.typed }
-    in
-    case typedAnswer model card of
-        Nothing ->
-            ( emptied, [] )
-
-        Just answer ->
-            let
-                ( moved, sendAndBlur ) =
-                    sendAndMoveOn (Change.Typed answer) card model
-            in
-            ( { moved | typed = emptied.typed, typing = Nothing }
-            , sendAndBlur ++ [ Do (Task.attempt (\_ -> ()) (Dom.blur (answerFieldId card))) ]
-            )
-
-
-{-| Whether the message brings a board from a successful read.
--}
-isBoardLoad : Msg -> Bool
-isBoardLoad msg =
-    case msg of
-        BoardLoaded _ (Ok _) ->
-            True
-
-        BoardChanged _ _ ->
-            True
-
-        _ ->
-            False
-
-
-{-| Stops a glide under way ahead of a move by a key or click, so that it does
-not run on while the page is measured. The scroll a board brings does not: the
-browser turns the glide to the new offset, and a stop would stutter it.
--}
-stopBefore : Msg -> Cmd Msg
-stopBefore msg =
-    if isBoardLoad msg then
-        Cmd.none
-
-    else
-        Ports.glide Nothing
-
-
 {-| Puts the board on the page, which ends the wait of a scroll pending on it,
 unless the scroll waits for a send whose cards are still on the page. The marks
 are brought up to the board before it is laid out, so that a card they no longer
 hide takes its place in the same pass as the board's new cards, not after them.
 -}
-showBoard : Maybe String -> Board -> Model -> Model
+showBoard : Maybe String -> Board -> Model -> ( Model, List (Effect Msg) )
 showBoard tag board model =
     let
         sync : Sync.Queue
@@ -2054,85 +1471,16 @@ showBoard tag board model =
 
         followed : Model
         followed =
-            { model | workTab = WorkTab.followBoard board model.workTab }
+            { model | workTab = WorkTab.followBoard board model.workTab, threads = Threads.stillWaiting board model.threads }
+
+        shown : Model
+        shown =
+            dropFocus (Threads.dropGoneFocus board) (withThreads Threads.layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing })))
+
+        ( threads, scrolls ) =
+            Threads.endScrollWait (threadsContext shown) shown.threads
     in
-    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing }))))
-
-
-{-| Ends the wait of a pending scroll, unless the send it waits for is still
-pending and the page still draws one of its cards.
--}
-endScrollWait : Model -> Model
-endScrollWait model =
-    if Maybe.map (isSendOnPage model) model.scrollAwaitsSend == Just True then
-        model
-
-    else
-        { model | scrollPending = False, scrollAwaitsSend = Nothing }
-
-
-{-| Whether the session's Send is pending and the page still draws one of its
-cards, neither sent nor withdrawn.
--}
-isSendOnPage : Model -> String -> Bool
-isSendOnPage model session =
-    let
-        sending : List String
-        sending =
-            Maybe.withDefault [] (Sync.sending session model.sync)
-    in
-    cardsOf model.board
-        |> List.any (\card -> List.member card.id sending && not (Board.isGone (drawnCard model card)))
-
-
-{-| Takes the owner's attention off a card of the session; what is typed stays.
--}
-leaveSession : String -> Model -> Model
-leaveSession session model =
-    let
-        isTheirs : String -> Bool
-        isTheirs id =
-            model.board.sessions
-                |> List.filter (\s -> s.session == session)
-                |> List.concatMap .cards
-                |> List.any (\c -> c.id == id)
-    in
-    if Maybe.map isTheirs model.focused == Just True then
-        { model | focused = Nothing, typing = Nothing }
-
-    else
-        model
-
-
-{-| Clears focus and typing when the changes remove the focused card's session,
-which opens the dialog for a card typed in, as a whole board without it does.
--}
-dropRemovedFocus : Board -> Model -> Model
-dropRemovedFocus changes model =
-    let
-        left : Model
-        left =
-            changes.sessions
-                |> List.filter .removed
-                |> List.foldl (\s -> leaveSession s.session) model
-    in
-    if left.typing == model.typing then
-        left
-
-    else
-        { left | lost = LostThread.whenGone False model }
-
-
-{-| The sessions with an open message that the board shows still waiting, so
-that the message of a later wait starts folded.
--}
-stillWaiting : Board -> Set String -> Set String
-stillWaiting board openWaiting =
-    board.sessions
-        |> List.filter (\session -> session.waiting /= Nothing)
-        |> List.map .session
-        |> Set.fromList
-        |> Set.intersect openWaiting
+    ( { shown | threads = threads }, scrolls )
 
 
 {-| Places held refusals on the page's board; notes why the rest did not apply.
@@ -2190,10 +1538,11 @@ step msg model =
         TabOpened screen ->
             openTab { screen = screen, fromTop = False } model
 
-        WorkSessionPressed project _ ->
+        WorkSessionPressed project session ->
             -- From the top: a line that has gone by the time of the press then
             -- leaves Work at its top, not where it was left.
             openTab { screen = "work", fromTop = True } { model | workTab = WorkTab.unfold project model.workTab }
+                |> Tuple.mapSecond (\effects -> effects ++ moveTo (Scroll.Element (workLineId project session)) Jump)
 
         ClockRead offset ->
             ( { model | connection = Connection.clockRead offset model.connection }, [] )
@@ -2208,38 +1557,11 @@ step msg model =
         ReloadPressed ->
             ( model, [ Do Browser.Navigation.reload ] )
 
-        CardFocused card ->
-            ( focusCard card model, [] )
+        ThreadsMsg threadsMsg ->
+            threadsStep threadsMsg model
 
         PressMsg pressMsg ->
             pressStep pressMsg model
-
-        CardMoved card ->
-            ( focusCard card model, [] )
-
-        GlideMeasured card offset ->
-            ( model
-            , if model.screen == "board" && model.focused == Just card then
-                [ Do (Ports.glide offset) ]
-
-              else
-                []
-            )
-
-        AnswerPressed card answer ->
-            unlessLocked card (sendAndMoveOn (Change.Pick answer) card) model
-
-        OptionKeyed card option ->
-            unlessLocked card (sendAndMoveOn (Change.Pick option) card) model
-
-        LaterPressed card ->
-            unlessLocked card (sendAndMoveOn Change.Park card) model
-
-        ParkKeyed card ->
-            unlessLocked card (sendAndMoveOn Change.Park card) model
-
-        UndoKeyed ->
-            ( model, [ TakeBack ] )
 
         ChangeReplied id reply ->
             case Start.reply id reply model.start.form of
@@ -2288,20 +1610,11 @@ step msg model =
                 ++ List.map (Effect.map ReporterMsg) reportEffects
             )
 
-        SendPressed session ->
-            sendStackAndMoveOn session model
-
-        SendKeyed session ->
-            sendStackAndMoveOn session model
-
         RemovingMsg removingMsg ->
             removingStep removingMsg model
 
         SchedulerPressed on ->
             ( model, [ Made (Change.draft (Change.SwitchScheduler { on = on })) ] )
-
-        SuccessorPressed _ ->
-            ( model, [] )
 
         WorkTabMsg tabMsg ->
             workTabStep tabMsg model
@@ -2312,94 +1625,11 @@ step msg model =
         FeedTabMsg tabMsg ->
             ( model, List.map (Effect.map FeedTabMsg) (FeedTab.update tabMsg) )
 
-        DetailsKeyed card ->
-            let
-                keys : List ( String, String )
-                keys =
-                    shownCard model card
-                        |> Maybe.map (.details >> List.map (\d -> ( card, d.title )))
-                        |> Maybe.withDefault []
-            in
-            if List.all (\key -> Set.member key model.open) keys then
-                ( { model | open = List.foldl Set.remove model.open keys }, [] )
-
-            else
-                ( { model | open = List.foldl Set.insert model.open keys }, [] )
-
-        OptionDetailsKeyed card option ->
-            if Dict.get card model.optionDetails == Just option then
-                ( { model | optionDetails = Dict.remove card model.optionDetails }, [] )
-
-            else
-                ( { model | optionDetails = Dict.insert card option model.optionDetails }, [] )
-
-        TypeKeyed card ->
-            unlessLocked card (typeIn card) model
-
-        ChipPressed card ->
-            unlessLocked card (typeIn card) model
-
-        TypingLeft card ->
-            ( { model | typing = Nothing }
-            , [ Do (Task.attempt (\_ -> ()) (Dom.blur (answerFieldId card))) ]
-            )
-
-        FieldFocused card ->
-            let
-                inField : Model
-                inField =
-                    { model | focused = Just card, typing = Just card }
-            in
-            -- An emptied box stays empty, as coming back to the window gives it
-            -- the cursor too.
-            if Dict.get card model.typed == Just "" then
-                ( inField, [] )
-
-            else
-                ( fillBox card inField, [] )
-
-        FieldBlurred card ->
-            if model.typing == Just card then
-                ( { model | typing = Nothing }, [] )
-
-            else
-                ( model, [] )
-
         HeldShiftMsg heldShiftMsg ->
             heldShiftStep heldShiftMsg model
 
-        DetailToggled card title isOpen ->
-            if isOpen then
-                ( { model | open = Set.insert ( card, title ) model.open }, [] )
-
-            else
-                ( { model | open = Set.remove ( card, title ) model.open }, [] )
-
-        BriefingToggled session source isOpen ->
-            if isOpen then
-                ( { model | openBriefings = Set.insert ( session, source ) model.openBriefings }, [] )
-
-            else
-                ( { model | openBriefings = Set.remove ( session, source ) model.openBriefings }, [] )
-
-        WaitingToggled session isOpen ->
-            if isOpen then
-                ( { model | openWaiting = Set.insert session model.openWaiting }, [] )
-
-            else
-                ( { model | openWaiting = Set.remove session model.openWaiting }, [] )
-
         LastMessagesMsg lastMessagesMsg ->
             lastMessagesStep lastMessagesMsg model
-
-        TypedChanged card text ->
-            ( { model | typed = Dict.insert card text model.typed }, [] )
-
-        TypedUsed card ->
-            unlessLocked card (useTyped card) model
-
-        TypedKeyed card ->
-            unlessLocked card (useTyped card) model
 
         KeyListToggled ->
             ( { model | keyList = not model.keyList }, [] )
@@ -2441,18 +1671,6 @@ step msg model =
                     Panels.update { page = model.page } panelsMsg model.panels
             in
             ( { model | panels = panels }, List.map (Effect.map PanelsMsg) effects )
-
-        EarlierPressed card earlier ->
-            if Dict.member card model.earlier then
-                ( { model | earlier = Dict.remove card model.earlier }, [] )
-
-            else
-                ( { model | earlier = Dict.insert card CardView.EarlierLoading model.earlier }
-                , [ Ask (Api.earlierCardRequest model.page earlier) (Api.earlierCardResult >> EarlierLoaded card) ]
-                )
-
-        EarlierLoaded card result ->
-            ( { model | earlier = withEarlierResult card result model.earlier }, [] )
 
         BeadTitlesMsg beadTitlesMsg ->
             beadTitlesStep (BeadTitles.update (titlesContext model) beadTitlesMsg) model
@@ -2574,7 +1792,7 @@ takeChangeReply id reply model =
             let
                 answered : Model
                 answered =
-                    keepRefusedTyping reply replied { model | sync = queue }
+                    { model | sync = queue, threads = Threads.keepRefusedTyping reply replied model.threads }
             in
             -- Before the first board nothing says what is on it.
             ( if model.board.seq > 0 then
@@ -2598,13 +1816,6 @@ takeChangeReply id reply model =
             ( { model | priorities = priorities }, asksFor (priorityAsk model.page) next )
 
 
-{-| The model with the owner's attention on that card.
--}
-focusCard : String -> Model -> Model
-focusCard card model =
-    { model | focused = Just card, typing = typingAfterFocus card model.typing }
-
-
 {-| Takes in a reply that carries the board, and tells the shell the board has
 been read.
 -}
@@ -2622,8 +1833,7 @@ takeBoardAndAsk msg model =
 takeReplyAndAsk : Msg -> Model -> ( Model, List (Effect Msg) )
 takeReplyAndAsk msg model =
     let
-        taken : Model
-        taken =
+        ( taken, scrolls ) =
             takeReply msg model
 
         ( asked, asks ) =
@@ -2638,7 +1848,7 @@ takeReplyAndAsk msg model =
                 _ ->
                     []
     in
-    ( asked, asks ++ waits )
+    ( asked, asks ++ waits ++ scrolls )
 
 
 {-| Hands the bead titles one of their steps.
@@ -2654,7 +1864,7 @@ beadTitlesStep change model =
 
 titlesContext : Model -> BeadTitles.Context
 titlesContext model =
-    { page = model.page, prefixes = model.board.prefixes, sources = shownSources model }
+    { page = model.page, prefixes = model.board.prefixes, sources = shownSources (shownThreads model) }
 
 
 beadHovered : String -> String -> RichView.Anchor -> Msg
@@ -2667,10 +1877,10 @@ beadHoverEnded =
     BeadTitlesMsg BeadTitles.BeadHoverEnded
 
 
-{-| What a board reply changes. It makes no request: the title to ask for is
-read from its result.
+{-| What a board reply changes, and the scroll that waited for it. It makes no
+request: the title to ask for is read from its result.
 -}
-takeReply : Msg -> Model -> Model
+takeReply : Msg -> Model -> ( Model, List (Effect Msg) )
 takeReply msg model =
     case msg of
         BoardLoaded tag (Ok board) ->
@@ -2695,13 +1905,13 @@ takeReply msg model =
             -- A whole board at the page's seq can still be another log's, which
             -- its tag shows.
             if board.seq == model.board.seq && board.home == model.board.home && board.units == model.board.units && board.running == model.board.running && board.prefixes == model.board.prefixes && board.notifications == model.board.notifications && board.schedulerOn == model.board.schedulerOn && board.schedulerRuns == model.board.schedulerRuns && board.feed == model.board.feed && board.reports == model.board.reports && not (tagsDiffer model.boardTag tag) then
-                noteHeldRefusals { held | boardTag = tag }
+                ( noteHeldRefusals { held | boardTag = tag }, [] )
 
             else
-                showBoard tag board (dropMissingFocus board { held | boardRestored = False })
+                showBoard tag board (dropFocus (Threads.dropMissingFocus board) { held | boardRestored = False })
 
         BoardLoaded _ (Err error) ->
-            { model | connection = Connection.failure error model.connection }
+            ( { model | connection = Connection.failure error model.connection }, [] )
 
         BoardChanged tag changes ->
             let
@@ -2710,13 +1920,13 @@ takeReply msg model =
                     { model | connection = Connection.success model.connection }
             in
             if isStale changes model.board then
-                replied
+                ( replied, [] )
 
             else
-                showBoard tag (Board.merge changes model.board) (dropRemovedFocus changes replied)
+                showBoard tag (Board.merge changes model.board) (dropFocus (Threads.dropRemovedFocus changes model.board) replied)
 
         _ ->
-            model
+            ( model, [] )
 
 
 {-| Hands the reporter its message.
@@ -2890,43 +2100,6 @@ storageMsg =
     Reporter.reportStoredMsg >> Maybe.map ReporterMsg >> Maybe.withDefault NoOp
 
 
-{-| A refused typed answer goes back in its field, unless the owner has typed
-there since.
--}
-keepRefusedTyping : Change.Reply -> Change.Change -> Model -> Model
-keepRefusedTyping reply replied model =
-    case ( reply, replied.action ) of
-        ( Change.Refused _, Change.Typed answer ) ->
-            if String.trim (Maybe.withDefault "" (Dict.get replied.card model.typed)) == "" then
-                { model | typed = Dict.insert replied.card answer model.typed }
-
-            else
-                model
-
-        _ ->
-            model
-
-
-{-| What is typed for the card; a blank answer is none, and changes nothing.
--}
-typedAnswer : Model -> String -> Maybe String
-typedAnswer model card =
-    Dict.get card model.typed
-        |> Maybe.andThen
-            (\answer ->
-                if String.trim answer == "" then
-                    Nothing
-
-                else
-                    Just answer
-            )
-
-
-undoOf : Model -> Maybe ( Maybe String, ( Sync.Queue, Maybe Change.Change ) )
-undoOf model =
-    Sync.undo model.page model.board.undo (shownOn model) model.sync
-
-
 {-| The page a report saved, its screen with it, kept on this page's id and the
 state the model does not encode (the bead requests made and in flight), listing
 the steps the report names.
@@ -3045,27 +2218,13 @@ encodeModelWithBoard board model =
     Encode.object
         (( "page", Encode.string model.page )
             :: board
-            ++ [ ( "typed", Encode.dict identity Encode.string model.typed )
-               , ( "open"
-                 , Encode.set
-                    (\( card, title ) -> Encode.object [ ( "card", Encode.string card ), ( "title", Encode.string title ) ])
-                    model.open
-                 )
-               , ( "optionDetails", Encode.dict identity Encode.string model.optionDetails )
-               , ( "focused", encodeMaybe model.focused )
-               , ( "typing", encodeMaybe model.typing )
-               ]
+            ++ Threads.encode model.threads
             ++ Panels.encode model.panels
-            ++ [ ( "scrollPending", Encode.bool model.scrollPending )
-               , ( "keyList", Encode.bool model.keyList )
-               ]
+            ++ [ ( "keyList", Encode.bool model.keyList ) ]
             ++ Reporter.encodeReports model.reporter
             ++ Press.encodePressed model.pressed
             ++ WorkTab.encode (workContext model) model.workTab
-            ++ encodeOpenBriefings model.openBriefings
-            ++ encodeOpenWaiting model.openWaiting
             ++ LastMessages.encodeOpenMessages model.openMessages
-            ++ encodeLayout model.layout
             ++ BeadTitles.encode model.beadTitles
             ++ encodeSync model.sync
             ++ encodePriorities model.priorities
@@ -3077,21 +2236,9 @@ encodeModelWithBoard board model =
             ++ encodeBoardArrived model.board.seq model.boardArrived
             ++ StartForm.encode model.start
             ++ Removing.encodeRemoving model.removing
-            ++ encodeScrollAwaitsSend model.scrollAwaitsSend
             ++ LostThread.encodeLost model.lost
-            ++ encodeOpenQuotes model.earlier
             ++ Rename.encodeRenameBox model.renameBox
         )
-
-
-{-| The send a scroll waits for; nothing when none is, as a page saved before
-it.
--}
-encodeScrollAwaitsSend : Maybe String -> List ( String, Encode.Value )
-encodeScrollAwaitsSend awaited =
-    awaited
-        |> Maybe.map (\session -> [ ( "scrollAwaitsSend", Encode.string session ) ])
-        |> Maybe.withDefault []
 
 
 {-| That an empty log's board has been read. A seq above 0 says by itself that a
@@ -3154,45 +2301,6 @@ encodeConnection connection =
         |> Maybe.withDefault []
 
 
-{-| The order the page keeps; nothing when none, as a page saved before it.
--}
-encodeLayout : Layout -> List ( String, Encode.Value )
-encodeLayout layout =
-    if List.isEmpty layout then
-        []
-
-    else
-        [ ( "layout", Layout.encode layout ) ]
-
-
-{-| The open briefings; nothing when none is, as a page saved before them.
--}
-encodeOpenBriefings : Set ( String, String ) -> List ( String, Encode.Value )
-encodeOpenBriefings openBriefings =
-    if Set.isEmpty openBriefings then
-        []
-
-    else
-        [ ( "openBriefings"
-          , Encode.set
-                (\( session, source ) -> Encode.object [ ( "session", Encode.string session ), ( "source", Encode.string source ) ])
-                openBriefings
-          )
-        ]
-
-
-{-| The sessions with an open waiting message; nothing when none is, as a page
-saved before them.
--}
-encodeOpenWaiting : Set String -> List ( String, Encode.Value )
-encodeOpenWaiting openWaiting =
-    if Set.isEmpty openWaiting then
-        []
-
-    else
-        [ ( "openWaiting", Encode.set Encode.string openWaiting ) ]
-
-
 {-| Reads back what encodeModel wrote, with an empty history, a closed reporter
 and no bead requests in flight; a page saved before bead titles reads none, and
 one saved before the backlog is the board's.
@@ -3200,30 +2308,22 @@ one saved before the backlog is the board's.
 modelDecoder : Decoder Model
 modelDecoder =
     Decode.succeed
-        (\page board typed open workTab optionDetails focused typing panels scrollPending keyList beadTitles savedLayout queue connection reporter openBriefings openWaiting pressed push heldShift screen backlogTab boardArrived priorities start removing openMessages scrollAwaitsSend lost earlier renameBox ->
+        (\page board threads workTab panels keyList beadTitles queue connection reporter pressed push heldShift screen backlogTab boardArrived priorities start removing openMessages lost renameBox ->
             settleWorkTab <|
-                updateSlots <|
-                    layoutDrawn <|
+                withThreads Threads.updateSlots <|
+                    withThreads Threads.layoutDrawn <|
                         withQuestion removing <|
                             markCards
                                 { page = page
                                 , screen = screen
                                 , board = board
                                 , backlogTab = backlogTab
-                                , layout = Maybe.withDefault Layout.empty savedLayout
-                                , slots = []
+                                , threads = threads
                                 , workTab = workTab
                                 , renameBox = renameBox
-                                , groupKeys = Dict.empty
                                 , boardTag = Nothing
                                 , boardRestored = False
                                 , boardArrived = boardArrived || board.seq > 0
-                                , typed = typed
-                                , open = open
-                                , optionDetails = optionDetails
-                                , earlier = earlier
-                                , focused = focused
-                                , typing = typing
                                 , pressed = pressed
                                 , history = []
                                 , restoring = Nothing
@@ -3231,11 +2331,7 @@ modelDecoder =
                                 , reporter = reporter
                                 , panels = panels
                                 , beadTitles = beadTitles
-                                , openBriefings = openBriefings
-                                , openWaiting = openWaiting
                                 , openMessages = openMessages
-                                , scrollPending = scrollPending
-                                , scrollAwaitsSend = scrollAwaitsSend
                                 , keyList = keyList
                                 , sync = queue
                                 , marks = Dict.empty
@@ -3255,36 +2351,14 @@ modelDecoder =
         )
         |> andMap (Decode.field "page" Decode.string)
         |> andMap (Decode.field "board" Board.decoder)
-        |> andMap (Decode.field "typed" (Decode.dict Decode.string))
-        |> andMap
-            (Decode.field "open"
-                (Decode.map Set.fromList
-                    (Decode.list (Decode.map2 Tuple.pair (Decode.field "card" Decode.string) (Decode.field "title" Decode.string)))
-                )
-            )
+        |> andMap Threads.decoder
         |> andMap WorkTab.decoder
-        |> andMap (Decode.field "optionDetails" (Decode.dict Decode.string))
-        |> andMap (Decode.field "focused" (Decode.nullable Decode.string))
-        |> andMap (Decode.field "typing" (Decode.nullable Decode.string))
         |> andMap Panels.decoder
-        |> andMap (Decode.oneOf [ Decode.field "scrollPending" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.oneOf [ Decode.field "keyList" Decode.bool, Decode.succeed False ])
         |> andMap BeadTitles.decoder
-        -- A report saved before the layout was kept has none: today's order is the deliberate fallback.
-        |> andMap (Decode.oneOf [ Decode.field "layout" (Decode.map Just Layout.decoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "sync" Sync.decoder, Decode.succeed Sync.empty ])
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
         |> andMap Reporter.decoder
-        |> andMap
-            (Decode.oneOf
-                [ Decode.field "openBriefings"
-                    (Decode.map Set.fromList
-                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "source" Decode.string)))
-                    )
-                , Decode.succeed Set.empty
-                ]
-            )
-        |> andMap (Decode.oneOf [ Decode.field "openWaiting" (Decode.map Set.fromList (Decode.list Decode.string)), Decode.succeed Set.empty ])
         |> andMap Press.decoder
         |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
         |> andMap HeldShift.decoder
@@ -3295,52 +2369,8 @@ modelDecoder =
         |> andMap StartForm.decoder
         |> andMap Removing.savedRemovingDecoder
         |> andMap LastMessages.decoder
-        |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
         |> andMap LostThread.decoder
-        |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
         |> andMap Rename.decoder
-
-
-{-| Nothing is written when no quote is open.
--}
-encodeOpenQuotes : Dict String CardView.Earlier -> List ( String, Encode.Value )
-encodeOpenQuotes quotes =
-    if Dict.isEmpty quotes then
-        []
-
-    else
-        [ ( "earlier", Encode.dict identity encodeEarlier quotes ) ]
-
-
-encodeEarlier : CardView.Earlier -> Encode.Value
-encodeEarlier content =
-    case content of
-        CardView.EarlierShort ->
-            Encode.null
-
-        CardView.EarlierLoading ->
-            Encode.object [ ( "loading", Encode.bool True ) ]
-
-        CardView.EarlierShown card ->
-            Encode.object [ ( "card", Board.encodeCard card ) ]
-
-        CardView.EarlierRefused why ->
-            Encode.object [ ( "error", Encode.string why ) ]
-
-
-earlierDecoder : Decoder CardView.Earlier
-earlierDecoder =
-    Decode.oneOf
-        [ Decode.null CardView.EarlierShort
-        , Decode.map (\_ -> CardView.EarlierLoading) (Decode.field "loading" Decode.bool)
-        , Decode.map CardView.EarlierShown (Decode.field "card" Board.cardDecoder)
-        , Decode.map CardView.EarlierRefused (Decode.field "error" Decode.string)
-        ]
-
-
-andMap : Decoder a -> Decoder (a -> b) -> Decoder b
-andMap =
-    Decode.map2 (|>)
 
 
 {-| Reads a filed report's step names, scroll and saved model; its other fields,
@@ -3508,15 +2538,21 @@ carry effect model =
             ( { model | sync = Sync.dropRefusedMessage change model.sync }, [] )
 
         LeaveSession session ->
-            ( leaveSession session model, [] )
+            ( { model | threads = Threads.leaveSession session model.board model.threads }, [] )
 
         TakeBack ->
-            case undoOf model of
-                Just ( card, taken ) ->
-                    withQueue (card |> Maybe.map (\id -> focusCard id model) |> Maybe.withDefault model) taken
+            case Sync.undo model.page model.board.undo (shownOn model) model.sync of
+                Just ( _, taken ) ->
+                    withQueue model taken
 
                 Nothing ->
                     ( model, [] )
+
+        EndPress ->
+            ( { model | pressed = Nothing }, [] )
+
+        ScrollTo _ _ ->
+            ( model, [ effect ] )
 
         SetPriority bead priority ->
             let
@@ -3598,6 +2634,9 @@ commandsOf model effects =
 
                     Run cmd ->
                         cmd
+
+                    ScrollTo target motion ->
+                        Cmd.map glideMeasured (Scroll.scrollTo motion target)
 
                     StoreReports operations ->
                         storeReports operations
@@ -3902,7 +2941,7 @@ viewScreen model =
 viewBoard : Model -> List (Html Msg)
 viewBoard model =
     if model.restoring == Nothing then
-        [ StackView.lanes (orEmptyNodes (inSlots model.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes model)))) ]
+        [ StackView.lanes (orEmptyNodes (inSlots model.threads.slots (List.map (\( project, entries ) -> ( project, viewProject model ( project, entries ) )) (shownLanes (shownThreads model))))) ]
 
     else
         []
@@ -3980,7 +3019,7 @@ viewBar model =
                 , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
                 , onOpen = TabOpened
                 }
-        , hint = model.typing == Nothing && model.reporter.reporter == Nothing
+        , hint = model.threads.typing == Nothing && model.reporter.reporter == Nothing
         , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
         , onReport = ReporterMsg Reporter.ReportOpened
         , reports =
@@ -4110,49 +3149,6 @@ viewKeyList screen =
         Piece.keyList { onClose = KeyListClosed }
 
 
-{-| Clears focus, typing and typed text when the focused card is now withdrawn,
-and focus and typing when the card typed in is now sent, which only another page
-can have done: this page's own Send ends the typing.
--}
-dropGoneFocus : Board -> Model -> Model
-dropGoneFocus board model =
-    let
-        is : Status -> String -> Bool
-        is status id =
-            List.any (\c -> c.id == id && c.status == status) (cardsOf board)
-    in
-    if Maybe.map (is Sent) model.typing == Just True then
-        { model | focused = Nothing, typing = Nothing, lost = LostThread.whenGone True model }
-
-    else
-        dropFocusIf (is Withdrawn) model
-
-
-{-| The same when a whole board does not hold the focused card at all, as it
-leaves withdrawn cards out. Not for changes, which leave out what did not change.
--}
-dropMissingFocus : Board -> Model -> Model
-dropMissingFocus board model =
-    dropFocusIf (\id -> not (List.any (\c -> c.id == id) (cardsOf board))) model
-
-
-{-| Clears focus, typing and the focused card's typed text when its id matches,
-and opens the dialog when the owner was typing in it.
--}
-dropFocusIf : (String -> Bool) -> Model -> Model
-dropFocusIf gone model =
-    case model.focused of
-        Just id ->
-            if gone id then
-                { model | focused = Nothing, typing = Nothing, typed = Dict.remove id model.typed, lost = LostThread.whenGone False model }
-
-            else
-                model
-
-        Nothing ->
-            model
-
-
 viewProject : Model -> ( String, List ( String, Entry ) ) -> List Slots.Slot -> Html Msg
 viewProject model ( project, entries ) slots =
     StackView.board
@@ -4222,7 +3218,7 @@ viewSession model session sources slots =
             { name = first.source
             , title = Dict.get first.source model.beadTitles.beadTitles
             , briefing = first.briefingDoc
-            , open = Set.member ( session.session, first.source ) model.openBriefings
+            , open = Set.member ( session.session, first.source ) model.threads.openBriefings
             , cards = orEmptyNodes (inSlots cardSlots (List.map (\c -> ( c.id, \_ -> viewCard model session above (Maybe.withDefault 0 (Dict.get c.id positions)) c )) members))
             }
     in
@@ -4242,28 +3238,28 @@ viewSession model session sources slots =
         (Removing.removeOf RemovingMsg model.removing session)
         { session = session.session
         , activity =
-            if List.any (\c -> model.typing == Just c.id) shown then
+            if List.any (\c -> model.threads.typing == Just c.id) shown then
                 StackView.ActiveTyping
 
-            else if List.any (\c -> model.focused == Just c.id) shown then
+            else if List.any (\c -> model.threads.focused == Just c.id) shown then
                 StackView.Active
 
-            else if model.focused == Nothing && List.any (\c -> startHere model == Just c.id) shown then
+            else if model.threads.focused == Nothing && List.any (\c -> startHere (shownThreads model) == Just c.id) shown then
                 StackView.StartingHere
 
             else
                 StackView.Inactive
-        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf model first, viewGroup group )) sources)
+        , sources = inSlots slots (List.map (\(( first, _ ) as group) -> ( groupKeyOf (shownThreads model) first, viewGroup group )) sources)
         , answered = List.length (List.filter (\c -> (drawnCard model c).status == Answered) session.cards)
         , total = List.length shown
         , sending = Maybe.map List.length (Sync.sending session.session model.sync)
         , refused = Refusals.why (Change.OnSend session.session) (Sync.refusals model.sync)
-        , onSend = SendPressed session.session
+        , onSend = ThreadsMsg (Threads.SendPressed session.session)
         , links = sessionLinks model.board.prefixes session
-        , onToggleBriefing = BriefingToggled session.session
+        , onToggleBriefing = \source isOpen -> ThreadsMsg (Threads.BriefingToggled session.session source isOpen)
         , waiting = session.waiting
-        , waitingOpen = Set.member session.session model.openWaiting
-        , onToggleWaiting = WaitingToggled session.session
+        , waitingOpen = Set.member session.session model.threads.openWaiting
+        , onToggleWaiting = \isOpen -> ThreadsMsg (Threads.WaitingToggled session.session isOpen)
         }
 
 
@@ -4294,8 +3290,8 @@ markOf model session =
                 (StackView.ReplacedBy
                     { successor = calledBy model successor
                     , follow =
-                        if hasStack model successor then
-                            Just (SuccessorPressed successor)
+                        if hasStack (shownThreads model) successor then
+                            Just (ThreadsMsg (Threads.SuccessorPressed successor))
 
                         else
                             Nothing
@@ -4317,16 +3313,16 @@ viewCard model session above position card =
     let
         place : CardView.Place
         place =
-            placeOf model card
+            placeOf (shownThreads model) card
 
         inputs : String
         inputs =
-            inputsOf above (Dict.get card.id model.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.typed))
+            inputsOf above (Dict.get card.id model.threads.optionDetails) (Maybe.withDefault "" (Dict.get card.id model.threads.typed))
 
         -- The value the model holds, not a new one, so that lazy sees it as is.
         earlier : CardView.Earlier
         earlier =
-            Maybe.withDefault CardView.EarlierShort (Dict.get card.id model.earlier)
+            Maybe.withDefault CardView.EarlierShort (Dict.get card.id model.threads.earlier)
 
         seat : Int
         seat =
@@ -4334,10 +3330,10 @@ viewCard model session above position card =
     in
     case ( Maybe.andThen (Dict.get card.id) model.pressed, Dict.get card.id model.marks ) of
         ( Nothing, Just mark ) ->
-            lazyMarkedCardView session seat mark place inputs model.open earlier model.board.prefixes
+            lazyMarkedCardView session seat mark place inputs model.threads.open earlier model.board.prefixes
 
         ( Nothing, Nothing ) ->
-            lazyCardView session seat card place inputs model.open earlier model.board.prefixes
+            lazyCardView session seat card place inputs model.threads.open earlier model.board.prefixes
 
         -- Lazy as well, as a node of another kind would replace the pressed one.
         ( Just held, _ ) ->
@@ -4351,7 +3347,7 @@ viewCard model session above position card =
                     , refused = held.note.refused
                     }
             in
-            lazyMarkedCardView session seat mark place inputs model.open earlier model.board.prefixes
+            lazyMarkedCardView session seat mark place inputs model.threads.open earlier model.board.prefixes
 
 
 {-| A card's position and what its box is told of Shift, as one Int: lazy takes
@@ -4499,16 +3495,16 @@ cardConfig session seat card place inputs open earlier prefixes =
     , place = place
     , details = \title -> Set.member ( card.id, title ) open
     , optionDetails = shownOption
-    , onPick = AnswerPressed card.id
-    , onPark = LaterPressed card.id
-    , onType = TypedChanged card.id
-    , onUse = TypedUsed card.id
-    , onEnter = TypedKeyed card.id
-    , onToggle = DetailToggled card.id
-    , onFocus = CardFocused card.id
-    , onChip = ChipPressed card.id
-    , onFieldFocus = FieldFocused card.id
-    , onFieldBlur = FieldBlurred card.id
+    , onPick = \answer -> ThreadsMsg (Threads.AnswerPressed card.id answer)
+    , onPark = ThreadsMsg (Threads.LaterPressed card.id)
+    , onType = \text -> ThreadsMsg (Threads.TypedChanged card.id text)
+    , onUse = ThreadsMsg (Threads.TypedUsed card.id)
+    , onEnter = ThreadsMsg (Threads.TypedKeyed card.id)
+    , onToggle = \title isOpen -> ThreadsMsg (Threads.DetailToggled card.id title isOpen)
+    , onFocus = ThreadsMsg (Threads.CardFocused card.id)
+    , onChip = ThreadsMsg (Threads.ChipPressed card.id)
+    , onFieldFocus = ThreadsMsg (Threads.FieldFocused card.id)
+    , onFieldBlur = ThreadsMsg (Threads.FieldBlurred card.id)
     , optionKeys = Keys.optionKeys
     , typed = typed
     , links = sessionLinks prefixes session
@@ -4516,26 +3512,6 @@ cardConfig session seat card place inputs open earlier prefixes =
     , above = above
     , earlier =
         { content = earlier
-        , onPress = EarlierPressed card.id (card.follows |> Maybe.map .card |> Maybe.withDefault "")
+        , onPress = ThreadsMsg (Threads.EarlierPressed card.id (card.follows |> Maybe.map .card |> Maybe.withDefault ""))
         }
     }
-
-
-{-| The open quotes with the reply put in the one that waits for it; a quote
-folded since it asked stays folded. A good reply also replaces a refusal, as
-the failure may be of an earlier press's request.
--}
-withEarlierResult : String -> Result String Card -> Dict String CardView.Earlier -> Dict String CardView.Earlier
-withEarlierResult card result quotes =
-    case ( Dict.get card quotes, result ) of
-        ( Just CardView.EarlierLoading, Ok shown ) ->
-            Dict.insert card (CardView.EarlierShown shown) quotes
-
-        ( Just (CardView.EarlierRefused _), Ok shown ) ->
-            Dict.insert card (CardView.EarlierShown shown) quotes
-
-        ( Just CardView.EarlierLoading, Err why ) ->
-            Dict.insert card (CardView.EarlierRefused why) quotes
-
-        _ ->
-            quotes

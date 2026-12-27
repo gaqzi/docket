@@ -19,6 +19,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, tag, text)
 import TestPage exposing (flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import Threads
 
 
 suite : Test
@@ -145,8 +146,8 @@ opening =
         , test "opening a file leaves the card, its typed text and focus as they were" <|
             \_ ->
                 withBoard
-                    |> update (Main.CardFocused "c1")
-                    |> update (Main.TypedChanged "c1" "maybe")
+                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
+                    |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe"))
                     |> update (Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
                     |> Expect.all
                         [ focusOf >> Expect.equal (Just "c1")
@@ -379,7 +380,7 @@ escape =
         , test "the focused card stays focused" <|
             \_ ->
                 withBoard
-                    |> update (Main.CardFocused "c1")
+                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
                     |> update (Main.PanelsMsg (Panels.FileOpened "s1" "web/cart.go" Nothing))
                     |> update (Main.PanelsMsg (Panels.FileLoaded "s1" "web/cart.go" (Ok (FileContent.FileShown "x"))))
                     |> update Main.EscapePressed

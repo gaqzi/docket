@@ -1,4 +1,4 @@
-module Effect exposing (Effect(..), map, requests)
+module Effect exposing (Effect(..), map, moveTo, requests)
 
 {-| What handling a message asks to be done, as a value, which Main.elm's
 carryOut does to the page and commandsOf turns into commands.
@@ -19,6 +19,8 @@ import Change
 import Http
 import Json.Encode as Encode
 import Outbox
+import Ports
+import Scroll
 import Start
 
 
@@ -35,6 +37,8 @@ type Effect msg
     | DropRefusedMessage String -- forget the refused message of this change
     | LeaveSession String -- take the owner's attention off this session's cards
     | TakeBack -- the owner's undo
+    | EndPress -- end a press under way
+    | ScrollTo Scroll.Target Scroll.Motion
     | SetPriority Backlog.Ref Int
     | StartOn Start.Selection -- open the start form on the ticked beads
     | SendStart Start.Pending -- send this start
@@ -74,6 +78,12 @@ map toMsg effect =
         TakeBack ->
             TakeBack
 
+        EndPress ->
+            EndPress
+
+        ScrollTo target motion ->
+            ScrollTo target motion
+
         SetPriority bead priority ->
             SetPriority bead priority
 
@@ -94,6 +104,14 @@ map toMsg effect =
 
         Upload upload reply ->
             Upload upload (reply >> toMsg)
+
+
+{-| Scrolls the page for a move by a press or a key. It first stops a glide under
+way, so that it does not run on while the page is measured.
+-}
+moveTo : Scroll.Target -> Scroll.Motion -> List (Effect msg)
+moveTo target motion =
+    [ Do (Ports.glide Nothing), ScrollTo target motion ]
 
 
 {-| The requests of the asks, in order: what of the effects can be compared, as

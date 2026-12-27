@@ -25,6 +25,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, id, tag, text)
 import TestPage exposing (apply, flags, fresh, update, viewing)
 import TestQuery exposing (openAttribute)
+import Threads
 import Time
 import WorkTab
 
@@ -349,12 +350,12 @@ suite =
                         live : Main.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.FieldFocused "c1")
-                                |> update (Main.FieldBlurred "c1")
+                                |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
+                                |> update (Main.ThreadsMsg (Threads.FieldBlurred "c1"))
                     in
                     update (Main.ReportLoaded (reportOf live)) restoring
                         |> Expect.all
-                            [ .typing >> Expect.equal Nothing
+                            [ .threads >> .typing >> Expect.equal Nothing
                             , viewing >> Query.find [ id "card-c1" ] >> Query.has [ attribute (Html.Attributes.attribute "data-place" "focused") ]
                             ]
             , test "a report filed with the report box open and typed in opens with the box closed, the detail open and the text typed" <|
@@ -378,7 +379,7 @@ suite =
                     let
                         saved : Main.Model
                         saved =
-                            update (Main.TypedChanged "c1" "Ledger") withTypedAndDetail
+                            update (Main.ThreadsMsg (Threads.TypedChanged "c1" "Ledger")) withTypedAndDetail
 
                         body : String
                         body =
@@ -468,8 +469,8 @@ suite =
                 \_ ->
                     fresh
                         |> update (TestPage.boardLoaded { emptyBoard | seq = 1 })
-                        |> update (Main.DetailToggled "c1" "Today" True)
-                        |> update (Main.TypedChanged "c1" "maybe 80")
+                        |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+                        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
                         |> Main.encodeModel
                         |> Encode.encode 0
                         |> RecordShape.textShape
@@ -486,7 +487,7 @@ suite =
             , test "holds each card's shown option details as card id to option text" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.OptionDetailsKeyed "c1" "9090")
+                        |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                         |> Main.encodeModel
                         |> Encode.encode 0
                         |> String.contains "\"optionDetails\":{\"c1\":\"9090\"}"
@@ -497,7 +498,7 @@ suite =
                         live : Main.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.OptionDetailsKeyed "c1" "9090")
+                                |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                     in
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
                         |> Result.map (Main.encodeModel >> Encode.encode 0)
@@ -505,7 +506,7 @@ suite =
             , test "the decoded model shows the option details box" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.OptionDetailsKeyed "c1" "9090")
+                        |> update (Main.ThreadsMsg (Threads.OptionDetailsKeyed "c1" "9090"))
                         |> Main.encodeModel
                         |> Decode.decodeValue Main.modelDecoder
                         |> Result.map (viewing >> Query.has [ id "option-details-c1" ])
@@ -518,7 +519,7 @@ suite =
             , test "holds the focused and typing card ids" <|
                 \_ ->
                     withTypedAndDetail
-                        |> update (Main.FieldFocused "c1")
+                        |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
                         |> Main.encodeModel
                         |> Encode.encode 0
                         |> Expect.all
@@ -531,7 +532,7 @@ suite =
                         live : Main.Model
                         live =
                             withTypedAndDetail
-                                |> update (Main.FieldFocused "c1")
+                                |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
                     in
                     Decode.decodeValue Main.modelDecoder (Main.encodeModel live)
                         |> Result.map (Main.encodeModel >> Encode.encode 0)
@@ -627,7 +628,7 @@ suite =
             , test "actions still work on a restored page" <|
                 \_ ->
                     update (Main.ReportLoaded (reportOf withTypedAndDetail)) restoring
-                        |> (\m -> Main.requestsFor m (Main.AnswerPressed "c1" "8080"))
+                        |> (\m -> Main.requestsFor m (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")))
                         |> Expect.equal [ Api.answerRequest "page-1" "page-1:1" "c1" "8080" ]
             , test "a report that could not be loaded shows its text as the notice" <|
                 \_ ->
@@ -745,8 +746,8 @@ historyRows =
             , Main.ReporterMsg (Reporter.ReportTyped "x")
             , Main.HeldShiftMsg (HeldShift.ShiftPressed "report")
             , Main.HeldShiftMsg (HeldShift.ShiftReleased "report")
-            , Main.DetailToggled "c1" "Today" True
-            , Main.CardFocused "c1"
+            , Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True)
+            , Main.ThreadsMsg (Threads.CardFocused "c1")
             , Main.ReporterMsg (Reporter.ReportReplied "page-1:1" (Outbox.Filed "r1"))
             , Main.NoOp
             ]
@@ -782,7 +783,7 @@ historyRows =
       , kept = [ "Started", "BoardLoaded", "ReportTyped", "BoardLoaded" ]
       }
     , { name = "an empty board and a twentieth board load drop nothing"
-      , sent = Main.DetailToggled "c1" "Today" True :: List.map load (List.range 1 20) ++ [ emptyLoad ]
+      , sent = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: List.map load (List.range 1 20) ++ [ emptyLoad ]
       , kept = "DetailToggled" :: List.repeat 21 "BoardLoaded"
       }
     , { name = "fifty letters typed in one card's field and five in another's are one step"
@@ -790,11 +791,11 @@ historyRows =
       , kept = [ "TypedChanged" ]
       }
     , { name = "typing, a press on Use and typing in another card are three steps"
-      , sent = [ Main.TypedChanged "c1" "8", Main.TypedUsed "c1", Main.TypedChanged "c2" "d" ]
+      , sent = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "8"), Main.ThreadsMsg (Threads.TypedUsed "c1"), Main.ThreadsMsg (Threads.TypedChanged "c2" "d") ]
       , kept = [ "TypedChanged", "TypedUsed", "TypedChanged" ]
       }
     , { name = "a detail opened and 600 letters typed in one field are two steps"
-      , sent = Main.DetailToggled "c1" "Today" True :: lettersIn "c1" 600
+      , sent = Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True) :: lettersIn "c1" 600
       , kept = [ "DetailToggled", "TypedChanged" ]
       }
     , { name = "typing in two message boxes is one step"
@@ -818,7 +819,7 @@ historyRows =
       , kept = [ "RenameTyped" ]
       }
     , { name = "typing in two kinds of field is two steps"
-      , sent = [ Main.TypedChanged "c1" "8", Main.ReporterMsg (Reporter.ReportTyped "8") ]
+      , sent = [ Main.ThreadsMsg (Threads.TypedChanged "c1" "8"), Main.ReporterMsg (Reporter.ReportTyped "8") ]
       , kept = [ "TypedChanged", "ReportTyped" ]
       }
     , { name = "a step left out of the history does not part a run of typing"
@@ -833,7 +834,7 @@ historyRows =
 lettersIn : String -> Int -> List Main.Msg
 lettersIn card count =
     List.range 1 count
-        |> List.map (\n -> Main.TypedChanged card (String.repeat n "a"))
+        |> List.map (\n -> Main.ThreadsMsg (Threads.TypedChanged card (String.repeat n "a")))
 
 
 {-| The nth whole-board load, which draws card c1.
@@ -845,7 +846,7 @@ load n =
 
 typed : Int -> Main.Msg
 typed n =
-    Main.TypedChanged "c1" ("T" ++ String.fromInt n)
+    Main.ThreadsMsg (Threads.TypedChanged "c1" ("T" ++ String.fromInt n))
 
 
 emptyLoad : Main.Msg
@@ -983,8 +984,8 @@ withTypedAndDetail : Main.Model
 withTypedAndDetail =
     fresh
         |> update (TestPage.boardLoaded { emptyBoard | seq = 1, sessions = [ Fixtures.session [ cardWithDetail ] ] })
-        |> update (Main.DetailToggled "c1" "Today" True)
-        |> update (Main.TypedChanged "c1" "maybe 80")
+        |> update (Main.ThreadsMsg (Threads.DetailToggled "c1" "Today" True))
+        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" "maybe 80"))
 
 
 keydown : String -> Bool -> ( String, Encode.Value )
@@ -1165,12 +1166,12 @@ focusedBoard : Main.Model
 focusedBoard =
     fresh
         |> update (TestPage.boardLoaded Fixtures.board)
-        |> update (Main.CardFocused "c1")
+        |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
 
 
 typingBoard : Main.Model
 typingBoard =
-    focusedBoard |> update (Main.FieldFocused "c1")
+    focusedBoard |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
 
 
 typingWithReporter : Main.Model

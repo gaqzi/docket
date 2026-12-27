@@ -14,6 +14,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, id, tag)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart)
+import Threads
 import ThreadsFixtures exposing (boardAt, changed, decodedFrom, session)
 
 
@@ -43,7 +44,7 @@ earlierCards =
                     |> apply [ pressC2 ]
                     |> Expect.all
                         [ .board >> Expect.equal followed.board
-                        , .typed >> Expect.equal Dict.empty
+                        , .threads >> .typed >> Expect.equal Dict.empty
                         , quoteOf "c2" >> Query.has [ exactText "Loading" ]
                         , quoteOf "c3" >> Query.hasNot [ exactText "Loading" ]
                         ]
@@ -57,7 +58,7 @@ earlierCards =
                                 |> row.expect
                 )
                 [ { name = "the reply shows the earlier card in the quote that asked, and no other quote of it", steps = [ pressC2, loadedC2 ], expect = shownQuoteOfC2 }
-                , { name = "a card with an unsent answer opens its earlier card too", steps = [ Main.AnswerPressed "c2" "9090", pressC2, loadedC2 ], expect = shownQuoteOfC2 }
+                , { name = "a card with an unsent answer opens its earlier card too", steps = [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "9090"), pressC2, loadedC2 ], expect = shownQuoteOfC2 }
                 , { name = "a refused earlier card says why in the quote", steps = [ pressC2, refusedC2 ], expect = quoteOf "c2" >> Query.has [ exactText "Cannot reach the server" ] }
                 , { name = "a good reply that comes after a refusal shows the earlier card in the open quote", steps = [ pressC2, pressC2, pressC2, refusedC2, loadedC2 ], expect = shownQuoteOfC2 }
                 , { name = "a reply that comes after the quote was folded leaves it short", steps = [ pressC2, pressC2, loadedC2 ], expect = shortQuoteOfC2 }
@@ -66,7 +67,7 @@ earlierCards =
         , test "two follow-ups of one card fold independently" <|
             \_ ->
                 followed
-                    |> apply [ pressC2, loadedC2, Main.EarlierPressed "c3" "c1", Main.EarlierLoaded "c3" (Ok earlierCard), pressC2 ]
+                    |> apply [ pressC2, loadedC2, Main.ThreadsMsg (Threads.EarlierPressed "c3" "c1"), Main.ThreadsMsg (Threads.EarlierLoaded "c3" (Ok earlierCard)), pressC2 ]
                     |> Expect.all
                         [ quoteOf "c2" >> Query.hasNot [ exactText "The server needs a port" ]
                         , quoteOf "c3" >> Query.has [ exactText "The server needs a port" ]
@@ -149,17 +150,17 @@ earlierCard =
 
 pressC2 : Main.Msg
 pressC2 =
-    Main.EarlierPressed "c2" "c1"
+    Main.ThreadsMsg (Threads.EarlierPressed "c2" "c1")
 
 
 loadedC2 : Main.Msg
 loadedC2 =
-    Main.EarlierLoaded "c2" (Ok earlierCard)
+    Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Ok earlierCard))
 
 
 refusedC2 : Main.Msg
 refusedC2 =
-    Main.EarlierLoaded "c2" (Err "Cannot reach the server")
+    Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Err "Cannot reach the server"))
 
 
 quoteOf : String -> Main.Model -> Query.Single Main.Msg

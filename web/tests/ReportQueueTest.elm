@@ -19,6 +19,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, disabled, exactText, id, tag)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -1032,7 +1033,7 @@ boardShown =
 
 pick : Main.Msg
 pick =
-    Main.AnswerPressed "c1" "8080"
+    Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
 pickRequest : Api.Request

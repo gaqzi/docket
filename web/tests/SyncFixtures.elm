@@ -14,6 +14,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import Threads
 
 
 {-| A page loaded anew that found this in storage.
@@ -142,7 +143,7 @@ controls want cardId =
                     0
     in
     -- An answered card draws its controls only while the owner is on it.
-    apply [ Main.CardFocused cardId ]
+    apply [ Main.ThreadsMsg (Threads.CardFocused cardId) ]
         >> viewing
         >> Query.find [ Selector.id ("card-" ++ cardId) ]
         >> Expect.all
@@ -159,7 +160,7 @@ headerCount want =
 
 send : Main.Msg
 send =
-    Main.SendPressed "s1"
+    Main.ThreadsMsg (Threads.SendPressed "s1")
 
 
 sendRequest : Int -> Api.Request
@@ -269,7 +270,7 @@ restoring report =
 
 pick : String -> Main.Msg
 pick cardId =
-    Main.AnswerPressed cardId "8080"
+    Main.ThreadsMsg (Threads.AnswerPressed cardId "8080")
 
 
 landed : Int -> Int -> Main.Msg

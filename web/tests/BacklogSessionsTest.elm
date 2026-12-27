@@ -16,6 +16,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (id, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 import WorkTab
 
 
@@ -158,7 +159,7 @@ beside =
             \_ ->
                 loaded
                     |> update (TestPage.boardLoaded busyBoard)
-                    |> update (Main.CardFocused "c1")
+                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
                     |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) keyA)
                     |> Expect.err
         ]

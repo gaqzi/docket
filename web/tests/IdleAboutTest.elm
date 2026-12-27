@@ -21,6 +21,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, openAttribute)
+import Threads
 import Time
 
 
@@ -434,7 +435,7 @@ replaced =
                     |> Query.find [ Selector.tag "button", dataPart "successor" ]
                     |> Expect.all
                         [ Query.has [ Selector.exactText "Plan" ]
-                        , Event.simulate Event.click >> Event.expect (Main.SuccessorPressed "s2")
+                        , Event.simulate Event.click >> Event.expect (Main.ThreadsMsg (Threads.SuccessorPressed "s2"))
                         ]
         ]
 

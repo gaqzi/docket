@@ -23,6 +23,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 import WorkTab
 
 
@@ -172,7 +173,7 @@ sending =
                     onSecond : Main.Model
                     onSecond =
                         loaded (boardOf 1 [ fonts ] [ { threads | session = "s1" } ] [])
-                            |> apply [ Main.CardFocused "c2" ]
+                            |> apply [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
                 in
                 onSecond
                     |> Expect.all

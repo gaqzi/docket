@@ -18,6 +18,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -104,7 +105,7 @@ suite =
             )
         , test "the change waits its turn behind a pick and is retried with the same id" <|
             \_ ->
-                apply [ board 1 (Just []), found Nothing, Main.AnswerPressed "c1" "8080" ] TestPage.fresh
+                apply [ board 1 (Just []), found Nothing, Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ] TestPage.fresh
                     |> Expect.all
                         [ \m -> Main.requestsFor m turnedOn |> Expect.equal []
                         , apply [ turnedOn ]

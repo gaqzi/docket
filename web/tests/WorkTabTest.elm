@@ -300,7 +300,7 @@ suite =
                         ]
         , test "a press on a bead's session jumps to that session's line under its project" <|
             \_ ->
-                Main.stackToScroll (Main.WorkSessionPressed "alpha" "S1")
+                TestPage.stackToScroll (Main.WorkSessionPressed "alpha" "S1")
                     |> Expect.equal (Just ( "work-line/alpha/S1", Scroll.Jump ))
         , test "clicking a project's header sends ProjectToggled with its name" <|
             \_ ->

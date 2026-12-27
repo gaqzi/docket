@@ -26,6 +26,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, containing, exactText, tag, text)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece, openAttribute)
+import Threads
 import Time
 import WorkTab
 
@@ -64,12 +65,12 @@ switching =
                 [ { name = "going to the backlog from a field ends the typing and keeps the focus and the typed answer"
                   , from = typingOnThreads
                   , msgs = [ toBacklog ]
-                  , want = { typingOnThreads | screen = "backlog", typing = Nothing }
+                  , want = { typingOnThreads | screen = "backlog", threads = (\threads -> { threads | typing = Nothing }) typingOnThreads.threads }
                   }
                 , { name = "going to the backlog and back keeps the typed answer, the focused thread and the backlog read"
                   , from = typingOnThreads
                   , msgs = [ toBacklog, toThreads ]
-                  , want = { typingOnThreads | typing = Nothing }
+                  , want = { typingOnThreads | threads = (\threads -> { threads | typing = Nothing }) typingOnThreads.threads }
                   }
                 , { name = "going to the threads and back closes a bead's priority choices"
                   , from = choosingOnBacklog
@@ -102,6 +103,7 @@ switching =
                         , laterBoard [ [ cardIn "c2" Open ] ]
                         , toThreads
                         ]
+                    |> .threads
                     |> .groupKeys
                     |> Expect.equal (Dict.fromList [ ( "c2", "c1" ) ])
         , test "a switch is recorded in the history" <|
@@ -114,7 +116,7 @@ switching =
             \_ ->
                 typingOnThreads
                     |> apply [ toBacklog ]
-                    |> Main.update (Main.GlideMeasured "c1" (Just 412))
+                    |> Main.update (Main.ThreadsMsg (Threads.GlideMeasured "c1" (Just 412)))
                     |> Tuple.second
                     |> Expect.equal Cmd.none
         , test "the backlog tab draws the beads last read and no threads" <|
@@ -258,7 +260,7 @@ links =
               }
             , { name = "a pick not yet sent counts as answered"
               , view = "board"
-              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Main.AnswerPressed "c1" "8080" ]
+              , msgs = [ loadedBoard [ [ cardIn "c1" Open, cardIn "c2" Open ] ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
               , threads = "Threads (1)"
               , work = "Work"
               , current = "/"
@@ -307,7 +309,7 @@ links =
               }
             , { name = "a pick not yet sent leaves its session's unit waiting on docket"
               , view = "board"
-              , msgs = [ boardWithUnits 1 [ [ cardIn "c1" Open ] ] [ blockedUnit ], Main.AnswerPressed "c1" "8080" ]
+              , msgs = [ boardWithUnits 1 [ [ cardIn "c1" Open ] ] [ blockedUnit ], Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080") ]
               , threads = "Threads"
               , work = "Work"
               , current = "/"
@@ -523,7 +525,7 @@ keysOn { tab, to, list } =
                             let
                                 threads : Main.Model
                                 threads =
-                                    twoStacks |> apply [ Main.CardFocused row.focused ]
+                                    twoStacks |> apply [ Main.ThreadsMsg (Threads.CardFocused row.focused) ]
 
                                 decoded : Main.Model -> Result Decode.Error Main.Msg
                                 decoded model =
@@ -702,7 +704,7 @@ namesRoom =
 messageOpened : Main.Model
 messageOpened =
     opened "board"
-        |> apply [ boardAfter 0 waitingBoard, Main.WaitingToggled "s1" True ]
+        |> apply [ boardAfter 0 waitingBoard, Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
 
 
 {-| One session with a thread, waiting with a message long enough to fold.
@@ -796,8 +798,8 @@ typingOnThreads =
         |> apply
             [ loadedBoard [ [ cardIn "c1" Open ] ]
             , backlogArrives
-            , Main.TypedChanged "c1" "4747"
-            , Main.FieldFocused "c1"
+            , Main.ThreadsMsg (Threads.TypedChanged "c1" "4747")
+            , Main.ThreadsMsg (Threads.FieldFocused "c1")
             ]
 
 

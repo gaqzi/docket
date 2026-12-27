@@ -19,6 +19,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, id, tag)
 import TestPage exposing (apply, fresh, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import Threads
 import Time
 
 
@@ -170,7 +171,7 @@ escape =
             \_ ->
                 fresh
                     |> update (TestPage.boardLoaded Fixtures.board)
-                    |> update (Main.FieldFocused "c1")
+                    |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
                     |> update (Main.ReporterMsg Reporter.ReportListToggled)
                     |> (\model -> Decode.decodeValue (Main.keyDecoder model) escapeInField)
                     |> Result.toMaybe

@@ -27,6 +27,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector exposing (Selector)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -519,8 +520,8 @@ undoing =
             \_ ->
                 renamed
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.UndoKeyed |> Expect.equal []
-                        , apply [ Main.UndoKeyed ]
+                        [ \m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ]
                             >> Expect.all
                                 [ stackName "Beads order"
                                 , \m -> Main.requestsFor m (landed 1 2) |> TestPage.sameRequests [ Api.boardRequest "page-1" 1 Nothing ]
@@ -535,8 +536,8 @@ undoing =
                 in
                 apply [ pressStack, typed "Beads order", submit, landed 1 2 ] (loaded offered)
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.UndoKeyed |> TestPage.sameRequests [ Api.undoRequest "page-1" (changeId 2) "card-of-s1" ]
-                        , apply [ Main.UndoKeyed ] >> stackName "Beads order"
+                        [ \m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> TestPage.sameRequests [ Api.undoRequest "page-1" (changeId 2) "card-of-s1" ]
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> stackName "Beads order"
                         ]
         ]
 

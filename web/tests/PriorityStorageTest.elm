@@ -21,6 +21,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, tag)
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart)
+import Threads
 
 
 suite : Test
@@ -107,7 +108,7 @@ suite =
                     ( kept, _ ) =
                         session
                             |> Tuple.mapFirst (apply [ boarded ])
-                            |> doing (Main.AnswerPressed "c1" "8080")
+                            |> doing (Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080"))
                             |> choose "al-1" "0"
 
                     again : Main.Model

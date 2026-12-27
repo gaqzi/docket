@@ -21,6 +21,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, tag, text)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, openAttribute)
+import Threads
 
 
 suite : Test
@@ -48,7 +49,7 @@ scenarios =
                         ]
         , test "the owner opens the rest of the briefing by clicking the source line" <|
             \_ ->
-                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                viewingAfter [ loaded [ invoiceFlow ], titled "shop-42" "Pay by invoice", Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> sourceOf "invoice-flow"
                     |> Expect.all
                         [ isOpen
@@ -73,8 +74,8 @@ scenarios =
             \_ ->
                 viewingAfter
                     [ loaded [ invoiceFlow ]
-                    , Main.BriefingToggled "invoice-flow" "shop-42" True
-                    , Main.BriefingToggled "invoice-flow" "shop-42" False
+                    , Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True)
+                    , Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" False)
                     ]
                     |> sourceOf "invoice-flow"
                     |> isClosed
@@ -119,31 +120,31 @@ toggling =
                     |> sourceOf "invoice-flow"
                     |> Query.find [ dataPart "briefing" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                    |> Event.expect (Main.BriefingToggled "invoice-flow" "shop-42" True)
+                    |> Event.expect (Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
         , test "opening one source's briefing leaves the same source of another session closed" <|
             \_ ->
-                viewingAfter [ loaded twoSessionsOneSource, Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                viewingAfter [ loaded twoSessionsOneSource, Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> sourceOf "refunds"
                     |> isClosed
         , test "opening one source's briefing leaves another source of the session closed" <|
             \_ ->
-                viewingAfter [ loaded [ twoSources ], Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                viewingAfter [ loaded [ twoSources ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> Query.findAll [ dataPart "briefing" ]
                     |> Query.index 1
                     |> isClosed
         , test "toggling a briefing asks nothing" <|
             \_ ->
-                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (Main.BriefingToggled "invoice-flow" "shop-42" True)
+                Main.requestsFor (modelAfter [ loaded [ invoiceFlow ] ]) (Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True))
                     |> Expect.equal []
         , test "folding a BriefingToggled message into a fresh page opens the briefing" <|
             \_ ->
-                Main.restore [ loaded [ invoiceFlow ], Main.BriefingToggled "invoice-flow" "shop-42" True ] TestPage.fresh
+                Main.restore [ loaded [ invoiceFlow ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ] TestPage.fresh
                     |> viewing
                     |> sourceOf "invoice-flow"
                     |> isOpen
         , test "modelDecoder reads back the open briefing encodeModel wrote" <|
             \_ ->
-                modelAfter [ loaded [ invoiceFlow ], Main.BriefingToggled "invoice-flow" "shop-42" True ]
+                modelAfter [ loaded [ invoiceFlow ], Main.ThreadsMsg (Threads.BriefingToggled "invoice-flow" "shop-42" True) ]
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (viewing >> sourceOf "invoice-flow" >> isOpen)

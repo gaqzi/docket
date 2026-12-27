@@ -16,6 +16,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (Selector, attribute, exactText, id)
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPlace)
+import Threads
 
 
 suite : Test
@@ -39,50 +40,50 @@ suite =
             \_ ->
                 twoStacks ( [ followUp "c2" ], [ open "c3" ] )
                     |> apply
-                        [ Main.EarlierPressed "c2" "c0"
-                        , Main.EarlierLoaded "c2" (Ok (open "c0"))
-                        , Main.CardFocused "c2"
-                        , Main.SendKeyed "s1"
+                        [ Main.ThreadsMsg (Threads.EarlierPressed "c2" "c0")
+                        , Main.ThreadsMsg (Threads.EarlierLoaded "c2" (Ok (open "c0")))
+                        , Main.ThreadsMsg (Threads.CardFocused "c2")
+                        , Main.ThreadsMsg (Threads.SendKeyed "s1")
                         ]
                     |> activeIs (Just ( "c3", "s2" ))
         , test "the next stack comes before a card skipped in an earlier stack" <|
             \_ ->
                 loaded 1 [ stack "s1" [ open "c1" ], stack "s2" [ answered "c3" ], stack "s3" [ open "c5" ] ]
-                    |> apply [ Main.CardFocused "c3", Main.SendKeyed "s2" ]
+                    |> apply [ Main.ThreadsMsg (Threads.CardFocused "c3"), Main.ThreadsMsg (Threads.SendKeyed "s2") ]
                     |> activeIs (Just ( "c5", "s3" ))
         , describe "a click on Send in a stack the owner is not on"
             (List.map clickRow
-                [ { name = "leaves an open card active", third = open "c3", before = [ Main.CardFocused "c4" ], want = Just ( "c4", "s2" ) }
-                , { name = "leaves an answered card active", third = answered "c3", before = [ Main.CardFocused "c3" ], want = Just ( "c3", "s2" ) }
+                [ { name = "leaves an open card active", third = open "c3", before = [ Main.ThreadsMsg (Threads.CardFocused "c4") ], want = Just ( "c4", "s2" ) }
+                , { name = "leaves an answered card active", third = answered "c3", before = [ Main.ThreadsMsg (Threads.CardFocused "c3") ], want = Just ( "c3", "s2" ) }
                 , { name = "with nothing active makes the next open card active", third = open "c3", before = [], want = Just ( "c3", "s2" ) }
                 ]
             )
         , describe "a send that sends nothing leaves the active card"
             (List.concatMap nothingSentRow
-                [ { name = "with nothing answered in the stack", cards = [ parked "c1", open "c2" ], before = [ Main.CardFocused "c1" ], want = Just ( "c1", "s1" ) }
-                , { name = "while the stack's send is pending", cards = [ answered "c1", open "c2" ], before = [ Main.SendPressed "s1", Main.CardFocused "c1" ], want = Just ( "c1", "s1" ) }
+                [ { name = "with nothing answered in the stack", cards = [ parked "c1", open "c2" ], before = [ Main.ThreadsMsg (Threads.CardFocused "c1") ], want = Just ( "c1", "s1" ) }
+                , { name = "while the stack's send is pending", cards = [ answered "c1", open "c2" ], before = [ Main.ThreadsMsg (Threads.SendPressed "s1"), Main.ThreadsMsg (Threads.CardFocused "c1") ], want = Just ( "c1", "s1" ) }
                 ]
             )
         , test "an answer still in the queue counts, so its card is passed over" <|
             \_ ->
                 twoStacks ( [ answered "c1", answered "c2" ], [ open "c3", open "c4" ] )
-                    |> apply [ Main.AnswerPressed "c3" "yes", Main.CardFocused "c2", Main.SendKeyed "s1" ]
+                    |> apply [ Main.ThreadsMsg (Threads.AnswerPressed "c3" "yes"), Main.ThreadsMsg (Threads.CardFocused "c2"), Main.ThreadsMsg (Threads.SendKeyed "s1") ]
                     |> activeIs (Just ( "c4", "s2" ))
         , test "a send docket refuses leaves the card it made active" <|
             \_ ->
                 finishedFirst
-                    |> apply [ Main.SendKeyed "s1", TestPage.replyRefused "page-1:1" "nothing to send" ]
+                    |> apply [ Main.ThreadsMsg (Threads.SendKeyed "s1"), TestPage.replyRefused "page-1:1" "nothing to send" ]
                     |> activeIs (Just ( "c3", "s2" ))
         , test "the keys act on the card a send made active" <|
             \_ ->
                 finishedFirst
-                    |> apply [ Main.SendKeyed "s1" ]
+                    |> apply [ Main.ThreadsMsg (Threads.SendKeyed "s1") ]
                     |> pressA
-                    |> Expect.equal (Ok (Main.OptionKeyed "c3" "yes"))
+                    |> Expect.equal (Ok (Main.ThreadsMsg (Threads.OptionKeyed "c3" "yes")))
         , test "a send leaves a half-typed answer alone" <|
             \_ ->
                 finishedFirst
-                    |> apply [ Main.FieldFocused "c3", Main.TypedChanged "c3" "the old host", Main.SendPressed "s1" ]
+                    |> apply [ Main.ThreadsMsg (Threads.FieldFocused "c3"), Main.ThreadsMsg (Threads.TypedChanged "c3" "the old host"), Main.ThreadsMsg (Threads.SendPressed "s1") ]
                     |> Expect.all
                         [ typingIs "c3" "s2"
                         , viewing >> Query.find [ id "card-c3" ] >> Query.has [ attribute (Html.Attributes.value "the old host") ]
@@ -106,8 +107,8 @@ suite =
             \_ ->
                 twoStacks ( [ open "c1", open "c2" ], [ open "c3", open "c4" ] )
                     |> apply
-                        [ Main.FieldFocused "c3"
-                        , Main.TypedChanged "c3" "the old host"
+                        [ Main.ThreadsMsg (Threads.FieldFocused "c3")
+                        , Main.ThreadsMsg (Threads.TypedChanged "c3" "the old host")
                         , boardChanged 2 [ stack "s1" [ open "c1", open "c2", open "c5" ], stack "s2" [ open "c3", open "c4" ] ]
                         ]
                     |> Expect.all
@@ -137,7 +138,7 @@ ownStackRow row =
             test (row.name ++ ", " ++ how) <|
                 \_ ->
                     twoStacks row.cards
-                        |> apply [ Main.CardFocused row.before, send row.sent ]
+                        |> apply [ Main.ThreadsMsg (Threads.CardFocused row.before), send row.sent ]
                         |> activeIs row.want
         )
         sends
@@ -156,7 +157,7 @@ clickRow row =
     test row.name <|
         \_ ->
             twoStacks ( [ answered "c1", answered "c2" ], [ row.third, open "c4" ] )
-                |> apply (row.before ++ [ Main.SendPressed "s1" ])
+                |> apply (row.before ++ [ Main.ThreadsMsg (Threads.SendPressed "s1") ])
                 |> activeIs row.want
 
 
@@ -183,7 +184,7 @@ nothingSentRow row =
 
 sends : List ( String, String -> Main.Msg )
 sends =
-    [ ( "with Shift+S", Main.SendKeyed ), ( "with a click", Main.SendPressed ) ]
+    [ ( "with Shift+S", Threads.SendKeyed >> Main.ThreadsMsg ), ( "with a click", Threads.SendPressed >> Main.ThreadsMsg ) ]
 
 
 
@@ -265,7 +266,7 @@ pressA model =
 finishedFirst : Main.Model
 finishedFirst =
     twoStacks ( [ answered "c1", answered "c2" ], [ open "c3", open "c4" ] )
-        |> apply [ Main.CardFocused "c2" ]
+        |> apply [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
 
 
 {-| Both stacks sent by click from c2, then c5 posted by s2.
@@ -274,9 +275,9 @@ arrivedAfterBothSent : Main.Model
 arrivedAfterBothSent =
     twoStacks ( [ answered "c1", answered "c2" ], [ answered "c3", answered "c4" ] )
         |> apply
-            [ Main.CardFocused "c2"
-            , Main.SendPressed "s1"
-            , Main.SendPressed "s2"
+            [ Main.ThreadsMsg (Threads.CardFocused "c2")
+            , Main.ThreadsMsg (Threads.SendPressed "s1")
+            , Main.ThreadsMsg (Threads.SendPressed "s2")
             , boardChanged 2
                 [ stack "s1" [ answered "c1", answered "c2" ]
                 , stack "s2" [ answered "c3", answered "c4", open "c5" ]

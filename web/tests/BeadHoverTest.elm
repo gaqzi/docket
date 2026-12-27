@@ -16,6 +16,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (exactText, style)
 import TestPage exposing (flags, update, viewing)
 import TestQuery exposing (dataPiece, dataState)
+import Threads
 
 
 suite : Test
@@ -248,7 +249,7 @@ untouched =
         , test "it leaves the card focus as it was" <|
             \_ ->
                 withBoard
-                    |> update (Main.CardFocused "c1")
+                    |> update (Main.ThreadsMsg (Threads.CardFocused "c1"))
                     |> update (Main.BeadTitlesMsg (BeadTitles.BeadHovered "sh-12" "/work/shop" anchor))
                     |> update (Main.BeadTitlesMsg (BeadTitles.BeadTitled "sh-12" (Ok shopBead)))
                     |> focusOf

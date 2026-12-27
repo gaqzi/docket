@@ -25,6 +25,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -105,11 +106,11 @@ asking =
         , test "leaves the card keys as they are" <|
             \_ ->
                 start
-                    |> steps [ Say (Main.CardMoved "c1"), Click "s1" "Remove" ]
+                    |> steps [ Say (Main.ThreadsMsg (Threads.CardMoved "c1")), Click "s1" "Remove" ]
                         (\m ->
                             Expect.all
                                 [ questions 1
-                                , key "j" >> Expect.equal (Ok (Main.CardMoved "c2"))
+                                , key "j" >> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c2")))
                                 ]
                                 m
                         )
@@ -327,7 +328,7 @@ saying =
                     test name <|
                         \_ ->
                             start
-                                |> steps (Say (Main.CardMoved focus) :: remove "s1")
+                                |> steps (Say (Main.ThreadsMsg (Threads.CardMoved focus)) :: remove "s1")
                                     (\m -> key press m |> Result.toMaybe |> Expect.equal Nothing)
                 )
                 [ ( "p parks nothing", "c1", "p" )
@@ -338,17 +339,17 @@ saying =
         , test "a focused card of another stack keeps its keys" <|
             \_ ->
                 start
-                    |> steps (Say (Main.CardMoved "c5") :: remove "s1")
-                        (key "p" >> Expect.equal (Ok (Main.ParkKeyed "c5")))
+                    |> steps (Say (Main.ThreadsMsg (Threads.CardMoved "c5")) :: remove "s1")
+                        (key "p" >> Expect.equal (Ok (Main.ThreadsMsg (Threads.ParkKeyed "c5"))))
         , test "no key acts on a focused card once a changes reply says its session was removed" <|
             \_ ->
                 start
-                    |> steps [ Say (Main.CardMoved "c1"), Say (removedReply 2 "s1") ]
+                    |> steps [ Say (Main.ThreadsMsg (Threads.CardMoved "c1")), Say (removedReply 2 "s1") ]
                         (key "p" >> Result.toMaybe >> Expect.equal Nothing)
         , test "the next card key goes to a card still shown" <|
             \_ ->
                 start
-                    |> steps (remove "s1") (key "j" >> Expect.equal (Ok (Main.CardMoved "c5")))
+                    |> steps (remove "s1") (key "j" >> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c5"))))
         ]
 
 
@@ -404,7 +405,7 @@ inPlace =
                         \_ ->
                             loaded [ first, s2 ]
                                 |> steps
-                                    (Say (Main.CardFocused "c5")
+                                    (Say (Main.ThreadsMsg (Threads.CardFocused "c5"))
                                         :: remove "s1"
                                         ++ [ Say (taken 1 5), Say (removedReply 5 "s1"), Say (changed 6 []) ]
                                     )
@@ -437,10 +438,10 @@ inPlace =
                 in
                 loaded [ full, s2 ]
                     |> steps
-                        (Say (Main.CardFocused "c5")
+                        (Say (Main.ThreadsMsg (Threads.CardFocused "c5"))
                             :: Say (changed 2 [ cut ])
                             :: remove "s1"
-                            ++ [ Say (Main.AnswerPressed "c5" "9090"), Say (unknown 1), Say (changed 3 [ cut ]) ]
+                            ++ [ Say (Main.ThreadsMsg (Threads.AnswerPressed "c5" "9090")), Say (unknown 1), Say (changed 3 [ cut ]) ]
                         )
                         (Expect.all
                             [ laneReads 0 [ Stack "s1", Stack "s2" ]
@@ -452,7 +453,7 @@ inPlace =
                                     , Query.index 1 >> Query.has [ Selector.id "card-c2" ]
                                     , Query.index 2 >> Query.has [ Selector.id "card-c5" ]
                                     ]
-                            , key "h" >> Expect.equal (Ok (Main.CardMoved "c3"))
+                            , key "h" >> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c3")))
                             ]
                         )
         ]
@@ -527,7 +528,7 @@ unnamed =
         , test "offers no Send of a named answer" <|
             \_ ->
                 start
-                    |> steps (remove "s1" ++ [ Say (changed 2 [ withNewCard ]), Say (taken 1 3), Say (Main.CardMoved "c3") ])
+                    |> steps (remove "s1" ++ [ Say (changed 2 [ withNewCard ]), Say (taken 1 3), Say (Main.ThreadsMsg (Threads.CardMoved "c3")) ])
                         (shifted "S" >> Result.toMaybe >> Expect.equal Nothing)
         , test "keeps the line while the board holds no unsent card but the named ones, with an unnamed card already sent" <|
             \_ ->
@@ -658,7 +659,7 @@ returned =
                         \_ ->
                             start
                                 |> steps
-                                    (Say (Main.CardFocused "c5")
+                                    (Say (Main.ThreadsMsg (Threads.CardFocused "c5"))
                                         :: remove "s1"
                                         ++ List.map Say (msgs ++ [ changed 7 [ { s1 | cards = [ card "c3" ] } ] ])
                                     )
@@ -670,7 +671,7 @@ returned =
                                                 , Query.index 0 >> Query.has [ Selector.id "card-c5" ]
                                                 , Query.index 1 >> Query.has [ Selector.id "card-c3" ]
                                                 ]
-                                        , key "l" >> Expect.equal (Ok (Main.CardMoved "c3"))
+                                        , key "l" >> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved "c3")))
                                         ]
                                     )
                 )
@@ -759,7 +760,7 @@ reloading =
                 start
                     |> reloaded (remove "s1")
                         (steps [ Say (TestPage.boardLoaded (boardOf 1 (Just "c2") [ s1, s2 ])), Say (taken 1 5) ]
-                            (\m -> Main.requestsFor m Main.UndoKeyed |> Expect.equal [])
+                            (\m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [])
                         )
         , describe "shows the line and no stack on the board the new page gets"
             (List.map
@@ -841,12 +842,12 @@ undoing =
                     test name <|
                         \_ ->
                             start
-                                |> steps (before ++ [ Say Main.UndoKeyed ])
+                                |> steps (before ++ [ Say (Main.ThreadsMsg Threads.UndoKeyed) ])
                                     (\m ->
                                         Expect.all
                                             [ \_ -> removedLines 1 m
                                             , \_ -> stacks "s1" 0 m
-                                            , \_ -> Main.requestsFor m Main.UndoKeyed |> Expect.equal []
+                                            , \_ -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
                                             ]
                                             ()
                                     )
@@ -859,12 +860,12 @@ undoing =
         , test "leaves a remove waiting to be sent again in the queue" <|
             \_ ->
                 start
-                    |> steps (remove "s1" ++ [ Say (failed 1), Say Main.UndoKeyed ])
+                    |> steps (remove "s1" ++ [ Say (failed 1), Say (Main.ThreadsMsg Threads.UndoKeyed) ])
                         (\m -> Main.requestsFor m Main.RetryTicked |> TestPage.sameRequests [ removeRequest 1 "s1" [ "c1", "c2" ] ])
         , test "leaves a remove queued behind another change in the queue" <|
             \_ ->
                 start
-                    |> steps (Say (Main.AnswerPressed "c5" "9090") :: remove "s1" ++ [ Say Main.UndoKeyed ])
+                    |> steps (Say (Main.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) :: remove "s1" ++ [ Say (Main.ThreadsMsg Threads.UndoKeyed) ])
                         (\m ->
                             Expect.all
                                 [ \_ -> pendingLine "s1" m
@@ -879,16 +880,16 @@ undoing =
                         \_ ->
                             loadedWith (Just "c2") [ s1, s2 ]
                                 |> steps before
-                                    (\m -> Main.requestsFor (apply after m) Main.UndoKeyed |> Expect.equal [])
+                                    (\m -> Main.requestsFor (apply after m) (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal [])
                 )
                 [ ( "with the board's undo card, the remove out", remove "s1", [] )
                 , ( "with the board's undo card, the remove taken", remove "s1", [ taken 1 5 ] )
                 , ( "after a pick on one of them that docket took"
-                  , Say (Main.AnswerPressed "c2" "9090") :: Say (taken 1 2) :: remove "s1"
+                  , Say (Main.ThreadsMsg (Threads.AnswerPressed "c2" "9090")) :: Say (taken 1 2) :: remove "s1"
                   , [ taken 2 5 ]
                   )
                 , ( "after a pick on one of them still out"
-                  , Say (Main.AnswerPressed "c2" "9090") :: remove "s1"
+                  , Say (Main.ThreadsMsg (Threads.AnswerPressed "c2" "9090")) :: remove "s1"
                   , [ taken 1 2, taken 2 5 ]
                   )
                 ]
@@ -896,7 +897,7 @@ undoing =
         , test "leaves a Send of the removed session's answers in the queue" <|
             \_ ->
                 start
-                    |> steps (Say (Main.AnswerPressed "c5" "9090") :: Say (Main.SendPressed "s1") :: remove "s1" ++ [ Say Main.UndoKeyed ])
+                    |> steps (Say (Main.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) :: Say (Main.ThreadsMsg (Threads.SendPressed "s1")) :: remove "s1" ++ [ Say (Main.ThreadsMsg Threads.UndoKeyed) ])
                         (\m ->
                             Main.requestsFor m (taken 1 2)
                                 |> Expect.equal [ Api.sendRequest "page-1" "page-1:2" "s1", Api.boardRequest "page-1" 1 Nothing ]
@@ -904,7 +905,7 @@ undoing =
         , test "takes back nothing on the removed cards while another stack's Send is out" <|
             \_ ->
                 loadedWith (Just "c2") [ s1, { s2 | cards = [ cardWith Board.Answered "c5" ] } ]
-                    |> steps (Say (Main.SendPressed "s2") :: remove "s1" ++ [ Say Main.UndoKeyed, Say (taken 1 2) ])
+                    |> steps (Say (Main.ThreadsMsg (Threads.SendPressed "s2")) :: remove "s1" ++ [ Say (Main.ThreadsMsg Threads.UndoKeyed), Say (taken 1 2) ])
                         (\m ->
                             Main.requestsFor m (taken 2 3)
                                 |> Expect.equal [ Api.boardRequest "page-1" 1 Nothing ]
@@ -912,9 +913,9 @@ undoing =
         , test "still takes back an earlier pick on another stack" <|
             \_ ->
                 start
-                    |> steps (Say (Main.AnswerPressed "c5" "9090") :: Say (taken 1 2) :: remove "s1" ++ [ Say (taken 2 5) ])
+                    |> steps (Say (Main.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) :: Say (taken 1 2) :: remove "s1" ++ [ Say (taken 2 5) ])
                         (\m ->
-                            Main.requestsFor m Main.UndoKeyed
+                            Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed)
                                 |> Expect.equal [ Api.undoRequest "page-1" "page-1:3" "c5" ]
                         )
         , test "still takes back the board's undo card of another stack" <|
@@ -922,7 +923,7 @@ undoing =
                 loadedWith (Just "c5") [ s1, s2 ]
                     |> steps (remove "s1" ++ [ Say (taken 1 5) ])
                         (\m ->
-                            Main.requestsFor m Main.UndoKeyed
+                            Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed)
                                 |> Expect.equal [ Api.undoRequest "page-1" "page-1:2" "c5" ]
                         )
         ]
@@ -954,7 +955,7 @@ codecs =
         , test "restored with a refused remove keeps the line past the owner's next change" <|
             \_ ->
                 restored (remove "s1" ++ [ Say (TestPage.replyRefused "page-0:1" "unknown session s1") ])
-                    (steps [ Say (Main.AnswerPressed "c5" "9090") ] (refusedLine "s1"))
+                    (steps [ Say (Main.ThreadsMsg (Threads.AnswerPressed "c5" "9090")) ] (refusedLine "s1"))
         , describe "restored with a remove not yet sent"
             [ test "shows the line and never sends it" <|
                 \_ ->

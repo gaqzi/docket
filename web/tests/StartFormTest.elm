@@ -22,6 +22,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, checked, class, containing, disabled, exactText, id, tag)
 import TestPage exposing (apply, viewing)
 import TestQuery exposing (dataPart, dataPiece)
+import Threads
 
 
 suite : Test
@@ -161,7 +162,7 @@ theForm =
                 (\( name, msgs, last ) ->
                     test name <|
                         \_ ->
-                            apply (Main.CardFocused "c1" :: msgs) start
+                            apply (Main.ThreadsMsg (Threads.CardFocused "c1") :: msgs) start
                                 |> viewing
                                 |> Expect.all
                                     [ Query.has [ id "card-c1" ]
@@ -234,7 +235,7 @@ theForm =
                 (\( name, key, tagName ) ->
                     test name <|
                         \_ ->
-                            apply [ Main.CardFocused "c1", Main.StartFormMsg StartForm.StartOpened, listed ] start
+                            apply [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.StartFormMsg StartForm.StartOpened, listed ] start
                                 |> (\m -> Decode.decodeValue (Main.cardKeyDecoder m) (keyIn key tagName))
                                 |> Result.toMaybe
                                 |> Expect.equal Nothing
@@ -334,10 +335,10 @@ waiting =
             \_ ->
                 apply [ Main.StartFormMsg StartForm.StartSubmitted ] filled
                     |> Expect.all
-                        [ \m -> Main.requestsFor m Main.UndoKeyed |> Expect.equal []
-                        , writesOf Main.UndoKeyed >> Expect.equal []
-                        , apply [ Main.UndoKeyed ] >> frozen
-                        , apply [ Main.UndoKeyed, failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
+                        [ \m -> Main.requestsFor m (Main.ThreadsMsg Threads.UndoKeyed) |> Expect.equal []
+                        , writesOf (Main.ThreadsMsg Threads.UndoKeyed) >> Expect.equal []
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed ] >> frozen
+                        , apply [ Main.ThreadsMsg Threads.UndoKeyed, failed ] >> ticksToStart >> Expect.equal ( 1, [ startPost "page-1" "page-1:s1" prompt ] )
                         ]
         ]
 
@@ -459,7 +460,7 @@ comeBack =
 
 pick : Main.Msg
 pick =
-    Main.AnswerPressed "c1" "8080"
+    Main.ThreadsMsg (Threads.AnswerPressed "c1" "8080")
 
 
 pickLanded : Main.Msg

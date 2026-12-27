@@ -12,6 +12,7 @@ import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, id, tag, text)
 import TestPage exposing (apply, flags, update, viewing)
+import Threads
 import ThreadsFixtures exposing (changed, loaded, session, sessionIn, typed, unit, withBoard)
 
 
@@ -150,8 +151,9 @@ suite =
                    , test "a pending scroll to the focused card is done with" <|
                         \_ ->
                             twoSessions
-                                |> update (Main.OptionKeyed "c1" "8080")
+                                |> update (Main.ThreadsMsg (Threads.OptionKeyed "c1" "8080"))
                                 |> changed [ session [ { card | id = "c4" } ] ]
+                                |> .threads
                                 |> .scrollPending
                                 |> Expect.equal False
                    , test "the next requests ask for the changes since its seq, with its tag" <|
@@ -185,7 +187,7 @@ suite =
         , test "a whole board without the focused card clears focus, typing and its typed text, and keeps other typed text" <|
             \_ ->
                 typingOnTwo
-                    |> update (Main.TypedChanged "c2" "another answer")
+                    |> update (Main.ThreadsMsg (Threads.TypedChanged "c2" "another answer"))
                     |> loaded [ session [ { card | id = "c2" } ] ]
                     |> focusAndTyped
                     |> Expect.equal ( Nothing, Nothing, Dict.fromList [ ( "c2", "another answer" ) ] )
@@ -205,7 +207,7 @@ suite =
 requestsOnLanded : Main.Model -> List Api.Request
 requestsOnLanded before =
     Main.requestsFor
-        (update (Main.LaterPressed "c1") before)
+        (update (Main.ThreadsMsg (Threads.LaterPressed "c1")) before)
         (TestPage.replyLanded "page-1:1" 5)
 
 
@@ -234,12 +236,12 @@ twoSessions =
 
 typingOnTwo : Main.Model
 typingOnTwo =
-    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "half an answer" ] twoSessions
+    apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "half an answer") ] twoSessions
 
 
 focusAndTyped : Main.Model -> ( Maybe String, Maybe String, Dict.Dict String String )
 focusAndTyped m =
-    ( m.focused, m.typing, m.typed )
+    ( m.threads.focused, m.threads.typing, m.threads.typed )
 
 
 type alias MergeRow =

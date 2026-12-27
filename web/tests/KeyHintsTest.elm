@@ -14,6 +14,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (class, containing, id, tag, text)
 import TestPage exposing (apply, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import Threads
 import ThreadsFixtures exposing (appliedTo, keyListOf, keycapOf, session, sessionIn, viewAfter, viewingSessions, withBoard)
 
 
@@ -32,7 +33,7 @@ suite =
                                     ]
                                 ]
                         }
-                    , Main.CardFocused "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Expect.all
                         [ Query.find [ id "card-c1" ]
@@ -56,7 +57,7 @@ suite =
                                 , sessionIn "s2" "/work/q" [ { card | id = "c2" } ]
                                 ]
                         }
-                    , Main.CardFocused "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
@@ -97,7 +98,7 @@ suite =
                                 , sessionIn "s2" "/work/q" [ { card | id = "c3" } ]
                                 ]
                         }
-                    , Main.CardFocused "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.findAll [ dataPiece "stack" ]
                     |> Expect.all
@@ -110,8 +111,8 @@ suite =
             \_ ->
                 viewAfter
                     [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
-                    , Main.CardFocused "c1"
-                    , Main.FieldFocused "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Main.ThreadsMsg (Threads.FieldFocused "c1")
                     ]
                     |> Expect.all
                         [ Query.find [ id "card-c1" ] >> Query.findAll [ dataPiece "keycap" ] >> Query.count (Expect.equal 2)
@@ -125,9 +126,9 @@ suite =
             \_ ->
                 viewAfter
                     [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | id = "c1" } ] ] }
-                    , Main.CardFocused "c1"
-                    , Main.FieldFocused "c1"
-                    , Main.TypingLeft "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
+                    , Main.ThreadsMsg (Threads.FieldFocused "c1")
+                    , Main.ThreadsMsg (Threads.TypingLeft "c1")
                     ]
                     |> Expect.all
                         [ Query.hasNot [ dataPart "stack-keys" ]
@@ -148,7 +149,7 @@ suite =
                                     ]
                                 ]
                         }
-                    , Main.CardFocused "c1"
+                    , Main.ThreadsMsg (Threads.CardFocused "c1")
                     ]
                     |> Query.find [ id "card-c1" ]
                     |> Query.find [ class "options" ]
@@ -192,7 +193,7 @@ suite =
                         |> Event.expect Main.KeyListClosed
             , test "an open list stays open when the card keys act" <|
                 \_ ->
-                    appliedTo [ Main.KeyListToggled, Main.CardFocused "c1", Main.CardMoved "c1" ]
+                    appliedTo [ Main.KeyListToggled, Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.CardMoved "c1") ]
                         |> keyListOf
                         |> Expect.equal (Ok True)
             , test "an open list is encoded as keyList true and a closed one as false" <|
@@ -274,7 +275,7 @@ suite =
                 \_ ->
                     viewAfter
                         [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                        , Main.CardFocused "c1"
+                        , Main.ThreadsMsg (Threads.CardFocused "c1")
                         ]
                         |> Query.has [ dataPart "keys-hint" ]
             , test "the keys hint is gone while typing in an answer field, and back once the field is left" <|
@@ -283,16 +284,16 @@ suite =
                         [ \_ ->
                             viewAfter
                                 [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                                , Main.CardFocused "c1"
-                                , Main.FieldFocused "c1"
+                                , Main.ThreadsMsg (Threads.CardFocused "c1")
+                                , Main.ThreadsMsg (Threads.FieldFocused "c1")
                                 ]
                                 |> Query.hasNot [ dataPart "keys-hint" ]
                         , \_ ->
                             viewAfter
                                 [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card ] ] }
-                                , Main.CardFocused "c1"
-                                , Main.FieldFocused "c1"
-                                , Main.TypingLeft "c1"
+                                , Main.ThreadsMsg (Threads.CardFocused "c1")
+                                , Main.ThreadsMsg (Threads.FieldFocused "c1")
+                                , Main.ThreadsMsg (Threads.TypingLeft "c1")
                                 ]
                                 |> Query.has [ dataPart "keys-hint" ]
                         ]

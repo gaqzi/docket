@@ -15,6 +15,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, containing, exactText, id, tag, text)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (Child(..), childrenAre, dataPart, dataPiece, dataState, openAttribute)
+import Threads
 import ThreadsFixtures exposing (answeredC1, appliedTo, boardAt, cardNamed, changed, decodedFrom, keycapOf, loaded, planning, runningLoaded, sentC1, session, sessionIn, shownThen, startBoardOf, threeCards, viewAfter, viewingSessions, withBoard)
 
 
@@ -142,18 +143,18 @@ suite =
                 typingInC1
                     |> loaded [ session [ { card | status = Withdrawn }, { card | id = "c2" } ] ]
                     |> Expect.all
-                        [ .focused >> Expect.equal Nothing
-                        , .typing >> Expect.equal Nothing
-                        , .typed >> Dict.get "c1" >> Expect.equal Nothing
+                        [ .threads >> .focused >> Expect.equal Nothing
+                        , .threads >> .typing >> Expect.equal Nothing
+                        , .threads >> .typed >> Dict.get "c1" >> Expect.equal Nothing
                         ]
         , test "a board that withdraws another card leaves focus, typing and typed text" <|
             \_ ->
                 typingInC1
                     |> loaded [ session [ card, { card | id = "c2", status = Withdrawn } ] ]
                     |> Expect.all
-                        [ .focused >> Expect.equal (Just "c1")
-                        , .typing >> Expect.equal (Just "c1")
-                        , .typed >> Dict.get "c1" >> Expect.equal (Just "80")
+                        [ .threads >> .focused >> Expect.equal (Just "c1")
+                        , .threads >> .typing >> Expect.equal (Just "c1")
+                        , .threads >> .typed >> Dict.get "c1" >> Expect.equal (Just "80")
                         ]
         , test "an answered card shows the Answered label and not the text answered: " <|
             \_ ->
@@ -227,7 +228,7 @@ suite =
                             [ sessionIn "s2" "/work/till" [ { card | id = "c1" } ], sessionIn "s1" "/work/shop" [ { card | id = "c3" } ] ]
                 in
                 Decode.decodeValue Main.modelDecoder (Main.encodeModel kept)
-                    |> Result.map (\restored -> List.map Tuple.first restored.layout)
+                    |> Result.map (\restored -> List.map Tuple.first restored.threads.layout)
                     |> Expect.equal (Ok [ "/work/shop", "/work/till" ])
         , test "a page saved without a layout decodes with its cards shown" <|
             \_ ->
@@ -244,7 +245,7 @@ suite =
                 viewingSessions [ session [ card ] ]
                     |> Query.find [ tag "button", containing [ text "park" ] ]
                     |> Event.simulate Event.click
-                    |> Event.expect (Main.LaterPressed "c1")
+                    |> Event.expect (Main.ThreadsMsg (Threads.LaterPressed "c1"))
         , describe "empty slots"
             [ describe "keep what comes after them where it is"
                 (List.map
@@ -286,7 +287,7 @@ suite =
                     , { name = "the focused card and the card before it, taken by one update, leave two empty nodes before the next card"
                       , page =
                             startBoardOf [ sessionIn "s3" "/work/shop" [ cardNamed "c1", cardNamed "c2", cardNamed "c3" ] ]
-                                |> apply [ Main.CardFocused "c2" ]
+                                |> apply [ Main.ThreadsMsg (Threads.CardFocused "c2") ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                       , list = Query.find [ dataPart "source" ]
                       , want = [ Holds (dataPart "briefing"), Empty, Empty, Holds (id "card-c3") ]
@@ -318,7 +319,7 @@ suite =
 
                         unfocused : Main.Model
                         unfocused =
-                            left |> apply [ Main.CardFocused "gone", Main.NoOp ]
+                            left |> apply [ Main.ThreadsMsg (Threads.CardFocused "gone"), Main.NoOp ]
 
                         updated : Main.Model
                         updated =
@@ -349,7 +350,7 @@ suite =
                         landed =
                             focusedOnC3 [ sessionIn "s3" "/work/shop" [ cardNamed "c1", answeredC3, parkedC4 ] ]
                                 |> loaded [ sessionIn "s3" "/work/shop" [ answeredC3, parkedC4 ] ]
-                                |> apply [ Main.SendPressed "s3", TestPage.replyLanded "page-1:1" 3 ]
+                                |> apply [ Main.ThreadsMsg (Threads.SendPressed "s3"), TestPage.replyLanded "page-1:1" 3 ]
 
                         updated : Main.Model
                         updated =
@@ -378,7 +379,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
@@ -389,7 +390,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/cafe" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/cafe" [ sentC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
@@ -400,7 +401,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ { sentC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c4", source = "build" } ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
@@ -411,7 +412,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c2" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 2
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ sentC1, cardNamed "c2", cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
@@ -422,7 +423,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , boardAt 3 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             , TestPage.replyRefused "page-1:1" "no"
                             ]
@@ -433,7 +434,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 3
                             , boardAt 2 [ sessionIn "s1" "/work/shop" [ answeredC1, cardNamed "c4" ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                             ]
@@ -444,7 +445,7 @@ suite =
                   , before = [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" }, { card | id = "c3", source = "build" } ] ]
                   , steps =
                         apply
-                            [ Main.SendKeyed "s1"
+                            [ Main.ThreadsMsg (Threads.SendKeyed "s1")
                             , TestPage.replyLanded "page-1:1" 3
                             , boardAt 2 [ sessionIn "s1" "/work/shop" [ { answeredC1 | source = "build" }, { card | id = "c2", source = "lint" } ] ]
                             ]
@@ -454,8 +455,8 @@ suite =
                 , { name = "a sent card that shows again when a restored page drops its saved changes is drawn and kept last"
                   , before = [ sessionIn "s1" "/work/shop" [ answeredC1 ], sessionIn "s3" "/work/shop" [ cardNamed "c3" ] ]
                   , steps =
-                        apply [ Main.SendKeyed "s1", TestPage.replyLanded "page-1:1" 2 ]
-                            >> (\sent -> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (decodedFrom sent) }), Main.UndoKeyed ] TestPage.fresh)
+                        apply [ Main.ThreadsMsg (Threads.SendKeyed "s1"), TestPage.replyLanded "page-1:1" 2 ]
+                            >> (\sent -> apply [ Main.ReportLoaded (Ok { messages = [], scroll = { x = 0, y = 0 }, model = Just (decodedFrom sent) }), Main.ThreadsMsg Threads.UndoKeyed ] TestPage.fresh)
                   , want = [ "c3", "c1" ]
                   , startsAt = "c3"
                   }
@@ -676,7 +677,7 @@ suite =
                 \_ ->
                     viewAfter
                         [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ { card | status = Answered, answer = "8080" } ] ] }
-                        , Main.CardFocused "c1"
+                        , Main.ThreadsMsg (Threads.CardFocused "c1")
                         ]
                         |> Query.find [ id "card-c1" ]
                         |> Expect.all
@@ -693,7 +694,7 @@ suite =
                 \_ ->
                     viewAfter
                         [ TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2" }, { card | id = "c3", source = "story-2" } ] ] }
-                        , Main.CardFocused "c1"
+                        , Main.ThreadsMsg (Threads.CardFocused "c1")
                         ]
                         |> Expect.all
                             [ Query.findAll [ dataPiece "stack" ] >> Query.count (Expect.equal 1)
@@ -711,14 +712,14 @@ suite =
                                 viewAfter
                                     (TestPage.boardLoaded { emptyBoard | sessions = [ session [ card, { card | id = "c2", options = [ "use http://y:90", "no" ] } ] ] }
                                         :: shown
-                                        ++ [ Main.TypedChanged "c2" answer ]
+                                        ++ [ Main.ThreadsMsg (Threads.TypedChanged "c2" answer) ]
                                     )
                                     |> Query.find [ id "card-c2" ]
                                     |> Query.find [ tag "textarea" ]
                                     |> Query.has [ attribute (Html.Attributes.value answer) ]
                     )
                     [ { name = "the field holds all of it with no option's details shown", shown = [], answer = "3: use http://x:80" }
-                    , { name = "the field holds all of it beside a shown option whose text holds a colon", shown = [ Main.OptionDetailsKeyed "c2" "use http://y:90" ], answer = "retry" }
+                    , { name = "the field holds all of it beside a shown option whose text holds a colon", shown = [ Main.ThreadsMsg (Threads.OptionDetailsKeyed "c2" "use http://y:90") ], answer = "retry" }
                     ]
                 )
             , test "text typed in a field and left answers nothing, and shows no Answered label and no typed chip" <|
@@ -726,19 +727,19 @@ suite =
                     let
                         focused : Main.Model
                         focused =
-                            appliedTo [ TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session threeCards ] }, Main.FieldFocused "c3" ]
+                            appliedTo [ TestPage.boardLoaded { emptyBoard | seq = 2, sessions = [ session threeCards ] }, Main.ThreadsMsg (Threads.FieldFocused "c3") ]
 
                         written : Main.Model
                         written =
-                            update (Main.TypedChanged "c3" "retry twice") focused
+                            update (Main.ThreadsMsg (Threads.TypedChanged "c3" "retry twice")) focused
 
                         left : Main.Model
                         left =
-                            update (Main.FieldBlurred "c3") written
+                            update (Main.ThreadsMsg (Threads.FieldBlurred "c3")) written
                     in
                     Expect.all
-                        [ \_ -> Main.requestsFor focused (Main.TypedChanged "c3" "retry twice") |> Expect.equal []
-                        , \_ -> Main.requestsFor written (Main.FieldBlurred "c3") |> Expect.equal []
+                        [ \_ -> Main.requestsFor focused (Main.ThreadsMsg (Threads.TypedChanged "c3" "retry twice")) |> Expect.equal []
+                        , \_ -> Main.requestsFor written (Main.ThreadsMsg (Threads.FieldBlurred "c3")) |> Expect.equal []
                         , \_ ->
                             viewing left
                                 |> Query.find [ id "card-c3" ]
@@ -787,8 +788,8 @@ orderRow row =
                 |> row.steps
                 |> Expect.all
                     [ viewing >> cardsDrawn row.want
-                    , .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
-                    , apply [ Main.CardFocused "gone" ] >> pressedJ >> Expect.equal (Ok (Main.CardMoved row.startsAt))
+                    , .threads >> .layout >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> List.concatMap Tuple.second >> Expect.equal row.want
+                    , apply [ Main.ThreadsMsg (Threads.CardFocused "gone") ] >> pressedJ >> Expect.equal (Ok (Main.ThreadsMsg (Threads.CardMoved row.startsAt)))
                     , decodedFrom >> viewing >> cardsDrawn row.want
                     ]
 
@@ -822,7 +823,7 @@ cardsDrawn ids =
 focusedOnC3 : List Board.Session -> Main.Model
 focusedOnC3 sessions =
     startBoardOf sessions
-        |> apply [ Main.CardFocused "c3" ]
+        |> apply [ Main.ThreadsMsg (Threads.CardFocused "c3") ]
 
 
 flagged : Board.Session -> Board.Session
@@ -840,4 +841,4 @@ positionOf cardId position view =
 
 typingInC1 : Main.Model
 typingInC1 =
-    apply [ Main.FieldFocused "c1", Main.TypedChanged "c1" "80" ] withBoard
+    apply [ Main.ThreadsMsg (Threads.FieldFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" "80") ] withBoard

@@ -1,7 +1,7 @@
-module Scroll exposing (Motion(..), inContentY, jumpTo, openedScrollTarget, scrollIntoViewIn, scrollTarget, scrollToCard)
+module Scroll exposing (Motion(..), Target(..), inContentY, jumpTo, openedScrollTarget, scrollIntoViewIn, scrollTarget, scrollTo)
 
-{-| How the page scrolls: to a card, to what a message opened on it, and within a
-panel.
+{-| How the page scrolls: to a card, to what a message opened on it, to another
+element, and within a panel.
 -}
 
 import Browser.Dom as Dom
@@ -14,6 +14,28 @@ when the owner moves.
 type Motion
     = Glide
     | Jump
+
+
+{-| Where the page scrolls to: a card, with the element ids of the sections a
+message opened on it, or a stack or a Work line by its element id.
+-}
+type Target
+    = Card String (List String)
+    | Element String
+
+
+{-| Scrolls the page to the target. A stack or a session's line is only ever
+jumped to, whatever the motion: the owner asked. A glide to a card gives it and
+the measured offset back.
+-}
+scrollTo : Motion -> Target -> Cmd (Maybe { card : String, offset : Maybe Float })
+scrollTo motion target =
+    case target of
+        Card card opened ->
+            scrollToCard motion card opened
+
+        Element id ->
+            jumpTo id |> Cmd.map (\_ -> Nothing)
 
 
 {-| Scrolls the page for a move to a card: to what the message opened on it, when

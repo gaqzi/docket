@@ -21,6 +21,7 @@ import Test.Html.Event as Event
 import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
+import Threads
 import WorkTab
 
 
@@ -99,18 +100,18 @@ pressesThatAlwaysDrop =
                                         ]
                                 ]
             )
-            [ { name = "picking an option drops the saved pick", page = twoAnswered, msg = Main.AnswerPressed "c1" "9090", left = 1, asked = [ answer 1 "c1" "9090" ] }
-            , { name = "an option's key drops the saved pick", page = twoAnswered, msg = Main.OptionKeyed "c1" "9090", left = 1, asked = [ answer 1 "c1" "9090" ] }
-            , { name = "pressing Later drops the saved pick", page = twoAnswered, msg = Main.LaterPressed "c1", left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
-            , { name = "the park key drops the saved pick", page = twoAnswered, msg = Main.ParkKeyed "c1", left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
-            , { name = "the undo key drops the saved pick and takes back the board's card", page = loadedWith (Just "c1") [ answered "c1" "8080", open "c3" ], msg = Main.UndoKeyed, left = 1, asked = [ Api.undoRequest "page-1" "page-1:1" "c1" ] }
+            [ { name = "picking an option drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.AnswerPressed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
+            , { name = "an option's key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.OptionKeyed "c1" "9090"), left = 1, asked = [ answer 1 "c1" "9090" ] }
+            , { name = "pressing Later drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.LaterPressed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
+            , { name = "the park key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.ParkKeyed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
+            , { name = "the undo key drops the saved pick and takes back the board's card", page = loadedWith (Just "c1") [ answered "c1" "8080", open "c3" ], msg = Main.ThreadsMsg Threads.UndoKeyed, left = 1, asked = [ Api.undoRequest "page-1" "page-1:1" "c1" ] }
             , { name = "switching the scheduler drops the saved pick", page = twoAnswered, msg = Main.SchedulerPressed True, left = 1, asked = [ changeAsked (Change.SwitchScheduler { on = True }) ] }
             , { name = "turning notifications on drops the saved pick", page = twoAnswered, msg = Main.PushTurnedOn device, left = 1, asked = [ changeAsked (Change.Notify { on = True, device = device }) ] }
             , { name = "turning notifications off drops the saved pick", page = twoAnswered, msg = Main.PushTurnedOff device, left = 1, asked = [ changeAsked (Change.Notify { on = False, device = device }) ] }
             , { name = "pressing Send drops the saved pick", page = twoAnswered, msg = send, left = 1, asked = [ sendRequest 1 ] }
-            , { name = "the send key drops the saved pick", page = twoAnswered, msg = Main.SendKeyed "s1", left = 1, asked = [ sendRequest 1 ] }
+            , { name = "the send key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), left = 1, asked = [ sendRequest 1 ] }
             , { name = "pressing Send on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send, left = 0, asked = [] }
-            , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.SendKeyed "s1", left = 0, asked = [] }
+            , { name = "the send key on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), left = 0, asked = [] }
             , { name = "dismissing a session's messages drops the saved pick", page = twoAnswered, msg = Main.WorkTabMsg (WorkTab.MessagesDismissed "s1"), left = 1, asked = [ changeAsked (Change.Dismiss { session = "s1" }) ] }
             , { name = "marking a feed entry read drops the saved pick", page = twoAnswered, msg = Main.FeedTabMsg (FeedTab.EntryReadPressed "e1"), left = 1, asked = [ changeAsked (Change.ReadEntry "e1") ] }
             , { name = "closing a tab drops the saved pick", page = withClosable, msg = Main.RemovingMsg (Removing.ClosePressed "s2"), left = 1, asked = [ Api.closeRequest "page-1" "page-1:1" "s2" ] }
@@ -137,9 +138,9 @@ pressesWithNothingToSend =
                                 , apply [ row.msg ] >> waiting 0
                                 ]
             )
-            [ { name = "the undo key with nothing to undo drops the saved scheduler switch", page = twoAnswered, msg = Main.UndoKeyed }
+            [ { name = "the undo key with nothing to undo drops the saved scheduler switch", page = twoAnswered, msg = Main.ThreadsMsg Threads.UndoKeyed }
             , { name = "pressing Send on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send }
-            , { name = "the send key on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.SendKeyed "s1" }
+            , { name = "the send key on a stack with nothing answered drops the saved scheduler switch and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = Main.ThreadsMsg (Threads.SendKeyed "s1") }
             ]
         )
 
@@ -188,7 +189,7 @@ pressed press text want =
         page : Main.Model
         page =
             savedModel [ send ] twoAnswered
-                |> apply [ Main.CardFocused "c1", Main.TypedChanged "c1" text ]
+                |> apply [ Main.ThreadsMsg (Threads.CardFocused "c1"), Main.ThreadsMsg (Threads.TypedChanged "c1" text) ]
     in
     case press page of
         Ok msg ->
@@ -221,7 +222,7 @@ to be sent again.
 -}
 savedPickOn : Main.Model -> Main.Model
 savedPickOn =
-    savedModel [ Main.AnswerPressed "c3" "8080", TestPage.replyFailed "page-0:1" ]
+    savedModel [ Main.ThreadsMsg (Threads.AnswerPressed "c3" "8080"), TestPage.replyFailed "page-0:1" ]
 
 
 {-| How many changes are not yet taken.

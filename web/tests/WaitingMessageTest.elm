@@ -18,6 +18,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, containing, exactText, tag)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, openAttribute)
+import Threads
 
 
 suite : Test
@@ -50,10 +51,10 @@ scenarios =
                     |> flagOf "s1"
                     |> Query.find [ tag "details" ]
                     |> Event.simulate (Event.custom "toggle" (Encode.object [ ( "target", Encode.object [ ( "open", Encode.bool True ) ] ) ]))
-                    |> Event.expect (Main.WaitingToggled "s1" True)
+                    |> Event.expect (Main.ThreadsMsg (Threads.WaitingToggled "s1" True))
         , test "opening it asks nothing" <|
             \_ ->
-                Main.requestsFor (modelAfter [ loaded [ waiting "s1" ] ]) (Main.WaitingToggled "s1" True)
+                Main.requestsFor (modelAfter [ loaded [ waiting "s1" ] ]) (Main.ThreadsMsg (Threads.WaitingToggled "s1" True))
                     |> Expect.equal []
         , test "a session also listed as waiting on Work shows its status there and keeps its flag and message on Threads" <|
             \_ ->
@@ -98,17 +99,17 @@ opening =
                             |> row.expectation
             )
             [ { name = "once opened the message is drawn open"
-              , messages = [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True ]
+              , messages = [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
               , session = "s1"
               , expectation = isOpen
               }
             , { name = "the owner closes it again"
-              , messages = [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, Main.WaitingToggled "s1" False ]
+              , messages = [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True), Main.ThreadsMsg (Threads.WaitingToggled "s1" False) ]
               , session = "s1"
               , expectation = isClosed
               }
             , { name = "opening one session's message leaves another's folded"
-              , messages = [ loaded [ waiting "s1", waiting "s2" ], Main.WaitingToggled "s1" True ]
+              , messages = [ loaded [ waiting "s1", waiting "s2" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
               , session = "s2"
               , expectation = isClosed
               }
@@ -123,7 +124,7 @@ whileWaiting =
             (\( name, poll ) ->
                 test name <|
                     \_ ->
-                        viewingAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll ]
+                        viewingAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True), poll ]
                             |> flagOf "s1"
                             |> isOpen
             )
@@ -142,7 +143,7 @@ nextWait =
             (\( name, poll ) ->
                 test name <|
                     \_ ->
-                        viewingAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, poll, changed [ waiting "s1" ] ]
+                        viewingAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True), poll, changed [ waiting "s1" ] ]
                             |> flagOf "s1"
                             |> isClosed
             )
@@ -158,13 +159,13 @@ saved =
     describe "in a report"
         [ test "encodeModel writes the open sessions as a list of names, each once" <|
             \_ ->
-                modelAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True, Main.WaitingToggled "s1" True ]
+                modelAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True), Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
                     |> Main.encodeModel
                     |> Decode.decodeValue (Decode.field "openWaiting" (Decode.list Decode.string))
                     |> Expect.equal (Ok [ "s1" ])
         , test "modelDecoder reads back the open message encodeModel wrote" <|
             \_ ->
-                modelAfter [ loaded [ waiting "s1" ], Main.WaitingToggled "s1" True ]
+                modelAfter [ loaded [ waiting "s1" ], Main.ThreadsMsg (Threads.WaitingToggled "s1" True) ]
                     |> Main.encodeModel
                     |> Decode.decodeValue Main.modelDecoder
                     |> Result.map (viewing >> flagOf "s1" >> isOpen)

@@ -12,6 +12,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, class, exactText, id, tag, text)
 import TestPage exposing (apply, flags, update, viewing)
 import TestQuery exposing (dataPart, dataPiece, dataState)
+import Threads
 import ThreadsFixtures exposing (keycapOf, session, sessionIn, unit, viewAfter, viewingSessions)
 
 
@@ -112,7 +113,7 @@ suite =
                 \_ ->
                     summaryLoaded mockupSessions
                         |> apply
-                            [ Main.SendPressed "orm-post"
+                            [ Main.ThreadsMsg (Threads.SendPressed "orm-post")
                             , TestPage.replyLanded "page-1:1" 2
                             , TestPage.boardChanged
                                 { emptyBoard
@@ -126,7 +127,7 @@ suite =
             , test "a pick still on its way to docket is counted as answered" <|
                 \_ ->
                     summaryLoaded mockupSessions
-                        |> apply [ Main.AnswerPressed "c2" "8080" ]
+                        |> apply [ Main.ThreadsMsg (Threads.AnswerPressed "c2" "8080") ]
                         |> viewing
                         |> summaryReads "2 stacks: 1 open, 3 answered, 1 parked"
             , describe "it counts only the cards the stacks show"

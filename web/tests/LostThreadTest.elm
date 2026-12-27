@@ -17,6 +17,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, tag)
 import TestPage exposing (update, viewing)
 import TestQuery exposing (dataPart)
+import Threads
 
 
 suite : Test
@@ -46,7 +47,7 @@ suite =
         , test "it takes the focus and the typing off the thread" <|
             \_ ->
                 lostModel
-                    |> Expect.all [ .focused >> Expect.equal Nothing, .typing >> Expect.equal Nothing, .typed >> Dict.get "c1" >> Expect.equal Nothing ]
+                    |> Expect.all [ .threads >> .focused >> Expect.equal Nothing, .threads >> .typing >> Expect.equal Nothing, .threads >> .typed >> Dict.get "c1" >> Expect.equal Nothing ]
         , describe "with nothing typed the dialog opens without the typed text's part"
             (List.map
                 (\typed ->
@@ -66,14 +67,14 @@ suite =
             [ test "with the thread focused and the cursor not in its field" <|
                 \_ ->
                     typingIn "the old host"
-                        |> update (Main.FieldBlurred "c1")
+                        |> update (Main.ThreadsMsg (Threads.FieldBlurred "c1"))
                         |> update withdrawn
-                        |> Expect.all [ .lost >> Expect.equal Nothing, .focused >> Expect.equal Nothing ]
+                        |> Expect.all [ .lost >> Expect.equal Nothing, .threads >> .focused >> Expect.equal Nothing ]
             , test "when another thread goes, and the typing goes on" <|
                 \_ ->
                     typingIn "the old host"
                         |> update (changed [ c1, { c2 | status = Withdrawn } ])
-                        |> Expect.all [ .lost >> Expect.equal Nothing, .typing >> Expect.equal (Just "c1") ]
+                        |> Expect.all [ .lost >> Expect.equal Nothing, .threads >> .typing >> Expect.equal (Just "c1") ]
             ]
         , describe "while it is open"
             [ test "no key does anything, bar Esc" <|
@@ -125,7 +126,7 @@ suite =
         , test "once closed, keys work again" <|
             \_ ->
                 pressed (update (Main.LostThreadMsg LostThread.LostThreadClosed) lostModel) "j"
-                    |> Expect.equal [ Main.CardMoved "c2" ]
+                    |> Expect.equal [ Main.ThreadsMsg (Threads.CardMoved "c2") ]
         ]
 
 
@@ -188,8 +189,8 @@ typingIn : String -> Main.Model
 typingIn words =
     TestPage.fresh
         |> update (TestPage.boardLoaded (boardAt 1 [ c1, c2 ]))
-        |> update (Main.FieldFocused "c1")
-        |> update (Main.TypedChanged "c1" words)
+        |> update (Main.ThreadsMsg (Threads.FieldFocused "c1"))
+        |> update (Main.ThreadsMsg (Threads.TypedChanged "c1" words))
 
 
 lostModel : Main.Model

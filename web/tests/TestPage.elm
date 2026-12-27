@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, outsideClicksHeard, phone, pressesHeard, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, phone, placeOf, pressesHeard, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -6,6 +6,7 @@ docket's replies, storage and requests.
 
 import Api
 import Board
+import CardView
 import Change
 import Effect
 import Expect
@@ -21,6 +22,7 @@ import ReportStep
 import Reporter
 import Scroll
 import SessionMessages
+import ShownThreads
 import Sync
 import Test.Html.Event as Event
 import Test.Html.Query as Query
@@ -76,6 +78,13 @@ stepName msg =
 outsideClicksHeard : Main.Model -> Bool
 outsideClicksHeard model =
     Main.beadClicksHeard model
+
+
+{-| Where the owner's attention is on the card, as the page draws it.
+-}
+placeOf : Main.Model -> Board.Card -> CardView.Place
+placeOf model card =
+    ShownThreads.placeOf (Main.shownThreads model) card
 
 
 {-| Which mouse events the page listens for.
@@ -134,12 +143,72 @@ replyFailed changeId =
     changeReplied changeId Change.Failed
 
 
-{-| The card to scroll to for the message that took the page from before to
-after, with what handling it gave.
+{-| The card the message has the page scroll to and how.
 -}
-cardToScroll : Main.Msg -> Main.Model -> Main.Model -> Maybe ( String, Scroll.Motion )
-cardToScroll msg before after =
-    Main.cardToScroll msg (Tuple.second (Main.step msg before)) before after
+cardToScroll : Main.Msg -> Main.Model -> Maybe ( String, Scroll.Motion )
+cardToScroll msg before =
+    scrollsOf msg before
+        |> List.filterMap
+            (\( target, motion ) ->
+                case target of
+                    Scroll.Card card _ ->
+                        Just ( card, motion )
+
+                    Scroll.Element _ ->
+                        Nothing
+            )
+        |> List.head
+
+
+{-| The element ids of the sections of a card that the message opened and has the
+page scroll to.
+-}
+openedSections : Main.Msg -> Main.Model -> List String
+openedSections msg before =
+    scrollsOf msg before
+        |> List.concatMap
+            (\( target, _ ) ->
+                case target of
+                    Scroll.Card _ sections ->
+                        sections
+
+                    Scroll.Element _ ->
+                        []
+            )
+
+
+{-| The id of the stack or Work line the message has the page as fresh scroll to
+and how.
+-}
+stackToScroll : Main.Msg -> Maybe ( String, Scroll.Motion )
+stackToScroll msg =
+    scrollsOf msg fresh
+        |> List.filterMap
+            (\( target, motion ) ->
+                case target of
+                    Scroll.Element element ->
+                        Just ( element, motion )
+
+                    Scroll.Card _ _ ->
+                        Nothing
+            )
+        |> List.head
+
+
+{-| Where the message has the page scroll to and how, in order.
+-}
+scrollsOf : Main.Msg -> Main.Model -> List ( Scroll.Target, Scroll.Motion )
+scrollsOf msg before =
+    Main.effectsOf before msg
+        |> List.filterMap
+            (\effect ->
+                case effect of
+                    Effect.ScrollTo target motion ->
+                        Just ( target, motion )
+
+                    _ ->
+                        Nothing
+            )
 
 
 {-| The queue with a change of the action on the card, which showed this before

@@ -22,6 +22,7 @@ import Test.Html.Query as Query
 import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import Threads
+import TopBar
 import WorkTab
 
 
@@ -106,8 +107,8 @@ pressesThatAlwaysDrop =
             , { name = "the park key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.ParkKeyed "c1"), left = 1, asked = [ Api.laterRequest "page-1" "page-1:1" "c1" ] }
             , { name = "the undo key drops the saved pick and takes back the board's card", page = loadedWith (Just "c1") [ answered "c1" "8080", open "c3" ], msg = Main.ThreadsMsg Threads.UndoKeyed, left = 1, asked = [ Api.undoRequest "page-1" "page-1:1" "c1" ] }
             , { name = "switching the scheduler drops the saved pick", page = twoAnswered, msg = Main.SchedulerPressed True, left = 1, asked = [ changeAsked (Change.SwitchScheduler { on = True }) ] }
-            , { name = "turning notifications on drops the saved pick", page = twoAnswered, msg = Main.PushTurnedOn device, left = 1, asked = [ changeAsked (Change.Notify { on = True, device = device }) ] }
-            , { name = "turning notifications off drops the saved pick", page = twoAnswered, msg = Main.PushTurnedOff device, left = 1, asked = [ changeAsked (Change.Notify { on = False, device = device }) ] }
+            , { name = "turning notifications on drops the saved pick", page = twoAnswered, msg = Main.TopBarMsg (TopBar.PushTurnedOn device), left = 1, asked = [ changeAsked (Change.Notify { on = True, device = device }) ] }
+            , { name = "turning notifications off drops the saved pick", page = twoAnswered, msg = Main.TopBarMsg (TopBar.PushTurnedOff device), left = 1, asked = [ changeAsked (Change.Notify { on = False, device = device }) ] }
             , { name = "pressing Send drops the saved pick", page = twoAnswered, msg = send, left = 1, asked = [ sendRequest 1 ] }
             , { name = "the send key drops the saved pick", page = twoAnswered, msg = Main.ThreadsMsg (Threads.SendKeyed "s1"), left = 1, asked = [ sendRequest 1 ] }
             , { name = "pressing Send on a stack answered only by the saved pick drops it and sends nothing", page = loadedWith Nothing [ open "c1", open "c3" ], msg = send, left = 0, asked = [] }

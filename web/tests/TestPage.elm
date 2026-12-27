@@ -1,4 +1,4 @@
-module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, phone, placeOf, pressesHeard, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
+module TestPage exposing (apply, boardChanged, boardChangedWith, boardLoaded, boardLoadedWith, cardToScroll, change, changeReplied, connection, dismissMessages, filedPage, flags, fresh, keyDown, keyUp, messages, onBox, openedSections, outsideClicksHeard, phone, placeOf, pressesHeard, pushFor, pushReportedMsg, removals, removeStack, replyFailed, replyLanded, replyRefused, reportStoreFor, reportStoredMsg, reportUploadFor, sameRequests, sendMessage, stackToScroll, stepName, storageWrite, switchRefusal, switchScheduler, update, viewing)
 
 {-| What the page's tests take from Main: opening the page, applying messages,
 docket's replies, storage and requests.
@@ -342,6 +342,30 @@ reportUploadFor model msg =
 reportStoredMsg : Decode.Value -> Main.Msg
 reportStoredMsg =
     Main.storageMsg
+
+
+{-| What a message has the page ask the shell of web push, if anything.
+-}
+pushFor : Main.Model -> Main.Msg -> Maybe Encode.Value
+pushFor model msg =
+    Main.effectsOf model msg
+        |> List.filterMap
+            (\effect ->
+                case effect of
+                    Effect.AskPush asked ->
+                        Just asked
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
+
+
+{-| What the page makes of the shell's report of web push.
+-}
+pushReportedMsg : Decode.Value -> Main.Msg
+pushReportedMsg =
+    Main.pushHeardMsg
 
 
 {-| Storage after one write, done as the page's shell does it.

@@ -15,7 +15,6 @@ import KeyList
 import LastMessages
 import LostThread
 import Panels
-import Piece
 import Removing
 import Reporter
 import RichText exposing (Align(..), Block(..), Inline(..), LinkKind(..))
@@ -23,6 +22,7 @@ import RichView
 import StackView exposing (Activity(..))
 import StartForm
 import Time
+import TopBar
 import WorkTab
 
 
@@ -66,16 +66,16 @@ view noop =
             ]
         , h3 [] [ text "Masthead" ]
         , div [ class "samples" ]
-            [ captioned "masthead" (Piece.masthead (Just { stacks = 2, open = 2, answered = 2, parked = 1 })) ]
+            [ captioned "masthead" (TopBar.masthead (Just { stacks = 2, open = 2, answered = 2, parked = 1 })) ]
         , h3 [] [ text "Bar" ]
         , div [ class "samples samples-wide" ]
             [ captioned "bar"
                 (flowing
-                    (Piece.bar
-                        { tabs = Piece.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
-                        , hint = True
+                    (TopBar.bar
+                        { tabs = TopBar.tabs { current = "board", waiting = Just 3, blocked = 1, idle = 1, ready = Just 12, unread = 2, onOpen = \_ -> noop }
+                        , hint = KeyList.keysHint
                         , start = StartForm.startButton { unsent = False, onOpen = noop }
-                        , onReport = noop
+                        , report = Reporter.reportButton { onOpen = noop }
                         , reports = Reporter.reportsButton { unhandled = 2, onPress = noop }
                         }
                     )
@@ -88,8 +88,8 @@ view noop =
             , captioned "empty" (flowing (sampleReportBox noop "" (text "")))
             , captioned "with text" (flowing (sampleReportBox noop "The Send button is hidden" (text "")))
             , captioned "not filed" (flowing (sampleReportBox noop "" (sampleUnsent noop)))
-            , captioned "Filed r1" (flowing (Piece.notice "Filed r1"))
-            , captioned "newer version" (flowing (Piece.reloadBar { onReload = noop }))
+            , captioned "Filed r1" (flowing (TopBar.notice "Filed r1"))
+            , captioned "newer version" (flowing (TopBar.reloadBar { onReload = noop }))
             ]
         , h3 [] [ text "Keycap" ]
         , div [ class "samples" ] [ captioned "keycap" (Controls.keycap "a") ]
@@ -125,7 +125,7 @@ view noop =
         , h3 [] [ text "Connection line" ]
         , div [ class "samples" ]
             [ captioned "no connection"
-                (flowing (Piece.syncLine { message = "No connection since 15:34: the board may be out of date.", onReload = Just noop }))
+                (flowing (TopBar.syncLine { message = "No connection since 15:34: the board may be out of date.", onReload = Just noop }))
             ]
         ]
 

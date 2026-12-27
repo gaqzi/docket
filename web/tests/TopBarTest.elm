@@ -2,11 +2,11 @@ module TopBarTest exposing (suite)
 
 import Expect
 import Html.Attributes
-import Piece
 import Test exposing (Test, describe, test)
 import Test.Html.Query as Query
 import Test.Html.Selector exposing (attribute, exactText, id, tag)
 import TestQuery exposing (dataPart)
+import TopBar
 
 
 type alias Msg =
@@ -58,7 +58,7 @@ noticeSuite =
     describe "Piece.notice"
         [ test "it is report-notice, data-piece notice, data-state default, holding the text" <|
             \_ ->
-                Piece.notice "Filed r1"
+                TopBar.notice "Filed r1"
                     |> Query.fromHtml
                     |> Query.has
                         [ id "report-notice"
@@ -71,5 +71,5 @@ noticeSuite =
 
 mastheadIn : Maybe { stacks : Int, open : Int, answered : Int, parked : Int } -> Query.Single Msg
 mastheadIn counts =
-    Piece.masthead counts
+    TopBar.masthead counts
         |> Query.fromHtml

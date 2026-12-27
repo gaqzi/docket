@@ -19,6 +19,7 @@ import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece)
 import Threads
+import TopBar
 
 
 suite : Test
@@ -54,7 +55,7 @@ suite =
                 (\row ->
                     test row.name <|
                         \_ ->
-                            Main.pushFor (apply row.msgs TestPage.fresh) Main.NotifyPressed
+                            TestPage.pushFor (apply row.msgs TestPage.fresh) (Main.TopBarMsg TopBar.NotifyPressed)
                                 |> Maybe.map (Encode.encode 0)
                                 |> Expect.equal (Just row.want)
                 )
@@ -66,7 +67,7 @@ suite =
             )
         , test "a press sends docket nothing until the browser has done its part" <|
             \_ ->
-                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) Main.NotifyPressed
+                Main.requestsFor (apply [ board 1 (Just []), found Nothing ] TestPage.fresh) (Main.TopBarMsg TopBar.NotifyPressed)
                     |> Expect.equal []
         , describe "what the shell reports is read from its port"
             (List.map
@@ -74,14 +75,14 @@ suite =
                     test row.name <|
                         \_ ->
                             Decode.decodeString Decode.value row.sent
-                                |> Result.map Main.pushReportedMsg
+                                |> Result.map TestPage.pushReportedMsg
                                 |> Expect.equal (Ok row.want)
                 )
-                [ { name = "at start, with a subscription", sent = """{"found":{"blocked":false,"subscription":""" ++ deviceJson ++ "}}", want = Main.PushFound (Just { blocked = False, endpoint = Just device.endpoint }) }
-                , { name = "at start, with none and permission refused", sent = """{"found":{"blocked":true,"subscription":null}}""", want = Main.PushFound (Just { blocked = True, endpoint = Nothing }) }
-                , { name = "at start, where web push is unavailable", sent = """{"found":null}""", want = Main.PushFound Nothing }
-                , { name = "a subscription made", sent = """{"turnedOn":""" ++ deviceJson ++ "}", want = Main.PushTurnedOn device }
-                , { name = "a subscription ended", sent = """{"turnedOff":""" ++ deviceJson ++ "}", want = Main.PushTurnedOff device }
+                [ { name = "at start, with a subscription", sent = """{"found":{"blocked":false,"subscription":""" ++ deviceJson ++ "}}", want = Main.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Just device.endpoint })) }
+                , { name = "at start, with none and permission refused", sent = """{"found":{"blocked":true,"subscription":null}}""", want = Main.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing })) }
+                , { name = "at start, where web push is unavailable", sent = """{"found":null}""", want = Main.TopBarMsg (TopBar.PushFound Nothing) }
+                , { name = "a subscription made", sent = """{"turnedOn":""" ++ deviceJson ++ "}", want = Main.TopBarMsg (TopBar.PushTurnedOn device) }
+                , { name = "a subscription ended", sent = """{"turnedOff":""" ++ deviceJson ++ "}", want = Main.TopBarMsg (TopBar.PushTurnedOff device) }
                 , { name = "something else, which does nothing", sent = """{"other":1}""", want = Main.NoOp }
                 ]
             )
@@ -242,27 +243,27 @@ boardChanged seq devices =
 
 report : Encode.Value -> Main.Msg
 report =
-    Main.pushReportedMsg
+    TestPage.pushReportedMsg
 
 
 found : Maybe { endpoint : String, p256dh : String, auth : String } -> Main.Msg
 found subscription =
-    Main.PushFound (Just { blocked = False, endpoint = Maybe.map .endpoint subscription })
+    Main.TopBarMsg (TopBar.PushFound (Just { blocked = False, endpoint = Maybe.map .endpoint subscription }))
 
 
 foundBlocked : Main.Msg
 foundBlocked =
-    Main.PushFound (Just { blocked = True, endpoint = Nothing })
+    Main.TopBarMsg (TopBar.PushFound (Just { blocked = True, endpoint = Nothing }))
 
 
 turnedOn : Main.Msg
 turnedOn =
-    Main.PushTurnedOn device
+    Main.TopBarMsg (TopBar.PushTurnedOn device)
 
 
 turnedOff : Main.Msg
 turnedOff =
-    Main.PushTurnedOff device
+    Main.TopBarMsg (TopBar.PushTurnedOff device)
 
 
 {-| Notifications on: the browser and docket hold the same subscription.

@@ -1,4 +1,4 @@
-module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventSeenMsg, pollInterval, pressContext, pushFor, pushReportedMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
+module Main exposing (Model, Msg(..), Report, Scroll, asksReplyTime, backlogInterval, beadClicksHeard, boardResponse, cardKeyDecoder, connectionRecordTestFor, connectionRecordTidyAtStart, connectionRecordWriteAtStart, connectionRecordWriteFor, connectionTestedMsg, document, effectsOf, encodeModel, init, keyDecoder, main, messages, modelDecoder, pageEventSeenMsg, pollInterval, pressContext, pushHeardMsg, reportDecoder, reportResult, reportStep, requestsFor, restore, shownThreads, storageMsg, ticks, unsentWritesAtStart, unsentWritesFor, update, view)
 
 import Api
 import Backlog
@@ -35,12 +35,10 @@ import LostThread
 import Marks
 import Outbox
 import Panels
-import Piece
 import Ports
 import Press
 import Priorities
 import Process
-import Push
 import Refusals
 import Removing
 import Rename
@@ -58,12 +56,12 @@ import StackView
 import Start
 import StartForm
 import Sync
-import SyncLine
 import Task
 import ThreadKeys
 import Threads
 import Time
 import Title
+import TopBar
 import WorkTab
 import WorkTree
 
@@ -92,7 +90,7 @@ type alias Model =
     , marks : Dict String Marks.Mark
     , priorities : Priorities.Queue
     , connection : Connection.State
-    , push : Maybe Push.Found -- Nothing until the shell reports web push
+    , push : TopBar.State
     , pageBuild : String
     , pageCommit : String -- of the docket that served this page, sent with its reports
     , newerPage : Bool -- the latest reply that named the page served named another than pageBuild
@@ -148,11 +146,8 @@ type Msg
     | EscapePressed
     | LostThreadMsg LostThread.Msg
     | PressMsg Press.Msg
-    | NotifyPressed
+    | TopBarMsg TopBar.Msg
     | SchedulerPressed Bool
-    | PushFound (Maybe Push.Found)
-    | PushTurnedOn Push.Subscription
-    | PushTurnedOff Push.Subscription
     | PageServed String Msg
     | ReloadPressed
     | VisibilityChanged Browser.Events.Visibility
@@ -200,7 +195,7 @@ subscriptions model =
             , Browser.Events.onKeyDown (keyDecoder model)
             , Browser.Events.onKeyDown (cardKeyDecoder model)
             , Ports.reportStored storageMsg
-            , Ports.pushReported pushReportedMsg
+            , Ports.pushReported pushHeardMsg
             , Ports.screenAsked TabOpened
             , Ports.connectionTested connectionTestedMsg
             , Ports.pageEventSeen pageEventSeenMsg
@@ -379,7 +374,7 @@ init flags =
             , marks = Dict.empty
             , priorities = initialPriorities flags
             , connection = Connection.initial
-            , push = Nothing
+            , push = TopBar.initial
             , pageBuild = flags.pageBuild
             , pageCommit = flags.pageCommit
             , newerPage = False
@@ -951,6 +946,17 @@ heldShiftStep heldShiftMsg model =
     ( { model | heldShift = heldShift }, List.map (Effect.map HeldShiftMsg) effects )
 
 
+{-| Hands the bar its message.
+-}
+topBarStep : TopBar.Msg -> Model -> ( Model, List (Effect Msg) )
+topBarStep barMsg model =
+    let
+        ( push, effects ) =
+            TopBar.update { board = model.board, sync = model.sync } barMsg model.push
+    in
+    ( { model | push = push }, List.map (Effect.map TopBarMsg) effects )
+
+
 {-| Folds the first prompt of a session the page draws no stack for.
 -}
 foldGoneFirstPrompts : Model -> Model
@@ -1103,20 +1109,11 @@ reportStep model msg =
         PressMsg pressMsg ->
             Press.reportStep pressMsg
 
-        NotifyPressed ->
-            ReportStep.Listed "NotifyPressed"
+        TopBarMsg barMsg ->
+            TopBar.reportStep barMsg
 
         SchedulerPressed _ ->
             ReportStep.Listed "SchedulerPressed"
-
-        PushFound _ ->
-            ReportStep.Listed "PushFound"
-
-        PushTurnedOn _ ->
-            ReportStep.Listed "PushTurnedOn"
-
-        PushTurnedOff _ ->
-            ReportStep.Listed "PushTurnedOff"
 
         PageServed _ reply ->
             reportStep model reply
@@ -1416,21 +1413,8 @@ step msg model =
         BeadTitlesMsg beadTitlesMsg ->
             beadTitlesStep (BeadTitles.update (titlesContext model) beadTitlesMsg) model
 
-        NotifyPressed ->
-            ( model, pushFor model msg |> Maybe.map (Ports.push >> Do >> List.singleton) |> Maybe.withDefault [] )
-
-        PushFound found ->
-            ( { model | push = found }, [] )
-
-        PushTurnedOn device ->
-            ( { model | push = Maybe.map (\push -> { push | endpoint = Just device.endpoint }) model.push }
-            , [ Made (Change.draft (Change.Notify { on = True, device = device })) ]
-            )
-
-        PushTurnedOff device ->
-            ( { model | push = Maybe.map (\push -> { push | endpoint = Nothing }) model.push }
-            , [ Made (Change.draft (Change.Notify { on = False, device = device })) ]
-            )
+        TopBarMsg barMsg ->
+            topBarStep barMsg model
 
         ReportLoaded (Ok report) ->
             case report.model of
@@ -1720,58 +1704,14 @@ sendReport upload reply =
                 |> Task.perform identity
 
 
-{-| What a press on the notify button asks of the shell: to end the subscription
-while the button shows notifications on, else to subscribe with docket's key.
-Nothing for any other message, and without the button.
+{-| What the shell reports of web push, as a message: NoOp for what the bar
+cannot read.
 -}
-pushFor : Model -> Msg -> Maybe Encode.Value
-pushFor model msg =
-    case msg of
-        NotifyPressed ->
-            Maybe.map2
-                (\held found ->
-                    if notificationsOn model held found then
-                        Encode.object [ ( "off", Encode.bool True ) ]
-
-                    else
-                        Encode.object [ ( "on", Encode.string held.key ) ]
-                )
-                model.board.notifications
-                model.push
-
-        _ ->
-            Nothing
-
-
-{-| Whether notifications show as on for this device: as the owner's newest
-change the board does not show says, else when docket holds the browser's
-subscription.
--}
-notificationsOn : Model -> Board.Notifications -> Push.Found -> Bool
-notificationsOn model held found =
-    case Sync.notifying model.sync of
-        Just on ->
-            on
-
-        Nothing ->
-            found.endpoint
-                |> Maybe.map (\endpoint -> List.member endpoint held.devices)
-                |> Maybe.withDefault False
-
-
-{-| Reads what the shell reports of web push; anything else is NoOp.
--}
-pushReportedMsg : Decode.Value -> Msg
-pushReportedMsg value =
-    Decode.decodeValue
-        (Decode.oneOf
-            [ Decode.field "found" (Decode.map PushFound (Decode.nullable Push.foundDecoder))
-            , Decode.field "turnedOn" (Decode.map PushTurnedOn Push.subscriptionDecoder)
-            , Decode.field "turnedOff" (Decode.map PushTurnedOff Push.subscriptionDecoder)
-            ]
-        )
-        value
-        |> Result.withDefault NoOp
+pushHeardMsg : Decode.Value -> Msg
+pushHeardMsg value =
+    TopBar.pushReportedMsg value
+        |> Maybe.map TopBarMsg
+        |> Maybe.withDefault NoOp
 
 
 {-| Reads what the shell found in a test of the connection; anything else is
@@ -1970,7 +1910,7 @@ encodeModelWithBoard board model =
             ++ encodeSync model.sync
             ++ encodePriorities model.priorities
             ++ encodeConnection model.connection
-            ++ encodePush model.push
+            ++ TopBar.encodePush model.push
             ++ HeldShift.encode model.heldShift
             ++ encodeScreen model.screen
             ++ BacklogTab.encode model.backlogTab
@@ -2003,15 +1943,6 @@ encodeScreen screen =
 
     else
         [ ( "screen", Encode.string screen ) ]
-
-
-{-| What the shell reported of web push; nothing before it did.
--}
-encodePush : Maybe Push.Found -> List ( String, Encode.Value )
-encodePush push =
-    push
-        |> Maybe.map (\found -> [ ( "push", Push.encodeFound found ) ])
-        |> Maybe.withDefault []
 
 
 {-| The queue; nothing when it holds nothing, as a page saved before it.
@@ -2101,7 +2032,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "connection" Connection.decoder, Decode.succeed Connection.initial ])
         |> andMap Reporter.decoder
         |> andMap Press.decoder
-        |> andMap (Decode.oneOf [ Decode.field "push" (Decode.map Just Push.foundDecoder), Decode.succeed Nothing ])
+        |> andMap TopBar.decoder
         |> andMap HeldShift.decoder
         |> andMap (Decode.oneOf [ Decode.field "screen" Decode.string, Decode.succeed "board" ])
         |> andMap BacklogTab.decoder
@@ -2341,6 +2272,9 @@ carry effect model =
         CheckBoard ->
             ( model, [ effect ] )
 
+        AskPush _ ->
+            ( model, [ effect ] )
+
         Do _ ->
             ( model, [ effect ] )
 
@@ -2384,6 +2318,9 @@ commandsOf model effects =
 
                     Upload upload reply ->
                         sendReport upload reply
+
+                    AskPush asked ->
+                        Ports.push asked
 
                     -- carryOut leaves none that changes the page.
                     _ ->
@@ -2591,9 +2528,9 @@ viewApp model =
             :: Panels.viewBeadPanel PanelsMsg model.panels.bead
             :: BeadTitles.viewBeadTitle model.beadTitles
             :: Panels.viewFilePanel PanelsMsg model.panels.file
-            :: viewSync model
-            :: viewBar model
-            :: viewMasthead model
+            :: TopBar.viewSync ReloadPressed model
+            :: TopBar.viewBar (barShown model)
+            :: TopBar.viewMasthead TopBarMsg { screen = model.screen, restoring = model.restoring, drawn = drawnBoard model, board = model.board, sync = model.sync } model.push
             :: viewScreen model
         )
 
@@ -2718,118 +2655,25 @@ sessionOf model projectName bead =
         |> Maybe.map (\on -> { label = on.label, onPress = WorkSessionPressed projectName on.session })
 
 
-{-| The unsent changes of both queues and the connection's sentence in one line;
-an empty node when there is neither, so that the line's coming and going leaves
-the rest of the page in place.
+{-| What the bar shows of the page's other parts.
 -}
-viewSync : Model -> Html Msg
-viewSync model =
-    let
-        unsent : { count : Int, wait : Maybe Int }
-        unsent =
-            SyncLine.unsentChanges model
-    in
-    case List.filterMap identity [ SyncLine.sentence unsent, Connection.line model.connection ] of
-        [] ->
-            text ""
-
-        sentences ->
-            Piece.syncLine
-                { message = String.join " " sentences
-                , onReload =
-                    if unsent.wait /= Nothing || Connection.line model.connection /= Nothing then
-                        Just ReloadPressed
-
-                    else
-                        Nothing
-                }
-
-
-{-| What stays at the top of the window on every tab.
--}
-viewBar : Model -> Html Msg
-viewBar model =
-    Piece.bar
-        { tabs =
-            Piece.tabs
-                { current = model.screen
-                , waiting = Maybe.map (\counts -> counts.open + counts.parked) (mastheadCounts model)
-                , blocked = Board.blockedCount (drawnBoard model)
-                , idle = Board.idleCount (drawnBoard model)
-                , ready = Maybe.map BacklogTab.readyCount model.backlogTab.backlog
-                , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
-                , onOpen = TabOpened
-                }
-        , hint = model.threads.typing == Nothing && model.reporter.reporter == Nothing
-        , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
-        , onReport = ReporterMsg Reporter.ReportOpened
-        , reports =
-            Reporter.reportsButton
-                { unhandled = List.length (List.filter (.bead >> (==) "") model.board.reports)
-                , onPress = ReporterMsg Reporter.ReportListToggled
-                }
-        }
-
-
-{-| The stack counts over the threads, with the page's word on notifications
-where docket and the browser both can; nothing on the other tabs.
--}
-viewMasthead : Model -> Html Msg
-viewMasthead model =
-    if model.screen /= "board" then
-        text ""
-
-    else
-        case Maybe.map2 (notifyingOf model) model.board.notifications model.push of
-            Just notifying ->
-                Piece.notifyingMasthead (mastheadCounts model) notifying
-
-            Nothing ->
-                Piece.masthead (mastheadCounts model)
-
-
-notifyingOf : Model -> Board.Notifications -> Push.Found -> Piece.Notifying Msg
-notifyingOf model held found =
-    if found.blocked then
-        Piece.Blocked
-
-    else
-        Piece.Offered
-            { on = notificationsOn model held found
-            , refused = Refusals.why Change.OnNotifications (Sync.refusals model.sync)
-            , onPress = NotifyPressed
+barShown : Model -> TopBar.Shown Msg
+barShown model =
+    { screen = model.screen
+    , restoring = model.restoring
+    , drawn = drawnBoard model
+    , ready = Maybe.map BacklogTab.readyCount model.backlogTab.backlog
+    , unread = List.length (FeedTab.unreadEntries model.board.feed model.sync)
+    , hinted = model.threads.typing == Nothing && model.reporter.reporter == Nothing
+    , hint = KeyList.keysHint
+    , start = StartForm.startButton { unsent = model.start.form.wait /= Nothing && not model.start.form.shown, onOpen = StartFormMsg StartForm.StartOpened }
+    , report = Reporter.reportButton { onOpen = ReporterMsg Reporter.ReportOpened }
+    , reports =
+        Reporter.reportsButton
+            { unhandled = List.length (List.filter (.bead >> (==) "") model.board.reports)
+            , onPress = ReporterMsg Reporter.ReportListToggled
             }
-
-
-{-| The masthead's counts, none while a report restores.
--}
-mastheadCounts : Model -> Maybe { stacks : Int, open : Int, answered : Int, parked : Int }
-mastheadCounts model =
-    if model.restoring == Nothing then
-        Just (countShown (drawnBoard model).sessions)
-
-    else
-        Nothing
-
-
-{-| The stacks with a shown card, and their shown cards by status.
--}
-countShown : List Session -> { stacks : Int, open : Int, answered : Int, parked : Int }
-countShown sessions =
-    let
-        counted : List (List Card)
-        counted =
-            List.map (\s -> List.filter (not << Board.isGone) s.cards) sessions
-                |> List.filter (not << List.isEmpty)
-
-        withStatus : Status -> Int
-        withStatus status =
-            List.length (List.filter (\c -> c.status == status) (List.concat counted))
-    in
-    { stacks = List.length counted
-    , open = withStatus Open
-    , answered = withStatus Answered
-    , parked = withStatus Later
+    , onOpen = TabOpened
     }
 
 
@@ -2854,11 +2698,11 @@ viewReporter model =
     -- a box redrawn because the notice came would lose the owner's cursor.
     div []
         [ Reporter.viewUnsent ReporterMsg model.reporter
-        , Maybe.map Piece.notice model.notice |> Maybe.withDefault (text "")
+        , Maybe.map TopBar.notice model.notice |> Maybe.withDefault (text "")
         , Reporter.viewReportBox ReporterMsg (HeldShift.shiftKey HeldShiftMsg model.touch model.heldShift Reporter.reportBoxKey) model.reporter
         , KeyList.viewKeyList KeyListMsg model.screen model.keyList
         , if model.newerPage then
-            Piece.reloadBar { onReload = ReloadPressed }
+            TopBar.reloadBar { onReload = ReloadPressed }
 
           else
             text ""

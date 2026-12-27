@@ -46,6 +46,7 @@ type Effect msg
     | Say (Maybe String) -- what the page's notice holds from now on
     | StoreReports (List Encode.Value) -- operations on the stored reports, in order
     | Upload { id : String, request : Api.Upload, files : List Outbox.Attachment } (Outbox.Reply -> msg) -- send a report
+    | AskPush Encode.Value -- what the shell is asked of web push
 
 
 map : (a -> msg) -> Effect a -> Effect msg
@@ -104,6 +105,9 @@ map toMsg effect =
 
         Upload upload reply ->
             Upload upload (reply >> toMsg)
+
+        AskPush asked ->
+            AskPush asked
 
 
 {-| Scrolls the page for a move by a press or a key. It first stops a glide under

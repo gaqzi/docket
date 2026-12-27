@@ -1,4 +1,4 @@
-module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, notifying, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
+module Sync exposing (LandedChange, Phase(..), Queue(..), add, boardShown, closeAsked, closeUnsent, contents, counting, decoder, discardRestored, dropLanded, dropRefusedMessage, empty, follow, forgetLog, placeRefusals, refusals, renameUnsent, reply, restored, retryWait, sending, switching, tick, toSend, undo, unsettled, unshown)
 
 {-| The owner's changes on their way to docket: sent one at a time, oldest
 first, each until docket takes it or refuses it, and laid over the board
@@ -161,25 +161,6 @@ unshown (Queue queue) =
 pending : Queue -> List Change
 pending (Queue queue) =
     queue.pending
-
-
-{-| Whether the newest Notify the board does not show yet turns notifications
-on; Nothing when there is none.
--}
-notifying : Queue -> Maybe Bool
-notifying queue =
-    unshown queue
-        |> List.filterMap
-            (\c ->
-                case c.action of
-                    Notify notify ->
-                        Just notify.on
-
-                    _ ->
-                        Nothing
-            )
-        |> List.reverse
-        |> List.head
 
 
 {-| What the newest SwitchScheduler the board does not show yet turns the

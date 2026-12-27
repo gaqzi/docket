@@ -18,7 +18,6 @@ import Json.Decode as Decode
 import Json.Encode as Encode
 import KeyList
 import Main
-import Piece
 import Reporter
 import RichText
 import Test exposing (Test, describe, test)
@@ -29,6 +28,7 @@ import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart, dataPiece, openAttribute)
 import Threads
 import Time
+import TopBar
 import WorkTab
 
 
@@ -688,7 +688,7 @@ namesRoom =
             (\row ->
                 test row.name <|
                     \_ ->
-                        Piece.tabs { current = "board", waiting = Just row.waiting, blocked = 1, idle = 0, ready = Just 1, unread = row.unread, onOpen = identity }
+                        TopBar.tabs { current = "board", waiting = Just row.waiting, blocked = 1, idle = 0, ready = Just 1, unread = row.unread, onOpen = identity }
                             |> Query.fromHtml
                             |> Query.has [ attribute (Html.Attributes.attribute "data-names" row.want) ]
             )

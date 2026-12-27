@@ -14,6 +14,7 @@ import Test.Html.Selector as Selector
 import TestPage exposing (apply, flags, viewing)
 import TestQuery exposing (dataPart)
 import Threads
+import TopBar
 
 
 suite : Test
@@ -349,4 +350,4 @@ firstBacklog =
 
 notify : Main.Msg
 notify =
-    Main.PushTurnedOn { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" }
+    Main.TopBarMsg (TopBar.PushTurnedOn { endpoint = "https://push.example/1", p256dh = "device-key", auth = "device-secret" })

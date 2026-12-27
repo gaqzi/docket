@@ -183,7 +183,7 @@ sync line's, and under it the reload bar's height while that shows.
 -}
 roomKept : Task.Task x Float
 roomKept =
-    -- "reload-bar" is the id Piece.reloadBar gives the reload bar.
+    -- "reload-bar" is the id TopBar.reloadBar gives the reload bar.
     Dom.getElement "reload-bar"
         |> Task.map (\bar -> syncRoom + bar.element.height)
         -- The only error is that no reload bar is drawn.

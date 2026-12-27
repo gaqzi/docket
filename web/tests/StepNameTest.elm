@@ -26,6 +26,7 @@ import Test exposing (Test, describe, test)
 import TestPage
 import Threads
 import Time
+import TopBar
 import WorkTab
 
 
@@ -131,11 +132,11 @@ suite =
                 , ( Main.ReporterMsg Reporter.ReportDraggedOver, "ReportDraggedOver" )
                 , ( Main.PressMsg Press.PressStarted, "PressStarted" )
                 , ( Main.PressMsg Press.PressEnded, "PressEnded" )
-                , ( Main.NotifyPressed, "NotifyPressed" )
+                , ( Main.TopBarMsg TopBar.NotifyPressed, "NotifyPressed" )
                 , ( Main.SchedulerPressed True, "SchedulerPressed" )
-                , ( Main.PushFound Nothing, "PushFound" )
-                , ( Main.PushTurnedOn device, "PushTurnedOn" )
-                , ( Main.PushTurnedOff device, "PushTurnedOff" )
+                , ( Main.TopBarMsg (TopBar.PushFound Nothing), "PushFound" )
+                , ( Main.TopBarMsg (TopBar.PushTurnedOn device), "PushTurnedOn" )
+                , ( Main.TopBarMsg (TopBar.PushTurnedOff device), "PushTurnedOff" )
                 , ( Main.ReloadPressed, "ReloadPressed" )
                 , ( Main.VisibilityChanged Browser.Events.Visible, "VisibilityChanged" )
                 , ( Main.StartFormMsg StartForm.StartOpened, "StartOpened" )

@@ -10,6 +10,7 @@ import Expect exposing (Expectation)
 import Fixtures exposing (emptyBoard)
 import Json.Decode as Decode
 import Json.Encode as Encode
+import LastMessages
 import Main
 import Removing
 import RichText
@@ -362,8 +363,8 @@ others =
                 loaded [ idleWithMessages ]
                     |> apply
                         [ Main.TabOpened "work"
-                        , Main.LastMessageToggled "s1" "last-prompt" True
-                        , Main.LastMessageToggled "s1" "last-response" True
+                        , Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True)
+                        , Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-response" True)
                         , Main.TabOpened "board"
                         ]
                     |> press True "s1"

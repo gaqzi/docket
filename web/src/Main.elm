@@ -27,6 +27,7 @@ import Http
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Keys
+import LastMessages
 import Layout exposing (Layout)
 import Linkify
 import Marks
@@ -95,7 +96,7 @@ type alias Model =
     , titleAwaited : Maybe String
     , openBriefings : Set ( String, String )
     , openWaiting : Set String
-    , openMessages : Set ( String, String ) -- a session and the part of its open message
+    , openMessages : LastMessages.State -- a session and the part of its open message
     , beadHover : Maybe BeadHover
     , scrollPending : Bool
     , scrollAwaitsSend : Maybe String -- the session whose sent cards must leave the page before the pending scroll
@@ -219,7 +220,7 @@ type Msg
     | DetailToggled String String Bool
     | BriefingToggled String String Bool
     | WaitingToggled String Bool
-    | LastMessageToggled String String Bool
+    | LastMessagesMsg LastMessages.Msg
     | UnitToggled String String
     | ProjectToggled String
     | WorkSessionPressed String String
@@ -964,7 +965,7 @@ init flags =
             , titleAwaited = Nothing
             , openBriefings = Set.empty
             , openWaiting = Set.empty
-            , openMessages = Set.empty
+            , openMessages = LastMessages.initial
             , beadHover = Nothing
             , scrollPending = False
             , scrollAwaitsSend = Nothing
@@ -1357,7 +1358,7 @@ updateUnwrapped msg model =
 
         marked : Model
         marked =
-            forgetFirstPrompts (dropGoneQuestion (settleWork (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
+            foldGoneFirstPrompts (dropGoneQuestion (settleWork (closeRenameBoxIfGone (forgetSlots model (updateSlots (layoutAgainIfNeeded model (markCards (unmarkChangedBoxes acted next))))))))
 
         timed : Cmd Msg
         timed =
@@ -1599,6 +1600,24 @@ dropGoneQuestion model =
 withQuestion : Maybe (Board -> Removing.Removing) -> Model -> Model
 withQuestion saved model =
     { model | removing = Removing.withSavedQuestion saved (removingContext model) }
+
+
+{-| Hands the folded messages their message.
+-}
+lastMessagesStep : LastMessages.Msg -> Model -> ( Model, List (Effect Msg) )
+lastMessagesStep lastMessagesMsg model =
+    let
+        ( openMessages, effects ) =
+            LastMessages.update lastMessagesMsg model.openMessages
+    in
+    ( { model | openMessages = openMessages }, List.map (Effect.map LastMessagesMsg) effects )
+
+
+{-| Folds the first prompt of a session the page draws no stack for.
+-}
+foldGoneFirstPrompts : Model -> Model
+foldGoneFirstPrompts model =
+    { model | openMessages = LastMessages.forgetFirstPrompts (hasStack model) model.openMessages }
 
 
 {-| Opens an empty box on the session's line in this project and puts the cursor
@@ -2002,8 +2021,8 @@ reportStep model msg =
         WaitingToggled _ _ ->
             ReportStep.Listed "WaitingToggled"
 
-        LastMessageToggled _ _ _ ->
-            ReportStep.Listed "LastMessageToggled"
+        LastMessagesMsg lastMessagesMsg ->
+            LastMessages.reportStep lastMessagesMsg
 
         UnitToggled _ _ ->
             ReportStep.Listed "UnitToggled"
@@ -2571,7 +2590,7 @@ showBoard tag board model =
                 , places = WorkTree.places board model.places
             }
     in
-    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing }))))
+    endScrollWait (dropGoneFocus board (layoutDrawn (markCards (noteHeldRefusals { followed | sync = sync, board = board, boardTag = tag, openWaiting = stillWaiting board model.openWaiting, openMessages = LastMessages.stillIdle board model.openMessages, removing = Removing.stillHeld model.board board model.removing }))))
 
 
 {-| Ends the wait of a pending scroll, unless the send it waits for is still
@@ -2648,30 +2667,6 @@ stillWaiting board openWaiting =
         |> List.map .session
         |> Set.fromList
         |> Set.intersect openWaiting
-
-
-{-| The open messages of the sessions that the board shows still idle, so that
-the messages of a later idle time start folded. An open first prompt stays
-whatever the session does; `forgetFirstPrompts` drops it.
--}
-stillIdle : Board -> Set ( String, String ) -> Set ( String, String )
-stillIdle board openMessages =
-    let
-        idle : List String
-        idle =
-            board.sessions
-                |> List.filter (\session -> session.idleSince /= Nothing)
-                |> List.map .session
-    in
-    Set.filter (\( session, part ) -> part == "first-prompt" || List.member session idle) openMessages
-
-
-{-| Drops the open first prompt of a session the page draws no stack for, so
-that it is folded when the stack comes back.
--}
-forgetFirstPrompts : Model -> Model
-forgetFirstPrompts model =
-    { model | openMessages = Set.filter (\( session, part ) -> part /= "first-prompt" || hasStack model session) model.openMessages }
 
 
 {-| Places held refusals on the page's board; notes why the rest did not apply.
@@ -2992,12 +2987,8 @@ step msg model =
             else
                 ( { model | openWaiting = Set.remove session model.openWaiting }, [] )
 
-        LastMessageToggled session part isOpen ->
-            if isOpen then
-                ( { model | openMessages = Set.insert ( session, part ) model.openMessages }, [] )
-
-            else
-                ( { model | openMessages = Set.remove ( session, part ) model.openMessages }, [] )
+        LastMessagesMsg lastMessagesMsg ->
+            lastMessagesStep lastMessagesMsg model
 
         ProjectToggled project ->
             if Set.member project model.foldedProjects then
@@ -4026,7 +4017,7 @@ encodeModelWithBoard board model =
             ++ encodeOpenUnits model.openUnits
             ++ encodeOpenBriefings model.openBriefings
             ++ encodeOpenWaiting model.openWaiting
-            ++ encodeOpenMessages model.openMessages
+            ++ LastMessages.encodeOpenMessages model.openMessages
             ++ Saved.encodeFoldedProjects "foldedProjects" model.foldedProjects
             ++ encodeLayout model.layout
             ++ encodeBeadTitles model.beadTitles
@@ -4320,23 +4311,6 @@ encodeOpenWaiting openWaiting =
         [ ( "openWaiting", Encode.set Encode.string openWaiting ) ]
 
 
-{-| The open messages of sessions; nothing when none is open, as a page saved
-before them.
--}
-encodeOpenMessages : Set ( String, String ) -> List ( String, Encode.Value )
-encodeOpenMessages openMessages =
-    if Set.isEmpty openMessages then
-        []
-
-    else
-        [ ( "openMessages"
-          , Encode.set
-                (\( session, part ) -> Encode.object [ ( "session", Encode.string session ), ( "part", Encode.string part ) ])
-                openMessages
-          )
-        ]
-
-
 {-| How the shown cards were drawn when the press began; nothing outside a press,
 as a page saved before presses were recorded.
 -}
@@ -4530,15 +4504,7 @@ modelDecoder =
         |> andMap (Decode.oneOf [ Decode.field "priorities" Priorities.decoder, Decode.succeed Priorities.empty ])
         |> andMap (Decode.oneOf [ Decode.field "start" Start.decoder, Decode.succeed Start.empty ])
         |> andMap Removing.savedRemovingDecoder
-        |> andMap
-            (Decode.oneOf
-                [ Decode.field "openMessages"
-                    (Decode.map Set.fromList
-                        (Decode.list (Decode.map2 Tuple.pair (Decode.field "session" Decode.string) (Decode.field "part" Decode.string)))
-                    )
-                , Decode.succeed Set.empty
-                ]
-            )
+        |> andMap LastMessages.decoder
         |> andMap (Decode.oneOf [ Decode.field "scrollAwaitsSend" (Decode.map Just Decode.string), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "lost" (Decode.map Just lostDecoder), Decode.succeed Nothing ])
         |> andMap (Decode.oneOf [ Decode.field "earlier" (Decode.dict earlierDecoder), Decode.succeed Dict.empty ])
@@ -5447,7 +5413,7 @@ viewAbout model board node held =
 
         idleMessages : Html Msg
         idleMessages =
-            Maybe.map2 (\session idle -> Piece.workIdle (sessionLinks model.board.prefixes session) (lastMessagesOf model idle)) held node.idle
+            Maybe.map2 (\session idle -> LastMessages.workIdle (sessionLinks model.board.prefixes session) (LastMessages.lastMessagesOf LastMessagesMsg model.openMessages idle)) held node.idle
                 |> Maybe.withDefault (text "")
 
         close : List ( String, Html Msg )
@@ -6021,10 +5987,7 @@ viewSession model session sources slots =
         |> Maybe.map
             (\prompt ->
                 Piece.startedStack
-                    { text = prompt
-                    , open = Set.member ( session.session, "first-prompt" ) model.openMessages
-                    , onToggle = LastMessageToggled session.session "first-prompt"
-                    }
+                    (LastMessages.firstPromptOf LastMessagesMsg model.openMessages session.session prompt)
                     session.scheduledFor
                     session.landing
                     session.landNote
@@ -6075,24 +6038,6 @@ calledBy model id =
             |> List.head
             |> Maybe.map (calledNow model)
             |> Maybe.withDefault id
-
-
-{-| An idle session's last messages, with whether each is open.
--}
-lastMessagesOf : Model -> Session -> Piece.LastMessages Msg
-lastMessagesOf model session =
-    let
-        isOpen : String -> Bool
-        isOpen part =
-            Set.member ( session.session, part ) model.openMessages
-    in
-    { lastPrompt = session.lastPrompt
-    , promptOpen = isOpen "last-prompt"
-    , onTogglePrompt = LastMessageToggled session.session "last-prompt"
-    , response = session.lastMessageDoc
-    , responseOpen = isOpen "last-response"
-    , onToggleResponse = LastMessageToggled session.session "last-response"
-    }
 
 
 {-| The mark of a session that was replaced or, failing that, ended. Its

@@ -10,6 +10,7 @@ import FileContent
 import Html exposing (Html, div, figcaption, figure, h1, h3, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Json.Decode as Decode
+import LastMessages
 import Panels
 import Piece exposing (Activity(..))
 import Removing
@@ -549,7 +550,7 @@ sampleWorkTree noop =
 sampleIdle : msg -> String -> List ( String, Html msg )
 sampleIdle noop name =
     [ ( "messages"
-      , Piece.workIdle
+      , LastMessages.workIdle
             { prefixes = []
             , onBead = \_ -> noop
             , onBeadHover = \_ _ -> noop

@@ -8,7 +8,8 @@ Every part of the page that has a module has an `update` of this shape:
     update : Context -> Msg -> State -> ( State, List (Effect Msg) )
 
 `Context` is a record of what the part reads and does not own; `Msg` and
-`State` are the part's.
+`State` are the part's. A part that reads nothing of the page takes no
+`Context`.
 
 -}
 

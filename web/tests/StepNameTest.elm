@@ -8,6 +8,7 @@ import Browser.Events
 import ConnectionRecord
 import Expect
 import Fixtures
+import LastMessages
 import Main
 import Outbox
 import Panels
@@ -53,7 +54,7 @@ suite =
                 , ( Main.DetailToggled "c1" "Today" True, "DetailToggled" )
                 , ( Main.BriefingToggled "s1" "shop-42" True, "BriefingToggled" )
                 , ( Main.WaitingToggled "s1" True, "WaitingToggled" )
-                , ( Main.LastMessageToggled "s1" "last-prompt" True, "LastMessageToggled" )
+                , ( Main.LastMessagesMsg (LastMessages.LastMessageToggled "s1" "last-prompt" True), "LastMessageToggled" )
                 , ( Main.UnitToggled "docket" "dk-9", "UnitToggled" )
                 , ( Main.ProjectToggled "docket", "ProjectToggled" )
                 , ( Main.WorkSessionPressed "alpha" "S1", "WorkSessionPressed" )
